@@ -262,6 +262,7 @@ set(RDB_TESTS
     "test_cice_dyn_c_engine|test_cice_dyn_c_engine|collect_cice_dyn_c_engine_tests|cice_dyn_c_engine|ocean"
     "test_cice_step_plan|test_cice_step_plan|collect_cice_step_plan_tests|cice_step_plan|ocean"
     "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
+    "test_cice_engine|test_cice_engine|collect_cice_engine_tests|cice_engine|ocean"
     "test_ocean_ice_evp_fold|test_ocean_ice_evp_fold|collect_ocean_ice_evp_fold_tests|ocean_ice_evp_fold|ocean"
     "test_ocean_ice_restart|test_ocean_ice_restart|collect_ocean_ice_restart_tests|ocean_ice_restart|ocean"
     "test_ocean_ice_diags|test_ocean_ice_diags|collect_ocean_ice_diags_tests|ocean_ice_diags|ocean"
@@ -703,6 +704,8 @@ set(RDB_CICE_TESTS
     "test_cice_upwind|test_cice_upwind|collect_cice_upwind_tests|cice_upwind|ocean"
     "test_cice_ridge_ice|test_cice_ridge_ice|collect_cice_ridge_ice_tests|cice_ridge_ice|ocean"
     "test_cice_atm_inputs|test_cice_atm_inputs|collect_cice_atm_inputs_tests|cice_atm_inputs|ocean"
+    "test_cice_remap_geom|test_cice_remap_geom|collect_cice_remap_geom_tests|cice_remap_geom|ocean"
+    "test_cice_remap_recon|test_cice_remap_recon|collect_cice_remap_recon_tests|cice_remap_recon|ocean"
 )
 
 # Shared helpers of the ice tests (deterministic columns, ledger, golden
