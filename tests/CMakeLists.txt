@@ -112,6 +112,8 @@ set(RDB_TESTS
     "test_cice_config|test_cice_config|collect_cice_config_tests|cice_config|ocean"
     "test_cice_state|test_cice_state|collect_cice_state_tests|cice_state|ocean"
     "test_cice_flux|test_cice_flux|collect_cice_flux_tests|cice_flux|ocean"
+    "test_cice_restart_convert|test_cice_restart_convert|collect_cice_restart_convert_tests|cice_restart_convert|ocean"
+    "test_cice_therm1_ledger|test_cice_therm1_ledger|collect_cice_therm1_ledger_tests|cice_therm1_ledger|ocean"
     "test_nml_schema|test_nml_schema|collect_nml_schema_tests|nml_schema|core"
     "test_config_schema|test_config_schema|collect_config_schema_tests|config_schema|core"
     "test_ocean_knob_retirement|test_ocean_knob_retirement|collect_ocean_knob_retirement_tests|ocean_knob_retirement|ocean"
@@ -682,6 +684,14 @@ set(RDB_CICE_TESTS
     "test_cice_golden_bl99_solver|test_cice_golden_bl99_solver|collect_cice_golden_bl99_solver_tests|cice_golden_bl99_solver|ocean"
     "test_cice_agg_cell|test_cice_agg_cell|collect_cice_agg_cell_tests|cice_agg_cell|ocean"
     "test_cice_thickness_changes|test_cice_thickness_changes|collect_cice_thickness_changes_tests|cice_thickness_changes|ocean"
+    "test_cice_basal_heat|test_cice_basal_heat|collect_cice_basal_heat_tests|cice_basal_heat|ocean"
+    "test_cice_itd_linear|test_cice_itd_linear|collect_cice_itd_linear_tests|cice_itd_linear|ocean"
+    "test_cice_new_ice|test_cice_new_ice|collect_cice_new_ice_tests|cice_new_ice|ocean"
+    "test_cice_itd_cleanup|test_cice_itd_cleanup|collect_cice_itd_cleanup_tests|cice_itd_cleanup|ocean"
+    "test_cice_transport_pack|test_cice_transport_pack|collect_cice_transport_pack_tests|cice_transport_pack|ocean"
+    "test_cice_therm1|test_cice_therm1|collect_cice_therm1_tests|cice_therm1|ocean"
+    "test_cice_radiation|test_cice_radiation|collect_cice_radiation_tests|cice_radiation|ocean"
+    "test_cice_therm2|test_cice_therm2|collect_cice_therm2_tests|cice_therm2|ocean"
 )
 
 # Shared helpers of the ice tests (deterministic columns, ledger, golden
