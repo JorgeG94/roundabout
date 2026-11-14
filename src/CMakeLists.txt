@@ -166,8 +166,14 @@ set(CORE_SOURCES
     # CICE-port ice state slot (D1.4): composed into ocean_sea_ice_t, so it
     # precedes rdb_ice_state.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_cice_state.F90
+    # CICE-port C-grid EVP dynamics slot under the SIS2-derived state (D9.2);
+    # composed into ocean_sea_ice_t; uses rdb_ice_cgrid_metrics.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_dyn_c_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_flux_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_ledger.F90
+    # CICE-port ice step sequencer (D11.3): stage order, cadence, error
+    # enforcement; needs the slots above and the ice-core drivers.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_step_cice.F90
     # SIS2 -> CICE start-up read path (D1.5): v2 read / convert / cold start.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_cice_restart.F90
     # (rdb_ice_state, the SIS2 slot, continues the comment above.)
@@ -198,9 +204,13 @@ set(CORE_SOURCES
     # depends on rdb_ocean_metrics, rdb_ocean_halo, rdb_ocean_periodic,
     # rdb_ocean_fold_apply (all declared earlier in this file).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_cgrid_metrics.F90
+    # CICE6 port D9.2: C-grid EVP driver on the SIS2-derived state (coupling
+    # kernels, subcycle loop with the face halo, strocnT).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_dyn_c.F90
     # Sea-ice PR 1: ocean-side frazil accumulator (freezing-point clamp), called
     # from the driver after each ocean outer step.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_frazil.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_melt_potential.F90
     # Sea-ice PR 3c: coupleable atmospheric-forcing seam filler (v1 scalar
     # restoring); depends only on rdb_ice_state (already declared above).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_atm_forcing.F90
@@ -222,6 +232,11 @@ set(CORE_SOURCES
     # the driver's thermo-cadence block (mandated order).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_snow.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_ocean_coupler.F90
+    # CICE-port ocean-ice coupling library (D11.2): import, window-mean flux
+    # averager, Q_* adapters.  Not called by any step driver yet.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_import_ocean.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_flux_avg.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_cice_adapters.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/rdb_ocean_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/ocean_state/rdb_ocean_state_seed.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/ocean_state/rdb_ocean_state_topo.F90

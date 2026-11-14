@@ -6,7 +6,8 @@ module rdb_ice_cgrid_metrics
    !! the `epm`/`npm`/`uvm` masks, and the ONE-exchange-per-subcycle halo
    !! wrapper `ice_halo_faces` for the face velocity pair.
    !!
-   !! Roundabout-original; no physics lives here.  It needs the ocean's
+   !! Roundabout-original; no physics lives here (D9.1 added the T-cell names
+   !! `dxT, dyT, tarea, tarear, hm` the EVP needs).  It needs the ocean's
    !! grid metrics, halo and fold, so it is part of the MAIN library (not
    !! the standalone `rdb_cice_objs`).
    !!
@@ -26,6 +27,9 @@ module rdb_ice_cgrid_metrics
    !! | `dxE`, `dyE`       | `dxCu`, `dyCu` at (i+1,j)             |
    !! | `dxN`, `dyN`       | `dxCv`, `dyCv` at (i,j+1)             |
    !! | `dxU`, `dyU`       | `dxBu`, `dyBu` at (i+1,j+1)           |
+   !! | `dxT`, `dyT`        | `dxT`, `dyT` at (i,j)                 |
+   !! | `tarea`, `tarear`  | `areaT` at (i,j) and its reciprocal   |
+   !! | `hm`               | pinned T mask (real 0/1)              |
    !! | `uarea`            | `areaBu` at (i+1,j+1) (weight only)   |
    !! | `earea`, `narea`   | `areaCu` (i+1,j), `areaCv` (i,j+1)    |
    !! | `HTE`, `HTN`       | `dyCu` (i+1,j), `dxCv` (i,j+1)        |
@@ -36,18 +40,22 @@ module rdb_ice_cgrid_metrics
    !! `ratiodxN(i,j) = -dxN(i+1,j)/dxN(i,j)` and
    !! `ratiodyE(i,j) = -dyE(i,j+1)/dyE(i,j)` (and their reciprocals
    !! `ratiodxNr`, `ratiodyEr`; one guarded division each, so a uniform grid
-   !! gives exactly -1) carry the free-slip lateral boundary
-   !! condition of the C-grid strain rates.  They are defined for
+   !! gives exactly -1) carry the lateral boundary condition of the
+   !! C-grid strain rates (no-slip: the mirrored tangential velocity makes the
+   !! wall-parallel flow vanish at a straight wall).  They are defined for
    !! `i <= nx_total-1` (resp. `j <= ny_total-1`); the last column/row is
    !! 0, as is any entry with a zero denominator (Adcroft convention) --
    !! with `nghost >= 2` every entry a ghost-ring-1 stencil reads is valid.
    !!
-   !! **Halo and fold.**  `ice_halo_faces` runs the seam sequence of the
-   !! CLAUDE.md MPI rule on `(u_ice, v_ice)`: halo exchange only on an axis
-   !! split across ranks, then the local periodic wrap only on an axis the
-   !! halo does not own, then the tripolar fold (true vector: negate, v
-   !! fold row projected antisymmetric) which is a no-op off the north rank
-   !! row (`bc%north_fold` already carries `has_north`).  The corner-staggered
+   !! **Halo and fold.**  `ice_halo_faces` refreshes `(u_ice, v_ice)`: on a
+   !! locally wrapped periodic axis the DUPLICATE seam face (`u(is,:)`,
+   !! `v(:,js)`) is first copied from the face the solver computes (`u(ie+1,:)`,
+   !! `v(:,je+1)`; the ocean's wrap goes the other way), then the ocean's local
+   !! periodic wrap fills the ghost faces, then the tripolar fold (true
+   !! vector: negate, v fold row projected antisymmetric) runs, a no-op off the
+   !! north rank row (`bc%north_fold` already carries `has_north`).  A
+   !! decomposed axis stops (`error stop`) until the multi-rank PR adds the
+   !! shifted one-face exchange.  The corner-staggered
    !! persistent stress is wrapped with the public `evp_wrap_corner_impl`
    !! of `rdb_ice_evp`.
    use, intrinsic :: iso_fortran_env, only: int64
@@ -78,6 +86,12 @@ module rdb_ice_cgrid_metrics
          !! N-face lengths (m).
       real(wp), allocatable :: dxU(:, :), dyU(:, :)
          !! U-corner lengths (m).
+      real(wp), allocatable :: dxT(:, :), dyT(:, :)
+         !! T-cell widths through the middle (m).
+      real(wp), allocatable :: tarea(:, :), tarear(:, :)
+         !! T-cell area (m^2) and its Adcroft reciprocal.
+      real(wp), allocatable :: hm(:, :)
+         !! T open mask (real 0/1; the ghost band of a wall edge pinned to land).
       real(wp), allocatable :: uarea(:, :)
          !! U-corner area (m^2).
       real(wp), allocatable :: earea(:, :), narea(:, :)
@@ -165,6 +179,7 @@ contains
       nj = grid%ny_phys
       allocate (this%dxE(nx, ny), this%dyE(nx, ny), this%dxN(nx, ny), this%dyN(nx, ny))
       allocate (this%dxU(nx, ny), this%dyU(nx, ny), this%uarea(nx, ny))
+      allocate (this%dxT(nx, ny), this%dyT(nx, ny), this%tarea(nx, ny), this%tarear(nx, ny), this%hm(nx, ny))
       allocate (this%earea(nx, ny), this%narea(nx, ny))
       allocate (this%earear(nx, ny), this%narear(nx, ny))
       allocate (this%HTE(nx, ny), this%HTN(nx, ny))
@@ -204,6 +219,11 @@ contains
             this%dxU(i, j) = metrics%dxBu(i + 1, j + 1)
             this%dyU(i, j) = metrics%dyBu(i + 1, j + 1)
             this%uarea(i, j) = metrics%areaBu(i + 1, j + 1)
+            this%dxT(i, j) = metrics%dxT(i, j)
+            this%dyT(i, j) = metrics%dyT(i, j)
+            this%tarea(i, j) = metrics%areaT(i, j)
+            this%tarear(i, j) = safe_recip(this%tarea(i, j))
+            this%hm(i, j) = tm(i, j)
             this%earea(i, j) = metrics%areaCu(i + 1, j)
             this%narea(i, j) = metrics%areaCv(i, j + 1)
             this%earear(i, j) = safe_recip(this%earea(i, j))
@@ -264,6 +284,7 @@ contains
       if (this%mapped) error stop "ice_cgrid_metrics_t%destroy: exit_data first"
       if (allocated(this%dxE)) deallocate (this%dxE, this%dyE, this%dxN, this%dyN)
       if (allocated(this%dxU)) deallocate (this%dxU, this%dyU, this%uarea)
+      if (allocated(this%dxT)) deallocate (this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
       if (allocated(this%earea)) deallocate (this%earea, this%narea, this%earear, this%narear)
       if (allocated(this%HTE)) deallocate (this%HTE, this%HTN)
       if (allocated(this%ratiodxN)) deallocate (this%ratiodxN, this%ratiodxNr, &
@@ -291,6 +312,11 @@ contains
                + arr_bytes(this%dxU) &
                + arr_bytes(this%dyU) &
                + arr_bytes(this%uarea) &
+               + arr_bytes(this%dxT) &
+               + arr_bytes(this%dyT) &
+               + arr_bytes(this%tarea) &
+               + arr_bytes(this%tarear) &
+               + arr_bytes(this%hm) &
                + arr_bytes(this%earea) &
                + arr_bytes(this%narea) &
                + arr_bytes(this%earear) &
@@ -312,6 +338,7 @@ contains
       !$acc enter data copyin(this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
       !$acc enter data copyin(this%uarea, this%earea, this%narea, this%earear, this%narear)
       !$acc enter data copyin(this%HTE, this%HTN)
+      !$acc enter data copyin(this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
       !$acc enter data copyin(this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
       !$acc enter data copyin(this%epm, this%npm, this%uvm)
       this%mapped = .true.
@@ -322,6 +349,7 @@ contains
       !$acc exit data delete(this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
       !$acc exit data delete(this%uarea, this%earea, this%narea, this%earear, this%narear)
       !$acc exit data delete(this%HTE, this%HTN)
+      !$acc exit data delete(this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
       !$acc exit data delete(this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
       !$acc exit data delete(this%epm, this%npm, this%uvm)
       this%mapped = .false.
@@ -329,9 +357,24 @@ contains
 
    subroutine ice_halo_faces(grid, bc, u, v, device_resident)
       !! One seam refresh of the ice face velocity pair `(u, v)` =
-      !! `(u_ice, v_ice)`: exchange (split axes only) -> periodic wrap
-      !! (non-split axes only) -> tripolar fold (true vector).  Exactly the
-      !! sequence the ocean runs at every seam site; see the module header.
+      !! `(u_ice, v_ice)`: duplicate -> periodic wrap -> tripolar fold (true
+      !! vector).  The ocean's own sequence (exchange -> wrap -> fold) is
+      !! reused, with ONE difference forced by the ice solver.
+      !!
+      !! **Which face is authoritative.**  The ice solver computes the faces
+      !! `is+1 .. ie+1` (the east face of each owned cell, `E(is:ie)`) and the
+      !! north ones `js+1 .. je+1`; the face `u(is, :)` (`v(:, js)`) is the
+      !! DUPLICATE of the east (north) seam face.  The ocean's periodic wrap
+      !! takes the opposite view (`u(ie+1) := u(is)`), so applied as is it
+      !! would overwrite the freshly computed seam face with a value nothing
+      !! updates.  On a locally wrapped axis this helper therefore first copies
+      !! the computed face onto its duplicate (`u(is,:) = u(ie+1,:)`,
+      !! `v(:,js) = v(:,je+1)`), after which the ocean's wrap is a no-op on the
+      !! seam and fills the ghost faces.
+      !!
+      !! A DECOMPOSED axis needs the shifted one-face exchange of the
+      !! multi-rank PR (the ocean exchange duplicates the other way too) and
+      !! stops here until then.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: u(grid%nx_total + 1, grid%ny_total)
@@ -342,18 +385,32 @@ contains
          !! `.false.` for host-side calls (default: device-resident).
 
       logical :: halo_x, halo_y, wrap_x, wrap_y
-      integer :: nx, ny
+      integer :: nx, ny, i, j, is, ie, js, je
 
       nx = grid%nx_total
       ny = grid%ny_total
+      is = grid%nghost + 1
+      ie = grid%nghost + grid%nx_phys
+      js = grid%nghost + 1
+      je = grid%nghost + grid%ny_phys
       halo_x = ocean_halo_is_decomposed_x()
       halo_y = ocean_halo_is_decomposed_y()
       if (halo_x .or. halo_y) then
-         call ocean_halo_face_x(u, device_resident)
-         call ocean_halo_face_y(v, device_resident)
+         error stop "ice_halo_faces: a decomposed axis needs the shifted one-face exchange "// &
+            "of the multi-rank PR (not available yet)"
       end if
-      wrap_x = bc%periodic_x .and. .not. halo_x
-      wrap_y = bc%periodic_y .and. .not. halo_y
+      wrap_x = bc%periodic_x
+      wrap_y = bc%periodic_y
+      if (wrap_x) then
+         do concurrent(j=1:ny)
+            u(is, j) = u(ie + 1, j)
+         end do
+      end if
+      if (wrap_y) then
+         do concurrent(i=1:nx)
+            v(i, js) = v(i, je + 1)
+         end do
+      end if
       call ocean_periodic_wrap_face_x_2d(u, nx + 1, ny, grid%nx_phys, grid%ny_phys, &
                                          grid%nghost, wrap_x, wrap_y)
       call ocean_periodic_wrap_face_y_2d(v, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
