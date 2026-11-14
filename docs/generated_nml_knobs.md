@@ -637,6 +637,78 @@ Sea-ice model (SIS2 port) master switch + category/layer counts.
 | `cfl_trunc` | `0.0000000000E+00` |  | Transport-CFL ceiling on the final ice velocity (SIS2 CFL_TRUNCATE, default 0.5 there); 0 disables |
 | `cfl_trunc_dyn_its` | `.false.` |  | Also clip the ice velocity every EVP subcycle (SIS2 CFL_TRUNC_DYN_ITS) |
 | `project_ci` | `.false.` |  | Project ice concentration forward within the EVP subcycle loop and recompute the ice strength (SIS2 PROJECT_ICE_CONCENTRATION) |
+| `scheme` | `"sis2"` |  | Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack port; refused at configure until runnable) |
+| `nilyr` | `7` |  | scheme='cice': ice layers per category (upstream 7; OM3 4) |
+| `nslyr` | `1` |  | scheme='cice': snow layers per category (only 1 supported) |
+| `kcatbound` | `1` |  | scheme='cice': category-bound formula 0..3 (upstream 1; OM3 0) |
+| `constants_set` | `"icepack"` |  | scheme='cice': physical-constants table: 'icepack' (upstream) or 'cesm' (CESM-coupled override set) |
+
+### &ocean_ice_thermo_nml
+
+CICE-port ice thermodynamics and thickness-distribution knobs (scheme='cice'; upstream CICE defaults).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `ktherm` | `1` |  | Thermodynamics: 1 = Bitz-Lipscomb 1999 (2 = mushy is refused) |
+| `conduct` | `"bubbly"` |  | Ice conductivity: bubbly (Pringle 2007) or MU71 |
+| `tfrz_option` | `"linear_salt"` |  | Ice-side sea freezing point (default linear_salt is OM3's value, NOT upstream's mushy; mushy is refused) |
+| `ice_ref_salinity` | `0.4000000000E+01` | ppt | Salt-flux reference salinity (OM3 5.0) |
+| `saltflux_option` | `"constant"` |  | Salt flux: constant (prognostic is refused) |
+| `congel_freeze` | `"two-step"` |  | Congelation freezing: two-step or one-step |
+| `cpl_frazil` | `"fresh_ice_correction"` |  | Frazil coupling (only fresh_ice_correction is supported) |
+| `update_ocn_f` | `.false.` |  | Frazil fresh water/salt fluxes to the ocean (OM3 .true.) |
+| `hfrazilmin` | `0.5000000000E-01` | m | Minimum new-frazil thickness |
+| `hi_min` | `0.1000000000E-01` | m | Minimum ice thickness for thermodynamics |
+| `ustar_min` | `0.5000000000E-02` | m/s | Friction-velocity floor (OM3 5e-4) |
+| `fbot_xfer_type` | `"constant"` |  | Basal heat-transfer coefficient: constant (Cdn_ocn is refused) |
+| `floediam` | `0.3000000000E+03` | m | Floe diameter for lateral melt (Steele 1992); must be > 0 |
+| `floeshape` | `0.6600000000E+00` |  | Floe shape factor for lateral melt (Steele 1992); must be > 0 |
+| `ksno` | `0.3000000000E+00` | W/m/K | Snow thermal conductivity |
+| `emissivity` | `0.9850000000E+00` |  | Surface emissivity (OM3 0.95) |
+| `kitd` | `1` |  | ITD conversion: 1 = linear remap (0 = delta function is refused) |
+| `calc_Tsfc` | `.true.` |  | Solve for the surface temperature (.false. is refused) |
+| `semi_implicit_Tsfc` | `.false.` |  | Semi-implicit surface temperature coupling (.true. is refused) |
+
+### &ocean_ice_sw_nml
+
+CICE-port ice shortwave albedo parameters (scheme='cice'; upstream CICE defaults).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `albicev` | `0.7800000000E+00` |  | Visible albedo of thick ice (OM3 0.86) |
+| `albicei` | `0.3600000000E+00` |  | Near-infrared albedo of thick ice (OM3 0.44) |
+| `albsnowv` | `0.9800000000E+00` |  | Visible albedo of cold snow |
+| `albsnowi` | `0.7000000000E+00` |  | Near-infrared albedo of cold snow |
+| `ahmax` | `0.3000000000E+00` | m | Thickness above which the ice albedo is constant (OM3 0.1); must be > 0 |
+| `snowpatch` | `-0.1000000000E+01` | m | Snow-cover patchiness length; negative follows constants_set (0.02 icepack, 0.005 cesm) |
+
+### &ocean_ice_ridge_nml
+
+CICE-port ridging and ice-strength knobs (scheme='cice'; upstream CICE defaults, which OM3 also uses).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `kstrength` | `1` |  | Ice strength: 1 = Rothrock (1975), 0 = Hibler (1979); other values are refused |
+| `krdg_partic` | `1` |  | Ridge participation: 1 = Lipscomb et al. (2007), 0 = Thorndike et al. (1975); other values are refused |
+| `krdg_redist` | `1` |  | Ridge redistribution: 1 = exponential (Lipscomb et al. 2007), 0 = Hibler (1980); other values are refused |
+| `mu_rdg` | `0.3000000000E+01` | m^0.5 | E-folding scale of ridged ice for krdg_redist=1 (Lipscomb et al. 2007); must be > 0 |
+| `Cf` | `0.1700000000E+02` |  | Ratio of ridging work to potential-energy change (Flato and Hibler 1995); must be > 0 |
+| `Pstar` | `0.2750000000E+05` | N/m | Hibler (1979) strength constant, kstrength=0; must be > 0 |
+| `Cstar` | `0.2000000000E+02` |  | Hibler (1979) concentration constant, kstrength=0; must be > 0 |
+
+### &ocean_ice_atm_nml
+
+CICE-port atmosphere-ice boundary-layer knobs (scheme='cice'; upstream CICE defaults).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `highfreq` | `.false.` |  | Relative-wind (ice-velocity) stress with a 0.5 m/s floor (OM3 .true.) |
+| `natmiter` | `5` |  | Monin-Obukhov iterations (Jordan et al. 1999); must be >= 0 |
+| `atmiter_conv` | `0.0000000000E+00` |  | Relative change in ustar that stops the iteration; must be >= 0 |
+| `iceruf` | `0.5000000000E-03` | m | Ice surface roughness for the neutral drag; must be > 0 and below zref = 10 m (checked at configure); the forcing reference heights must also exceed it (checked at run time by the forcing input PR, not at configure) |
+| `atmbndy` | `"similarity"` |  | Boundary-layer form: similarity (constant and mixed are refused) |
+| `formdrag` | `.false.` |  | Form drag (.true. is refused) |
+| `calc_strair` | `.true.` |  | Compute the wind stress in the ice model (.false. is refused) |
 
 ### &ocean_ice_ic_nml
 

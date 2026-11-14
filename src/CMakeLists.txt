@@ -1,6 +1,7 @@
 # Core infrastructure sources
 set(CORE_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_constants.F90
+    # rdb_constants and rdb_safe_math compile in `rdb_core_objs` (root
+    # CMakeLists.txt); core_rdb archives those objects.
     # Leaf module (only dep: rdb_constants): proleptic-Gregorian calendar
     # arithmetic (date<->seconds-since-epoch, CF time-units parsing, RYF
     # date-arithmetic wrap). Used by rdb_ocean_tide_astro, rdb_config,
@@ -31,10 +32,12 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/config/rdb_config_register_lateral.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/config/rdb_config_register_forcing.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_config_schema.F90
+    # CICE port: config -> ice_params_t + configure-time refusals (needs
+    # rdb_config, so it is NOT part of rdb_ice_core_objs).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_config.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_grid.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_tracer.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_scratch_3d.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_safe_math.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_efp.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_mem_report.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_barotropic_state.F90
@@ -162,6 +165,12 @@ set(CORE_SOURCES
     # Sea-ice slot scaffold (SIS2 port, PR 0) — composed by rdb_ocean_state, so
     # it must precede it in the list. PR 3a: now depends on rdb_ice_column for
     # ICE_BULK_SALINITY/ICE_NK_MAX (the Winton column prognostics' init values).
+    # CICE-port ice state slot (D1.4): composed into ocean_sea_ice_t, so it
+    # precedes rdb_ice_state.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_cice_state.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_flux_state.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_ledger.F90
+    # (rdb_ice_state, the SIS2 slot, continues the comment above.)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_state.F90
     # Sea-ice PR 24: analytic initial-condition path (uniform/latitudes
     # concentration seeding). Host-side setup code, no device kernel; depends on
@@ -185,6 +194,10 @@ set(CORE_SOURCES
     # face/centre ghost-wrap helpers, declared earlier in this file at the
     # ocean/boundary entry).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_evp.F90
+    # CICE6 port D9.0: C-grid ice metrics name map + face-pair halo wrapper;
+    # depends on rdb_ocean_metrics, rdb_ocean_halo, rdb_ocean_periodic,
+    # rdb_ocean_fold_apply (all declared earlier in this file).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_cgrid_metrics.F90
     # Sea-ice PR 1: ocean-side frazil accumulator (freezing-point clamp), called
     # from the driver after each ocean outer step.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_frazil.F90
