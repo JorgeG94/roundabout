@@ -258,9 +258,15 @@ set(RDB_TESTS
     "test_ocean_ice_fold|test_ocean_ice_fold|collect_ocean_ice_fold_tests|ocean_ice_fold|ocean"
     "test_ocean_ice_evp|test_ocean_ice_evp|collect_ocean_ice_evp_tests|ocean_ice_evp|ocean"
     "test_cice_cgrid_metrics|test_cice_cgrid_metrics|collect_cice_cgrid_metrics_tests|cice_cgrid_metrics|ocean"
+    "test_cice_dyn_c_kernels|test_cice_dyn_c_kernels|collect_cice_dyn_c_kernels_tests|cice_dyn_c_kernels|ocean"
+    "test_cice_dyn_c_engine|test_cice_dyn_c_engine|collect_cice_dyn_c_engine_tests|cice_dyn_c_engine|ocean"
+    "test_cice_step_plan|test_cice_step_plan|collect_cice_step_plan_tests|cice_step_plan|ocean"
+    "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
     "test_ocean_ice_evp_fold|test_ocean_ice_evp_fold|collect_ocean_ice_evp_fold_tests|ocean_ice_evp_fold|ocean"
     "test_ocean_ice_restart|test_ocean_ice_restart|collect_ocean_ice_restart_tests|ocean_ice_restart|ocean"
     "test_ocean_ice_diags|test_ocean_ice_diags|collect_ocean_ice_diags_tests|ocean_ice_diags|ocean"
+    "test_ocean_ice_aggregates|test_ocean_ice_aggregates|collect_ocean_ice_aggregates_tests|ocean_ice_aggregates|ocean"
+    "test_ocean_ice_melt_potential|test_ocean_ice_melt_potential|collect_ocean_ice_melt_potential_tests|ocean_ice_melt_potential|ocean"
     "test_ocean_ice_init|test_ocean_ice_init|collect_ocean_ice_init_tests|ocean_ice_init|ocean"
     "test_ocean_ice_stress_mag|test_ocean_ice_stress_mag|collect_ocean_ice_stress_mag_tests|ocean_ice_stress_mag|ocean"
     "test_ocean_sw_penetration|test_ocean_sw_penetration|collect_ocean_sw_penetration_tests|ocean_sw_penetration|ocean"
@@ -692,6 +698,11 @@ set(RDB_CICE_TESTS
     "test_cice_therm1|test_cice_therm1|collect_cice_therm1_tests|cice_therm1|ocean"
     "test_cice_radiation|test_cice_radiation|collect_cice_radiation_tests|cice_radiation|ocean"
     "test_cice_therm2|test_cice_therm2|collect_cice_therm2_tests|cice_therm2|ocean"
+    "test_cice_sw_wiring|test_cice_sw_wiring|collect_cice_sw_wiring_tests|cice_sw_wiring|ocean"
+    "test_cice_evp_c|test_cice_evp_c|collect_cice_evp_c_tests|cice_evp_c|ocean"
+    "test_cice_upwind|test_cice_upwind|collect_cice_upwind_tests|cice_upwind|ocean"
+    "test_cice_ridge_ice|test_cice_ridge_ice|collect_cice_ridge_ice_tests|cice_ridge_ice|ocean"
+    "test_cice_atm_inputs|test_cice_atm_inputs|collect_cice_atm_inputs_tests|cice_atm_inputs|ocean"
 )
 
 # Shared helpers of the ice tests (deterministic columns, ledger, golden

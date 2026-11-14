@@ -3404,6 +3404,14 @@ class OceanIce(Group):
         default=True,
     )
 
+    hfreeze = Real(
+        'hfreeze',
+        doc='Depth cap of the melt-potential (frzmlt) integral, capped by the boundary-layer depth where KPP/EPBL provide one; -1 = off (OM3 HFREEZE = 10)',
+        units='m',
+        required=False,
+        default=-1.0,
+    )
+
     bound_salinity = Bool(
         'bound_salinity',
         doc='Floor top-layer salinity at min_salinity after the ice salt exchange (OM3 BOUND_SALINITY; non-conservative; default off)',
@@ -3468,7 +3476,7 @@ class OceanIce(Group):
 
     p0 = Real(
         'p0',
-        doc='Ice-strength pressure constant (SIS2 ICE_STRENGTH_PSTAR)',
+        doc='Ice-strength pressure constant (SIS2 ICE_STRENGTH_PSTAR); read by dyn_scheme=sis2_c only (dyn_scheme=cice_c reads Pstar of &ocean_ice_ridge_nml)',
         units='Pa',
         required=False,
         default=27500.0,
@@ -3478,7 +3486,7 @@ class OceanIce(Group):
 
     c0 = Real(
         'c0',
-        doc='Ice-strength exponent constant (SIS2 ICE_STRENGTH_CSTAR)',
+        doc='Ice-strength exponent constant (SIS2 ICE_STRENGTH_CSTAR); read by dyn_scheme=sis2_c only (dyn_scheme=cice_c reads Cstar of &ocean_ice_ridge_nml)',
         units='',
         required=False,
         default=20.0,
@@ -3617,6 +3625,15 @@ class OceanIce(Group):
         required=False,
         default='icepack',
         allowed=('icepack', 'cesm'),
+        dead_on_ocean_path="scheme='cice' only; inert until the CICE6 port is runnable (wired by the PR that consumes it)",
+    )
+
+    dt_ice = Real(
+        'dt_ice',
+        doc="scheme='cice': ice time step; <= 0 is the outer ocean step, a positive value must equal &time_nml dt_fixed (refused otherwise)",
+        units='s',
+        required=False,
+        default=-1.0,
         dead_on_ocean_path="scheme='cice' only; inert until the CICE6 port is runnable (wired by the PR that consumes it)",
     )
 
@@ -3988,20 +4005,18 @@ class OceanIceRidge(Group):
 
     Pstar = Real(
         'Pstar',
-        doc='Hibler (1979) strength constant, kstrength=0; must be > 0',
+        doc='Hibler (1979) strength constant, kstrength=0; must be > 0.  Read by &ocean_ice_dyn_nml dyn_scheme=cice_c (the sis2_c core reads p0 of &ocean_ice_nml)',
         units='N/m',
         required=False,
         default=27500.0,
-        dead_on_ocean_path="scheme='cice' only; inert until the CICE6 port is runnable (wired by the PR that consumes it)",
     )
 
     Cstar = Real(
         'Cstar',
-        doc='Hibler (1979) concentration constant, kstrength=0; must be > 0',
+        doc='Hibler (1979) concentration constant, kstrength=0; must be > 0.  Read by &ocean_ice_dyn_nml dyn_scheme=cice_c (the sis2_c core reads c0 of &ocean_ice_nml)',
         units='',
         required=False,
         default=20.0,
-        dead_on_ocean_path="scheme='cice' only; inert until the CICE6 port is runnable (wired by the PR that consumes it)",
     )
 
 
@@ -4076,9 +4091,156 @@ class OceanIceAtm(Group):
 
 
 class OceanIceDyn(Group):
-    """`&ocean_ice_dyn_nml` -- CICE-port ice dynamics and transport knobs (scheme='cice'; upstream CICE defaults)."""
+    """`&ocean_ice_dyn_nml` -- CICE-port ice dynamics and transport knobs (upstream CICE code defaults; the EVP keys act under dyn_scheme='cice_c' (the C-grid EVP core on the SIS2-derived ice state); illegal EVP values are collected by the configure-time check, not rejected by the parser)."""
 
     _nml_name = 'ocean_ice_dyn'
+
+    dyn_scheme = Enum(
+        'dyn_scheme',
+        doc='Ice dynamics core: sis2_c = the SIS2 C-grid EVP (default, unchanged), cice_c = the CICE6 C-grid EVP (Lemieux et al. 2024) coupled to the ocean through the sea-surface tilt and the ocean surface current; needs &ocean_ice_nml enable and dynamics, nghost >= 3, one rank, no tripolar fold',
+        units='',
+        required=False,
+        default='sis2_c',
+        allowed=('sis2_c', 'cice_c'),
+    )
+
+    ndte = Int(
+        'ndte',
+        doc='Elastic subcycles per dynamics step; must be >= 1',
+        units='',
+        required=False,
+        default=120,
+    )
+
+    elasticDamp = Real(
+        'elasticDamp',
+        doc='Damping parameter E of the classic EVP (Hunke 2001, arlx = 2 E ndte); must be > 0',
+        units='',
+        required=False,
+        default=0.36,
+    )
+
+    revised_evp = Bool(
+        'revised_evp',
+        doc='Revised EVP (Bouillon et al. 2013): arlx and brlx apply',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    arlx = Real(
+        'arlx',
+        doc='Revised EVP stress relaxation parameter alpha; must be > 0 when revised_evp',
+        units='',
+        required=False,
+        default=300.0,
+    )
+
+    brlx = Real(
+        'brlx',
+        doc='Revised EVP momentum relaxation parameter beta; must be > 0 when revised_evp',
+        units='',
+        required=False,
+        default=300.0,
+    )
+
+    e_yieldcurve = Real(
+        'e_yieldcurve',
+        doc='Aspect ratio of the elliptical yield curve; must be > 0',
+        units='',
+        required=False,
+        default=2.0,
+    )
+
+    e_plasticpot = Real(
+        'e_plasticpot',
+        doc='Aspect ratio of the elliptical plastic potential; must be > 0',
+        units='',
+        required=False,
+        default=2.0,
+    )
+
+    Ktens = Real(
+        'Ktens',
+        doc='Tensile strength fraction, T = Ktens P (Konig Beatty and Holland 2010); must be in [0, 1)',
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    deltaminEVP = Real(
+        'deltaminEVP',
+        doc='Minimum Delta of the viscosities (Hunke 2001); must be > 0',
+        units='1/s',
+        required=False,
+        default=1e-11,
+    )
+
+    capping_method = Str(
+        'capping_method',
+        doc='Viscosity capping: max (Hibler 1979) or sum (Kreyscher et al. 2000); other values are refused',
+        units='',
+        required=False,
+        default='max',
+        max_len=8,
+    )
+
+    dyn_area_min = Real(
+        'dyn_area_min',
+        doc='Minimum concentration for the dynamics; must be >= 0',
+        units='',
+        required=False,
+        default=1e-11,
+    )
+
+    dyn_mass_min = Real(
+        'dyn_mass_min',
+        doc='Minimum mass for the dynamics; must be >= 0',
+        units='kg/m^2',
+        required=False,
+        default=1e-10,
+    )
+
+    rheo_area_min = Real(
+        'rheo_area_min',
+        doc='Concentration below which the internal stress is dropped (free_drift_approx); must be >= 0',
+        units='',
+        required=False,
+        default=0.001,
+    )
+
+    free_drift_approx = Bool(
+        'free_drift_approx',
+        doc='Drop the internal stress below rheo_area_min',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    visc_method = Str(
+        'visc_method',
+        doc='Corner shear viscosity: avg_zeta (mean of the T viscosities) or avg_strength (rebuilt from the mean strength); other values are refused',
+        units='',
+        required=False,
+        default='avg_zeta',
+        max_len=16,
+    )
+
+    cdn_ocn = Real(
+        'cdn_ocn',
+        doc='Ice-ocean drag coefficient (upstream dragio); must be >= 0',
+        units='',
+        required=False,
+        default=0.00536,
+    )
+
+    vel_cap = Real(
+        'vel_cap',
+        doc='Face speed above which the velocity guard raises ICE_ERR_DYN_VEL (never clamps); must be > 0',
+        units='m/s',
+        required=False,
+        default=10.0,
+    )
 
     advection = Enum(
         'advection',
@@ -4096,6 +4258,15 @@ class OceanIceDyn(Group):
         units='',
         required=False,
         default=False,
+        dead_on_ocean_path="scheme='cice' only; inert until the CICE6 port is runnable (wired by the PR that consumes it)",
+    )
+
+    ndtd = Int(
+        'ndtd',
+        doc='Dynamics substeps per ice step; only 1 is supported (refused otherwise)',
+        units='',
+        required=False,
+        default=1,
         dead_on_ocean_path="scheme='cice' only; inert until the CICE6 port is runnable (wired by the PR that consumes it)",
     )
 
@@ -7880,4 +8051,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 859
+N_KNOBS = 880
