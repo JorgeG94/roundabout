@@ -171,6 +171,7 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_dyn_c_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_flux_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_ledger.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_ledger_terms.F90
     # CICE-port ice step sequencer (D11.3): stage order, cadence, error
     # enforcement; needs the slots above and the ice-core drivers.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_step_cice.F90
@@ -204,6 +205,10 @@ set(CORE_SOURCES
     # depends on rdb_ocean_metrics, rdb_ocean_halo, rdb_ocean_periodic,
     # rdb_ocean_fold_apply (all declared earlier in this file).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_cgrid_metrics.F90
+    # CICE6 port D10.6: the transport's decomposition seam (collectives, the
+    # distributed fold pairing, the category-state halo); uses rdb_halo,
+    # rdb_ocean_halo, rdb_ocean_fold_exchange.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_transport_seam_comm.F90
     # CICE6 port D9.2: C-grid EVP driver on the SIS2-derived state (coupling
     # kernels, subcycle loop with the face halo, strocnT).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_dyn_c.F90
@@ -259,6 +264,7 @@ set(CORE_SOURCES
     # rdb_ocean_metrics (both declared above).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/rdb_ocean_stability_audit.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/rdb_ocean_balance.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_diag_ice_cice.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_diag_fills.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_diag_derived.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_console_stats.F90

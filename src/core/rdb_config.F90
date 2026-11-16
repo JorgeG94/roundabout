@@ -383,6 +383,15 @@ module rdb_config
          !! `Q_heat`/`Q_salt` from it.  Individual components carry no
          !! knobs of their own — they are filled by fillers (readers,
          !! the ice coupler, ...), not by this namelist.
+      character(len=16) :: freshwater = "none"
+         !! What the surface fresh-water MASS fluxes (`lprec`, `fprec`,
+         !! `evap`, `lrunoff`, `frunoff`) do.  `"none"` (default): nothing,
+         !! they carry enthalpy only (bit-identical).  `"virtual"`: their net
+         !! `F` (kg m-2 s-1, into the ocean) becomes the virtual salt flux
+         !! `-S_surf*F` in its own component slot `salt_fw`, summed by the
+         !! assembler; no column mass moves (Griffies et al. 2001).
+         !! `"mass"` (a real Boussinesq mass source) is reserved and refused
+         !! at configure.  Requires `enable_components`.
    end type ocean_forcing_config_t
 
    type :: ocean_ice_config_t
@@ -450,6 +459,11 @@ module rdb_config
          !! OM3 `RECLAIM_FRAZIL`: spend the standing frazil bank on a warm
          !! surface layer before the sweep.  Default `.true.` (the OM3
          !! value) but USED ONLY with `frazil_column`; inert otherwise.
+      logical :: ledger = .false.
+         !! `scheme = "cice"` only: run the named-term conservation ledger
+         !! (`rdb_ice_ledger_terms`) every ice step, restart-carried, and print its
+         !! residual line at the console cadence.  Default off: the step takes none of
+         !! it and the run is bit-identical.
       real(wp) :: hfreeze = -1.0_wp
          !! Depth cap [m] of the melt-potential integral
          !! (`rdb_ice_melt_potential`; OM3 `HFREEZE` = 10): the sea ice's
@@ -755,12 +769,19 @@ module rdb_config
          !! Face speed above which `ICE_ERR_DYN_VEL` is raised [m/s]; > 0.
       character(len=8) :: advection = "remap"
          !! Horizontal transport of the ice state: `"remap"` (incremental
-         !! remapping, Lipscomb and Hunke 2004; upstream default, REFUSED until
-         !! the remap PR) or `"upwind"` (first-order upwind).
+         !! remapping, Lipscomb and Hunke 2004; upstream default; needs three
+         !! ghost cells) or `"upwind"` (first-order upwind).
       logical :: transport_check = .false.
          !! Run the transport checks (non-finite entry, negative area, CFL,
          !! conservation of area and of area-weighted tracers, monotonicity);
          !! costs extra reductions and, for monotonicity, scratch bounds.
+      integer :: transport_buffer_mib = 1024
+         !! `advection = "remap"`: budget [MiB] of the flux and reconstruction buffers of ONE category
+         !! batch (the largest batch of category indices that fits is used, at least one).  Bigger
+         !! is faster (fewer launches), smaller is leaner; at least ONE category index is always
+         !! processed per batch, whatever the budget (the workspace logs the batch and warns when one
+         !! index alone exceeds it); the packed fields and the departure
+         !! geometry are extra.  Inert under `"upwind"`.
       integer :: ndtd = 1
          !! Dynamics substeps per ice step (upstream `ndtd`).  Only 1 is
          !! supported: the transport and ridging steps are written for a

@@ -246,6 +246,7 @@ set(RDB_TESTS
     "test_ocean_surface_flux|test_ocean_surface_flux|collect_ocean_surface_flux_tests|ocean_surface_flux|ocean"
     "test_ocean_bulk_flux|test_ocean_bulk_flux|collect_ocean_bulk_flux_tests|ocean_bulk_flux|ocean"
     "test_ocean_surface_forcing_type|test_ocean_surface_forcing_type|collect_ocean_surface_forcing_type_tests|ocean_surface_forcing_type|ocean"
+    "test_ocean_surface_freshwater|test_ocean_surface_freshwater|collect_ocean_surface_freshwater_tests|ocean_surface_freshwater|ocean"
     "test_ocean_forcing_rho_ref|test_ocean_forcing_rho_ref|collect_ocean_forcing_rho_ref_tests|ocean_forcing_rho_ref|ocean"
     "test_ocean_frazil|test_ocean_frazil|collect_ocean_frazil_tests|ocean_frazil|ocean"
     "test_ocean_ice_enthalpy|test_ocean_ice_enthalpy|collect_ocean_ice_enthalpy_tests|ocean_ice_enthalpy|ocean"
@@ -263,6 +264,10 @@ set(RDB_TESTS
     "test_cice_step_plan|test_cice_step_plan|collect_cice_step_plan_tests|cice_step_plan|ocean"
     "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
     "test_cice_engine|test_cice_engine|collect_cice_engine_tests|cice_engine|ocean"
+    "test_cice_forcing|test_cice_forcing|collect_cice_forcing_tests|cice_forcing|ocean"
+    "test_cice_closure|test_cice_closure|collect_cice_closure_tests|cice_closure|ocean"
+    "test_cice_stefan_column|test_cice_stefan_column|collect_cice_stefan_column_tests|cice_stefan_column|ocean"
+    "test_cice_diags|test_cice_diags|collect_cice_diags_tests|cice_diags|ocean"
     "test_ocean_ice_evp_fold|test_ocean_ice_evp_fold|collect_ocean_ice_evp_fold_tests|ocean_ice_evp_fold|ocean"
     "test_ocean_ice_restart|test_ocean_ice_restart|collect_ocean_ice_restart_tests|ocean_ice_restart|ocean"
     "test_ocean_ice_diags|test_ocean_ice_diags|collect_ocean_ice_diags_tests|ocean_ice_diags|ocean"
@@ -453,6 +458,7 @@ set(RDB_STATIC_CORE_TESTS test_remap_pqm)
 # built thread-safe (OMP_NUM_THREADS=1 prevents crashes when the OpenMP runtime
 # is active via -mp=multicore or -fopenmp).
 set(NETCDF_TESTS
+    test_cice_diags
     test_static_2d_reader
     test_ocean_cavity_draft_file
     test_ocean_periodic_seam_file
@@ -470,6 +476,7 @@ set(NETCDF_TESTS
     test_ocean_driver_diag
     test_ocean_restart
     test_ocean_restart_engine
+    test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_evp
     test_ocean_ice_restart
@@ -501,6 +508,7 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_driver_diag
     test_ocean_restart
     test_ocean_restart_engine
+    test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_restart
     test_driver_ocean)
@@ -631,6 +639,14 @@ foreach(row ${RDB_TESTS})
   endif()
   target_link_libraries(${test_name} PRIVATE ${_core_for_test} rdb_analytical
                                              test-drive::test-drive)
+  if(test_name STREQUAL "test_cice_forcing"
+     OR test_name STREQUAL "test_cice_closure"
+     OR test_name STREQUAL "test_ocean_surface_freshwater"
+     OR test_name STREQUAL "test_ocean_restart_engine")
+    # the synthetic prescribed atmosphere shared by the two engine tests
+    target_sources(${test_name}
+                   PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test_cice_synth_atm.F90)
+  endif()
   if(RDB_ENABLE_MPI AND ${test_name} IN_LIST MPI_LAUNCH_TESTS)
     add_test(NAME rdb_${test_name}
              COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 1
@@ -640,6 +656,12 @@ foreach(row ${RDB_TESTS})
   endif()
   set_tests_properties(rdb_${test_name} PROPERTIES LABELS
                                                    "${TEST_REGIME_LABELS}")
+  if(test_name STREQUAL "test_cice_closure")
+    # the dynamics-only case freezes the thermodynamics, a harness-only switch
+    set_tests_properties(
+      rdb_${test_name}
+      PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1;RDB_ICE_ALLOW_SKIP_THERMO=1")
+  endif()
   if(${test_name} IN_LIST NETCDF_TESTS)
     set_tests_properties(rdb_${test_name} PROPERTIES ENVIRONMENT
                                                      "OMP_NUM_THREADS=1")
@@ -706,6 +728,8 @@ set(RDB_CICE_TESTS
     "test_cice_atm_inputs|test_cice_atm_inputs|collect_cice_atm_inputs_tests|cice_atm_inputs|ocean"
     "test_cice_remap_geom|test_cice_remap_geom|collect_cice_remap_geom_tests|cice_remap_geom|ocean"
     "test_cice_remap_recon|test_cice_remap_recon|collect_cice_remap_recon_tests|cice_remap_recon|ocean"
+    "test_cice_remap_flux|test_cice_remap_flux|collect_cice_remap_flux_tests|cice_remap_flux|ocean"
+    "test_cice_evp_c_fold|test_cice_evp_c_fold|collect_cice_evp_c_fold_tests|cice_evp_c_fold|ocean"
 )
 
 # Shared helpers of the ice tests (deterministic columns, ledger, golden
@@ -762,6 +786,7 @@ if(RDB_ENABLE_MPI)
       test_ocean_fold_exchange_mpi
       test_ocean_fold_sites_mpi
       test_ocean_decomp_bitid_mpi
+      test_cice_remap_decomp_mpi
       test_ocean_ke_probe_mpi)
   set(MPI_TEST_NPROCS_test_halo_mpi 4)
   set(MPI_TEST_NPROCS_test_halo_ocean_mpi 4)
@@ -772,6 +797,7 @@ if(RDB_ENABLE_MPI)
   set(MPI_TEST_NPROCS_test_ocean_fold_exchange_mpi 2)
   set(MPI_TEST_NPROCS_test_ocean_fold_sites_mpi 2)
   set(MPI_TEST_NPROCS_test_ocean_decomp_bitid_mpi 2)
+  set(MPI_TEST_NPROCS_test_cice_remap_decomp_mpi 2)
   set(MPI_TEST_NPROCS_test_ocean_ke_probe_mpi 4)
   # Per-test regime label (same values as the RDB_TESTS 5th field;
   # classification is by the source path of the modules each test imports).
@@ -784,6 +810,7 @@ if(RDB_ENABLE_MPI)
   set(MPI_TEST_REGIME_test_ocean_fold_exchange_mpi ocean)
   set(MPI_TEST_REGIME_test_ocean_fold_sites_mpi ocean)
   set(MPI_TEST_REGIME_test_ocean_decomp_bitid_mpi ocean)
+  set(MPI_TEST_REGIME_test_cice_remap_decomp_mpi ocean)
   set(MPI_TEST_REGIME_test_ocean_ke_probe_mpi ocean)
   # Writes + reads NetCDF inputs (the per-rank windowed readers).
   set(MPI_NETCDF_TESTS test_ocean_decomp_bitid_mpi)
@@ -1114,6 +1141,19 @@ if(RDB_ENABLE_MPI)
   set_tests_properties(
     rdb_test_ocean_decomp_bitid_mpi_1rank rdb_test_ocean_decomp_bitid_mpi_4rank
     PROPERTIES LABELS "ocean" ENVIRONMENT "OMP_NUM_THREADS=1" TIMEOUT 14400)
+  # CICE6 port D10.6: the incremental-remapping transport, every px x py layout
+  # of 1/2/4 ranks vs the serial run (owned cells bitwise), the tripolar fold
+  # seam included.  The 2-rank leg is the unsuffixed MPI_TESTS entry.
+  foreach(_np 1 4)
+    add_test(NAME rdb_test_cice_remap_decomp_mpi_${_np}rank
+             COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${_np}
+                     $<TARGET_FILE:test_cice_remap_decomp_mpi>)
+    set_tests_properties(
+      rdb_test_cice_remap_decomp_mpi_${_np}rank
+      PROPERTIES LABELS "ocean" ENVIRONMENT "OMP_NUM_THREADS=1")
+  endforeach()
+  set_tests_properties(rdb_test_cice_remap_decomp_mpi
+                       PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1")
   # OM3 C2c-3b: atm-state provider + ocean bulk-flux consumer, 1 vs 2x2
   # bit-identity (atm%tas, ss%tau_x/tau_y, sf%q_sens physical cells). Not part
   # of the generic MPI_TESTS foreach above (it needs exactly the {1,4}rank legs

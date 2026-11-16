@@ -25,6 +25,7 @@ module rdb_ice_cice_run
    use rdb_config, only: config_t
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
+   use rdb_safe_math, only: safe_cos, safe_sin
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_flux_state, only: ice_flux_t
@@ -32,11 +33,19 @@ module rdb_ice_cice_run
    use rdb_ice_step_cice, only: ice_step_work_t, ICE_STEP_INIT_OK
    use rdb_ice_flux_avg, only: ice_flux_avg_t
    use rdb_ice_import_ocean, only: ice_ocean_in_t
-   use rdb_ice_transport_cice, only: transport_cice_ws_t
+   use rdb_ice_transport_cice, only: transport_cice_ws_t, transport_result_t
+   use rdb_ice_remap_flux, only: remap_ledger_t
+   use rdb_ice_params, only: ICE_ADVECT_REMAP
+   use rdb_ice_ledger_terms, only: ice_term_ledger_t
    implicit none
    private
 
    public :: ice_cice_run_t
+   public :: ICE_LCUM_N, ICE_LCUM_NCLIP, ICE_LCUM_AREA, ICE_LCUM_VICE, ICE_LCUM_VSNO, ICE_LCUM_EICE, ICE_LCUM_ESNO
+
+   integer, parameter :: ICE_LCUM_NCLIP = 1, ICE_LCUM_AREA = 2, ICE_LCUM_VICE = 3, ICE_LCUM_VSNO = 4
+   integer, parameter :: ICE_LCUM_EICE = 5, ICE_LCUM_ESNO = 6, ICE_LCUM_N = 6
+      !! Slots of `ice_cice_run_t%ledger_cum`.
 
    type :: ice_cice_run_t
       logical :: is_init = .false.
@@ -58,6 +67,18 @@ module rdb_ice_cice_run
       type(ice_flux_avg_t) :: avg
       type(ice_ocean_in_t) :: oin
       type(transport_cice_ws_t) :: tws
+      type(transport_result_t) :: tres
+         !! The result of the LAST transport call (host scalars, not restart state): `tres%ledger` is
+         !! what the remap update's guards created or dropped that step (clipped cells and area,
+         !! dropped volume and enthalpy content), for the conservation ledger to book.
+      real(wp) :: ledger_cum(ICE_LCUM_N) = 0.0_wp
+         !! The same, summed over the whole run (RESTART state: optional scalars `ice_remap_*`, so a resumed run
+         !! continues the total; a checkpoint without them restarts it at 0).  Entries `ICE_LCUM_NCLIP`
+         !! (clipped cells, as a real), `_AREA`, `_VICE`, `_VSNO`, `_EICE`, `_ESNO`: the fields of `remap_ledger_t`.
+      type(ice_term_ledger_t) :: ledger
+         !! The named-term conservation ledger (`&ocean_ice_nml ledger`; inert otherwise).
+      logical :: skip_thermo = .false.
+         !! DIAGNOSTIC: skip the thermodynamic stages (the dynamics-only invariance test).  Never set in a run.
       real(wp), allocatable :: cosA(:, :), sinA(:, :)
          !! Cosine and sine of the grid angle at T (static, set by `finalize`).
       real(wp), allocatable :: u_tas(:, :), u_huss(:, :), u_uas(:, :), u_vas(:, :), u_psl(:, :)
@@ -110,8 +131,11 @@ contains
          return
       end if
       call this%avg%init(grid)
+      call this%ledger%init(cice, cfg%ocean%ice%ledger)
       call this%oin%init(grid)
-      call this%tws%init(nx, ny, cice%ncat, cice%nilyr, cice%nslyr, .false., e)
+      call this%tws%init(nx, ny, cice%ncat, cice%nilyr, cice%nslyr, .false., e, &
+                         remap=(cice%p%transport%advection == ICE_ADVECT_REMAP), &
+                         remap_flux_bytes_max=int(cfg%ocean%ice_dyn%transport_buffer_mib, int64)*1048576_int64)
       if (e /= 0) then
          ierr = 4
          return
@@ -131,19 +155,21 @@ contains
       this%mapped = .false.
    end subroutine run_init
 
-   subroutine run_finalize(this, wet_T, angle_dx)
+   subroutine run_finalize(this, wet_T, angle_dx, tarea)
       !! Setup values that need the final metrics (host loops, BEFORE `enter_data`): the wet
       !! mask of the work slot (`wet_T > 0.5`) and `cos/sin` of the grid angle.
       class(ice_cice_run_t), intent(inout) :: this
-      real(wp), intent(in) :: wet_T(:, :), angle_dx(:, :)
+      real(wp), intent(in) :: wet_T(:, :), angle_dx(:, :), tarea(:, :)
+         !! `tarea`: the T-cell areas of the C-grid metrics (the ledger's weights).
       integer :: i, j
 
       if (.not. this%is_init) return
+      call this%ledger%set_area(tarea)
       call this%work%set_wet(wet_T > 0.5_wp)
       do j = 1, this%ny
          do i = 1, this%nx
-            this%cosA(i, j) = cos(angle_dx(i, j))   ! intrinsic-lint-ok: setup only, never inside a kernel
-            this%sinA(i, j) = sin(angle_dx(i, j))
+            this%cosA(i, j) = safe_cos(angle_dx(i, j))
+            this%sinA(i, j) = safe_sin(angle_dx(i, j))
          end do
       end do
    end subroutine run_finalize
@@ -158,6 +184,7 @@ contains
       call this%avg%enter_data()
       call this%oin%enter_data()
       call this%tws%enter_data()
+      call this%ledger%enter_data()
       !$acc enter data copyin(this%cosA, this%sinA)
       !$acc enter data copyin(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
       !$acc enter data copyin(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
@@ -171,6 +198,7 @@ contains
       !$acc exit data delete(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
       !$acc exit data delete(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
       !$acc exit data delete(this%cosA, this%sinA)
+      call this%ledger%exit_data()
       call this%tws%exit_data()
       call this%oin%exit_data()
       call this%avg%exit_data()
@@ -185,6 +213,7 @@ contains
 
       if (this%mapped) call this%exit_data()
       call this%tws%destroy()
+      call this%ledger%destroy()
       call this%oin%destroy()
       call this%avg%destroy()
       call this%work%destroy()
@@ -205,7 +234,7 @@ contains
       nbytes = 0_int64
       if (.not. this%is_init) return
       nbytes = this%flux%bytes() + this%rad%bytes() + this%work%bytes() + this%avg%bytes() &
-               + this%oin%bytes() + this%tws%bytes() &
+               + this%oin%bytes() + this%tws%bytes() + this%ledger%bytes() &
                + arr_bytes(this%cosA) + arr_bytes(this%sinA) &
                + arr_bytes(this%u_tas) + arr_bytes(this%u_huss) + arr_bytes(this%u_uas) &
                + arr_bytes(this%u_vas) + arr_bytes(this%u_psl) + arr_bytes(this%u_rlds) &
@@ -221,6 +250,13 @@ contains
       if (.not. this%is_init) return
       call this%work%register_restart(reg)
       call this%avg%register_restart(reg)
+      call this%ledger%register_restart(reg)
+      call reg%register_scalar("ice_remap_n_clip", this%ledger_cum(ICE_LCUM_NCLIP), optional=.true.)
+      call reg%register_scalar("ice_remap_clip_area", this%ledger_cum(ICE_LCUM_AREA), optional=.true.)
+      call reg%register_scalar("ice_remap_drop_vice", this%ledger_cum(ICE_LCUM_VICE), optional=.true.)
+      call reg%register_scalar("ice_remap_drop_vsno", this%ledger_cum(ICE_LCUM_VSNO), optional=.true.)
+      call reg%register_scalar("ice_remap_drop_eice", this%ledger_cum(ICE_LCUM_EICE), optional=.true.)
+      call reg%register_scalar("ice_remap_drop_esno", this%ledger_cum(ICE_LCUM_ESNO), optional=.true.)
    end subroutine run_register_restart
 
 end module rdb_ice_cice_run
