@@ -112,7 +112,7 @@ module rdb_ice_transport_cice
    !! of the CFL check, the pack, the entry checks, the geometry, the reconstruction
    !! input, the result checks and the unpack are summed (OR-ed) over the ranks before
    !! the step goes on or stops, so `res%ierr` and `res%cfg` are the same on every rank
-   !! (`res%ledger` stays this rank's owned sum; the ledger reduces it).  The configuration
+   !! (`res%ledger` stays this rank's owned plain sum, a diagnostic; the conservation ledger books the per-cell record `fw%clip` with the EFP sums instead).  The configuration
    !! verdict (tile range, table, workspace) and the `ok` flags of the conservation sums and
    !! the bounds are reduced too (a refusing or unable tile refuses/disables everywhere).  The
    !! counts `res%n_*` are decomposition-DEPENDENT diagnostics: the CFL check and the entry
@@ -133,8 +133,7 @@ module rdb_ice_transport_cice
    !! Pinned by `test_cice_remap_decomp_mpi` (every px x py layout of 1, 2 and 4 ranks
    !! against the serial run, owned cells bitwise, the fold with `px = 1` and `px > 1`).
    !! Not gated: the `upwind` advection's fold seam (it computes each face flux from
-   !! one donor and passed the same decomposition cases, but its fold row is not
-   !! paired), and the configuration refusals (range, table) are assumed uniform: a
+   !! one donor, and its fold row is not paired: `TRANSPORT_CFG_FOLD` refuses it across the fold), and the configuration refusals (range, table) are assumed uniform: a
    !! tile too small for the ring is refused on that rank only.
    !!
    !! **Conservation** is to round-off (one division by the cell area, the
@@ -171,8 +170,8 @@ module rdb_ice_transport_cice
    use rdb_ice_remap_recon_batch, only: remap_recon_batch_t
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_ice_remap_flux, only: remap_flux_workspace_t, remap_ledger_t, remap_flux_bytes_per_index, remap_advect, remap_default_nbatch, REMAP_CFG_OK, &
-                                 REMAP_CFG_TABLE, REMAP_CFG_RANGE
+   use rdb_ice_remap_flux, only: remap_flux_workspace_t, remap_ledger_t, remap_flux_bytes_per_index, remap_advect, &
+                                 remap_clip_reset, remap_default_nbatch, REMAP_CFG_OK, REMAP_CFG_TABLE, REMAP_CFG_RANGE
    use rdb_ice_upwind, only: upwind_advect, upwind_empty_tsfc, upwind_table_ok, UPWIND_CFG_OK, UPWIND_CFG_DEPEND, &
                              UPWIND_THICK_FLOOR
    implicit none
@@ -180,7 +179,7 @@ module rdb_ice_transport_cice
 
    public :: ICE_TRANSPORT_POST_NONE, ICE_TRANSPORT_POST_AGGREGATE, ICE_TRANSPORT_POST_CLEANUP
    public :: TRANSPORT_CFG_OK, TRANSPORT_CFG_PARAMS, TRANSPORT_CFG_WORKSPACE, TRANSPORT_CFG_TABLE, TRANSPORT_CFG_RANGE
-   public :: TRANSPORT_CFG_REMAP, TRANSPORT_REMAP_FLUX_BYTES_MAX
+   public :: TRANSPORT_CFG_REMAP, TRANSPORT_CFG_FOLD, TRANSPORT_REMAP_FLUX_BYTES_MAX
    public :: transport_cice_ws_t, transport_result_t
    public :: ice_step_transport, transport_conservation_compare_floor
 
@@ -205,6 +204,9 @@ module rdb_ice_transport_cice
    integer, parameter :: TRANSPORT_CFG_REMAP = 5
       !! `advection = remap` and the workspace was not built with `remap = .true.`, or the remap refused (land mask not 0/1,
       !! workspaces of different extents).
+   integer, parameter :: TRANSPORT_CFG_FOLD = 6
+      !! `advection = upwind` across a tripolar fold: its fold-row face flux is not paired (the configure-time refusal
+      !! of `ice_config_check` backstopped here for a caller that skips validation).
    integer(int64), parameter :: TRANSPORT_REMAP_FLUX_BYTES_MAX = 1073741824_int64
       !! Default budget of the remap flux and reconstruction buffers (1 GiB): the category batch is the largest that fits.
 
@@ -278,7 +280,7 @@ contains
    ! workspace
    ! ------------------------------------------------------------------
 
-   subroutine tcw_init(this, nx, ny, ncat, nilyr, nslyr, want_bounds, ierr, remap, remap_nbatch, remap_flux_bytes_max)
+   subroutine tcw_init(this, nx, ny, ncat, nilyr, nslyr, want_bounds, ierr, remap, remap_nbatch, remap_flux_bytes_max, ledger)
       !! Build the table for `nilyr`/`nslyr`, allocate both packed workspaces
       !! and the check scratch.  `ierr /= 0` (a `TT_ERR_*` or
       !! `TRANSPORT_CFG_*`): nothing is left allocated.  `remap = .true.`
@@ -293,12 +295,17 @@ contains
       logical, intent(in), optional :: remap
       integer, intent(in), optional :: remap_nbatch
       integer(int64), intent(in), optional :: remap_flux_bytes_max
+      logical, intent(in), optional :: ledger
+         !! Also the remap's per-cell clip record (`fw%clip`) for the conservation ledger (default off).
       type(transport_workspace_t) :: tmp
       integer :: ierr2, nbatch
       integer(int64) :: bmax
 
       ierr = 0
       call this%destroy()
+      ! a fresh decomposition seam: a workspace re-initialised for a new run must not carry the previous run's binding (a
+      ! stale `nbatch` skips the bind and with it the fold-buffer reserve)
+      this%seam = transport_seam_t()
       if (nslyr /= 1) then
          ierr = TRANSPORT_CFG_PARAMS
          return
@@ -339,7 +346,7 @@ contains
          if (present(remap_nbatch)) nbatch = remap_nbatch
          call this%gw%init(nx, ny)
          call this%rb%init(nx, ny, ncat, this%ntrace, nbatch, ierr2)
-         if (ierr2 == 0) call this%fw%init(nx, ny, ncat, this%ntrace, nbatch, ierr2)
+         if (ierr2 == 0) call this%fw%init(nx, ny, ncat, this%ntrace, nbatch, ierr2, ledger=ledger)
          if (ierr2 /= 0) then
             call this%destroy()
             ierr = TRANSPORT_CFG_REMAP
@@ -480,6 +487,8 @@ contains
       nslg = w%nslyr
       ntrg = w%ntrace
       remap = p%transport%advection == ICE_ADVECT_REMAP
+      ! the conservation ledger's per-cell clip record is zero unless this step's remap writes it (an early return leaves zero)
+      call remap_clip_reset(w%fw)
       pi0 = is - 1
       pi1 = ie + 1
       pj0 = js - 1
@@ -504,7 +513,9 @@ contains
             cfg = TRANSPORT_CFG_RANGE
          end if
       else
-         if (.not. upwind_table_ok(w%a)) then
+         if (w%seam%fold) then
+            cfg = TRANSPORT_CFG_FOLD
+         else if (.not. upwind_table_ok(w%a)) then
             cfg = TRANSPORT_CFG_TABLE
          else if (is < 2 .or. ie > nxg - 1 .or. js < 2 .or. je > nyg - 1 .or. ie < is .or. je < js) then
             cfg = TRANSPORT_CFG_RANGE
