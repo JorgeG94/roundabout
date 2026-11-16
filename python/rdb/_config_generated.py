@@ -3291,6 +3291,15 @@ class OceanForcing(Group):
         default=False,
     )
 
+    freshwater = Enum(
+        'freshwater',
+        doc="Surface fresh-water mass fluxes (lprec/fprec/evap/lrunoff/frunoff): 'none' (default, enthalpy only), 'virtual' (virtual salt flux -S_surf*F, fixed column mass; needs enable_components) or 'mass' (reserved, refused at configure)",
+        units='',
+        required=False,
+        default='none',
+        allowed=('none', 'virtual', 'mass'),
+    )
+
 
 class OceanIce(Group):
     """`&ocean_ice_nml` -- Sea-ice model (SIS2 port) master switch + category/layer counts."""
@@ -3402,6 +3411,15 @@ class OceanIce(Group):
         units='',
         required=False,
         default=True,
+    )
+
+    ledger = Bool(
+        'ledger',
+        doc="scheme='cice': run the named-term ice conservation ledger every step and print its residual line at the console cadence (default off => bit-identical)",
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     hfreeze = Real(
@@ -4159,7 +4177,7 @@ class OceanIceDyn(Group):
 
     dyn_scheme = Enum(
         'dyn_scheme',
-        doc='Ice dynamics core: sis2_c = the SIS2 C-grid EVP (default, unchanged), cice_c = the CICE6 C-grid EVP (Lemieux et al. 2024) coupled to the ocean through the sea-surface tilt and the ocean surface current; needs &ocean_ice_nml enable and dynamics, nghost >= 3, one rank, no tripolar fold',
+        doc='Ice dynamics core: sis2_c = the SIS2 C-grid EVP (default, unchanged), cice_c = the CICE6 C-grid EVP (Lemieux et al. 2024) coupled to the ocean through the sea-surface tilt and the ocean surface current; needs &ocean_ice_nml enable and dynamics, nghost >= 3; runs on any rank count, a tripolar north fold included (px > 1 too)',
         units='',
         required=False,
         default='sis2_c',
@@ -4306,7 +4324,7 @@ class OceanIceDyn(Group):
 
     advection = Enum(
         'advection',
-        doc='Horizontal transport: remap = incremental remapping (Lipscomb and Hunke 2004; upstream default, refused until the remap PR), upwind = first-order upwind',
+        doc='Horizontal transport: remap = incremental remapping (Lipscomb and Hunke 2004; upstream default), upwind = first-order upwind',
         units='',
         required=False,
         default='remap',
@@ -4320,6 +4338,15 @@ class OceanIceDyn(Group):
         units='',
         required=False,
         default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    transport_buffer_mib = Int(
+        'transport_buffer_mib',
+        doc="advection='remap': memory budget [MiB] of the flux and reconstruction buffers of one category batch (bigger = fewer launches); at least one category index per batch whatever the budget; must be >= 1",
+        units='',
+        required=False,
+        default=1024,
         dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
@@ -8113,4 +8140,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 886
+N_KNOBS = 891

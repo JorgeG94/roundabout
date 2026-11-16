@@ -8,8 +8,8 @@
 !! ITD and floe-geometry knobs), `&ocean_ice_sw_nml` (albedo parameters),
 !! `&ocean_ice_ridge_nml` (ridging and strength), `&ocean_ice_dyn_nml` (C-grid
 !! EVP dynamics keys, `dyn_scheme` ("sis2_c" | "cice_c": which C-grid core runs under
-!! `scheme="sis2"`), and the transport keys `advection`, `transport_check`;
-!! `advection="remap"` is refused under `scheme="cice"` until the remap PR) and
+!! `scheme="sis2"`), and the transport keys `advection` ("remap" | "upwind", both
+!! runnable) and `transport_check`) and
 !! `&ocean_ice_atm_nml`
 !! (atmosphere-ice boundary layer; the option keys the port supports one value
 !! of are refused here with a message naming the value); every default is the
@@ -24,14 +24,15 @@
 !! `./rdb --validate-only`.  Value-level checks (an unsupported thermodynamics
 !! option, a non-positive `ahmax`) apply under either scheme; structure checks
 !! (layer and category counts, `hlim`) apply under `scheme="cice"`.
-!! `scheme="cice"` is runnable single-rank on the envelope the checks above spell out.
+!! `scheme="cice"` is runnable, on any rank count on walls and periodic edges, on the envelope the checks
+!! above spell out; the tripolar fold and (on several ranks) the named-term ledger stay refused.
 module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
-   use rdb_config, only: config_t
+   use rdb_config, only: config_t, ocean_ice_atm_config_t
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, &
-             ice_transport_params_t, ice_transport_params_valid, ice_params_t, ice_params_default, ice_constants, ice_constants_t, &
+                             ice_params_t, ice_params_default, ice_constants, ice_constants_t, &
                              ice_atm_params_finalize, ice_ridge_params_t, ice_ridge_params_default, &
                              ice_ridge_params_valid, ice_dyn_params_t, ice_dyn_params_default, &
                              ice_dyn_params_check, ICE_DYN_NMSG, ICE_VISC_AVG_ZETA, ICE_VISC_AVG_STRENGTH, &
@@ -97,10 +98,14 @@ contains
       type(ice_dyn_params_t) :: dyp
       integer :: dcodes(ICE_DYN_NMSG)
       integer :: ndc, k
-      type(ice_transport_params_t) :: tp
 
       msgs = ""
       n = 0
+
+      if (cfg%ocean%ice%ledger .and. .not. ice_scheme_is_cice(cfg)) then
+         call add_msg(msgs, n, "&ocean_ice_nml ledger = .true. needs scheme = 'cice' (the named-term ledger "// &
+                      "books the CICE-port stages; it would be silently inert under 'sis2')")
+      end if
 
       ! ---- structure: scheme and the not-yet-runnable refusal ----
       if (ice_scheme_is_cice(cfg)) then
@@ -163,17 +168,20 @@ contains
                             "scheme='cice'; leave dt_ice unset)")
             end if
          end if
-         if (cfg%px*cfg%py > 1) then
-            call add_msg(msgs, n, "&mpi_nml px*py > 1 is not supported by scheme='cice' "// &
-                         "yet (single rank until the multi-rank ice PRs land)")
+
+         ! only an EXPLICIT process grid is visible here; `engine_setup` repeats the refusal on the actual rank count
+         if (cfg%ocean%ice%ledger .and. cfg%px*cfg%py > 1) then
+            call add_msg(msgs, n, "the named-term ledger is single-rank (&ocean_ice_nml ledger = .true. with px*py > 1): it "// &
+                         "sums its terms over the owned cells of one rank and has no cross-rank reduction yet "// &
+                         "(use ledger = .false. with &mpi_nml px*py > 1)")
          end if
 
          ! ---- the engine envelope of the first runnable version ----
          if (.not. cfg%ocean%ice%enable) then
             call add_msg(msgs, n, "&ocean_ice_nml scheme='cice' needs enable=.true. (the ice slot)")
          end if
-         if (trim(adjustl(cfg%ocean%ice_dyn%advection)) /= "upwind") then
-            call add_msg(msgs, n, "&ocean_ice_dyn_nml scheme='cice' supports advection='upwind' only")
+         if (cfg%ocean%ice_dyn%transport_buffer_mib < 1) then
+            call add_msg(msgs, n, "&ocean_ice_dyn_nml transport_buffer_mib must be >= 1")
          end if
          if (trim(adjustl(cfg%ocean%bc%north)) == "tripolar_fold") then
             call add_msg(msgs, n, "&ocean_bc_nml scheme='cice' with a tripolar north fold is not "// &
@@ -212,11 +220,13 @@ contains
             call add_msg(msgs, n, "&ocean_ice_nml scheme='cice' needs transport=.true. (the ice is always "// &
                          "advected under this scheme)")
          end if
-         if (cfg%ocean%atm_forcing%enable .or. cfg%ocean%bulk_flux%enable) then
-            call add_msg(msgs, n, "&ocean_atm_forcing_nml / &ocean_bulk_flux_nml enable are not supported by "// &
-                         "scheme='cice' yet: the ocean-side blend needs this step's UNWEIGHTED wind stress, "// &
-                         "which the bulk forcing only publishes open-water weighted (use the uniform "// &
-                         "&ocean_ice_atm_nml uni_* atmosphere)")
+         if (cfg%ocean%atm_forcing%enable) then
+            ! One atmosphere: the prescribed state of the bulk forcing, or the uniform one.
+            if (uniform_atmosphere_set(cfg)) then
+               call add_msg(msgs, n, "&ocean_atm_forcing_nml enable together with the uniform atmosphere "// &
+                            "(&ocean_ice_atm_nml uni_*, &ocean_ice_nml sw_down / snowfall) is ambiguous: "// &
+                            "set one atmosphere, not both")
+            end if
          end if
          if (len_trim(cfg%ocean%dataovr%tau_x%file) > 0 .or. len_trim(cfg%ocean%dataovr%tau_y%file) > 0) then
             call add_msg(msgs, n, "&ocean_dataovr_nml tau_x/tau_y files are not supported by scheme='cice' "// &
@@ -348,15 +358,6 @@ contains
             call add_msg(msgs, n, "&ocean_ice_dyn_nml dyn_scheme='cice_c' needs nghost >= 3 (the "// &
                          "corner stress reaches three cells into the halo)")
          end if
-         if (cfg%px*cfg%py > 1) then
-            call add_msg(msgs, n, "&ocean_ice_dyn_nml dyn_scheme='cice_c' is single-rank for now "// &
-                         "(the multi-rank halo of the C-grid EVP arrives in a later PR); use "// &
-                         "dyn_scheme='sis2_c' or one rank")
-         end if
-         if (trim(adjustl(cfg%ocean%bc%north)) == "tripolar_fold") then
-            call add_msg(msgs, n, "&ocean_ice_dyn_nml dyn_scheme='cice_c' with a tripolar north fold "// &
-                         "is not wired yet (fold tests: PR D9.3); use dyn_scheme='sis2_c'")
-         end if
          if (cfg%ocean%ice_ridge%kstrength /= 0 .and. .not. ice_scheme_is_cice(cfg)) then
             call add_msg(msgs, n, "&ocean_ice_dyn_nml dyn_scheme='cice_c' needs &ocean_ice_ridge_nml "// &
                          "kstrength = 0 (Hibler strength of the aggregates, from Pstar/Cstar): the "// &
@@ -425,16 +426,8 @@ contains
 
       ! ---- horizontal transport ----
       select case (trim(adjustl(cfg%ocean%ice_dyn%advection)))
-      case ("upwind")
+      case ("upwind", "remap")
          continue
-      case ("remap")
-         tp%advection = ICE_ADVECT_REMAP
-         tp%check = .false.
-         if (ice_scheme_is_cice(cfg) .and. .not. ice_transport_params_valid(tp)) then
-            call add_msg(msgs, n, "&ocean_ice_dyn_nml advection='remap' is not runnable "// &
-                         "yet (incremental remapping arrives with the remap PR); "// &
-                         "use advection='upwind'")
-         end if
       case default
          call add_msg(msgs, n, "&ocean_ice_dyn_nml advection must be 'remap' or 'upwind'")
       end select
@@ -479,6 +472,20 @@ contains
                       "(the near-IR band is 1 - sw_vis_frac, so the two sum to 1)")
       end if
    end subroutine ice_config_check
+
+   pure function uniform_atmosphere_set(cfg) result(set)
+      !! Any knob of the uniform atmosphere away from its default: the five `uni_*` fields the
+      !! prescribed atmosphere would silently override, plus `sw_down` and `snowfall`.
+      type(config_t), intent(in) :: cfg
+      logical :: set
+      type(ocean_ice_atm_config_t) :: d
+
+      associate (a => cfg%ocean%ice_atm)
+         set = a%uni_tas /= d%uni_tas .or. a%uni_uas /= d%uni_uas .or. a%uni_vas /= d%uni_vas .or. &
+               a%uni_psl /= d%uni_psl .or. a%uni_huss /= d%uni_huss .or. a%uni_rlds /= d%uni_rlds
+      end associate
+      set = set .or. cfg%ocean%ice%sw_down /= 0.0_wp .or. cfg%ocean%ice%snowfall /= 0.0_wp
+   end function uniform_atmosphere_set
 
    pure function edge_is_closed(tag) result(ok)
       !! A boundary tag the ice dynamics can live with: a wall or a periodic seam.

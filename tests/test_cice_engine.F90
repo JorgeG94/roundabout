@@ -31,8 +31,10 @@ module test_cice_engine
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
-   use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_hooks_manifest
+   use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_hooks_manifest, ice_cice_post_enter
+   use rdb_ice_cice_run, only: ICE_LCUM_NCLIP, ICE_LCUM_AREA, ICE_LCUM_VICE, ICE_LCUM_VSNO, ICE_LCUM_EICE, ICE_LCUM_ESNO
    use rdb_ice_step_cice, only: ICE_NSTAGE
+   use rdb_ice_thickness, only: ICE_FERRMAX
    use rdb_ocean_console_stats, only: compute_total_tracer
    implicit none
    private
@@ -60,6 +62,10 @@ module test_cice_engine
       real(wp) :: ocean_heat = 0.0_wp, ocean_salt = 0.0_wp
       real(wp) :: vice_first = 0.0_wp, vice_last = 0.0_wp, aice_max = 0.0_wp
       real(wp) :: ridge_max = 0.0_wp
+      real(wp) :: hr_max = 0.0_wp, hr_sum = 0.0_wp
+         !! Per-step ice heat residual over its bound `0.9 ICE_FERRMAX dt sum(A aice_init)`: max and sum.
+      integer :: hr_n = 0, hr_over = 0
+         !! Steps counted, and steps whose residual exceeded the bound (plus the round-off allowance).
       logical :: finite = .true.
    end type closure_t
 
@@ -75,6 +81,13 @@ contains
                   new_unittest("column_melt_closure", test_column_melt), &
                   new_unittest("ratio3_closure", test_ratio3), &
                   new_unittest("smoke_2d", test_smoke_2d), &
+                  new_unittest("remap_accepted_and_ledger_exposed", test_remap_config), &
+                  new_unittest("remap_smoke_2d_closure", test_remap_smoke), &
+                  new_unittest("remap_vs_upwind", test_remap_vs_upwind), &
+                  new_unittest("remap_channel_closure", test_remap_channel), &
+                  new_unittest("shift_equivariance_remap", test_shift_remap), &
+                  new_unittest("shift_equivariance_upwind", test_shift_upwind), &
+                  new_unittest("remap_restart_round_trip", test_remap_restart), &
                   new_unittest("restart_round_trip", test_restart), &
                   new_unittest("consumers_follow", test_consumers), &
                   new_unittest("melt_cap_pending_ratio3", test_melt_cap_pending), &
@@ -267,6 +280,7 @@ contains
       integer, intent(in) :: ratio
       type(ice_ledger_mirror_t) :: led
       real(wp) :: h0, s0, h1, s1, sum_h, sum_s, prev_h, prev_s, win_h, dh, ds, hext, scl, efrz, spent, stock
+      real(wp) :: asum, hbound, hratio
       integer :: n, i, j, ng, is, ie, js, je
       real(wp), allocatable :: area(:, :), acc_fs(:, :), acc_fr(:, :)
 
@@ -316,7 +330,24 @@ contains
                   acc_fr(i, j) = acc_fr(i, j) + f%fresh(i, j)*DT
                end do
             end do
+            ! the remap update's guards drop content from the ice state outside the flux terms: the energy
+            ! they remove (ice enthalpy, snow enthalpy out of the packed frame) is an external change
+            hext = hext - (engine%state%icec%tres%ledger%drop_eice &
+                           + engine%state%icec%tres%ledger%drop_esno &
+                           - c%p%c%rhos*c%p%c%Lfresh*engine%state%icec%tres%ledger%drop_vsno)
             call led%close(c, f, engine%state%ice_cgrid%tarea, 0.0_wp, hext)
+            asum = 0.0_wp
+            do j = js, je
+               do i = is, ie
+                  asum = asum + area(i, j)*c%aice_init(i, j)
+               end do
+            end do
+            hbound = 0.9_wp*ICE_FERRMAX*DT*asum
+            hratio = abs(led%res(ICE_LEDGER_HEAT))/max(hbound, tiny(1.0_wp))
+            cl%hr_max = max(cl%hr_max, hratio)
+            cl%hr_sum = cl%hr_sum + hratio
+            cl%hr_n = cl%hr_n + 1
+            if (abs(led%res(ICE_LEDGER_HEAT)) > hbound + 1.0e-12_wp*led%scale(ICE_LEDGER_HEAT)) cl%hr_over = cl%hr_over + 1
             cl%water = max(cl%water, abs(led%res(ICE_LEDGER_WATER))/max(led%scale(ICE_LEDGER_WATER), tiny(1.0_wp)))
             cl%salt = max(cl%salt, abs(led%res(ICE_LEDGER_SALT))/max(led%scale(ICE_LEDGER_SALT), tiny(1.0_wp)))
             cl%heat = max(cl%heat, abs(led%res(ICE_LEDGER_HEAT))/max(led%scale(ICE_LEDGER_HEAT), tiny(1.0_wp)))
@@ -378,7 +409,6 @@ contains
       call check(error,.not. engine%state%ice%cice%is_init, "the new state slot is not initialised")
       call check(error,.not. engine%state%icec%is_init, "the run slots are not initialised")
       call check(error, engine%state%icec%bytes() == 0_int64, "the run slots count no bytes")
-      call check(error,.not. engine%state%surface_flux%use_ice_components, "no ice flux components")
       call check(error,.not. engine%state%ice%dync%is_init, "the C-grid slot is absent under sis2_c")
       call ocean_state_build_restart_registry(engine%state, engine%grid, reg)
       found_new = .false.
@@ -398,9 +428,9 @@ contains
       integer :: n, ierr, k
       character(len=*), parameter :: NL = new_line("a")
       character(len=64), parameter :: what(15) = [character(len=64) :: &
-                                                  "advection", "ndtd", "nghost", "tripolar", "wetdry", "cavity", &
-                                         "open edge", "thermodynamics", "components", "hfreeze", "px*py", "dynamics", "transport", &
-                                                  "atm forcing", "dataovr wind"]
+                                                  "transport_buffer_mib", "ndtd", "nghost", "tripolar", "wetdry", "cavity", &
+                                  "open edge", "thermodynamics", "components", "hfreeze", "ledger+px*py", "dynamics", "transport", &
+                                                  "atm forcing + uniform", "dataovr wind"]
       character(len=:), allocatable :: nml
       character(len=80) :: key(15)
       logical :: hit
@@ -416,14 +446,14 @@ contains
       do k = 1, n
          if (index(msgs(k), "not runnable") > 0) call check(error, .false., "the 'not runnable' refusal is gone")
       end do
-      key = [character(len=80) :: "advection='upwind'", "ndtd /= 1", "nghost >= 3", "tripolar north fold", &
+      key = [character(len=80) :: "transport_buffer_mib", "ndtd /= 1", "nghost >= 3", "tripolar north fold", &
              "wetdry", "cavity_dyn", "'wall' or 'periodic'", "enable_thermodynamics", "enable_components", &
-             "hfreeze > 0", "px*py > 1", "needs dynamics=.true.", "needs transport=.true.", &
-             "atm_forcing_nml", "tau_x/tau_y files"]
+             "hfreeze > 0", "ledger is single-rank", "needs dynamics=.true.", "needs transport=.true.", &
+             "is ambiguous", "tau_x/tau_y files"]
       do k = 1, 15
          select case (k)
          case (1)
-            nml = replace(case_nml("column"), "advection = 'upwind'", "advection = 'remap'")
+    nml = replace(case_nml("column"), "advection = 'upwind', ndte = 40", "advection = 'remap', transport_buffer_mib = 0, ndte = 40")
          case (2)
             nml = replace(case_nml("column"), "ndte = 40", "ndte = 40, ndtd = 2")
          case (3)
@@ -444,13 +474,14 @@ contains
          case (10)
             nml = replace(case_nml("column"), "hfreeze = 10.0", "hfreeze = -1.0")
          case (11)
-            nml = case_nml("column", "&mpi_nml px = 2, py = 1 /"//NL)
+            nml = replace(case_nml("column", "&mpi_nml px = 2, py = 1 /"//NL), "hfreeze = 10.0, dynamics", &
+                          "hfreeze = 10.0, ledger = .true., dynamics")
          case (12)
             nml = replace(case_nml("column"), "hfreeze = 10.0, dynamics = .true.", "hfreeze = 10.0, dynamics = .false.")
          case (13)
             nml = replace(case_nml("column"), "transport = .true.", "transport = .false.")
          case (14)
-            nml = case_nml("column", "&ocean_atm_forcing_nml enable = .true. /"//NL)
+            nml = case_nml("column", "&ocean_atm_forcing_nml enable = .true. /"//NL)   ! with the uniform knobs set: ambiguous
          case (15)
             nml = case_nml("column", "&ocean_dataovr_nml tau_x_file = 'wind.nc' /"//NL)
          end select
@@ -497,6 +528,8 @@ contains
       type(closure_t), intent(in) :: cl
       write (*, '(a,a,5(1x,es10.3),a,3(1x,es10.3))') "  closure ", label, cl%water, cl%salt, cl%heat, cl%ocean_heat, &
          cl%ocean_salt, "  vice0/vice1/aice_max", cl%vice_first, cl%vice_last, cl%aice_max
+ write (*, '(a,a,2(1x,es10.3),a,i0,a,i0)') "  heat residual / BL99 bound ", label, cl%hr_max, cl%hr_sum/real(max(cl%hr_n, 1), wp), &
+         " (max, mean) steps over the bound: ", cl%hr_over, " of ", cl%hr_n
    end subroutine report_closure
 
    subroutine test_column_growth(error)
@@ -602,11 +635,290 @@ contains
       if (.not. allocated(error)) call check(error, cl%aice_max <= 1.0_wp + 1.0e-9_wp, "ice area <= 1 after every step")
      if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp, "water conserved against the fluxes (transport + ridging)")
       if (.not. allocated(error)) call check(error, cl%salt < 1.0e-9_wp, "salt conserved against the fluxes")
+      if (.not. allocated(error)) call check(error, cl%hr_over == 0, "ice heat: every step within the BL99 energy-error bound")
       if (.not. allocated(error)) call check(error, cl%ridge_max > 0.0_wp, "ridging happens under convergence")
       if (.not. allocated(error)) call check(error, cl%ocean_heat < 1.0e-8_wp, "ocean heat = what the ice handed over")
       if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt = virtual-salt hand-off")
       call finish_engine(engine)
    end subroutine test_smoke_2d
+
+   subroutine test_remap_config(error)
+      !! `advection = 'remap'` is accepted under `scheme = 'cice'`; the engine builds the remap workspace and
+      !! the transport result carries the ledger.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
+      real(wp) :: t
+      integer :: n, ierr
+      logical :: ok
+
+      call ensure_comm()
+      call read_config_from_string(replace(case_nml("basin"), "advection = 'upwind'", "advection = 'remap'"), cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the remap configuration parses")
+      if (allocated(error)) return
+      call ice_config_check(cfg, msgs, n)
+      call check(error, n == 0, "advection = 'remap' has no refusal under scheme = 'cice'")
+      if (allocated(error)) return
+      call make_engine(engine, cfg, replace(case_nml("basin"), "advection = 'upwind'", "advection = 'remap'"), ok)
+      call check(error, ok, "engine setup with remap")
+      if (allocated(error)) return
+      call check(error, engine%state%icec%tws%remap, "the transport workspace holds the remap buffers")
+      if (.not. allocated(error)) write (*, '(a,i0,a,i0,a)') "  engine ice slot bytes ", engine%state%icec%bytes(), &
+         " (transport workspace ", engine%state%icec%tws%bytes(), ")"
+      t = 0.0_wp
+      if (.not. allocated(error)) call advance(engine, cfg, t, 6, ok)
+      if (.not. allocated(error)) call check(error, ok, "6 coupled steps with remap")
+      if (.not. allocated(error)) call check(error, engine%state%icec%tres%stepped, "the transport stepped")
+      if (.not. allocated(error)) call check(error, engine%state%icec%tres%ierr == 0, "no transport error bit")
+      if (.not. allocated(error)) then
+      call check(error, ieee_is_finite(engine%state%icec%ledger_cum(ICE_LCUM_AREA) + engine%state%icec%ledger_cum(ICE_LCUM_VICE)), &
+                    "the clip ledger is finite")
+         write (*, '(a,6(1x,es10.2))') "  transport ledger, 6 steps: clipped cells, area, vice, vsno, eice, esno:", &
+            engine%state%icec%ledger_cum(ICE_LCUM_NCLIP), engine%state%icec%ledger_cum(ICE_LCUM_AREA), &
+            engine%state%icec%ledger_cum(ICE_LCUM_VICE), engine%state%icec%ledger_cum(ICE_LCUM_VSNO), &
+            engine%state%icec%ledger_cum(ICE_LCUM_EICE), engine%state%icec%ledger_cum(ICE_LCUM_ESNO)
+      end if
+      call finish_engine(engine)
+   end subroutine test_remap_config
+
+   subroutine test_remap_smoke(error)
+      !! The closed basin of `test_smoke_2d` with remap: dynamics, ridging, the same closure bounds.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      type(closure_t) :: cl
+      real(wp) :: t
+      logical :: ok
+
+      call make_engine(engine, cfg, replace(case_nml("basin"), "advection = 'upwind'", "advection = 'remap'"), ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) return
+      t = 0.0_wp
+      call run_closed(engine, cfg, t, 300, ok, cl, 180.0_wp, 2)
+      call check(error, ok, "300 steps of the closed basin ran with remap")
+      if (.not. allocated(error)) call report_closure("basin remap (water salt heat | ocean heat salt)", cl)
+ if (.not. allocated(error)) write (*, '(a,6(1x,es10.2))') "  remap ledger over the run (n_clip, area, vice, vsno, eice, esno): ", &
+         engine%state%icec%ledger_cum(ICE_LCUM_NCLIP), engine%state%icec%ledger_cum(ICE_LCUM_AREA), engine%state%icec%ledger_cum(ICE_LCUM_VICE), &
+         engine%state%icec%ledger_cum(ICE_LCUM_VSNO), engine%state%icec%ledger_cum(ICE_LCUM_EICE), engine%state%icec%ledger_cum(ICE_LCUM_ESNO)
+      if (.not. allocated(error)) call check(error, cl%finite, "finite, no error bit in any cell")
+      if (.not. allocated(error)) call check(error, cl%aice_max <= 1.0_wp + 1.0e-9_wp, "ice area <= 1 after every step")
+     if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp, "water conserved against the fluxes (transport + ridging)")
+      if (.not. allocated(error)) call check(error, cl%salt < 1.0e-9_wp, "salt conserved against the fluxes")
+      if (.not. allocated(error)) call check(error, cl%hr_over == 0, "ice heat: every step within the BL99 energy-error bound")
+      if (.not. allocated(error)) call check(error, cl%ridge_max > 0.0_wp, "ridging happens under convergence")
+      if (.not. allocated(error)) call check(error, cl%ocean_heat < 1.0e-8_wp, "ocean heat = what the ice handed over")
+      if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt = virtual-salt hand-off")
+      call finish_engine(engine)
+   end subroutine test_remap_smoke
+
+   subroutine test_remap_vs_upwind(error)
+      !! The same closed basin under both schemes: the same ice volume to a few per cent (transport conserves;
+      !! the schemes differ in the ridging and thermodynamics they feed), and remap keeps the sharper field:
+      !! a larger spatial variance of the ice volume.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: eu, er
+      type(config_t) :: cu, cr
+      real(wp) :: tu, tr, vu, vr, varu, varr, mu, mr
+      integer :: ng, is, ie, js, je
+      logical :: ok
+
+      call make_engine(eu, cu, case_nml("basin"), ok)
+      call check(error, ok, "upwind engine setup")
+      if (allocated(error)) return
+      call make_engine(er, cr, replace(case_nml("basin"), "advection = 'upwind'", "advection = 'remap'"), ok)
+      call check(error, ok, "remap engine setup")
+      if (allocated(error)) then
+         call finish_engine(eu)
+         return
+      end if
+      tu = 0.0_wp
+      tr = 0.0_wp
+      call advance(eu, cu, tu, 200, ok)
+      call check(error, ok, "upwind run")
+      if (.not. allocated(error)) call advance(er, cr, tr, 200, ok)
+      if (.not. allocated(error)) call check(error, ok, "remap run")
+      if (.not. allocated(error)) then
+         call pull_cice(eu)
+         call pull_cice(er)
+         ng = eu%grid%nghost
+         is = ng + 1; ie = ng + eu%grid%nx_phys; js = ng + 1; je = ng + eu%grid%ny_phys
+         vu = sum(eu%state%ice%cice%vice(is:ie, js:je))
+         vr = sum(er%state%ice%cice%vice(is:ie, js:je))
+         mu = vu/real((ie - is + 1)*(je - js + 1), wp)
+         mr = vr/real((ie - is + 1)*(je - js + 1), wp)
+         varu = sum((eu%state%ice%cice%vice(is:ie, js:je) - mu)**2)/real((ie - is + 1)*(je - js + 1), wp)
+         varr = sum((er%state%ice%cice%vice(is:ie, js:je) - mr)**2)/real((ie - is + 1)*(je - js + 1), wp)
+write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/remap", vu, vr, "; variance upwind/remap", varu, varr
+         call check(error, abs(vr - vu) <= 0.05_wp*abs(vu), "the same total ice volume to 5 %")
+         if (.not. allocated(error)) call check(error, varr >= varu, "remap keeps the sharper ice-volume field")
+      end if
+      call finish_engine(eu)
+      call finish_engine(er)
+   end subroutine test_remap_vs_upwind
+
+   function channel_flat_nml(adv) result(nml)
+      !! The periodic channel (x periodic, walls south/north) with a FLAT bed: x-uniform geometry, forcing
+      !! and ocean state.
+      character(len=*), intent(in) :: adv
+      character(len=:), allocatable :: nml
+      nml = replace(case_nml("channel"), "topo_config = 'seamount', max_depth = 1000.0, edge_depth = 800.0, "// &
+                    "slope_scale = 60000.0", "topo_config = 'flat', max_depth = 1000.0")
+      nml = replace(nml, "advection = 'upwind'", "advection = '"//adv//"'")
+   end function channel_flat_nml
+
+   subroutine test_remap_channel(error)
+      !! The closed-run conservation of the periodic channel under remap: a stale periodic ghost would leak
+      !! through the seam.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      type(closure_t) :: cl
+      real(wp) :: t
+      logical :: ok
+
+      call make_engine(engine, cfg, channel_flat_nml("remap"), ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) return
+      t = 0.0_wp
+      call run_closed(engine, cfg, t, 200, ok, cl, 180.0_wp, 2)
+      call check(error, ok, "200 steps of the periodic channel ran with remap")
+      if (.not. allocated(error)) call report_closure("channel remap (water salt heat | ocean heat salt)", cl)
+      if (.not. allocated(error)) call check(error, cl%finite, "finite, no error bit in any cell")
+      if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp, "water conserved through the seam")
+      if (.not. allocated(error)) call check(error, cl%salt < 1.0e-9_wp, "salt conserved through the seam")
+      if (.not. allocated(error)) call check(error, cl%hr_over == 0, "ice heat: every step within the BL99 energy-error bound")
+      if (.not. allocated(error)) call check(error, cl%ocean_heat < 1.0e-8_wp, "ocean heat = what the ice handed over")
+      if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt = virtual-salt hand-off")
+      call finish_engine(engine)
+   end subroutine test_remap_channel
+
+   subroutine apply_shifted_feature(engine, k)
+      !! Overwrite the ice state of an engine (host, then device) by its x-uniform initial state times a
+      !! factor `f(ix - k)`, `f = 1` on cells 5..10 and 0.3 elsewhere (periodic in x, ghosts included): the
+      !! area, volumes and snow volume scale together, so the thicknesses and every tracer are unchanged.
+      type(ocean_engine_t), intent(inout), target :: engine
+      integer, intent(in) :: k
+      integer :: i, j, n, ng, nxp, ix
+      real(wp) :: fac
+
+      ng = engine%grid%nghost
+      nxp = engine%grid%nx_phys
+      associate (c => engine%state%ice%cice)
+         !$acc update self(c%aicen, c%vicen, c%vsnon, c%aice0)
+         do j = 1, c%ny
+            do i = 1, c%nx
+               ix = 1 + modulo(i - ng - 1 - k, nxp)
+               fac = merge(1.0_wp, 0.3_wp, ix >= 5 .and. ix <= 10)
+               do n = 1, c%ncat
+                  c%aicen(i, j, n) = c%aicen(i, j, n)*fac
+                  c%vicen(i, j, n) = c%vicen(i, j, n)*fac
+                  c%vsnon(i, j, n) = c%vsnon(i, j, n)*fac
+               end do
+               c%aice0(i, j) = 1.0_wp - sum(c%aicen(i, j, :))
+            end do
+         end do
+         !$acc update device(c%aicen, c%vicen, c%vsnon, c%aice0)
+      end associate
+      call ice_cice_post_enter(engine%state)
+   end subroutine apply_shifted_feature
+
+   subroutine compare_shifted(error, sa, sb, k, ng, nxp, label)
+      !! `sb` (the run with the feature shifted by `k`) equals `sa` shifted by `k` in x, bit for bit, on the owned
+      !! columns of every restart-registry field (ocean and ice).
+      type(error_type), allocatable, intent(out) :: error
+      type(snapshot_t), intent(in) :: sa, sb
+      integer, intent(in) :: k, ng, nxp
+      character(len=*), intent(in) :: label
+      integer :: e, i, j, kk, ia, nbad, nb
+      character(len=:), allocatable :: msg
+
+      nbad = 0
+      msg = ""
+      do e = 1, sa%n
+         if (size(sa%f(e)%a, 2) == 1 .and. size(sa%f(e)%a, 1) == 1) then
+            ! host scalars (window counters, ...)
+            if (transfer(sa%f(e)%a(1, 1, 1), 0_int64) /= transfer(sb%f(e)%a(1, 1, 1), 0_int64)) then
+               nbad = nbad + 1
+               msg = msg//" "//trim(sa%f(e)%tag)
+            end if
+            cycle
+         end if
+         nb = 0
+         do kk = 1, size(sa%f(e)%a, 3)
+            do j = 1, size(sa%f(e)%a, 2)
+               do i = ng + 1, ng + nxp
+                  ia = ng + 1 + modulo(i - ng - 1 - k, nxp)
+                  if (transfer(sb%f(e)%a(i, j, kk), 0_int64) /= transfer(sa%f(e)%a(ia, j, kk), 0_int64)) then
+                     if (nb == 0) write (*, '(a,a,a,3(1x,i0),a,es24.16,a,es24.16)') label, ": ", trim(sa%f(e)%tag)//" first at", &
+                        i, j, kk, ": shifted run ", sb%f(e)%a(i, j, kk), " vs reference ", sa%f(e)%a(ia, j, kk)
+                     nb = nb + 1
+                  end if
+               end do
+            end do
+         end do
+         if (nb > 0) then
+            nbad = nbad + 1
+            msg = msg//" "//trim(sa%f(e)%tag)
+         end if
+      end do
+      call check(error, nbad == 0, "shift equivariance "//label//": fields differ:"//msg)
+   end subroutine compare_shifted
+
+   subroutine shift_case(error, adv, k, nsteps)
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: adv
+      integer, intent(in) :: k, nsteps
+      type(ocean_engine_t), target :: ea, eb
+      type(config_t) :: cfg_a, cfg_b
+      type(snapshot_t) :: sa, sb
+      real(wp) :: t_a, t_b, umax
+      logical :: ok
+      character(len=64) :: label
+
+      write (label, '(a,a,i0)') trim(adv), " k=", k
+      call make_engine(ea, cfg_a, channel_flat_nml(adv), ok)
+      call check(error, ok, "engine A setup failed")
+      if (allocated(error)) return
+      call make_engine(eb, cfg_b, channel_flat_nml(adv), ok)
+      call check(error, ok, "engine B setup failed")
+      if (allocated(error)) then
+         call finish_engine(ea)
+         return
+      end if
+      call apply_shifted_feature(ea, 0)
+      call apply_shifted_feature(eb, k)
+      t_a = 0.0_wp
+      t_b = 0.0_wp
+      call advance(ea, cfg_a, t_a, nsteps, ok)
+      call check(error, ok, "engine A ran")
+      if (.not. allocated(error)) call advance(eb, cfg_b, t_b, nsteps, ok)
+      if (.not. allocated(error)) call check(error, ok, "engine B ran")
+      if (.not. allocated(error)) then
+         call take_snapshot(ea, sa)
+         call take_snapshot(eb, sb)
+         !$acc update self(ea%state%ice%u_ice)
+         umax = maxval(abs(ea%state%ice%u_ice))
+         call check(error, umax > 1.0e-7_wp, "the ice moves in the equivariance case")
+         if (.not. allocated(error)) call compare_shifted(error, sa, sb, k, ea%grid%nghost, ea%grid%nx_phys, trim(label))
+      end if
+      call finish_engine(ea)
+      call finish_engine(eb)
+   end subroutine shift_case
+
+   subroutine test_shift_remap(error)
+      type(error_type), allocatable, intent(out) :: error
+      call shift_case(error, "remap", 1, 8)
+      if (allocated(error)) return
+      call shift_case(error, "remap", 20, 8)     ! the feature crosses the periodic seam (cells 25..30 -> 1..6)
+   end subroutine test_shift_remap
+
+   subroutine test_shift_upwind(error)
+      type(error_type), allocatable, intent(out) :: error
+      call shift_case(error, "upwind", 1, 8)
+      if (allocated(error)) return
+      call shift_case(error, "upwind", 20, 8)
+   end subroutine test_shift_upwind
 
    subroutine test_melt_cap_pending(error)
       !! Ratio 3, a warm ocean offering a small melt potential (`hfreeze` tiny): the ice draws about half
@@ -984,6 +1296,17 @@ contains
 
    subroutine test_restart(error)
       type(error_type), allocatable, intent(out) :: error
+      call restart_case(error, case_nml("channel"))
+   end subroutine test_restart
+
+   subroutine test_remap_restart(error)
+      type(error_type), allocatable, intent(out) :: error
+      call restart_case(error, replace(case_nml("channel"), "advection = 'upwind'", "advection = 'remap'"))
+   end subroutine test_remap_restart
+
+   subroutine restart_case(error, nml)
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: nml
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb, sa0, sb0
@@ -993,13 +1316,16 @@ contains
 
       nw = 5          ! odd: the checkpoint falls inside a thermodynamics window (ratio 2)
       na = 4
-      call make_engine(ea, cfg_a, case_nml("channel"), ok)
+      call make_engine(ea, cfg_a, nml, ok)
       call check(error, ok, "engine A setup failed")
       if (allocated(error)) return
       t_a = 0.0_wp
       call advance(ea, cfg_a, t_a, nw, ok)
       call check(error, ok, "engine A failed before the checkpoint")
       if (allocated(error)) return
+      ! a non-zero remap ledger total must survive the checkpoint (it is restart state)
+      ea%state%icec%ledger_cum(ICE_LCUM_AREA) = 1.5e-3_wp
+      ea%state%icec%ledger_cum(ICE_LCUM_NCLIP) = 3.0_wp
       call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, FN, t_a, nw, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "checkpoint write failed")
       if (allocated(error)) return
@@ -1014,10 +1340,13 @@ contains
       call check(error, umax > 1.0e-7_wp, "the ice moves in the restart case")
       if (allocated(error)) return
 
-      call make_engine(eb, cfg_b, case_nml("channel"), ok, restart_file=FN, t0=t_b, step0=step_b)
+      call make_engine(eb, cfg_b, nml, ok, restart_file=FN, t0=t_b, step0=step_b)
       call check(error, ok, "engine B (warm restart) setup failed")
       if (allocated(error)) return
       call check(error, step_b == nw .and. eb%warm_restart, "warm restart taken at the written step")
+      if (allocated(error)) return
+      call check(error, eb%state%icec%ledger_cum(ICE_LCUM_AREA) == 1.5e-3_wp .and. &
+                 eb%state%icec%ledger_cum(ICE_LCUM_NCLIP) == 3.0_wp, "the remap ledger total is restored")
       if (allocated(error)) return
       call take_snapshot(eb, sb0)
       call compare(error, sa0, sb0, "at the resume point", n_new)
@@ -1034,7 +1363,7 @@ contains
       call finish_engine(eb)
       call delete_file(FN)
       call compare(error, sa, sb, "after the resumed steps", n_new)
-   end subroutine test_restart
+   end subroutine restart_case
 
    subroutine test_consumers(error)
       type(error_type), allocatable, intent(out) :: error

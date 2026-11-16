@@ -26,6 +26,7 @@
 !! Dev filter: `RDB_BITID_CASES=<substring>` runs only the cases whose label
 !! contains it (e.g. `RDB_BITID_CASES=drain`); a comma-separated list
 !! (`island_basin,open_obc`) selects every case matching any item.
+!! `RDB_BITID_STEPS=<n>` overrides the step count (first-divergence hunts).
 !!
 !! Cases (each under `pred_corr` AND `ssp_rk2`, 48 steps):
 !!   * island_basin — closed Cartesian basin with an interior land block
@@ -127,6 +128,16 @@
 !!     `ref_level` bottom_rest (global per-layer median + column stretch) or
 !!     keep_h, after poisoning the WHOLE u/v/hu/hv arrays with rank-dependent garbage;
 !!     the `_t0` twins compare the balanced IC itself;
+!!   * cice_ice / _wall / _island / _sph / _lat / _upwind / _bulk - the CICE-port sea ice
+!!     (`&ocean_ice_nml scheme = 'cice'`: thermodynamics + ITD, C-grid EVP with the category strength,
+!!     remap transport, ridging, ocean hand-off) on a cold column at the liquidus under an oblique wind:
+!!     the re-entrant seamount channel; a closed flat basin; a closed basin with an interior land block
+!!     on the rank seams; the lon-lat channel (latitude-dependent metrics); the `latitudes` seed with an
+!!     ice-free southern tile; first-order upwind advection; the prescribed (non-uniform, regridded)
+!!     atmosphere through the bulk forcing.  Also: the console ice totals (EFP) bitwise, a checkpoint/resume
+!!     leg, a NEGATIVE CONTROL per exchange the multi-rank step added (`ice_mr_test_skip`), a fault
+!!     injection (a NaN area on one rank; the import refusing on one rank: every rank must stop with the same
+!!     verdict) and the error-word reduction bound / unbound.  The tripolar fold stays refused (stage B);
 !!   * drain_ratio / drain_ratio_h3 - windowed tracer drain (ratio 4, ppm / ppm_h3
 !!     + diabatic_first = .false.) on a periodic channel, >1 sub-cycle pass;
 !!   * drain_ratio_weno5 / _weno7 / _weno9 - the same drain with the WENO swept
@@ -262,8 +273,8 @@
 !! cell of every mismatching field on every rank.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_decomp_bitid_mpi
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32, int64
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_string, validate_config, BT_HALO_AUTO_SENTINEL
    use rdb_ocean_status, only: OCEAN_STATUS_OK
@@ -280,15 +291,20 @@ program test_ocean_decomp_bitid_mpi
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles, comm_env_finalize, &
                            comm_env_rank, comm_env_size, comm_env_compute_comm, &
                            comm_env_push_compute_comm, comm_env_pop_compute_comm
-   use pic_mpi_lib, only: comm_t, allreduce, MPI_SUM, MPI_MAX
+   use pic_mpi_lib, only: comm_t, allreduce, MPI_SUM, MPI_MAX, MPI_MIN
    use rdb_console_stats, only: console_stats_t, conservation_budget_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report, ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_balance, only: BALANCE_GEOSTROPHIC, ocean_balance_velocity
    use rdb_ocean_reinit, only: ocean_balance_apply
-   use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count, ocean_fold_exchange_calls, &
-                                      ocean_fold_exchange_calls_reset, ocean_fold_ctx_is_distributed, &
-                                      FOLD_CTX_WIDE
+   use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count
+   use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step_result, ice_mr_test_skip, &
+                                 ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO
+   use rdb_ice_step_cice, only: ice_step_result_t, ICE_STEP_OK, ICE_STEP_FATAL, ICE_STEP_STAGE_FAILED, &
+                                ICE_STAGE_OCEAN_IMPORT
+   use rdb_ice_transport_seam_comm, only: ice_err_combine_collective
+   use rdb_ice_errors, only: ice_err_summary_t, ice_err_reduce, ice_err_set_combine, ice_err_combine_iface, &
+                             ICE_ERR_FATAL_MASK, ICE_ERR_NONFINITE, ICE_ERR_TSN_RANGE, ICE_ERR_ITD_SHIFT_RANGE
 #ifndef RDB_NO_NETCDF
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_2d, &
                             nc_def_var_3d, nc_enddef, nc_put_var_2d, rdb_def_var_1d, &
@@ -367,14 +383,11 @@ program test_ocean_decomp_bitid_mpi
       integer :: ncav(6) = 0
          !! Cavity non-vacuity counts over the OWNED cells: covered wet, open wet,
          !! grounded, melting, top-drag stress > 0, k_top < nz.
-      integer(int64) :: cnt_bt_group = 0_int64, cnt_bt_u = 0_int64, cnt_pk = 0_int64, cnt_c2d = 0_int64, &
-                        cnt_fx2 = 0_int64, cnt_fy2 = 0_int64
-         !! Halo counters of the run (`bt_group` calls, mid-substep u exchanges,
-         !! packed, centre-2D and face-2D exchanges).
-      integer(int64) :: cnt_fold_wide = 0_int64
-         !! Owner-routed fold groups exchanged on the wide plan (this rank).
-      logical :: fold_wide_active = .false.
-         !! This rank folds through the wide owner-routed plan (north rank row, `px > 1`).
+      real(wp) :: ridge_act = 0.0_wp
+         !! Sum over the run of the ridging area-rate magnitude (`dardg1dt`) on the owned cells (CICE-port cases).
+      real(wp) :: ice_tot(3) = 0.0_wp
+         !! The console's global ice sums (wet area, ice-covered area, ice volume): EFP-reduced, so they
+         !! must be bit-identical between the serial run and every decomposition.
       type(conservation_budget_t) :: bud
          !! Closed-budget mass/salt/heat out+src totals at the final step —
          !! EFP-reduced (`reproducing_sums`, default on), so these must be
@@ -428,84 +441,46 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(172) = [character(len=24) :: &
-                                                 "island_basin", "weno7_pv", &
-                                                 "periodic_channel_zstar", &
-                                                 "visc_rem_zstar", &
-                                                 "periodic_sponge", &
-                                                 "open_obc", "obc_clamped_xy", "obc_flather_ns", &
-                                                 "spherical", "obc_radiation_sponge", "obc_sponge_east", &
-                                                 "closures", "file_readers", &
-                                                 "file_readers_zstar_full", &
-                                                 "file_readers_zstar", "sea_ice", &
-                                                 "sea_ice_transport", "tripolar", &
-                                                 "visc_rem_chain", "sea_ice_fold", &
-                                                 "sea_ice_fold_nodyn", "sss_restore", &
-                                                 "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
-                                                 "hvisc_om3_floors", "vmix_no_interior", &
-                                                 "redi_cfl_fold", "tidal_files", &
-                                                 "tidal_polzin", "bbl_lotw", "tracer_ppm_h3", "body_tide_nodal", &
-                                                 "hvisc_kh_points", "diabatic_end", &
-                                                 "hvisc_thin_layer", "hvisc_biharm_stress", &
-                                                 "balanced_vortex_t0", "balanced_vortex", &
-                                                 "balance_rest_t0", "balance_keep_t0", &
-                                                 "balance_rest", &
-                                                 "drain_ratio", "drain_ratio_h3", &
-                                                 "drain_ratio_weno5", "drain_ratio_weno7", &
-                                                 "drain_ratio_weno9", "drain_ratio_fold", &
-                                                 "drain_ratio_fold_h3", "eulz", "eulz_periodic", &
-                                                 "eulz_tripolar", "eulz_epbl_mle", "bulk_flux", &
-                                                 "bulk_flux_ice", "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_bl", &
-                                                 "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", &
-                                                 "bulk_flux_bl_ratio2", "manizza", "dtbt_reset", &
-                                                 "dtbt_reset_period", &
-                                                 "cavity_zfixed", "cavity_sigma", &
-                                                 "cavity_sigma_ratio2", "cavity_gall", "cavity_melt_only", "cavity_periodic", &
-                                                 "cavity_combo", "wetdry_shoal", &
-                                                 "wetdry_periodic", "wetdry_file", "chapman_obc", "obc_epbl", &
-                                                 "wetdry_tidal_flat", "wetdry_open_flat", &
-                                                 "bth_seamount_w2", "bth_seamount_w4", "bth_seamount_w8", &
-                                                 "bth_seamount_w2_b0", "bth_seamount_w4_b0", "bth_seamount_w8_b0", &
-                                                 "bth_channel_w2", "bth_channel_w4", "bth_channel_w8", &
-                                                 "bth_channel_w2_b0", "bth_channel_w4_b0", "bth_channel_w8_b0", &
-                                                 "bth_spherical_w2", "bth_spherical_w4", "bth_spherical_w8", &
-                                                 "bth_spherical_w2_b0", "bth_spherical_w4_b0", "bth_spherical_w8_b0", &
-                                                 "bthx_flather_w4", "bthx_flather_w8", &
-                                                 "bthx_flather_w4_b0", "bthx_flather_w8_b0", &
-                                                 "bthx_island_w4", "bthx_island_w8", &
-                                                 "bthx_island_w4_b0", "bthx_island_w8_b0", &
-                                                 "bthx_coast_w4", "bthx_coast_w8", "bthx_coast_w4_b0", &
-                                                 "bthx_ffull_w4", "bthx_ffull_w8", &
-                                                 "bthx_tidal_w4", "bthx_tidal_w8", &
-                                                 "bthx_tides_w4", "bthx_tides_w8", &
-                                                 "bthx_psurf_w4", "bthx_psurfv_w4", "bthx_psurfv_w8", &
-                                                 "bthx_nochain_w4", "bthx_nochain_w8", "bthx_chain_w4", "bthx_chain_w8", &
-                                                 "bthx_subdrag_w4", "bthx_subdrag_w8", &
-                                                 "bthx_drgwave_w4", "bthx_drgwave_w8", &
-                                                 "bthx_sal_w4", "bthx_sal_w8", &
-                                                 "bthx_dtbtinit_w4", "bthx_dtbtinit_w8", &
-                                                 "bthx_nomaskwall_w4", "bthx_nozeta_w4", &
-                                                 "bthx_super_w4", "bthx_super_w8", &
-                                                 "bthx_porous_w4", "bthx_porous_w8", &
-                                                 "bthx_zfixed_w4", "bthx_zfixed_w8", &
-                                                 "cavity_mass", "cavity_mass_comp", &
-                                                 "perx_open_south", "perx_clamped_south", &
-                                                 "pery_open_west", "perxy_fplane", &
-                                                 "bthx_perxo_w4", "bthx_perxo_w8", &
-                                                 "bthx_perxc_w4", "bthx_perxc_w8", &
-                                                 "bthx_peryo_w4", "bthx_perxy_w4", &
-                                                 "bth_trip_w2", "bth_trip_w4", "bth_trip_w8", &
-                                                 "bth_trip_w4_b0", "bth_trip_w8_b0", &
-                                                 "bthx_tripsea_w4", "bthx_tripsea_w8", &
-                                                 "bthx_tripsea_w4_b0", &
-                                                 "bthx_trip_tides_w4", "bthx_trip_porous_w4", &
-                                                 "bthx_trip_zfixed_w4", &
-                                                 "wave_drag_rough", "wave_drag_rough_periodic", &
-                                                 "sea_ice+w2", "sea_ice+w4", "sea_ice_transport+w2", &
-                                                 "sea_ice_transport+w4", "sea_ice_transport+w8", &
-                                                 "sea_ice_fold+w2", "sea_ice_fold+w4", &
-                                                 "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
-                                                 "bulk_flux_ice+w4"]
+   character(len=24), parameter :: CASES(95) = [character(len=24) :: &
+                                                "island_basin", "weno7_pv", &
+                                                "periodic_channel_zstar", &
+                                                "visc_rem_zstar", &
+                                                "periodic_sponge", &
+                                                "open_obc", "spherical", "obc_radiation_sponge", "obc_sponge_east", &
+                                                "closures", "file_readers", &
+                                                "file_readers_zstar_full", &
+                                                "file_readers_zstar", "sea_ice", &
+                                                "sea_ice_transport", "tripolar", &
+                                                "visc_rem_chain", "sea_ice_fold", &
+                                                "sea_ice_fold_nodyn", "sss_restore", &
+                                                "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
+                                                "hvisc_om3_floors", "vmix_no_interior", &
+                                                "redi_cfl_fold", "tidal_files", &
+                                                "tidal_polzin", "bbl_lotw", "tracer_ppm_h3", "body_tide_nodal", &
+                                                "hvisc_kh_points", "diabatic_end", &
+                                                "hvisc_thin_layer", "hvisc_biharm_stress", &
+                                                "balanced_vortex_t0", "balanced_vortex", &
+                                                "balance_rest_t0", "balance_keep_t0", &
+                                                "balance_rest", &
+                                                "drain_ratio", "drain_ratio_h3", &
+                                                "drain_ratio_weno5", "drain_ratio_weno7", &
+                                                "drain_ratio_weno9", "drain_ratio_fold", &
+                                                "drain_ratio_fold_h3", "eulz", "eulz_periodic", &
+                                                "eulz_tripolar", "eulz_epbl_mle", "bulk_flux", &
+                                                "bulk_flux_ice", "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_fw", &
+                                  "bulk_flux_ice_fw", "bulk_flux_bl", "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", &
+                                                "bulk_flux_bl_ratio2", "manizza", "dtbt_reset", &
+                                                "dtbt_reset_period", &
+                                                "sea_ice_cdyn", "sea_ice_cdyn_rev", "sea_ice_cdyn_island", &
+                                                "sea_ice_cdyn_fold", "sea_ice_cdyn_edge", &
+                                                "cice_ice", "cice_ice_wall", "cice_ice_island", "cice_ice_bulk", &
+                                                "cice_ice_bulk_sw", "cice_ice_sph", "cice_ice_lat", "cice_ice_upwind", &
+                                                "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", &
+                                                "cavity_zfixed", "cavity_sigma", &
+                                                "cavity_sigma_ratio2", "cavity_gall", "cavity_melt_only", "cavity_periodic", &
+                                                "cavity_combo", "wetdry_shoal", &
+                                                "wetdry_periodic", "wetdry_file", "chapman_obc", "obc_epbl", &
+                                                "wetdry_tidal_flat", "wetdry_open_flat"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -552,17 +527,17 @@ program test_ocean_decomp_bitid_mpi
          end if
       end block
 #ifdef RDB_NO_NETCDF
-      if (base == "file_readers" .or. &
-          base == "file_readers_zstar_full" .or. &
-          base == "sss_restore" .or. &
-          base == "wetdry_file" .or. &
-          base == "manizza" .or. &
-          base == "wetdry_tidal_flat" .or. &
-          base == "wetdry_open_flat" .or. &
-          base == "tidal_files" .or. &
-          base == "tidal_polzin" .or. &
-          index(base, "bulk_flux") == 1 .or. &
-          base == "file_readers_zstar") cycle
+      if (trim(CASES(ic)) == "file_readers" .or. &
+          trim(CASES(ic)) == "file_readers_zstar_full" .or. &
+          trim(CASES(ic)) == "sss_restore" .or. &
+          trim(CASES(ic)) == "wetdry_file" .or. &
+          trim(CASES(ic)) == "manizza" .or. &
+          trim(CASES(ic)) == "wetdry_tidal_flat" .or. &
+          trim(CASES(ic)) == "wetdry_open_flat" .or. &
+          trim(CASES(ic)) == "tidal_files" .or. &
+          trim(CASES(ic)) == "tidal_polzin" .or. &
+          index(trim(CASES(ic)), "bulk_flux") == 1 .or. index(trim(CASES(ic)), "cice_ice_bulk") == 1 .or. &
+          trim(CASES(ic)) == "file_readers_zstar") cycle
 #endif
       ! Dynamic wet/dry and eulerian_z refuse pred_corr (validate_config): ssp_rk2 only.
       if (.not. is_wetdry_case(base) .and. base(1:4) /= "eulz") &
@@ -575,15 +550,11 @@ program test_ocean_decomp_bitid_mpi
       call run_case(base, trim(SCHEMES(2)))
    end do
 
-   case_force = -1   ! the case-independent fences below run at AUTO
-   ! The WILL_FAIL poison legs (cycle-break `RDB_BT_INHALO_POISON >= 2000`,
-   ! north-ring liveness `RDB_BT_RING_POISON /= 0` on `bth_trip_w4`) must fail
-   ! through their own case's mismatch, not through an unrelated fence check:
-   ! skip the case-independent fences there.  The plain legs still run them.
-   if (nprocs >= 2 .and. bth_poison_env < 2000 .and. bth_ring_env == 0) then
-      call check_single_rank_fences()
-      call check_balance_fold_refusal()
-   end if
+   if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index("cice_faults", trim(case_filter)) > 0 .or. &
+                          index(trim(case_filter), "cice") > 0)) call check_cice_faults()
+   if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_fences()
+   if (nprocs >= 2) call check_single_rank_fences()
+   if (nprocs >= 2) call check_balance_fold_refusal()
    if (len_trim(case_filter) == 0 .or. index("cavity_grounded_refused", trim(case_filter)) > 0) &
       call check_cavity_grounded_refusal()
 
@@ -653,69 +624,7 @@ contains
       if (ios == 0) val = v
    end subroutine env_int
 
-   pure logical function is_bth_case(label)
-      !! The wide-halo (`bt_halo`) axis: `bth_<geometry>_w<W>[_b0]`, plus the
-      !! `bthx_*` cases (Flather open edge, land in the wide band).
-      character(len=*), intent(in) :: label
-      is_bth_case = index(label, "bth_") == 1 .or. index(label, "bthx_") == 1
-   end function is_bth_case
-
-   pure integer function bth_width(label)
-      !! `W` of a `bth_*` label (the digit after `_w`).
-      character(len=*), intent(in) :: label
-      integer :: p
-      p = index(label, "_w")
-      bth_width = 0
-      if (p > 0) read (label(p + 2:p + 2), '(i1)') bth_width
-   end function bth_width
-
-   pure integer function bth_width_eff(label)
-      !! The width the engine actually marches: `bt_halo` rounded DOWN to an
-      !! even number (`bt_halo - mod(bt_halo, 2)`).  Tile-fit and cadence rules
-      !! use this, not the label's `W`.
-      character(len=*), intent(in) :: label
-      bth_width_eff = bth_width(label) - mod(bth_width(label), 2)
-   end function bth_width_eff
-
-   pure integer function bth_fold_extra(label)
-      !! The tripolar `bth*` cases need tiles of at least nghost + W + 1 cells
-      !! (the fold reads W + nghost rows below the fold line / mirror columns).
-      character(len=*), intent(in) :: label
-      bth_fold_extra = 0
-      if (is_bth_case(label) .and. index(label, "_trip") > 0) bth_fold_extra = 1
-   end function bth_fold_extra
-
-   pure logical function bth_b0(label)
-      character(len=*), intent(in) :: label
-      bth_b0 = len(label) > 3
-      if (bth_b0) bth_b0 = label(len(label) - 2:) == "_b0"
-   end function bth_b0
-
-   pure integer function case_nx(label)
-      !! Global x extent of the cases that take a pinned width (tile-fit skip only).
-      character(len=*), intent(in) :: label
-      case_nx = merge(30, NX_G, index(label, "fold") > 0 .or. index(label, "tripolar") > 0)
-   end function case_nx
-
-   pure integer function case_ny(label)
-      character(len=*), intent(in) :: label
-      case_ny = merge(24, NY_G, index(label, "fold") > 0 .or. index(label, "tripolar") > 0)
-   end function case_ny
-
-   pure integer function forced_width()
-      !! The width the decomposed legs of the case under way are pinned to, or -1 for AUTO.
-      forced_width = merge(case_force, bt_halo_force, case_force >= 0)
-   end function forced_width
-
-   pure function itoa(i) result(r)
-      integer, intent(in) :: i
-      character(len=:), allocatable :: r
-      character(len=16) :: b
-      write (b, '(i0)') i
-      r = trim(b)
-   end function itoa
-
-   function case_nml(label, scheme, px, py) result(nml)
+   recursive function case_nml(label, scheme, px, py) result(nml)
       !! The namelist of one case on a px x py process grid.
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
@@ -728,6 +637,15 @@ contains
       character(len=8) :: sponge_w, sponge_e
       character(len=64) :: wl
       character(len=40) :: sal_s
+
+      if (index(label, "sea_ice_cdyn") == 1) then
+         nml = cdyn_nml(label, scheme, px, py)
+         return
+      end if
+      if (index(label, "cice_ice") == 1) then
+         nml = cice_ice_nml(label, scheme, px, py)
+         return
+      end if
 
       ! The visc_rem chain rides on the common &ocean_bt_nml group (one
       ! group per namelist).  D1 follow-up (2026-10): the weighted
@@ -1884,8 +1802,9 @@ contains
                "&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7 /"//NL// &
                "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
                "north = 'tripolar_fold' /"//NL
-      case ("bulk_flux", "bulk_flux_ice", "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_bl", &
-            "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", "bulk_flux_bl_ratio2")
+      case ("bulk_flux", "bulk_flux_ice", "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_fw", &
+            "bulk_flux_ice_fw", "bulk_flux_bl", "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", &
+            "bulk_flux_bl_ratio2")
          ! Atmosphere-driven bulk forcing (`&ocean_atm_forcing_nml` +
          ! `&ocean_bulk_flux_nml`): nine prescribed atmospheric fields from
          ! files the test writes (spatially NON-uniform, non-symmetric in
@@ -1903,6 +1822,9 @@ contains
          ! profile `exp` all feed the heating: any of them rounding by tile
          ! position shows in T.  Gate for the safe-math adoption of
          ! `rdb_atm_state`/`rdb_ocean_bulk_flux`/`rdb_ocean_surface_flux`.
+         ! `bulk_flux_fw` / `bulk_flux_ice_fw`: `bulk_flux` / `bulk_flux_ice` with
+         ! `&ocean_forcing_nml freshwater = 'virtual'` (the virtual salt flux of
+         ! P - E, rain and snow on open water, and the rain through the ice).
          ! `bulk_flux_bl`, `bulk_flux_bl_epbl`, `bulk_flux_bl_sw`: the BOUNDARY-LAYER
          ! gate.  A re-entrant (periodic-x) 100 m basin on ten 10 m sigma layers under
          ! cold dry wind over 20 C water: the surface cooling is destabilising and
@@ -1931,14 +1853,16 @@ contains
             nml = nml//"&ocean_thermo_nml enable_thermodynamics = .true. /"//NL
          end if
          nml = nml// &
-               "&ocean_forcing_nml enable_components = .true. /"//NL// &
+               "&ocean_forcing_nml enable_components = .true."// &
+               merge(", freshwater = 'virtual'", repeat(" ", 24), &
+                     label == "bulk_flux_fw" .or. label == "bulk_flux_ice_fw")//" /"//NL// &
                "&ocean_bulk_flux_nml enable = .true., n_iter = 5, z_wind = 10.0, "// &
                "z_ta = 10.0 /"//NL
          if (label == "bulk_flux_bl_epbl") then
             nml = nml//"&ocean_vmix_nml use_kpp = .false. /"//NL// &
                   "&ocean_epbl_nml enable = .true. /"//NL
          end if
-         if (label == "bulk_flux_ice") then
+         if (label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw") then
             nml = nml// &
                   "&tracer_nml initial_temperature = -1.83, initial_salinity = 34.0, "// &
                   "T_init_surface = -1.82, T_init_bottom = -1.835 /"//NL// &
@@ -2008,7 +1932,7 @@ contains
                      "&ocean_topo_nml topo_config = 'spoon', max_depth = 100.0, "// &
                      "edge_depth = 60.0, slope_scale = 300000.0 /"//NL
             end if
-            if (label == "bulk_flux_ice" .or. index(label, "bulk_flux_bl") == 1) then
+            if (label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. index(label, "bulk_flux_bl") == 1) then
                nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', "// &
                      "south = 'wall', north = 'wall' /"//NL
             else
@@ -2044,6 +1968,162 @@ contains
          nml = nml//"&output_nml output_to_file = .false. /"//NL
       end if
    end function case_nml
+
+   function cice_ice_nml(label, scheme, px, py) result(nml)
+      !! The CICE-port sea ice (`&ocean_ice_nml scheme = 'cice'`) on the ocean's decomposition (stage A,
+      !! no fold): the full step (import, atmosphere, thermodynamics + ITD, dynamics with the category
+      !! strength, remap transport, ridging, hand-off) on a cold column just above the liquidus under an
+      !! oblique wind.  `cice_ice`: the re-entrant channel over a seamount (the ice crosses the wrap seam
+      !! and every rank seam); `_wall`: a closed flat basin; `_island`: a closed basin with an interior
+      !! land block (land crossing the seams); `_bulk`: the channel under the prescribed atmosphere of
+      !! `&ocean_atm_forcing_nml` (the atmosphere-prepare path with regridded, non-uniform fields).
+      character(len=*), intent(in) :: label, scheme
+      integer, intent(in) :: px, py
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=16) :: spx, spy, snx, sny
+      character(len=:), allocatable :: bc, topo, atm
+
+      write (spx, '(i0)') px
+      write (spy, '(i0)') py
+      write (snx, '(i0)') NX_G
+      write (sny, '(i0)') NY_G
+      bc = "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', north = 'wall' /"//NL
+      topo = "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, edge_depth = 800.0, "// &
+             "slope_scale = 60000.0 /"//NL
+      atm = "&ocean_ice_atm_nml uni_tas = 255.0, uni_rlds = 180.0, uni_uas = 8.0, uni_vas = 2.0 /"//NL
+      if (label == "cice_ice_pp") then
+         ! periodic in BOTH directions: the corner ghosts and both wraps, on every split
+         bc = "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'periodic', north = 'periodic' /"//NL
+         topo = "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, slope_scale = 0.15 /"//NL
+      end if
+      if (label == "cice_ice_wall") then
+         bc = "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+         topo = "&ocean_topo_nml topo_config = 'flat', max_depth = 1000.0 /"//NL
+      end if
+      if (label == "cice_ice_island") then
+         bc = "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+         topo = "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, slope_scale = 0.15 /"//NL
+      end if
+      nml = "&sim_nml sim_type = 'ocean' /"//NL// &
+            "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
+            "&time_nml t_end = 86400.0, dt_fixed = 900.0 /"//NL// &
+            "&nonhydrostatic_nml nz_layers = 4 /"//NL// &
+            "&tracer_nml initial_temperature = -1.83, initial_salinity = 34.0, "// &
+            "T_init_surface = -1.82, T_init_bottom = -1.835 /"//NL// &
+            "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"' /"//NL// &
+            "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', smag_ah = .true. /"//NL// &
+            "&ocean_diag_nml enabled = .false. /"//NL// &
+            "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, dx = 20000.0, dy = 20000.0 /"//NL// &
+            "&physics_nml coriolis_f = 1.4e-4, wind_stress_x = 0.1, wind_stress_y = 0.04 /"//NL// &
+            "&vcoord_nml vcoord_type = 'sigma' /"//NL//topo// &
+            "&ocean_thermo_nml enable_thermodynamics = .true. /"//NL// &
+            "&ocean_forcing_nml enable_components = .true. /"//NL// &
+            "&ocean_vmix_nml dt_therm_ratio = 2 /"//NL// &
+            "&ocean_ice_nml enable = .true., scheme = 'cice', ncat = 5, nilyr = 4, hfreeze = 10.0, "// &
+            "dynamics = .true., transport = .true. /"//NL// &
+            "&ocean_ice_thermo_nml update_ocn_f = .true. /"//NL// &
+            "&ocean_ice_dyn_nml advection = 'remap', ndte = 10 /"//NL// &
+            "&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7, h_snow = 0.1, "// &
+            "t_ice = -8.0 /"//NL//atm//bc// &
+            "&output_nml output_to_file = .false. /"//NL
+      if (label == "cice_ice_r1") call replace_once(nml, "dt_therm_ratio = 2", "dt_therm_ratio = 1")
+      if (label == "cice_ice_epbl") then
+         ! EPBL instead of KPP (its boundary-layer reads the same surface-flux ghosts)
+         call replace_once(nml, "&ocean_vmix_nml dt_therm_ratio = 2 /", &
+                           "&ocean_vmix_nml dt_therm_ratio = 2, use_kpp = .false. /"//NL//"&ocean_epbl_nml enable = .true. /")
+      end if
+      if (label == "cice_ice_upwind") call replace_once(nml, "advection = 'remap'", "advection = 'upwind'")
+      if (label == "cice_ice_sph" .or. label == "cice_ice_lat") then
+         ! the channel on a lon-lat grid: latitude-dependent metrics (areas, spacings) under the uniform atmosphere
+         call replace_once(nml, "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)// &
+                           ", nghost = 3, dx = 20000.0, dy = 20000.0 /", &
+                           "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, dx = 1.0, dy = 1.0 /"//NL// &
+                           "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, lat_south = 50.0, "// &
+                           "rad_earth = 6.371e6, coriolis_scheme = 'planetary' /")
+         call replace_once(nml, "&physics_nml coriolis_f = 1.4e-4, wind_stress_x = 0.1, wind_stress_y = 0.04 /", &
+                           "&physics_nml wind_stress_x = 0.1, wind_stress_y = 0.04 /")
+         call replace_once(nml, "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, edge_depth = 800.0, "// &
+                           "slope_scale = 60000.0 /", "&ocean_topo_nml topo_config = 'spoon', max_depth = 3000.0, "// &
+                           "edge_depth = 300.0, slope_scale = 300000.0 /")
+      end if
+      if (label == "cice_ice_lat") then
+         ! the `latitudes` seed: ice only poleward of 59 N, so the southern tile of a 1x2 / 1x4 split holds none
+         ! (an empty tile must stay empty and still take part in every exchange)
+         call replace_once(nml, "conc_config = 'uniform', h_ice = 1.0, conc = 0.7", &
+                           "conc_config = 'latitudes', h_ice = 1.0, conc = 0.7, arctic_edge = 59.0")
+      end if
+      if (index(label, "cice_ice_bulk") == 1) then
+         ! the lon-lat re-entrant channel of `bulk_flux_ice` (non-uniform prescribed atmosphere, regridded per
+         ! rank) with the CICE-port ice in place of the SIS2 one
+         nml = case_nml("bulk_flux_ice", scheme, px, py)
+         call swap_to_cice(nml)
+         if (label == "cice_ice_bulk_sw") then
+            ! penetrating shortwave from the bulk `q_sw`: the through-ice shortwave also feeds `sw_net`, which the
+            ! boundary layer reads in the ghost columns
+            call replace_once(nml, "&ocean_thermo_nml enable_thermodynamics = .true. /", &
+                              "&ocean_thermo_nml enable_thermodynamics = .true., sw_pen_frac = 0.6, sw_source = 'q_sw' /")
+         end if
+      end if
+   end function cice_ice_nml
+
+   function cdyn_nml(label, scheme, px, py) result(nml)
+      !! The C-grid EVP cases (D9.4): a sea-ice case with `&ocean_ice_dyn_nml dyn_scheme = 'cice_c'`
+      !! on top of the SIS2 thermodynamics + transport.  `sea_ice_cdyn`: the periodic channel over a
+      !! seamount (the ice crosses the wrap seam and every rank seam); `_rev`: revised EVP with the
+      !! averaged-strength corner viscosity; `_island`: a closed basin with an interior land block;
+      !! `_fold`: the tripolar cap (distributed fold on every x split).
+      character(len=*), intent(in) :: label, scheme
+      integer, intent(in) :: px, py
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=:), allocatable :: dyn
+      integer :: a, b
+
+      dyn = "&ocean_ice_ridge_nml kstrength = 0 /"//NL// &
+            "&ocean_ice_dyn_nml dyn_scheme = 'cice_c', ndte = 10 /"//NL
+      if (label == "sea_ice_cdyn_rev") then
+         dyn = "&ocean_ice_ridge_nml kstrength = 0 /"//NL// &
+               "&ocean_ice_dyn_nml dyn_scheme = 'cice_c', ndte = 10, revised_evp = .true., "// &
+               "visc_method = 'avg_strength' /"//NL
+      end if
+      if (label == "sea_ice_cdyn_fold") then
+         nml = case_nml("sea_ice_fold", scheme, px, py)//dyn
+         return
+      end if
+      if (label == "sea_ice_cdyn_edge") then
+         ! The fold cap with ice only poleward of 66 N on a column at the liquidus without cooling (q_heat = 0): the
+         ! southern rows carry no ice at all, so on a 1x4 split one rank's tile is ice free
+         ! (an empty tile must stay empty and still take part in every exchange).
+         nml = case_nml("sea_ice_fold", scheme, px, py)//dyn
+         call replace_once(nml, "conc_config = 'uniform', h_ice = 1.0, conc = 0.7", &
+                           "conc_config = 'latitudes', h_ice = 1.0, conc = 0.7, arctic_edge = 66.0")
+         call replace_once(nml, "q_heat = -100.0", "q_heat = 0.0")
+         return
+      end if
+      nml = case_nml("sea_ice_transport", scheme, px, py)//dyn
+      if (label == "sea_ice_cdyn_island") then
+         a = index(nml, "&ocean_topo_nml")
+         b = a + index(nml(a:), "/") - 1
+         nml = nml(1:a - 1)//"&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
+               "slope_scale = 0.15 /"//nml(b + 1:)
+         a = index(nml, "&ocean_bc_nml")
+         b = a + index(nml(a:), "/") - 1
+         nml = nml(1:a - 1)//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', "// &
+               "north = 'wall' /"//nml(b + 1:)
+      end if
+   end function cdyn_nml
+
+   subroutine replace_once(str, old, new)
+      !! Replace the first occurrence of `old` in `str` (stop when absent: a test-namelist typo).
+      character(len=:), allocatable, intent(inout) :: str
+      character(len=*), intent(in) :: old, new
+      integer :: a
+
+      a = index(str, old)
+      if (a == 0) error stop "replace_once: pattern not found in the case namelist: "//old
+      str = str(1:a - 1)//new//str(a + len(old):)
+   end subroutine replace_once
 
    function cavity_nml(label, scheme, spx, spy, gfrac) result(nml)
       !! Ice-shelf cavity cases (dyn + virtual melt + quadratic top drag, all
@@ -2208,6 +2288,12 @@ contains
          ! enable`) between the dyn-core advance and the finalize.
          call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) exit
+         if (engine%state%icec%is_init) then
+            !$acc update self(engine%state%icec%flux%dardg1dt)
+            snap%ridge_act = snap%ridge_act + sum(abs(engine%state%icec%flux%dardg1dt( &
+                                                      engine%grid%nghost + 1:engine%grid%nghost + engine%grid%nx_phys, &
+                                                      engine%grid%nghost + 1:engine%grid%nghost + engine%grid%ny_phys)))
+         end if
          call engine_step_finalize(engine, DT, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) exit
          if (allocated(engine%state%dyn%bt_work%wd_wet_dyn)) &
@@ -2281,7 +2367,8 @@ contains
                                          compute_rank=crank, reproducing_sums=.true., &
                                          budget_stage_weight=ocean_budget_stage_weight( &
                                          engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR), &
-                                         budget_out=snap%bud)
+                                         ice_aice=engine%state%ice%aice, ice_vice=engine%state%ice%vice, &
+                                         budget_out=snap%bud, ice_totals_out=snap%ice_tot)
          if (pushed_self_comm) then
             call comm_env_pop_compute_comm()
             call self_comm%finalize()
@@ -2424,6 +2511,279 @@ contains
       end do
    end subroutine add_cavity_fields
 
+   subroutine add_cice_images(engine, s)
+      !! The ghost-inclusive state the ocean step reads from the CICE-port ice (the wind-stress pair the ice
+      !! blends, the aggregates, the window fluxes), tagged `img:` so `check_ghost_images` compares the
+      !! SEAM GHOSTS against the serial array: a ghost that a full-array consumer reads stale shows here.
+      type(ocean_engine_t), intent(inout), target :: engine
+      type(snap_t), intent(inout) :: s
+
+      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$acc update self(engine%state%surface_stress%stress_mag)
+      !$acc update self(engine%state%ice%aice0, engine%state%ice%aice)
+      !$acc update self(engine%state%ice%tau_a_x, engine%state%ice%tau_a_y)
+      !$acc update self(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
+      !$acc update self(engine%state%surface_flux%sw_ice)
+      call push_field(s, "img:ss_tau_x", engine%state%surface_stress%tau_x)
+      call push_field(s, "img:ss_tau_y", engine%state%surface_stress%tau_y)
+      call push_field(s, "img:ss_mag", engine%state%surface_stress%stress_mag)
+      call push_field(s, "img:aice0", engine%state%ice%aice0)
+      call push_field(s, "img:aice", engine%state%ice%aice)
+      call push_field(s, "img:heat_ice", engine%state%surface_flux%heat_ice)
+      call push_field(s, "img:salt_ice", engine%state%surface_flux%salt_ice)
+      call push_field(s, "img:sw_ice", engine%state%surface_flux%sw_ice)
+      call push_field(s, "img:tau_a_x", engine%state%ice%tau_a_x)
+      call push_field(s, "img:tau_a_y", engine%state%ice%tau_a_y)
+   end subroutine add_cice_images
+
+   subroutine check_cice_nonvacuous(ref, label, tag)
+      !! Non-vacuity of the CICE-port cases, on the SERIAL reference: the ice cover must be non-uniform (the
+      !! dynamics and the transport moved it), the volume must have left its initial uniform value (the
+      !! thermodynamics ran), the console ice totals must be non-zero, and the `_island` case must have land on
+      !! the rank seam lines of the 2-rank layouts (columns 13 | 14 and rows 9 | 10), else a stale ghost could hide.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: label, tag
+      integer :: e, i, j, k, ng, nxl, nyl, nland_x, nland_y
+      real(wp) :: a, amin, amax, vmin, vmax, v
+      logical :: have
+
+      have = .false.
+      amin = huge(1.0_wp)
+      amax = -huge(1.0_wp)
+      vmin = huge(1.0_wp)
+      vmax = -huge(1.0_wp)
+      nland_x = 0
+      nland_y = 0
+      ng = ref%ng
+      nxl = ref%nxl
+      nyl = ref%nyl
+      do e = 1, ref%n
+         if (trim(ref%f(e)%tag) /= "ice_aicen") cycle
+         have = .true.
+         do j = 1, nyl
+            do i = 1, nxl
+               a = 0.0_wp
+               v = 0.0_wp
+               do k = 1, size(ref%f(e)%a, 3)
+                  a = a + ref%f(e)%a(ng + i, ng + j, k)
+               end do
+               if (a > 0.0_wp) then
+                  amin = min(amin, a)
+                  amax = max(amax, a)
+               else if (i == 13 .or. i == 14) then
+                  nland_x = nland_x + 1
+               end if
+               if (a <= 0.0_wp .and. (j == 9 .or. j == 10)) nland_y = nland_y + 1
+            end do
+         end do
+      end do
+      do e = 1, ref%n
+         if (trim(ref%f(e)%tag) /= "ice_vicen") cycle
+         do j = 1, nyl
+            do i = 1, nxl
+               v = sum(ref%f(e)%a(ng + i, ng + j, :))
+               if (v > 0.0_wp) then
+                  vmin = min(vmin, v)
+                  vmax = max(vmax, v)
+               end if
+            end do
+         end do
+      end do
+      if (.not. have .or. .not. (amax - amin > 1.0e-3_wp) .or. .not. (vmax - vmin > 1.0e-3_wp) .or. &
+          .not. (ref%ice_tot(2) > 0.0_wp) .or. .not. (ref%ice_tot(3) > 0.0_wp)) then
+         write (*, '(3a,4es10.2,2es12.4,a,i0)') "FAIL ", tag, ": ice state is uniform or empty (a, v range; totals): ", &
+            amin, amax, vmin, vmax, ref%ice_tot(2:3), " rank ", rank
+         n_fail = n_fail + 1
+      end if
+      if (label == "cice_ice_bulk_sw") then
+         amax = 0.0_wp
+         do e = 1, ref%n
+            if (trim(ref%f(e)%tag) == "sf_sw_ice") amax = maxval(abs(ref%f(e)%a))
+         end do
+         if (.not. (amax > 0.0_wp)) then
+            write (*, '(3a,i0)') "FAIL ", tag, ": no through-ice shortwave reaches the ocean (sf_sw_ice is zero), rank ", rank
+            n_fail = n_fail + 1
+         end if
+      end if
+      if (label == "cice_ice" .and. .not. (ref%ridge_act > 0.0_wp)) then
+         write (*, '(3a,i0)') "FAIL ", tag, ": ridging never acted (dardg1dt is zero all run), rank ", rank
+         n_fail = n_fail + 1
+      end if
+      if (label == "cice_ice_island" .and. (nland_x == 0 .or. nland_y == 0)) then
+         write (*, '(3a,2(1x,i0),a,i0)') "FAIL ", tag, ": no land on the rank seam lines (x, y cells):", nland_x, nland_y, &
+            " rank ", rank
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_cice_nonvacuous
+
+   subroutine cice_negative_controls(ref, label, scheme)
+      !! Each exchange the multi-rank CICE-port step added must be NEEDED: a decomposed run with it skipped
+      !! (`ice_mr_test_skip`) has to differ from the serial reference.  `cice_ice` skips the wind-stress exchange
+      !! and the category-state halo (the flux-ghost refresh is the general one of `engine_step_finalize`, gated by `bulk_flux_bl*`
+      !! and by `cice_ice_bulk`, which fails without it).
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: label, scheme
+      integer :: skips(2), nskip, is, nbad, nfin, bit
+      integer :: tot(2)
+      type(snap_t) :: dec
+      logical :: ok
+      character(len=96) :: tag
+
+      skips = [ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO]
+      nskip = 2
+      do is = 1, nskip + 1
+         ! the last control of `cice_ice` repeats the stress skip under a y-only split (1 x nprocs)
+         bit = skips(min(is, nskip))
+         if (is > nskip) bit = ICE_SKIP_STRESS_HALO
+         ice_mr_test_skip = bit
+         if (is > nskip) then
+            call run_one(case_nml(label, scheme, 1, nprocs), nprocs, rank, dec, ok)
+         else
+            call run_one(case_nml(label, scheme, nprocs, 1), nprocs, rank, dec, ok)
+         end if
+         ice_mr_test_skip = 0
+         nbad = 0
+         nfin = 0
+         if (ok) call compare(dec, ref, nbad, nfin, "negctrl", quiet=.true.)
+         tot = [nbad, merge(0, 1, ok)]
+         call allreduce(comm, tot, op=MPI_SUM)
+         write (tag, '(4a,i0,a)') label, "/", scheme, " negative control, skip bit ", bit, &
+            merge(" (y-only split)", "               ", is > nskip)
+         if (tot(1) + tot(2) == 0) then
+            if (rank == 0) write (*, '(2a)') "FAIL ", trim(tag)//": the run with the exchange skipped is IDENTICAL (not detected)"
+            n_fail = n_fail + 1
+         else if (rank == 0) then
+            write (*, '(3a,i0,a,i0,a)') "case ", trim(tag), ": DETECTED (", tot(1), " mismatching values, ", tot(2), &
+               " failed runs)"
+         end if
+      end do
+   end subroutine cice_negative_controls
+
+   subroutine check_cice_faults()
+      !! Fault injection on a decomposed CICE-port run: ONE rank gets a bad state and EVERY rank must come out of
+      !! the step with the same verdict (no hang: a rank that stopped alone would leave the others in a halo
+      !! exchange).  (1) a NaN category area on the first rank: every rank reports the fatal error word, the same
+      !! mask and the same global first offender; (2) the ocean import refusing on the LAST rank only (a hook
+      !! status): every rank reports that stage failed.  (3) the reduction of the error words itself: bound to
+      !! the collective, every rank holds the one global summary; unbound (rank-local, the negative control) the
+      !! ranks disagree.
+      integer :: kind
+
+      do kind = 1, 2
+         call cice_fault_case(kind)
+      end do
+      call cice_err_reduce_case()
+   end subroutine check_cice_faults
+
+   subroutine cice_fault_case(kind)
+      integer, intent(in) :: kind
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      type(ice_step_result_t) :: res
+      real(wp) :: t
+      integer :: ierr, n, ng, stat(5), smin(5), smax(5), nx_save, expect(1)
+      character(len=48) :: what
+
+      if (kind == 1) then
+         what = "NaN category area on the last rank"
+      else
+         what = "ocean import refuses on the last rank"
+      end if
+      call read_config_from_string(case_nml("cice_ice", "pred_corr", nprocs, 1), cfg, ierr=ierr)
+      call validate_config(cfg, ierr)
+      call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
+      if (ierr /= OCEAN_STATUS_OK) then
+         write (*, '(a,i0)') "FAIL cice fault injection: setup failed on rank ", rank
+         n_fail = n_fail + 1
+         return
+      end if
+      call engine_enter_data(engine, cfg)
+      t = 0.0_wp
+      do n = 1, 3
+         call engine_step(engine, DT, t, ierr=ierr)
+         call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
+         call engine_step_finalize(engine, DT, t, ierr=ierr)
+         t = t + DT
+      end do
+      ng = engine%grid%nghost
+      nx_save = engine%state%icec%oin%nx
+      expect = [0]
+      if (kind == 1 .and. rank == nprocs - 1) then
+         ! the LAST rank (a non-zero global offset), so the global first-offender index must be decoded right
+         expect = [(2 - 1)*NX_G + 2 + engine%grid%i_offset_global]
+         engine%state%ice%cice%aicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
+         !$acc update device(engine%state%ice%cice%aicen)
+      end if
+      if (kind == 2 .and. rank == nprocs - 1) engine%state%icec%oin%nx = 0
+      call ice_cice_bind(engine%state, engine%grid)
+      call ice_cice_step_result(DT, .false., 3, res)
+      engine%state%icec%oin%nx = nx_save
+      call allreduce(comm, expect, op=MPI_MAX)
+      stat = [res%status, res%stage, int(res%summary%mask), int(res%summary%first_idx), res%stage_status]
+      smin = stat
+      smax = stat
+      call allreduce(comm, smin, op=MPI_MIN)
+      call allreduce(comm, smax, op=MPI_MAX)
+      if (any(smin /= smax)) then
+         write (*, '(3a,5(1x,i0),a,i0)') "FAIL cice fault injection (", trim(what), "): the verdict differs between ranks:", &
+            stat, " rank ", rank
+         n_fail = n_fail + 1
+      else if (kind == 1 .and. .not. (stat(1) == ICE_STEP_FATAL .and. iand(stat(3), int(ICE_ERR_NONFINITE)) /= 0 .and. &
+                                      stat(4) == expect(1))) then
+         write (*, '(3a,5(1x,i0),a,i0)') "FAIL cice fault injection (", trim(what), "): wrong verdict:", stat, " rank ", rank
+         n_fail = n_fail + 1
+      else if (kind == 2 .and. .not. (stat(1) == ICE_STEP_STAGE_FAILED .and. stat(2) == ICE_STAGE_OCEAN_IMPORT)) then
+         write (*, '(3a,5(1x,i0),a,i0)') "FAIL cice fault injection (", trim(what), "): wrong verdict:", stat, " rank ", rank
+         n_fail = n_fail + 1
+      else if (rank == 0) then
+         write (*, '(3a,5(1x,i0))') "case cice fault injection (", trim(what), "): every rank stopped with the same verdict:", stat
+      end if
+      call engine_exit_data(engine)
+      call engine_teardown(engine)
+   end subroutine cice_fault_case
+
+   subroutine cice_err_reduce_case()
+      !! `ice_err_reduce` on a tiny grid whose error word is set on the first rank only: with the collective bound
+      !! every rank holds the same global summary; unbound (the negative control, rank-local) the ranks differ.
+      integer, parameter :: N = 4
+      integer(int32) :: w(N, N)
+      type(ice_err_summary_t) :: summ
+      procedure(ice_err_combine_iface), pointer :: p
+      integer :: stat(4), smin(4), smax(4), pass
+      logical :: agree
+
+      do pass = 1, 2
+         w = 0_int32
+         if (rank == nprocs - 1) w(2, 3) = ior(ICE_ERR_NONFINITE, ICE_ERR_TSN_RANGE)
+         p => null()
+         if (pass == 1) p => ice_err_combine_collective
+         call ice_err_set_combine(p)
+         call ice_err_reduce(w, N, N, 2, 3, 2, 3, 2*rank, 0, 2*nprocs, ICE_ERR_FATAL_MASK, summ)
+         p => null()
+         call ice_err_set_combine(p)
+         stat = [int(summ%mask), int(summ%first_idx), int(summ%first_word), int(summ%count(0)) + int(summ%count(1))]
+         smin = stat
+         smax = stat
+         call allreduce(comm, smin, op=MPI_MIN)
+         call allreduce(comm, smax, op=MPI_MAX)
+         agree = all(smin == smax)
+         if (pass == 1 .and. .not. (agree .and. stat(1) /= 0 .and. stat(2) > 0)) then
+            write (*, '(a,4(1x,i0),a,i0)') "FAIL error-word reduction: ranks disagree with the collective bound:", stat, &
+               " rank ", rank
+            n_fail = n_fail + 1
+         else if (pass == 2 .and. agree) then
+            write (*, '(a,i0)') "FAIL error-word reduction negative control: rank-local reduction NOT detected, rank ", rank
+            n_fail = n_fail + 1
+         else if (rank == 0) then
+            if (pass == 1) then
+               write (*, '(a)') "case error-word reduction: the collective gives one global summary on every rank (ok)"
+            else
+               write (*, '(a)') "case error-word reduction negative control: rank-local summaries differ (DETECTED)"
+            end if
+         end if
+      end do
+   end subroutine cice_err_reduce_case
+
    subroutine take_snapshot(engine, s)
       !! Host copy of every restart-registry field (device -> host first)
       !! plus the BT end-of-step eta.
@@ -2494,6 +2854,7 @@ contains
                                size(engine%state%dyn%bt_work%bt_vhbt, 2), 1])
       end if
       if (engine%state%metrics%use_cavity) call add_cavity_fields(engine, s)
+      if (engine%state%icec%is_init) call add_cice_images(engine, s)
       s%io = engine%grid%i_offset_global
       s%jo = engine%grid%j_offset_global
       s%nxl = engine%grid%nx_phys
@@ -2680,22 +3041,32 @@ contains
    end subroutine delete_file
 #endif
 
-   subroutine compare(dec, ref, nbad, nfin, report)
+   subroutine compare(dec, ref, nbad, nfin, report, quiet)
       !! Bitwise comparison of each field's owned window.  A face array is
       !! one wider than the cell array along its stagger; its owned window
       !! then includes both edge faces of the tile.
       type(snap_t), intent(in) :: dec, ref
       integer, intent(out) :: nbad, nfin
       character(len=*), intent(in) :: report
+      logical, intent(in), optional :: quiet
+         !! Count only (a negative control expects mismatches and need not print them).
       integer :: e, i, j, k, ex, ey, nb
       character(len=160) :: first
+      logical :: talk
 
+      talk = .true.
+      if (present(quiet)) talk = .not. quiet
       nbad = 0
       nfin = 0
       if (dec%n /= ref%n) then
          write (*, '(a,i0,a,i0,a,i0)') "  rank ", rank, ": field count differs ", dec%n, " vs ", ref%n
          nbad = 1
          return
+      end if
+      if (any(transfer(dec%ice_tot, [0_int64]) /= transfer(ref%ice_tot, [0_int64]))) then
+         if (talk) write (*, '(a,i0,2a,3es24.16,a,3es24.16)') "  rank ", rank, " ", report//" console ice totals differ: ", &
+            dec%ice_tot, " vs ", ref%ice_tot
+         nbad = nbad + 1
       end if
       do e = 1, dec%n
          if (dec%f(e)%tag /= ref%f(e)%tag) then
@@ -2725,7 +3096,7 @@ contains
                end do
             end do
          end associate
-         if (nb > 0) then
+         if (nb > 0 .and. talk) then
             write (*, '(a,i0,5a,i0,2a)') "  rank ", rank, " ", report, " ", &
                trim(dec%f(e)%tag), ": mismatches=", nb, "  ", trim(first)
             if (where_report) call report_where(dec, ref, e, report)
@@ -2852,7 +3223,8 @@ contains
    pure logical function is_ice_fold_case(label)
       !! The sea-ice-on-the-tripolar-cap cases (A7).
       character(len=*), intent(in) :: label
-      is_ice_fold_case = label == "sea_ice_fold" .or. label == "sea_ice_fold_nodyn"
+      is_ice_fold_case = label == "sea_ice_fold" .or. label == "sea_ice_fold_nodyn" .or. &
+                         label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge"
    end function is_ice_fold_case
 
    subroutine check_ice_seam(ref, tag)
@@ -2903,6 +3275,62 @@ contains
       end if
    end subroutine check_ice_seam
 
+   subroutine check_cdyn_seams(ref, label, tag)
+      !! Non-vacuity of the C-grid EVP decomposition cases, on the SERIAL reference: the ice
+      !! velocity must be non-zero across EVERY rank seam of the 2- and 4-rank layouts (the u
+      !! faces on each x seam, the v faces on each y seam; equal split, the first ranks one
+      !! cell wider), else a stale ghost could hide.  `sea_ice_cdyn_edge` additionally needs a
+      !! tile with no ice at all (rows 1..6 empty, the southern tile of a 1x4 split) and ice
+      !! in the northern rows.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: label, tag
+      integer, parameter :: NSEAM_X = 4, NSEAM_Y = 4
+      integer :: seam_x(NSEAM_X), seam_y(NSEAM_Y), k, e, nbad
+      real(wp) :: umax, vmax, mice_south, mice_north
+
+      ! first-face index of the east tile: 2 ranks 13 | 14 ; 4 ranks 7|8, 14|15, 20|21 (x);
+      ! 9 | 10 ; 5|6, 10|11, 14|15 (y), as the global face index of the seam face.
+      seam_x = [14, 8, 15, 21]
+      seam_y = [10, 6, 11, 15]
+      if (label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge") then
+         ! the cap grid is 30 x 24
+         seam_x = [16, 9, 17, 24]
+         seam_y = [13, 7, 13, 19]
+      end if
+      nbad = 0
+      mice_south = 0.0_wp
+      mice_north = 0.0_wp
+      do e = 1, ref%n
+         if (trim(ref%f(e)%tag) == "ice_u_ice") then
+            do k = 1, NSEAM_X
+               if (label == "sea_ice_cdyn_edge") cycle
+               umax = maxval(abs(ref%f(e)%a(ref%ng + seam_x(k), ref%ng + 1:ref%ng + ref%nyl, 1)))
+               if (.not. (umax > 0.0_wp)) nbad = nbad + 1
+            end do
+         else if (trim(ref%f(e)%tag) == "ice_v_ice") then
+            do k = 1, NSEAM_Y
+               if (label == "sea_ice_cdyn_edge" .and. k /= 4) cycle
+               vmax = maxval(abs(ref%f(e)%a(ref%ng + 1:ref%ng + ref%nxl, ref%ng + seam_y(k), 1)))
+               if (.not. (vmax > 0.0_wp)) nbad = nbad + 1
+            end do
+         else if (trim(ref%f(e)%tag) == "ice_m_ice") then
+            mice_south = maxval(abs(ref%f(e)%a(ref%ng + 1:ref%ng + ref%nxl, ref%ng + 1:ref%ng + 6, :)))
+            mice_north = maxval(abs(ref%f(e)%a(ref%ng + 1:ref%ng + ref%nxl, ref%ng + ref%nyl, :)))
+         end if
+      end do
+      if (nbad > 0) then
+         write (*, '(3a,i0,a,i0)') "FAIL ", tag, ": ice velocity is zero on ", nbad, " seam line(s), rank ", rank
+         n_fail = n_fail + 1
+      end if
+      if (label == "sea_ice_cdyn_edge") then
+         if (mice_south /= 0.0_wp .or. .not. (mice_north > 0.0_wp)) then
+            write (*, '(3a,2es10.2,a,i0)') "FAIL ", tag, ": expected an ice-free south tile and ice in the north: ", &
+               mice_south, mice_north, " rank ", rank
+            n_fail = n_fail + 1
+         end if
+      end if
+   end subroutine check_cdyn_seams
+
    pure logical function carried_tendency(tag)
       !! The `pred_corr` predictor's carried viscous tendency
       !! (`hvisc_du_visc` / `hvisc_dv_visc`) is restart state -- the
@@ -2941,22 +3369,21 @@ contains
       integer :: px, nbad, nfin, glob(3), nbud, nghost_bad, nb_img, n_layouts_run
       logical :: case_wide
       character(len=96) :: tag
-      character(len=8) :: wtag
+      character(len=16) :: steps_env
       type(conservation_budget_t) :: buds(8)
 
       wtag = ""
       if (case_force >= 0) wtag = "+w"//itoa(case_force)
       n_steps_cur = N_STEPS
-      where_report = is_bth_case(label)
-      if (where_report .and. bth_steps_env > 0) n_steps_cur = bth_steps_env
-      psurf_pattern = index(label, "bthx_psurfv") == 1
+      call get_environment_variable("RDB_BITID_STEPS", steps_env)
+      if (len_trim(steps_env) > 0) read (steps_env, *) n_steps_cur
       balance_ref = ""
       if (index(label, "balance_rest") == 1) balance_ref = "bottom_rest"
       if (index(label, "balance_keep") == 1) balance_ref = "keep_h"
       ! The emergent shoal needs twice the gate length: at 48 steps the
       ! stale seam-ghost mask is still latched to the owner's value, by 96 the
       ! front has moved a ghost cell of `wd_wet_dyn` (and `wd_open_*`) off it.
-      if (is_wetdry_case(label)) n_steps_cur = 2*N_STEPS
+      if (is_wetdry_case(label) .and. len_trim(steps_env) == 0) n_steps_cur = 2*N_STEPS
       call set_wd_edges(label)
       if (len(label) > 3) then
          if (label(len(label) - 2:) == "_t0") n_steps_cur = 0
@@ -2971,6 +3398,9 @@ contains
       end if
 
       if (is_ice_fold_case(label)) call check_ice_seam(ref, trim(label)//"/"//scheme)
+      if (index(label, "sea_ice_cdyn") == 1 .or. (index(label, "cice_ice") == 1 .and. label /= "cice_ice_lat")) &
+         call check_cdyn_seams(ref, label, trim(label)//"/"//scheme)
+      if (index(label, "cice_ice") == 1) call check_cice_nonvacuous(ref, label, trim(label)//"/"//scheme)
       if (is_wetdry_case(label)) then
          ! Non-vacuity: the front must cross every seam band in BOTH directions
          ! in the serial reference (the decomposed runs are then compared to it).
@@ -3021,7 +3451,7 @@ contains
                call compare_ghosts(dec, ref, nghost_bad, trim(tag))
                nbad = nbad + nghost_bad
             end if
-            if (index(label, "cavity_") == 1) then
+            if (index(label, "cavity_") == 1 .or. index(label, "cice_ice") == 1) then
                call check_ghost_images(dec, ref, nb_img, trim(tag))
                nbad = nbad + nb_img
             end if
@@ -3059,17 +3489,12 @@ contains
             ! (dyn + draft only) resumes bit-identically and the ratio-2 twin
             ! does too: a serial warm-restart defect of the melt path at
             ! `dt_therm_ratio = 1`, not a decomposition defect.
-            if ((label == "sea_ice" .or. label == "sea_ice_transport" .or. &
-                 label == "bulk_flux_ice" .or. label == "dtbt_reset" .or. &
-                 label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
-                 label == "cavity_mass_comp" .or. is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
-                 label == "bthx_tripsea_w4" .or. &
-                 ! AUTO-resolved cases: the checkpoint is written and resumed with the
-                 ! wide march (both legs AUTO), plain walls / spherical / the fold.
-                 (label == "island_basin" .or. label == "spherical" .or. label == "tripolar")) .and. &
-                (nprocs/px == 1 .or. px == nprocs/px) .and. &
-                (nprocs > 1 .or. label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
-                 label == "cavity_mass_comp")) then
+            if ((label == "sea_ice" .or. label == "sea_ice_transport" .or. index(label, "sea_ice_cdyn") == 1 .or. &
+                 label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. label == "dtbt_reset" .or. &
+                 index(label, "cice_ice") == 1 .or. &
+                 label == "cavity_sigma_ratio2" .or. is_wetdry_case(label) .or. is_ice_fold_case(label)) .and. &
+                (nprocs/px == 1 .or. px == nprocs/px .or. (index(label, "cice_ice") == 1 .and. px == 1)) .and. &
+                (nprocs > 1 .or. label == "cavity_sigma_ratio2")) then
                ! 4x1 and 2x2 at np = 4 (and 2x1 at np = 2).
                call check_resume_leg(case_nml(label, scheme, px, nprocs/px), dec, &
                                      trim(tag))
@@ -3109,6 +3534,8 @@ contains
          end if
          if (sum(glob) > 0) n_fail = n_fail + 1
       end do
+      if (nprocs >= 2 .and. trim(scheme) == trim(SCHEMES(1)) .and. label == "cice_ice") &
+         call cice_negative_controls(ref, label, scheme)
       ! The real regression gate: the single-rank reference's budget
       ! against every decomposed factorization, bit-for-bit, at whatever
       ! `nprocs` this launch is (1, 2, or 4 under ctest) -- see the
@@ -3714,6 +4141,110 @@ contains
             st(1), ") (ok)"
       end if
    end subroutine check_balance_fold_refusal
+
+   subroutine swap_to_cice(nml)
+      !! Replace the SIS2 ice groups of a sea-ice case namelist by the CICE-port ones (`scheme = 'cice'`, the
+      !! default remap advection, the CICE-named initial slab).
+      character(len=:), allocatable, intent(inout) :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      integer :: a, b
+
+      a = index(nml, "&ocean_ice_nml")
+      b = a + index(nml(a:), "/") - 1
+      nml = nml(1:a - 1)//"&ocean_ice_nml enable = .true., scheme = 'cice', ncat = 5, nilyr = 4, "// &
+            "hfreeze = 10.0, dynamics = .true., transport = .true. /"//NL// &
+            "&ocean_ice_thermo_nml update_ocn_f = .true. /"//NL// &
+            "&ocean_ice_dyn_nml advection = 'remap', ndte = 10 /"//NL//nml(b + 1:)
+      a = index(nml, "&ocean_ice_ic_nml")
+      b = a + index(nml(a:), "/") - 1
+      nml = nml(1:a - 1)//"&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7, h_snow = 0.1, "// &
+            "t_ice = -8.0 /"//nml(b + 1:)
+   end subroutine swap_to_cice
+
+   subroutine check_cice_fences()
+      !! What stage A does NOT cover stays refused at configure on several ranks: the named-term ledger (its
+      !! sums are per rank) and the tripolar fold (stage B).  Each refused namelist is the accepted `cice_ice`
+      !! one plus ONE knob, so the refusal is that knob's, and the accepted twin proves the base is valid.
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=:), allocatable :: base, nml
+      type(config_t) :: cfg
+      integer :: ierr, k
+      character(len=24), parameter :: WHAT(2) = [character(len=24) :: "ledger = .true.", "tripolar fold"]
+
+      base = cice_ice_nml("cice_ice", "pred_corr", nprocs, 1)
+      call read_config_from_string(base, cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) then
+         write (*, '(a,i0)') "FAIL cice fence: the accepted base namelist is refused, rank ", rank
+         n_fail = n_fail + 1
+         return
+      end if
+      call check_cice_ledger_unset_grid()
+      do k = 1, 2
+         nml = base
+         if (k == 1) then
+            ! (the group is edited in place: a second `&ocean_ice_nml` would fail to PARSE, a vacuous refusal)
+            call replace_once(nml, "hfreeze = 10.0, dynamics", "hfreeze = 10.0, ledger = .true., dynamics")
+         else
+            ! the tripolar-cap sea-ice case (accepted and bitwise under the SIS2 scheme: its twin below) with
+            ! only the ice groups swapped
+            nml = case_nml("sea_ice_fold", "pred_corr", nprocs, 1)
+            call read_config_from_string(nml, cfg, ierr=ierr)
+            if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+            if (ierr /= OCEAN_STATUS_OK) then
+               write (*, '(a,i0)') "FAIL cice fence: the SIS2 tripolar twin is refused, rank ", rank
+               n_fail = n_fail + 1
+               cycle
+            end if
+            call swap_to_cice(nml)
+         end if
+         call read_config_from_string(nml, cfg, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+         if (ierr == OCEAN_STATUS_OK) then
+            write (*, '(3a,i0)') "FAIL cice fence: ", trim(WHAT(k)), " was ACCEPTED on several ranks, rank ", rank
+            n_fail = n_fail + 1
+         else if (rank == 0) then
+            write (*, '(3a)') "case cice fence: ", trim(WHAT(k)), " refused on several ranks (ok)"
+         end if
+      end do
+   end subroutine check_cice_fences
+
+   subroutine check_cice_ledger_unset_grid()
+      !! The ledger with NO `&mpi_nml` (px = py = 1 for `validate_config`, auto-factored by the engine on N ranks):
+      !! the config check cannot see the rank count, so `engine_setup` must refuse on the actual one.
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=:), allocatable :: nml
+      type(config_t) :: cfg
+      type(ocean_engine_t) :: engine
+      integer :: ierr, im
+      logical :: found
+
+      nml = cice_ice_nml("cice_ice", "pred_corr", 1, 1)
+      call replace_once(nml, "hfreeze = 10.0, dynamics", "hfreeze = 10.0, ledger = .true., dynamics")
+      call read_config_from_string(nml, cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) then
+         write (*, '(a,i0)') "FAIL cice fence: validate_config refused the unset-grid ledger namelist (vacuous), rank ", rank
+         n_fail = n_fail + 1
+         return
+      end if
+      call error_ring_clear()
+      call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
+      found = .false.
+      do im = 0, error_ring_count() - 1
+         if (index(error_ring_get(im), "ledger = .true. is single-rank") > 0) found = .true.
+      end do
+      if (ierr == OCEAN_STATUS_OK) then
+         write (*, '(a,i0)') "FAIL cice fence: ledger with an unset process grid was ACCEPTED on several ranks, rank ", rank
+         call engine_teardown(engine)
+         n_fail = n_fail + 1
+      else if (.not. found) then
+         write (*, '(a,i0)') "FAIL cice fence: unset-grid ledger refused, but not for the ledger, rank ", rank
+         n_fail = n_fail + 1
+      else if (rank == 0) then
+         write (*, '(a)') "case cice fence: ledger with an unset process grid refused by engine_setup (ok)"
+      end if
+   end subroutine check_cice_ledger_unset_grid
 
    subroutine check_single_rank_fences()
       !! The single-rank features must be REFUSED at configure on more than

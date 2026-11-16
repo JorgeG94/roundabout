@@ -260,6 +260,7 @@ contains
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
       logical, pointer :: pl
+      character(len=:), pointer :: ps
 
       g%name = "ocean_forcing"
       g%doc = "Surface-flux component-set gate (PR-12): allocate the "// &
@@ -269,6 +270,14 @@ contains
       call g%add(nml_logical("enable_components", pl, &
                              "Allocate the surface-flux component set and run "// &
                              "the assembler (default off => byte-identical)"))
+      ps => cfg%ocean%forcing%freshwater
+      call g%add(nml_enum("freshwater", ps, &
+                          "Surface fresh-water mass fluxes (lprec/fprec/evap/"// &
+                          "lrunoff/frunoff): 'none' (default, enthalpy only), "// &
+                          "'virtual' (virtual salt flux -S_surf*F, fixed column "// &
+                          "mass; needs enable_components) or 'mass' (reserved, "// &
+                          "refused at configure)", &
+                          allowed=[character(len=8) :: "none", "virtual", "mass"]))
       call schema%add_group(g)
    end subroutine register_ocean_forcing
 
@@ -333,6 +342,11 @@ contains
       call g%add(nml_logical("reclaim_frazil", pl, &
                              "Spend the standing frazil bank on a warm surface layer "// &
                              "(OM3 RECLAIM_FRAZIL; default true, used only with frazil_column)"))
+      pl => cfg%ocean%ice%ledger
+      call g%add(nml_logical("ledger", pl, &
+                             "scheme='cice': run the named-term ice conservation ledger every step and "// &
+                             "print its residual line at the console cadence (default off => bit-identical)", &
+                             dead_on_ocean_path=ICE_DEAD))
       pr => cfg%ocean%ice%hfreeze
       call g%add(nml_real("hfreeze", pr, &
                           "Depth cap of the melt-potential (frzmlt) integral, capped by the "// &
@@ -704,7 +718,7 @@ contains
                            "(default, unchanged), cice_c = the CICE6 C-grid EVP (Lemieux et al. "// &
                            "2024) coupled to the ocean through the sea-surface tilt and the "// &
                            "ocean surface current; needs &ocean_ice_nml enable and dynamics, "// &
-                           "nghost >= 3, one rank, no tripolar fold", &
+                           "nghost >= 3; runs on any rank count, a tripolar north fold included (px > 1 too)", &
                            allowed=[character(len=8) :: "sis2_c", "cice_c"]))
       pi => cfg%ocean%ice_dyn%ndte
       call gd%add(nml_int("ndte", pi, "Elastic subcycles per dynamics step; must be >= 1"))
@@ -761,8 +775,8 @@ contains
                            units="m/s"))
       ps => cfg%ocean%ice_dyn%advection
       call gd%add(nml_enum("advection", ps, "Horizontal transport: remap = incremental "// &
-                           "remapping (Lipscomb and Hunke 2004; upstream default, refused "// &
-                           "until the remap PR), upwind = first-order upwind", &
+                           "remapping (Lipscomb and Hunke 2004; upstream default), "// &
+                           "upwind = first-order upwind", &
                            allowed=[character(len=8) :: "remap", "upwind"], &
                            dead_on_ocean_path=ICE_DEAD))
       pl => cfg%ocean%ice_dyn%transport_check
@@ -770,6 +784,11 @@ contains
                               "(non-finite entry, negative area, CFL, conservation of "// &
                               "area and tracers, monotonicity)", &
                               dead_on_ocean_path=ICE_DEAD))
+      pi => cfg%ocean%ice_dyn%transport_buffer_mib
+      call gd%add(nml_int("transport_buffer_mib", pi, "advection='remap': memory budget [MiB] of the "// &
+                          "flux and reconstruction buffers of one category batch (bigger = fewer "// &
+                          "launches); at least one category index per batch whatever the budget; "// &
+                          "must be >= 1", dead_on_ocean_path=ICE_DEAD))
       pi => cfg%ocean%ice_dyn%ndtd
       call gd%add(nml_int("ndtd", pi, "Dynamics substeps per ice step; only 1 is "// &
                           "supported (refused otherwise)", &

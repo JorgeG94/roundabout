@@ -70,10 +70,11 @@ module rdb_ice_step_cice
    !!   into the ocean's surface fluxes only on the ocean thermo step
    !!   (`ctx%thermo_step`); the ocean is debited only through `fhocn`.
    !!
-   !! **Slot for the tendency diagnostics.**  A snapshot of the state before the
-   !! dynamics (for the dynamics/thermodynamics tendency diagnostics) belongs between
-   !! `aggregate_ghost` and `stress_to_faces`; it is not a stage yet.  A PR adding it
-   !! inserts one manifest entry there (and its id), nothing else moves.
+   !! **Tendency diagnostics.**  Right after `aggregate_ghost` (stage 10) the sequencer copies the
+   !! post-thermodynamics aggregates `aice, vice` into the flux slot's scratch (`ice_snap_thermo`, one
+   !! launch, no manifest entry: it is not a stage, it writes nothing the model reads and it never
+   !! fails).  With the start-of-step snapshot they give the history fields `dvidtt, daidtt` (thermodynamic)
+   !! and, against the end-of-step aggregate, `dvidtd, daidtd` (`rdb_ocean_diag_ice_cice`).
    !!
    !! **The freezing potential and the frazil bank (contract).**  `frzmlt` is ONE signed
    !! field.  The `ocean_import` hook forms it EVERY ice step from the CURRENT ocean-side
@@ -117,7 +118,7 @@ module rdb_ice_step_cice
    !! **Refusals before anything is written.**  `ice_step_cice` checks the step
    !! envelope first and returns without writing a single state or flux value: a
    !! missing REQUIRED stage (named in `res%message`), a test double without
-   !! `opts%allow_test_doubles`, `ndtd /= 1`, more than one rank, `nghost < 3`, an ice
+   !! `opts%allow_test_doubles`, `ndtd /= 1`, a non-positive rank count, `nghost < 3`, an ice
    !! step different from the outer step, a non-finite or non-positive `dt`, layer or
    !! category counts outside the compile-time maxima, an unmapped or disagreeing slot,
    !! an unconfigured radiation slot, a wet mask never set.  The forcing heights
@@ -139,6 +140,10 @@ module rdb_ice_step_cice
    !! - `halo_state` and `halo_state_post` (halo/multi-rank PR): refresh the ghost ring
    !!   of the category state (`aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon`) and
    !!   `aice0` (exchange on split axes, periodic wrap, fold; also on one rank).
+   !!   On several ranks every hook status is reduced (`opts%seam`, `seam_max_one`) before the step goes
+   !!   on, as is the verdict of the thermodynamics, and the error words (`enforce`) are combined over
+   !!   the ranks by the collective `ice_err_set_combine` binds: the stages after them hold collectives,
+   !!   so a rank must never stop alone.
    !! - `stress_to_faces` and `dynamics` (dynamics-coupling PR): the first maps
    !!   `work%strair_x_T/y_T` onto the faces; the second computes `ice_compute_strength`
    !!   from the post-thermodynamics, halo-refreshed category state, runs the EVP
@@ -160,12 +165,15 @@ module rdb_ice_step_cice
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state
-   use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_save_init, ice_slots_agree
+   use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_save_init, ice_slots_agree, ice_snap_thermo
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_radiation, only: ICE_RAD_OK
    use rdb_ice_sw_wiring, only: ice_step_sw_therm1
-   use rdb_ice_therm2, only: ice_step_therm2
+   use rdb_ice_therm2, only: ice_step_therm2, ICE_THERM2_ALL
+   use rdb_ice_ledger_terms, only: ice_term_ledger_t, ICE_LT_THERM1, ICE_LT_REMAP, ICE_LT_TRANSPORT, &
+                                   ICE_LT_RIDGING
    use rdb_ice_transport_cice, only: ICE_TRANSPORT_POST_NONE
+   use rdb_ice_transport_seam, only: transport_seam_t, seam_max_one
    use rdb_ice_errors, only: ice_err_summary_t, ice_err_reduce, ice_err_is_fatal, ice_err_clear, ICE_ERR_FATAL_MASK
    implicit none
    private
@@ -315,6 +323,8 @@ module rdb_ice_step_cice
          !! The ocean thermodynamics step (`dyn%is_thermo_step()`).
       integer :: transport_post = ICE_TRANSPORT_POST_NONE
          !! Post mode the `transport` hook must pass to `ice_step_transport`.
+      type(transport_seam_t) :: seam
+         !! A copy of `opts%seam`: the reductions that make a hook's failure rank-uniform.
    end type ice_step_ctx_t
 
    abstract interface
@@ -352,13 +362,24 @@ module rdb_ice_step_cice
       integer :: ndtd = 1
          !! Dynamics substeps per ice step (must be 1).
       integer :: nranks = 1
-         !! MPI ranks (must be 1 until the multi-rank PRs).
+         !! MPI ranks of the decomposition (1: the single-rank step).  More than one needs `seam` bound.
+      type(transport_seam_t) :: seam
+         !! The decomposition seam (`rdb_ice_transport_seam`): the collectives the step uses to make every decision
+         !! rank-uniform (a hook's status, the failure of the thermodynamics).  Bound by the caller
+         !! (`ice_transport_seam_bind_reductions`); the default is one rank, where every call is a no-op.
       real(wp) :: dt_outer = -1.0_wp
          !! The outer ocean step [s]; `> 0` must equal `dt`; `<= 0` skips the comparison.
       logical :: allow_test_doubles = .false.
          !! Accept hooks installed with `is_double`.  Tests only.
       integer(int32) :: fatal_mask = ICE_ERR_FATAL_MASK
          !! Bits that stop the step (`ice_err_fatal_set(fatal_on_error)`).
+      type(ice_term_ledger_t), pointer :: ledger => null()
+         !! The named-term conservation ledger (`rdb_ice_ledger_terms`).  Associated and `%on`: the step
+         !! probes the state and the flux accumulators between the stages (and runs `therm2` as its four
+         !! sweeps, bitwise the one call); else nothing of it runs.
+      logical :: skip_thermo = .false.
+         !! DIAGNOSTIC (the dynamics-only invariance test): skip `radiation`, `therm1` and `therm2`.  The
+         !! fluxes stay zero and the state moves by dynamics, transport and ridging only.  Never set in a run.
    end type ice_step_opts_t
 
    type :: ice_step_plan_t
@@ -812,8 +833,8 @@ contains
          call refuse(res, ICE_STEP_REFUSED_ENVELOPE, 0, "ndtd /= 1 is not supported")
          return
       end if
-      if (opts%nranks /= 1) then
-         call refuse(res, ICE_STEP_REFUSED_ENVELOPE, 0, "scheme='cice' is single-rank until the multi-rank PRs")
+      if (opts%nranks < 1) then
+         call refuse(res, ICE_STEP_REFUSED_ENVELOPE, 0, "the rank count must be at least 1")
          return
       end if
       if (.not. (ieee_is_finite(dt) .and. dt > 0.0_wp)) then
@@ -877,6 +898,9 @@ contains
       st = 0
       call note_exec(res, stage)
       call proc(ctx, st)
+      ! a hook that fails on one rank must stop the step on EVERY rank (the next stage holds collectives): one
+      ! reduction of the status, a no-op on one rank
+      call seam_max_one(ctx%seam, st)
       ok = st == 0
       if (.not. ok) then
          res%stage_status = st
@@ -922,10 +946,15 @@ contains
       integer, intent(in) :: istep
       type(ice_step_result_t), intent(out) :: res
       type(ice_step_ctx_t) :: ctx
-      integer :: is, ie, js, je, nx, ny, nc, nl, ns, ierr, istat
-      logical :: ok
+      integer :: is, ie, js, je, nx, ny, nc, nl, ns, ierr, istat, kst, kfirst, klast
+      logical :: ok, led_on
 
       res%plan = ice_step_plan_build(hooks, cice%p%atm%highfreq)
+      ! The envelope refuses before the first collective of the step, on a rank-local condition.  Every term of it is
+      ! rank-uniform by construction (the stage plan, `ndtd`, the rank count, the outer step and the slot extents all
+      ! come from the configuration and the time loop, `nghost` is one value for the run, the tile extents enter only
+      ! through shapes that the engine already checked against the grid), so every rank refuses together and none is
+      ! left waiting in a halo; a collective assertion of that at setup would only repeat the engine's own checks.
       call check_envelope(cice, flux, rad, work, opts, dt, res%plan, res)
       if (res%status /= ICE_STEP_OK) return
 
@@ -937,6 +966,7 @@ contains
       ctx%istep = istep
       ctx%thermo_step = thermo_step
       ctx%transport_post = res%plan%transport_post
+      ctx%seam = opts%seam
       nx = cice%nx
       ny = cice%ny
       nc = cice%ncat
@@ -968,40 +998,59 @@ contains
       call ice_flux_zero(flux)
       call note_exec(res, ICE_STAGE_SAVE_INIT)
       call ice_save_init(cice)
+      led_on = .false.
+      if (associated(opts%ledger)) led_on = opts%ledger%on
+      if (led_on) call opts%ledger%begin(cice, flux, dt, work%fsnow, work%frain, work%flw, opts%nranks, &
+                                         .not. opts%skip_thermo)
 
       ! ---- thermodynamics group: radiation + therm1 + through-ice shortwave are ONE call ----
-      call note_exec(res, ICE_STAGE_RADIATION)
-      call ice_step_sw_therm1(rad, cice%p%sw, nx, ny, nc, nl, ns, is, ie, js, je, dt, cice%p, cice%p%sw%sw_redist, &
-                              work%zlvl, work%zlvs, work%sw_down, work%uatm, work%vatm, work%wind, work%potT, &
-                              work%Qa, work%rhoa, work%flw, work%fsnow, work%uvel, work%vvel, work%Tf, work%sst, &
-                              work%frzmlt, work%tau_x, work%tau_y, &
-                              cice%aicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, &
-                              cice%sicen, cice%qsnon, &
-                              flux%fresh, flux%fsalt, flux%fhocn, flux%evap, flux%fsens, flux%flat, flux%flwout, &
-                              flux%fswabs, flux%meltt, flux%meltb, flux%congel, flux%snoice, &
-                              flux%freshn, flux%fsaltn, flux%fhocnn, flux%evapn, flux%fsensn, flux%flatn, &
-                              flux%flwoutn, flux%fswabsn, flux%melttn, flux%meltbn, flux%congeln, flux%snoicen, &
-                              work%strairxn, work%strairyn, work%strair_x_T, work%strair_y_T, &
-                              work%fbot, work%rside, work%wlat, work%ierr_n, cice%ice_err, &
-                              flux%fswthru, flux%fswthru_vis, ierr, istat)
-      if (ierr /= ICE_RAD_OK) then
-         res%stage_status = ierr
-         call refuse(res, ICE_STEP_STAGE_FAILED, ICE_STAGE_RADIATION, "stage 'radiation' failed")
-         return
+      if (.not. opts%skip_thermo) then
+         call note_exec(res, ICE_STAGE_RADIATION)
+         call ice_step_sw_therm1(rad, cice%p%sw, nx, ny, nc, nl, ns, is, ie, js, je, dt, cice%p, cice%p%sw%sw_redist, &
+                                 work%zlvl, work%zlvs, work%sw_down, work%uatm, work%vatm, work%wind, work%potT, &
+                                 work%Qa, work%rhoa, work%flw, work%fsnow, work%uvel, work%vvel, work%Tf, work%sst, &
+                                 work%frzmlt, work%tau_x, work%tau_y, &
+                                 cice%aicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, &
+                                 cice%sicen, cice%qsnon, &
+                                 flux%fresh, flux%fsalt, flux%fhocn, flux%evap, flux%fsens, flux%flat, flux%flwout, &
+                                 flux%fswabs, flux%meltt, flux%meltb, flux%congel, flux%snoice, flux%thx, &
+                                 flux%freshn, flux%fsaltn, flux%fhocnn, flux%evapn, flux%fsensn, flux%flatn, &
+                                 flux%flwoutn, flux%fswabsn, flux%melttn, flux%meltbn, flux%congeln, flux%snoicen, flux%thxn, &
+                                 work%strairxn, work%strairyn, work%strair_x_T, work%strair_y_T, &
+                                 work%fbot, work%rside, work%wlat, work%ierr_n, cice%ice_err, &
+                                 flux%fswthru, flux%fswthru_vis, ierr, istat)
+         ! decided on the reduced values: the stages after this one are collective
+         call seam_max_one(opts%seam, ierr)
+         call seam_max_one(opts%seam, istat)
+         if (ierr /= ICE_RAD_OK) then
+            res%stage_status = ierr
+            call refuse(res, ICE_STEP_STAGE_FAILED, ICE_STAGE_RADIATION, "stage 'radiation' failed")
+            return
+         end if
+         call note_exec(res, ICE_STAGE_THERM1)
+         if (istat /= 0) then
+            res%stage_status = istat
+            call refuse(res, ICE_STEP_STAGE_FAILED, ICE_STAGE_THERM1, "stage 'therm1' failed")
+            return
+         end if
+         if (led_on) call opts%ledger%probe(ICE_LT_THERM1, cice, flux)
+         call note_exec(res, ICE_STAGE_THERM2)
+         kfirst = ICE_THERM2_ALL
+         klast = ICE_THERM2_ALL
+         if (led_on) then
+            kfirst = 1
+            klast = 4
+         end if
+         do kst = kfirst, klast
+            call ice_step_therm2(nx, ny, nc, nl, ns, is, ie, js, je, dt, cice%p, cice%hin_max, work%salinz, work%wet, &
+                                 work%Tf, work%frzmlt, work%frain, work%rside, work%bank, &
+                                 cice%aicen_init, cice%vicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
+                                 cice%qicen, cice%sicen, cice%qsnon, cice%aice, cice%vice, cice%vsno, cice%aice0, &
+                                 work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c, &
+                                 flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol, cice%ice_err, stage=kst)
+            if (led_on) call opts%ledger%probe(ICE_LT_REMAP + kst - 1, cice, flux)
+         end do
       end if
-      call note_exec(res, ICE_STAGE_THERM1)
-      if (istat /= 0) then
-         res%stage_status = istat
-         call refuse(res, ICE_STEP_STAGE_FAILED, ICE_STAGE_THERM1, "stage 'therm1' failed")
-         return
-      end if
-      call note_exec(res, ICE_STAGE_THERM2)
-      call ice_step_therm2(nx, ny, nc, nl, ns, is, ie, js, je, dt, cice%p, cice%hin_max, work%salinz, work%wet, &
-                           work%Tf, work%frzmlt, work%frain, work%rside, work%bank, &
-                           cice%aicen_init, cice%vicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
-                           cice%qicen, cice%sicen, cice%qsnon, cice%aice, cice%vice, cice%vsno, cice%aice0, &
-                           work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c, &
-                           flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol, cice%ice_err)
       call enforce(cice, opts, res, ICE_STAGE_THERM2, ok)
       if (.not. ok) return
 
@@ -1010,6 +1059,9 @@ contains
       if (.not. ok) return
       call note_exec(res, ICE_STAGE_AGGREGATE_GHOST)
       call ice_update_state(cice, .true.)
+      ! history diagnostics only (dvidtt/daidtt vs dvidtd/daidtd): copy of the post-thermodynamics
+      ! aggregates into the flux slot's scratch; nothing the model reads.
+      call ice_snap_thermo(flux, cice, dt)
       call run_hook(hooks%stress_to_faces, ctx, ICE_STAGE_STRESS_TO_FACES, res, ok)
       if (.not. ok) return
       call run_hook(hooks%dynamics, ctx, ICE_STAGE_DYNAMICS, res, ok)
@@ -1020,10 +1072,15 @@ contains
       ! ---- transport, enforced alone, then the closing group ----
       call run_hook(hooks%transport, ctx, ICE_STAGE_TRANSPORT, res, ok)
       if (.not. ok) return
+      if (led_on) call opts%ledger%probe(ICE_LT_TRANSPORT, cice, flux)
       call enforce(cice, opts, res, ICE_STAGE_TRANSPORT, ok)
       if (.not. ok) return
       call run_hook(hooks%ridging, ctx, ICE_STAGE_RIDGING, res, ok)
       if (.not. ok) return
+      if (led_on) then
+         call opts%ledger%probe(ICE_LT_RIDGING, cice, flux)
+         call opts%ledger%end_step()
+      end if
       call run_hook(hooks%halo_state_post, ctx, ICE_STAGE_HALO_STATE_POST, res, ok)
       if (.not. ok) return
       call note_exec(res, ICE_STAGE_AGGREGATE)

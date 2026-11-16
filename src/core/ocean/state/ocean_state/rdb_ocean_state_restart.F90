@@ -507,6 +507,17 @@ contains
                               size(state%surface_flux%Q_salt, 2), optional=.true.)
          call reg%register_scalar("sf_q_assembled", state%surface_flux%q_assembled, &
                                   optional=.true.)
+         ! CICE-port ice: the shortwave through the ice (`sw_ice`, window mean of `fswthru`) is
+         ! refreshed only at the thermo hand-off yet read EVERY step through `sw_net`, so a
+         ! checkpoint inside a window must carry it.  The SIS2-derived scheme's `sw_ice` is NOT
+         ! registered: its resume folds the restart-carried `sw_thru_diag` into `Q_heat` only, so
+         ! after a mid-window resume its `sw_net` lacks the ice shortwave until the next hand-off
+         ! (a gap older than this tag; `restart_time_varying` gates the CICE-port side).
+         if (state%ice%cice%is_init .and. allocated(state%surface_flux%sw_ice)) then
+            call reg%register_2d("sf_sw_ice", state%surface_flux%sw_ice, 0, &
+                                 size(state%surface_flux%sw_ice, 1), &
+                                 size(state%surface_flux%sw_ice, 2), optional=.true.)
+         end if
       end if
 
       ! --- Sea-ice PR 5: C-grid EVP dynamics prognostics.  u_ice/v_ice
@@ -680,6 +691,17 @@ contains
             call reg%register_2d("ice_dync_strocnT_y", state%ice%dync%strocnT_y, 0, &
                                  size(state%ice%dync%strocnT_y, 1), &
                                  size(state%ice%dync%strocnT_y, 2), optional=.true.)
+         else
+            ! The ice-ocean stress the ocean blend (`tau = (1 - a) tau_wind - strocn`) reads at the TOP of
+            ! the next outer step.  The face concentration is rebuilt from the restart-carried aggregate
+            ! there, so only the stress is state.  REQUIRED under the prescribed atmosphere (a missing
+            ! tag would hand the ocean the bare wind under ice); optional otherwise.
+            call reg%register_2d("ice_dync_strocnxE", state%ice%dync%w%strocnxE, 0, &
+                                 size(state%ice%dync%w%strocnxE, 1), size(state%ice%dync%w%strocnxE, 2), &
+                                 optional=.not. state%bulk_forcing%cice_wind)
+            call reg%register_2d("ice_dync_strocnyN", state%ice%dync%w%strocnyN, 0, &
+                                 size(state%ice%dync%w%strocnyN, 1), size(state%ice%dync%w%strocnyN, 2), &
+                                 optional=.not. state%bulk_forcing%cice_wind)
          end if
       end if
 
