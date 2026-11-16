@@ -85,7 +85,7 @@ module rdb_ocean_engine
    !! contradiction; reachable via the API today).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
-   use rdb_config, only: config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
+   use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL
    use rdb_vcoord, only: parse_remap_method
    use rdb_state, only: register_default_tracers
@@ -170,6 +170,7 @@ module rdb_ocean_engine
                                     ice_ocean_sw_flux, ice_ocean_stress_flux, ice_ocean_stress_flux_c
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_metrics_build
    use rdb_ice_sw_wiring, only: ice_sw_wiring_cleanup
+   use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step, ice_cice_ic_apply, ice_cice_post_enter, &
                                  ice_cice_unbind
    use rdb_ice_frazil, only: ice_frazil_accumulate, ice_frazil_accumulate_column
@@ -321,6 +322,16 @@ module rdb_ocean_engine
    end type ocean_engine_t
 
 contains
+
+   pure function ice_halo_levels(ice) result(nlev)
+      !! The widest level count one sea-ice halo / fold message batches: `ncat*nk_ice` and `ncat + 1` under
+      !! `scheme = "sis2"`; under `"cice"` the category state ring batches `ncat*nilyr` and `ncat*nslyr` levels.
+      type(ocean_ice_config_t), intent(in) :: ice
+      integer :: nlev
+
+      nlev = max(ice%ncat*ice%nk_ice, ice%ncat + 1)
+      if (trim(ice%scheme) == "cice") nlev = max(nlev, ice%ncat*ice%nilyr, ice%ncat*ice%nslyr)
+   end function ice_halo_levels
 
    ! ================================================================
    ! Setup — driver_run_ocean's exact 21-stage sequence
@@ -597,17 +608,9 @@ contains
          ! ocean's decomposition (D9.4): the face pair is exchanged every subcycle
          ! (`ice_halo_faces`), the tripolar fold included (`px > 1` too); the cases
          ! `sea_ice_cdyn*` of `test_ocean_decomp_bitid_mpi` pin it bitwise.
-         ! The CICE-port ice (`scheme = "cice"`) runs on the ocean's decomposition on walls and periodic
-         ! edges (`cice_ice*` of `test_ocean_decomp_bitid_mpi`).  The tripolar fold is refused in
-         ! `validate_config` on any rank count; the named-term ledger sums per rank, and `validate_config`
-         ! only sees an explicit `px*py > 1` (an unset grid is auto-factored above), so it is refused here too,
-         ! on the ACTUAL rank count.
-         if (cfg%ocean%ice%enable .and. trim(adjustl(cfg%ocean%ice%scheme)) == "cice" .and. cfg%ocean%ice%ledger) then
-            call fail("&ocean_ice_nml ledger = .true. is single-rank ("//to_string(csize)//" ranks requested): the "// &
-                      "named-term ledger is single-rank, it sums over the owned cells of one rank and has no "// &
-                      "cross-rank reduction.  Use ledger = .false. or 1 rank.", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
-         end if
+         ! The CICE-port ice (`scheme = "cice"`) runs on the ocean's decomposition on walls, periodic edges
+         ! and the tripolar fold (`cice_ice*` of `test_ocean_decomp_bitid_mpi`), the named-term ledger included (its
+         ! sums are EFP values combined over the ranks in one collective per step).
          ! In-memory geometry injection (the API's staged bathymetry /
          ! supergrid arrays) hands over WHOLE-grid arrays.
          if (allocated(engine%staged_bathymetry) .or. allocated(engine%staged_metrics_x)) then
@@ -1279,8 +1282,8 @@ contains
       ! `ncat+1`) levels per message: reserve for the widest so the
       ! buffers never regrow mid-run (a device reallocation breaks UCX IPC
       ! handle reuse).
-      call ocean_halo_reserve(merge(max(cfg%nz_layers, cfg%ocean%ice%ncat*cfg%ocean%ice%nk_ice, &
-                                        cfg%ocean%ice%ncat + 1), cfg%nz_layers, &
+      ! `scheme = "cice"` batches `ncat*nilyr` / `ncat*nslyr` levels (`ice_halo_category_state`), not `nk_ice`.
+      call ocean_halo_reserve(merge(max(cfg%nz_layers, ice_halo_levels(cfg%ocean%ice)), cfg%nz_layers, &
                                     cfg%ocean%ice%enable), &
                               merge(engine%grid%nghost + cfg%ocean%bt%bt_halo, 0, &
                                     cfg%ocean%bt%bt_halo > 0), ierr=ierr)
@@ -1304,8 +1307,7 @@ contains
          nslab = (engine%grid%nghost + 1)*cfg%nz_layers*(3 + ntr)
          if (cfg%ocean%ice%enable) then
             nslab = max(nslab, &
-                        engine%grid%nghost*max(cfg%ocean%ice%ncat*cfg%ocean%ice%nk_ice, &
-                                               cfg%ocean%ice%ncat + 1), &
+                        engine%grid%nghost*ice_halo_levels(cfg%ocean%ice), &
                         3*engine%grid%nghost + 1)
          end if
          call ocean_fold_exchange_reserve(nslab)
@@ -1469,6 +1471,11 @@ contains
       if (engine%state%icec%is_init) then
          call engine%state%icec%finalize(engine%state%ice_cgrid%hm, engine%state%metrics%angle_dx, &
                                          engine%state%ice_cgrid%tarea)
+         ! Bind the transport's decomposition seam NOW (collective, identical on every rank): it reserves the
+         ! fold-pairing group `(ng+1)*nbatch*(1+ntrace)`, the largest group of the CICE-port step, so no fold buffer
+         ! grows mid-run (the engine's reserve above cannot know the category batch).  The hook finds it bound.
+         call ice_transport_seam_bind(engine%state%icec%tws%seam, engine%grid, engine%state%bc, &
+                                      engine%state%icec%tws%fw%nbatch, engine%state%icec%tws%ntrace)
       end if
 
       ! Configure-time stability audit (viscous CFL / kappa_h diffusive
