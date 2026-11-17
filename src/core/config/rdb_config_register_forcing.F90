@@ -63,6 +63,24 @@ contains
                              "state as the top-of-column pressure p_top "// &
                              "(requires enable=.true.; refused with the "// &
                              "unported pressure builders)"))
+      pl => cfg%ocean%psurf%ice_load
+      call g%add(nml_logical("ice_load", pl, &
+                             "Sea-ice + snow mass loading: p_surf = p_surf_const + "// &
+                             "g*(rho_i*vice + rho_s*vsno) (CICE-port ice only; "// &
+                             "REQUIRED by freshwater='mass' with sea ice, refused "// &
+                             "without it; requires enable=.true.)"))
+      pl => cfg%ocean%psurf%atm_load
+      call g%add(nml_logical("atm_load", pl, &
+                             "Add the bulk forcing's sea-level pressure (p_surf_atm = psl) "// &
+                             "to p_surf: the atmosphere's inverse barometer, seam ghosts "// &
+                             "exchanged every step (requires enable=.true. and "// &
+                             "&ocean_bulk_flux_nml enable). Off: p_surf stays the "// &
+                             "p_surf_const seed"))
+      pl => cfg%ocean%psurf%ice_load_balance_ic
+      call g%add(nml_logical("ice_load_balance_ic", pl, &
+                             "Cold start with ice_load: lower the initial sea surface "// &
+                             "under the ice by (rho_i*vice+rho_s*vsno)/rho_0 so the start "// &
+                             "is in balance with the load (never on a warm restart)"))
       pr => cfg%ocean%psurf%p_surf_const
       call g%add(nml_real("p_surf_const", pr, &
                           "Uniform atmospheric surface pressure (Pa) seeded "// &
@@ -260,6 +278,7 @@ contains
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
       logical, pointer :: pl
+      real(wp), pointer :: pr
       character(len=:), pointer :: ps
 
       g%name = "ocean_forcing"
@@ -275,9 +294,16 @@ contains
                           "Surface fresh-water mass fluxes (lprec/fprec/evap/"// &
                           "lrunoff/frunoff): 'none' (default, enthalpy only), "// &
                           "'virtual' (virtual salt flux -S_surf*F, fixed column "// &
-                          "mass; needs enable_components) or 'mass' (reserved, "// &
-                          "refused at configure)", &
+                          "mass; needs enable_components) or 'mass' (real "// &
+                          "volume with the evaporation pass-down; open-ocean "// &
+                          "fluxes, needs enable_components)", &
                           allowed=[character(len=8) :: "none", "virtual", "mass"]))
+      pr => cfg%ocean%forcing%fw_evap_cfl_limit
+      call g%add(nml_real("fw_evap_cfl_limit", pr, &
+                          "freshwater='mass': largest fraction of a live layer "// &
+                          "one evaporative withdrawal may take, range (0,1) "// &
+                          "(OM3/MOM6 EVAP_CFL_LIMIT); the unmet remainder is "// &
+                          "passed down the column"))
       call schema%add_group(g)
    end subroutine register_ocean_forcing
 
