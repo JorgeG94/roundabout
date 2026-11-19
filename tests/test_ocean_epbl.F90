@@ -58,7 +58,13 @@ contains
                   new_unittest("epbl_rivermix_energy_hand_value", test_rivermix_energy), &
                   new_unittest("epbl_rivermix_off_is_bitwise_inert", test_rivermix_off_bitwise), &
                   new_unittest("epbl_rivermix_deepens_and_scales_with_runoff", test_rivermix_deepens), &
-                  new_unittest("epbl_rivermix_ledger_is_exactly_nstar_e", test_rivermix_ledger) &
+                  new_unittest("epbl_rivermix_ledger_is_exactly_nstar_e", test_rivermix_ledger), &
+                  new_unittest("epbl_collapsed_top_layer_equals_column_without_it", &
+                               test_collapsed_top_layer), &
+                  new_unittest("epbl_two_collapsed_top_layers_equal_column_without_them", &
+                               test_two_collapsed_top_layers), &
+                  new_unittest("epbl_collapsed_top_layer_over_single_live_layer", &
+                               test_collapsed_over_single_live) &
                   ]
    end subroutine collect_ocean_epbl_tests
 

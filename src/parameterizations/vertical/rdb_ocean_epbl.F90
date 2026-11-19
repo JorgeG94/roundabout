@@ -1319,7 +1319,7 @@ contains
          ! offset a stabilising surface term.  Off (`0`) the line is skipped entirely.
          if (river_active) then
             ctke_sfc = ctke_sfc + epbl_rivermix_energy(this%rivermix_depth, dsv_ds_sfc, &
-                                                       this%s0%data(i, j, nz), this%rho0, &
+                                                       this%s0%data(i, j, k_sfc), this%rho0, &
                                                        runoff_field(i, j), dt)
          end if
 
