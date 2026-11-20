@@ -144,7 +144,7 @@ set_target_properties(${core_objs} PROPERTIES Fortran_MODULE_DIRECTORY
                                               ${CMAKE_BINARY_DIR}/modules)
 
 # Link dependencies (PUBLIC on the objects ⇒ propagate to every core consumer)
-list(APPEND libraries_to_link pic::pic)
+list(APPEND libraries_to_link pic::pic toml-f::toml-f)
 if(RDB_ENABLE_NETCDF)
   list(APPEND libraries_to_link netCDF::netcdff)
 endif()
@@ -252,6 +252,14 @@ add_executable(rdb_nml_json ${PROJECT_SOURCE_DIR}/app/nml_json.F90)
 target_include_directories(rdb_nml_json PRIVATE "${CMAKE_BINARY_DIR}/modules"
                                                 "${RDB_SHARED_INCLUDE_DIR}")
 target_link_libraries(rdb_nml_json PRIVATE ${core_dist})
+
+# Resolved-configuration dump (read_config + write_doc_all/write_resolved):
+# `./rdb_cfg_dump <input.nml|input.toml> <out>`. Same output for the same
+# configuration whatever the input format -- the equivalence oracle.
+add_executable(rdb_cfg_dump ${PROJECT_SOURCE_DIR}/app/cfg_dump.F90)
+target_include_directories(rdb_cfg_dump PRIVATE "${CMAKE_BINARY_DIR}/modules"
+                                                "${RDB_SHARED_INCLUDE_DIR}")
+target_link_libraries(rdb_cfg_dump PRIVATE ${core_dist})
 
 if(RDB_ENABLE_TESTING)
   add_subdirectory(tests)
