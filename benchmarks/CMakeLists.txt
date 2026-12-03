@@ -12,8 +12,8 @@ else()
   set(bench_core ${main_lib})
 endif()
 
-# Full ocean dyn-core throughput bench — reads an ocean namelist (default
-# double_gyre_mom6.nml) and drives the engine (`engine_setup` / `engine_step`)
+# Full ocean dyn-core throughput bench — reads an ocean input (default
+# double_gyre_mom6.toml) and drives the engine (`engine_setup` / `engine_step`)
 # -- the SAME lifecycle the driver runs (rdb_ocean_engine) -- but NetCDF-free,
 # so it builds with -DRDB_ENABLE_NETCDF=OFF for Intel/AMD portability +
 # profiling.
@@ -23,16 +23,31 @@ target_include_directories(bench_ocean PRIVATE "${CMAKE_BINARY_DIR}/modules"
 target_link_libraries(bench_ocean PRIVATE ${bench_core})
 
 # Drift guard: bench_ocean runs the driver's own engine_setup/engine_step
-# lifecycle, so a short run of the canonical double-gyre namelist must stay
-# finite AND below the velocity clamp (the old hand-copied setup skipped steps
-# the driver ran and blew up here, at |u| = maxvel by step ~70). Only exists
-# when benchmarks are built (-DRDB_BUILD_BENCHMARKS=ON).
+# lifecycle, so a short run of the canonical double-gyre input must stay finite
+# AND below the velocity clamp (the old hand-copied setup skipped steps the
+# driver ran and blew up here, at |u| = maxvel by step ~70). Only exists when
+# benchmarks are built (-DRDB_BUILD_BENCHMARKS=ON).
 add_test(
   NAME rdb_bench_ocean_smoke
   COMMAND
     bench_ocean
-    "${CMAKE_SOURCE_DIR}/validation_examples/ocean/double_gyre/double_gyre_mom6.nml"
+    "${CMAKE_SOURCE_DIR}/validation_examples/ocean/double_gyre/double_gyre_mom6.toml"
     150)
 set_tests_properties(
   rdb_bench_ocean_smoke PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1" TIMEOUT 300
                                    LABELS ocean)
+
+# Ice-only kernel benchmark: links ONLY the ice core and the shared
+# infrastructure (no ocean).  Not registered as a test of numerics; the smoke
+# test below runs it on a tiny grid because the benchmark verifies every loop
+# against a host evaluation of the same cell kernel (a fast wrong answer is
+# worthless).
+add_executable(bench_ice_kernels bench_ice_kernels.F90)
+target_include_directories(
+  bench_ice_kernels PRIVATE "${CMAKE_BINARY_DIR}/modules"
+                            "${RDB_SHARED_INCLUDE_DIR}")
+target_link_libraries(bench_ice_kernels PRIVATE rdb_ice_core_objs rdb_core_objs)
+add_test(NAME rdb_test_cice_bench_smoke COMMAND bench_ice_kernels 48 32 1 3 32)
+set_tests_properties(
+  rdb_test_cice_bench_smoke PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1" TIMEOUT
+                                       300 LABELS ocean)

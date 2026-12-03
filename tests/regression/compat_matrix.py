@@ -34,7 +34,7 @@ What it does
      1  REFUSED  -- expected (PHYSICAL / KNOWN_GAP) or FAIL;
      2  CRASH / NONFINITE -- non-zero exit, a nan-catch, the remap
         precondition guard, a non-finite console scalar; a crashing cell is
-        re-run with `&ocean_debug_nml chksum` over the last steps to name the
+        re-run with `[ocean.debug] chksum` over the last steps to name the
         phase that MINTED the first non-finite;
      3  BUDGET -- the model's own closed mass/salt/heat residuals.
    Checks 4-6 (MPI decomposition, restart, GPU cross-backend band) slot into
@@ -52,7 +52,7 @@ Usage
             --jobs 4 --out tmp_local_artifacts/compat/last.json
     # every vertical coordinate x split x edge variant x grid, base closures
     python3 tests/regression/compat_matrix.py domain --build-dir build_gfortran
-    # one cell by hand: emit its namelist + inputs and run rdb on it
+    # one cell by hand: emit its input + inputs and run rdb on it
     python3 tests/regression/compat_matrix.py emit --cell c017 --out DIR
     # who tests the test (no model; also in ctest)
     python3 tests/regression/compat_matrix.py self-test
@@ -86,6 +86,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 
 import compat_expect  # noqa: E402
 import compat_legs  # noqa: E402
+import toml_util  # noqa: E402
 
 DEFAULT_SCRATCH = os.path.join(REPO_ROOT, "tmp_local_artifacts", "compat_matrix")
 SEED = 20261002
@@ -209,10 +210,11 @@ def write_netcdf_classic(path, dims, variables, gatts=()):
 BATHY_FILE = "compat_bathy.nc"
 BATHY_CLIFF_FILE = "compat_bathy_cliff.nc"
 TS_FILE = "compat_ts.nc"
+FW_FILE = "compat_fw.nc"
 
 
 def write_domain_inputs(directory):
-    """Write the bathymetry and the z-level T/S the namelists point at."""
+    """Write the bathymetry and the z-level T/S the inputs point at."""
     for path, cliff in ((BATHY_FILE, False), (BATHY_CLIFF_FILE, True)):
         b = bathymetry(cliff)
         write_netcdf_classic(os.path.join(directory, path), [("y", NY), ("x", NX)],
@@ -224,6 +226,25 @@ def write_domain_inputs(directory):
             t, s = ts_profile(j, z)
             temp.extend([t] * NX)
             salt.extend([s] * NX)
+    # Fresh-water forcing for the `fw_mass` forcing value: rain varying along x,
+    # evaporation over the northern half, two records (static: record 1 is read).
+    # Runoff on the model grid, wet cells only (a value on a land cell aborts): a liquid river
+    # mouth in the south-west and a frozen (calving) point source in the east, away from the island.
+    rain, evap, lroff, froff = [], [], [], []
+    for _rec in range(2):
+        for j in range(NY):
+            for i in range(NX):
+                rain.append(2.0e-3 * (1.0 + 0.5 * math.sin(2.0 * math.pi * (i + 0.5) / NX)))
+                evap.append(-1.5e-3 if j >= NY // 2 else 0.0)
+                lroff.append(4.0e-3 if (i, j) in ((3, 4), (4, 4)) else 0.0)
+                froff.append(3.0e-3 if (i, j) == (20, 12) else 0.0)
+    write_netcdf_classic(os.path.join(directory, FW_FILE),
+                         [("time", 2), ("y", NY), ("x", NX)],
+                         [("time", ("time",), [0.0, 1.0e9]),
+                          ("lprec", ("time", "y", "x"), rain),
+                          ("evap", ("time", "y", "x"), evap),
+                          ("lrunoff", ("time", "y", "x"), lroff),
+                          ("frunoff", ("time", "y", "x"), froff)])
     write_netcdf_classic(os.path.join(directory, TS_FILE),
                          [("z", len(Z_SRC)), ("y", NY), ("x", NX)],
                          [("z_src", ("z",), list(Z_SRC)),
@@ -232,7 +253,7 @@ def write_domain_inputs(directory):
 
 
 # ===========================================================================
-# 2. The base namelist and the axes
+# 2. The base input and the axes
 # ===========================================================================
 # Base: what every cell carries before the axis overlays.  The vertical-
 # coordinate safety configuration v0.1.0 recommends is ON everywhere (the
@@ -301,7 +322,7 @@ def _vc(vtype, **extra):
 
 # The axes.  ORDER IS PART OF THE SEED: append new axes at the end and new
 # values at the end of an axis, or every cell id moves.  Each value is
-# (name, overlay).  `compat_expect.FEATURES` reads the merged namelist, never
+# (name, overlay).  `compat_expect.FEATURES` reads the merged input, never
 # these names, so a row keeps matching when a value is renamed.
 AXES = [
     ("vcoord", [
@@ -474,6 +495,20 @@ AXES = [
         # Wind + heating with penetrating shortwave.
         ("warm_sw", {"ocean_thermo_nml": {"enable_thermodynamics": True, "q_heat": 60.0,
                                           "sw_pen_frac": 0.4}}),
+        # Wind + cooling with the real-mass fresh-water mode on (`freshwater = "mass"`).
+        # P - E comes from a static two-field file (`compat_fw.nc`: rain along x,
+        # evaporation over the northern half, plus a liquid river mouth and a frozen point source
+        # on wet cells: `lrunoff` / `frunoff`, `q_fus_rof`), so real volume moves in every cell: the value
+        # proves the CONFIGURE-TIME envelope (every refusal of the mode is a row in
+        # `compat_expect`), that every accepted vertical coordinate takes the volume, and that
+        # the carried `fw_net` / `Q_salt_tracer` snapshot survives the RESTART and DECOMP legs.
+        ("fw_mass", {"ocean_thermo_nml": {"enable_thermodynamics": True, "q_heat": -60.0},
+                     "ocean_forcing_nml": {"enable_components": True, "freshwater": "mass"},
+                     "ocean_dataovr_nml": {"enable": True, "time_mode": "static",
+                                           "lprec_file": "compat_fw.nc", "lprec_var": "lprec",
+                                           "evap_file": "compat_fw.nc", "evap_var": "evap",
+                                           "lrunoff_file": "compat_fw.nc", "lrunoff_var": "lrunoff",
+                                           "frunoff_file": "compat_fw.nc", "frunoff_var": "frunoff"}}),
     ]),
 ]
 AXIS_NAMES = [a for a, _ in AXES]
@@ -511,31 +546,9 @@ def merged_namelist(cell):
     return nml
 
 
-def _fortran_value(v):
-    if isinstance(v, bool):
-        return ".true." if v else ".false."
-    if isinstance(v, int):
-        return str(v)
-    if isinstance(v, float):
-        return repr(v)
-    if isinstance(v, str):
-        return '"{}"'.format(v)
-    if isinstance(v, (list, tuple)):
-        return ", ".join(_fortran_value(x) for x in v)
-    raise TypeError("cannot render {!r}".format(v))
-
-
-def render_namelist(nml, header=""):
-    out = []
-    for line in header.splitlines():
-        out.append("! " + line if line else "!")
-    for grp in sorted(nml):
-        out.append("&" + grp)
-        for k in sorted(nml[grp]):
-            out.append("   {} = {}".format(k, _fortran_value(nml[grp][k])))
-        out.append("/")
-        out.append("")
-    return "\n".join(out)
+def render_input(nml, header=""):
+    """The merged `{group: {key: value}}` of a cell as a TOML document."""
+    return toml_util.render(nml, header)
 
 
 def cell_key(cell):
@@ -808,16 +821,16 @@ def find_binary(build_dir=None, binary=None):
 
 
 def prepare_cell_dir(cell, cid, root, nml_patch=None, header_extra=""):
-    """Write the cell's namelist + inputs into root/cid; return the nml path."""
+    """Write the cell's input + inputs into root/cid; return the nml path."""
     d = os.path.join(root, cid)
     os.makedirs(d, exist_ok=True)
     write_domain_inputs(d)
     nml = merged_namelist(cell)
     for grp, kv in (nml_patch or {}).items():
         nml.setdefault(grp, {}).update(kv)
-    path = os.path.join(d, "cell.nml")
+    path = os.path.join(d, "cell.toml")
     with open(path, "w") as fh:
-        fh.write(render_namelist(nml, cell_header(cell, cid, header_extra)))
+        fh.write(render_input(nml, cell_header(cell, cid, header_extra)))
     return path
 
 
@@ -1331,14 +1344,14 @@ def restart_leg(ctx, cell, cid, main_dir):
     first = os.path.dirname(prepare_cell_dir(cell, cid + "_r12", root, nml_patch=_merge(
         CHECKPOINT_PATCH, {"time_nml": {"t_end": RESTART_AT * DT}}),
         header_extra="restart leg: steps 1..{} + checkpoint".format(RESTART_AT)))
-    rc, out, err, _ = _run_retry_oom(ctx.binary, ["cell.nml"], first, ctx.timeout)
+    rc, out, err, _ = _run_retry_oom(ctx.binary, ["cell.toml"], first, ctx.timeout)
     ck = os.path.join(first, "restart_rank_000000.nc")
     if rc != 0 or not os.path.isfile(ck):
         return False, "the {}-step run failed (rc {}): {}".format(RESTART_AT, rc, _tail(out + err))
     second = os.path.dirname(prepare_cell_dir(cell, cid + "_resume", root, nml_patch=_merge(
         CHECKPOINT_PATCH, {"output_nml": {"restart_file": ck}}),
         header_extra="restart leg: warm restart at step {} -> {}".format(RESTART_AT, N_STEPS)))
-    rc, out, err, _ = _run_retry_oom(ctx.binary, ["cell.nml"], second, ctx.timeout)
+    rc, out, err, _ = _run_retry_oom(ctx.binary, ["cell.toml"], second, ctx.timeout)
     ck2 = os.path.join(second, "restart_rank_000000.nc")
     if rc != 0 or not os.path.isfile(ck2):
         return False, "the warm restart failed (rc {}): {}".format(rc, _tail(out + err))
@@ -1368,7 +1381,7 @@ def decomp_leg(ctx, cell, cid, main_dir):
     else:
         d = os.path.dirname(prepare_cell_dir(cell, cid + "_1x1", root, nml_patch=CHECKPOINT_PATCH,
                                              header_extra="decomp leg: 1-rank reference"))
-        rc, out, _ = _mpi_run(ctx, 1, ["cell.nml"], d)
+        rc, out, _ = _mpi_run(ctx, 1, ["cell.toml"], d)
         ref = os.path.join(d, "restart_rank_000000.nc")
         if rc != 0 or not os.path.isfile(ref):
             return "FAIL", "the 1-rank MPI reference failed (rc {}): {}".format(rc, _tail(out)), []
@@ -1386,7 +1399,7 @@ def decomp_leg(ctx, cell, cid, main_dir):
             cell, "{}_{}".format(cid, tag), root,
             nml_patch=_merge(patch, {"logging_nml": {"log_level": "error"}}),
             header_extra="decomp leg: {} ranks".format(tag)))
-        rc, out, _ = _mpi_run(ctx, px * py, ["--validate-only", "cell.nml"], d)
+        rc, out, _ = _mpi_run(ctx, px * py, ["--validate-only", "cell.toml"], d)
         if rc != 0:
             msgs = [ln.strip() for ln in out.splitlines() if ln.strip()
                     and not _NOISE_RE.search(ln.strip()) and not ln.strip().startswith(("#", "at "))
@@ -1406,7 +1419,7 @@ def decomp_leg(ctx, cell, cid, main_dir):
             if not msgs:
                 unexplained.append("{}: refused (rc {}) with no reason".format(tag, rc))
             continue
-        rc, out, _ = _mpi_run(ctx, px * py, ["cell.nml"], d)
+        rc, out, _ = _mpi_run(ctx, px * py, ["cell.toml"], d)
         files = [os.path.join(d, "restart_rank_{:06d}.nc".format(r)) for r in range(px * py)]
         if rc != 0 or not all(os.path.isfile(f) for f in files):
             bad.append("{}: the decomposed run failed (rc {}): {}".format(tag, rc, _tail(out)))
@@ -2069,22 +2082,22 @@ def cmd_validate_smoke(args):
         "output_nml": {"output_dir": "out"}}))
     before = set(os.listdir(d))
     t0 = time.time()
-    rc, out, err, _ = _run(binary, ["--validate-only", "cell.nml"], d, 60)
+    rc, out, err, _ = _run(binary, ["--validate-only", "cell.toml"], d, 60)
     _check(rc == 0 and "VALIDATE-ONLY: ACCEPTED" in out,
            "the base cell is accepted (rc {})".format(rc), fails)
     _check(set(os.listdir(d)) == before, "an accepted validation writes no file ({})".format(
         sorted(set(os.listdir(d)) - before)), fails)
     _check("[stats]" not in out and "Total steps" not in out, "and takes no step", fails)
     print("    ({:.2f} s)".format(time.time() - t0))
-    # Positive control: the SAME namelist run for one step does write --
+    # Positive control: the SAME input run for one step does write --
     # so the no-file assertion above has teeth.
     d1 = os.path.dirname(prepare_cell_dir(cell, "control", root, nml_patch={
         "ocean_diag_nml": {"enabled": True, "filename": "smoke", "dt_out": DT},
         "output_nml": {"output_dir": "out"}, "time_nml": {"t_end": DT}}))
-    rc, out, err, _ = _run(binary, ["cell.nml"], d1, 120)
+    rc, out, err, _ = _run(binary, ["cell.toml"], d1, 120)
     _check(rc == 0 and os.path.isdir(os.path.join(d1, "out")) and any(
         n.endswith(".nc") for n in os.listdir(os.path.join(d1, "out"))),
-        "control: the same namelist WITHOUT --validate-only writes out/*.nc (rc {})".format(rc),
+        "control: the same input WITHOUT --validate-only writes out/*.nc (rc {})".format(rc),
         fails)
     # validate_config refusal: a WENO PV scheme on the energy form.
     v = validate_cell(binary, dict(cell, coriolis="sadourny_energy", pv_adv="weno5"),
@@ -2097,10 +2110,10 @@ def cmd_validate_smoke(args):
     # PHYSICAL bound, so this contract does not move when a gap closes).
     d2 = os.path.dirname(prepare_cell_dir(cell, "refuse_engine", root, nml_patch={
         "ocean_hvisc_nml": {"nu_h": 1.0e8}, "logging_nml": {"log_level": "error"}}))
-    rc, out, err, _ = _run(binary, ["--validate-only", "cell.nml"], d2, 60)
+    rc, out, err, _ = _run(binary, ["--validate-only", "cell.toml"], d2, 60)
     _check(rc == 3 and "REFUSED by engine_setup" in out and "nu_h" in out,
            "engine_setup (configure-stage) refusal -> rc 3, reason logged (rc {})".format(rc), fails)
-    _check(not any(n.endswith(".nc") and n not in (BATHY_FILE, BATHY_CLIFF_FILE, TS_FILE)
+    _check(not any(n.endswith(".nc") and n not in (BATHY_FILE, BATHY_CLIFF_FILE, TS_FILE, FW_FILE)
                    for n in os.listdir(d2)),
            "a refused validation writes no output file", fails)
     print("{} failure(s)".format(len(fails)))
@@ -2159,7 +2172,7 @@ def main(argv=None):
     p.add_argument("--seed", type=int, default=SEED)
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_list)
-    p = sub.add_parser("emit", help="write one cell's namelist + inputs")
+    p = sub.add_parser("emit", help="write one cell's input + inputs")
     p.add_argument("--cell", default="base", help="'base' or cNNN of the unconstrained list")
     p.add_argument("--set", action="append", help="axis=value override (repeatable)")
     p.add_argument("--out", required=True)

@@ -56,6 +56,11 @@ In the author's words:
 The parts ported from MOM6 and SIS2 are used and modified under the
 Apache License 2.0, as set out in [`NOTICE`](NOTICE).
 
+The sea-ice column physics and dynamics ported from CICE/Icepack (CICE
+Consortium) are used and modified under the BSD-3-Clause license, as set out
+in [`NOTICE`](NOTICE) and
+[`LICENSES/BSD-3-Clause-CICE.txt`](LICENSES/BSD-3-Clause-CICE.txt).
+
 ## Acknowledgement: NOAA-GFDL, MOM6 and SIS2
 
 **The numerical methods in Roundabout were developed at NOAA's Geophysical
@@ -87,6 +92,9 @@ against. Deliberate divergences are documented in
 **Licensing.** MOM6 and SIS2 are licensed under the Apache License 2.0. The
 code ported from them is used and modified under that licence: see
 [`NOTICE`](NOTICE) and [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
+Code ported from CICE/Icepack (CICE Consortium) is used and modified under the
+BSD-3-Clause license: see [`NOTICE`](NOTICE) and
+[`LICENSES/BSD-3-Clause-CICE.txt`](LICENSES/BSD-3-Clause-CICE.txt).
 Roundabout's own code is under the MIT License ([`LICENSE`](LICENSE)). The
 physics comes from the published literature: the papers are listed in
 [`rdb_docs/source/references.rst`](rdb_docs/source/references.rst), and the
@@ -286,7 +294,7 @@ Cross-backend validation:
 - [`docs/CAPABILITIES_AND_LIMITATIONS.md`](docs/CAPABILITIES_AND_LIMITATIONS.md) — what the solver can / can't do today
 - [`docs/CLOSURE_MATRIX.md`](docs/CLOSURE_MATRIX.md) — which closure/scheme is enabled in which regime + the tunable knobs
 - [`src/core/ocean/README.md`](src/core/ocean/README.md) — a short orientation to the dyn-core (directory map, design rules, one outer step); contracts are in [`docs/codebase/CONTRACTS.md`](docs/codebase/CONTRACTS.md)
-- [`docs/REFERENCE.md`](docs/REFERENCE.md) — physics + numerics + namelist reference
+- [`docs/REFERENCE.md`](docs/REFERENCE.md) — physics + numerics + input reference
 - [`rdb_docs/source/references.rst`](rdb_docs/source/references.rst) — acknowledgement of NOAA-GFDL (MOM6, SIS2), licensing, and the papers the physics comes from
 - [`FORTRAN_STYLE.md`](FORTRAN_STYLE.md) — coding style + the GPU (`do concurrent` + OpenACC) programming guide
 - [`docs/codebase/INDEX.md`](docs/codebase/INDEX.md) — repo map + run lifecycle

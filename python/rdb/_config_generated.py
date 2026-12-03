@@ -3,13 +3,13 @@
 Emitted by `tools/gen_python_config.py` from the live `nml_schema_t`
 (`src/core/rdb_config.F90` -> `build_rdb_schema`, walked via
 `schema%render_json`, `src/core/rdb_nml_schema.F90`). One class per
-namelist group; one descriptor attribute per knob, carrying the schema's
+config group; one descriptor attribute per knob, carrying the schema's
 own doc/units/default/bounds/enum-set (see `python/rdb/_knob.py`).
 
 ABSENCE IS THE DEFAULT, NOT THE FORTRAN VALUE: every knob starts unset,
-and only explicitly-assigned knobs serialise via `to_namelist()`
+and only explicitly-assigned knobs serialise via `to_toml()`
 (`python/rdb/_config.py`). This is what gives bit-identity to existing
-namelists -- a config of all defaults serialises to nothing.
+configs -- a config of all defaults serialises to nothing.
 
 Regenerate with:
 
@@ -27,9 +27,10 @@ from __future__ import annotations
 from ._knob import Bool, Enum, Group, Int, Real, RealArray, Str
 
 class Sim(Group):
-    """`&sim_nml` -- Simulation-regime selector."""
+    """`[sim]` -- Simulation-regime selector."""
 
-    _nml_name = 'sim'
+    _group = 'sim'
+    _table = 'sim'
 
     sim_type = Enum(
         'sim_type',
@@ -42,9 +43,10 @@ class Sim(Group):
 
 
 class Grid(Group):
-    """`&grid_nml` -- Structured-grid geometry."""
+    """`[grid]` -- Structured-grid geometry."""
 
-    _nml_name = 'grid'
+    _group = 'grid'
+    _table = 'grid'
 
     nx = Int(
         'nx',
@@ -82,9 +84,10 @@ class Grid(Group):
 
 
 class Time(Group):
-    """`&time_nml` -- Time-integration controls."""
+    """`[time]` -- Time-integration controls."""
 
-    _nml_name = 'time'
+    _group = 'time'
+    _table = 'time'
 
     t_end = Real(
         't_end',
@@ -159,9 +162,10 @@ class Time(Group):
 
 
 class Mpi(Group):
-    """`&mpi_nml` -- MPI domain decomposition."""
+    """`[mpi]` -- MPI domain decomposition."""
 
-    _nml_name = 'mpi'
+    _group = 'mpi'
+    _table = 'mpi'
 
     px = Int(
         'px',
@@ -185,9 +189,10 @@ class Mpi(Group):
 
 
 class Logging(Group):
-    """`&logging_nml` -- Logger verbosity + status cadence."""
+    """`[logging]` -- Logger verbosity + status cadence."""
 
-    _nml_name = 'logging'
+    _group = 'logging'
+    _table = 'logging'
 
     log_level = Enum(
         'log_level',
@@ -208,9 +213,10 @@ class Logging(Group):
 
 
 class Vcoord(Group):
-    """`&vcoord_nml` -- Vertical-coordinate + ALE-remap controls."""
+    """`[vcoord]` -- Vertical-coordinate + ALE-remap controls."""
 
-    _nml_name = 'vcoord'
+    _group = 'vcoord'
+    _table = 'vcoord'
 
     vcoord_type = Enum(
         'vcoord_type',
@@ -425,9 +431,10 @@ class Vcoord(Group):
 
 
 class Physics(Group):
-    """`&physics_nml` -- Barotropic physics: bottom drag, wind stress, Coriolis."""
+    """`[physics]` -- Barotropic physics: bottom drag, wind stress, Coriolis."""
 
-    _nml_name = 'physics'
+    _group = 'physics'
+    _table = 'physics'
 
     manning_n = Real(
         'manning_n',
@@ -435,7 +442,7 @@ class Physics(Group):
         units='',
         required=False,
         default=0.0,
-        dead_on_ocean_path="coastal-legacy A-grid bottom-drag knob; the A-grid god state that read it is gone (see rdb_state.F90's module docstring). The ocean path's drag is &ocean_bdrag_nml.",
+        dead_on_ocean_path="coastal-legacy A-grid bottom-drag knob; the A-grid god state that read it is gone (see rdb_state.F90's module docstring). The ocean path's drag is [ocean.bdrag].",
     )
 
     wind_stress_x = Real(
@@ -464,9 +471,10 @@ class Physics(Group):
 
 
 class Output(Group):
-    """`&output_nml` -- File output, I/O server, forcing/restart/gauge files."""
+    """`[output]` -- File output, I/O server, forcing/restart/gauge files."""
 
-    _nml_name = 'output'
+    _group = 'output'
+    _table = 'output'
 
     output_to_file = Bool(
         'output_to_file',
@@ -542,9 +550,10 @@ class Output(Group):
 
 
 class Boundary(Group):
-    """`&boundary_nml` -- Boundary conditions, tidal forcing, inflow/discharge/sponge/nesting."""
+    """`[boundary]` -- Boundary conditions, tidal forcing, inflow/discharge/sponge/nesting."""
 
-    _nml_name = 'boundary'
+    _group = 'boundary'
+    _table = 'boundary'
 
     bc_west = Enum(
         'bc_west',
@@ -553,7 +562,7 @@ class Boundary(Group):
         required=False,
         default='wall',
         allowed=('wall', 'open', 'tidal', 'nested', 'inflow', 'discharge', 'clamped', 'sponge', 'chapman'),
-        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is &ocean_bc_nml west/east/south/north.",
+        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is [ocean.bc] west/east/south/north.",
     )
 
     bc_east = Enum(
@@ -563,7 +572,7 @@ class Boundary(Group):
         required=False,
         default='wall',
         allowed=('wall', 'open', 'tidal', 'nested', 'inflow', 'discharge', 'clamped', 'sponge', 'chapman'),
-        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is &ocean_bc_nml west/east/south/north.",
+        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is [ocean.bc] west/east/south/north.",
     )
 
     bc_south = Enum(
@@ -573,7 +582,7 @@ class Boundary(Group):
         required=False,
         default='wall',
         allowed=('wall', 'open', 'tidal', 'nested', 'inflow', 'discharge', 'clamped', 'sponge', 'chapman'),
-        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is &ocean_bc_nml west/east/south/north.",
+        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is [ocean.bc] west/east/south/north.",
     )
 
     bc_north = Enum(
@@ -583,7 +592,7 @@ class Boundary(Group):
         required=False,
         default='wall',
         allowed=('wall', 'open', 'tidal', 'nested', 'inflow', 'discharge', 'clamped', 'sponge', 'chapman'),
-        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is &ocean_bc_nml west/east/south/north.",
+        dead_on_ocean_path="coastal-legacy: reaches only warn_unknown_bc and nothing else. The ocean path's edge selector is [ocean.bc] west/east/south/north.",
     )
 
     n_tidal_constituents = Int(
@@ -661,9 +670,10 @@ class Boundary(Group):
 
 
 class Tracer(Group):
-    """`&tracer_nml` -- Salinity + temperature IC/EOS/bounds, sediment transport."""
+    """`[tracer]` -- Salinity + temperature IC/EOS/bounds, sediment transport."""
 
-    _nml_name = 'tracer'
+    _group = 'tracer'
+    _table = 'tracer'
 
     initial_salinity = Real(
         'initial_salinity',
@@ -679,7 +689,7 @@ class Tracer(Group):
         units='PSU',
         required=False,
         default=0.0,
-        dead_on_ocean_path='RETIRED -- stored onto tracer_t%eos_ref via register_default_tracers but eos_ref is read nowhere on the ocean path. The live ocean-path spelling is &ocean_ic_nml S_ref; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
+        dead_on_ocean_path='RETIRED -- stored onto tracer_t%eos_ref via register_default_tracers but eos_ref is read nowhere on the ocean path. The live ocean-path spelling is [ocean.ic] S_ref; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
     )
 
     beta_S = Real(
@@ -688,7 +698,7 @@ class Tracer(Group):
         units='kg/m^3/PSU',
         required=False,
         default=0.78,
-        dead_on_ocean_path='RETIRED -- stored onto tracer_t%eos_coeff via register_default_tracers but eos_coeff is read nowhere on the ocean path. The live ocean-path spelling is &ocean_ic_nml beta_S; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
+        dead_on_ocean_path='RETIRED -- stored onto tracer_t%eos_coeff via register_default_tracers but eos_coeff is read nowhere on the ocean path. The live ocean-path spelling is [ocean.ic] beta_S; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
     )
 
     S_min = Real(
@@ -715,7 +725,7 @@ class Tracer(Group):
         units='m^2/s',
         required=False,
         default=1e-05,
-        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background salt diffusivity is &ocean_vmix_nml ks_bg (found by the P4 dead-knob sweep, 2026-09-10).",
+        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background salt diffusivity is [ocean.vmix] ks_bg (found by the P4 dead-knob sweep, 2026-09-10).",
     )
 
     S_init_surface = Real(
@@ -752,7 +762,7 @@ class Tracer(Group):
         units='degC',
         required=False,
         default=15.0,
-        dead_on_ocean_path='RETIRED -- stored onto tracer_t%eos_ref via register_default_tracers but eos_ref is read nowhere on the ocean path. The live ocean-path spelling is &ocean_ic_nml T_ref; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
+        dead_on_ocean_path='RETIRED -- stored onto tracer_t%eos_ref via register_default_tracers but eos_ref is read nowhere on the ocean path. The live ocean-path spelling is [ocean.ic] T_ref; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
     )
 
     alpha_T = Real(
@@ -761,7 +771,7 @@ class Tracer(Group):
         units='kg/m^3/degC',
         required=False,
         default=0.17,
-        dead_on_ocean_path='RETIRED -- the coastal-legacy alpha_T (D2.5): stored onto tracer_t%eos_coeff via register_default_tracers but eos_coeff is read nowhere on the ocean path. The live ocean-path spelling is &ocean_ic_nml alpha_T; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
+        dead_on_ocean_path='RETIRED -- the coastal-legacy alpha_T (D2.5): stored onto tracer_t%eos_coeff via register_default_tracers but eos_coeff is read nowhere on the ocean path. The live ocean-path spelling is [ocean.ic] alpha_T; setting THIS one to anything other than its default is a fail-loud configure error (validate_config).',
     )
 
     T_min = Real(
@@ -788,7 +798,7 @@ class Tracer(Group):
         units='m^2/s',
         required=False,
         default=1e-05,
-        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background heat diffusivity is &ocean_vmix_nml kt_bg (found by the P4 dead-knob sweep, 2026-09-10).",
+        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background heat diffusivity is [ocean.vmix] kt_bg (found by the P4 dead-knob sweep, 2026-09-10).",
     )
 
     T_init_surface = Real(
@@ -809,9 +819,10 @@ class Tracer(Group):
 
 
 class InitialCondition(Group):
-    """`&initial_condition_nml` -- Coastal initial-condition selector + parameters."""
+    """`[initial_condition]` -- Coastal initial-condition selector + parameters."""
 
-    _nml_name = 'initial_condition'
+    _group = 'initial_condition'
+    _table = 'initial_condition'
 
     h0 = Real(
         'h0',
@@ -823,9 +834,10 @@ class InitialCondition(Group):
 
 
 class Nonhydrostatic(Group):
-    """`&nonhydrostatic_nml` -- Non-hydrostatic / multilayer: CG-Poisson, PP81/KPP/k-eps vmix, Smagorinsky, BPG, mode split."""
+    """`[nonhydrostatic]` -- Non-hydrostatic / multilayer: CG-Poisson, PP81/KPP/k-eps vmix, Smagorinsky, BPG, mode split."""
 
-    _nml_name = 'nonhydrostatic'
+    _group = 'nonhydrostatic'
+    _table = 'nonhydrostatic'
 
     nz_layers = Int(
         'nz_layers',
@@ -879,18 +891,19 @@ class Nonhydrostatic(Group):
 
     hdiff_kappa = Real(
         'hdiff_kappa',
-        doc="Horizontal tracer diffusion coefficient (COASTAL path only; ocean's along-coordinate equivalent is &ocean_hdiff_nml kappa_h)",
+        doc="Horizontal tracer diffusion coefficient (COASTAL path only; ocean's along-coordinate equivalent is [ocean.hdiff] kappa_h)",
         units='m^2/s',
         required=False,
         default=0.0,
-        dead_on_ocean_path="coastal-legacy, per this key's own doc string: stored onto tracer_t%hdiff_kappa via register_default_tracers but hdiff_kappa is read nowhere on the ocean path. Use &ocean_hdiff_nml kappa_h.",
+        dead_on_ocean_path="coastal-legacy, per this key's own doc string: stored onto tracer_t%hdiff_kappa via register_default_tracers but hdiff_kappa is read nowhere on the ocean path. Use [ocean.hdiff] kappa_h.",
     )
 
 
 class OceanKappaShear(Group):
-    """`&ocean_kappa_shear_nml` -- JHL08 shear-driven interior turbulence (kappa-shear)."""
+    """`[ocean.kappa_shear]` -- JHL08 shear-driven interior turbulence (kappa-shear)."""
 
-    _nml_name = 'ocean_kappa_shear'
+    _group = 'ocean_kappa_shear'
+    _table = 'ocean.kappa_shear'
 
     enable = Bool(
         'enable',
@@ -1076,9 +1089,10 @@ class OceanKappaShear(Group):
 
 
 class OceanSlopes(Group):
-    """`&ocean_slopes_nml` -- Isopycnal (neutral) slope diagnostics (Griffies 1998)."""
+    """`[ocean.slopes]` -- Isopycnal (neutral) slope diagnostics (Griffies 1998)."""
 
-    _nml_name = 'ocean_slopes'
+    _group = 'ocean_slopes'
+    _table = 'ocean.slopes'
 
     enable = Bool(
         'enable',
@@ -1106,13 +1120,14 @@ class OceanSlopes(Group):
 
 
 class OceanGm(Group):
-    """`&ocean_gm_nml` -- Gent-McWilliams thickness diffusion (eddy bolus transport)."""
+    """`[ocean.gm]` -- Gent-McWilliams thickness diffusion (eddy bolus transport)."""
 
-    _nml_name = 'ocean_gm'
+    _group = 'ocean_gm'
+    _table = 'ocean.gm'
 
     enable = Bool(
         'enable',
-        doc='Master switch (requires &ocean_slopes_nml enable; default off ⇒ no-op)',
+        doc='Master switch (requires [ocean.slopes] enable; default off ⇒ no-op)',
         units='',
         required=False,
         default=False,
@@ -1193,9 +1208,10 @@ class OceanGm(Group):
 
 
 class OceanRedi(Group):
-    """`&ocean_redi_nml` -- Redi continuous neutral (along-isopycnal) tracer diffusion."""
+    """`[ocean.redi]` -- Redi continuous neutral (along-isopycnal) tracer diffusion."""
 
-    _nml_name = 'ocean_redi'
+    _group = 'ocean_redi'
+    _table = 'ocean.redi'
 
     enable = Bool(
         'enable',
@@ -1239,9 +1255,10 @@ class OceanRedi(Group):
 
 
 class OceanVarmix(Group):
-    """`&ocean_varmix_nml` -- Spatially-varying GM/Redi lateral-diffusivity coefficients."""
+    """`[ocean.varmix]` -- Spatially-varying GM/Redi lateral-diffusivity coefficients."""
 
-    _nml_name = 'ocean_varmix'
+    _group = 'ocean_varmix'
+    _table = 'ocean.varmix'
 
     enable = Bool(
         'enable',
@@ -1389,13 +1406,14 @@ class OceanVarmix(Group):
 
 
 class OceanMeke(Group):
-    """`&ocean_meke_nml` -- Prognostic mesoscale eddy kinetic energy (GM<->eddy loop)."""
+    """`[ocean.meke]` -- Prognostic mesoscale eddy kinetic energy (GM<->eddy loop)."""
 
-    _nml_name = 'ocean_meke'
+    _group = 'ocean_meke'
+    _table = 'ocean.meke'
 
     enable = Bool(
         'enable',
-        doc='Master switch (requires &ocean_gm_nml enable; default off ⇒ no-op)',
+        doc='Master switch (requires [ocean.gm] enable; default off ⇒ no-op)',
         units='',
         required=False,
         default=False,
@@ -1611,9 +1629,10 @@ class OceanMeke(Group):
 
 
 class OceanTidalMixing(Group):
-    """`&ocean_tidal_mixing_nml` -- St-Laurent/Simmons internal-tide interior diapycnal mixing."""
+    """`[ocean.tidal_mixing]` -- St-Laurent/Simmons internal-tide interior diapycnal mixing."""
 
-    _nml_name = 'ocean_tidal_mixing'
+    _group = 'ocean_tidal_mixing'
+    _table = 'ocean.tidal_mixing'
 
     enable = Bool(
         'enable',
@@ -1875,9 +1894,10 @@ class OceanTidalMixing(Group):
 
 
 class OceanBblMixing(Group):
-    """`&ocean_bbl_mixing_nml` -- Law-of-the-wall bottom-boundary-layer diapycnal mixing (tracer diffusivity)."""
+    """`[ocean.bbl_mixing]` -- Law-of-the-wall bottom-boundary-layer diapycnal mixing (tracer diffusivity)."""
 
-    _nml_name = 'ocean_bbl_mixing'
+    _group = 'ocean_bbl_mixing'
+    _table = 'ocean.bbl_mixing'
 
     enable = Bool(
         'enable',
@@ -1929,9 +1949,10 @@ class OceanBblMixing(Group):
 
 
 class OceanConv(Group):
-    """`&ocean_conv_nml` -- Brunt-Vaisala-triggered convective adjustment (interior closure contributor)."""
+    """`[ocean.conv]` -- Brunt-Vaisala-triggered convective adjustment (interior closure contributor)."""
 
-    _nml_name = 'ocean_conv'
+    _group = 'ocean_conv'
+    _table = 'ocean.conv'
 
     enable = Bool(
         'enable',
@@ -1967,9 +1988,10 @@ class OceanConv(Group):
 
 
 class OceanPorous(Group):
-    """`&ocean_porous_nml` -- Porous barriers: subgrid sill/strait blocking of the C-grid face widths."""
+    """`[ocean.porous]` -- Porous barriers: subgrid sill/strait blocking of the C-grid face widths."""
 
-    _nml_name = 'ocean_porous'
+    _group = 'ocean_porous'
+    _table = 'ocean.porous'
 
     enable = Bool(
         'enable',
@@ -2007,9 +2029,10 @@ class OceanPorous(Group):
 
 
 class OceanDdiff(Group):
-    """`&ocean_ddiff_nml` -- Double diffusion: salt fingering + diffusive convection (folded into the heat/salt split)."""
+    """`[ocean.ddiff]` -- Double diffusion: salt fingering + diffusive convection (folded into the heat/salt split)."""
 
-    _nml_name = 'ocean_ddiff'
+    _group = 'ocean_ddiff'
+    _table = 'ocean.ddiff'
 
     enable = Bool(
         'enable',
@@ -2093,9 +2116,10 @@ class OceanDdiff(Group):
 
 
 class OceanTides(Group):
-    """`&ocean_tides_nml` -- Equilibrium (astronomical) body-force tide (C1) + scalar SAL (C2)."""
+    """`[ocean.tides]` -- Equilibrium (astronomical) body-force tide (C1) + scalar SAL (C2)."""
 
-    _nml_name = 'ocean_tides'
+    _group = 'ocean_tides'
+    _table = 'ocean.tides'
 
     enable = Bool(
         'enable',
@@ -2158,13 +2182,14 @@ class OceanTides(Group):
 
 
 class OceanPsurf(Group):
-    """`&ocean_psurf_nml` -- Atmospheric surface-pressure loading / inverse barometer (PR-17)."""
+    """`[ocean.psurf]` -- Atmospheric surface-pressure loading / inverse barometer (PR-17)."""
 
-    _nml_name = 'ocean_psurf'
+    _group = 'ocean_psurf'
+    _table = 'ocean.psurf'
 
     enable = Bool(
         'enable',
-        doc='Master switch (split-solver only; requires &ocean_forcing_nml enable_components=.true.)',
+        doc='Master switch (split-solver only; requires [ocean.forcing] enable_components=true)',
         units='',
         required=False,
         default=False,
@@ -2172,10 +2197,34 @@ class OceanPsurf(Group):
 
     in_eos = Bool(
         'in_eos',
-        doc='Also feed the surface load to the equation of state as the top-of-column pressure p_top (requires enable=.true.; refused with the unported pressure builders)',
+        doc='Also feed the surface load to the equation of state as the top-of-column pressure p_top (requires enable=true; refused with the unported pressure builders)',
         units='',
         required=False,
         default=False,
+    )
+
+    ice_load = Bool(
+        'ice_load',
+        doc="Sea-ice + snow mass loading: p_surf = p_surf_const + g*(rho_i*vice + rho_s*vsno) (CICE-port ice only; REQUIRED by freshwater='mass' with sea ice, refused without it; requires enable=true)",
+        units='',
+        required=False,
+        default=False,
+    )
+
+    atm_load = Bool(
+        'atm_load',
+        doc="Add the bulk forcing's sea-level pressure (p_surf_atm = psl) to p_surf: the atmosphere's inverse barometer, seam ghosts exchanged every step (requires enable=true and [ocean.bulk_flux] enable). Off: p_surf stays the p_surf_const seed",
+        units='',
+        required=False,
+        default=False,
+    )
+
+    ice_load_balance_ic = Bool(
+        'ice_load_balance_ic',
+        doc='Cold start with ice_load: lower the initial sea surface under the ice by (rho_i*vice+rho_s*vsno)/rho_0 so the start is in balance with the load (never on a warm restart)',
+        units='',
+        required=False,
+        default=True,
     )
 
     p_surf_const = Real(
@@ -2188,9 +2237,10 @@ class OceanPsurf(Group):
 
 
 class OceanCavityDyn(Group):
-    """`&ocean_cavity_dyn_nml` -- Static ice-shelf cavity geometry: prescribed draft + barotropic datum bt_H_ref = b - z_draft."""
+    """`[ocean.cavity_dyn]` -- Static ice-shelf cavity geometry: prescribed draft + barotropic datum bt_H_ref = b - z_draft."""
 
-    _nml_name = 'ocean_cavity_dyn'
+    _group = 'ocean_cavity_dyn'
+    _table = 'ocean.cavity_dyn'
 
     enable = Bool(
         'enable',
@@ -2327,13 +2377,14 @@ class OceanCavityDyn(Group):
 
 
 class OceanCavityMelt(Group):
-    """`&ocean_cavity_melt_nml` -- Ice-shelf basal-melt thermodynamics: the three-equation interface, its exchange law, and the far-field sampling depth."""
+    """`[ocean.cavity_melt]` -- Ice-shelf basal-melt thermodynamics: the three-equation interface, its exchange law, and the far-field sampling depth."""
 
-    _nml_name = 'ocean_cavity_melt'
+    _group = 'ocean_cavity_melt'
+    _table = 'ocean.cavity_melt'
 
     enable = Bool(
         'enable',
-        doc="Master switch (requires &ocean_cavity_dyn_nml, tfreeze_set='isomip' and the surface-flux component set)",
+        doc="Master switch (requires [ocean.cavity_dyn], tfreeze_set='isomip' and the surface-flux component set)",
         units='',
         required=False,
         default=False,
@@ -2453,9 +2504,10 @@ class OceanCavityMelt(Group):
 
 
 class OceanEpbl(Group):
-    """`&ocean_epbl_nml` -- RH18 energetics-based planetary boundary layer."""
+    """`[ocean.epbl]` -- RH18 energetics-based planetary boundary layer."""
 
-    _nml_name = 'ocean_epbl'
+    _group = 'ocean_epbl'
+    _table = 'ocean.epbl'
 
     enable = Bool(
         'enable',
@@ -2548,6 +2600,14 @@ class OceanEpbl(Group):
         units='',
         required=False,
         default=0.2,
+    )
+
+    rivermix_depth = Real(
+        'rivermix_depth',
+        doc='River-mixing depth (m); 0 = off',
+        units='',
+        required=False,
+        default=0.0,
     )
 
     tke_decay = Real(
@@ -2805,9 +2865,10 @@ class OceanEpbl(Group):
 
 
 class OceanWavespeed(Group):
-    """`&ocean_wavespeed_nml` -- First-baroclinic wave speed + Rossby deformation radius (diagnostic)."""
+    """`[ocean.wavespeed]` -- First-baroclinic wave speed + Rossby deformation radius (diagnostic)."""
 
-    _nml_name = 'ocean_wavespeed'
+    _group = 'ocean_wavespeed'
+    _table = 'ocean.wavespeed'
 
     enable = Bool(
         'enable',
@@ -2827,7 +2888,7 @@ class OceanWavespeed(Group):
 
     use_ebt = Bool(
         'use_ebt',
-        doc='Also compute the equivalent-barotropic speed cg1_ebt + structure ebt_struct (consumed by GM with ocean_gm_nml use_ebt_struct)',
+        doc='Also compute the equivalent-barotropic speed cg1_ebt + structure ebt_struct (consumed by GM with [ocean.gm] use_ebt_struct)',
         units='',
         required=False,
         default=False,
@@ -2845,9 +2906,10 @@ class OceanWavespeed(Group):
 
 
 class OceanFoxkemper(Group):
-    """`&ocean_foxkemper_nml` -- Fox-Kemper mixed-layer-eddy restratification (B5)."""
+    """`[ocean.foxkemper]` -- Fox-Kemper mixed-layer-eddy restratification (B5)."""
 
-    _nml_name = 'ocean_foxkemper'
+    _group = 'ocean_foxkemper'
+    _table = 'ocean.foxkemper'
 
     enable = Bool(
         'enable',
@@ -2947,9 +3009,10 @@ class OceanFoxkemper(Group):
 
 
 class OceanGrid(Group):
-    """`&ocean_grid_nml` -- Horizontal-grid generator + geometry (ocean curvilinear stream)."""
+    """`[ocean.grid]` -- Horizontal-grid generator + geometry (ocean curvilinear stream)."""
 
-    _nml_name = 'ocean_grid'
+    _group = 'ocean_grid'
+    _table = 'ocean.grid'
 
     grid_config = Enum(
         'grid_config',
@@ -3063,9 +3126,10 @@ class OceanGrid(Group):
 
 
 class OceanCoriolis(Group):
-    """`&ocean_coriolis_nml` -- Coriolis-advection scheme selector."""
+    """`[ocean.coriolis]` -- Coriolis-advection scheme selector."""
 
-    _nml_name = 'ocean_coriolis'
+    _group = 'ocean_coriolis'
+    _table = 'ocean.coriolis'
 
     form = Enum(
         'form',
@@ -3112,9 +3176,10 @@ class OceanCoriolis(Group):
 
 
 class OceanThermo(Group):
-    """`&ocean_thermo_nml` -- Thermodynamics master switch + scalar surface fluxes."""
+    """`[ocean.thermo]` -- Thermodynamics master switch + scalar surface fluxes."""
 
-    _nml_name = 'ocean_thermo'
+    _group = 'ocean_thermo'
+    _table = 'ocean.thermo'
 
     sw_source = Enum(
         'sw_source',
@@ -3279,9 +3344,10 @@ class OceanThermo(Group):
 
 
 class OceanForcing(Group):
-    """`&ocean_forcing_nml` -- Surface-flux component-set gate (PR-12): allocate the q_sw/evap/heat_content_*/... set and derive Q_heat/Q_salt from it every thermo step."""
+    """`[ocean.forcing]` -- Surface-flux component-set gate (PR-12): allocate the q_sw/evap/heat_content_*/... set and derive Q_heat/Q_salt from it every thermo step."""
 
-    _nml_name = 'ocean_forcing'
+    _group = 'ocean_forcing'
+    _table = 'ocean.forcing'
 
     enable_components = Bool(
         'enable_components',
@@ -3291,11 +3357,29 @@ class OceanForcing(Group):
         default=False,
     )
 
+    freshwater = Enum(
+        'freshwater',
+        doc="Surface fresh-water mass fluxes (lprec/fprec/evap/lrunoff/frunoff): 'none' (default, enthalpy only), 'virtual' (virtual salt flux -S_surf*F, fixed column mass; needs enable_components) or 'mass' (real volume with the evaporation pass-down; open-ocean fluxes, needs enable_components)",
+        units='',
+        required=False,
+        default='none',
+        allowed=('none', 'virtual', 'mass'),
+    )
+
+    fw_evap_cfl_limit = Real(
+        'fw_evap_cfl_limit',
+        doc="freshwater='mass': largest fraction of a live layer one evaporative withdrawal may take, range (0,1) (OM3/MOM6 EVAP_CFL_LIMIT); the unmet remainder is passed down the column",
+        units='',
+        required=False,
+        default=0.8,
+    )
+
 
 class OceanIce(Group):
-    """`&ocean_ice_nml` -- Sea-ice model (SIS2 port) master switch + category/layer counts."""
+    """`[ocean.ice]` -- Sea-ice model (SIS2 port) master switch + category/layer counts."""
 
-    _nml_name = 'ocean_ice'
+    _group = 'ocean_ice'
+    _table = 'ocean.ice'
 
     enable = Bool(
         'enable',
@@ -3404,6 +3488,23 @@ class OceanIce(Group):
         default=True,
     )
 
+    ledger = Bool(
+        'ledger',
+        doc="scheme='cice': run the named-term ice conservation ledger every step and print its residual line at the console cadence (default off => bit-identical)",
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    hfreeze = Real(
+        'hfreeze',
+        doc='Depth cap of the melt-potential (frzmlt) integral, capped by the boundary-layer depth where KPP/EPBL provide one; -1 = off (OM3 HFREEZE = 10)',
+        units='m',
+        required=False,
+        default=-1.0,
+    )
+
     bound_salinity = Bool(
         'bound_salinity',
         doc='Floor top-layer salinity at min_salinity after the ice salt exchange (OM3 BOUND_SALINITY; non-conservative; default off)',
@@ -3468,7 +3569,7 @@ class OceanIce(Group):
 
     p0 = Real(
         'p0',
-        doc='Ice-strength pressure constant (SIS2 ICE_STRENGTH_PSTAR)',
+        doc='Ice-strength pressure constant (SIS2 ICE_STRENGTH_PSTAR); read by dyn_scheme=sis2_c only (dyn_scheme=cice_c reads Pstar of [ocean.ice_ridge])',
         units='Pa',
         required=False,
         default=27500.0,
@@ -3478,7 +3579,7 @@ class OceanIce(Group):
 
     c0 = Real(
         'c0',
-        doc='Ice-strength exponent constant (SIS2 ICE_STRENGTH_CSTAR)',
+        doc='Ice-strength exponent constant (SIS2 ICE_STRENGTH_CSTAR); read by dyn_scheme=sis2_c only (dyn_scheme=cice_c reads Cstar of [ocean.ice_ridge])',
         units='',
         required=False,
         default=20.0,
@@ -3570,11 +3671,780 @@ class OceanIce(Group):
         default=False,
     )
 
+    scheme = Enum(
+        'scheme',
+        doc="Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack port, single rank; see docs/CAPABILITIES_AND_LIMITATIONS.md)",
+        units='',
+        required=False,
+        default='sis2',
+        allowed=('sis2', 'cice'),
+    )
+
+    nilyr = Int(
+        'nilyr',
+        doc="scheme='cice': ice layers per category (upstream 7; OM3 4)",
+        units='',
+        required=False,
+        default=7,
+        has_min=True,
+        vmin=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    nslyr = Int(
+        'nslyr',
+        doc="scheme='cice': snow layers per category (only 1 supported)",
+        units='',
+        required=False,
+        default=1,
+        has_min=True,
+        vmin=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    kcatbound = Int(
+        'kcatbound',
+        doc="scheme='cice': category-bound formula 0..3 (upstream 1; OM3 0)",
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    constants_set = Enum(
+        'constants_set',
+        doc="scheme='cice': physical-constants table: 'icepack' (upstream) or 'cesm' (CESM-coupled override set)",
+        units='',
+        required=False,
+        default='icepack',
+        allowed=('icepack', 'cesm'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    dt_ice = Real(
+        'dt_ice',
+        doc="scheme='cice': ice time step; <= 0 is the outer ocean step, a positive value must equal [time] dt_fixed (refused otherwise)",
+        units='s',
+        required=False,
+        default=-1.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+
+class OceanIceThermo(Group):
+    """`[ocean.ice_thermo]` -- CICE-port ice thermodynamics and thickness-distribution knobs (scheme='cice'; upstream CICE defaults)."""
+
+    _group = 'ocean_ice_thermo'
+    _table = 'ocean.ice_thermo'
+
+    ktherm = Int(
+        'ktherm',
+        doc='Thermodynamics: 1 = Bitz-Lipscomb 1999 (2 = mushy is refused)',
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    conduct = Enum(
+        'conduct',
+        doc='Ice conductivity: bubbly (Pringle 2007) or MU71',
+        units='',
+        required=False,
+        default='bubbly',
+        allowed=('bubbly', 'MU71'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    tfrz_option = Enum(
+        'tfrz_option',
+        doc="Ice-side sea freezing point (default linear_salt is OM3's value, NOT upstream's mushy; mushy is refused)",
+        units='',
+        required=False,
+        default='linear_salt',
+        allowed=('linear_salt', 'constant', 'minus1p8', 'mushy'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    ice_ref_salinity = Real(
+        'ice_ref_salinity',
+        doc='Salt-flux reference salinity (OM3 5.0)',
+        units='ppt',
+        required=False,
+        default=4.0,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    saltflux_option = Enum(
+        'saltflux_option',
+        doc='Salt flux: constant (prognostic is refused)',
+        units='',
+        required=False,
+        default='constant',
+        allowed=('constant', 'prognostic'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    congel_freeze = Enum(
+        'congel_freeze',
+        doc='Congelation freezing: two-step or one-step',
+        units='',
+        required=False,
+        default='two-step',
+        allowed=('two-step', 'one-step'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    cpl_frazil = Enum(
+        'cpl_frazil',
+        doc='Frazil coupling (only fresh_ice_correction is supported)',
+        units='',
+        required=False,
+        default='fresh_ice_correction',
+        allowed=('fresh_ice_correction', 'internal', 'external'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    update_ocn_f = Bool(
+        'update_ocn_f',
+        doc='Frazil fresh water/salt fluxes to the ocean (OM3 .true.)',
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    hfrazilmin = Real(
+        'hfrazilmin',
+        doc='Minimum new-frazil thickness',
+        units='m',
+        required=False,
+        default=0.05,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    hi_min = Real(
+        'hi_min',
+        doc='Minimum ice thickness for thermodynamics',
+        units='m',
+        required=False,
+        default=0.01,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    ustar_min = Real(
+        'ustar_min',
+        doc='Friction-velocity floor (OM3 5e-4)',
+        units='m/s',
+        required=False,
+        default=0.005,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    fbot_xfer_type = Enum(
+        'fbot_xfer_type',
+        doc='Basal heat-transfer coefficient: constant (Cdn_ocn is refused)',
+        units='',
+        required=False,
+        default='constant',
+        allowed=('constant', 'Cdn_ocn'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    floediam = Real(
+        'floediam',
+        doc='Floe diameter for lateral melt (Steele 1992); must be > 0',
+        units='m',
+        required=False,
+        default=300.0,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    floeshape = Real(
+        'floeshape',
+        doc='Floe shape factor for lateral melt (Steele 1992); must be > 0',
+        units='',
+        required=False,
+        default=0.66,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    ksno = Real(
+        'ksno',
+        doc='Snow thermal conductivity',
+        units='W/m/K',
+        required=False,
+        default=0.3,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    emissivity = Real(
+        'emissivity',
+        doc='Surface emissivity (OM3 0.95)',
+        units='',
+        required=False,
+        default=0.985,
+        has_min=True,
+        vmin=0.0,
+        has_max=True,
+        vmax=1.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    kitd = Int(
+        'kitd',
+        doc='ITD conversion: 1 = linear remap (0 = delta function is refused)',
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    calc_Tsfc = Bool(
+        'calc_Tsfc',
+        doc='Solve for the surface temperature (.false. is refused)',
+        units='',
+        required=False,
+        default=True,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    semi_implicit_Tsfc = Bool(
+        'semi_implicit_Tsfc',
+        doc='Semi-implicit surface temperature coupling (.true. is refused)',
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+
+class OceanIceSw(Group):
+    """`[ocean.ice_sw]` -- CICE-port ice shortwave knobs of the CCSM3 scheme (Briegleb et al. 2004; scheme='cice'; upstream CICE defaults)."""
+
+    _group = 'ocean_ice_sw'
+    _table = 'ocean.ice_sw'
+
+    shortwave = Enum(
+        'shortwave',
+        doc='Shortwave scheme: ccsm3 (Briegleb et al. 2004); the delta-Eddington options are refused (not ported)',
+        units='',
+        required=False,
+        default='ccsm3',
+        allowed=('ccsm3', 'dEdd', 'dEdd_snicar_ad'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    albedo_type = Enum(
+        'albedo_type',
+        doc='Albedo parameterisation: ccsm3 (Briegleb et al. 2004); constant is refused (not ported)',
+        units='',
+        required=False,
+        default='ccsm3',
+        allowed=('ccsm3', 'constant'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    albicev = Real(
+        'albicev',
+        doc='Visible albedo of cold thick bare ice, in [0, 1] (OM3 0.86)',
+        units='',
+        required=False,
+        default=0.78,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    albicei = Real(
+        'albicei',
+        doc='Near-infrared albedo of cold thick bare ice, in [0, 1] (OM3 0.44)',
+        units='',
+        required=False,
+        default=0.36,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    albsnowv = Real(
+        'albsnowv',
+        doc='Visible albedo of cold snow, in [0, 1]',
+        units='',
+        required=False,
+        default=0.98,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    albsnowi = Real(
+        'albsnowi',
+        doc='Near-infrared albedo of cold snow, in [0, 1]',
+        units='',
+        required=False,
+        default=0.7,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    ahmax = Real(
+        'ahmax',
+        doc='Thickness above which the ice albedo is constant (OM3 0.1); must be > 0',
+        units='m',
+        required=False,
+        default=0.3,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    snowpatch = Real(
+        'snowpatch',
+        doc='Snow-cover patchiness length; negative follows constants_set (0.02 icepack, 0.005 cesm)',
+        units='m',
+        required=False,
+        default=-1.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    sw_redist = Bool(
+        'sw_redist',
+        doc='Move shortwave absorbed in a near-melting layer to the surface (OM3 .true.)',
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    sw_frac = Real(
+        'sw_frac',
+        doc='Fraction of the internal shortwave sw_redist moves to the surface; must be in (0, 1]',
+        units='',
+        required=False,
+        default=0.9,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    sw_dtemp = Real(
+        'sw_dtemp',
+        doc='sw_redist temperature offset from melting; must be >= 0',
+        units='K',
+        required=False,
+        default=0.02,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    sw_vis_frac = Real(
+        'sw_vis_frac',
+        doc='Visible fraction of the broadband downwelling shortwave in a forced run (near-IR is the complement); must be in [0, 1]',
+        units='',
+        required=False,
+        default=0.52,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+
+class OceanIceRidge(Group):
+    """`[ocean.ice_ridge]` -- CICE-port ridging and ice-strength knobs (scheme='cice'; upstream CICE defaults, which OM3 also uses)."""
+
+    _group = 'ocean_ice_ridge'
+    _table = 'ocean.ice_ridge'
+
+    kstrength = Int(
+        'kstrength',
+        doc='Ice strength: 1 = Rothrock (1975), 0 = Hibler (1979); other values are refused',
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    krdg_partic = Int(
+        'krdg_partic',
+        doc='Ridge participation: 1 = Lipscomb et al. (2007), 0 = Thorndike et al. (1975); other values are refused',
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    krdg_redist = Int(
+        'krdg_redist',
+        doc='Ridge redistribution: 1 = exponential (Lipscomb et al. 2007), 0 = Hibler (1980); other values are refused',
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    mu_rdg = Real(
+        'mu_rdg',
+        doc='E-folding scale of ridged ice for krdg_redist=1 (Lipscomb et al. 2007); must be > 0',
+        units='m^0.5',
+        required=False,
+        default=3.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    Cf = Real(
+        'Cf',
+        doc='Ratio of ridging work to potential-energy change (Flato and Hibler 1995); must be > 0',
+        units='',
+        required=False,
+        default=17.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    Pstar = Real(
+        'Pstar',
+        doc='Hibler (1979) strength constant, kstrength=0; must be > 0.  Read by [ocean.ice_dyn] dyn_scheme=cice_c (the sis2_c core reads p0 of [ocean.ice])',
+        units='N/m',
+        required=False,
+        default=27500.0,
+    )
+
+    Cstar = Real(
+        'Cstar',
+        doc='Hibler (1979) concentration constant, kstrength=0; must be > 0.  Read by [ocean.ice_dyn] dyn_scheme=cice_c (the sis2_c core reads c0 of [ocean.ice])',
+        units='',
+        required=False,
+        default=20.0,
+    )
+
+
+class OceanIceAtm(Group):
+    """`[ocean.ice_atm]` -- CICE-port atmosphere-ice boundary-layer knobs (scheme='cice'; upstream CICE defaults)."""
+
+    _group = 'ocean_ice_atm'
+    _table = 'ocean.ice_atm'
+
+    highfreq = Bool(
+        'highfreq',
+        doc='Relative-wind (ice-velocity) stress with a 0.5 m/s floor (OM3 .true.)',
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    natmiter = Int(
+        'natmiter',
+        doc='Monin-Obukhov iterations (Jordan et al. 1999); must be >= 0',
+        units='',
+        required=False,
+        default=5,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    atmiter_conv = Real(
+        'atmiter_conv',
+        doc='Relative change in ustar that stops the iteration; must be >= 0',
+        units='',
+        required=False,
+        default=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    iceruf = Real(
+        'iceruf',
+        doc='Ice surface roughness for the neutral drag; must be > 0 and below zref = 10 m (checked at configure); the forcing reference heights must also exceed it (checked at run time by the forcing input PR, not at configure)',
+        units='m',
+        required=False,
+        default=0.0005,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    atmbndy = Enum(
+        'atmbndy',
+        doc='Boundary-layer form: similarity (constant and mixed are refused)',
+        units='',
+        required=False,
+        default='similarity',
+        allowed=('similarity', 'constant', 'mixed'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    formdrag = Bool(
+        'formdrag',
+        doc='Form drag (.true. is refused)',
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    calc_strair = Bool(
+        'calc_strair',
+        doc='Compute the wind stress in the ice model (.false. is refused)',
+        units='',
+        required=False,
+        default=True,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    uni_tas = Real(
+        'uni_tas',
+        doc='Uniform-atmosphere air temperature, used when [ocean.atm_forcing] enable is off',
+        units='K',
+        required=False,
+        default=263.15,
+        has_min=True,
+        vmin=1.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    uni_uas = Real(
+        'uni_uas',
+        doc='Uniform-atmosphere eastward wind (earth-relative)',
+        units='m/s',
+        required=False,
+        default=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    uni_vas = Real(
+        'uni_vas',
+        doc='Uniform-atmosphere northward wind',
+        units='m/s',
+        required=False,
+        default=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    uni_psl = Real(
+        'uni_psl',
+        doc='Uniform-atmosphere sea-level pressure; must be > 0',
+        units='Pa',
+        required=False,
+        default=101325.0,
+        has_min=True,
+        vmin=1.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    uni_huss = Real(
+        'uni_huss',
+        doc='Uniform-atmosphere specific humidity',
+        units='kg/kg',
+        required=False,
+        default=0.001,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    uni_rlds = Real(
+        'uni_rlds',
+        doc='Uniform-atmosphere downward longwave',
+        units='W/m2',
+        required=False,
+        default=200.0,
+        has_min=True,
+        vmin=0.0,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+
+class OceanIceDyn(Group):
+    """`[ocean.ice_dyn]` -- CICE-port ice dynamics and transport knobs (upstream CICE code defaults; the EVP keys act under dyn_scheme='cice_c' (the C-grid EVP core on the SIS2-derived ice state); illegal EVP values are collected by the configure-time check, not rejected by the parser)."""
+
+    _group = 'ocean_ice_dyn'
+    _table = 'ocean.ice_dyn'
+
+    dyn_scheme = Enum(
+        'dyn_scheme',
+        doc='Ice dynamics core: sis2_c = the SIS2 C-grid EVP (default, unchanged), cice_c = the CICE6 C-grid EVP (Lemieux et al. 2024) coupled to the ocean through the sea-surface tilt and the ocean surface current; needs [ocean.ice] enable and dynamics, nghost >= 3; runs on any rank count, a tripolar north fold included (px > 1 too)',
+        units='',
+        required=False,
+        default='sis2_c',
+        allowed=('sis2_c', 'cice_c'),
+    )
+
+    ndte = Int(
+        'ndte',
+        doc='Elastic subcycles per dynamics step; must be >= 1',
+        units='',
+        required=False,
+        default=120,
+    )
+
+    elasticDamp = Real(
+        'elasticDamp',
+        doc='Damping parameter E of the classic EVP (Hunke 2001, arlx = 2 E ndte); must be > 0',
+        units='',
+        required=False,
+        default=0.36,
+    )
+
+    revised_evp = Bool(
+        'revised_evp',
+        doc='Revised EVP (Bouillon et al. 2013): arlx and brlx apply',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    arlx = Real(
+        'arlx',
+        doc='Revised EVP stress relaxation parameter alpha; must be > 0 when revised_evp',
+        units='',
+        required=False,
+        default=300.0,
+    )
+
+    brlx = Real(
+        'brlx',
+        doc='Revised EVP momentum relaxation parameter beta; must be > 0 when revised_evp',
+        units='',
+        required=False,
+        default=300.0,
+    )
+
+    e_yieldcurve = Real(
+        'e_yieldcurve',
+        doc='Aspect ratio of the elliptical yield curve; must be > 0',
+        units='',
+        required=False,
+        default=2.0,
+    )
+
+    e_plasticpot = Real(
+        'e_plasticpot',
+        doc='Aspect ratio of the elliptical plastic potential; must be > 0',
+        units='',
+        required=False,
+        default=2.0,
+    )
+
+    Ktens = Real(
+        'Ktens',
+        doc='Tensile strength fraction, T = Ktens P (Konig Beatty and Holland 2010); must be in [0, 1)',
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    deltaminEVP = Real(
+        'deltaminEVP',
+        doc='Minimum Delta of the viscosities (Hunke 2001); must be > 0',
+        units='1/s',
+        required=False,
+        default=1e-11,
+    )
+
+    capping_method = Str(
+        'capping_method',
+        doc='Viscosity capping: max (Hibler 1979) or sum (Kreyscher et al. 2000); other values are refused',
+        units='',
+        required=False,
+        default='max',
+        max_len=8,
+    )
+
+    dyn_area_min = Real(
+        'dyn_area_min',
+        doc='Minimum concentration for the dynamics; must be >= 0',
+        units='',
+        required=False,
+        default=1e-11,
+    )
+
+    dyn_mass_min = Real(
+        'dyn_mass_min',
+        doc='Minimum mass for the dynamics; must be >= 0',
+        units='kg/m^2',
+        required=False,
+        default=1e-10,
+    )
+
+    rheo_area_min = Real(
+        'rheo_area_min',
+        doc='Concentration below which the internal stress is dropped (free_drift_approx); must be >= 0',
+        units='',
+        required=False,
+        default=0.001,
+    )
+
+    free_drift_approx = Bool(
+        'free_drift_approx',
+        doc='Drop the internal stress below rheo_area_min',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    visc_method = Str(
+        'visc_method',
+        doc='Corner shear viscosity: avg_zeta (mean of the T viscosities) or avg_strength (rebuilt from the mean strength); other values are refused',
+        units='',
+        required=False,
+        default='avg_zeta',
+        max_len=16,
+    )
+
+    cdn_ocn = Real(
+        'cdn_ocn',
+        doc='Ice-ocean drag coefficient (upstream dragio); must be >= 0',
+        units='',
+        required=False,
+        default=0.00536,
+    )
+
+    vel_cap = Real(
+        'vel_cap',
+        doc='Face speed above which the velocity guard raises ICE_ERR_DYN_VEL (never clamps); must be > 0',
+        units='m/s',
+        required=False,
+        default=10.0,
+    )
+
+    advection = Enum(
+        'advection',
+        doc='Horizontal transport: remap = incremental remapping (Lipscomb and Hunke 2004; upstream default), upwind = first-order upwind',
+        units='',
+        required=False,
+        default='remap',
+        allowed=('remap', 'upwind'),
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    transport_check = Bool(
+        'transport_check',
+        doc='Run the transport checks (non-finite entry, negative area, CFL, conservation of area and tracers, monotonicity)',
+        units='',
+        required=False,
+        default=False,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    transport_buffer_mib = Int(
+        'transport_buffer_mib',
+        doc="advection='remap': memory budget [MiB] of the flux and reconstruction buffers of one category batch (bigger = fewer launches); at least one category index per batch whatever the budget; must be >= 1",
+        units='',
+        required=False,
+        default=1024,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
+    ndtd = Int(
+        'ndtd',
+        doc='Dynamics substeps per ice step; only 1 is supported (refused otherwise)',
+        units='',
+        required=False,
+        default=1,
+        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
+    )
+
 
 class OceanIceIc(Group):
-    """`&ocean_ice_ic_nml` -- Sea-ice analytic initial-condition path (PR 24)."""
+    """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
 
-    _nml_name = 'ocean_ice_ic'
+    _group = 'ocean_ice_ic'
+    _table = 'ocean.ice_ic'
 
     conc_config = Enum(
         'conc_config',
@@ -3661,9 +4531,10 @@ class OceanIceIc(Group):
 
 
 class OceanRestore(Group):
-    """`&ocean_restore_nml` -- Surface buoyancy restoring (MOM6 RESTOREBUOY): piston-velocity relaxation of top-layer T / S toward targets."""
+    """`[ocean.restore]` -- Surface buoyancy restoring (MOM6 RESTOREBUOY): piston-velocity relaxation of top-layer T / S toward targets."""
 
-    _nml_name = 'ocean_restore'
+    _group = 'ocean_restore'
+    _table = 'ocean.restore'
 
     enable_restore_temp = Bool(
         'enable_restore_temp',
@@ -3798,9 +4669,10 @@ class OceanRestore(Group):
 
 
 class OceanGeothermal(Group):
-    """`&ocean_geothermal_nml` -- Geothermal bottom heat flux (bed-side analogue of the surface heat flux)."""
+    """`[ocean.geothermal]` -- Geothermal bottom heat flux (bed-side analogue of the surface heat flux)."""
 
-    _nml_name = 'ocean_geothermal'
+    _group = 'ocean_geothermal'
+    _table = 'ocean.geothermal'
 
     enable = Bool(
         'enable',
@@ -3820,9 +4692,10 @@ class OceanGeothermal(Group):
 
 
 class OceanSponge(Group):
-    """`&ocean_sponge_nml` -- Map-driven sponge: per-cell Idamp + 3-D reference state (PR-23)."""
+    """`[ocean.sponge]` -- Map-driven sponge: per-cell Idamp + 3-D reference state (PR-23)."""
 
-    _nml_name = 'ocean_sponge'
+    _group = 'ocean_sponge'
+    _table = 'ocean.sponge'
 
     enable = Bool(
         'enable',
@@ -3917,7 +4790,7 @@ class OceanSponge(Group):
 
     west_width = Int(
         'west_width',
-        doc='Per-edge band-width override, cells (<0 => inherit &ocean_bc_nml sponge_width)',
+        doc='Per-edge band-width override, cells (<0 => inherit [ocean.bc] sponge_width)',
         units='',
         required=False,
         default=-1,
@@ -3931,7 +4804,7 @@ class OceanSponge(Group):
 
     west_strength = Real(
         'west_strength',
-        doc='Per-edge peak relaxation-rate override (<0 => inherit &ocean_bc_nml sponge_strength)',
+        doc='Per-edge peak relaxation-rate override (<0 => inherit [ocean.bc] sponge_strength)',
         units='1/s',
         required=False,
         default=-1.0,
@@ -3963,9 +4836,10 @@ class OceanSponge(Group):
 
 
 class OceanTracers(Group):
-    """`&ocean_tracers_nml` -- Prognostic-tracer registry switches."""
+    """`[ocean.tracers]` -- Prognostic-tracer registry switches."""
 
-    _nml_name = 'ocean_tracers'
+    _group = 'ocean_tracers'
+    _table = 'ocean.tracers'
 
     enable_ideal_age = Bool(
         'enable_ideal_age',
@@ -4001,9 +4875,10 @@ class OceanTracers(Group):
 
 
 class OceanBt(Group):
-    """`&ocean_bt_nml` -- Split-explicit barotropic substep controls."""
+    """`[ocean.bt]` -- Split-explicit barotropic substep controls."""
 
-    _nml_name = 'ocean_bt'
+    _group = 'ocean_bt'
+    _table = 'ocean.bt'
 
     n_inner = Int(
         'n_inner',
@@ -4090,7 +4965,7 @@ class OceanBt(Group):
 
     visc_rem_chain = Bool(
         'visc_rem_chain',
-        doc="PR-3 (D1): ONE switch for exactly MOM6's visc_rem/av_rem/bt_rem set -- equivalent to switching on the visc_rem producer plus forcing_visc_rem + renorm_visc_rem + bt_rem_from_visc_rem all at once (never a superset); the BT-correction fold stays UNIFORM (MOM6 accel_layer_u never weights it; correction_visc_rem, which used to, is retired). strong_drag/rescale_strong_drag stay separate keys (their own MOM6 params). Still requires ocean_vdiff_nml implicit_drag or bbl_glue, else visc_rem is inert (=1, warned).",
+        doc="PR-3 (D1): ONE switch for exactly MOM6's visc_rem/av_rem/bt_rem set -- equivalent to switching on the visc_rem producer plus forcing_visc_rem + renorm_visc_rem + bt_rem_from_visc_rem all at once (never a superset); the BT-correction fold stays UNIFORM (MOM6 accel_layer_u never weights it; correction_visc_rem, which used to, is retired). strong_drag/rescale_strong_drag stay separate keys (their own MOM6 params). Still requires [ocean.vdiff] implicit_drag or bbl_glue, else visc_rem is inert (=1, warned).",
         units='',
         required=False,
         default=True,
@@ -4131,7 +5006,7 @@ class OceanBt(Group):
 
     split_scheme = Enum(
         'split_scheme',
-        doc='Outer split-explicit time scheme: pred_corr (DEFAULT; MOM6 predictor-corrector, slow tendencies on the u_av/h_av step time-means, forward-backward gravity-wave pairing; lifts the internal-wave dt ceiling) or ssp_rk2 (EXPERIMENTAL; two-stage SSP average, widest envelope — the only scheme wired through eulerian_z and wet/dry — but it spuriously grows internal gravity waves out of a stratified REST state, En 2.992E-05 vs 1.739E-09 at day 25 on resting_stratified_channel.nml; a (omega*dt)^4 noise floor, so forced viscous runs sit decades above it and quiescent or long spin-up runs do not)',
+        doc='Outer split-explicit time scheme: pred_corr (DEFAULT; MOM6 predictor-corrector, slow tendencies on the u_av/h_av step time-means, forward-backward gravity-wave pairing; lifts the internal-wave dt ceiling) or ssp_rk2 (EXPERIMENTAL; two-stage SSP average, widest envelope — the only scheme wired through eulerian_z and wet/dry — but it spuriously grows internal gravity waves out of a stratified REST state, En 2.992E-05 vs 1.739E-09 at day 25 on resting_stratified_channel.toml; a (omega*dt)^4 noise floor, so forced viscous runs sit decades above it and quiescent or long spin-up runs do not)',
         units='',
         required=False,
         default='pred_corr',
@@ -4177,7 +5052,7 @@ class OceanBt(Group):
 
     correction_bc_pgf = Bool(
         'correction_bc_pgf',
-        doc="Per-layer baroclinic-PGF retro-correction for the eta change (requires &ocean_pgf_nml form='fv_mom6')",
+        doc="Per-layer baroclinic-PGF retro-correction for the eta change (requires [ocean.pgf] form='fv_mom6')",
         units='',
         required=False,
         default=False,
@@ -4312,9 +5187,10 @@ class OceanBt(Group):
 
 
 class OceanDebug(Group):
-    """`&ocean_debug_nml` -- Forensic probes for the ocean dyn-core (all heavy, all default off)."""
+    """`[ocean.debug]` -- Forensic probes for the ocean dyn-core (all heavy, all default off)."""
 
-    _nml_name = 'ocean_debug'
+    _group = 'ocean_debug'
+    _table = 'ocean.debug'
 
     budget = Bool(
         'budget',
@@ -4390,9 +5266,10 @@ class OceanDebug(Group):
 
 
 class OceanMpi(Group):
-    """`&ocean_mpi_nml` -- Multi-rank MPI debug/tuning controls."""
+    """`[ocean.mpi]` -- Multi-rank MPI debug/tuning controls."""
 
-    _nml_name = 'ocean_mpi'
+    _group = 'ocean_mpi'
+    _table = 'ocean.mpi'
 
     poison_ghosts = Bool(
         'poison_ghosts',
@@ -4404,9 +5281,10 @@ class OceanMpi(Group):
 
 
 class OceanWetdry(Group):
-    """`&ocean_wetdry_nml` -- Dynamic wetting/drying for the split-explicit barotropic substep."""
+    """`[ocean.wetdry]` -- Dynamic wetting/drying for the split-explicit barotropic substep."""
 
-    _nml_name = 'ocean_wetdry'
+    _group = 'ocean_wetdry'
+    _table = 'ocean.wetdry'
 
     enable = Bool(
         'enable',
@@ -4448,9 +5326,10 @@ class OceanWetdry(Group):
 
 
 class OceanPgf(Group):
-    """`&ocean_pgf_nml` -- Pressure-gradient-force kernel selector + knobs."""
+    """`[ocean.pgf]` -- Pressure-gradient-force kernel selector + knobs."""
 
-    _nml_name = 'ocean_pgf'
+    _group = 'ocean_pgf'
+    _table = 'ocean.pgf'
 
     form = Enum(
         'form',
@@ -4531,7 +5410,7 @@ class OceanPgf(Group):
 
     insitu_density = Bool(
         'insitu_density',
-        doc='FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); .false. = legacy potential density at &ocean_eos_nml p_ref. Inert for the linear EOS',
+        doc='FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); .false. = legacy potential density at [ocean.eos] p_ref. Inert for the linear EOS',
         units='',
         required=False,
         default=True,
@@ -4547,9 +5426,10 @@ class OceanPgf(Group):
 
 
 class OceanEos(Group):
-    """`&ocean_eos_nml` -- Equation-of-state variant selector, liquidus set + reference pressure."""
+    """`[ocean.eos]` -- Equation-of-state variant selector, liquidus set + reference pressure."""
 
-    _nml_name = 'ocean_eos'
+    _group = 'ocean_eos'
+    _table = 'ocean.eos'
 
     eos = Enum(
         'eos',
@@ -4623,9 +5503,10 @@ class OceanEos(Group):
 
 
 class OceanBdrag(Group):
-    """`&ocean_bdrag_nml` -- Bottom-drag selector + coefficients."""
+    """`[ocean.bdrag]` -- Bottom-drag selector + coefficients."""
 
-    _nml_name = 'ocean_bdrag'
+    _group = 'ocean_bdrag'
+    _table = 'ocean.bdrag'
 
     form = Enum(
         'form',
@@ -4710,13 +5591,14 @@ class OceanBdrag(Group):
 
 
 class OceanTdrag(Group):
-    """`&ocean_tdrag_nml` -- Ice-shelf top-drag selector + coefficients (mirror of &ocean_bdrag_nml)."""
+    """`[ocean.tdrag]` -- Ice-shelf top-drag selector + coefficients (mirror of [ocean.bdrag])."""
 
-    _nml_name = 'ocean_tdrag'
+    _group = 'ocean_tdrag'
+    _table = 'ocean.tdrag'
 
     enable = Bool(
         'enable',
-        doc='Enable the ice-shelf top drag (requires &ocean_cavity_dyn_nml enable)',
+        doc='Enable the ice-shelf top drag (requires [ocean.cavity_dyn] enable)',
         units='',
         required=False,
         default=False,
@@ -4733,7 +5615,7 @@ class OceanTdrag(Group):
 
     cd = Real(
         'cd',
-        doc='Quadratic top-drag coefficient (0 disables); must equal &ocean_cavity_melt_nml cdrag_top when melt is on',
+        doc='Quadratic top-drag coefficient (0 disables); must equal [ocean.cavity_melt] cdrag_top when melt is on',
         units='',
         required=False,
         default=0.0,
@@ -4791,9 +5673,10 @@ class OceanTdrag(Group):
 
 
 class OceanHdiff(Group):
-    """`&ocean_hdiff_nml` -- Along-coordinate (not neutral) constant-coefficient tracer diffusion."""
+    """`[ocean.hdiff]` -- Along-coordinate (not neutral) constant-coefficient tracer diffusion."""
 
-    _nml_name = 'ocean_hdiff'
+    _group = 'ocean_hdiff'
+    _table = 'ocean.hdiff'
 
     kappa_h = Real(
         'kappa_h',
@@ -4807,9 +5690,10 @@ class OceanHdiff(Group):
 
 
 class OceanHvisc(Group):
-    """`&ocean_hvisc_nml` -- Lateral-viscosity closure + coefficients."""
+    """`[ocean.hvisc]` -- Lateral-viscosity closure + coefficients."""
 
-    _nml_name = 'ocean_hvisc'
+    _group = 'ocean_hvisc'
+    _table = 'ocean.hvisc'
 
     lateral_closure = Enum(
         'lateral_closure',
@@ -5051,9 +5935,10 @@ class OceanHvisc(Group):
 
 
 class OceanVmix(Group):
-    """`&ocean_vmix_nml` -- Vertical-mixing module switches + knobs."""
+    """`[ocean.vmix]` -- Vertical-mixing module switches + knobs."""
 
-    _nml_name = 'ocean_vmix'
+    _group = 'ocean_vmix'
+    _table = 'ocean.vmix'
 
     use_closure = Bool(
         'use_closure',
@@ -5370,7 +6255,7 @@ class OceanVmix(Group):
 
     buoyancy_coeffs = Enum(
         'buoyancy_coeffs',
-        doc='Source of alpha/beta for KPP B_0 + double diffusion: constant (scalar &ocean_ic_nml pair) | eos (active EOS derivatives)',
+        doc='Source of alpha/beta for KPP B_0 + double diffusion: constant (scalar [ocean.ic] pair) | eos (active EOS derivatives)',
         units='',
         required=False,
         default='constant',
@@ -5379,9 +6264,10 @@ class OceanVmix(Group):
 
 
 class OceanVdiff(Group):
-    """`&ocean_vdiff_nml` -- Backward-Euler vertical-friction solver knobs."""
+    """`[ocean.vdiff]` -- Backward-Euler vertical-friction solver knobs."""
 
-    _nml_name = 'ocean_vdiff'
+    _group = 'ocean_vdiff'
+    _table = 'ocean.vdiff'
 
     implicit_stress = Bool(
         'implicit_stress',
@@ -5397,7 +6283,7 @@ class OceanVdiff(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="RETIRED -- PR-3's audit found no MOM6 state-update equivalent: btstep_layer_accel applies the depth-mean barotropic acceleration uniformly across every layer, no visc_rem weight. Setting it .true. is a fail-loud configure error (validate_config). The real MOM6 visc_rem*velocity mechanisms are ocean_bt_nml renorm_visc_rem and rescale_strong_drag.",
+        dead_on_ocean_path="RETIRED -- PR-3's audit found no MOM6 state-update equivalent: btstep_layer_accel applies the depth-mean barotropic acceleration uniformly across every layer, no visc_rem weight. Setting it .true. is a fail-loud configure error (validate_config). The real MOM6 visc_rem*velocity mechanisms are [ocean.bt] renorm_visc_rem and rescale_strong_drag.",
     )
 
     implicit_drag = Bool(
@@ -5468,9 +6354,10 @@ class OceanVdiff(Group):
 
 
 class OceanContinuity(Group):
-    """`&ocean_continuity_nml` -- Continuity-PPM positivity controls."""
+    """`[ocean.continuity]` -- Continuity-PPM positivity controls."""
 
-    _nml_name = 'ocean_continuity'
+    _group = 'ocean_continuity'
+    _table = 'ocean.continuity'
 
     h_min = Real(
         'h_min',
@@ -5514,9 +6401,10 @@ class OceanContinuity(Group):
 
 
 class OceanIsopycnal(Group):
-    """`&ocean_isopycnal_nml` -- Lagrangian grounding-stability controls."""
+    """`[ocean.isopycnal]` -- Lagrangian grounding-stability controls."""
 
-    _nml_name = 'ocean_isopycnal'
+    _group = 'ocean_isopycnal'
+    _table = 'ocean.isopycnal'
 
     angstrom_h = Real(
         'angstrom_h',
@@ -5568,9 +6456,10 @@ class OceanIsopycnal(Group):
 
 
 class OceanTopo(Group):
-    """`&ocean_topo_nml` -- Basin geometry + surface forcing + Coriolis tilt."""
+    """`[ocean.topo]` -- Basin geometry + surface forcing + Coriolis tilt."""
 
-    _nml_name = 'ocean_topo'
+    _group = 'ocean_topo'
+    _table = 'ocean.topo'
 
     topo_config = Enum(
         'topo_config',
@@ -5678,9 +6567,10 @@ class OceanTopo(Group):
 
 
 class OceanIc(Group):
-    """`&ocean_ic_nml` -- Initial-condition overlay + EOS reference state."""
+    """`[ocean.ic]` -- Initial-condition overlay + EOS reference state."""
 
-    _nml_name = 'ocean_ic'
+    _group = 'ocean_ic'
+    _table = 'ocean.ic'
 
     ic_config = Enum(
         'ic_config',
@@ -5941,9 +6831,10 @@ class OceanIc(Group):
 
 
 class OceanZinit(Group):
-    """`&ocean_zinit_nml` -- Z-level T/S initial-condition overlay (A2)."""
+    """`[ocean.zinit]` -- Z-level T/S initial-condition overlay (A2)."""
 
-    _nml_name = 'ocean_zinit'
+    _group = 'ocean_zinit'
+    _table = 'ocean.zinit'
 
     enable = Bool(
         'enable',
@@ -6057,9 +6948,10 @@ class OceanZinit(Group):
 
 
 class OceanData(Group):
-    """`&ocean_data_nml` -- Shared time-varying NetCDF input reader (PR-14): registry sizing only."""
+    """`[ocean.data]` -- Shared time-varying NetCDF input reader (PR-14): registry sizing only."""
 
-    _nml_name = 'ocean_data'
+    _group = 'ocean_data'
+    _table = 'ocean.data'
 
     max_fields = Int(
         'max_fields',
@@ -6081,9 +6973,10 @@ class OceanData(Group):
 
 
 class OceanDataovr(Group):
-    """`&ocean_dataovr_nml` -- File-backed surface forcing (PR-15): wind stress, heat, freshwater."""
+    """`[ocean.dataovr]` -- File-backed surface forcing (PR-15): wind stress, heat, freshwater."""
 
-    _nml_name = 'ocean_dataovr'
+    _group = 'ocean_dataovr'
+    _table = 'ocean.dataovr'
 
     enable = Bool(
         'enable',
@@ -6332,11 +7225,80 @@ class OceanDataovr(Group):
         default=0.0,
     )
 
+    lrunoff_file = Str(
+        'lrunoff_file',
+        doc='Path to the liquid runoff mass flux (>= 0, on wet cells only) NetCDF (blank ⇒ tag not file-driven)',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    lrunoff_var = Str(
+        'lrunoff_var',
+        doc='Variable name inside lrunoff_file (required when it is set)',
+        units='',
+        required=False,
+        default='',
+        max_len=64,
+    )
+
+    lrunoff_scale = Real(
+        'lrunoff_scale',
+        doc='Multiplier applied to the liquid runoff mass flux (>= 0, on wet cells only) slab at read',
+        units='kg m-2 s-1',
+        required=False,
+        default=1.0,
+    )
+
+    lrunoff_add = Real(
+        'lrunoff_add',
+        doc='Offset added to the liquid runoff mass flux (>= 0, on wet cells only) slab after scale',
+        units='kg m-2 s-1',
+        required=False,
+        default=0.0,
+    )
+
+    frunoff_file = Str(
+        'frunoff_file',
+        doc='Path to the frozen runoff / calving mass flux (>= 0, on wet cells only) NetCDF (blank ⇒ tag not file-driven)',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    frunoff_var = Str(
+        'frunoff_var',
+        doc='Variable name inside frunoff_file (required when it is set)',
+        units='',
+        required=False,
+        default='',
+        max_len=64,
+    )
+
+    frunoff_scale = Real(
+        'frunoff_scale',
+        doc='Multiplier applied to the frozen runoff / calving mass flux (>= 0, on wet cells only) slab at read',
+        units='kg m-2 s-1',
+        required=False,
+        default=1.0,
+    )
+
+    frunoff_add = Real(
+        'frunoff_add',
+        doc='Offset added to the frozen runoff / calving mass flux (>= 0, on wet cells only) slab after scale',
+        units='kg m-2 s-1',
+        required=False,
+        default=0.0,
+    )
+
 
 class OceanAtmForcing(Group):
-    """`&ocean_atm_forcing_nml` -- JRA55-do-style prescribed atmospheric state driving bulk-flux ocean/ice surface forcing (PR-C2c)."""
+    """`[ocean.atm_forcing]` -- JRA55-do-style prescribed atmospheric state driving bulk-flux ocean/ice surface forcing (PR-C2c)."""
 
-    _nml_name = 'ocean_atm_forcing'
+    _group = 'ocean_atm_forcing'
+    _table = 'ocean.atm_forcing'
 
     enable = Bool('enable', doc='Master switch', units='', required=False, default=False)
 
@@ -6351,7 +7313,7 @@ class OceanAtmForcing(Group):
 
     filelist_tas = Str(
         'filelist_tas',
-        doc='tools/jra_filelist.py-style file list for tas (air temperature); blank = fail loud when enable=.true.',
+        doc='tools/jra_filelist.py-style file list for tas (air temperature); blank = fail loud when enable=true',
         units='',
         required=False,
         default='',
@@ -6606,13 +7568,14 @@ class OceanAtmForcing(Group):
 
 
 class OceanBulkFlux(Group):
-    """`&ocean_bulk_flux_nml` -- Monin-Obukhov bulk-flux kernel (Large & Yeager 2004/2009)."""
+    """`[ocean.bulk_flux]` -- Monin-Obukhov bulk-flux kernel (Large & Yeager 2004/2009)."""
 
-    _nml_name = 'ocean_bulk_flux'
+    _group = 'ocean_bulk_flux'
+    _table = 'ocean.bulk_flux'
 
     enable = Bool(
         'enable',
-        doc='Master switch (required when &ocean_atm_forcing_nml enable is on)',
+        doc='Master switch (required when [ocean.atm_forcing] enable is on)',
         units='',
         required=False,
         default=False,
@@ -6654,9 +7617,10 @@ class OceanBulkFlux(Group):
 
 
 class OceanDiag(Group):
-    """`&ocean_diag_nml` -- Ocean diag-manager output controls."""
+    """`[ocean.diag]` -- Ocean diag-manager output controls."""
 
-    _nml_name = 'ocean_diag'
+    _group = 'ocean_diag'
+    _table = 'ocean.diag'
 
     enabled = Bool(
         'enabled',
@@ -6813,9 +7777,10 @@ class OceanDiag(Group):
 
 
 class OceanBc(Group):
-    """`&ocean_bc_nml` -- Open-boundary condition config: per-edge BC type, clamped/inflow Dirichlet values, sponge band, Orlanski radiation, full Flather, per-edge tidal constituents, tidal-OBC nodal correction, wall-velocity masking."""
+    """`[ocean.bc]` -- Open-boundary condition config: per-edge BC type, clamped/inflow Dirichlet values, sponge band, Orlanski radiation, full Flather, per-edge tidal constituents, tidal-OBC nodal correction, wall-velocity masking."""
 
-    _nml_name = 'ocean_bc'
+    _group = 'ocean_bc'
+    _table = 'ocean.bc'
 
     west = Enum(
         'west',
@@ -7261,7 +8226,7 @@ class OceanBc(Group):
 
     obc_tidal_nodal = Bool(
         'obc_tidal_nodal',
-        doc='Apply the 18.6-yr nodal factor + equilibrium/nodal phase to the open-boundary tidal elevation forcing (shares the &ocean_tides_nml astro generator); when true *_tidal_phase becomes a Greenwich phase lag',
+        doc='Apply the 18.6-yr nodal factor + equilibrium/nodal phase to the open-boundary tidal elevation forcing (shares the [ocean.tides] astro generator); when true *_tidal_phase becomes a Greenwich phase lag',
         units='',
         required=False,
         default=False,
@@ -7315,6 +8280,11 @@ GENERATED_GROUPS = {
     'ocean_thermo': OceanThermo,
     'ocean_forcing': OceanForcing,
     'ocean_ice': OceanIce,
+    'ocean_ice_thermo': OceanIceThermo,
+    'ocean_ice_sw': OceanIceSw,
+    'ocean_ice_ridge': OceanIceRidge,
+    'ocean_ice_atm': OceanIceAtm,
+    'ocean_ice_dyn': OceanIceDyn,
     'ocean_ice_ic': OceanIceIc,
     'ocean_restore': OceanRestore,
     'ocean_geothermal': OceanGeothermal,
@@ -7345,5 +8315,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 63
-N_KNOBS = 809
+N_GROUPS = 68
+N_KNOBS = 904

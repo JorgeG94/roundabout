@@ -2,8 +2,8 @@
 
 Why this exists
 ===============
-`stability_manifest.py` runs each shipped namelist under whatever vertical
-coordinate that namelist happens to choose.  Nothing in the tree runs ONE
+`stability_manifest.py` runs each shipped input under whatever vertical
+coordinate that input happens to choose.  Nothing in the tree runs ONE
 problem under ALL of them, so nothing in the tree can answer the question a
 user actually has: *which coordinate is trustworthy on which geometry?*
 
@@ -15,27 +15,27 @@ hid, simultaneously:
     with the dimensionless `k/nz`) -- with `sum target_h = H + eta` still
     exact, which is why no conservation test caught it;
   * `VCOORD_ZSTAR_SIGMA` being numerically indistinguishable from
-    `VCOORD_SIGMA` in all 21 shipped namelists that select it;
+    `VCOORD_SIGMA` in all 21 shipped inputs that select it;
   * `VCOORD_ZSTAR_FULL` resolving the WRONG HALF of the column under a lid;
   * a rest-state growth mode over ANY sloping boundary that no shipped case
     saw, because every sloping case carries viscosity or runs short;
   * sigma failing outright on steep bathymetry (`rx0 = 0.73`).
 
-Every one of those is invisible to a per-namelist suite and obvious in a
+Every one of those is invisible to a per-input suite and obvious in a
 family x geometry table.  Producing that table is what this module is for --
 and the table itself, recorded in `tests/regression/README.md`, IS the
 product.
 
 How it works
 ============
-ONE canonical template (`vcoord_templates/rest_matrix.nml.in`) plus one
+ONE canonical template (`vcoord_templates/rest_matrix.toml.in`) plus one
 parameter dict per PROBLEM and one per FAMILY.  `build_matrix()` emits a
-namelist per cell into `tmp_local_artifacts/vcoord_matrix/` at import time
+input per cell into `tmp_local_artifacts/vcoord_matrix/` at import time
 and returns manifest rows built through `stability_manifest._case`.  The
 emitted files are plain text and are left on disk after a run, so any cell
 can be reproduced by hand with `./rdb <that file>`.
 
-Dozens of near-identical namelists are deliberately NOT checked in: they
+Dozens of near-identical inputs are deliberately NOT checked in: they
 rot, a reader cannot tell which cell of the matrix a given file is, and a
 change to the shared problem then has to be applied by hand N times.
 
@@ -137,7 +137,7 @@ factor of ~2.
 NOT DONE, and not stubbed
 =========================
   * The NONLINEAR (exponential thermocline) stratification axis.
-    `&ocean_zinit_nml source="linear"` is AFFINE in z by construction and
+    `[ocean.zinit] source="linear"` is AFFINE in z by construction and
     `source="file"` aborts at `validate_config` (PR-23b), so there is no way
     to lay a non-affine rest state today without either a new analytic
     profile or the file reader.  The axis is absent rather than faked.
@@ -150,7 +150,7 @@ import os
 
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(THIS_DIR, os.pardir, os.pardir))
-TEMPLATE = os.path.join(THIS_DIR, "vcoord_templates", "rest_matrix.nml.in")
+TEMPLATE = os.path.join(THIS_DIR, "vcoord_templates", "rest_matrix.toml.in")
 OUT_REL = os.path.join("tmp_local_artifacts", "vcoord_matrix")
 OUT_DIR = os.path.join(REPO_ROOT, OUT_REL)
 
@@ -184,7 +184,7 @@ CAVITY_DEPTH = 720.0            # ISOMIP+ z_b,deep
 #     stress form cancel -- so KH maps onto `nu_h` one-for-one in DEFINITION.
 #     The OPERATORS differ where h varies between neighbours: MOM6
 #     thickness-weights and conserves momentum, the scalar path does neither.
-#     roundabout's `stress_tensor=.true.` IS MOM6's operator (tension/shear
+#     roundabout's `stress_tensor=true` IS MOM6's operator (tension/shear
 #     stress times h, divided by h_u + h_neglect, per-cell BOUND_KH clamp,
 #     coast-masked), so the viscous leg selects it.  It is refused under
 #     `zfixed_closed_faces`, so the z_fixed cells carry the scalar operator
@@ -211,7 +211,7 @@ CAVITY_DEPTH = 720.0            # ISOMIP+ z_b,deep
 #     reproduces the stress exactly.
 #   * NOT carried: MOM6's KV = 1e-4 m2/s vertical viscosity. Its damping of
 #     the first baroclinic mode, KV * (pi/H)^2 ~ 1e-9 1/s, is four decades
-#     under the growth rates this matrix measures; `use_closure=.false.`
+#     under the growth rates this matrix measures; `use_closure=false`
 #     keeps KD = 0 too, which the tracer-extrema gate needs.
 MOM6_SEAMOUNT_DX = 5000.0
 MOM6_KH = 1000.0
@@ -230,7 +230,7 @@ LEGS = {
                 "bdrag_r": VISC_BDRAG_R, "bdrag_hbbl": MOM6_HBBL,
                 "stress_tensor": True},
 }
-# `stress_tensor` is refused under `&vcoord_nml zfixed_closed_faces`, so the
+# `stress_tensor` is refused under `[vcoord] zfixed_closed_faces`, so the
 # z_fixed and zstar cells of the viscous leg carry the scalar velocity
 # Laplacian.
 SCALAR_LAPLACIAN_FAMILIES = ("z_fixed", "zstar")
@@ -281,7 +281,7 @@ FAMILIES = [
      "terrain-following. The reference leg: every sigma PGF-error result in "
      "the literature (Haney 1991; Beckmann & Haidvogel 1993; Mellor, Ezer & "
      "Oey 1994) is a statement about this row."),
-    ("zstar", "zstar", "run", None, "   zfixed_closed_faces = .true.",
+    ("zstar", "zstar", "run", None, "zfixed_closed_faces = true",
      "MOM6 z* (`ocean_vcoord_zstar_target`): the z_fixed nominal profile "
      "(max_depth/nz) DILATED per column by (H + eta)/H, with z_fixed's "
      "partial bed cells and inert fillers decided at eta = 0 -- so its "
@@ -294,23 +294,23 @@ FAMILIES = [
      "FRACTIONALLY, so it is immune to the ZSIGMA units defect. With the "
      "uniform default table its deep branch is numerically "
      "indistinguishable from sigma, which is precisely what this row is "
-     "here to make visible: 21 shipped namelists select it believing "
+     "here to make visible: 21 shipped inputs select it believing "
      "otherwise."),
     ("zstar_full", "zstar_full", "run", None,
-     "   zstar_h_surf_target = 20.0\n   zstar_n_surf = 3",
+     "zstar_h_surf_target = 20.0\nzstar_n_surf = 3",
      "per-column z_ref table from the local bathymetry, with a genuinely "
      "NON-UNIFORM stack (a 3 x 20 m fine surface band). The uniform default "
      "would make this row a duplicate of sigma and prove nothing."),
-    ("z_fixed", "z_fixed", "run", None, "   zfixed_closed_faces = .true.",
+    ("z_fixed", "z_fixed", "run", None, "zfixed_closed_faces = true",
      "quasi-geopotential: fixed-z interfaces with bed-side layers vanishing "
      "to the inert filler. `z_fixed_h_ref` is taken from "
-     "`&ocean_topo_nml max_depth`, so the nominal spacing is max_depth/nz. "
+     "`[ocean.topo] max_depth`, so the nominal spacing is max_depth/nz. "
      "Runs with `zfixed_closed_faces` (the staircase faces closed, the "
      "barotropic mode open), which is how v0.1.0 recommends z_fixed be "
      "run and without which the staircase PGF residual is not bounded."),
     ("rho", "rho", "run", None,
-     "   rho_target_light = 1027.20\n   rho_target_dense = 1027.90\n"
-     "   rho_ref_pressure = 0.0",
+     "rho_target_light = 1027.20\nrho_target_dense = 1027.90\n"
+     "rho_ref_pressure = 0.0",
      "isopycnal: interfaces placed on prescribed potential densities by "
      "inverting a PPM reconstruction of the column density. The target band "
      "brackets the ISOMIP+ profile's actual range (1027.22..1027.83 kg/m^3 "
@@ -318,8 +318,8 @@ FAMILIES = [
      "Validation-grade: weakly-stratified columns collapse, which is why "
      "the `unstrat` cell of this row is expected to be degenerate."),
     ("hycom", "hycom", "run", None,
-     "   rho_target_light = 1027.20\n   rho_target_dense = 1027.90\n"
-     "   rho_ref_pressure = 0.0",
+     "rho_target_light = 1027.20\nrho_target_dense = 1027.90\n"
+     "rho_ref_pressure = 0.0",
      "hybrid z*/isopycnal (Bleck 2002, MOM6 coord_hycom): the same density "
      "inversion plus a bottom-up monotonize before it and a z* nominal-floor "
      "sweep after. The production GVC coordinate."),
@@ -334,7 +334,7 @@ FAMILIES = [
      "refusal was dropped without fixing it (a regression)."),
 ]
 
-# Families the CAVITY (`&ocean_cavity_dyn_nml enable`) accepts.  Everything
+# Families the CAVITY (`[ocean.cavity_dyn] enable`) accepts.  Everything
 # else is refused fail-loud by `validate_config`, each with its own reason --
 # the one that rescales the live column and so follows the ice base for free,
 # plus the one that has been TAUGHT the ice base.  `zstar` left the set when
@@ -442,7 +442,7 @@ PROBLEMS["lid_slope"] = {
                # rho_ref*g*z_draft outweighs the lighter ISOMIP+ COLD water
                # it displaces, a depth-uniform force the MOM6 barotropic
                # split (bc_pgf_forcing) acts on. Same trim as the shipped
-               # cavity_sloping_lid_rest.nml (MOM6 TRIM_IC_FOR_P_SURF).
+               # cavity_sloping_lid_rest.toml (MOM6 TRIM_IC_FOR_P_SURF).
                "trim_ic_for_p_surf": True},
     "doc": "a linearly SLOPING ice lid with a calving front. The headline "
            "cavity geometry, and the one the Phase-6 PGF corrections (Yung, "
@@ -565,14 +565,14 @@ XFAIL_REASONS = {
         "upwind donor flips across the step's thickness jump, returns a "
         "wrong-sign transport, and the layer eta leaves the barotropic "
         "eta_end, pumping the (under pred_corr undamped) 2 dx barotropic "
-        "mode. Fixed by &ocean_continuity_nml renorm_consistent_flux "
+        "mode. Fixed by [ocean.continuity] renorm_consistent_flux "
         "(MOM6 zonal_flux_adjust parity), which with MOM6's bebt = 0.1 is "
         "the model DEFAULT since 2026-09-22; the 2026-09-23 two-toolchain "
         "re-pin measured no cell left carrying this reason.",
     "finding_stress_density":
         "FINDING A (viscous leg) -- NOT expected, NOT hidden. The "
         "thickness-weighted stress-divergence viscosity "
-        "(`stress_tensor=.true.`, MOM6's operator) drives a thin layer of a "
+        "(`stress_tensor=true`, MOM6's operator) drives a thin layer of a "
         "density-space column negative within the first 4-8 outer steps "
         "(mm to dm of negative h, every sloping geometry, both split "
         "schemes); the scalar velocity Laplacian and no viscosity at all "
@@ -770,18 +770,18 @@ def problem_truncation_estimate(prob, n2):
 
 
 # ---------------------------------------------------------------------------
-# Namelist emission
+# Input emission
 # ---------------------------------------------------------------------------
 def _fmt(v):
     if isinstance(v, bool):
-        return ".true." if v else ".false."
+        return "true" if v else "false"
     if isinstance(v, float):
         return repr(v)
     return str(v)
 
 
 def render(name, prob, fam, strat, eos, remap="ppm", leg="inviscid"):
-    """Render one matrix cell's namelist text from the canonical template."""
+    """Render one matrix cell's input text from the canonical template."""
     fam_id, vcoord, status, pin, extra, _note = fam
     lg = LEGS[leg]
     dt_dz, ds_dz, _n2, _sn = STRATIFICATIONS[strat]
@@ -790,41 +790,40 @@ def render(name, prob, fam, strat, eos, remap="ppm", leg="inviscid"):
 
     bathy_block = ""
     if prob["topo"] == "file":
-        # `bathymetry_file` lives in `&output_nml`; the path is RELATIVE so it
+        # `bathymetry_file` lives in `[output]`; the path is RELATIVE so it
         # resolves against the scratch dir the setup hook writes it into,
         # which is also the binary's cwd.
-        bathy_block = '   bathymetry_file = "bathy.nc"'
+        bathy_block = 'bathymetry_file = "bathy.nc"'
 
     cavity_block = ""
     if cav:
-        lines = ["&ocean_cavity_dyn_nml", "   enable = .true."]
+        lines = ["[ocean.cavity_dyn]", "enable = true"]
         for k, v in sorted(cav.items()):
-            lines.append("   {} = {}".format(
+            lines.append("{} = {}".format(
                 k, '"{}"'.format(v) if isinstance(v, str) else _fmt(v)))
         # 96 m = 2*h_nominal (720/15), the ISOMIP+ minimum-column rule
         # (Asay-Davis et al. 2016 3.1.5) that `z_fixed` x cavity fails
         # loud on. Applied to EVERY family so the grounding line is in
         # the same place on every leg -- nothing is grounded at either
         # 40 or 96 in this geometry, so it changes no other row.
-        lines.append("   h_min_cavity = 96.0")
-        lines.append("/")
+        lines.append("h_min_cavity = 96.0")
         cavity_block = "\n".join(lines)
 
     # Every cell runs the FIXED configuration's exact FV pressure gradient
     # (`form="fv_mom6"` + `reconstruct_for_pressure`, set in the template);
     # the sloping lid additionally injects the ice load as the stack's top
     # boundary condition.
-    p_top = ".true." if (cav and cav.get("draft_config") == "linear") else ".false."
+    p_top = "true" if (cav and cav.get("draft_config") == "linear") else "false"
     # `z_fixed` under a cavity runs the layer-mean (PCM) density, as the
     # shipped z_fixed cavity configurations do: `validate_config` refuses the
     # in-layer PLM/PPM reconstruction there (it reads the inert top-side
     # fillers as water at the partial top cell) until the filler-aware
     # reconstruction lands.  Every other cell keeps the reconstruction.
-    recon_p = ".false." if (cav and fam_id == "z_fixed") else ".true."
+    recon_p = "false" if (cav and fam_id == "z_fixed") else "true"
 
     bt_extra = ""
     if pin:
-        bt_extra = '   split_scheme = "{}"\n'.format(pin)
+        bt_extra = 'split_scheme = "{}"\n'.format(pin)
 
     subs = {
         "NAME": name, "NX": NX, "NY": NY, "NZ": NZ, "DX": DX, "DY": DY,
@@ -856,7 +855,7 @@ def _bathy_setup(prob):
     """The `setup` argv that writes this geometry's bathymetry NetCDF.
 
     Run by `stability.run_case` in the case's scratch dir, which is also the
-    binary's cwd -- so the namelist's relative `bathymetry_file = "bathy.nc"`
+    binary's cwd -- so the input's relative `bathymetry_file = "bathy.nc"`
     resolves to exactly this file.
     """
     kind, kw = prob["bathy"]
@@ -879,7 +878,7 @@ T1_STEPS = 4320          # 30 days at dt = 600
 T2_STEPS = 480           # 3.33 days
 # The SEAMOUNT problems (the `seamount` pair and the `rx0` ladder) run 10 days
 # at tier 1 (maintainer decision, 2026-09-25).  Under the MOM6 barotropic
-# split (`&ocean_bt_nml bc_pgf_forcing`, the default) the depth mean of the
+# split (`[ocean.bt] bc_pgf_forcing`, the default) the depth mean of the
 # sigma-family PGF truncation over a seamount forces the barotropic mode, as
 # it does in MOM6; the legacy split discarded it.  The inviscid legs'
 # sloping-boundary mode -- the one MOM6 shares (MOM6_EVIDENCE) -- then reaches
@@ -897,7 +896,7 @@ REST_SIGMA_MAX = 0.05 / 2.0 / 86400.0
 
 
 def build_matrix(_case, bars, out_dir=None):
-    """Emit every cell's namelist and return its manifest rows.
+    """Emit every cell's input and return its manifest rows.
 
     `_case` is `stability_manifest._case` and `bars` the module's bar
     constants, both passed in rather than imported, so this module has NO
@@ -970,13 +969,13 @@ def cell_name(leg, pid, fam_id, strat="linear", eos="linear"):
 
 def _one(_case, bars, out, pid, prob, fam, strat, eos, is_cavity, status,
          pin, fam_note, leg="inviscid"):
-    """Build one matrix cell: write its namelist, return its manifest row."""
+    """Build one matrix cell: write its input, return its manifest row."""
     fam_id = fam[0]
     name = cell_name(leg, pid, fam_id, strat, eos)
 
     refused = (status == "refused") or (is_cavity and fam_id not in CAVITY_ACCEPTED)
     text = render(name, prob, fam, strat, eos, leg=leg)
-    path = os.path.join(out, name + ".nml")
+    path = os.path.join(out, name + ".toml")
     with open(path, "w") as fh:
         fh.write(_header(name, pid, prob, fam, strat, eos, refused, fam_note,
                          leg))
@@ -1042,7 +1041,7 @@ def _one(_case, bars, out, pid, prob, fam, strat, eos, is_cavity, status,
     t2 = prob.get("tier2_" + leg, prob.get("tier2"))
     t1_steps = (T1_STEPS_SEAMOUNT if prob["class"] in T1_SEAMOUNT_CLASSES
                 else T1_STEPS)
-    entry = _case(name, os.path.join(OUT_REL, name + ".nml"), "rest",
+    entry = _case(name, os.path.join(OUT_REL, name + ".toml"), "rest",
                   t1_steps, T2_STEPS if t2 else 0, **kw)
     if not t2:
         entry["tier2"] = {"skip": True, "reason":
@@ -1056,7 +1055,7 @@ def _refusal_reason(pid, prob, fam, is_cavity):
     fam_id = fam[0]
     if is_cavity and fam_id not in CAVITY_ACCEPTED:
         return ("REFUSED BY DESIGN, and this row asserts the refusal. "
-                "`&ocean_cavity_dyn_nml enable=.true.` accepts "
+                "`[ocean.cavity_dyn] enable=true` accepts "
                 "vcoord_type='sigma' or 'z_fixed' only -- the family "
                 "that rescales the live column and so follows the ice "
                 "base for free, plus the one that has been TAUGHT it "
@@ -1103,15 +1102,15 @@ def _row_note(pid, prob, fam, strat, eos, a_peak, en_est, strat_note,
 def _header(name, pid, prob, fam, strat, eos, refused, fam_note,
             leg="inviscid"):
     return (
-        "! GENERATED by tests/regression/vcoord_matrix.py -- DO NOT EDIT.\n"
-        "! Matrix cell: leg={}  problem={}  family={}  stratification={}  "
+        "# GENERATED by tests/regression/vcoord_matrix.py -- DO NOT EDIT.\n"
+        "# Matrix cell: leg={}  problem={}  family={}  stratification={}  "
         "eos={}\n"
-        "! Expectation: {}\n"
-        "! Geometry: {}\n"
-        "! Family:   {}\n"
-        "! Reproduce by hand:  ./rdb tmp_local_artifacts/vcoord_matrix/{}.nml\n"
-        "! Regenerate:         python3 tests/regression/stability.py --self-test\n"
-        "!\n".format(
+        "# Expectation: {}\n"
+        "# Geometry: {}\n"
+        "# Family:   {}\n"
+        "# Reproduce by hand:  ./rdb tmp_local_artifacts/vcoord_matrix/{}.toml\n"
+        "# Regenerate:         python3 tests/regression/stability.py --self-test\n"
+        "#\n".format(
             leg, pid, fam[0], strat, eos,
             "REFUSED at configure" if refused else "runs, and is gated",
             " ".join(prob["doc"].split()),

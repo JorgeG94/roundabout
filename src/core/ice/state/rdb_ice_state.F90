@@ -9,7 +9,7 @@ module rdb_ice_state
    !! `part_size`, `m_ice`, `m_snow`, `enth_ice`, `enth_snow`, `sal_ice`
    !! — driven only by the new `rdb_ice_column` test suite (nothing in
    !! the driver calls the column kernels yet).  A run with
-   !! `&ocean_ice_nml enable = .false.` (the default) never calls into
+   !! `[ocean.ice] enable = false` (the default) never calls into
    !! this module beyond the parent gates, so existing configurations
    !! stay byte-identical.
    !!
@@ -46,7 +46,7 @@ module rdb_ice_state
    !! `uh_ice`/`vh_ice`/`uh_snow`/`vh_snow`, `htot_work`/`hl_x_work`/
    !! `hr_x_work`/`hl_y_work`/`hr_y_work`/`uhtot_work`/`vhtot_work`)
    !! allocated ONLY when
-   !! `&ocean_ice_nml transport = .true.` (the `this%transport` flag,
+   !! `[ocean.ice] transport = true` (the `this%transport` flag,
    !! set from config before `init`, mirrors `enable`/`ncat`). Later
    !! rungs: PR 5 C-grid EVP dynamics (replaces the u_ice/v_ice filler).
    !!
@@ -107,7 +107,7 @@ module rdb_ice_state
    !! unreleased, so this break is accepted (not carried forward).
    !!
    !! PR 26 lands the snowfall source term: `has_snowfall` (host-side
-   !! dispatch gate, latched from `&ocean_ice_nml snowfall /= 0` before
+   !! dispatch gate, latched from `[ocean.ice] snowfall /= 0` before
    !! `init`, mirrors `transport`/`dynamics`), the fourth atmospheric-seam
    !! field `atm_fprec` (kg/m^2/s, filled by `rdb_ice_atm_forcing`
    !! alongside `atm_sw_dn`, consumed by `rdb_ice_column`'s
@@ -123,7 +123,7 @@ module rdb_ice_state
    !! as a `net_massin` source (see `rdb_ice_snow`'s module docstring).
    !!
    !! PR 27 lands the Archimedes freeboard snow-ice flood: `snow_ice`
-   !! (host-side gate, latched from `&ocean_ice_nml snow_ice` BEFORE
+   !! (host-side gate, latched from `[ocean.ice] snow_ice` BEFORE
    !! `init`, same convention as `has_snowfall`/`transport`/`dynamics`)
    !! and `snow_to_ice` (per-category kg/m² output, SIS2 `SN2IC`,
    !! allocated UNCONDITIONALLY whenever the ice slot is live, same
@@ -134,8 +134,10 @@ module rdb_ice_state
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
-   use rdb_ice_column, only: ICE_BULK_SALINITY, ICE_NK_MAX, ICE_RHO_ICE
+   use rdb_ice_column, only: ICE_BULK_SALINITY, ICE_NK_MAX, ICE_RHO_ICE, ICE_RHO_SNOW
    use rdb_ice_enthalpy, only: ICE_CP_BRINE, ICE_CP_ICE
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_dyn_c_state, only: ice_dyn_c_t
    use, intrinsic :: iso_fortran_env, only: int64
    implicit none
    private
@@ -144,6 +146,7 @@ module rdb_ice_state
    public :: evp_workspace_t
    public :: ice_itd_category_bounds
    public :: ice_cell_concentration_impl
+   public :: ice_aggregates_fill
 
    type :: evp_workspace_t
       !! Persistent EVP-rheology scratch (SIS2 C-grid dynamics), hung off
@@ -198,24 +201,24 @@ module rdb_ice_state
    type :: ocean_sea_ice_t
       !! Sea-ice state slot.  All fields default to the inert
       !! (`enable=.false.`) configuration so an ocean run that never sets
-      !! `&ocean_ice_nml` is byte-identical to a build without this slot.
+      !! `[ocean.ice]` is byte-identical to a build without this slot.
       logical :: is_init = .false.
          !! True between `init` and `destroy`; gate on this (never on
          !! `allocated`, which misses the GPU mapping).
       logical :: enable = .false.
-         !! Master switch (`&ocean_ice_nml enable`).  Off (default) ⇒ the
+         !! Master switch (`[ocean.ice] enable`).  Off (default) ⇒ the
          !! parent state never inits / maps / steps this slot ⇒ no-op.
       integer :: ncat = 5
-         !! Number of ice thickness categories (`&ocean_ice_nml ncat`).
+         !! Number of ice thickness categories (`[ocean.ice] ncat`).
          !! Category 0 is open water; SIS2 default 5.  Sizes the
          !! per-category arrays when PR 3+ adds them.
       integer :: nk_ice = 2
-         !! Vertical ice layers per category (`&ocean_ice_nml nk_ice`).
+         !! Vertical ice layers per category (`[ocean.ice] nk_ice`).
          !! 2 = Winton two-layer (v1).  Bottom-up once arrays land
          !! (k=1 ice bottom — SIS2's top-down index is flipped at this
          !! state layer, per the plan).
       logical :: transport = .false.
-         !! Horizontal category transport switch (`&ocean_ice_nml
+         !! Horizontal category transport switch (`[ocean.ice]
          !! transport`), set from config BEFORE `init` (same convention as
          !! `enable`/`ncat`).  Gates allocation of the transport-only
          !! workspace below (memory: the per-category face fluxes are
@@ -223,8 +226,12 @@ module rdb_ice_state
          !! are unconditional (allocated whenever the slot is live) since
          !! PR 5's EVP dynamics will need them regardless of whether
          !! category transport is on.
+      logical :: melt_potential_enable = .false.
+         !! Latched before `init` from `[ocean.ice] hfreeze > 0`: allocate,
+         !! map and count `melt_potential` / `frzmlt` only then (knob off =>
+         !! the slot is byte-for-byte what it was).
       logical :: dynamics = .false.
-         !! EVP rheology master switch (`&ocean_ice_nml dynamics`), set
+         !! EVP rheology master switch (`[ocean.ice] dynamics`), set
          !! from config BEFORE `init` (same convention as `enable`/
          !! `transport`). Gates the driver's `ice_evp_step` call and the
          !! transport sampler skip; does NOT gate any allocation here —
@@ -253,9 +260,17 @@ module rdb_ice_state
          !! `query_initialized('stress_mag')` idiom
          !! (`ice_model.F90:2410`), one host scalar instead of a
          !! per-field registry query.
+      type(ice_cice_state_t) :: cice
+         !! CICE-port state (`scheme = "cice"`, D1.4).  Never initialised under the
+         !! default `scheme = "sis2"`: nothing allocated, mapped or registered.
+      type(ice_dyn_c_t) :: dync
+         !! C-grid EVP state under `[ocean.ice_dyn] dyn_scheme = "cice_c"`
+         !! (D9.2).  Never initialised under the default `"sis2_c"`: nothing
+         !! allocated, mapped, counted or registered for restart.  When it is
+         !! live the SIS2 EVP workspace `evp_ws` below is not allocated.
       logical :: snow_ice = .false.
          !! Archimedes freeboard snow-ice flood master switch
-         !! (`&ocean_ice_nml snow_ice`, PR 27), latched from config
+         !! (`[ocean.ice] snow_ice`, PR 27), latched from config
          !! BEFORE `init` (same convention as `transport`/`dynamics`).
          !! Read by `ice_thermo_driver_step` and passed to
          !! `ice_thermo_columns` as `do_snow_ice`; does NOT gate
@@ -413,6 +428,16 @@ module rdb_ice_state
          !! (PR 3) will SPEND it as new-ice formation.  Persistent state
          !! (accumulates across steps, restart-carried) — distinct from
          !! the drain-and-zero budget accumulator below.
+      real(wp), allocatable :: melt_potential(:, :)
+         !! Raw upper-ocean melt potential `rho*Cp*sum dh (T - T_f(S,0))`
+         !! over `min(hfreeze, h_bl)` [J/m2] (`rdb_ice_melt_potential`).
+         !! Derived each call, not restart state; zero unless
+         !! `[ocean.ice] hfreeze > 0`.
+      real(wp), allocatable :: frzmlt(:, :)
+         !! Signed ocean-to-ice heat potential [W/m2]: `+bank/dt` where the
+         !! frazil bank is positive, else `-max(melt_potential,0)/dt`.
+         !! Derived each call, not restart state; zero unless
+         !! `[ocean.ice] hfreeze > 0`.
       real(wp), allocatable :: heat_budget_frazil(:, :, :)
          !! Content `h*c` (K·m) change per cell per outer step attributed to the
          !! frazil clamp — the `budgets` HEAT contributor mirroring the
@@ -493,7 +518,7 @@ module rdb_ice_state
       real(wp), allocatable :: atm_fprec(:, :)
          !! PR 26: frozen-precipitation rate onto the ice top (kg/m^2/s),
          !! >= 0 — the seam `ice_atm_forcing_restoring` fills from
-         !! `&ocean_ice_nml snowfall` exactly like `atm_sw_dn` <- `sw_down`.
+         !! `[ocean.ice] snowfall` exactly like `atm_sw_dn` <- `sw_down`.
          !! Same SCRATCH contract (refilled every thermo step, NOT restart-
          !! carried). PR 55 fills this from data instead of a uniform
          !! scalar; the shape/units/lifecycle are fixed by this PR (see
@@ -568,7 +593,7 @@ module rdb_ice_state
          !! `ice_thermo_driver_reduce{,_multicat}_impl` (area-weighted at
          !! ncat>1, lumped at ncat==1 — the same convention as
          !! `heat_flux_diag`), consumed by `ice_ocean_sw_flux`
-         !! (`rdb_ice_ocean_coupler`): with `&ocean_forcing_nml
+         !! (`rdb_ice_ocean_coupler`): with `[ocean.forcing]
          !! enable_components` on it fills the `q_sw` surface-flux
          !! component (assembler sums it into `Q_heat`); off, it is added
          !! directly into `Q_heat`.  PERSISTENT + restart-carried (mirrors
@@ -641,7 +666,7 @@ module rdb_ice_state
          !! never against `h_lim` directly. Same non-restart-carried
          !! lifecycle as `h_lim`.
       real(wp), allocatable :: hlim_cfg(:)
-         !! PR-58: HOST-ONLY config latch: the user's `&ocean_ice_nml
+         !! PR-58: HOST-ONLY config latch: the user's `[ocean.ice]
          !! hlim` list, trimmed to its supplied length, set by
          !! `ocean_state_init_from_config` BEFORE `init`. Unallocated =>
          !! the SIS2 default table. NOT device-mapped (no kernel reads
@@ -670,6 +695,36 @@ module rdb_ice_state
          !! this is 0 or 1 (binary concentration). SCRATCH (recomputed
          !! every thermo step, only when `has_snowfall`) — zero-init, NOT
          !! restart-carried, same lifecycle as `fb_part_sum`.
+
+      ! ---- Scheme-neutral cell aggregates (D1.6) ----
+      real(wp), allocatable :: aice(:, :)
+         !! Cell ice concentration (nx_total, ny_total), 1: `ncat > 1` ->
+         !! `min(1, sum_c part_size(c))`; `ncat == 1` -> 1 where `m_ice(1) > 0`,
+         !! else 0.  DERIVED (not restart state): filled by
+         !! `ice_aggregates_fill`.  The one concentration the ocean-side
+         !! consumers read (diag `aice`/`ice_conc`, console ice line); NOT
+         !! wet-masked (consumers apply `wet_T`).
+      real(wp), allocatable :: vice(:, :)
+         !! Ice volume per cell area, m (nx_total, ny_total): the
+         !! `sum_c part_size(c)*m_ice(c)/ICE_RHO_ICE` of the SIS2 gather
+         !! (`ncat == 1`: `m_ice(1)/ICE_RHO_ICE` where `m_ice(1) > 0`, else 0).
+         !! Derived, not restart state; the diag `hi`/`ice_thick` and the
+         !! console thickness sum read it.
+      real(wp), allocatable :: vsno(:, :)
+         !! Snow volume per cell area, m (nx_total, ny_total):
+         !! `sum_c w_c*m_snow(c)/ICE_RHO_SNOW` with `w_c = part_size(c)`
+         !! (`ncat > 1`) or 1 (`ncat == 1`).  Derived, not restart state.
+      real(wp), allocatable :: aice0(:, :)
+         !! Open-water fraction (nx_total, ny_total) = `part_size(:,:,0)`
+         !! verbatim: a copy of the STORED open-water category, NOT `1 - aice`
+         !! (the two agree only to round-off, and the bulk-forcing open-water
+         !! weight has always been category 0).  **Lumped-mode exception:**
+         !! at `ncat == 1` `part_size` is not maintained (`part_size(:,:,0)`
+         !! stays 1), so `aice0 = 1` even where `aice = 1`; lumped ice
+         !! therefore never reduces the bulk-forcing open-water weight (the
+         !! inherited behaviour, unchanged by D1.6; pinned by
+         !! `test_ocean_ice_aggregates`).  Derived, not restart state; read by
+         !! `rdb_ocean_bulk_forcing`.
 
       ! ---- Cached extents ----
       integer :: nx_total = 0
@@ -715,9 +770,17 @@ contains
       this%ny_total = grid%ny_total
       allocate (this%frazil_heat(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%heat_budget_frazil(this%nx_total, this%ny_total, 1), source=0.0_wp)
+      if (this%melt_potential_enable) then
+         allocate (this%melt_potential(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%frzmlt(this%nx_total, this%ny_total), source=0.0_wp)
+      end if
 
       allocate (this%part_size(this%nx_total, this%ny_total, 0:this%ncat), source=0.0_wp)
       this%part_size(:, :, 0) = 1.0_wp
+      allocate (this%aice(this%nx_total, this%ny_total), source=0.0_wp)
+      allocate (this%vice(this%nx_total, this%ny_total), source=0.0_wp)
+      allocate (this%vsno(this%nx_total, this%ny_total), source=0.0_wp)
+      allocate (this%aice0(this%nx_total, this%ny_total), source=1.0_wp)
       allocate (this%m_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
       allocate (this%m_snow(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
       allocate (this%enth_ice(this%nx_total, this%ny_total, this%ncat, this%nk_ice), &
@@ -792,9 +855,12 @@ contains
       ! PR 5: EVP subcycle scratch, gated on `this%dynamics` (the workspace
       ! is dynamics-only — same as the retired module `evp_workspace_ensure`
       ! gating).  Rides `ocean_state_enter_data` via this%evp_ws%enter_data.
-      if (this%dynamics) then
+      if (this%dynamics .and. .not. this%dync%enable) then
          call this%evp_ws%init(this%nx_total, this%ny_total)
       end if
+      ! D9.2: the C-grid EVP slot (`dyn_scheme = "cice_c"`), latched with its
+      ! parameter bundle by the caller before `init`.
+      if (this%dync%enable) call this%dync%init(this%nx_total, this%ny_total)
 
       ! PR 4b: transport workspace, gated on `this%transport` (memory
       ! Rule 2 — do not pay the per-category face-flux footprint by
@@ -825,9 +891,16 @@ contains
       !! guard), then releases allocations.
       class(ocean_sea_ice_t), intent(inout) :: this
       this%is_init = .false.
+      if (this%cice%is_init) call this%cice%destroy()
       if (allocated(this%frazil_heat)) deallocate (this%frazil_heat)
       if (allocated(this%heat_budget_frazil)) deallocate (this%heat_budget_frazil)
+      if (allocated(this%melt_potential)) deallocate (this%melt_potential)
+      if (allocated(this%frzmlt)) deallocate (this%frzmlt)
       if (allocated(this%part_size)) deallocate (this%part_size)
+      if (allocated(this%aice)) deallocate (this%aice)
+      if (allocated(this%vice)) deallocate (this%vice)
+      if (allocated(this%vsno)) deallocate (this%vsno)
+      if (allocated(this%aice0)) deallocate (this%aice0)
       if (allocated(this%m_ice)) deallocate (this%m_ice)
       if (allocated(this%m_snow)) deallocate (this%m_snow)
       if (allocated(this%enth_ice)) deallocate (this%enth_ice)
@@ -876,7 +949,8 @@ contains
       if (allocated(this%tau_ocn_x)) deallocate (this%tau_ocn_x)
       if (allocated(this%tau_ocn_y)) deallocate (this%tau_ocn_y)
       this%tau_ocn_valid = 0.0_wp
-      if (this%dynamics) call this%evp_ws%destroy()
+      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%destroy()
+      call this%dync%destroy()
       if (allocated(this%mca_ice)) deallocate (this%mca_ice)
       if (allocated(this%mca_snow)) deallocate (this%mca_snow)
       if (allocated(this%uh_ice)) deallocate (this%uh_ice)
@@ -937,8 +1011,13 @@ contains
       !! host-side allocation).
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
+      if (this%cice%is_init) call this%cice%enter_data()
       !$acc enter data copyin(this%frazil_heat, this%heat_budget_frazil)
+      if (allocated(this%melt_potential)) then
+         !$acc enter data copyin(this%melt_potential, this%frzmlt)
+      end if
       !$acc enter data copyin(this%part_size, this%m_ice, this%m_snow)
+      !$acc enter data copyin(this%aice, this%vice, this%vsno, this%aice0)
       !$acc enter data copyin(this%enth_ice, this%enth_snow, this%sal_ice)
       !$acc enter data copyin(this%m_frozen_diag, this%salt_flux_diag)
       !$acc enter data copyin(this%atm_sf0, this%atm_dsfdt, this%atm_sw_dn, this%atm_fprec)
@@ -957,7 +1036,12 @@ contains
       !$acc enter data copyin(this%fxoc, this%fyoc)
       !$acc enter data copyin(this%tau_ocn_x, this%tau_ocn_y)
       ! tau_ocn_valid: NEVER mapped (host-only, register_scalar contract).
-      if (this%dynamics) call this%evp_ws%enter_data()
+      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%enter_data()
+      if (this%dync%enable) call this%dync%enter_data()
+      ! Derived aggregates: (re)built on the device from the state just
+      ! mapped, so a cold start, a warm restart read and a test that seeds
+      ! the host arrays before mapping all start with consistent aggregates.
+      call ice_aggregates_fill(this)
       if (this%transport) then
          !$acc enter data create(this%mca_ice, this%mca_snow)
          !$acc enter data create(this%uh_ice, this%vh_ice, this%uh_snow, this%vh_snow)
@@ -977,7 +1061,10 @@ contains
    end subroutine ocean_sea_ice_exit_data
 
    subroutine ocean_sea_ice_exit_data_impl(this)
-      !! Reverse of `enter_data_impl` — all six PR-3a fields are
+      !! Reverse of `enter_data_impl`.  The D1.6 aggregates (`aice`, `vice`,
+      !! `vsno`, `aice0`) are DERIVED scratch: `delete`, so the host copies
+      !! are STALE after exit (rebuilt by `ice_aggregates_fill` at the next
+      !! `enter_data`; nothing reads them host-side).  All six PR-3a fields are
       !! prognostic state (post-run host inspection + restart write),
       !! same as the persistent frazil bank; the drain-and-zero budget
       !! scratch is dropped. PR 3b's `m_frozen_diag`/`salt_flux_diag`
@@ -1008,8 +1095,13 @@ contains
       !! there is nothing to unmap.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
+      if (this%cice%is_init) call this%cice%exit_data()
       !$acc exit data copyout(this%frazil_heat)
       !$acc exit data delete(this%heat_budget_frazil)
+      !$acc exit data delete(this%aice, this%vice, this%vsno, this%aice0)
+      if (allocated(this%melt_potential)) then
+         !$acc exit data delete(this%melt_potential, this%frzmlt)
+      end if
       !$acc exit data copyout(this%part_size, this%m_ice, this%m_snow)
       !$acc exit data copyout(this%enth_ice, this%enth_snow, this%sal_ice)
       !$acc exit data copyout(this%m_frozen_diag, this%salt_flux_diag)
@@ -1028,7 +1120,8 @@ contains
       !$acc exit data delete(this%tau_a_x, this%tau_a_y)
       !$acc exit data copyout(this%fxoc, this%fyoc)
       !$acc exit data copyout(this%tau_ocn_x, this%tau_ocn_y)
-      if (this%dynamics) call this%evp_ws%exit_data()
+      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%exit_data()
+      if (this%dync%enable) call this%dync%exit_data()
       if (this%transport) then
          !$acc exit data delete(this%mca_ice, this%mca_snow)
          !$acc exit data delete(this%uh_ice, this%vh_ice, this%uh_snow, this%vh_snow)
@@ -1048,7 +1141,13 @@ contains
       if (.not. this%is_init) return
       nbytes = arr_bytes(this%frazil_heat) &
                + arr_bytes(this%heat_budget_frazil) &
+               + arr_bytes(this%melt_potential) &
+               + arr_bytes(this%frzmlt) &
                + arr_bytes(this%part_size) &
+               + arr_bytes(this%aice) &
+               + arr_bytes(this%vice) &
+               + arr_bytes(this%vsno) &
+               + arr_bytes(this%aice0) &
                + arr_bytes(this%m_ice) &
                + arr_bytes(this%m_snow) &
                + arr_bytes(this%enth_ice) &
@@ -1114,6 +1213,8 @@ contains
       ! EVP rheology scratch — allocated + device-mapped only when
       ! `dynamics` is on, so the term self-zeroes on the EVP-off path.
       nbytes = nbytes + this%evp_ws%bytes()
+      nbytes = nbytes + this%cice%bytes()
+      nbytes = nbytes + this%dync%bytes()
    end function ocean_sea_ice_bytes
 
    ! =====================================================================
@@ -1123,7 +1224,7 @@ contains
 
    pure function evp_workspace_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the EVP scratch (0 when
-      !! unallocated, i.e. whenever `&ocean_ice_nml dynamics` is off).
+      !! unallocated, i.e. whenever `[ocean.ice] dynamics` is off).
       !!
       !! Every array here is device-mapped by `evp_workspace_enter_data_impl`
       !! and was the single omission in `ocean_sea_ice_bytes` (~154 MB at
@@ -1316,10 +1417,10 @@ contains
       !!        rule: a wordless no-op is worse than an error). This
       !!        routine itself has no opinion — the size floor is
       !!        enforced by the caller, not here.
-      !!   D2 — SIS2's namelist CALLER truncates to `CatIce` entries
+      !!   D2 — SIS2's input CALLER truncates to `CatIce` entries
       !!        (`ice_model.F90:2110`), so its top edge can never be
-      !!        stated via the namelist. This routine (and Roundabout's
-      !!        `&ocean_ice_nml hlim`) accept the procedure's own native
+      !!        stated via the input. This routine (and Roundabout's
+      !!        `[ocean.ice] hlim`) accept the procedure's own native
       !!        range, `2..ncat+1`.
       integer, intent(in) :: ncat
          !! Number of ice thickness categories (declared first —
@@ -1372,6 +1473,118 @@ contains
          mh_lim(k) = ICE_RHO_ICE*h_lim(k)
       end do
    end subroutine ice_itd_category_bounds
+
+   subroutine ice_aggregates_fill(this)
+      !! Rebuild the scheme-neutral cell aggregates `aice`, `vice`, `vsno`,
+      !! `aice0` from the category state, on the device, over the FULL
+      !! (ghost-inclusive) arrays.  Thin host shim: unpacks the slot into
+      !! scalars + explicit-shape arrays for `ice_aggregates_fill_impl`.
+      !!
+      !! Called (i) at the end of `enter_data` (cold start, warm restart,
+      !! tests that seed the host arrays) and (ii) by the engine after the
+      !! end-of-thermo-window halo exchange, the only place the category
+      !! state changes -- so the ghosts hold the neighbour's aggregates.  No
+      !! per-step transfer; the aggregates are not restart state.
+      !!
+      !! **CICE hook (D11.2, wired, inert under `sis2`):** once `this%cice` is
+      !! initialised the same four arrays are copied from
+      !! `this%cice%aice/vice/vsno/aice0` (a straight copy kernel, same shape)
+      !! instead of being built from the SIS2 category state; every consumer
+      !! already reads these slot arrays.
+      !! Swapping the SOURCE of the fill is not enough: a later scheme must
+      !! also call this fill after EVERY change to its own state (including
+      !! transport or any step running on a different cadence than the
+      !! thermo window), because the engine calls it only after the SIS2
+      !! thermo-window exchange and a stale aggregate is read silently.
+      type(ocean_sea_ice_t), intent(inout) :: this
+      if (.not. this%is_init) return
+      if (.not. allocated(this%aice)) return
+      ! CICE hook (D1.6 / D11.2): the CICE-port slot owns the aggregates; copy them over
+      ! (inert under `scheme = "sis2"`, where `cice` is never initialised).
+      if (this%cice%is_init) then
+         if (this%cice%nx /= this%nx_total .or. this%cice%ny /= this%ny_total) then
+            error stop "ice_aggregates_fill: cice slot and ice slot disagree on shape"
+         end if
+         call ice_aggregates_from_cice_impl(this%nx_total, this%ny_total, &
+                                            this%cice%aice, this%cice%vice, this%cice%vsno, this%cice%aice0, &
+                                            this%aice, this%vice, this%vsno, this%aice0)
+         return
+      end if
+      call ice_aggregates_fill_impl(this%ncat, this%nx_total, this%ny_total, &
+                                    this%part_size, this%m_ice, this%m_snow, &
+                                    this%aice, this%vice, this%vsno, this%aice0)
+   end subroutine ice_aggregates_fill
+
+   pure subroutine ice_aggregates_from_cice_impl(nx, ny, c_aice, c_vice, c_vsno, c_aice0, &
+                                                 aice, vice, vsno, aice0)
+      !! Straight copy of the CICE-port aggregates into the scheme-neutral slot
+      !! arrays, FULL (ghost-inclusive) extent, one launch.  The CICE aggregates
+      !! are rebuilt by `ice_update_state` (two sites per step, MASTER_PLAN C.6-5);
+      !! the caller must call `ice_aggregates_fill` after each, because the
+      !! consumers (`aice0` in the bulk forcing) read the copy.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: c_aice(nx, ny), c_vice(nx, ny), c_vsno(nx, ny), c_aice0(nx, ny)
+      real(wp), intent(inout) :: aice(nx, ny), vice(nx, ny), vsno(nx, ny), aice0(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         aice(i, j) = c_aice(i, j)
+         vice(i, j) = c_vice(i, j)
+         vsno(i, j) = c_vsno(i, j)
+         aice0(i, j) = c_aice0(i, j)
+      end do
+   end subroutine ice_aggregates_from_cice_impl
+
+   pure subroutine ice_aggregates_fill_impl(ncat, nx, ny, part_size, m_ice, m_snow, &
+                                            aice, vice, vsno, aice0)
+      !! One explicit-shape `do concurrent` over (i, j); the category sums
+      !! are written with the SAME operands and order as the inline gathers
+      !! the diag fills and console statistics used before D1.6
+      !! (`sum + part_size*m`, ascending `c`, `min(1, .)` clamp, `/ICE_RHO_*`
+      !! applied to the finished sum), so the aggregates are bit-identical to
+      !! them.  Not wet-masked.
+      integer, intent(in) :: ncat, nx, ny
+      real(wp), intent(in) :: part_size(nx, ny, 0:ncat)
+      real(wp), intent(in) :: m_ice(nx, ny, ncat)
+      real(wp), intent(in) :: m_snow(nx, ny, ncat)
+      real(wp), intent(inout) :: aice(nx, ny), vice(nx, ny), vsno(nx, ny), aice0(nx, ny)
+      integer :: i, j, c
+      real(wp) :: mice_val, ci_sum, hs_val, w
+
+      if (ncat == 1) then
+         do concurrent(j=1:ny, i=1:nx) local(mice_val, ci_sum, hs_val)
+            if (m_ice(i, j, 1) > 0.0_wp) then
+               mice_val = m_ice(i, j, 1)
+               ci_sum = 1.0_wp
+            else
+               mice_val = 0.0_wp
+               ci_sum = 0.0_wp
+            end if
+            hs_val = 0.0_wp
+            hs_val = hs_val + 1.0_wp*m_snow(i, j, 1)
+            aice(i, j) = ci_sum
+            vice(i, j) = mice_val/ICE_RHO_ICE
+            vsno(i, j) = hs_val/ICE_RHO_SNOW
+            aice0(i, j) = part_size(i, j, 0)
+         end do
+      else
+         do concurrent(j=1:ny, i=1:nx) local(c, mice_val, ci_sum, hs_val, w)
+            mice_val = 0.0_wp
+            ci_sum = 0.0_wp
+            hs_val = 0.0_wp
+            do c = 1, ncat
+               w = part_size(i, j, c)
+               mice_val = mice_val + w*m_ice(i, j, c)
+               ci_sum = ci_sum + w
+               hs_val = hs_val + w*m_snow(i, j, c)
+            end do
+            aice(i, j) = min(1.0_wp, ci_sum)
+            vice(i, j) = mice_val/ICE_RHO_ICE
+            vsno(i, j) = hs_val/ICE_RHO_SNOW
+            aice0(i, j) = part_size(i, j, 0)
+         end do
+      end if
+   end subroutine ice_aggregates_fill_impl
 
    pure subroutine ice_cell_concentration_impl(wet_T, part_size, m_ice, m_snow, &
                                                mis, mice, ci, ncat, nx, ny)

@@ -17,7 +17,7 @@ module rdb_ice_ocean_coupler
    !! computed with that sign in `ice_frazil_uptake_impl`) is added
    !! directly, unnegated.
    !!
-   !! OWNERSHIP: with ice on and `&ocean_forcing_nml enable_components =
+   !! OWNERSHIP: with ice on and `[ocean.forcing] enable_components =
    !! .false.` (the default), this coupler OWNS the `Q_salt` field-fill —
    !! any future field-fill path (Area-A3 data-override) composing with
    !! sea ice must add into `salt_flux_diag` or fold in here, not
@@ -75,6 +75,7 @@ module rdb_ice_ocean_coupler
    use rdb_grid, only: hgrid_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
+   use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    implicit none
    private
 
@@ -82,6 +83,8 @@ module rdb_ice_ocean_coupler
    public :: ice_ocean_heat_flux
    public :: ice_ocean_sw_flux
    public :: ice_ocean_stress_flux
+   public :: ice_ocean_stress_flux_c
+   public :: ice_ocean_stress_face_impl
    public :: ice_ocean_stress_resume_apply
    public :: ice_ocean_stress_flux_impl
    public :: ice_ocean_stress_cleanup
@@ -347,14 +350,14 @@ contains
       !! `tau` pair inherits the same obligation.
       !!
       !! **Momentum-budget caveat (F5, D7).**  This blend gives the ocean
-      !! `(1-a)*tau_a + a*fxoc` per face.  With `&ocean_ice_nml
+      !! `(1-a)*tau_a + a*fxoc` per face.  With `[ocean.ice]
       !! a_face_stress=.false.` (default, legacy) the ice absorbs the FULL
       !! wind stress `tau_a` and sheds the FULL drag `fxoc` — so at
       !! fractional cover `a in (0,1)` the coupled system sees a spurious
       !! net input `(1-a)*(tau_a - fxoc)` per face.  It is exact only at
       !! `a in {0,1}` and at steady free drift (`fxoc == tau_a`); a
       !! generic transient at fractional `ci` (ITD) leaks momentum.
-      !! `&ocean_ice_nml a_face_stress=.true.` (PR 62,
+      !! `[ocean.ice] a_face_stress=true` (PR 62,
       !! `evp_u_momentum_impl`/`evp_v_momentum_impl` in `rdb_ice_evp`)
       !! CLOSES this identically, for every `a` and in every transient, by
       !! weighting BOTH the wind AND the ice-ocean drag by the same `a_u`
@@ -389,17 +392,31 @@ contains
                                        ice%nx_total, ice%ny_total)
       call ice_ocean_stress_flux_impl(stress%tau_x, stress%tau_y, ice%tau_a_x, ice%tau_a_y, &
                                       ice%fxoc, ice%fyoc, ci_scratch, ice%nx_total, ice%ny_total)
+      call ice_ocean_stress_publish(stress, ice, grid, bc)
+   end subroutine ice_ocean_stress_flux
+
+   subroutine ice_ocean_stress_publish(stress, ice, grid, bc)
+      !! The part of the stress hand-off that follows the blend, shared by the
+      !! SIS2 blend (`ice_ocean_stress_flux`) and the C-grid EVP one
+      !! (`ice_ocean_stress_flux_c`): the seam refresh of the blended pair with
+      !! the re-derived `stress_mag`, then the restart mirror.  Text moved
+      !! verbatim from `ice_ocean_stress_flux`.
+      type(ocean_surface_stress_t), intent(inout) :: stress
+      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(hgrid_t), intent(in), optional :: grid
+      type(ocean_bc_state_t), intent(in), optional :: bc
+
       ! The blend above OVERWROTE `tau_x`/`tau_y`, so the cell-centred
       ! `|tau|` the boundary-layer schemes take `u_* = sqrt(|tau|/rho0)`
       ! from is stale until it is re-derived from the new pair.  KPP
       ! (`rdb_ocean_vmix`) and EPBL (`rdb_ocean_epbl`) read
       ! `stress%stress_mag` and NOTHING else, and no other per-step path
       ! refreshes it (the wind setters run at configure; the data-override
-      ! seam refresh runs only under `&ocean_dataovr_nml`), so without this
+      ! seam refresh runs only under `[ocean.dataovr]`), so without this
       ! both schemes mix on the configure-time WIND under ice — identically
       ! zero, and therefore `u_* == 0`, in a windless ice-covered run.
       ! Device-resident and allocation-free.  Reached only through this
-      ! routine, which the engine calls only when `&ocean_ice_nml enable`
+      ! routine, which the engine calls only when `[ocean.ice] enable`
       ! AND `dynamics` are both on — an ice-free run never executes it and
       ! stays bit-identical.  Gate: `test_ocean_ice_stress_mag`.
       if (present(grid) .and. present(bc)) then
@@ -419,7 +436,103 @@ contains
       call ice_tau_mirror_impl(ice%tau_ocn_x, ice%tau_ocn_y, stress%tau_x, stress%tau_y, &
                                ice%nx_total, ice%ny_total)
       ice%tau_ocn_valid = 1.0_wp
-   end subroutine ice_ocean_stress_flux
+   end subroutine ice_ocean_stress_publish
+
+   subroutine ice_ocean_stress_flux_c(metrics, stress, ice, grid, bc)
+      !! Ice -> ocean momentum hand-off of the C-grid EVP dynamics
+      !! (`dyn_scheme = "cice_c"`), the retarget of the blend of
+      !! `ice_ocean_stress_flux`: at every face
+      !!   `tau = (1 - ai) tau_a - strocn`
+      !! with `ai` the face concentration of the solver (`aiE`, `aiN`) and
+      !! `strocn` the force on the ice per cell area (`strocnxE`, `strocnyN`),
+      !! so the ocean receives exactly the stress the ice gave up and the wind
+      !! stress the ice did not intercept: `sum(area * tau_from_ice) =
+      !! -sum(area * strocn)` and, with the ice weighting its wind by the same
+      !! `ai`, the momentum of the pair is conserved at every fractional cover.
+      !! Faces outside the owned range carry `ai = 0` and take the pure wind;
+      !! the blended stress is then multiplied by the face wet mask (`wet_u`,
+      !! `wet_v`), so a closed face (wall, land) carries none: without it the
+      !! ghost concentration 0 would hand a wall-adjacent face the FULL wind
+      !! under a compact pack, and the cell-centred `stress_mag` the
+      !! boundary-layer schemes read would see it.  The seam refresh then wraps
+      !! the periodic seam face.  The refresh and the restart mirror are those of
+      !! the SIS2 blend.
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_surface_stress_t), intent(inout) :: stress
+      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(hgrid_t), intent(in), optional :: grid
+      type(ocean_bc_state_t), intent(in), optional :: bc
+
+      call ice_ocean_stress_face_impl(ice%nx_total, ice%ny_total, stress%tau_x, stress%tau_y, &
+                                      ice%tau_a_x, ice%tau_a_y, ice%dync%w%strocnxE, &
+                                      ice%dync%w%strocnyN, ice%dync%w%aiE, ice%dync%w%aiN, &
+                                      metrics%wet_u, metrics%wet_v)
+      ! The ocean's periodic seam refresh copies the WEST face onto the east one
+      ! (`tau(ie+1) := tau(is)`), while the face stress is computed at the east
+      ! one, so the west seam face takes the computed value first.  On a SPLIT axis the ocean's
+      ! exchange (D1: the west/south rank owns the seam face, the wrap pair included) already
+      ! delivers the owner's computed face to the duplicate, so the local copy runs only on
+      ! the axes that are not split (D9.4).
+      if (present(grid) .and. present(bc)) then
+         call ice_ocean_stress_seam_impl(ice%nx_total, ice%ny_total, grid%nghost + 1, &
+                                         grid%nghost + grid%nx_phys, grid%nghost + 1, &
+                                         grid%nghost + grid%ny_phys, &
+                                         bc%periodic_x .and. .not. ocean_halo_is_decomposed_x(), &
+                                         bc%periodic_y .and. .not. ocean_halo_is_decomposed_y(), &
+                                         stress%tau_x, stress%tau_y)
+      end if
+      call ice_ocean_stress_publish(stress, ice, grid, bc)
+   end subroutine ice_ocean_stress_flux_c
+
+   pure subroutine ice_ocean_stress_seam_impl(nx, ny, is, ie, js, je, wrap_x, wrap_y, tau_x, tau_y)
+      !! Periodic seam of the face blend: the west (south) seam face takes the
+      !! value computed at its east (north) duplicate.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      logical, intent(in) :: wrap_x, wrap_y
+      real(wp), intent(inout) :: tau_x(nx + 1, ny), tau_y(nx, ny + 1)
+      integer :: i, j
+
+      if (wrap_x) then
+         do concurrent(j=1:ny)
+            tau_x(is, j) = tau_x(ie + 1, j)
+         end do
+      end if
+      if (wrap_y) then
+         do concurrent(i=1:nx)
+            tau_y(i, js) = tau_y(i, je + 1)
+         end do
+      end if
+   end subroutine ice_ocean_stress_seam_impl
+
+   pure subroutine ice_ocean_stress_face_impl(nx, ny, tau_x, tau_y, tau_a_x, tau_a_y, strocnxE, strocnyN, &
+                                              aiE, aiN, wet_u, wet_v)
+      !! Face blend kernel of `ice_ocean_stress_flux_c`.  `E(i,j)` is the
+      !! x-face `i+1` (ice names, see `rdb_ice_cgrid_metrics`), `N(i,j)` the
+      !! y-face `j+1`; the first x face and the first y face have no `E`/`N`
+      !! entry and take the wind.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(inout) :: tau_x(nx + 1, ny), tau_y(nx, ny + 1)
+      real(wp), intent(in) :: tau_a_x(nx + 1, ny), tau_a_y(nx, ny + 1)
+      real(wp), intent(in) :: strocnxE(nx, ny), strocnyN(nx, ny), aiE(nx, ny), aiN(nx, ny)
+      real(wp), intent(in) :: wet_u(nx + 1, ny), wet_v(nx, ny + 1)
+         !! Face wet masks (0/1): the blended stress is multiplied by them.
+      integer :: i, j
+
+      ! The first x face and the first y face have no `E`/`N` entry: the wind.  Edges by
+      ! loop range, never by an in-loop guard (nvfortran vectoriser, see CLAUDE.md).
+      do concurrent(j=1:ny)
+         tau_x(1, j) = tau_a_x(1, j)*wet_u(1, j)
+      end do
+      do concurrent(j=1:ny, i=2:nx + 1)
+         tau_x(i, j) = ((1.0_wp - aiE(i - 1, j))*tau_a_x(i, j) - strocnxE(i - 1, j))*wet_u(i, j)
+      end do
+      do concurrent(i=1:nx)
+         tau_y(i, 1) = tau_a_y(i, 1)*wet_v(i, 1)
+      end do
+      do concurrent(j=2:ny + 1, i=1:nx)
+         tau_y(i, j) = ((1.0_wp - aiN(i, j - 1))*tau_a_y(i, j) - strocnyN(i, j - 1))*wet_v(i, j)
+      end do
+   end subroutine ice_ocean_stress_face_impl
 
    pure subroutine ice_ocean_stress_flux_impl(tau_x, tau_y, tau_a_x, tau_a_y, fxoc, fyoc, ci, &
                                               nx, ny)

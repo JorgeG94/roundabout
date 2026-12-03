@@ -1,5 +1,5 @@
 !! The partial-step z-level FACE-CLOSURE mask builder
-!! (`&vcoord_nml zfixed_closed_faces`; Adcroft, Hill & Marshall 1997;
+!! (`[vcoord] zfixed_closed_faces`; Adcroft, Hill & Marshall 1997;
 !! Losch 2008 §2.1 for the ice-shelf cavity).
 !!
 !! `ocean_vcoord_closed_face_masks` is a `pure` procedure over explicit
@@ -56,7 +56,7 @@ module test_ocean_zfixed_closed_faces
                                ocean_vcoord_count_bed_steps, &
                                ocean_vcoord_z_fixed_target_uniform
    use rdb_ocean_vcoord, only: VCOORD_Z_FIXED
-   use rdb_config, only: config_t, read_config_from_string
+   use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_setup, only: configure_ocean_closed_faces
@@ -341,7 +341,8 @@ contains
       !! bc-PGF `du_bc` block weight by the FULL column, so the
       !! correction's depth-mean-zero identity is not the OPEN column's.
       type(error_type), allocatable, intent(out) :: error
-      call check_refusal(error, "&ocean_bt_nml correction_bc_pgf = .true. /", &
+      call check_refusal(error, "[ocean.bt]"//new_line("a")// &
+                         "correction_bc_pgf = true"//new_line("a"), &
                          "correction_bc_pgf")
    end subroutine test_refuses_bc_pgf
 
@@ -436,18 +437,34 @@ contains
       logical, intent(in) :: closed
       character(len=:), allocatable :: nml
       character(len=1), parameter :: nl = new_line("a")
-      nml = "&sim_nml sim_type = 'ocean' /"//nl// &
-            "&grid_nml nx = 16, ny = 12, nghost = 2, dx = 2000.0, dy = 2000.0 /"//nl// &
-            "&time_nml t_end = 3600.0, dt_fixed = 120.0 /"//nl// &
-            "&physics_nml coriolis_f = 1.0e-4 /"//nl// &
-            "&nonhydrostatic_nml nz_layers = 6 /"//nl// &
-            "&vcoord_nml vcoord_type = 'z_fixed', zfixed_closed_faces = "// &
-            merge(".true. ", ".false.", closed)//" /"//nl// &
-            "&ocean_topo_nml "//topo//" /"//nl// &
-            "&ocean_hvisc_nml nu_h = 20.0 /"//nl// &
-            "&ocean_bt_nml auto_n_inner = .true. /"//nl// &
-            "&ocean_diag_nml enabled = .false. /"//nl// &
-            "&output_nml output_to_file = .false. /"//nl
+      nml = "[sim]"//nl// &
+            'sim_type = "ocean"'//nl// &
+            "[grid]"//nl// &
+            "nx = 16"//nl// &
+            "ny = 12"//nl// &
+            "nghost = 2"//nl// &
+            "dx = 2000.0"//nl// &
+            "dy = 2000.0"//nl// &
+            "[time]"//nl// &
+            "t_end = 3600.0"//nl// &
+            "dt_fixed = 120.0"//nl// &
+            "[physics]"//nl// &
+            "coriolis_f = 1.0e-4"//nl// &
+            "[nonhydrostatic]"//nl// &
+            "nz_layers = 6"//nl// &
+            "[vcoord]"//nl// &
+            'vcoord_type = "z_fixed"'//nl// &
+            "zfixed_closed_faces = "//merge("true ", "false", closed)//nl// &
+            "[ocean.topo]"//nl// &
+            topo//nl// &
+            "[ocean.hvisc]"//nl// &
+            "nu_h = 20.0"//nl// &
+            "[ocean.bt]"//nl// &
+            "auto_n_inner = true"//nl// &
+            "[ocean.diag]"//nl// &
+            "enabled = false"//nl// &
+            "[output]"//nl// &
+            "output_to_file = false"//nl
    end function api_nml
 
    subroutine api_create(nml, status)
@@ -469,15 +486,16 @@ contains
       integer(c_int) :: status
       character(len=:), allocatable :: msg
       call error_ring_clear()
-      call api_create(api_nml("topo_config = 'seamount', max_depth = 600.0, "// &
-                              "edge_depth = 250.0, slope_scale = 8000.0", .false.), status)
+      call api_create(api_nml('topo_config = "seamount"'//new_line("a")//"max_depth = 600.0"// &
+                              new_line("a")//"edge_depth = 250.0"//new_line("a")// &
+                              "slope_scale = 8000.0", .false.), status)
       call check(error, status == OCEAN_STATUS_ERR_SETUP, &
                  "z_fixed + open faces over a stepped bed must be refused at configure")
       if (allocated(error)) return
       msg = trim(error_ring_get(0))
-      call check(error, index(msg, "zfixed_closed_faces = .false.") > 0 .and. &
+      call check(error, index(msg, "zfixed_closed_faces = false") > 0 .and. &
                  index(msg, "staircase") > 0 .and. &
-                 index(msg, "zfixed_closed_faces = .true.") > 0, &
+                 index(msg, "zfixed_closed_faces = true") > 0, &
                  "the refusal must name the knob, the staircase and the fix; got: "//msg)
    end subroutine test_open_stepped_refused
 
@@ -486,7 +504,8 @@ contains
       !! the knob off stays a legal (and untouched) configuration.
       type(error_type), allocatable, intent(out) :: error
       integer(c_int) :: status
-      call api_create(api_nml("topo_config = 'flat', max_depth = 600.0", .false.), status)
+      call api_create(api_nml('topo_config = "flat"'//new_line("a")//"max_depth = 600.0", &
+                              .false.), status)
       call check(error, status == OCEAN_STATUS_OK, &
                  "z_fixed + open faces over a FLAT bed must configure")
    end subroutine test_open_flat_accepted
@@ -495,8 +514,9 @@ contains
       !! The same stepped bed with the staircase faces CLOSED configures.
       type(error_type), allocatable, intent(out) :: error
       integer(c_int) :: status
-      call api_create(api_nml("topo_config = 'seamount', max_depth = 600.0, "// &
-                              "edge_depth = 250.0, slope_scale = 8000.0", .true.), status)
+      call api_create(api_nml('topo_config = "seamount"'//new_line("a")//"max_depth = 600.0"// &
+                              new_line("a")//"edge_depth = 250.0"//new_line("a")// &
+                              "slope_scale = 8000.0", .true.), status)
       call check(error, status == OCEAN_STATUS_OK, &
                  "z_fixed + CLOSED faces over a stepped bed must configure")
    end subroutine test_closed_stepped_accepted
@@ -506,14 +526,23 @@ contains
       character(len=*), intent(in) :: extra
       logical, intent(in) :: closed
       character(len=:), allocatable :: nml
-      nml = '&sim_nml sim_type = "ocean" /'//new_line("a")// &
-            "&grid_nml nx = 8, ny = 8, dx = 2000.0, dy = 2000.0 /"//new_line("a")// &
-            "&nonhydrostatic_nml nz_layers = 4 /"//new_line("a")// &
-            "&time_nml t_end = 3600.0, dt_fixed = 300.0 /"//new_line("a")// &
-            '&vcoord_nml vcoord_type = "z_fixed", zfixed_closed_faces = '// &
-            merge(".true. ", ".false.", closed)//" /"//new_line("a")// &
-            extra//new_line("a")
-      call read_config_from_string(nml, cfg)
+      nml = "[sim]"//new_line("a")// &
+            'sim_type = "ocean"'//new_line("a")// &
+            "[grid]"//new_line("a")// &
+            "nx = 8"//new_line("a")// &
+            "ny = 8"//new_line("a")// &
+            "dx = 2000.0"//new_line("a")// &
+            "dy = 2000.0"//new_line("a")// &
+            "[nonhydrostatic]"//new_line("a")// &
+            "nz_layers = 4"//new_line("a")// &
+            "[time]"//new_line("a")// &
+            "t_end = 3600.0"//new_line("a")// &
+            "dt_fixed = 300.0"//new_line("a")// &
+            "[vcoord]"//new_line("a")// &
+            'vcoord_type = "z_fixed"'//new_line("a")// &
+            "zfixed_closed_faces = "//merge("true ", "false", closed)//new_line("a")// &
+            extra
+      call read_config_from_toml_string(nml, cfg)
    end subroutine parse_case
 
 end module test_ocean_zfixed_closed_faces

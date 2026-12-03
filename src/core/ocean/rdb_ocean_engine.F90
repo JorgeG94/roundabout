@@ -56,7 +56,7 @@ module rdb_ocean_engine
    !! below is `driver_run_ocean`'s former inline sea-ice per-step block
    !! (frazil/EVP/thermo-driver/transport), transcribed verbatim —
    !! same call order, same gates (`ice%enable`, `ice%dynamics`, the
-   !! thermo cadence via `is_thermo_step()`, `&ocean_ice_nml transport`),
+   !! thermo cadence via `is_thermo_step()`, `[ocean.ice] transport`),
    !! same "MANDATED ORDER" contract documented at its own call sites.
    !! A caller with sea ice enabled calls `engine_step`, then
    !! `engine_step_ice`, then `engine_step_finalize` — exactly
@@ -66,7 +66,7 @@ module rdb_ocean_engine
    !! advance and `ocean_surface_flux_assemble`: the assembler reads the
    !! salt/heat components the ice block writes. `engine_step_ice`
    !! itself is a no-op (returns immediately) when
-   !! `&ocean_ice_nml enable = .false.` — bit-identical to before this
+   !! `[ocean.ice] enable = false` — bit-identical to before this
    !! phase for every non-ice caller/config. A caller with sea ice
    !! enabled via `engine_setup` who never calls `engine_step_ice` is
    !! back to the P2.4 gap (configured, not advanced) — that is now a
@@ -85,7 +85,7 @@ module rdb_ocean_engine
    !! contradiction; reachable via the API today).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
-   use rdb_config, only: config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
+   use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL
    use rdb_vcoord, only: parse_remap_method
    use rdb_state, only: register_default_tracers
@@ -103,7 +103,8 @@ module rdb_ocean_engine
    use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_ocean_halo_state, only: ocean_halo_exchange_ml_state, ocean_halo_exchange_ice_state, &
                                    ocean_halo_exchange_ice_fluxes, &
-                                   ocean_seam_refresh_surface_flux, ocean_seam_refresh_sw_net
+                                   ocean_seam_refresh_surface_flux, ocean_seam_refresh_sw_net, &
+                                   ocean_halo_exchange_centre_field
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_init, ocean_fold_exchange_reserve, &
                                       ocean_fold_exchange_destroy, ocean_fold_north_corner, &
                                       FOLD_CTX_WIDE
@@ -120,8 +121,15 @@ module rdb_ocean_engine
    use rdb_ocean_dyn, only: ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, &
-                                     ocean_surface_flux_refresh_sw_net
+                                     ocean_surface_flux_refresh_sw_net, &
+                                     ocean_surface_flux_accumulate, &
+                                     ocean_surface_flux_apply_interval_mean, &
+                                     ocean_surface_flux_clear_accum, &
+                                     ocean_surface_flux_fw_virtual_step, parse_surface_freshwater, &
+                                     SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
+                                     ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
+   use rdb_ocean_p_surf, only: p_surf_balance_ic_impl
    use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
    use rdb_ocean_setup, only: configure_ocean_metrics, configure_ocean_land_mask, &
@@ -156,8 +164,8 @@ module rdb_ocean_engine
    use rdb_ocean_data_forcing, only: ocean_data_forcing_configure, ocean_data_forcing_apply, &
                                      ocean_data_forcing_register_sss
    use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
-   use rdb_atm_state, only: atm_state_configure, atm_state_update, atm_sw_window
-   use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply
+   use rdb_atm_state, only: atm_state_configure, atm_state_update
+   use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
    use rdb_ice_evp, only: ice_evp_params_t, ice_evp_params_from_config, ice_evp_step
@@ -165,8 +173,14 @@ module rdb_ocean_engine
                            ICE_IC_CONC_ZERO
    use rdb_ice_ocean_coupler, only: ice_ocean_stress_resume_apply, ice_ocean_stress_cleanup, &
                                     ice_ocean_brine_flux, ice_ocean_heat_flux, &
-                                    ice_ocean_sw_flux, ice_ocean_stress_flux
+                                    ice_ocean_sw_flux, ice_ocean_stress_flux, ice_ocean_stress_flux_c
+   use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_metrics_build
+   use rdb_ice_sw_wiring, only: ice_sw_wiring_cleanup
+   use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind
+   use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step, ice_cice_ic_apply, ice_cice_post_enter, &
+                                 ice_cice_unbind
    use rdb_ice_frazil, only: ice_frazil_accumulate, ice_frazil_accumulate_column
+   use rdb_ice_melt_potential, only: ice_melt_potential
    use rdb_ice_frazil_uptake, only: ice_frazil_uptake
    use rdb_ice_atm_forcing, only: ice_atm_forcing_restoring
 #ifndef RDB_NO_NETCDF
@@ -174,6 +188,7 @@ module rdb_ocean_engine
 #endif
    use rdb_ice_basal_flux, only: ice_compute_basal_flux
    use rdb_ice_thermo_driver, only: ice_thermo_driver_step
+   use rdb_ice_state, only: ice_aggregates_fill
    use rdb_ice_snow, only: ice_snowfall_ocean_share
    use rdb_ice_itd, only: ice_adjust_categories
    use rdb_ice_transport, only: ice_transport_step
@@ -199,7 +214,7 @@ module rdb_ocean_engine
 
    real(wp), parameter :: WETDRY_OPEN_EDGE_MIN_FACTOR = 10.0_wp
       !! Minimum resting depth of a wet column on an OPEN / TIDAL edge under
-      !! dynamic wet/dry, as a multiple of `&ocean_wetdry_nml dry_depth`
+      !! dynamic wet/dry, as a multiple of `[ocean.wetdry] dry_depth`
       !! (`check_wetdry_open_edge_depth`).  The Flather velocity scales with
       !! `sqrt(g/max(D, 1e-6))`, so a near-dry edge column runs away on any rank
       !! count; empirical: 0.35 m blew up, 0.6 m was stable (0.25 m tide,
@@ -219,10 +234,10 @@ module rdb_ocean_engine
       type(decomp_t) :: decomp
       type(ice_evp_params_t) :: evp_params
          !! Sea-ice EVP physical + numerical parameters, built once from
-         !! `&ocean_ice_nml` at setup.
+         !! `[ocean.ice]` at setup.
       type(ice_ic_params_t) :: ic_par
          !! Sea-ice initial-condition parameters, built once from
-         !! `&ocean_ice_ic_nml` at setup.
+         !! `[ocean.ice_ic]` at setup.
       real(wp) :: cfl_vtol = 0.0_wp
          !! Console-stats MaxCFL vanish tolerance; 0 when off. Consumed
          !! by the caller's own `ocean_console_stats_report`, not by
@@ -237,14 +252,14 @@ module rdb_ocean_engine
          !! `n_inner >= 1` (a caller wanting that guarantee, such as
          !! the C ABI, checks it after `engine_setup` returns).
       logical :: dtbt_dynamic = .false.
-         !! `&ocean_bt_nml dtbt` set with `dtbt_reset_period >= 0`: `n_inner`
+         !! `[ocean.bt] dtbt` set with `dtbt_reset_period >= 0`: `n_inner`
          !! is re-derived from the live thicknesses inside `engine_step`.
       real(wp) :: dtbt = 0.0_wp
-         !! Latched `&ocean_bt_nml dtbt` (only meaningful when `dtbt_dynamic`).
+         !! Latched `[ocean.bt] dtbt` (only meaningful when `dtbt_dynamic`).
       real(wp) :: dtbt_reset_period = -1.0_wp
-         !! Latched `&ocean_bt_nml dtbt_reset_period`.
+         !! Latched `[ocean.bt] dtbt_reset_period`.
       real(wp) :: dtbt_bebt = 0.0_wp
-         !! Latched `&ocean_bt_nml bebt` for the `dt_max` formula.
+         !! Latched `[ocean.bt] bebt` for the `dt_max` formula.
       real(wp) :: dtbt_next_t = -huge(1.0_wp)
          !! Simulation time at/after which `n_inner` is re-derived next
          !! (period > 0); unused for period 0.
@@ -253,6 +268,8 @@ module rdb_ocean_engine
          !! can gate its `state%diag%step` call without needing `cfg`.
       logical :: device_mapped = .false.
          !! True between `engine_enter_data` and `engine_exit_data`.
+      logical :: ice_load_balance_ic = .false.
+         !! `[ocean.psurf] ice_load_balance_ic` as latched at setup (cold start only).
       logical :: warm_restart = .false.
          !! Latched by `engine_setup`: the prognostic state came from a
          !! checkpoint, ghosts included, so no setup pass may re-derive its
@@ -267,7 +284,7 @@ module rdb_ocean_engine
       ! geometry must land before ocean_state_enter_data, exactly like
       ! passive-tracer registration (registry_locked closes at enter_data).
       ! Unset (not `allocated`/`.false.`) ⇒ engine_setup falls through to
-      ! its ordinary namelist-driven path, byte-identical to before P2.5.
+      ! its ordinary input-driven path, byte-identical to before P2.5.
       real(wp), allocatable :: staged_bathymetry(:, :)
          !! Interior-sized (nx_phys, ny_phys) bathymetry, RAW in the
          !! caller's own sign convention (`staged_bathymetry_convention`).
@@ -309,10 +326,20 @@ module rdb_ocean_engine
       logical :: staged_periodic_y = .false.
          !! Oceananigans-style "the grid owns periodicity": applied via
          !! `ocean_bc_state_set_topology` right after `configure_ocean_bc`,
-         !! overriding whatever the namelist edge tags derived.
+         !! overriding whatever the input edge tags derived.
    end type ocean_engine_t
 
 contains
+
+   pure function ice_halo_levels(ice) result(nlev)
+      !! The widest level count one sea-ice halo / fold message batches: `ncat*nk_ice` and `ncat + 1` under
+      !! `scheme = "sis2"`; under `"cice"` the category state ring batches `ncat*nilyr` and `ncat*nslyr` levels.
+      type(ocean_ice_config_t), intent(in) :: ice
+      integer :: nlev
+
+      nlev = max(ice%ncat*ice%nk_ice, ice%ncat + 1)
+      if (trim(ice%scheme) == "cice") nlev = max(nlev, ice%ncat*ice%nilyr, ice%ncat*ice%nslyr)
+   end function ice_halo_levels
 
    ! ================================================================
    ! Setup — driver_run_ocean's exact 21-stage sequence
@@ -367,11 +394,12 @@ contains
       integer :: step_restart_local
       logical :: did_restart
       logical :: resume_q
-      real(wp), allocatable :: q_heat_resume(:, :), q_salt_resume(:, :)
+      real(wp), allocatable :: q_heat_resume(:, :), q_salt_resume(:, :), q_salt_tr_resume(:, :)
       logical :: bt_excluded
       character(len=:), allocatable :: bt_excl_reason
       integer :: bt_halo_req, bt_halo_res
       logical :: dist_fold
+      integer :: ierr_dync
 
       rank = 0
       if (present(compute_rank)) rank = compute_rank
@@ -393,13 +421,13 @@ contains
                    ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
-      ! Process grid left unset (the `&mpi_nml` default px = py = 1) on more
+      ! Process grid left unset (the `[mpi]` default px = py = 1) on more
       ! than one rank: choose it here, BEFORE the px*py check below (which
       ! used to reject it, leaving `decomp_init_from_config`'s own
       ! auto-factor unreachable on the ocean path).  A folded grid is split
       ! north-south by default (px = 1: the fold stays local, no fold
       ! exchange; plan `tripolar_fold_px_gt_1` decision 9 — an east-west
-      ! split is supported but explicit, `&mpi_nml px > 1`, until its cost
+      ! split is supported but explicit, `[mpi] px > 1`, until its cost
       ! is measured at scale); any other grid gets the perimeter-minimising
       ! factorisation.
       if (csize > 1 .and. cfg%px == 1 .and. cfg%py == 1) then
@@ -411,7 +439,7 @@ contains
          end if
          if (rank == 0) call logger%info("Process grid auto: px x py = "// &
                                          to_string(cfg%px)//" x "//to_string(cfg%py)// &
-                                         " (&mpi_nml px/py unset)")
+                                         " ([mpi] px/py unset)")
       end if
       if (cfg%px*cfg%py /= csize) then
          call fail("Process grid px*py = "//to_string(cfg%px*cfg%py)// &
@@ -480,7 +508,7 @@ contains
          !    (`res_lscale_in/out`; no wet/dry decomposition case).
          if (cfg%ocean%wetdry%enable .and. &
              ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
-            call fail("&ocean_wetdry_nml enable = .true. with north = 'tripolar_fold' is "// &
+            call fail("[ocean.wetdry] enable = true with north = 'tripolar_fold' is "// &
                       "unproven on more than one rank ("//to_string(csize)//" ranks "// &
                       "requested): the wet/dry masks and limiter fluxes are not folded.  "// &
                       "Run on 1 rank.", &
@@ -504,7 +532,7 @@ contains
                   edge_name = cfg%ocean%bc%north
                end select
                if (wetdry_edge_is_unproven(edge_name)) then
-                  call fail("&ocean_wetdry_nml enable = .true. with the &ocean_bc_nml edge '"// &
+                  call fail("[ocean.wetdry] enable = true with the [ocean.bc] edge '"// &
                             trim(edge_name)//"' is unproven on more than one rank ("// &
                             to_string(csize)//" ranks requested): only wall, periodic, open "// &
                             "(Flather) and tidal edges are decomposition-checked under dynamic "// &
@@ -518,9 +546,9 @@ contains
                    trim(cfg%ocean%bc%flather_form) /= "legacy" .or. &
                    cfg%ocean%bc%nudge_tau_in > 0.0_wp .or. cfg%ocean%bc%nudge_tau_out > 0.0_wp .or. &
                    cfg%ocean%bc%res_lscale_in > 0.0_wp .or. cfg%ocean%bc%res_lscale_out > 0.0_wp) then
-                  call fail("&ocean_wetdry_nml enable = .true. with an open / tidal edge is "// &
+                  call fail("[ocean.wetdry] enable = true with an open / tidal edge is "// &
                             "decomposition-checked only for the default boundary closure "// &
-                            "(&ocean_bc_nml radiation_scheme = 'anomaly', flather_form = 'legacy', "// &
+                            "([ocean.bc] radiation_scheme = 'anomaly', flather_form = 'legacy', "// &
                             "nudge_tau_in = nudge_tau_out = res_lscale_in = res_lscale_out = 0): "// &
                             "Orlanski radiation, full Flather, asymmetric nudging and tracer "// &
                             "reservoirs are unproven on more than one rank ("// &
@@ -537,7 +565,7 @@ contains
          ! fails together.
          if (cfg%ocean%cavity_dyn%enable) then
             if (trim(cfg%ocean%cavity_dyn%draft_config) == "file") then
-               call fail("&ocean_cavity_dyn_nml draft_config = 'file' is unproven on a "// &
+               call fail("[ocean.cavity_dyn] draft_config = 'file' is unproven on a "// &
                          "decomposed domain ("//to_string(csize)//" ranks requested): "// &
                          "the windowed draft reader has no multi-rank bit-identity "// &
                          "case.  Use an analytic draft or run on 1 rank.", &
@@ -545,7 +573,7 @@ contains
                return
             end if
             if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
-               call fail("&ocean_cavity_dyn_nml enable with &ocean_bc_nml north = "// &
+               call fail("[ocean.cavity_dyn] enable with [ocean.bc] north = "// &
                          "'tripolar_fold' is unproven on a decomposed domain ("// &
                          to_string(csize)//" ranks requested): the cavity face "// &
                          "twins are never folded and no case covers it.  Run on 1 rank.", &
@@ -553,7 +581,7 @@ contains
                return
             end if
             if (cfg%ocean%bulk_flux%enable) then
-               call fail("&ocean_cavity_dyn_nml enable with &ocean_bulk_flux_nml enable "// &
+               call fail("[ocean.cavity_dyn] enable with [ocean.bulk_flux] enable "// &
                          "is unproven on a decomposed domain ("//to_string(csize)// &
                          " ranks requested): the bulk stress carries no ice-cover "// &
                          "mask and has no cavity case.  Run on 1 rank.", &
@@ -565,7 +593,7 @@ contains
                          ocean_bc_type_from_string(cfg%ocean%bc%south), &
                          ocean_bc_type_from_string(cfg%ocean%bc%north)]
             if (any(cav_edges /= OBC_WALL .and. cav_edges /= OBC_PERIODIC)) then
-               call fail("&ocean_cavity_dyn_nml enable with an &ocean_bc_nml edge that "// &
+               call fail("[ocean.cavity_dyn] enable with an [ocean.bc] edge that "// &
                          "is not 'wall' or 'periodic' (open / tidal / clamped / chapman "// &
                          "/ sponge) is unproven on a decomposed domain ("// &
                          to_string(csize)//" ranks requested).  Run on 1 rank.", &
@@ -584,6 +612,13 @@ contains
          ! Ice + fold on `px > 1` is covered by the `sea_ice_fold*` cases of
          ! `test_ocean_decomp_bitid_mpi` (A7, #143); the fold-exchange
          ! reserve is sized for the widest ice group below.
+         ! The CICE C-grid EVP under the SIS2-derived state (`dyn_scheme = 'cice_c'`) runs on the
+         ! ocean's decomposition (D9.4): the face pair is exchanged every subcycle
+         ! (`ice_halo_faces`), the tripolar fold included (`px > 1` too); the cases
+         ! `sea_ice_cdyn*` of `test_ocean_decomp_bitid_mpi` pin it bitwise.
+         ! The CICE-port ice (`scheme = "cice"`) runs on the ocean's decomposition on walls, periodic edges
+         ! and the tripolar fold (`cice_ice*` of `test_ocean_decomp_bitid_mpi`), the named-term ledger included (its
+         ! sums are EFP values combined over the ranks in one collective per step).
          ! In-memory geometry injection (the API's staged bathymetry /
          ! supergrid arrays) hands over WHOLE-grid arrays.
          if (allocated(engine%staged_bathymetry) .or. allocated(engine%staged_metrics_x)) then
@@ -615,7 +650,7 @@ contains
       ! (`dtbt_reset_period < 0`) is allowed everywhere.
       if (bt_dtbt_is_set(cfg%ocean%bt) .and. cfg%ocean%bt%dtbt_reset_period >= 0.0_wp .and. &
           bt_halo_res > 0) then
-         call fail("&ocean_bt_nml dtbt_reset_period >= 0 is not supported with the "// &
+         call fail("[ocean.bt] dtbt_reset_period >= 0 is not supported with the "// &
                    "wide-halo barotropic march-in (bt_halo = "//to_string(bt_halo_res)// &
                    "): n_inner changes mid-run and does not resize the wide-halo BT "// &
                    "clone.  Use dtbt_reset_period < 0 (init-only), or bt_halo = 0.", &
@@ -627,7 +662,7 @@ contains
       ! here with a status instead of the enable step's `error stop`.
       if (bt_halo_res > 0 .and. &
           cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) > min(cfg%nx/cfg%px, cfg%ny/cfg%py)) then
-         call fail("&ocean_bt_nml bt_halo = "//to_string(bt_halo_res)//" does not fit: "// &
+         call fail("[ocean.bt] bt_halo = "//to_string(bt_halo_res)//" does not fit: "// &
                    "nghost + bt_halo = "//to_string(cfg%nghost + bt_halo_res - mod(bt_halo_res, 2))// &
                    " exceeds the smallest tile ("//to_string(min(cfg%nx/cfg%px, cfg%ny/cfg%py))// &
                    " cells).  Reduce bt_halo (or leave it on auto) or use fewer ranks.", &
@@ -645,7 +680,7 @@ contains
          if (cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > cfg%ny/cfg%py .or. &
              (cfg%px > 1 .and. &
               cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > cfg%nx/cfg%px)) then
-            call fail("&ocean_bt_nml bt_halo = "//to_string(bt_halo_res)//" across the tripolar "// &
+            call fail("[ocean.bt] bt_halo = "//to_string(bt_halo_res)//" across the tripolar "// &
                       "north fold needs tiles of at least nghost + bt_halo + 1 = "// &
                       to_string(cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1)// &
                       " rows (and, with px > 1, columns); the smallest tile is "// &
@@ -692,7 +727,7 @@ contains
       ! — before `configure_ocean_bc` below derives it.  A staged topology
       ! overrides the tags axis-by-axis exactly as
       ! `ocean_bc_state_set_topology` will (an axis it marks periodic is
-      ! periodic; one it does not keeps the namelist's edges).
+      ! periodic; one it does not keeps the input's edges).
       if (engine%has_staged_topology) then
          block
             logical :: per_x, per_y
@@ -751,8 +786,45 @@ contains
       ! `sf_salt_cavity`) and the carried assembly (`sf_Q_heat`/`sf_Q_salt`)
       ! once they exist -- allocated after the read they were written but
       ! never restored.
+      ! `validate_config` refuses these too; engine_setup is reached without it (library and
+      ! test callers), and a reserved value must never run as `none`.
+      select case (parse_surface_freshwater(cfg%ocean%forcing%freshwater))
+      case (SURF_FW_INVALID)
+         call fail("[ocean.forcing] freshwater = '"//trim(adjustl(cfg%ocean%forcing%freshwater))// &
+                   "' is not implemented (shipped: none, virtual, mass)", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      case (SURF_FW_VIRTUAL, SURF_FW_MASS)
+         if (.not. cfg%ocean%forcing%enable_components) then
+            call fail("[ocean.forcing] freshwater = '"//trim(adjustl(cfg%ocean%forcing%freshwater))// &
+                      "' requires enable_components = true", &
+                      ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+      case default
+         continue
+      end select
       call engine%state%surface_flux%set_components(engine%grid, &
                                                     cfg%ocean%forcing%enable_components)
+      ! `dt_therm_ratio > 1`: the thermodynamic step spends its surface flux over N*dt, so the
+      ! per-step atmospheric components are averaged over the interval (allocated here, before the
+      ! restart read, so the registry walk sees the accumulator).  Inert at ratio 1.
+      call engine%state%surface_flux%set_interval_mean( &
+         engine%grid, cfg%ocean%thermo%enable_thermodynamics .and. cfg%ocean%vmix%dt_therm_ratio > 1)
+      ! Ice mass loading: allocates the carried `p_ice_load` BEFORE the restart read, so the
+      ! registry walk sees it (inert, nothing allocated, unless `[ocean.psurf] ice_load`).
+      call engine%state%surface_flux%set_ice_load(cfg%ocean%psurf%ice_load)
+      call engine%state%surface_flux%set_atm_load(cfg%ocean%psurf%atm_load)
+      engine%ice_load_balance_ic = cfg%ocean%psurf%ice_load_balance_ic
+      ! `freshwater = "mass"` latched HERE as well (idempotent, re-latched after the constant
+      ! seed below): the restart registry reads `fw_mass` to register the carried `fw_net` /
+      ! `Q_salt_tracer` snapshot, and the registry is built before the seed runs.
+      call engine%state%surface_flux%set_freshwater( &
+         parse_surface_freshwater(cfg%ocean%forcing%freshwater), &
+         cfg%ocean%forcing%fw_evap_cfl_limit)
+      ! The restart registry makes the ice-ocean stress tags REQUIRED under the prescribed atmosphere
+      ! under this scheme: latch the flag before the read (`bulk_forcing_configure` sets it again).
+      engine%state%bulk_forcing%cice_wind = bulk_forcing_wants_cice_wind(cfg)
 
       ! c069 restart fix: the kappa-shear VERTEX corner carrier
       ! (`kshear%kd_corner`) MUST be allocated before the restart read too,
@@ -819,7 +891,7 @@ contains
       engine%diag_enabled = cfg%ocean%diag%enabled .and. .not. no_output
       ! The atm provider is configured later (it needs the metrics), but the
       ! diag registry gates the `atm_*` diagnostics on `atm%enable`: pre-set it
-      ! from the namelist so they register (`atm_state_configure` re-derives it).
+      ! from the input so they register (`atm_state_configure` re-derives it).
 #ifndef RDB_NO_NETCDF
       engine%state%atm%enable = cfg%ocean%atm_forcing%enable
 #endif
@@ -841,13 +913,20 @@ contains
       if (resume_q) then
          q_heat_resume = engine%state%surface_flux%Q_heat
          q_salt_resume = engine%state%surface_flux%Q_salt
+         if (engine%state%surface_flux%fw_mass) q_salt_tr_resume = engine%state%surface_flux%Q_salt_tracer
       end if
       call engine%state%surface_flux%set_surface_flux_const( &
          cfg%ocean%thermo%q_heat, cfg%ocean%thermo%q_salt)
       if (resume_q) then
          engine%state%surface_flux%Q_heat = q_heat_resume
          engine%state%surface_flux%Q_salt = q_salt_resume
+         if (engine%state%surface_flux%fw_mass) engine%state%surface_flux%Q_salt_tracer = q_salt_tr_resume
       end if
+      ! After the const seed (which resets has_salt): latch the virtual
+      ! fresh-water form.  `none` is a no-op, so every existing run is unchanged.
+      call engine%state%surface_flux%set_freshwater( &
+         parse_surface_freshwater(cfg%ocean%forcing%freshwater), &
+         cfg%ocean%forcing%fw_evap_cfl_limit)
       call engine%state%surface_flux%set_p_surf_const( &
          cfg%ocean%psurf%p_surf_const)
       ! E3 top-of-column IN-SITU EOS pressure: seed `ms%p_top` from the
@@ -859,7 +938,7 @@ contains
       ! zero array it was allocated as and every EOS evaluation is
       ! bit-identical.
       !
-      ! P5.0 joins `&ocean_pgf_nml p_top_in_bc` — the load in the FV_MOM6
+      ! P5.0 joins `[ocean.pgf] p_top_in_bc` — the load in the FV_MOM6
       ! pressure-stack surface BC — to the SAME seed, so the unsplit
       ! driver (which has no per-step refresh) still gets the configure
       ! value rather than a zero array, and the split driver's step-1 PGF
@@ -1025,7 +1104,7 @@ contains
       ! Chlorophyll-dependent N-band shortwave (Manizza et al. 2005):
       ! registers the chl climatology + seeds the band state on
       ! `surface_flux`.  After `set_sw_penetration`, before enter_data.
-      ! No-op unless `&ocean_thermo_nml sw_scheme = "manizza05"`.
+      ! No-op unless `[ocean.thermo] sw_scheme = "manizza05"`.
       call sw_chl_configure(cfg%ocean%thermo, engine%state%data_input, engine%grid, &
                             engine%state%surface_flux, engine%state%sw_chl, ierr=ierr)
       if (setup_failed(ierr)) return
@@ -1034,19 +1113,19 @@ contains
       ! the nine-field reader + builds the regrid weights, before
       ! enter_data (registration allocates the reader's bracket buffers;
       ! weight-building allocates this slot's own arrays). No-op when
-      ! `&ocean_atm_forcing_nml enable = .false.` (the default). NetCDF-only.
+      ! `[ocean.atm_forcing] enable = false` (the default). NetCDF-only.
       call atm_state_configure(cfg, engine%state%data_input, engine%grid, engine%state%metrics, &
                                engine%state%atm, ierr=ierr)
       if (setup_failed(ierr)) return
 
       ! Ocean consumer of the atm provider above (OM3 C2c-3a): persistent
       ! stress scratch + open-water fraction. No-op when
-      ! `&ocean_bulk_flux_nml enable = .false.` (the default).
+      ! `[ocean.bulk_flux] enable = false` (the default).
       call bulk_forcing_configure(cfg, engine%grid, engine%state%surface_flux, &
                                   engine%state%bulk_forcing)
 #else
       if (cfg%ocean%dataovr%enable) then
-         call fail("engine_setup: &ocean_dataovr_nml enable = .true. but this build has no "// &
+         call fail("engine_setup: [ocean.dataovr] enable = true but this build has no "// &
                    "NetCDF support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
@@ -1065,7 +1144,7 @@ contains
       ! feels (D7). MANDATED ORDER: the tau_a snapshot must read the
       ! pristine wind BEFORE the resume apply overwrites
       ! surface_stress%tau_x/y with the restart-carried blend.
-      if (engine%state%ice%enable .and. engine%state%ice%dynamics) then
+      if (engine%state%ice%enable .and. (engine%state%ice%dynamics .or. engine%state%ice%cice%is_init)) then
          engine%evp_params = ice_evp_params_from_config(cfg%ocean%ice%p0, cfg%ocean%ice%c0, &
                                                         cfg%ocean%ice%ec, cfg%ocean%ice%cdw, &
                                                         cfg%ocean%ice%rho_ocean, &
@@ -1083,7 +1162,7 @@ contains
       call configure_ocean_pgf(cfg, engine%state, rank, ierr=ierr)
       if (setup_failed(ierr)) return
 
-      ! The single configured ρ₀ (`&ocean_ic_nml rho_0` -> `eos%rho0`) out to
+      ! The single configured ρ₀ (`[ocean.ic] rho_0` -> `eos%rho0`) out to
       ! the slots that keep their own copy: surface heat/salt flux, wind
       ! stress, KPP-vmix and the engine-held geothermal slot.  Runs after
       ! every slot-specific configure (nothing downstream re-derives a
@@ -1126,7 +1205,7 @@ contains
                                     engine%decomp%has_north)
       ! P2.5 geometry injection: Oceananigans-style "the grid owns
       ! periodicity" (rdb_ocean_stage_topology) — overrides whatever
-      ! configure_ocean_bc just derived from the namelist edge tags. Must
+      ! configure_ocean_bc just derived from the input edge tags. Must
       ! run BEFORE the periodic ghost wrap / ocean_halo_init /
       ! configure_ocean_land_mask below, all of which read periodic_x/y.
       if (engine%has_staged_topology) then
@@ -1231,8 +1310,8 @@ contains
       ! `ncat+1`) levels per message: reserve for the widest so the
       ! buffers never regrow mid-run (a device reallocation breaks UCX IPC
       ! handle reuse).
-      call ocean_halo_reserve(merge(max(cfg%nz_layers, cfg%ocean%ice%ncat*cfg%ocean%ice%nk_ice, &
-                                        cfg%ocean%ice%ncat + 1), cfg%nz_layers, &
+      ! `scheme = "cice"` batches `ncat*nilyr` / `ncat*nslyr` levels (`ice_halo_category_state`), not `nk_ice`.
+      call ocean_halo_reserve(merge(max(cfg%nz_layers, ice_halo_levels(cfg%ocean%ice)), cfg%nz_layers, &
                                     cfg%ocean%ice%enable), &
                               merge(engine%grid%nghost + cfg%ocean%bt%bt_halo, 0, &
                                     cfg%ocean%bt%bt_halo > 0), ierr=ierr)
@@ -1256,8 +1335,7 @@ contains
          nslab = (engine%grid%nghost + 1)*cfg%nz_layers*(3 + ntr)
          if (cfg%ocean%ice%enable) then
             nslab = max(nslab, &
-                        engine%grid%nghost*max(cfg%ocean%ice%ncat*cfg%ocean%ice%nk_ice, &
-                                               cfg%ocean%ice%ncat + 1), &
+                        engine%grid%nghost*ice_halo_levels(cfg%ocean%ice), &
                         3*engine%grid%nghost + 1)
          end if
          call ocean_fold_exchange_reserve(nslab)
@@ -1397,10 +1475,41 @@ contains
       call configure_ocean_land_mask(cfg, engine%state, engine%grid, rank, &
                                      warm_restart=did_restart)
 
+      ! D9.2: the C-grid metric set of the CICE EVP slot needs the FINAL
+      ! metrics (land mask applied) and the edge flags, and must exist before
+      ! `enter_data` maps it.  No-op unless `dyn_scheme = "cice_c"`.
+      if (engine%state%ice%dync%is_init) then
+         call ice_dyn_c_metrics_build(engine%grid, engine%state%metrics, engine%state%bc, &
+                                      engine%state%ice, engine%state%ice_cgrid, ierr_dync)
+         if (ierr_dync /= 0) then
+            call fail("[ocean.ice_dyn] dyn_scheme = 'cice_c': the C-grid ice metrics could not "// &
+                      "be built (nghost >= 3 is required)", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+      end if
+      if (engine%state%bulk_forcing%cice_wind .and. .not. (engine%state%ice%dync%is_init .and. &
+                                                           engine%state%icec%is_init)) then
+         call fail("[ocean.ice] scheme = 'cice' with the prescribed atmosphere needs the C-grid ice "// &
+                   "dynamics and the CICE run slots (the unweighted wind stress is blended there)", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+      ! CICE-port run slots: the wet mask (the C-grid metrics' pinned T mask) and the grid
+      ! rotation, host values the device map then copies.
+      if (engine%state%icec%is_init) then
+         call engine%state%icec%finalize(engine%state%ice_cgrid%hm, engine%state%metrics%angle_dx, &
+                                         engine%state%ice_cgrid%tarea)
+         ! Bind the transport's decomposition seam NOW (collective, identical on every rank): it reserves the
+         ! fold-pairing group `(ng+1)*nbatch*(1+ntrace)`, the largest group of the CICE-port step, so no fold buffer
+         ! grows mid-run (the engine's reserve above cannot know the category batch).  The hook finds it bound.
+         call ice_transport_seam_bind(engine%state%icec%tws%seam, engine%grid, engine%state%bc, &
+                                      engine%state%icec%tws%fw%nbatch, engine%state%icec%tws%ntrace)
+      end if
+
       ! Configure-time stability audit (viscous CFL / kappa_h diffusive
       ! number / Munk-layer resolution / ah_max-clamps-nu_h): MUST run
       ! after configure_ocean_metrics + configure_ocean_land_mask (needs
-      ! the real per-cell metric arrays, not nominal &grid_nml dx/dy) and
+      ! the real per-cell metric arrays, not nominal [grid] dx/dy) and
       ! before enter_data. See rdb_ocean_stability_audit.F90 for the
       ! motivating failure (a global tripolar aquaplanet NaN, diagnosed
       ! only after the fact — this audit is the fix).
@@ -1466,7 +1575,7 @@ contains
       ! device on the slot's `copyin` map).
       call configure_ocean_top_drag(cfg, engine%state, engine%grid, rank)
 
-      ! Partial-step z-level face closure (&vcoord_nml
+      ! Partial-step z-level face closure ([vcoord]
       ! zfixed_closed_faces).  LAST of the static-geometry builders and
       ! still BEFORE enter_data: it needs `vcoord%z_top` (configure_ocean
       ! _cavity), `bt_work%bt_H_ref` (configure_ocean_bt_split), the
@@ -1501,7 +1610,31 @@ contains
       ! Sea-ice PR 24: analytic IC path. Host-side, run once, AFTER
       ! wet_mask/geolatT/wet_T are valid, BEFORE enter_data. Skips on a
       ! warm restart (the restart read already replaced the IC).
-      if (engine%state%ice%enable) then
+      if (engine%state%ice%enable .and. engine%state%ice%cice%is_init) then
+         ! CICE-port ice: seed the category state (a warm restart already resumed it, in the
+         ! restart read: v2 / converted SIS2 / cold-empty).
+         if (.not. did_restart .or. engine%state%icec%resume_cold) then
+            engine%ic_par = ice_ic_params_from_config(cfg%ocean%ice_ic%conc_config, &
+                                                      cfg%ocean%ice_ic%conc, &
+                                                      cfg%ocean%ice_ic%h_ice, cfg%ocean%ice_ic%h_snow, &
+                                                      cfg%ocean%ice_ic%t_ice, cfg%ocean%ice_ic%s_ice, &
+                                                      cfg%ocean%ice_ic%arctic_edge, &
+                                                      cfg%ocean%ice_ic%antarctic_edge)
+            call ice_cice_ic_apply(engine%state, engine%ic_par, engine%state%ice_cgrid%hm, &
+                                   engine%state%metrics%geolatT, ierr_dync)
+            if (ierr_dync /= 0) then
+               call fail("[ocean.ice_ic]: the CICE-port ice IC could not be seeded (code "// &
+                         to_string(ierr_dync)//")", ierr, OCEAN_STATUS_ERR_SETUP)
+               return
+            end if
+            if (rank == 0 .and. engine%ic_par%conc_config /= ICE_IC_CONC_ZERO) then
+               call logger%info("Sea-ice IC (CICE-port): conc_config='"// &
+                                trim(cfg%ocean%ice_ic%conc_config)// &
+                                "', h_ice = "//to_string(cfg%ocean%ice_ic%h_ice)// &
+                                " m, conc = "//to_string(cfg%ocean%ice_ic%conc))
+            end if
+         end if
+      else if (engine%state%ice%enable) then
          if (.not. did_restart) then
             engine%ic_par = ice_ic_params_from_config(cfg%ocean%ice_ic%conc_config, &
                                                       cfg%ocean%ice_ic%conc, &
@@ -1601,7 +1734,7 @@ contains
    subroutine check_wetdry_open_edge_depth(cfg, engine, ierr)
       !! Configure-time refusal (any rank count): with dynamic wet/dry on, a
       !! wet column on an OPEN (Flather) or TIDAL edge whose resting depth is
-      !! below `WETDRY_OPEN_EDGE_MIN_FACTOR * &ocean_wetdry_nml dry_depth` is
+      !! below `WETDRY_OPEN_EDGE_MIN_FACTOR * [ocean.wetdry] dry_depth` is
       !! refused.  The Flather radiation velocity scales with
       !! `sqrt(g/max(D, 1e-6))`, so a near-dry edge column turns a small
       !! elevation mismatch into a runaway edge velocity; measured on the
@@ -1671,7 +1804,7 @@ contains
          end if
          call halo_allreduce_min(dmin_loc, dmin_glob)
          if (dmin_glob < thr) then
-            call fail("&ocean_wetdry_nml enable = .true. with the "//trim(nm)//" edge '"// &
+            call fail("[ocean.wetdry] enable = true with the "//trim(nm)//" edge '"// &
                       trim(edge_name)//"': a wet boundary column has a resting depth of "// &
                       to_string(dmin_glob)//" m, below the minimum "//to_string(thr)// &
                       " m ("//to_string(WETDRY_OPEN_EDGE_MIN_FACTOR)//" x dry_depth) for an "// &
@@ -1745,7 +1878,7 @@ contains
       if (.not. cfg%ocean%diag%enabled) return
 
 #ifdef RDB_NO_NETCDF
-      call fail("engine_configure_diag: &ocean_diag_nml enabled = .true. but this build "// &
+      call fail("engine_configure_diag: [ocean.diag] enabled = true but this build "// &
                 "has no NetCDF support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
 #else
       block
@@ -1841,7 +1974,7 @@ contains
    end subroutine engine_configure_diag
 
    pure function diag_vgrid_from_name(name) result(vgrid)
-      !! Map the `&ocean_diag_nml vgrid` string to a `DIAG_VGRID_*` tag.
+      !! Map the `[ocean.diag] vgrid` string to a `DIAG_VGRID_*` tag.
       !! Unrecognised (schema-validated upstream) falls back to LAYER.
       !! Moved from `rdb_driver` (P2.4) so `engine_configure_diag` can
       !! use it without a driver dependency; re-exported by
@@ -1907,6 +2040,9 @@ contains
 
       ring_poison_env = 0
       call ocean_state_enter_data(engine%state)
+      ! CICE-port ice: the aggregates are not restart state; rebuild them on the device.
+      call ice_cice_post_enter(engine%state)
+      call engine_ice_load_start(engine)
       engine%state%dyn%bt_halo = cfg%ocean%bt%bt_halo
       engine%state%dyn%bt_work%inhalo_stride = 0
       engine%state%dyn%bt_work%inhalo_poison = 0
@@ -1986,7 +2122,7 @@ contains
 
    subroutine engine_refresh_n_inner(engine, dt, t)
       !! Re-derive the barotropic substep count from the LIVE layer
-      !! thicknesses (`&ocean_bt_nml dtbt`, `dtbt_reset_period >= 0`): the
+      !! thicknesses (`[ocean.bt] dtbt`, `dtbt_reset_period >= 0`): the
       !! domain minimum of `rdb_barotropic_dtbt`'s `dt_max` over wet cells,
       !! reduced across ranks so every rank runs the same count.  Period 0
       !! recomputes every call; period `P > 0` when `t` reaches the next
@@ -2075,7 +2211,7 @@ contains
       real(wp), intent(in) :: t
       integer, intent(out), optional :: ierr
 
-      real(wp) :: sw_shift, sw_len
+      logical :: delivered
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
 
@@ -2083,41 +2219,57 @@ contains
       call ocean_data_input_update_all(engine%state%data_input, t)
       call ocean_data_forcing_apply(engine%state%data_forcing, engine%state%data_input, &
                                     engine%grid, engine%state%surface_stress, &
-                                    engine%state%surface_flux, engine%state%bc, t)
+                                    engine%state%surface_flux, engine%state%bc, t, &
+                                    wet_mask=engine%state%multilayer%wet_mask)
       ! JRA55-do-style prescribed atmospheric state (OM3 C2c-2a): a no-op
-      ! when `&ocean_atm_forcing_nml enable = .false.` (the default).
+      ! when `[ocean.atm_forcing] enable = false` (the default).
       ! Order vs `ocean_data_forcing_apply` above does not matter -- both
       ! read the SAME reader brackets `ocean_data_input_update_all` just
       ! refreshed, and neither writes a slot the other reads.
-      ! The shortwave is applied over the THERMO interval (N*dt at
-      ! dt_therm_ratio = N), so the coszen window must be that interval.
-      call atm_sw_window(dt, engine%state%dyn%dt_therm_ratio, engine%state%dyn%diabatic_first, &
-                         engine%state%dyn%is_thermo_step(), sw_shift, sw_len)
+      ! The shortwave is the mean over THIS dynamic step (`[t, t + dt)`); at dt_therm_ratio = N the
+      ! N per-step values are averaged by the interval accumulator below, which is the mean over
+      ! the thermo interval the flux is applied to.
       call atm_state_update(engine%state%atm, engine%state%data_input, &
-                            engine%state%metrics, t, dt, sw_shift, sw_len)
+                            engine%state%metrics, t, dt)
       ! Chlorophyll -> per-band opacities (no-op unless sw_scheme="manizza05").
       call sw_chl_apply(engine%state%sw_chl, engine%state%data_input, engine%grid, &
                         engine%state%multilayer%wet_mask, engine%state%surface_flux, &
                         engine%state%bc, t)
 
       ! Ocean bulk-flux consumer (OM3 C2c-3a): no-op unless
-      ! `&ocean_bulk_flux_nml enable = .true.` (which `validate_config`
-      ! requires to travel together with `&ocean_atm_forcing_nml enable`).
+      ! `[ocean.bulk_flux] enable = true` (which `validate_config`
+      ! requires to travel together with `[ocean.atm_forcing] enable`).
       call bulk_forcing_apply(engine%grid, engine%state%metrics, engine%state%bc, &
                               engine%state%atm, engine%state%multilayer, engine%state%ice, &
                               engine%state%bulk_forcing, engine%state%surface_stress, &
-                              engine%state%surface_flux)
+                              engine%state%surface_flux, cgrid=engine%state%ice_cgrid)
 #endif
+
+      ! Interval-mean treatment (`dt_therm_ratio > 1`): add this step's atmospheric components into
+      ! the sums the assembling `engine_step_finalize` turns into means.  No-op otherwise.
+      call ocean_surface_flux_accumulate(engine%state%surface_flux)
 
       ! `sw_source="q_sw"` consumers (penetration, KPP, EPBL) read the TOTAL
       ! shortwave: this step's open-water `q_sw` plus the ice-transmitted
-      ! `sw_ice` (carried from the last thermo window).  No-op otherwise.
-      call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux)
-      ! `q_sw` is a physical-span-only write, `sw_net` was just formed over
-      ! the full array, and the boundary-layer schemes read it in the ghost
-      ! columns: exchange its seam ghosts (no-op unless `use_components` and `sw_from_qsw`).
-      call ocean_seam_refresh_sw_net(engine%state%surface_flux, engine%grid, &
-                                     engine%state%bc)
+      ! `sw_ice` (carried from the last thermo window).  No-op otherwise, and
+      ! under the interval mean (`accum_on`) `sw_net` is formed at the assembling
+      ! finalize from the mean `q_sw` -- the shortwave inside `Q_heat` -- so the
+      ! per-step form (and its seam exchange) is skipped.
+      if (engine%state%surface_flux%sw_net_stale) then
+         ! Resumed at ratio > 1 from a checkpoint without `sw_net`: form it once from this step's
+         ! `q_sw + sw_ice` (the checkpoint's `q_sw` is not restart state), then the assembly owns it.
+         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, at_assembly=.true.)
+         call ocean_seam_refresh_sw_net(engine%state%surface_flux, engine%grid, engine%state%bc)
+         engine%state%surface_flux%sw_net_stale = .false.
+      end if
+      if (.not. engine%state%surface_flux%accum_on) then
+         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux)
+         ! `q_sw` is a physical-span-only write, `sw_net` was just formed over
+         ! the full array, and the boundary-layer schemes read it in the ghost
+         ! columns: exchange its seam ghosts (no-op unless `use_components` and `sw_from_qsw`).
+         call ocean_seam_refresh_sw_net(engine%state%surface_flux, engine%grid, &
+                                        engine%state%bc)
+      end if
 
       call engine%bc_source%update(t, engine%state%bc)
 
@@ -2127,13 +2279,29 @@ contains
       ! geometry, once per outer step, beside the porous refresh and
       ! before the dyn step -- so the whole step relaxes toward the
       ! geopotential profile that was asked for rather than toward the
-      ! t = 0 layer positions.  No-op unless `&ocean_sponge_nml
+      ! t = 0 layer positions.  No-op unless `[ocean.sponge]
       ! target_source = "linear_z"`, so every other configuration is
       ! bit-identical.
       call ocean_sponge_refresh_target(engine%grid, engine%state%sponge, &
                                        engine%state%multilayer)
 
       if (engine%dtbt_dynamic) call engine_refresh_n_inner(engine, dt, t)
+
+      ! The assembled surface pressure is rebuilt from its parts once per outer step, before
+      ! the seam reads it (`p_surf = (seed | p_surf_atm) + p_ice_load`, full overwrite).  The
+      ! bulk forcing wrote `p_surf_atm` on owned cells only, so under `atm_load` its seam ghosts
+      ! (periodic wrap, MPI, the tripolar fold: a scalar) are made valid first.  No-op unless
+      ! `[ocean.psurf] ice_load` or `atm_load`.
+      if (engine%state%surface_flux%atm_load) then
+         call ocean_halo_exchange_centre_field(engine%state%surface_flux%p_surf_atm, engine%grid, &
+                                               engine%state%bc)
+      end if
+      call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
+
+      ! Does THIS step deliver the thermo-cadence fresh-water mass?  Latched BEFORE the dynamics
+      ! advance the cadence counter (the delivery is gated on the pre-increment counter in
+      ! `ocean_dyn_step_split`); reading it afterwards would name the previous step.
+      delivered = engine%state%dyn%enable_thermodynamics .and. engine%state%dyn%is_thermo_step()
 
       if (engine%n_inner >= 1) then
          call ocean_dyn_step_split(engine%grid, engine%state%metrics, engine%state%dyn, &
@@ -2177,7 +2345,73 @@ contains
                              cav=engine%state%cavity_flux)
          call profiler_stop("ocean_dyn_step")
       end if
+      ! The step delivered the fresh-water mass the ice handed over (`ocean_surface_fw_mass_step`):
+      ! the ice's weight follows it now, from the ice state that water came from (see
+      ! `engine_ice_load_refresh`).
+      if (engine%state%surface_flux%ice_load .and. delivered) call engine_ice_load_refresh(engine)
    end subroutine engine_step
+
+   subroutine engine_ice_load_refresh(engine)
+      !! `[ocean.psurf] ice_load`: rebuild the carried ice load from the CICE-port ice and snow
+      !! volumes, `p_ice_load = g_bt*(rho_i*vice + rho_s*vsno)` (cell means; Campin et al. 2008;
+      !! Adcroft et al. 2019), exchange its seam ghosts, and reassemble `p_surf`.
+      !!
+      !! **Timing is the whole point.**  Called at the END of `engine_step` of a step that
+      !! DELIVERED the fresh-water mass (`delivered`, latched before the dynamics advanced the
+      !! cadence counter), and BEFORE that outer step's ice step.  The ice state it reads is
+      !! therefore the one the delivered water came from, on both orders: the in-stage order
+      !! delivers at step `kN` the hand-off made by the ice step `kN-1`, the deferred order
+      !! (`diabatic_first = .false.`) delivers at step `kN-1` the hand-off of the ice step
+      !! `kN-2`; either way no ice step has run since the hand-off.  Freezing removes
+      !! `rho_i*dV/rho_0` of water and adds `rho_i*dV*g_bt` to the load on the SAME outer step,
+      !! so `eta_ib` and the layer sum move together and a resting ocean stays at rest.  Testing
+      !! `is_thermo_step()` AFTER the dynamics (the counter already advanced) would refresh one
+      !! outer step before the delivery, from the ice state before its own hand-off: the load
+      !! would lead the water by a step (and, at `dt_therm_ratio = N`, miss the whole interval's
+      !! growth).  Between deliveries the load is held, so ice DRIFT (which moves ice, and its
+      !! weight, every step) reaches the load at the next delivery only: a bounded lag, not
+      !! a leak (the ice's tilt reads `p_surf/(rho0 g)` as well, so the sheet does not slide off
+      !! its own dent).  `p_surf` is reassembled here so the ice step that follows sees the load
+      !! that goes with the layers it reads.
+      type(ocean_engine_t), intent(inout) :: engine
+      if (.not. engine%state%ice%cice%is_init) return
+      associate (ice => engine%state%ice)
+         call ocean_surface_flux_apply_ice_load(engine%state%surface_flux, ice%vice, ice%vsno, &
+                                                ice%cice%p%c%rhoi, ice%cice%p%c%rhos, &
+                                                engine%state%dyn%bt_work%g_bt, engine%grid%nghost, &
+                                                engine%grid%nx_phys, engine%grid%ny_phys)
+      end associate
+      call ocean_halo_exchange_centre_field(engine%state%surface_flux%p_ice_load, engine%grid, &
+                                            engine%state%bc)
+      call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
+   end subroutine engine_ice_load_refresh
+
+   subroutine engine_ice_load_start(engine)
+      !! Configure / warm-restart seed of the ice load (device resident, after `ice_cice_post_enter`
+      !! rebuilt the aggregates).  A restart that carried `sf_p_ice_load` (`p_ice_valid`) resumes
+      !! it unchanged -- it is the load of the last DELIVERY, up to a thermo interval behind the
+      !! restored ice state, so it cannot be rebuilt from that state -- and only reassembles
+      !! `p_surf`.  A cold start builds it from the initial ice and, with
+      !! `[ocean.psurf] ice_load_balance_ic` (default), lowers the initial sea surface by the
+      !! water that load displaces (`p_surf_balance_ic_impl`: proportional thinning of every layer
+      !! of the column, ghosts too, from the seam-exchanged load) so the ocean starts in balance
+      !! with the ice instead of launching a gravity-wave adjustment.  NEVER on a warm restart
+      !! (`engine%warm_restart`: the layers already are balanced, or are the user's): a restart
+      !! from a checkpoint older than the load rebuilds the load but leaves the layers alone.
+      type(ocean_engine_t), intent(inout) :: engine
+      integer :: nx, ny, nz
+      if (.not. engine%state%surface_flux%ice_load) return
+      if (engine%state%surface_flux%p_ice_valid < 0.5_wp) call engine_ice_load_refresh(engine)
+      if (engine%ice_load_balance_ic .and. .not. engine%warm_restart) then
+         nx = engine%grid%nx_total
+         ny = engine%grid%ny_total
+         nz = size(engine%state%multilayer%h_layer, 3)
+         call p_surf_balance_ic_impl(nx, ny, nz, 1.0_wp/(engine%state%eos%rho0*engine%state%dyn%bt_work%g_bt), &
+                                     engine%state%surface_flux%p_ice_load, engine%state%multilayer%wet_mask, &
+                                     engine%state%multilayer%h_layer)
+      end if
+      call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
+   end subroutine engine_ice_load_start
 
    subroutine engine_step_ice(engine, cfg, dt, t, ierr)
       !! P2.4b: sea-ice per-step physics — ocean-side frazil
@@ -2192,7 +2426,7 @@ contains
       !! internal call order is load-bearing (see the "MANDATED ORDER"
       !! comment below, itself carried over unchanged) and is NOT
       !! reordered here. Returns immediately, a no-op, when
-      !! `&ocean_ice_nml enable = .false.` — bit-identical to before
+      !! `[ocean.ice] enable = false` — bit-identical to before
       !! this phase.
       !!
       !! Call between `engine_step` and `engine_step_finalize` — the
@@ -2203,10 +2437,10 @@ contains
       !! because the thermo-forcing knobs this block reads every
       !! thermo-cadence step (`air_temp`/`restore_lambda`/`sw_down`/
       !! `snowfall`/`transport`/`adv_substeps`/`roll_factor`) are read
-      !! straight from `&ocean_ice_nml` in the driver too, not cached
+      !! straight from `[ocean.ice]` in the driver too, not cached
       !! at setup (unlike `evp_params`/`ic_par`, which the config
       !! builds once, up front).
-      type(ocean_engine_t), intent(inout) :: engine
+      type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(in) :: cfg
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
@@ -2226,6 +2460,33 @@ contains
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. engine%state%ice%enable) return
+
+      ! Scheme select.  The CICE-port ice steps EVERY outer step (the ice step is the outer
+      ! step) and owns its own frazil spend, melt potential, dynamics, transport and hand-off:
+      ! the SIS2 branch below (thermo-cadence provider call, frazil uptake, SIS2 EVP and
+      ! transport) never runs with it.  Only the ocean-side frazil bank fill is shared.
+      if (engine%state%ice%cice%is_init) then
+         call profiler_start("ice_frazil")
+         if (cfg%ocean%ice%frazil_column) then
+            call ice_frazil_accumulate_column(engine%grid, engine%state%eos, &
+                                              engine%state%multilayer, &
+                                              engine%state%ice%frazil_heat, &
+                                              engine%state%ice%heat_budget_frazil, &
+                                              cfg%ocean%ice%pressure_dependent_frazil, &
+                                              cfg%ocean%ice%reclaim_frazil)
+         else
+            call ice_frazil_accumulate(engine%grid, engine%state%eos, &
+                                       engine%state%multilayer, &
+                                       engine%state%ice%frazil_heat, &
+                                       engine%state%ice%heat_budget_frazil)
+         end if
+         call profiler_stop("ice_frazil")
+         call profiler_start("ice_cice")
+         call ice_cice_bind(engine%state, engine%grid)
+         call ice_cice_step(dt, engine%state%dyn%is_thermo_step(), engine%state%dyn%outer_step_count)
+         call profiler_stop("ice_cice")
+         return
+      end if
 
       ! Sea-ice PR 1/3b/3c: ocean-side frazil accumulation, then (at thermo
       ! cadence) the atmospheric-forcing seam + basal flux + column
@@ -2260,7 +2521,21 @@ contains
       ! mediates the resulting drag into the ocean's surface-stress field so
       ! the NEXT ocean momentum step feels it (one-step-lagged, same
       ! convention as the frazil/heat couplers).
-      if (engine%state%ice%dynamics) then
+      ! D9.2: the CICE C-grid EVP under the SIS2-derived state
+      ! (`[ocean.ice_dyn] dyn_scheme = "cice_c"`) replaces the SIS2 call
+      ! and its stress blend; the default "sis2_c" takes the branch below,
+      ! untouched.  The transport that follows reads the same `u_ice/v_ice`.
+      if (engine%state%ice%dynamics .and. engine%state%ice%dync%enable) then
+         call profiler_start("ice_evp_c")
+         call ice_dyn_c_step(engine%grid, engine%state%metrics, &
+                             engine%state%coriolis_adv%f_corner, engine%state%barotropic%b, &
+                             engine%state%ice_cgrid, engine%state%ice, engine%state%multilayer, &
+                             engine%state%bc, dt)
+         call ice_ocean_stress_flux_c(engine%state%metrics, engine%state%surface_stress, engine%state%ice, &
+                                      engine%grid, engine%state%bc)
+         call profiler_stop("ice_evp_c")
+      end if
+      if (engine%state%ice%dynamics .and. .not. engine%state%ice%dync%enable) then
          call profiler_start("ice_evp")
          ! PR 36: the CFL bound must use the dt TRANSPORT will actually
          ! consume, not this call's outer `dt` -- EVP runs every outer
@@ -2285,7 +2560,7 @@ contains
          if (ice_n_trunc > 0 .and. engine%decomp%rx == 0 .and. engine%decomp%ry == 0) then
             call logger%warning("ice_evp_step: ice velocity CFL-truncated at "// &
                                 to_string(ice_n_trunc)//" faces "// &
-                                "(&ocean_ice_nml cfl_trunc); the ice dynamics is "// &
+                                "([ocean.ice] cfl_trunc); the ice dynamics is "// &
                                 "unstable or the transport step is too long")
          end if
          ! X5 rides inside: the blended tau pair is seam-refreshed
@@ -2342,7 +2617,7 @@ contains
          ! Sea-ice PR 4b: category ice/snow transport + compress_ice,
          ! BEFORE the thermo forcing chain (SIS2 slow sequence:
          ! dynamics+transport, then slow thermo).  Cadence = the thermo step
-         ! (the ice slow step); gated on `&ocean_ice_nml transport` (default
+         ! (the ice slow step); gated on `[ocean.ice] transport` (default
          ! off => byte-identical).
          if (cfg%ocean%ice%transport) then
             call profiler_start("ice_transport")
@@ -2361,7 +2636,7 @@ contains
          end if
          call profiler_start("ice_thermo")
          ! OM3 C2c-3b: once the atmospheric-state provider is live
-         ! (`&ocean_atm_forcing_nml enable`), the ice seam comes from the
+         ! (`[ocean.atm_forcing] enable`), the ice seam comes from the
          ! prescribed atm fields through the LY09 over-ice bulk
          ! linearisation instead of the scalar restoring knobs -- a
          ! no-op swap bit-identically when atm forcing is off (the
@@ -2389,6 +2664,33 @@ contains
          call ice_compute_basal_flux(engine%grid, engine%state%eos, &
                                      engine%state%multilayer, engine%state%ice, &
                                      engine%state%dyn%therm_dt(dt))
+         ! Melt-potential provider (`frzmlt`, O.1): at thermo cadence, with
+         ! the thermo-window step, BEFORE the frazil uptake zeroes the bank
+         ! (the bank accumulated over exactly this window, so `bank/dt` is a
+         ! rate over the window it was filled in).  Writes only
+         ! `ice%melt_potential` / `ice%frzmlt`, debits nothing.  OFF
+         ! (hfreeze = -1) => never called.  h_bl: EPBL `mld`, else KPP
+         ! `bl_depth`, else none (PP81 only: the fixed hfreeze).
+         if (cfg%ocean%ice%hfreeze > 0.0_wp) then
+            if (engine%state%epbl%enable .and. allocated(engine%state%epbl%mld)) then
+               call ice_melt_potential(engine%grid, engine%state%eos, engine%state%multilayer, &
+                                       engine%state%ice%frazil_heat, cfg%ocean%ice%hfreeze, &
+                                       engine%state%dyn%therm_dt(dt), &
+                                       engine%state%ice%melt_potential, engine%state%ice%frzmlt, &
+                                       h_bl=engine%state%epbl%mld)
+            else if (engine%state%vmix%use_kpp .and. allocated(engine%state%vmix%bl_depth)) then
+               call ice_melt_potential(engine%grid, engine%state%eos, engine%state%multilayer, &
+                                       engine%state%ice%frazil_heat, cfg%ocean%ice%hfreeze, &
+                                       engine%state%dyn%therm_dt(dt), &
+                                       engine%state%ice%melt_potential, engine%state%ice%frzmlt, &
+                                       h_bl=engine%state%vmix%bl_depth)
+            else
+               call ice_melt_potential(engine%grid, engine%state%eos, engine%state%multilayer, &
+                                       engine%state%ice%frazil_heat, cfg%ocean%ice%hfreeze, &
+                                       engine%state%dyn%therm_dt(dt), &
+                                       engine%state%ice%melt_potential, engine%state%ice%frzmlt)
+            end if
+         end if
          call ice_frazil_uptake(engine%grid, engine%state%eos, engine%state%multilayer, &
                                 engine%state%ice, engine%state%dyn%therm_dt(dt))
          call ice_thermo_driver_step(engine%grid, engine%state%eos, &
@@ -2414,13 +2716,19 @@ contains
          ! stress blend read equal to the neighbour's (or, on one rank, to
          ! the periodic partner's) owned cells.
          call ocean_halo_exchange_ice_state(engine%state%ice, engine%grid, engine%state%bc)
+         ! D1.6: rebuild the scheme-neutral aggregates (aice/vice/vsno/aice0)
+         ! the diag fills, console statistics and bulk forcing read -- the
+         ! category state changes only inside this block, and the exchange
+         ! above has just made the ghosts the owners', so one device kernel
+         ! per thermo window keeps every consumer exact.
+         call ice_aggregates_fill(engine%state%ice)
       end if
    end subroutine engine_step_ice
 
    subroutine engine_step_finalize(engine, dt, t, ierr)
       !! Second half of one outer step: derive `Q_heat`/`Q_salt` from
       !! the surface-flux component set (no-op unless
-      !! `&ocean_forcing_nml enable_components`) and, when diagnostics
+      !! `[ocean.forcing] enable_components`) and, when diagnostics
       !! are configured, run one `ocean_diag_t%step`. Call immediately
       !! after `engine_step` and, when sea ice is enabled,
       !! `engine_step_ice` too — see `engine_step`'s docstring for why
@@ -2433,6 +2741,7 @@ contains
          !! `t + dt` is what reaches the diag manager, matching
          !! `driver_run_ocean`'s post-advance `t_current`.
       integer, intent(out), optional :: ierr
+      logical :: assembling
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
 
@@ -2440,7 +2749,7 @@ contains
       ! every covered column and fill the OWNED heat_cavity/salt_cavity
       ! components.  MUST precede the assembler, which folds them into
       ! Q_heat/Q_salt.  Same thermo cadence, and a no-op (immediate
-      ! return) when &ocean_cavity_melt_nml enable=.false.  Cavity x sea
+      ! return) when [ocean.cavity_melt] enable=false  Cavity x sea
       ! ice is refused at configure, so the ordering against
       ! engine_step_ice's fillers is not a live question.
       call ocean_cavity_flux_step(engine%grid, engine%state%cavity_flux, &
@@ -2455,15 +2764,15 @@ contains
 
       ! Phase 4b — the MELT-ONLY fallback for the boundary-layer `u_*`.
       !
-      ! When `&ocean_tdrag_nml` is on, the RK2 stage drivers publish
+      ! When `[ocean.tdrag]` is on, the RK2 stage drivers publish
       ! `ss%stress_shelf` from the top drag's own `stress_top`, in-stage
       ! and unlagged, and this branch stays out of the way.  When it is
       ! OFF but basal melt is on, nothing else would give KPP/EPBL an
       ! under-ice `u_*` at all — they would mix a covered column on the
       ! masked (exactly zero) wind stress.  The melt slot already solved
       ! for a friction velocity with the SAME `C_d` (the one-drag-
-      ! coefficient rule: `&ocean_cavity_melt_nml cdrag_top` must equal
-      ! `&ocean_tdrag_nml cd`), so re-deriving `|tau_top| = rho_0*u_*^2`
+      ! coefficient rule: `[ocean.cavity_melt] cdrag_top` must equal
+      ! `[ocean.tdrag] cd`), so re-deriving `|tau_top| = rho_0*u_*^2`
       ! from it is the consistent answer, not a second drag law.
       !
       ! HONEST LIMIT: `cav%ustar` is refreshed at the THERMO cadence, at
@@ -2504,6 +2813,29 @@ contains
             size(engine%state%surface_stress%stress_shelf, 2))
       end if
 
+      ! Interval mean (`dt_therm_ratio > 1`): the surface flux assembled here is spent over N*dt,
+      ! so it is built from the time mean of the per-step atmospheric components of the interval
+      ! (the samples of the `engine_step` calls since the last assembly), not from the last step's
+      ! sample; `sw_net` follows from the mean `q_sw`, so it is the shortwave inside `Q_heat`.  Wind
+      ! stress stays per-step.  `accum_on` is false at ratio 1: none of this runs.
+      assembling = engine%state%dyn%enable_thermodynamics .and. engine%state%dyn%is_thermo_step()
+      if (engine%state%surface_flux%accum_on .and. assembling) then
+         call ocean_surface_flux_apply_interval_mean(engine%state%surface_flux)
+         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, at_assembly=.true.)
+         call ocean_seam_refresh_sw_net(engine%state%surface_flux, engine%grid, engine%state%bc)
+      end if
+
+      ! Virtual fresh-water salt flux: its ONE writer, right before the
+      ! assembler sums it (same thermo cadence).  Owned cells only: nothing
+      ! reads the ghosts of `Q_salt`, so no seam exchange (`salt_ice`'s own
+      ! exchange in the ice adapters is likewise not needed by any reader; left as is).
+      if (engine%state%surface_flux%fw_virtual .or. engine%state%surface_flux%fw_mass) then
+         call ocean_surface_flux_fw_virtual_step(engine%grid, engine%state%surface_flux, &
+                                                 engine%state%multilayer, &
+                                                 active=engine%state%dyn%enable_thermodynamics &
+                                                 .and. engine%state%dyn%is_thermo_step())
+      end if
+
       ! Ice-shelf cover: the assembler is where the atmospheric bands and
       ! the cavity's own heat_cavity/salt_cavity are still separable, so
       ! it is where `1 - cover_frac` is applied — and applying it there
@@ -2531,6 +2863,10 @@ contains
          call ocean_seam_refresh_surface_flux(engine%state%surface_flux, engine%grid, &
                                               engine%state%bc)
       end if
+      ! The interval's samples are spent: start the next interval empty.
+      if (engine%state%surface_flux%accum_on .and. assembling) then
+         call ocean_surface_flux_clear_accum(engine%state%surface_flux)
+      end if
 
       if (engine%diag_enabled) then
          call engine%state%diag%step(engine%state, dt, t + dt)
@@ -2548,6 +2884,10 @@ contains
 
       call ocean_state_exit_data(engine%state)
       call ice_ocean_stress_cleanup()
+      ! The shortwave wiring's zero snow-absorption workspace (module-level, device-mapped lazily by the
+      ! first CICE-port step): released with the other ice workspaces.
+      call ice_sw_wiring_cleanup()
+      call ice_cice_unbind()
       call diag_remap_workspace_cleanup()
       engine%device_mapped = .false.
    end subroutine engine_exit_data
