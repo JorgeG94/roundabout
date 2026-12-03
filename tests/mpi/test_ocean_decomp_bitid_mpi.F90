@@ -14,7 +14,7 @@
 !!      rank — deterministic, no collective that could differ — through
 !!      `engine_setup` -> `engine_enter_data` -> `engine_step` x N_STEPS;
 !!   2. runs every px x py factorisation of the launched rank count
-!!      (np = 2: 2x1, 1x2; np = 4: 4x1, 1x4, 2x2) on the same namelist;
+!!      (np = 2: 2x1, 1x2; np = 4: 4x1, 1x4, 2x2) on the same input;
 !!   3. compares, BITWISE, each rank's OWNED window (ghosts excluded; a
 !!      staggered face array includes both of its tile's edge faces, so a
 !!      seam face is checked on both ranks that compute it) of every field
@@ -129,7 +129,7 @@
 !!     keep_h, after poisoning the WHOLE u/v/hu/hv arrays with rank-dependent garbage;
 !!     the `_t0` twins compare the balanced IC itself;
 !!   * cice_ice / _wall / _island / _sph / _lat / _upwind / _bulk - the CICE-port sea ice
-!!     (`&ocean_ice_nml scheme = 'cice'`: thermodynamics + ITD, C-grid EVP with the category strength,
+!!     (`[ocean.ice] scheme = 'cice'`: thermodynamics + ITD, C-grid EVP with the category strength,
 !!     remap transport, ridging, ocean hand-off) on a cold column at the liquidus under an oblique wind:
 !!     the re-entrant seamount channel; a closed flat basin; a closed basin with an interior land block
 !!     on the rank seams; the lon-lat channel (latitude-dependent metrics); the `latitudes` seed with an
@@ -148,7 +148,7 @@
 !!     + diabatic_first = .false.) on a periodic channel, >1 sub-cycle pass;
 !!   * drain_ratio_weno5 / _weno7 / _weno9 - the same drain with the WENO swept
 !!     reconstruction at nghost 3 / 4 / 5 (rung ladder keyed on global edges);
-!!   * dtbt_reset / dtbt_reset_period - `&ocean_bt_nml dtbt` re-derived every step / hourly;
+!!   * dtbt_reset / dtbt_reset_period - `[ocean.bt] dtbt` re-derived every step / hourly;
 !!     `dtbt` sits at an n_inner threshold so n_inner flips 14 <-> 15 mid-run (27x19 trench)
 !!   * drain_ratio_fold / drain_ratio_fold_h3 - the same drain across the tripolar fold
 !!     (distributed fold exchange for px > 1);
@@ -208,7 +208,7 @@
 !!     leg runs under fold + MPI.  `_nodyn` has `dynamics = .false.` so a
 !!     thermo / transport seam bug is separable from an EVP one.
 !!   * visc_rem_chain — the island_basin topology with the visc_rem chain
-!!     live (`&ocean_vdiff_nml hvel_mom6 + bbl_glue`, `&ocean_bt_nml
+!!     live (`[ocean.vdiff] hvel_mom6 + bbl_glue`, `[ocean.bt]
 !!     visc_rem_chain`) AND the frhat port's `frhat_scheme = "hybrid"`
 !!     explicit (MOM6 `btcalc` HVEL_SCHEME=HYBRID; both now the PR-4
 !!     defaults, spelled out here anyway so the case stays a decomp-bitid
@@ -238,7 +238,7 @@
 !! nghost = 3 (weno7_pv: 26 x 24, nghost = 5): every factorisation above is
 !! uneven somewhere.
 !!
-!! The barotropic WIDE-HALO march-in (`&ocean_bt_nml bt_halo > 0`) is covered by
+!! The barotropic WIDE-HALO march-in (`[ocean.bt] bt_halo > 0`) is covered by
 !! the `bth_<geometry>_w<W>[_b0]` cases: geometry `seamount` (closed walls over
 !! variable bathymetry), `channel` (periodic seamount channel) or `spherical`
 !! (lon-lat sector); `W` = 2, 4 or 8; `_b0` = `bebt = 0` (default 0.1
@@ -264,7 +264,7 @@
 !! built for `nghost + W`.  A layout is skipped when the smallest tile is not
 !! taller (and, under `px > 1`, wider) than `nghost + W`.
 !!
-!! The EXPERIMENTAL in-halo march (`&ocean_bt_nml inhalo_march`) is a dev axis
+!! The EXPERIMENTAL in-halo march (`[ocean.bt] inhalo_march`) is a dev axis
 !! of this test: `RDB_BITID_INHALO=1` turns it on for the DECOMPOSED runs only
 !! (N ranks with the march == 1 rank without), `=2` on both legs, `=3` on the
 !! serial reference only (with np = 1: 1 rank on == 1 rank off);
@@ -282,7 +282,7 @@ program test_ocean_decomp_bitid_mpi
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
-   use rdb_config, only: config_t, read_config_from_string, validate_config, BT_HALO_AUTO_SENTINEL
+   use rdb_config, only: config_t, read_config_from_toml_string, validate_config, BT_HALO_AUTO_SENTINEL
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
    use rdb_ocean_halo_counters, only: oh_counters_reset, oh_counters_format, oh_counters_get, &
@@ -303,7 +303,9 @@ program test_ocean_decomp_bitid_mpi
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_balance, only: BALANCE_GEOSTROPHIC, ocean_balance_velocity
    use rdb_ocean_reinit, only: ocean_balance_apply
-   use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count
+   use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count, ocean_fold_exchange_calls, &
+                                      ocean_fold_exchange_calls_reset, ocean_fold_ctx_is_distributed, &
+                                      FOLD_CTX_WIDE
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step_result, ice_mr_test_skip, &
                                  ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO, &
                                  ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX
@@ -395,7 +397,7 @@ program test_ocean_decomp_bitid_mpi
       type(field_t) :: f(MAXF)
       integer :: io = 0, jo = 0, nxl = 0, nyl = 0, ng = 0
       integer :: bt_halo = 0
-         !! `&ocean_bt_nml bt_halo` as `engine_setup` resolved it (AUTO included).
+         !! `[ocean.bt] bt_halo` as `engine_setup` resolved it (AUTO included).
       integer :: ngrow = 0
          !! Mid-run regrows of the fold-exchange buffers (must stay 0).
       integer :: drain_iter = 0
@@ -421,6 +423,14 @@ program test_ocean_decomp_bitid_mpi
       integer :: ncav(6) = 0
          !! Cavity non-vacuity counts over the OWNED cells: covered wet, open wet,
          !! grounded, melting, top-drag stress > 0, k_top < nz.
+      integer(int64) :: cnt_bt_group = 0_int64, cnt_bt_u = 0_int64, cnt_pk = 0_int64, cnt_c2d = 0_int64, &
+                        cnt_fx2 = 0_int64, cnt_fy2 = 0_int64
+         !! Halo counters of the run (`bt_group` calls, mid-substep u exchanges,
+         !! packed, centre-2D and face-2D exchanges).
+      integer(int64) :: cnt_fold_wide = 0_int64
+         !! Owner-routed fold groups exchanged on the wide plan (this rank).
+      logical :: fold_wide_active = .false.
+         !! This rank folds through the wide owner-routed plan (north rank row, `px > 1`).
       real(wp) :: ridge_act = 0.0_wp
          !! Sum over the run of the ridging area-rate magnitude (`dardg1dt`) on the owned cells (CICE-port cases).
       logical :: led_on = .false.
@@ -488,59 +498,75 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(127) = [character(len=24) :: &
-                                                 "island_basin", "weno7_pv", &
-                                                 "periodic_channel_zstar", &
-                                                 "visc_rem_zstar", &
-                                                 "periodic_sponge", &
-                                                 "open_obc", "spherical", "obc_radiation_sponge", "obc_sponge_east", &
-                                                 "closures", "file_readers", &
-                                                 "file_readers_zstar_full", &
-                                                 "file_readers_zstar", "sea_ice", &
-                                                 "sea_ice_transport", "tripolar", &
-                                                 "visc_rem_chain", "sea_ice_fold", &
-                                                 "sea_ice_fold_nodyn", "sss_restore", &
-                                                 "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
-                                                 "hvisc_om3_floors", "vmix_no_interior", &
-                                                 "redi_cfl_fold", "tidal_files", &
-                                                 "tidal_polzin", "bbl_lotw", "tracer_ppm_h3", "body_tide_nodal", &
-                                                 "hvisc_kh_points", "diabatic_end", &
-                                                 "hvisc_thin_layer", "hvisc_biharm_stress", &
-                                                 "balanced_vortex_t0", "balanced_vortex", &
-                                                 "balance_rest_t0", "balance_keep_t0", &
-                                                 "balance_rest", &
-                                                 "drain_ratio", "drain_ratio_h3", &
-                                                 "drain_ratio_weno5", "drain_ratio_weno7", &
-                                                 "drain_ratio_weno9", "drain_ratio_fold", &
-                                                 "drain_ratio_fold_h3", "eulz", "eulz_periodic", &
-                                                 "eulz_tripolar", "eulz_epbl_mle", "bulk_flux", &
-                                                 "bulk_flux_ice", "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_fw", &
-                                  "bulk_flux_ice_fw", "bulk_flux_bl", "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", &
-                                                 "bulk_flux_bl_ratio2", "manizza", "dtbt_reset", &
-                                                 "dtbt_reset_period", &
-                                                 "sea_ice_cdyn", "sea_ice_cdyn_rev", "sea_ice_cdyn_island", &
-                                                 "sea_ice_cdyn_fold", "sea_ice_cdyn_edge", &
-                                                 "cice_ice", "cice_ice_wall", "cice_ice_island", "cice_ice_bulk", &
-                                                 "cice_ice_bulk_sw", "cice_ice_sph", "cice_ice_lat", "cice_ice_upwind", &
-                                                 "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", &
+   character(len=24), parameter :: CASES(214) = [character(len=24) :: &
+                                                 "island_basin", "weno7_pv", "periodic_channel_zstar", &
+                                                 "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
+                                                 "obc_flather_ns", "spherical", "obc_radiation_sponge", &
+                                                 "obc_sponge_east", "closures", "file_readers", &
+                                                 "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
+                                                 "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
+                                                 "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &
+                                                 "meke_gm_work", "hvisc_om3_floors", "vmix_no_interior", &
+                                                 "redi_cfl_fold", "tidal_files", "tidal_polzin", "bbl_lotw", &
+                                                 "tracer_ppm_h3", "body_tide_nodal", "hvisc_kh_points", &
+                                                 "diabatic_end", "hvisc_thin_layer", "hvisc_biharm_stress", &
+                                                 "balanced_vortex_t0", "balanced_vortex", "balance_rest_t0", &
+                                                 "balance_keep_t0", "balance_rest", "drain_ratio", "drain_ratio_h3", &
+                                                 "drain_ratio_weno5", "drain_ratio_weno7", "drain_ratio_weno9", &
+                                                 "drain_ratio_fold", "drain_ratio_fold_h3", "eulz", "eulz_periodic", &
+                                                 "eulz_tripolar", "eulz_epbl_mle", "bulk_flux", "bulk_flux_ice", &
+                                                 "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_fw", &
+                                                 "bulk_flux_ice_fw", "bulk_flux_bl", "bulk_flux_bl_epbl", &
+                                                 "bulk_flux_bl_sw", "bulk_flux_bl_fold", "bulk_flux_bl_ratio2", &
+                                                 "manizza", "dtbt_reset", "dtbt_reset_period", "sea_ice_cdyn", &
+                                                 "sea_ice_cdyn_rev", "sea_ice_cdyn_island", "sea_ice_cdyn_fold", &
+                                                 "sea_ice_cdyn_edge", "cice_ice", "cice_ice_wall", "cice_ice_island", &
+                                                 "cice_ice_bulk", "cice_ice_bulk_sw", "cice_ice_sph", "cice_ice_lat", &
+                                                 "cice_ice_upwind", "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", &
                                                  "cice_ice_led", "cice_ice_island_led", "cice_ice_r1_led", &
-                                                 "cice_ice_fold", "cice_ice_fold_edge", "cice_ice_bulk_fold", "cice_ice_fold_led", &
-                                                 "cavity_zfixed", "cavity_sigma", &
-                                                 "cavity_sigma_ratio2", "cavity_gall", "cavity_melt_only", "cavity_periodic", &
-                                                 "cavity_combo", "wetdry_shoal", &
+                                                 "cice_ice_fold", "cice_ice_fold_edge", "cice_ice_bulk_fold", &
+                                                 "cice_ice_fold_led", "cavity_zfixed", "cavity_sigma", &
+                                                 "cavity_sigma_ratio2", "cavity_gall", "cavity_melt_only", &
+                                                 "cavity_periodic", "cavity_combo", "wetdry_shoal", &
                                                  "wetdry_periodic", "wetdry_file", "chapman_obc", "obc_epbl", &
-                                                 "wetdry_tidal_flat", "wetdry_open_flat", &
-                                                 "cavity_mass", "cavity_mass_comp", &
-                                                 "wave_drag_rough", "wave_drag_rough_periodic", &
-                                                 "bulk_flux_fw_mass", "bulk_flux_fw_mass_fold", &
-                                                 "fw_mass_deferred", "fw_mass_deferred_nowin", "fw_mass_thin", &
-                                                 "runoff_mass", "runoff_mass_fold", &
-                                                 "runoff_river", "runoff_river_fold", &
+                                                 "wetdry_tidal_flat", "wetdry_open_flat", "bth_seamount_w2", &
+                                                 "bth_seamount_w4", "bth_seamount_w8", "bth_seamount_w2_b0", &
+                                                 "bth_seamount_w4_b0", "bth_seamount_w8_b0", "bth_channel_w2", &
+                                                 "bth_channel_w4", "bth_channel_w8", "bth_channel_w2_b0", &
+                                                 "bth_channel_w4_b0", "bth_channel_w8_b0", "bth_spherical_w2", &
+                                                 "bth_spherical_w4", "bth_spherical_w8", "bth_spherical_w2_b0", &
+                                                 "bth_spherical_w4_b0", "bth_spherical_w8_b0", "bthx_flather_w4", &
+                                                 "bthx_flather_w8", "bthx_flather_w4_b0", "bthx_flather_w8_b0", &
+                                                 "bthx_island_w4", "bthx_island_w8", "bthx_island_w4_b0", &
+                                                 "bthx_island_w8_b0", "bthx_coast_w4", "bthx_coast_w8", &
+                                                 "bthx_coast_w4_b0", "bthx_ffull_w4", "bthx_ffull_w8", &
+                                                 "bthx_tidal_w4", "bthx_tidal_w8", "bthx_tides_w4", "bthx_tides_w8", &
+                                                 "bthx_psurf_w4", "bthx_psurfv_w4", "bthx_psurfv_w8", &
+                                                 "bthx_nochain_w4", "bthx_nochain_w8", "bthx_chain_w4", &
+                                                 "bthx_chain_w8", "bthx_subdrag_w4", "bthx_subdrag_w8", &
+                                                 "bthx_drgwave_w4", "bthx_drgwave_w8", "bthx_sal_w4", "bthx_sal_w8", &
+                                                 "bthx_dtbtinit_w4", "bthx_dtbtinit_w8", "bthx_nomaskwall_w4", &
+                                                 "bthx_nozeta_w4", "bthx_super_w4", "bthx_super_w8", &
+                                                 "bthx_porous_w4", "bthx_porous_w8", "bthx_zfixed_w4", &
+                                                 "bthx_zfixed_w8", "cavity_mass", "cavity_mass_comp", &
+                                                 "perx_open_south", "perx_clamped_south", "pery_open_west", &
+                                                 "perxy_fplane", "bthx_perxo_w4", "bthx_perxo_w8", "bthx_perxc_w4", &
+                                                 "bthx_perxc_w8", "bthx_peryo_w4", "bthx_perxy_w4", "bth_trip_w2", &
+                                                 "bth_trip_w4", "bth_trip_w8", "bth_trip_w4_b0", "bth_trip_w8_b0", &
+                                                 "bthx_tripsea_w4", "bthx_tripsea_w8", "bthx_tripsea_w4_b0", &
+                                                 "bthx_trip_tides_w4", "bthx_trip_porous_w4", "bthx_trip_zfixed_w4", &
+                                                 "wave_drag_rough", "wave_drag_rough_periodic", "bulk_flux_fw_mass", &
+                                                 "bulk_flux_fw_mass_fold", "fw_mass_deferred", &
+                                                 "fw_mass_deferred_nowin", "fw_mass_thin", "runoff_mass", &
+                                                 "runoff_mass_fold", "runoff_river", "runoff_river_fold", &
                                                  "cice_ice_fw_mass", "cice_ice_fw_mass_fold", "cice_ice_fw_mass_led", &
-                                                 "cice_ice_fw_mass_bfold", &
-                                                 "perx_open_south", "perx_clamped_south", "pery_open_west", "perxy_fplane", &
-                                                 "cice_ice_bulk_cz", "cice_ice_bulk_cz_fold", &
-                                                 "cice_ice_bulk_cz_s", "cice_ice_bulk_cz_s_fold"]
+                                                 "cice_ice_fw_mass_bfold", "cice_ice_bulk_cz", &
+                                                 "cice_ice_bulk_cz_fold", "cice_ice_bulk_cz_s", &
+                                                 "cice_ice_bulk_cz_s_fold", "sea_ice+w2", "sea_ice+w4", &
+                                                 "sea_ice_transport+w2", "sea_ice_transport+w4", &
+                                                 "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
+                                                 "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
+                                                 "bulk_flux_ice+w4"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -587,38 +613,45 @@ program test_ocean_decomp_bitid_mpi
          end if
       end block
 #ifdef RDB_NO_NETCDF
-      if (trim(CASES(ic)) == "file_readers" .or. &
-          trim(CASES(ic)) == "file_readers_zstar_full" .or. &
-          trim(CASES(ic)) == "sss_restore" .or. &
-          trim(CASES(ic)) == "wetdry_file" .or. &
-          trim(CASES(ic)) == "manizza" .or. &
-          trim(CASES(ic)) == "wetdry_tidal_flat" .or. &
-          trim(CASES(ic)) == "wetdry_open_flat" .or. &
-          trim(CASES(ic)) == "tidal_files" .or. &
-          trim(CASES(ic)) == "tidal_polzin" .or. &
-          index(trim(CASES(ic)), "bulk_flux") == 1 .or. index(trim(CASES(ic)), "cice_ice_bulk") == 1 .or. &
-          trim(CASES(ic)) == "file_readers_zstar") cycle
+      if (base == "file_readers" .or. &
+          base == "file_readers_zstar_full" .or. &
+          base == "sss_restore" .or. &
+          base == "wetdry_file" .or. &
+          base == "manizza" .or. &
+          base == "wetdry_tidal_flat" .or. &
+          base == "wetdry_open_flat" .or. &
+          base == "tidal_files" .or. &
+          base == "tidal_polzin" .or. &
+          index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
+          base == "file_readers_zstar") cycle
 #endif
       ! Dynamic wet/dry and eulerian_z refuse pred_corr (validate_config): ssp_rk2 only.
       if (.not. is_wetdry_case(base) .and. base(1:4) /= "eulz") &
          call run_case(base, trim(SCHEMES(1)))
       ! diabatic_first = .false. is refused under ssp_rk2 (validate_config).
       ! (drain_ratio_h3 pins it too.)
-      if (trim(CASES(ic)) == "diabatic_end" .or. trim(CASES(ic)) == "drain_ratio_h3" .or. &
-          trim(CASES(ic)) == "bulk_flux_bl_ratio2" .or. trim(CASES(ic)) == "fw_mass_deferred" .or. &
-          trim(CASES(ic)) == "fw_mass_deferred_nowin" .or. &
-          trim(CASES(ic)) == "cice_ice_fw_mass_bfold" .or. &
-          trim(CASES(ic)) == "cice_ice_bulk_cz" .or. trim(CASES(ic)) == "cice_ice_bulk_cz_fold" .or. &
-          trim(CASES(ic)) == "drain_ratio_fold_h3") cycle
-      call run_case(trim(CASES(ic)), trim(SCHEMES(2)))
+      if (base == "diabatic_end" .or. base == "drain_ratio_h3" .or. &
+          base == "bulk_flux_bl_ratio2" .or. base == "fw_mass_deferred" .or. &
+          base == "fw_mass_deferred_nowin" .or. &
+          base == "cice_ice_fw_mass_bfold" .or. &
+          base == "cice_ice_bulk_cz" .or. base == "cice_ice_bulk_cz_fold" .or. &
+          base == "drain_ratio_fold_h3") cycle
+      call run_case(base, trim(SCHEMES(2)))
    end do
 
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index("cice_faults", trim(case_filter)) > 0 .or. &
                           index(trim(case_filter), "cice") > 0)) call check_cice_faults()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_fences()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_ledger_poison()
-   if (nprocs >= 2) call check_single_rank_fences()
-   if (nprocs >= 2) call check_balance_fold_refusal()
+   case_force = -1   ! the case-independent fences below run at AUTO
+   ! The WILL_FAIL poison legs (cycle-break `RDB_BT_INHALO_POISON >= 2000`,
+   ! north-ring liveness `RDB_BT_RING_POISON /= 0` on `bth_trip_w4`) must fail
+   ! through their own case's mismatch, not through an unrelated fence check:
+   ! skip the case-independent fences there.  The plain legs still run them.
+   if (nprocs >= 2 .and. bth_poison_env < 2000 .and. bth_ring_env == 0) then
+      call check_single_rank_fences()
+      call check_balance_fold_refusal()
+   end if
    if (len_trim(case_filter) == 0 .or. index("cavity_grounded_refused", trim(case_filter)) > 0) &
       call check_cavity_grounded_refusal()
 
@@ -688,8 +721,70 @@ contains
       if (ios == 0) val = v
    end subroutine env_int
 
+   pure logical function is_bth_case(label)
+      !! The wide-halo (`bt_halo`) axis: `bth_<geometry>_w<W>[_b0]`, plus the
+      !! `bthx_*` cases (Flather open edge, land in the wide band).
+      character(len=*), intent(in) :: label
+      is_bth_case = index(label, "bth_") == 1 .or. index(label, "bthx_") == 1
+   end function is_bth_case
+
+   pure integer function bth_width(label)
+      !! `W` of a `bth_*` label (the digit after `_w`).
+      character(len=*), intent(in) :: label
+      integer :: p
+      p = index(label, "_w")
+      bth_width = 0
+      if (p > 0) read (label(p + 2:p + 2), '(i1)') bth_width
+   end function bth_width
+
+   pure integer function bth_width_eff(label)
+      !! The width the engine actually marches: `bt_halo` rounded DOWN to an
+      !! even number (`bt_halo - mod(bt_halo, 2)`).  Tile-fit and cadence rules
+      !! use this, not the label's `W`.
+      character(len=*), intent(in) :: label
+      bth_width_eff = bth_width(label) - mod(bth_width(label), 2)
+   end function bth_width_eff
+
+   pure integer function bth_fold_extra(label)
+      !! The tripolar `bth*` cases need tiles of at least nghost + W + 1 cells
+      !! (the fold reads W + nghost rows below the fold line / mirror columns).
+      character(len=*), intent(in) :: label
+      bth_fold_extra = 0
+      if (is_bth_case(label) .and. index(label, "_trip") > 0) bth_fold_extra = 1
+   end function bth_fold_extra
+
+   pure logical function bth_b0(label)
+      character(len=*), intent(in) :: label
+      bth_b0 = len(label) > 3
+      if (bth_b0) bth_b0 = label(len(label) - 2:) == "_b0"
+   end function bth_b0
+
+   pure integer function case_nx(label)
+      !! Global x extent of the cases that take a pinned width (tile-fit skip only).
+      character(len=*), intent(in) :: label
+      case_nx = merge(30, NX_G, index(label, "fold") > 0 .or. index(label, "tripolar") > 0)
+   end function case_nx
+
+   pure integer function case_ny(label)
+      character(len=*), intent(in) :: label
+      case_ny = merge(24, NY_G, index(label, "fold") > 0 .or. index(label, "tripolar") > 0)
+   end function case_ny
+
+   pure integer function forced_width()
+      !! The width the decomposed legs of the case under way are pinned to, or -1 for AUTO.
+      forced_width = merge(case_force, bt_halo_force, case_force >= 0)
+   end function forced_width
+
+   pure function itoa(i) result(r)
+      integer, intent(in) :: i
+      character(len=:), allocatable :: r
+      character(len=16) :: b
+      write (b, '(i0)') i
+      r = trim(b)
+   end function itoa
+
    recursive function case_nml(label, scheme, px, py) result(nml)
-      !! The namelist of one case on a px x py process grid.
+      !! The input of one case on a px x py process grid.
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
       character(len=:), allocatable :: nml
@@ -701,6 +796,7 @@ contains
       character(len=8) :: sponge_w, sponge_e
       character(len=64) :: wl
       character(len=40) :: sal_s
+      logical :: no_chain
 
       if (index(label, "sea_ice_cdyn") == 1) then
          nml = cdyn_nml(label, scheme, px, py)
@@ -711,102 +807,120 @@ contains
          return
       end if
       if (label == "runoff_river" .or. label == "runoff_river_fold") then
-         ! EPBL river mixing (`&ocean_epbl_nml rivermix_depth`) over the same file-driven runoff:
+         ! EPBL river mixing (`[ocean.epbl] rivermix_depth`) over the same file-driven runoff:
          ! the river energy is read in the GHOST columns (the momentum vdiff face loop averages the
          ! EPBL `kv` from both neighbouring centres), so `surface_flux%runoff` must be seam-exchanged.
          ! `runoff_river` reuses the basin points (both sides of every x / y seam); the fold twin adds
          ! points on the periodic west/east wrap, (2,12) and (29,10) (within `nghost` of the wrap) (see `write_runoff_files`).
          nml = case_nml(merge("island_basin", "tripolar    ", label == "runoff_river"), scheme, px, py)// &
-               "&ocean_thermo_nml enable_thermodynamics = .true. /"//NL// &
-               "&ocean_forcing_nml enable_components = .true., freshwater = 'mass' /"//NL// &
-               "&ocean_epbl_nml enable = .true., rivermix_depth = 40.0 /"//NL// &
-               "&ocean_dataovr_nml enable = .true., time_mode = 'static', "// &
-               "lrunoff_file = '"//merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")// &
-               "', lrunoff_var = 'lrunoff', "// &
-               "frunoff_file = '"//merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")// &
-               "', frunoff_var = 'frunoff' /"//NL
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "[ocean.forcing]"//NL// &
+               "enable_components = true"//NL// &
+               'freshwater = "mass"'//NL// &
+               "[ocean.epbl]"//NL// &
+               "enable = true"//NL// &
+               "rivermix_depth = 40.0"//NL// &
+               "[ocean.dataovr]"//NL// &
+               "enable = true"//NL// &
+               'time_mode = "static"'//NL// &
+               'lrunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
+               'lrunoff_var = "lrunoff"'//NL// &
+               'frunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
+               'frunoff_var = "frunoff"'//NL
          return
       end if
       if (label == "runoff_mass" .or. label == "runoff_mass_fold") then
-         ! File-driven RUNOFF (`&ocean_dataovr_nml lrunoff / frunoff`, static record) spent as real
+         ! File-driven RUNOFF (`[ocean.dataovr] lrunoff / frunoff`, static record) spent as real
          ! volume (`freshwater = 'mass'`) on the island basin / the tripolar cap.  The point sources
          ! (see `write_runoff_files`) sit on both sides of the x and y rank seams, and on the fold row
          ! across the tripolar fold (columns that mirror each other, one liquid, one frozen), so the
          ! reader's per-rank windows, `q_fus_rof`, the seam-exchanged `fw_net` snapshot, the layer
          ! growth and the console mass source all cross a seam.
          nml = case_nml(merge("island_basin", "tripolar    ", label == "runoff_mass"), scheme, px, py)// &
-               "&ocean_thermo_nml enable_thermodynamics = .true. /"//NL// &
-               "&ocean_forcing_nml enable_components = .true., freshwater = 'mass' /"//NL// &
-               "&ocean_dataovr_nml enable = .true., time_mode = 'static', "// &
-               "lrunoff_file = '"//merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")// &
-               "', lrunoff_var = 'lrunoff', "// &
-               "frunoff_file = '"//merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")// &
-               "', frunoff_var = 'frunoff' /"//NL
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "[ocean.forcing]"//NL// &
+               "enable_components = true"//NL// &
+               'freshwater = "mass"'//NL// &
+               "[ocean.dataovr]"//NL// &
+               "enable = true"//NL// &
+               'time_mode = "static"'//NL// &
+               'lrunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")//'"'//NL// &
+               'lrunoff_var = "lrunoff"'//NL// &
+               'frunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")//'"'//NL// &
+               'frunoff_var = "frunoff"'//NL
          return
       end if
 
-      ! The visc_rem chain rides on the common &ocean_bt_nml group (one
-      ! group per namelist).  D1 follow-up (2026-10): the weighted
+      ! The visc_rem chain rides on the common [ocean.bt] group (one
+      ! group per input).  D1 follow-up (2026-10): the weighted
       ! BT-correction fold (`correction_visc_rem`) is RETIRED -- MOM6
       ! never weights it, and it is what NaNs the 1-degree Southern Ocean
       ! z* open-step case under bbl_glue -- so both cases below now
       ! exercise `visc_rem_chain` (producer + bt_rem_from_av_rem + wt_u
       ! forcing + renorm_visc_rem, UNIFORM BT-correction fold) instead.
-      vortex_balance = "vortex_balance = 'geostrophic'"
-      if (index(label, "balance_") == 1) vortex_balance = "vortex_balance = 'none'"
-      ice_dyn = "dynamics = .true., evp_sub_steps = 30, cfl_trunc = 0.01, "// &
-                "project_ci = .true., "
-      if (label == "sea_ice_fold_nodyn") ice_dyn = "dynamics = .false., "
+      vortex_balance = 'vortex_balance = "geostrophic"'//NL
+      if (index(label, "balance_") == 1) vortex_balance = 'vortex_balance = "none"'//NL
+      ice_dyn = "dynamics = true"//NL//"evp_sub_steps = 30"//NL//"cfl_trunc = 0.01"//NL// &
+                "project_ci = true"//NL
+      if (label == "sea_ice_fold_nodyn") ice_dyn = "dynamics = false"//NL
       bt_extra = ""
+      no_chain = .false.
       sal_s = ""
-      if (index(label, "bthx_sal") == 1) sal_s = ", use_sal = .true., beta_sal = 0.1"
-      bt_head = "auto_n_inner = .true., "
+      if (index(label, "bthx_sal") == 1) sal_s = "use_sal = true"//NL//"beta_sal = 0.1"//NL
+      bt_head = "auto_n_inner = true"//NL
       ! Per-step (period 0) / hourly (period 3600 s) re-derivation of n_inner from
       ! the live thicknesses; the fraction sits at an n_inner threshold (see case).
       if (index(label, "wave_drag_rough") == 1) &
-         bt_head = bt_head//"wave_drag = .true., wave_drag_form = 'roughness_proxy', "// &
-                   "wave_drag_scale = 1.0e4, "
-      if (label == "dtbt_reset") bt_head = "dtbt = "//DTBT_FRAC//", dtbt_reset_period = 0.0, "
-      if (label == "dtbt_reset_period") bt_head = "dtbt = "//DTBT_FRAC//", dtbt_reset_period = 3600.0, "
-      if (label == "visc_rem_zstar") bt_extra = ", visc_rem_chain = .true."
+         bt_head = bt_head//"wave_drag = true"//NL//'wave_drag_form = "roughness_proxy"'//NL// &
+                   "wave_drag_scale = 1.0e4"//NL
+      if (label == "dtbt_reset") bt_head = "dtbt = "//DTBT_FRAC//NL//"dtbt_reset_period = 0.0"//NL
+      if (label == "dtbt_reset_period") bt_head = "dtbt = "//DTBT_FRAC//NL//"dtbt_reset_period = 3600.0"//NL
+      if (label == "visc_rem_zstar") bt_extra = "visc_rem_chain = true"//NL
       if (is_bth_case(label)) then
          ! Wide-halo axis: fixed n_inner (>= 4 in-loop exchange cycles at every W),
          ! bt_halo on the DECOMPOSED runs only, bebt 0 on the `_b0` twins.
-         bt_head = "auto_n_inner = .false., n_inner = "//itoa(BTH_NINNER)//", "
-         if (.not. bth_ref_leg) bt_extra = bt_extra//", bt_halo = "//itoa(bth_width(label))
-         if (bth_b0(label)) bt_extra = bt_extra//", bebt = 0.0"
-         if (bth_nochain_env /= 0) bt_extra = bt_extra//", visc_rem_chain = .false."
+         bt_head = "auto_n_inner = false"//NL//"n_inner = "//itoa(BTH_NINNER)//NL
+         if (.not. bth_ref_leg) bt_extra = bt_extra//"bt_halo = "//itoa(bth_width(label))//NL
+         if (bth_b0(label)) bt_extra = bt_extra//"bebt = 0.0"//NL
+         ! `visc_rem_chain = false` may be asked for by several routes below; TOML
+         ! refuses a key set twice, so it is written once, after them.
+         no_chain = bth_nochain_env /= 0
          ! Feature cases (`bthx_<feature>_w<W>`): one bt-fast-loop feature each, on
          ! the closed seamount unless its branch below says otherwise.
-         if (index(label, "bthx_nochain") == 1) bt_extra = bt_extra//", visc_rem_chain = .false."
-         if (index(label, "bthx_subdrag") == 1) &
-            bt_extra = bt_extra//", visc_rem_chain = .false., substep_drag = .true."
+         if (index(label, "bthx_nochain") == 1) no_chain = .true.
+         if (index(label, "bthx_subdrag") == 1) then
+            no_chain = .true.
+            bt_extra = bt_extra//"substep_drag = true"//NL
+         end if
          if (index(label, "bthx_drgwave") == 1) &
-            bt_extra = bt_extra//", wave_drag = .true., wave_drag_form = 'roughness_proxy', "// &
-                       "wave_drag_scale = 1.0e4"
-         if (index(label, "bthx_nozeta") == 1) bt_extra = bt_extra//", substep_zeta_ke = .false."
+            bt_extra = bt_extra//"wave_drag = true"//NL//'wave_drag_form = "roughness_proxy"'//NL// &
+                       "wave_drag_scale = 1.0e4"//NL
+         if (index(label, "bthx_nozeta") == 1) bt_extra = bt_extra//"substep_zeta_ke = false"//NL
+         if (no_chain) bt_extra = bt_extra//"visc_rem_chain = false"//NL
          ! init-only dtbt (a fraction of the gravity-wave limit): n_inner is derived
          ! once at configure (about 45 on this grid), never re-derived.
          if (index(label, "bthx_dtbtinit") == 1) &
-            bt_head = "dtbt = -0.2, dtbt_reset_period = -1.0, "
+            bt_head = "dtbt = -0.2"//NL//"dtbt_reset_period = -1.0"//NL
       end if
       ! The periodic-edge cases need more than two substeps per solve: the
       ! corner they pin reaches the owned cells from the third substep on.
       if (label == "perx_open_south" .or. label == "perx_clamped_south" .or. &
           label == "pery_open_west" .or. label == "perxy_fplane") &
-         bt_head = "auto_n_inner = .false., n_inner = 20, "
+         bt_head = "auto_n_inner = false"//NL//"n_inner = 20"//NL
       if (label == "visc_rem_chain") then
-         bt_extra = ", visc_rem_chain = .true., frhat_scheme = 'hybrid'"
+         bt_extra = "visc_rem_chain = true"//NL//'frhat_scheme = "hybrid"'//NL
       end if
       ! Forced width on the decomposed legs of every case that leaves bt_halo to AUTO.
       if (forced_width() >= 0 .and. .not. is_bth_case(label) .and. .not. bth_ref_leg) &
-         bt_extra = bt_extra//", bt_halo = "//itoa(forced_width())
+         bt_extra = bt_extra//"bt_halo = "//itoa(forced_width())//NL
       hv_extra = ""
       ! dx = 250 m puts the fixed nu_h = 200 far past the viscous CFL: clamp it.
-      if (index(label, "drain") == 1) hv_extra = ", bound_kh = .true."
+      if (index(label, "drain") == 1) hv_extra = "bound_kh = true"//NL
       drain_extra = ""
       if (index(label, "drain_ratio_weno") == 1) then
-         drain_extra = ", tracer_recon = '"//label(len_trim(label) - 4:len_trim(label))//"'"
+         drain_extra = 'tracer_recon = "'//label(len_trim(label) - 4:len_trim(label))//'"'//NL
       end if
       rad_earth_s = "6.378e6"
       wind_s = "0.05"
@@ -817,25 +931,25 @@ contains
          wind_y_s = "0.3"   ! meridional stress drives flow INTO the fold row
       end if
       if (label == "drain_ratio_h3" .or. label == "drain_ratio_fold_h3") then
-         drain_extra = ", tracer_advection_scheme = 'ppm_h3', diabatic_first = .false."
+         drain_extra = 'tracer_advection_scheme = "ppm_h3"'//NL//"diabatic_first = false"//NL
       end if
       if (label == "hvisc_om3_floors") then
-         hv_extra = ", kh_sin_lat = 2000.0, kh_pwr_of_sine = 4.0, ah_vel_scale = 0.01, "// &
-                    "bound_coriolis_biharm = .true., bound_coriolis_vel = 6.0"
+         hv_extra = "kh_sin_lat = 2000.0"//NL//"kh_pwr_of_sine = 4.0"//NL//"ah_vel_scale = 0.01"//NL// &
+                    "bound_coriolis_biharm = true"//NL//"bound_coriolis_vel = 6.0"//NL
       end if
       if (label == "hvisc_kh_points") then
          ! Stress-tensor path with the static Laplacian floors built AT the T
          ! centres and Bu corners (local latitude, local harmonic length).
-         hv_extra = ", stress_tensor = .true., kh_bg_at_points = .true., "// &
-                    "kh_vel_scale = 0.01, kh_sin_lat = 2000.0, kh_pwr_of_sine = 4.0"
+         hv_extra = "stress_tensor = true"//NL//"kh_bg_at_points = true"//NL// &
+                    "kh_vel_scale = 0.01"//NL//"kh_sin_lat = 2000.0"//NL//"kh_pwr_of_sine = 4.0"//NL
       end if
       if (label == "hvisc_thin_layer") then
-         hv_extra = ", stress_tensor = .true., bound_thin_layer = .true., "// &
-                    "kh_bg_at_points = .true., kh_vel_scale = 0.01, "// &
-                    "kh_sin_lat = 2000.0, kh_pwr_of_sine = 4.0"
+         hv_extra = "stress_tensor = true"//NL//"bound_thin_layer = true"//NL// &
+                    "kh_bg_at_points = true"//NL//"kh_vel_scale = 0.01"//NL// &
+                    "kh_sin_lat = 2000.0"//NL//"kh_pwr_of_sine = 4.0"//NL
       end if
       if (label == "hvisc_biharm_stress") then
-         hv_extra = ", stress_tensor = .true., biharm_stress = .true., nu_4 = 1.0e9"
+         hv_extra = "stress_tensor = true"//NL//"biharm_stress = true"//NL//"nu_4 = 1.0e9"//NL
       end if
       ! biharm_stress chains four stencil levels: validate_config needs nghost >= 4.
       sng = "3"
@@ -869,21 +983,36 @@ contains
          snx = "27"
          sny = "19"
       end if
-      common = "&sim_nml sim_type = 'ocean' /"//NL// &
-               "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-               "&time_nml t_end = 86400.0, dt_fixed = 900.0 /"//NL// &
-               "&nonhydrostatic_nml nz_layers = "//trim(snz)//" /"//NL// &
-               "&tracer_nml initial_temperature = 12.0, initial_salinity = 35.0, "// &
-               "T_init_surface = 20.0, T_init_bottom = 4.0 /"//NL// &
-               "&ocean_bt_nml "//bt_head//"split_scheme = '"//scheme//"'"// &
-               bt_extra//" /"//NL// &
-               "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', "// &
-               "smag_ah = .true."//hv_extra//" /"//NL// &
-               "&ocean_diag_nml enabled = .false. /"//NL// &
-               ""
+      common = "[sim]"//NL// &
+               'sim_type = "ocean"'//NL// &
+               "[mpi]"//NL// &
+               "px = "//trim(spx)//NL// &
+               "py = "//trim(spy)//NL// &
+               "[time]"//NL// &
+               "t_end = 86400.0"//NL// &
+               "dt_fixed = 900.0"//NL// &
+               "[nonhydrostatic]"//NL// &
+               "nz_layers = "//trim(snz)//NL// &
+               "[tracer]"//NL// &
+               "initial_temperature = 12.0"//NL// &
+               "initial_salinity = 35.0"//NL// &
+               "T_init_surface = 20.0"//NL// &
+               "T_init_bottom = 4.0"//NL// &
+               "[ocean.bt]"//NL// &
+               bt_head// &
+               'split_scheme = "'//scheme//'"'//NL// &
+               bt_extra// &
+               "[ocean.hvisc]"//NL// &
+               "nu_h = 200.0"//NL// &
+               'lateral_closure = "smagorinsky"'//NL// &
+               "smag_ah = true"//NL// &
+               hv_extra// &
+               "[ocean.diag]"//NL// &
+               "enabled = false"//NL
 
       if (index(label, "cavity_") == 1) then
-         nml = cavity_nml(label, scheme, spx, spy)//"&output_nml output_to_file = .false. /"//NL
+         nml = cavity_nml(label, scheme, spx, spy)//"[output]"//NL// &
+               "output_to_file = false"//NL
          return
       end if
 
@@ -892,14 +1021,28 @@ contains
          ! Closed Cartesian basin, interior land block (static land mask),
          ! beta plane, eastward wind onto the island.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
-               "slope_scale = 0.15, wind_config = '2gyre', taux_magnitude = 0.1, "// &
-               "coriolis_beta = 2.0e-11 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "island"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.15"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("sss_restore")
          ! The island basin with FILE sea-surface-salinity restoring: the
          ! per-rank windowed read of a two-record (t = 0 and 86400 s) target,
@@ -907,17 +1050,35 @@ contains
          ! (global-mean shift) adjustment through the EFP allreduce.  The
          ! target varies in both directions so a wrong window cannot match.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
-               "slope_scale = 0.15, wind_config = '2gyre', taux_magnitude = 0.1, "// &
-               "coriolis_beta = 2.0e-11 /"//NL// &
-               "&ocean_restore_nml enable_restore_salt = .true., piston_s = 0.5, "// &
-               "sss_file = '"//SSS_FILE//"', sss_var = 'salt', sss_as_sflux = .true., "// &
-               "sss_adjust_net_zero = .true. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "island"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.15"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "[ocean.restore]"//NL// &
+               "enable_restore_salt = true"//NL// &
+               "piston_s = 0.5"//NL// &
+               'sss_file = "'//SSS_FILE//'"'//NL// &
+               'sss_var = "salt"'//NL// &
+               "sss_as_sflux = true"//NL// &
+               "sss_adjust_net_zero = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("manizza")
          ! The island basin with the Manizza (2005) chlorophyll shortwave: the
          ! per-rank windowed read of a two-record spatially non-uniform,
@@ -928,17 +1089,35 @@ contains
          ! several interfaces: the opacities, not just the surface layer, drive
          ! the heating.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'island', max_depth = 100.0, "// &
-               "slope_scale = 0.15, wind_config = '2gyre', taux_magnitude = 0.1, "// &
-               "coriolis_beta = 2.0e-11 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = 400.0, "// &
-               "sw_pen_frac = 1.0, sw_scheme = 'manizza05', "// &
-               "sw_chl_file = '"//CHL_FILE//"', sw_chl_var = 'CHL' /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "island"'//NL// &
+               "max_depth = 100.0"//NL// &
+               "slope_scale = 0.15"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "q_heat = 400.0"//NL// &
+               "sw_pen_frac = 1.0"//NL// &
+               'sw_scheme = "manizza05"'//NL// &
+               'sw_chl_file = "'//CHL_FILE//'"'//NL// &
+               'sw_chl_var = "CHL"'//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("visc_rem_chain")
          ! The island basin with the visc_rem chain live end to end: MOM6
          ! BOTTOMDRAGLAW glue (hvel_mom6 + bbl_glue) feeding the producer,
@@ -947,15 +1126,31 @@ contains
          ! `visc_rem_chain`, bt_extra above) -- the BT-correction fold
          ! itself stays UNIFORM (D1 follow-up).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
-               "slope_scale = 0.15, wind_config = '2gyre', taux_magnitude = 0.1, "// &
-               "coriolis_beta = 2.0e-11 /"//NL// &
-               "&ocean_vdiff_nml hvel_mom6 = .true., bbl_glue = .true. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "island"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.15"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "[ocean.vdiff]"//NL// &
+               "hvel_mom6 = true"//NL// &
+               "bbl_glue = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("balanced_vortex", "balanced_vortex_t0", "balance_rest", "balance_rest_t0", &
             "balance_keep_t0")
          ! Isolated balanced cold-core vortex (ic_config = 'balanced_vortex') on a
@@ -965,20 +1160,42 @@ contains
          ! so f(y) differs rank to rank.  The `_t0` twin takes zero steps: the
          ! seeded IC (h, T, face velocities incl. ghosts) alone must match.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'flat', max_depth = 1000.0, "// &
-               "coriolis_beta = 1.0e-10, coriolis_y_ref = 180000.0 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true. /"//NL// &
-               "&ocean_eos_nml eos = 'linear' /"//NL// &
-               "&ocean_ic_nml ic_config = 'balanced_vortex', alpha_T = 0.17, "// &
-               "rho_0 = 1035.0, vortex_x0 = 260000.0, vortex_y0 = 180000.0, "// &
-               "vortex_radius = 60000.0, vortex_hv = 300.0, vortex_dT = -2.0, "// &
-               "vortex_T_surf = 20.0, vortex_dT_dz = 1.5e-2, "// &
-               trim(vortex_balance)//" /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "flat"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "coriolis_beta = 1.0e-10"//NL// &
+               "coriolis_y_ref = 180000.0"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "linear"'//NL// &
+               "[ocean.ic]"//NL// &
+               'ic_config = "balanced_vortex"'//NL// &
+               "alpha_T = 0.17"//NL// &
+               "rho_0 = 1035.0"//NL// &
+               "vortex_x0 = 260000.0"//NL// &
+               "vortex_y0 = 180000.0"//NL// &
+               "vortex_radius = 60000.0"//NL// &
+               "vortex_hv = 300.0"//NL// &
+               "vortex_dT = -2.0"//NL// &
+               "vortex_T_surf = 20.0"//NL// &
+               "vortex_dT_dz = 1.5e-2"//NL// &
+               trim(vortex_balance)// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("weno7_pv")
          ! The island basin on the Sadourny enstrophy path with the weno7 PV
          ! face interpolation, at its gate's halo (stencil radius 4 + 1 =
@@ -988,15 +1205,31 @@ contains
          ! own ny = 24, so every 1xN tile (1x4: 6 rows) is wider than the
          ! 5-deep ghost band it sends.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = 24, nghost = 5, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
-               "slope_scale = 0.15, wind_config = '2gyre', taux_magnitude = 0.1, "// &
-               "coriolis_beta = 2.0e-11 /"//NL// &
-               "&ocean_coriolis_nml form = 'sadourny', pv_adv_scheme = 'weno7' /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = 24"//NL// &
+               "nghost = 5"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "island"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.15"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "[ocean.coriolis]"//NL// &
+               'form = "sadourny"'//NL// &
+               'pv_adv_scheme = "weno7"'//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("eulz", "eulz_periodic")
          ! Plain eulerian_z (per-step vertical advection pins h to the
          ! reference; no EPBL, no MLE): the vertical advection runs after the
@@ -1005,17 +1238,34 @@ contains
          ! (walls: seam ghosts only); "eulz_periodic" = the periodic channel
          ! of periodic_channel_zstar (wrap ghosts, also on one rank).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = -1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'eulerian_z' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = -1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "eulerian_z"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL
          if (label == "eulz_periodic") then
-            nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-                  "north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL
          else
-            nml = nml//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "wall"'//NL// &
+                  'east = "wall"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL
          end if
       case ("wave_drag_rough", "wave_drag_rough_periodic")
          ! Barotropic linear wave drag, form = 'roughness_proxy', over a
@@ -1025,17 +1275,34 @@ contains
          ! "_periodic" = re-entrant in x (the periodic edge ghost stays 0,
          ! as on one rank).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = -1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = -1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL
          if (label == "wave_drag_rough_periodic") then
-            nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-                  "north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL
          else
-            nml = nml//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "wall"'//NL// &
+                  'east = "wall"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL
          end if
       case ("bth_seamount_w2", "bth_seamount_w4", "bth_seamount_w8", &
             "bth_seamount_w2_b0", "bth_seamount_w4_b0", "bth_seamount_w8_b0", &
@@ -1047,44 +1314,83 @@ contains
          ! Wide-halo march-in geometries: a seamount over variable bathymetry,
          ! closed on four walls (`seamount`) or re-entrant west/east (`channel`).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL
          if (index(label, "bth_channel") == 1) then
-            nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-                  "north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL
          else if (index(label, "bthx_nomaskwall") == 1) then
-            nml = nml//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall', "// &
-                  "mask_wall_velocity = .false. /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "wall"'//NL// &
+                  'east = "wall"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL// &
+                  "mask_wall_velocity = false"//NL
          else
-            nml = nml//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "wall"'//NL// &
+                  'east = "wall"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "wall"'//NL
          end if
          if (index(label, "bthx_subdrag") == 1) &
-            nml = nml//"&ocean_bdrag_nml form = 'linear', r = 2.0e-3, hbbl = 10.0, bg_vel = 0.1 /"//NL
+            nml = nml//"[ocean.bdrag]"//NL//'form = "linear"'//NL//"r = 2.0e-3"//NL//"hbbl = 10.0"//NL//"bg_vel = 0.1"//NL
          ! A LIVE bottom drag, so the viscous-remnant chain (hvel_mom6 + bbl_glue are on by
          ! default) produces a non-trivial `av_rem` / `bt_rem` / `wt_u`: `bthx_chain` with
          ! the chain on, `bthx_nochain` with it off (the plain `bth_*` cases leave the drag
          ! at zero, which switches the glue off and the chain with it).
          if (index(label, "bthx_chain") == 1 .or. index(label, "bthx_nochain") == 1 .or. &
              index(label, "bthx_drgwave") == 1) &
-            nml = nml//"&ocean_bdrag_nml form = 'quadratic', cd = 3.0e-3, hbbl = 10.0 /"//NL
+            nml = nml//"[ocean.bdrag]"//NL//'form = "quadratic"'//NL//"cd = 3.0e-3"//NL//"hbbl = 10.0"//NL
       case ("bth_spherical_w2", "bth_spherical_w4", "bth_spherical_w8", &
             "bth_spherical_w2_b0", "bth_spherical_w4_b0", "bth_spherical_w8_b0")
          ! Wide-halo march-in on a lon-lat sector (seamount, Wright EOS).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 0.2, dy = 0.2 /"//NL// &
-               "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, lat_south = 20.0, "// &
-               "rad_earth = 6.371e6, coriolis_scheme = 'planetary' /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_eos_nml eos = 'wright' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0, wind_config = '2gyre', "// &
-               "taux_magnitude = 0.1 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 0.2"//NL// &
+               "dy = 0.2"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "spherical"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 20.0"//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "wright"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bth_trip_w2", "bth_trip_w4", "bth_trip_w8", "bth_trip_w4_b0", "bth_trip_w8_b0", &
             "bthx_tripsea_w4", "bthx_tripsea_w8", "bthx_tripsea_w4_b0")
          ! Wide-halo march-in across the TRIPOLAR north fold (Murray 1996 bipolar
@@ -1096,22 +1402,42 @@ contains
          ! the wide band's static fields differ column by column.  Real-size
          ! planet (the fixed `n_inner` must hold the gravity-wave CFL).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 7.5, dy = 0.75 /"//NL// &
-               "&ocean_grid_nml grid_config = 'tripolar', lon_west = 0.0, lat_south = 59.0, "// &
-               "phi_join = 74.0, lon_pole = 0.0, rad_earth = 6.371e6, "// &
-               "coriolis_scheme = 'planetary' /"//NL// &
-               "&physics_nml wind_stress_x = 0.3, wind_stress_y = 0.3 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 7.5"//NL// &
+               "dy = 0.75"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "tripolar"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 59.0"//NL// &
+               "phi_join = 74.0"//NL// &
+               "lon_pole = 0.0"//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[physics]"//NL// &
+               "wind_stress_x = 0.3"//NL// &
+               "wind_stress_y = 0.3"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL
          if (index(label, "bthx_tripsea") == 1) then
-            nml = nml//"&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-                  "edge_depth = 1500.0, slope_scale = 600000.0 /"//NL
+            nml = nml//"[ocean.topo]"//NL// &
+                  'topo_config = "seamount"'//NL// &
+                  "max_depth = 2000.0"//NL// &
+                  "edge_depth = 1500.0"//NL// &
+                  "slope_scale = 600000.0"//NL
          else
-            nml = nml//"&ocean_topo_nml topo_config = 'double_drake', max_depth = 1000.0, "// &
-                  "slope_scale = 0.2 /"//NL
+            nml = nml//"[ocean.topo]"//NL// &
+                  'topo_config = "double_drake"'//NL// &
+                  "max_depth = 1000.0"//NL// &
+                  "slope_scale = 0.2"//NL
          end if
-         nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'tripolar_fold' /"//NL
+         nml = nml//"[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "tripolar_fold"'//NL
       case ("bthx_trip_tides_w4", "bthx_trip_porous_w4", "bthx_trip_zfixed_w4")
          ! The fold composed with the per-solve wide traffic: an equilibrium body
          ! tide (`eta_forcing` copied in and exchanged once per solve, with the
@@ -1119,55 +1445,115 @@ contains
          ! closed faces (the two BT widths re-copied and re-exchanged once per
          ! solve).  Same tripolar cap as `bthx_tripsea` (seamount in the cap).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 7.5, dy = 0.75 /"//NL// &
-               "&ocean_grid_nml grid_config = 'tripolar', lon_west = 0.0, lat_south = 59.0, "// &
-               "phi_join = 74.0, lon_pole = 0.0, rad_earth = 6.371e6, "// &
-               "coriolis_scheme = 'planetary' /"//NL// &
-               "&physics_nml wind_stress_x = 0.3, wind_stress_y = 0.3 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 7.5"//NL// &
+               "dy = 0.75"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "tripolar"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 59.0"//NL// &
+               "phi_join = 74.0"//NL// &
+               "lon_pole = 0.0"//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[physics]"//NL// &
+               "wind_stress_x = 0.3"//NL// &
+               "wind_stress_y = 0.3"//NL
          if (index(label, "_zfixed_") > 0) then
-            nml = nml//"&vcoord_nml vcoord_type = 'z_fixed', zfixed_closed_faces = .true. /"//NL// &
-                  "&ocean_vmix_nml use_kpp = .false. /"//NL// &
-                  "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-                  "edge_depth = 300.0, slope_scale = 600000.0 /"//NL
+            nml = nml//"[vcoord]"//NL// &
+                  'vcoord_type = "z_fixed"'//NL// &
+                  "zfixed_closed_faces = true"//NL// &
+                  "[ocean.vmix]"//NL// &
+                  "use_kpp = false"//NL// &
+                  "[ocean.topo]"//NL// &
+                  'topo_config = "seamount"'//NL// &
+                  "max_depth = 2000.0"//NL// &
+                  "edge_depth = 300.0"//NL// &
+                  "slope_scale = 600000.0"//NL
          else if (index(label, "_porous_") > 0) then
-            nml = nml//"&vcoord_nml vcoord_type = 'zstar' /"//NL// &
-                  "&ocean_porous_nml enable = .true. /"//NL// &
-                  "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-                  "edge_depth = 1500.0, slope_scale = 600000.0 /"//NL
+            nml = nml//"[vcoord]"//NL// &
+                  'vcoord_type = "zstar"'//NL// &
+                  "[ocean.porous]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.topo]"//NL// &
+                  'topo_config = "seamount"'//NL// &
+                  "max_depth = 2000.0"//NL// &
+                  "edge_depth = 1500.0"//NL// &
+                  "slope_scale = 600000.0"//NL
          else
-            nml = nml//"&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-                  "&ocean_tides_nml enable = .true., constituents = 'M2,S2,K1,O1', "// &
-                  "ref_date = '2020-03-15', add_nodal = .true. /"//NL// &
-                  "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-                  "edge_depth = 1500.0, slope_scale = 600000.0 /"//NL
+            nml = nml//"[vcoord]"//NL// &
+                  'vcoord_type = "sigma"'//NL// &
+                  "[ocean.tides]"//NL// &
+                  "enable = true"//NL// &
+                  'constituents = "M2,S2,K1,O1"'//NL// &
+                  'ref_date = "2020-03-15"'//NL// &
+                  "add_nodal = true"//NL// &
+                  "[ocean.topo]"//NL// &
+                  'topo_config = "seamount"'//NL// &
+                  "max_depth = 2000.0"//NL// &
+                  "edge_depth = 1500.0"//NL// &
+                  "slope_scale = 600000.0"//NL
          end if
-         nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'tripolar_fold' /"//NL
+         nml = nml//"[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "tripolar_fold"'//NL
       case ("bthx_flather_w4", "bthx_flather_w8", "bthx_flather_w4_b0", "bthx_flather_w8_b0")
          ! Wide march-in with a Flather open east edge over the
          ! seamount.  (A tidal west edge was measured O(1) wrong -- the wide fast
          ! loop carries no model time -- and is now refused at configure; the
          ! stage that lifts it re-adds a `bthx_tidal_*` pair here.)
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL
-         nml = nml//"&ocean_bc_nml west = 'wall', east = 'open', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bthx_island_w4", "bthx_island_w8", "bthx_island_w4_b0", "bthx_island_w8_b0")
          ! Interior land block (static land mask) in the wide band.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
-               "slope_scale = 0.15, wind_config = '2gyre', taux_magnitude = 0.1, "// &
-               "coriolis_beta = 2.0e-11 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "island"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.15"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bthx_coast_w4", "bthx_coast_w8", "bthx_coast_w4_b0")
          ! LAND TOUCHING A FLATHER EDGE: file bathymetry whose land peninsulas
          ! meet the open east edge.  The model's metrics are zeroed at the land
@@ -1176,60 +1562,127 @@ contains
          ! unmasked widths (measured: u 1.3e-4 at the land faces, every field,
          ! also at 1x1).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'file', max_depth = 3000.0 /"//NL// &
-               "&output_nml bathymetry_file = '"//COAST_FILE//"', output_to_file = .false. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'open', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "file"'//NL// &
+               "max_depth = 3000.0"//NL// &
+               "[output]"//NL// &
+               'bathymetry_file = "'//COAST_FILE//'"'//NL// &
+               "output_to_file = false"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bthx_ffull_w4", "bthx_ffull_w8")
          ! Full-Flather open edge (cfl = dt*Cg*idx_cu at the edge face, which in
          ! the corner ghost row reads the model's wall-ghost metric).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'open', flather_form = 'full', "// &
-               "east_ext_u = 0.02, south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL// &
+               'flather_form = "full"'//NL// &
+               "east_ext_u = 0.02"//NL
       case ("bthx_tidal_w4", "bthx_tidal_w8")
          ! Tidal west edge (eta target at the model time) + Flather east edge.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.05 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_bc_nml west = 'tidal', east = 'open', south = 'wall', north = 'wall', "// &
-               "west_n_tidal = 2, west_tidal_amp = 0.5, 0.2, west_tidal_phase = 0.0, 1.0, "// &
-               "west_tidal_omega = 1.4051890e-4, 1.4544410e-4 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.05"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "tidal"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL// &
+               "west_n_tidal = 2"//NL// &
+               "west_tidal_amp = [0.5, 0.2]"//NL// &
+               "west_tidal_phase = [0.0, 1.0]"//NL// &
+               "west_tidal_omega = [1.4051890e-4, 1.4544410e-4]"//NL
       case ("bthx_tides_w4", "bthx_tides_w8", "bthx_sal_w4", "bthx_sal_w8")
          ! Equilibrium body tide (the `eta_forcing` seam) on a lon-lat sector,
          ! with a tidal west edge: the wide solve copies in and exchanges
          ! `eta_forcing` once per solve and receives the model time.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 0.2, dy = 0.2 /"//NL// &
-               "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, lat_south = 20.0, "// &
-               "rad_earth = 6.371e6, coriolis_scheme = 'planetary' /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_eos_nml eos = 'wright' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0, wind_config = '2gyre', "// &
-               "taux_magnitude = 0.1 /"//NL// &
-               "&ocean_bc_nml west = 'tidal', east = 'wall', south = 'wall', "// &
-               "north = 'wall', west_n_tidal = 4, "// &
-               "west_tidal_amp = 0.4, 0.2, 0.1, 0.08, "// &
-               "west_tidal_phase = 0.3, 1.1, 2.0, 4.0, "// &
-               "west_tidal_omega = 1.4051890e-4, 1.4544410e-4, 0.7292117e-4, 0.6759774e-4, "// &
-               "obc_tidal_nodal = .true. /"//NL// &
-               "&ocean_tides_nml enable = .true., constituents = 'M2,S2,K1,O1', "// &
-               "ref_date = '2020-03-15', add_nodal = .true."// &
-               trim(sal_s)//" /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 0.2"//NL// &
+               "dy = 0.2"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "spherical"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 20.0"//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "wright"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "tidal"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL// &
+               "west_n_tidal = 4"//NL// &
+               "west_tidal_amp = [0.4, 0.2, 0.1, 0.08]"//NL// &
+               "west_tidal_phase = [0.3, 1.1, 2.0, 4.0]"//NL// &
+               "west_tidal_omega = [1.4051890e-4, 1.4544410e-4, 0.7292117e-4, 0.6759774e-4]"//NL// &
+               "obc_tidal_nodal = true"//NL// &
+               "[ocean.tides]"//NL// &
+               "enable = true"//NL// &
+               'constituents = "M2,S2,K1,O1"'//NL// &
+               'ref_date = "2020-03-15"'//NL// &
+               "add_nodal = true"//NL// &
+               trim(sal_s)
       case ("bthx_psurf_w4", "bthx_psurfv_w4", "bthx_psurfv_w8")
          ! Surface-pressure loading rides the same `eta_forcing` seam.  The load
          ! here is UNIFORM (no file-free non-uniform path exists), and the kernel
@@ -1239,64 +1692,141 @@ contains
          ! `bthx_psurfv_*` is the same namelist with a spatially varying load
          ! written into `sf%p_surf` / `p_surf_atm` after setup (`apply_psurf_pattern`).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_forcing_nml enable_components = .true. /"//NL// &
-               "&ocean_psurf_nml enable = .true., p_surf_const = 500.0 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'open', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.forcing]"//NL// &
+               "enable_components = true"//NL// &
+               "[ocean.psurf]"//NL// &
+               "enable = true"//NL// &
+               "p_surf_const = 500.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bthx_super_w4", "bthx_super_w8")
          ! MOM6 supergrid (non-periodic lon-lat patch): metrics from the file,
          ! windowed per rank -- the wide clone takes them from the owners.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3 /"//NL// &
-               "&ocean_grid_nml grid_config = 'supergrid', supergrid_file = '"//SGB_FILE// &
-               "', coriolis_scheme = 'planetary', rad_earth = 6.371e6 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_eos_nml eos = 'wright' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0, wind_config = '2gyre', "// &
-               "taux_magnitude = 0.1 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "supergrid"'//NL// &
+               'supergrid_file = "'//SGB_FILE//'"'//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "wright"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bthx_porous_w4", "bthx_porous_w8")
          ! Porous barriers (the narrowed BT widths change once per outer step):
          ! re-entrant z* channel over a seamount, as `periodic_channel_zstar`.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = -1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'zstar' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_porous_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = -1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "zstar"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.porous]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("bthx_zfixed_w4", "bthx_zfixed_w8")
          ! z-level closed partial-step faces over a stepped seamount bed.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'z_fixed', zfixed_closed_faces = .true. /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 300.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_vmix_nml use_kpp = .false. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "z_fixed"'//NL// &
+               "zfixed_closed_faces = true"//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 300.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               "use_kpp = false"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("periodic_channel_zstar")
          ! Re-entrant channel over a seamount, z* (ALE remap every step).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = -1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'zstar' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_porous_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = -1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "zstar"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.porous]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("visc_rem_zstar")
          ! Closed, cooled Cartesian spoon basin, MOM6 z* (the 300 m rim
          ! carries bed fillers), with the visc_rem chain (producer +
@@ -1305,16 +1835,36 @@ contains
          ! needs the implicit drag fold, which refuses an HBBL-distributed
          ! drag: bed-only drag.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'zstar' /"//NL// &
-               "&ocean_topo_nml topo_config = 'spoon', max_depth = 3000.0, "// &
-               "edge_depth = 300.0, slope_scale = 300000.0 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -60.0 /"//NL// &
-               "&ocean_vdiff_nml implicit_drag = .true. /"//NL// &
-               "&ocean_bdrag_nml form = 'quadratic', cd = 3.0e-3, hbbl = 0.0 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "zstar"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "spoon"'//NL// &
+               "max_depth = 3000.0"//NL// &
+               "edge_depth = 300.0"//NL// &
+               "slope_scale = 300000.0"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "q_heat = -60.0"//NL// &
+               "[ocean.vdiff]"//NL// &
+               "implicit_drag = true"//NL// &
+               "[ocean.bdrag]"//NL// &
+               'form = "quadratic"'//NL// &
+               "cd = 3.0e-3"//NL// &
+               "hbbl = 0.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("perx_open_south", "perx_clamped_south", "pery_open_west", "perxy_fplane", &
             "bthx_perxo_w4", "bthx_perxo_w8", "bthx_perxc_w4", "bthx_perxc_w8", &
             "bthx_peryo_w4", "bthx_perxy_w4")
@@ -1325,25 +1875,48 @@ contains
          ! columns, leaving the corner at the wrap of Pass-1 ghost-row garbage
          ! (one rank) vs the exchange's (decomposed).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL
          select case (label)
          case ("perx_open_south", "bthx_perxo_w4", "bthx_perxo_w8")
-            nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'open', "// &
-                  "north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "open"'//NL// &
+                  'north = "wall"'//NL
          case ("perx_clamped_south", "bthx_perxc_w4", "bthx_perxc_w8")
-            nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'clamped', "// &
-                  "south_clamped_v = 0.01, north = 'wall' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "clamped"'//NL// &
+                  "south_clamped_v = 0.01"//NL// &
+                  'north = "wall"'//NL
          case ("pery_open_west", "bthx_peryo_w4")
-            nml = nml//"&ocean_bc_nml west = 'open', east = 'wall', south = 'periodic', "// &
-                  "north = 'periodic' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "open"'//NL// &
+                  'east = "wall"'//NL// &
+                  'south = "periodic"'//NL// &
+                  'north = "periodic"'//NL
          case default
-            nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'periodic', "// &
-                  "north = 'periodic' /"//NL
+            nml = nml//"[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "periodic"'//NL// &
+                  'north = "periodic"'//NL
          end select
       case ("periodic_sponge")
          ! Re-entrant channel, periodic west/east, with a relaxing sponge
@@ -1351,20 +1924,35 @@ contains
          ! Ocean 1-degree configuration the periodic-seam / sponge-seam-ghost
          ! bug (this test's `bud` capture) was found on: a periodic axis
          ! carrying a physical-span-only relaxation on the orthogonal one.
-         ! Legacy per-edge band sponge (not map-driven): simplest namelist
+         ! Legacy per-edge band sponge (not map-driven): simplest input
          ! that reaches `ocean_sponge_apply`/`ocean_sponge_apply_tracers`
          ! and the seam-ghost refresh gated on `sponge_seam` in
          ! `rdb_ocean_dyn.F90`.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.2 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'sponge', sponge_width = 3, sponge_strength = 1.0e-2, "// &
-               "sponge_relax_tracers = .true. /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.2"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "sponge"'//NL// &
+               "sponge_width = 3"//NL// &
+               "sponge_strength = 1.0e-2"//NL// &
+               "sponge_relax_tracers = true"//NL
       case ("drain_ratio", "drain_ratio_h3", "drain_ratio_weno5", "drain_ratio_weno7", &
             "drain_ratio_weno9")
          ! Windowed tracer-advection drain (`dt_tracer_advect_ratio = 4`, 12
@@ -1375,19 +1963,36 @@ contains
          ! `ppm_h3` drain reconstruction and the OM3 interval order
          ! (`diabatic_first = .false.`, pred_corr only).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = "//trim(sng)//", "// &
-               "dx = 250.0, dy = 250.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 1.0 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 1000.0 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -100.0 /"//NL// &
-               "&ocean_vmix_nml dt_therm_ratio = 4, dt_tracer_advect_ratio = 4"// &
-               ""//trim(drain_extra)//" /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = "//trim(sng)//NL// &
+               "dx = 250.0"//NL// &
+               "dy = 250.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 1.0"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 1000.0"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "q_heat = -100.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               "dt_therm_ratio = 4"//NL// &
+               "dt_tracer_advect_ratio = 4"//NL// &
+               trim(drain_extra)// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("wetdry_shoal")
-         ! Emergent shoal under dynamic wet/dry (`&ocean_wetdry_nml`): a seamount
+         ! Emergent shoal under dynamic wet/dry (`[ocean.wetdry]`): a seamount
          ! whose summit sits exactly at rest level (4 central cells seed dry,
          ! on all three seam crossings of the 2x1 / 1x2 / 2x2 splits), driven
          ! by a constant wind so the front sloshes through a ~3-cell radius and
@@ -1396,31 +2001,66 @@ contains
          ! flips on one rank).  ssp_rk2 only; `ppm_limit_pos` is the
          ! positivity limiter the wet/dry continuity needs.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 4000.0, dy = 4000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.05, wind_stress_y = 0.05 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2.0, "// &
-               "edge_depth = 0.0, slope_scale = 28000.0, wind_config = 'constant' /"//NL// &
-               "&ocean_continuity_nml ppm_limit_pos = .true. /"//NL// &
-               "&ocean_wetdry_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 4000.0"//NL// &
+               "dy = 4000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.05"//NL// &
+               "wind_stress_y = 0.05"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2.0"//NL// &
+               "edge_depth = 0.0"//NL// &
+               "slope_scale = 28000.0"//NL// &
+               'wind_config = "constant"'//NL// &
+               "[ocean.continuity]"//NL// &
+               "ppm_limit_pos = true"//NL// &
+               "[ocean.wetdry]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("wetdry_periodic")
          ! The shoal with periodic west/east: px = 1 wraps locally every
          ! substep, px > 1 turns the wrap into a seam.  Meridional wind only:
          ! a zonal wind on a periodic channel has no wall to stop it and the
          ! reference itself runs away (CFL panic) by step 96.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 4000.0, dy = 4000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.0, wind_stress_y = 0.02 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2.0, "// &
-               "edge_depth = 0.0, slope_scale = 28000.0, wind_config = 'constant' /"//NL// &
-               "&ocean_continuity_nml ppm_limit_pos = .true. /"//NL// &
-               "&ocean_wetdry_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 4000.0"//NL// &
+               "dy = 4000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.0"//NL// &
+               "wind_stress_y = 0.02"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2.0"//NL// &
+               "edge_depth = 0.0"//NL// &
+               "slope_scale = 28000.0"//NL// &
+               'wind_config = "constant"'//NL// &
+               "[ocean.continuity]"//NL// &
+               "ppm_limit_pos = true"//NL// &
+               "[ocean.wetdry]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("wetdry_file")
          ! An emergent shoal whose bathymetry is READ from a file (the windowed
          ! per-rank reader): a plateau at 0.07 m, inside the hysteresis band
@@ -1429,29 +2069,61 @@ contains
          ! seam ghosts from the file, so `engine_setup`'s cold-start exchange of
          ! `wd_wet_dyn` is not what this case exercises.)
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 4000.0, dy = 4000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.02, wind_stress_y = 0.02 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'file', max_depth = 0.4, wind_config = 'constant' /"//NL// &
-               "&output_nml bathymetry_file = '"//WD_BATHY_FILE//"', output_to_file = .false. /"//NL// &
-               "&ocean_continuity_nml ppm_limit_pos = .true. /"//NL// &
-               "&ocean_wetdry_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 4000.0"//NL// &
+               "dy = 4000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.02"//NL// &
+               "wind_stress_y = 0.02"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "file"'//NL// &
+               "max_depth = 0.4"//NL// &
+               'wind_config = "constant"'//NL// &
+               "[output]"//NL// &
+               'bathymetry_file = "'//WD_BATHY_FILE//'"'//NL// &
+               "output_to_file = false"//NL// &
+               "[ocean.continuity]"//NL// &
+               "ppm_limit_pos = true"//NL// &
+               "[ocean.wetdry]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("dtbt_reset", "dtbt_reset_period")
          ! Re-entrant channel with a Gaussian TRENCH (peak_depth > max_depth) at the
          ! domain centre, which on the odd 27 x 19 grid is the middle of cell (14, 10):
          ! the unique deepest, hence CFL-controlling, cell.  It is the first/last
          ! column and row of a 2x1 / 1x2 tile, so its limit reads h across the seam.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.2 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 3000.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.2"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 3000.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("wetdry_tidal_flat")
          ! Tidal flat: a beach (file bathymetry, 0.02 m at the west wall deepening
          ! to 1.0 m by i = 8, east edge column floored at 0.6 m) plus two shoals on the line j = 9.5 (one
@@ -1460,34 +2132,76 @@ contains
          ! open edge is split by py > 1 and the front reaches the corner where
          ! the j seam meets it.  Sigma, ssp_rk2.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 4000.0, dy = 4000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.0, wind_stress_y = 0.0 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'file', max_depth = 2.0, wind_config = 'constant' /"//NL// &
-               "&output_nml bathymetry_file = '"//WDT_BATHY_FILE//"', output_to_file = .false. /"//NL// &
-               "&ocean_continuity_nml ppm_limit_pos = .true. /"//NL// &
-               "&ocean_wetdry_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'tidal', south = 'wall', north = 'wall', "// &
-               "east_n_tidal = 1, east_tidal_amp = 0.25, east_tidal_phase = 0.0, "// &
-               "east_tidal_omega = 1.4051890e-4 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 4000.0"//NL// &
+               "dy = 4000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.0"//NL// &
+               "wind_stress_y = 0.0"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "file"'//NL// &
+               "max_depth = 2.0"//NL// &
+               'wind_config = "constant"'//NL// &
+               "[output]"//NL// &
+               'bathymetry_file = "'//WDT_BATHY_FILE//'"'//NL// &
+               "output_to_file = false"//NL// &
+               "[ocean.continuity]"//NL// &
+               "ppm_limit_pos = true"//NL// &
+               "[ocean.wetdry]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "tidal"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL// &
+               "east_n_tidal = 1"//NL// &
+               "east_tidal_amp = [0.25]"//NL// &
+               "east_tidal_phase = [0.0]"//NL// &
+               "east_tidal_omega = [1.4051890e-4]"//NL
       case ("wetdry_open_flat")
          ! The beach turned north-south (shallow north, 1.0 m at the south edge)
          ! under a TIDAL south edge and a Flather OPEN east edge (an open x open
          ! corner); shoals near the south edge at the i seam, beside the east edge
          ! and on the i seam (edge columns floored at 0.6 m).
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 4000.0, dy = 4000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.0, wind_stress_y = 0.0 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'file', max_depth = 2.0, wind_config = 'constant' /"//NL// &
-               "&output_nml bathymetry_file = '"//WDO_BATHY_FILE//"', output_to_file = .false. /"//NL// &
-               "&ocean_continuity_nml ppm_limit_pos = .true. /"//NL// &
-               "&ocean_wetdry_nml enable = .true. /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'open', south = 'tidal', north = 'wall', "// &
-               "south_n_tidal = 1, south_tidal_amp = 0.25, south_tidal_phase = 0.0, "// &
-               "south_tidal_omega = 1.4051890e-4 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 4000.0"//NL// &
+               "dy = 4000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.0"//NL// &
+               "wind_stress_y = 0.0"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "file"'//NL// &
+               "max_depth = 2.0"//NL// &
+               'wind_config = "constant"'//NL// &
+               "[output]"//NL// &
+               'bathymetry_file = "'//WDO_BATHY_FILE//'"'//NL// &
+               "output_to_file = false"//NL// &
+               "[ocean.continuity]"//NL// &
+               "ppm_limit_pos = true"//NL// &
+               "[ocean.wetdry]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "open"'//NL// &
+               'south = "tidal"'//NL// &
+               'north = "wall"'//NL// &
+               "south_n_tidal = 1"//NL// &
+               "south_tidal_amp = [0.25]"//NL// &
+               "south_tidal_phase = [0.0]"//NL// &
+               "south_tidal_omega = [1.4051890e-4]"//NL
       case ("tracer_ppm_h3")
          ! Re-entrant channel (periodic west/east) over a seamount, sigma, with
          ! the ppm_h3 horizontal tracer advection (Huynh edges + limiter, a
@@ -1495,54 +2209,118 @@ contains
          ! per-step path read tracer ghosts across the seam on every tile
          ! boundary and across the wrap.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.2 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 1500.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_vmix_nml tracer_advection_scheme = 'ppm_h3' /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.2"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 1500.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               'tracer_advection_scheme = "ppm_h3"'//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("open_obc")
          ! Tidal west edge (eta target) + Flather open east edge.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 10000.0, dy = 10000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.05, wind_stress_y = 0.02 /"//NL// &
-               "&vcoord_nml vcoord_type = 'zstar_sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 200.0, slope_scale = 40000.0 /"//NL// &
-               "&ocean_bc_nml west = 'tidal', east = 'open', south = 'wall', north = 'wall', "// &
-               "west_n_tidal = 1, west_tidal_amp = 0.5, west_tidal_phase = 0.0, "// &
-               "west_tidal_omega = 1.4051890e-4 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 10000.0"//NL// &
+               "dy = 10000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.05"//NL// &
+               "wind_stress_y = 0.02"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "zstar_sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 200.0"//NL// &
+               "slope_scale = 40000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "tidal"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL// &
+               "west_n_tidal = 1"//NL// &
+               "west_tidal_amp = [0.5]"//NL// &
+               "west_tidal_phase = [0.0]"//NL// &
+               "west_tidal_omega = [1.4051890e-4]"//NL
       case ("obc_clamped_xy")
          ! Clamped constant inflow on one x edge and one y edge, walls on the
          ! others: every edge is a fusable mode (wall zero or clamp), so the
          ! stand-alone BC sweeps are skipped and the clamped values come out of
          ! the Pass 2b / 2c selects.  bebt = 0.1 (default), bt_halo 0.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 10000.0, dy = 10000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.05, wind_stress_y = 0.02 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 200.0, slope_scale = 40000.0 /"//NL// &
-               "&ocean_bc_nml west = 'clamped', west_clamped_u = 0.01, east = 'wall', "// &
-               "south = 'clamped', south_clamped_v = 0.01, north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 10000.0"//NL// &
+               "dy = 10000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.05"//NL// &
+               "wind_stress_y = 0.02"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 200.0"//NL// &
+               "slope_scale = 40000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "clamped"'//NL// &
+               "west_clamped_u = 0.01"//NL// &
+               'east = "wall"'//NL// &
+               'south = "clamped"'//NL// &
+               "south_clamped_v = 0.01"//NL// &
+               'north = "wall"'//NL
       case ("obc_flather_ns")
          ! Flather south + tidal north edge, walls west / east: the u wall BC is
          ! fused (mode < 3 on both x edges) while v keeps its stand-alone sweep.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 10000.0, dy = 10000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.05, wind_stress_y = 0.02 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 200.0, slope_scale = 40000.0 /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'wall', south = 'open', north = 'tidal', "// &
-               "north_n_tidal = 1, north_tidal_amp = 0.5, north_tidal_phase = 0.0, "// &
-               "north_tidal_omega = 1.4051890e-4 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 10000.0"//NL// &
+               "dy = 10000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.05"//NL// &
+               "wind_stress_y = 0.02"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 200.0"//NL// &
+               "slope_scale = 40000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "wall"'//NL// &
+               'south = "open"'//NL// &
+               'north = "tidal"'//NL// &
+               "north_n_tidal = 1"//NL// &
+               "north_tidal_amp = [0.5]"//NL// &
+               "north_tidal_phase = [0.0]"//NL// &
+               "north_tidal_omega = [1.4051890e-4]"//NL
       case ("obc_epbl")
          ! Flather east edge, sigma, EPBL, cooled surface: the open-edge ghost
          ! columns are evolved by the continuity chain and the owned boundary
@@ -1559,32 +2337,81 @@ contains
          ! ghosts in the remainder; on an AVX-512 build (`-march=native`) the
          ! tile may sit differently in the vector width and this case may then
          ! not catch a regression.  That caveat does not apply to CI.
-         nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-               "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-               "&time_nml t_end = 21600.0, dt_fixed = 900.0 /"//NL// &
-               "&nonhydrostatic_nml nz_layers = 10 /"//NL// &
-               "&tracer_nml initial_temperature = 9.0, initial_salinity = 34.8, "// &
-               "T_init_surface = 16.0, T_init_bottom = 3.0, "// &
-               "S_init_surface = 34.6, S_init_bottom = 35.0 /"//NL// &
-               "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"'"//bt_extra//" /"//NL// &
-               "&ocean_hvisc_nml nu_h = 200.0, nu_4 = 1.0e11 /"//NL// &
-               "&ocean_diag_nml enabled = .false. /"//NL// &
-               "&ocean_eos_nml eos = 'linear' /"//NL// &
-               "&ocean_ic_nml T_ref = 10.0, S_ref = 35.0, alpha_T = 0.2, beta_S = 0.77, "// &
-               "rho_0 = 1027.0 /"//NL// &
-               "&ocean_bdrag_nml form = 'quadratic', cd = 0.003, bg_vel = 0.05, hbbl = 0.0 /"//NL// &
-               "&ocean_vdiff_nml implicit_drag = .true. /"//NL// &
-               "&grid_nml nx = 24, ny = 16, nghost = 4, dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.1, wind_stress_y = 0.0 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'spoon', max_depth = 2000.0, "// &
-               "edge_depth = 300.0, slope_scale = 150000.0, wind_config = 'constant', "// &
-               "coriolis_beta = 2.0e-11, coriolis_y_ref = 160000.0 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -60.0 /"//NL// &
-               "&ocean_vmix_nml use_kpp = .false. /"//NL// &
-               "&ocean_epbl_nml enable = .true., mld_use_prev_guess = .true., "// &
-               "mstar_scheme = 'om4' /"//NL// &
-               "&ocean_bc_nml west = 'wall', east = 'open', south = 'wall', north = 'wall' /"//NL
+         nml = "[sim]"//NL// &
+               'sim_type = "ocean"'//NL// &
+               "[mpi]"//NL// &
+               "px = "//trim(spx)//NL// &
+               "py = "//trim(spy)//NL// &
+               "[time]"//NL// &
+               "t_end = 21600.0"//NL// &
+               "dt_fixed = 900.0"//NL// &
+               "[nonhydrostatic]"//NL// &
+               "nz_layers = 10"//NL// &
+               "[tracer]"//NL// &
+               "initial_temperature = 9.0"//NL// &
+               "initial_salinity = 34.8"//NL// &
+               "T_init_surface = 16.0"//NL// &
+               "T_init_bottom = 3.0"//NL// &
+               "S_init_surface = 34.6"//NL// &
+               "S_init_bottom = 35.0"//NL// &
+               "[ocean.bt]"//NL// &
+               "auto_n_inner = true"//NL// &
+               'split_scheme = "'//scheme//'"'//NL// &
+               bt_extra// &
+               "[ocean.hvisc]"//NL// &
+               "nu_h = 200.0"//NL// &
+               "nu_4 = 1.0e11"//NL// &
+               "[ocean.diag]"//NL// &
+               "enabled = false"//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "linear"'//NL// &
+               "[ocean.ic]"//NL// &
+               "T_ref = 10.0"//NL// &
+               "S_ref = 35.0"//NL// &
+               "alpha_T = 0.2"//NL// &
+               "beta_S = 0.77"//NL// &
+               "rho_0 = 1027.0"//NL// &
+               "[ocean.bdrag]"//NL// &
+               'form = "quadratic"'//NL// &
+               "cd = 0.003"//NL// &
+               "bg_vel = 0.05"//NL// &
+               "hbbl = 0.0"//NL// &
+               "[ocean.vdiff]"//NL// &
+               "implicit_drag = true"//NL// &
+               "[grid]"//NL// &
+               "nx = 24"//NL// &
+               "ny = 16"//NL// &
+               "nghost = 4"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "wind_stress_y = 0.0"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "spoon"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 300.0"//NL// &
+               "slope_scale = 150000.0"//NL// &
+               'wind_config = "constant"'//NL// &
+               "coriolis_beta = 2.0e-11"//NL// &
+               "coriolis_y_ref = 160000.0"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "q_heat = -60.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               "use_kpp = false"//NL// &
+               "[ocean.epbl]"//NL// &
+               "enable = true"//NL// &
+               "mld_use_prev_guess = true"//NL// &
+               'mstar_scheme = "om4"'//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "wall"'//NL// &
+               'east = "open"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("chapman_obc")
          ! Chapman radiation on the east AND north edges (both split by the
          ! decomposition: py > 1 splits the east line, px > 1 the north one)
@@ -1593,15 +2420,32 @@ contains
          ! edge-mean eta target and the SW-corner phase-speed scale are
          ! global quantities; a per-rank partial mean breaks the compare.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 10000.0, dy = 10000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4, wind_stress_x = 0.05, wind_stress_y = 0.02 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 500.0, slope_scale = 40000.0 /"//NL// &
-               "&ocean_bc_nml west = 'tidal', east = 'chapman', south = 'wall', north = 'chapman', "// &
-               "west_n_tidal = 1, west_tidal_amp = 0.5, west_tidal_phase = 0.0, "// &
-               "west_tidal_omega = 1.4051890e-4 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 10000.0"//NL// &
+               "dy = 10000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "wind_stress_x = 0.05"//NL// &
+               "wind_stress_y = 0.02"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 500.0"//NL// &
+               "slope_scale = 40000.0"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "tidal"'//NL// &
+               'east = "chapman"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "chapman"'//NL// &
+               "west_n_tidal = 1"//NL// &
+               "west_tidal_amp = [0.5]"//NL// &
+               "west_tidal_phase = [0.0]"//NL// &
+               "west_tidal_omega = [1.4051890e-4]"//NL
       case ("tripolar", "redi_cfl_fold", "drain_ratio_fold", "drain_ratio_fold_h3", "eulz_tripolar")
          ! Analytic tripolar cap (59N-83N, phi_join 74N) closed by the north
          ! fold, periodic in x, under a constant wind, with the double-Drake
@@ -1612,24 +2456,46 @@ contains
          ! through the distributed fold exchange, 1xN through the local
          ! kernels.  `compare` is size-agnostic.
          nml = common// &
-               "&grid_nml nx = 30, ny = 24, nghost = 3, dx = 12.0, dy = 1.0 /"//NL// &
-               "&ocean_grid_nml grid_config = 'tripolar', lon_west = 0.0, lat_south = 59.0, "// &
-               "phi_join = 74.0, lon_pole = 0.0, rad_earth = "//trim(rad_earth_s)//", "// &
-               "coriolis_scheme = 'planetary' /"//NL// &
-               "&physics_nml wind_stress_x = "//trim(wind_s)//", wind_stress_y = "//trim(wind_y_s)//" /"//NL// &
-               "&vcoord_nml vcoord_type = '"//trim(merge("eulerian_z", "sigma     ", label == "eulz_tripolar"))//"' /"//NL// &
-               "&ocean_topo_nml topo_config = 'double_drake', max_depth = 1000.0, "// &
-               "slope_scale = 0.2 /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'tripolar_fold' /"//NL
+               "[grid]"//NL// &
+               "nx = 30"//NL// &
+               "ny = 24"//NL// &
+               "nghost = 3"//NL// &
+               "dx = 12.0"//NL// &
+               "dy = 1.0"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "tripolar"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 59.0"//NL// &
+               "phi_join = 74.0"//NL// &
+               "lon_pole = 0.0"//NL// &
+               "rad_earth = "//trim(rad_earth_s)//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[physics]"//NL// &
+               "wind_stress_x = "//trim(wind_s)//NL// &
+               "wind_stress_y = "//trim(wind_y_s)//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "'//trim(merge("eulerian_z", "sigma     ", label == "eulz_tripolar"))//'"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "double_drake"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.2"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "tripolar_fold"'//NL
          if (label == "drain_ratio_fold" .or. label == "drain_ratio_fold_h3") then
             ! Windowed tracer drain (ratio 4) across the tripolar fold.  A
             ! 1/100-size planet (rad_earth) brings the accumulated window
             ! Courant number above 0.5 so the sub-cycle runs >1 pass, and
             ! the cap rows (fold seam) carry the flow; thermodynamics on.
             nml = nml// &
-                  "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -100.0 /"//NL// &
-                  "&ocean_vmix_nml dt_therm_ratio = 4, dt_tracer_advect_ratio = 4 /"//NL
+                  "[ocean.thermo]"//NL// &
+                  "enable_thermodynamics = true"//NL// &
+                  "q_heat = -100.0"//NL// &
+                  "[ocean.vmix]"//NL// &
+                  "dt_therm_ratio = 4"//NL// &
+                  "dt_tracer_advect_ratio = 4"//NL
          end if
          if (label == "redi_cfl_fold") then
             ! Redi at a diffusivity far above the explicit-diffusion limit
@@ -1637,10 +2503,14 @@ contains
             ! n_itt > 1 passes, each followed by a tracer-halo refresh that
             ! must cross the fold and the periodic seam.
             nml = nml// &
-                  "&ocean_eos_nml eos = 'wright' /"//NL// &
-                  "&ocean_slopes_nml enable = .true. /"//NL// &
-                  "&ocean_redi_nml enable = .true., khtr = 2.0e6, "// &
-                  "check_diffusive_cfl = .true. /"//NL
+                  "[ocean.eos]"//NL// &
+                  'eos = "wright"'//NL// &
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.redi]"//NL// &
+                  "enable = true"//NL// &
+                  "khtr = 2.0e6"//NL// &
+                  "check_diffusive_cfl = true"//NL
          end if
       case ("spherical", "closures", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
             "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
@@ -1653,50 +2523,87 @@ contains
          ! OM3-parity labels (the `select case` after the block below) each
          ! add ONE feature to this basin.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = "//trim(sng)//", "// &
-               "dx = 1.0, dy = 1.0 /"//NL// &
-               "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, lat_south = 20.0, "// &
-               "rad_earth = 6.371e6, coriolis_scheme = 'planetary' /"//NL// &
-               "&vcoord_nml vcoord_type = '"// &
-               trim(merge("zstar     ", merge("eulerian_z", "sigma     ", label == "eulz_epbl_mle"), &
-                          label == "diabatic_end"))// &
-               "' /"//NL// &
-               "&ocean_eos_nml eos = 'wright' /"//NL// &
-               "&ocean_topo_nml topo_config = 'spoon', max_depth = 3000.0, "// &
-               "edge_depth = 300.0, slope_scale = 300000.0, wind_config = '2gyre', "// &
-               "taux_magnitude = 0.1 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = "//trim(sng)//NL// &
+               "dx = 1.0"//NL// &
+               "dy = 1.0"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "spherical"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 20.0"//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "'//trim(merge("zstar     ", merge("eulerian_z", "sigma     ", label == "eulz_epbl_mle"), &
+                                             label == "diabatic_end"))//'"'//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "wright"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "spoon"'//NL// &
+               "max_depth = 3000.0"//NL// &
+               "edge_depth = 300.0"//NL// &
+               "slope_scale = 300000.0"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.1"//NL
          ! `body_tide_nodal`: the equilibrium body tide (four constituents, with the
          ! nodal correction, per-cell `tides_build_struct` sin/cos on the lon-lat
          ! tile) plus a tidal west edge on the same four constituents with
          ! `obc_tidal_nodal` (host phase reduction + `safe_cos`).  Every other
          ! label keeps four walls.
          if (label == "body_tide_nodal") then
-            sph_bc = "&ocean_bc_nml west = 'tidal', east = 'wall', south = 'wall', "// &
-                     "north = 'wall', west_n_tidal = 4, "// &
-                     "west_tidal_amp = 0.4, 0.2, 0.1, 0.08, "// &
-                     "west_tidal_phase = 0.3, 1.1, 2.0, 4.0, "// &
-                     "west_tidal_omega = 1.4051890e-4, 1.4544410e-4, 0.7292117e-4, 0.6759774e-4, "// &
-                     "obc_tidal_nodal = .true. /"//NL// &
-                     "&ocean_tides_nml enable = .true., constituents = 'M2,S2,K1,O1', "// &
-                     "ref_date = '2020-03-15', add_nodal = .true. /"//NL
+            sph_bc = "[ocean.bc]"//NL// &
+                     'west = "tidal"'//NL// &
+                     'east = "wall"'//NL// &
+                     'south = "wall"'//NL// &
+                     'north = "wall"'//NL// &
+                     "west_n_tidal = 4"//NL// &
+                     "west_tidal_amp = [0.4, 0.2, 0.1, 0.08]"//NL// &
+                     "west_tidal_phase = [0.3, 1.1, 2.0, 4.0]"//NL// &
+                     "west_tidal_omega = [1.4051890e-4, 1.4544410e-4, 0.7292117e-4, 0.6759774e-4]"//NL// &
+                     "obc_tidal_nodal = true"//NL// &
+                     "[ocean.tides]"//NL// &
+                     "enable = true"//NL// &
+                     'constituents = "M2,S2,K1,O1"'//NL// &
+                     'ref_date = "2020-03-15"'//NL// &
+                     "add_nodal = true"//NL
          else
-            sph_bc = "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
+            sph_bc = "[ocean.bc]"//NL// &
+                     'west = "wall"'//NL// &
+                     'east = "wall"'//NL// &
+                     'south = "wall"'//NL// &
+                     'north = "wall"'//NL
          end if
          nml = nml//sph_bc
          if (label == "closures") then
             nml = nml// &
-                  "&ocean_vmix_nml use_kpp = .false. /"//NL// &
-                  "&ocean_epbl_nml enable = .true. /"//NL// &
-                  "&ocean_foxkemper_nml enable = .true. /"//NL// &
-                  "&ocean_slopes_nml enable = .true. /"//NL// &
-                  "&ocean_gm_nml enable = .true. /"//NL// &
-                  "&ocean_meke_nml enable = .true. /"//NL// &
-                  "&ocean_redi_nml enable = .true., khtr = 100.0 /"//NL// &
-                  "&ocean_kappa_shear_nml enable = .true. /"//NL// &
-                  "&ocean_tidal_mixing_nml enable = .true., e_uniform = 1.0e-3 /"//NL// &
-                  "&ocean_conv_nml enable = .true. /"//NL// &
-                  "&ocean_geothermal_nml enable = .true. /"//NL// &
-                  "&ocean_hdiff_nml kappa_h = 100.0 /"//NL
+                  "[ocean.vmix]"//NL// &
+                  "use_kpp = false"//NL// &
+                  "[ocean.epbl]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.foxkemper]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.gm]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.meke]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.redi]"//NL// &
+                  "enable = true"//NL// &
+                  "khtr = 100.0"//NL// &
+                  "[ocean.kappa_shear]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.tidal_mixing]"//NL// &
+                  "enable = true"//NL// &
+                  "e_uniform = 1.0e-3"//NL// &
+                  "[ocean.conv]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.geothermal]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.hdiff]"//NL// &
+                  "kappa_h = 100.0"//NL
          end if
          select case (label)
          case ("eulz_epbl_mle")
@@ -1704,68 +2611,111 @@ contains
             ! with EPBL and Fox-Kemper MLE: the pair that once drifted at
             ! round-off under ssp_rk2.
             nml = nml// &
-                  "&ocean_vmix_nml use_kpp = .false. /"//NL// &
-                  "&ocean_epbl_nml enable = .true., mstar_scheme = 'om4', "// &
-                  "mld_use_prev_guess = .true. /"//NL// &
-                  "&ocean_foxkemper_nml enable = .true., use_mom_mixrate = .true., "// &
-                  "mld_decay_time = 86400.0 /"//NL
+                  "[ocean.vmix]"//NL// &
+                  "use_kpp = false"//NL// &
+                  "[ocean.epbl]"//NL// &
+                  "enable = true"//NL// &
+                  'mstar_scheme = "om4"'//NL// &
+                  "mld_use_prev_guess = true"//NL// &
+                  "[ocean.foxkemper]"//NL// &
+                  "enable = true"//NL// &
+                  "use_mom_mixrate = true"//NL// &
+                  "mld_decay_time = 86400.0"//NL
          case ("gm_ebt_struct")
             ! GM with the EBT vertical structure of KhTh (the structure is the
             ! wave-speed slot's `ebt_struct`, a per-cell field read at both
             ! cells of every face).
             nml = nml// &
-                  "&ocean_slopes_nml enable = .true. /"//NL// &
-                  "&ocean_wavespeed_nml enable = .true., use_ebt = .true. /"//NL// &
-                  "&ocean_gm_nml enable = .true., khth = 500.0, use_ebt_struct = .true. /"//NL
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.wavespeed]"//NL// &
+                  "enable = true"//NL// &
+                  "use_ebt = true"//NL// &
+                  "[ocean.gm]"//NL// &
+                  "enable = true"//NL// &
+                  "khth = 500.0"//NL// &
+                  "use_ebt_struct = true"//NL
          case ("gm_fgnv")
             ! GM with the FGNV streamfunction (a tridiagonal BVP per face
             ! column on the cg1 of the two bounding cells).
             nml = nml// &
-                  "&ocean_slopes_nml enable = .true. /"//NL// &
-                  "&ocean_wavespeed_nml enable = .true. /"//NL// &
-                  "&ocean_gm_nml enable = .true., khth = 500.0, use_fgnv = .true., "// &
-                  "fgnv_filter_scale = 0.1 /"//NL
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.wavespeed]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.gm]"//NL// &
+                  "enable = true"//NL// &
+                  "khth = 500.0"//NL// &
+                  "use_fgnv = true"//NL// &
+                  "fgnv_filter_scale = 0.1"//NL
          case ("meke_gm_work")
             ! MEKE sourced from the work of the final bolus transports, fed
             ! back into the VarMix KhTh (`khth_fac`) so the source reaches
             ! the state: with the feedback off the MEKE field alone changes.
             nml = nml// &
-                  "&ocean_slopes_nml enable = .true. /"//NL// &
-                  "&ocean_wavespeed_nml enable = .true. /"//NL// &
-                  "&ocean_varmix_nml enable = .true., khth = 500.0 /"//NL// &
-                  "&ocean_gm_nml enable = .true., khth = 500.0, gm_src_form = 'work' /"//NL// &
-                  "&ocean_meke_nml enable = .true., gmcoeff = 0.15, damping = 1.0e-6, "// &
-                  "khth_fac = 1.0, alpha_grid = 1.0 /"//NL
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.wavespeed]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.varmix]"//NL// &
+                  "enable = true"//NL// &
+                  "khth = 500.0"//NL// &
+                  "[ocean.gm]"//NL// &
+                  "enable = true"//NL// &
+                  "khth = 500.0"//NL// &
+                  'gm_src_form = "work"'//NL// &
+                  "[ocean.meke]"//NL// &
+                  "enable = true"//NL// &
+                  "gmcoeff = 0.15"//NL// &
+                  "damping = 1.0e-6"//NL// &
+                  "khth_fac = 1.0"//NL// &
+                  "alpha_grid = 1.0"//NL
          case ("vmix_no_interior")
             ! No interior (shear / PP81) closure: KPP boundary layer only.
             nml = nml// &
-                  "&ocean_vmix_nml interior_closure = 'none' /"//NL
+                  "[ocean.vmix]"//NL// &
+                  'interior_closure = "none"'//NL
          case ("tidal_files", "tidal_polzin")
             ! Tidal mixing with `tideamp` and `h2` read from a whole-grid
             ! file (each rank reads its own band); `tidal_polzin` adds the
             ! Polzin stretched-height vertical profile.
             nml = nml// &
-                  "&ocean_tidal_mixing_nml enable = .true., e_compute = .true., "// &
-                  "tideamp_source = 'file', tideamp_file = '"//TIDE_FILE//"', "// &
-                  "h2_source = 'file', h2_file = '"//TIDE_FILE//"', "// &
-                  "kd_max = 0.1, energy_limiter = 'reinject', bed_share = 'lump'"
-            if (label == "tidal_polzin") nml = nml//", profile = 'polzin'"
-            nml = nml//" /"//NL
+                  "[ocean.tidal_mixing]"//NL// &
+                  "enable = true"//NL// &
+                  "e_compute = true"//NL// &
+                  'tideamp_source = "file"'//NL// &
+                  'tideamp_file = "'//TIDE_FILE//'"'//NL// &
+                  'h2_source = "file"'//NL// &
+                  'h2_file = "'//TIDE_FILE//'"'//NL// &
+                  "kd_max = 0.1"//NL// &
+                  'energy_limiter = "reinject"'//NL// &
+                  'bed_share = "lump"'//NL
+            if (label == "tidal_polzin") nml = nml//'profile = "polzin"'//NL
          case ("bbl_lotw")
             ! Law-of-the-wall BBL tracer mixing: needs the per-face viscous
             ! BBL (bbl_glue + a bottom drag with hbbl > 0) under it.
             nml = nml// &
-                  "&ocean_vdiff_nml hvel_mom6 = .true., bbl_glue = .true. /"//NL// &
-                  "&ocean_bdrag_nml form = 'quadratic', cd = 3.0e-3, hbbl = 10.0, "// &
-                  "bg_vel = 0.1 /"//NL// &
-                  "&ocean_bbl_mixing_nml enable = .true. /"//NL
+                  "[ocean.vdiff]"//NL// &
+                  "hvel_mom6 = true"//NL// &
+                  "bbl_glue = true"//NL// &
+                  "[ocean.bdrag]"//NL// &
+                  'form = "quadratic"'//NL// &
+                  "cd = 3.0e-3"//NL// &
+                  "hbbl = 10.0"//NL// &
+                  "bg_vel = 0.1"//NL// &
+                  "[ocean.bbl_mixing]"//NL// &
+                  "enable = true"//NL
          case ("diabatic_end")
             ! OM3 ordering of the thermo interval: surface heat flux +
             ! KPP vertical tracer diffusion applied at the interval end,
             ! then the ALE remap (pred_corr only; the loop skips ssp_rk2).
             nml = nml// &
-                  "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -100.0 /"//NL// &
-                  "&ocean_vmix_nml dt_therm_ratio = 2, diabatic_first = .false. /"//NL
+                  "[ocean.thermo]"//NL// &
+                  "enable_thermodynamics = true"//NL// &
+                  "q_heat = -100.0"//NL// &
+                  "[ocean.vmix]"//NL// &
+                  "dt_therm_ratio = 2"//NL// &
+                  "diabatic_first = false"//NL
          end select
       case ("obc_radiation_sponge", "obc_sponge_east")
          ! Orlanski-radiating open south edge with tracer reservoirs, a
@@ -1777,19 +2727,35 @@ contains
             sponge_e = "sponge"
          end if
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 10000.0, dy = 10000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.0e-4 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 2000.0, "// &
-               "edge_depth = 500.0, slope_scale = 40000.0, wind_config = '2gyre', "// &
-               "taux_magnitude = 0.05 /"//NL// &
-               "&ocean_bc_nml west = '"//trim(sponge_w)//"', east = '"//trim(sponge_e)// &
-               "', south = 'open', "// &
-               "north = 'clamped', north_clamped_v = -0.01, sponge_width = 3, "// &
-               "sponge_strength = 1.0e-4, sponge_relax_tracers = .true., "// &
-               "radiation_scheme = 'orlanski', res_lscale_out = 20000.0, "// &
-               "res_lscale_in = 20000.0 /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 10000.0"//NL// &
+               "dy = 10000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.0e-4"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 2000.0"//NL// &
+               "edge_depth = 500.0"//NL// &
+               "slope_scale = 40000.0"//NL// &
+               'wind_config = "2gyre"'//NL// &
+               "taux_magnitude = 0.05"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "'//trim(sponge_w)//'"'//NL// &
+               'east = "'//trim(sponge_e)//'"'//NL// &
+               'south = "open"'//NL// &
+               'north = "clamped"'//NL// &
+               "north_clamped_v = -0.01"//NL// &
+               "sponge_width = 3"//NL// &
+               "sponge_strength = 1.0e-4"//NL// &
+               "sponge_relax_tracers = true"//NL// &
+               'radiation_scheme = "orlanski"'//NL// &
+               "res_lscale_out = 20000.0"//NL// &
+               "res_lscale_in = 20000.0"//NL
       case ("file_readers", "file_readers_zstar_full", "file_readers_zstar")
          ! The three per-rank windowed readers (supergrid, bathymetry,
          ! z-level T/S IC) on files the test writes, with the global-1-degree
@@ -1803,23 +2769,54 @@ contains
          ! ML is the top layer alone, mu(0) - mu(-1) = 0, and MLE moves
          ! nothing.
          nml = common// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3 /"//NL// &
-               "&ocean_grid_nml grid_config = 'supergrid', supergrid_file = '"//SG_FILE// &
-               "', coriolis_scheme = 'planetary', rad_earth = 6.371e6 /"//NL// &
-               "&physics_nml wind_stress_x = 0.08, wind_stress_y = 0.0 /"//NL// &
-               "&ocean_topo_nml topo_config = 'file', max_depth = 3000.0 /"//NL// &
-               "&output_nml bathymetry_file = '"//BATHY_FILE//"', output_to_file = .false. /"//NL// &
-               "&ocean_zinit_nml enable = .true., source = 'file', file = '"//ZINIT_FILE//"' /"//NL// &
-               "&ocean_pgf_nml form = 'fv_mom6' /"//NL// &
-               "&ocean_coriolis_nml form = 'sadourny_energy' /"//NL// &
-               "&ocean_eos_nml eos = 'wright' /"//NL// &
-               "&ocean_bdrag_nml form = 'quadratic', cd = 3.0e-3, hbbl = 10.0, bg_vel = 0.1 /"//NL// &
-               "&ocean_redi_nml enable = .true., khtr = 600.0 /"//NL// &
-               "&ocean_vmix_nml use_kpp = .false. /"//NL// &
-               "&ocean_epbl_nml enable = .true. /"//NL// &
-               "&ocean_foxkemper_nml enable = .true., ce = 0.08 /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "supergrid"'//NL// &
+               'supergrid_file = "'//SG_FILE//'"'//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "rad_earth = 6.371e6"//NL// &
+               "[physics]"//NL// &
+               "wind_stress_x = 0.08"//NL// &
+               "wind_stress_y = 0.0"//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "file"'//NL// &
+               "max_depth = 3000.0"//NL// &
+               "[output]"//NL// &
+               'bathymetry_file = "'//BATHY_FILE//'"'//NL// &
+               "output_to_file = false"//NL// &
+               "[ocean.zinit]"//NL// &
+               "enable = true"//NL// &
+               'source = "file"'//NL// &
+               'file = "'//ZINIT_FILE//'"'//NL// &
+               "[ocean.pgf]"//NL// &
+               'form = "fv_mom6"'//NL// &
+               "[ocean.coriolis]"//NL// &
+               'form = "sadourny_energy"'//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "wright"'//NL// &
+               "[ocean.bdrag]"//NL// &
+               'form = "quadratic"'//NL// &
+               "cd = 3.0e-3"//NL// &
+               "hbbl = 10.0"//NL// &
+               "bg_vel = 0.1"//NL// &
+               "[ocean.redi]"//NL// &
+               "enable = true"//NL// &
+               "khtr = 600.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               "use_kpp = false"//NL// &
+               "[ocean.epbl]"//NL// &
+               "enable = true"//NL// &
+               "[ocean.foxkemper]"//NL// &
+               "enable = true"//NL// &
+               "ce = 0.08"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("sea_ice", "sea_ice_transport")
          ! Sea ice on the ocean's decomposition (thermo + EVP dynamics +
          ! the ice->ocean stress blend; category transport off): a cold,
@@ -1841,71 +2838,159 @@ contains
          ! even -1.2 degC at the surface) melts every physical cell out at
          ! the first thermo window and leaves the EVP, the transport and
          ! the blend nothing to move.
-         nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-               "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-               "&time_nml t_end = 86400.0, dt_fixed = 900.0 /"//NL// &
-               "&nonhydrostatic_nml nz_layers = 4 /"//NL// &
-               "&tracer_nml initial_temperature = -1.83, initial_salinity = 34.0, "// &
-               "T_init_surface = -1.82, T_init_bottom = -1.835 /"//NL// &
-               "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"'"//bt_extra//" /"//NL// &
-               "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', "// &
-               "smag_ah = .true. /"//NL// &
-               "&ocean_diag_nml enabled = .false. /"//NL// &
-               "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-               "dx = 20000.0, dy = 20000.0 /"//NL// &
-               "&physics_nml coriolis_f = 1.4e-4, wind_stress_x = 0.1, wind_stress_y = 0.04 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, "// &
-               "edge_depth = 800.0, slope_scale = 60000.0 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -100.0 /"//NL// &
-               "&ocean_vmix_nml dt_therm_ratio = 2 /"//NL// &
-               "&ocean_ice_nml enable = .true., ncat = 5, nk_ice = 2, air_temp = -20.0, "// &
-               "restore_lambda = 20.0, sw_down = 0.0, dynamics = .true., "// &
-               "evp_sub_steps = 30, cfl_trunc = 0.01, project_ci = .true., "// &
-               "transport = "//merge(".true. ", ".false.", label == "sea_ice_transport")// &
-               ", adv_substeps = 2 /"//NL// &
-               "&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7 /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'wall' /"//NL
+         nml = "[sim]"//NL// &
+               'sim_type = "ocean"'//NL// &
+               "[mpi]"//NL// &
+               "px = "//trim(spx)//NL// &
+               "py = "//trim(spy)//NL// &
+               "[time]"//NL// &
+               "t_end = 86400.0"//NL// &
+               "dt_fixed = 900.0"//NL// &
+               "[nonhydrostatic]"//NL// &
+               "nz_layers = 4"//NL// &
+               "[tracer]"//NL// &
+               "initial_temperature = -1.83"//NL// &
+               "initial_salinity = 34.0"//NL// &
+               "T_init_surface = -1.82"//NL// &
+               "T_init_bottom = -1.835"//NL// &
+               "[ocean.bt]"//NL// &
+               "auto_n_inner = true"//NL// &
+               'split_scheme = "'//scheme//'"'//NL// &
+               bt_extra// &
+               "[ocean.hvisc]"//NL// &
+               "nu_h = 200.0"//NL// &
+               'lateral_closure = "smagorinsky"'//NL// &
+               "smag_ah = true"//NL// &
+               "[ocean.diag]"//NL// &
+               "enabled = false"//NL// &
+               "[grid]"//NL// &
+               "nx = "//trim(snx)//NL// &
+               "ny = "//trim(sny)//NL// &
+               "nghost = 3"//NL// &
+               "dx = 20000.0"//NL// &
+               "dy = 20000.0"//NL// &
+               "[physics]"//NL// &
+               "coriolis_f = 1.4e-4"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "wind_stress_y = 0.04"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "seamount"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "edge_depth = 800.0"//NL// &
+               "slope_scale = 60000.0"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "q_heat = -100.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               "dt_therm_ratio = 2"//NL// &
+               "[ocean.ice]"//NL// &
+               "enable = true"//NL// &
+               "ncat = 5"//NL// &
+               "nk_ice = 2"//NL// &
+               "air_temp = -20.0"//NL// &
+               "restore_lambda = 20.0"//NL// &
+               "sw_down = 0.0"//NL// &
+               "dynamics = true"//NL// &
+               "evp_sub_steps = 30"//NL// &
+               "cfl_trunc = 0.01"//NL// &
+               "project_ci = true"//NL// &
+               "transport = "//merge("true ", "false", label == "sea_ice_transport")//NL// &
+               "adv_substeps = 2"//NL// &
+               "[ocean.ice_ic]"//NL// &
+               'conc_config = "uniform"'//NL// &
+               "h_ice = 1.0"//NL// &
+               "conc = 0.7"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "wall"'//NL
       case ("sea_ice_fold", "sea_ice_fold_nodyn")
          ! Sea ice on the tripolar cap (A7, #143): the `tripolar` grid / land /
          ! fold + the `sea_ice_transport` ice block (cold column just above
          ! the liquidus, partial uniform cover, CFL clip live, `project_ci`,
          ! 2 advective substeps), under an oblique wind so the ice drifts
          ! into the fold row.  `_nodyn` switches the EVP off.
-         nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-               "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-               "&time_nml t_end = 86400.0, dt_fixed = 900.0 /"//NL// &
-               "&nonhydrostatic_nml nz_layers = 4 /"//NL// &
-               "&tracer_nml initial_temperature = -1.83, initial_salinity = 34.0, "// &
-               "T_init_surface = -1.82, T_init_bottom = -1.835 /"//NL// &
-               "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"'"//bt_extra//" /"//NL// &
-               "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', "// &
-               "smag_ah = .true. /"//NL// &
-               "&ocean_diag_nml enabled = .false. /"//NL// &
-               "&grid_nml nx = 30, ny = 24, nghost = 3, dx = 12.0, dy = 1.0 /"//NL// &
-               "&ocean_grid_nml grid_config = 'tripolar', lon_west = 0.0, lat_south = 59.0, "// &
-               "phi_join = 74.0, lon_pole = 0.0, rad_earth = 6.378e6, "// &
-               "coriolis_scheme = 'planetary' /"//NL// &
-               "&physics_nml wind_stress_x = 0.1, wind_stress_y = 0.04 /"//NL// &
-               "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-               "&ocean_topo_nml topo_config = 'double_drake', max_depth = 1000.0, "// &
-               "slope_scale = 0.2 /"//NL// &
-               "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -100.0 /"//NL// &
-               "&ocean_vmix_nml dt_therm_ratio = 2 /"//NL// &
-               "&ocean_ice_nml enable = .true., ncat = 5, nk_ice = 2, air_temp = -20.0, "// &
-               "restore_lambda = 20.0, sw_down = 0.0, "// &
+         nml = "[sim]"//NL// &
+               'sim_type = "ocean"'//NL// &
+               "[mpi]"//NL// &
+               "px = "//trim(spx)//NL// &
+               "py = "//trim(spy)//NL// &
+               "[time]"//NL// &
+               "t_end = 86400.0"//NL// &
+               "dt_fixed = 900.0"//NL// &
+               "[nonhydrostatic]"//NL// &
+               "nz_layers = 4"//NL// &
+               "[tracer]"//NL// &
+               "initial_temperature = -1.83"//NL// &
+               "initial_salinity = 34.0"//NL// &
+               "T_init_surface = -1.82"//NL// &
+               "T_init_bottom = -1.835"//NL// &
+               "[ocean.bt]"//NL// &
+               "auto_n_inner = true"//NL// &
+               'split_scheme = "'//scheme//'"'//NL// &
+               bt_extra// &
+               "[ocean.hvisc]"//NL// &
+               "nu_h = 200.0"//NL// &
+               'lateral_closure = "smagorinsky"'//NL// &
+               "smag_ah = true"//NL// &
+               "[ocean.diag]"//NL// &
+               "enabled = false"//NL// &
+               "[grid]"//NL// &
+               "nx = 30"//NL// &
+               "ny = 24"//NL// &
+               "nghost = 3"//NL// &
+               "dx = 12.0"//NL// &
+               "dy = 1.0"//NL// &
+               "[ocean.grid]"//NL// &
+               'grid_config = "tripolar"'//NL// &
+               "lon_west = 0.0"//NL// &
+               "lat_south = 59.0"//NL// &
+               "phi_join = 74.0"//NL// &
+               "lon_pole = 0.0"//NL// &
+               "rad_earth = 6.378e6"//NL// &
+               'coriolis_scheme = "planetary"'//NL// &
+               "[physics]"//NL// &
+               "wind_stress_x = 0.1"//NL// &
+               "wind_stress_y = 0.04"//NL// &
+               "[vcoord]"//NL// &
+               'vcoord_type = "sigma"'//NL// &
+               "[ocean.topo]"//NL// &
+               'topo_config = "double_drake"'//NL// &
+               "max_depth = 1000.0"//NL// &
+               "slope_scale = 0.2"//NL// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "q_heat = -100.0"//NL// &
+               "[ocean.vmix]"//NL// &
+               "dt_therm_ratio = 2"//NL// &
+               "[ocean.ice]"//NL// &
+               "enable = true"//NL// &
+               "ncat = 5"//NL// &
+               "nk_ice = 2"//NL// &
+               "air_temp = -20.0"//NL// &
+               "restore_lambda = 20.0"//NL// &
+               "sw_down = 0.0"//NL// &
                ice_dyn// &
-               "transport = .true., adv_substeps = 2 /"//NL// &
-               "&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7 /"//NL// &
-               "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-               "north = 'tripolar_fold' /"//NL
+               "transport = true"//NL// &
+               "adv_substeps = 2"//NL// &
+               "[ocean.ice_ic]"//NL// &
+               'conc_config = "uniform"'//NL// &
+               "h_ice = 1.0"//NL// &
+               "conc = 0.7"//NL// &
+               "[ocean.bc]"//NL// &
+               'west = "periodic"'//NL// &
+               'east = "periodic"'//NL// &
+               'south = "wall"'//NL// &
+               'north = "tripolar_fold"'//NL
       case ("bulk_flux", "bulk_flux_ice", "bulk_flux_fold", "bulk_flux_sw", "bulk_flux_fw", &
             "bulk_flux_ice_fw", "bulk_flux_bl", "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", &
             "bulk_flux_bl_ratio2", "bulk_flux_ice_fold", "bulk_flux_fw_mass", "bulk_flux_fw_mass_fold", &
             "fw_mass_deferred", "fw_mass_deferred_nowin", "fw_mass_thin")
-         ! Atmosphere-driven bulk forcing (`&ocean_atm_forcing_nml` +
-         ! `&ocean_bulk_flux_nml`): nine prescribed atmospheric fields from
+         ! Atmosphere-driven bulk forcing (`[ocean.atm_forcing]` +
+         ! `[ocean.bulk_flux]`): nine prescribed atmospheric fields from
          ! files the test writes (spatially NON-uniform, non-symmetric in
          ! both directions), regridded per rank, turned into stress + heat +
          ! freshwater fluxes at the cell centres and averaged to faces
@@ -1922,7 +3007,7 @@ contains
          ! position shows in T.  Gate for the safe-math adoption of
          ! `rdb_atm_state`/`rdb_ocean_bulk_flux`/`rdb_ocean_surface_flux`.
          ! `bulk_flux_fw` / `bulk_flux_ice_fw`: `bulk_flux` / `bulk_flux_ice` with
-         ! `&ocean_forcing_nml freshwater = 'virtual'` (the virtual salt flux of
+         ! `[ocean.forcing] freshwater = 'virtual'` (the virtual salt flux of
          ! P - E, rain and snow on open water, and the rain through the ice).
          ! `bulk_flux_fw_mass` / `bulk_flux_fw_mass_fold`: `bulk_flux` / `bulk_flux_fold` with
          ! `freshwater = 'mass'`: the real Boussinesq P - E on the spoon basin / across the tripolar
@@ -1945,75 +3030,133 @@ contains
          ! (the bulk consumer), so a stale ghost flux makes the seam tile disagree with
          ! its neighbour (and the serial periodic seam with the interior).  `_bl_sw`
          ! adds `sw_source = 'q_sw'` so `sw_net` is read in the ghosts too.
-         nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-               "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-               "&time_nml t_end = 86400.0, dt_fixed = 900.0, start_date = '2000-06-21' /"//NL// &
-               "&nonhydrostatic_nml nz_layers = "//merge("10", "4 ", &
-                                                       index(label, "bulk_flux_bl") == 1 .or. label == "fw_mass_thin")//" /"//NL// &
-               "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"' /"//NL// &
-               "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', "// &
-               "smag_ah = .true. /"//NL// &
-               "&ocean_diag_nml enabled = .false. /"//NL// &
-               "&ocean_eos_nml eos = 'wright' /"//NL
+         nml = "[sim]"//NL// &
+               'sim_type = "ocean"'//NL// &
+               "[mpi]"//NL// &
+               "px = "//trim(spx)//NL// &
+               "py = "//trim(spy)//NL// &
+               "[time]"//NL// &
+               "t_end = 86400.0"//NL// &
+               "dt_fixed = 900.0"//NL// &
+               'start_date = "2000-06-21"'//NL// &
+               "[nonhydrostatic]"//NL// &
+               "nz_layers = "//merge("10", "4 ", &
+                                     index(label, "bulk_flux_bl") == 1 .or. label == "fw_mass_thin")//NL// &
+               "[ocean.bt]"//NL// &
+               "auto_n_inner = true"//NL// &
+               'split_scheme = "'//scheme//'"'//NL// &
+               bt_extra// &
+               "[ocean.hvisc]"//NL// &
+               "nu_h = 200.0"//NL// &
+               'lateral_closure = "smagorinsky"'//NL// &
+               "smag_ah = true"//NL// &
+               "[ocean.diag]"//NL// &
+               "enabled = false"//NL// &
+               "[ocean.eos]"//NL// &
+               'eos = "wright"'//NL
          if (label == "bulk_flux_sw" .or. label == "bulk_flux_bl_sw") then
-            nml = nml//"&ocean_thermo_nml enable_thermodynamics = .true., sw_pen_frac = 0.6, "// &
-                  "sw_source = 'q_sw' /"//NL
+            nml = nml//"[ocean.thermo]"//NL// &
+                  "enable_thermodynamics = true"//NL// &
+                  "sw_pen_frac = 0.6"//NL// &
+                  'sw_source = "q_sw"'//NL
          else
-            nml = nml//"&ocean_thermo_nml enable_thermodynamics = .true. /"//NL
+            nml = nml//"[ocean.thermo]"//NL// &
+                  "enable_thermodynamics = true"//NL
          end if
          nml = nml// &
-               "&ocean_forcing_nml enable_components = .true."// &
-               merge(", freshwater = 'virtual'", repeat(" ", 24), &
-                     label == "bulk_flux_fw" .or. label == "bulk_flux_ice_fw")// &
-               fw_mass_keys(label)//" /"//NL// &
-               "&ocean_bulk_flux_nml enable = .true., n_iter = 5, z_wind = 10.0, "// &
-               "z_ta = 10.0 /"//NL
+               "[ocean.forcing]"//NL// &
+               "enable_components = true"//NL// &
+               trim(merge('freshwater = "virtual"'//NL, repeat(" ", 23), &
+                          label == "bulk_flux_fw" .or. label == "bulk_flux_ice_fw"))// &
+               fw_mass_keys(label)// &
+               "[ocean.bulk_flux]"//NL// &
+               "enable = true"//NL// &
+               "n_iter = 5"//NL// &
+               "z_wind = 10.0"//NL// &
+               "z_ta = 10.0"//NL
          if (label == "bulk_flux_bl_epbl") then
-            nml = nml//"&ocean_vmix_nml use_kpp = .false. /"//NL// &
-                  "&ocean_epbl_nml enable = .true. /"//NL
+            nml = nml//"[ocean.vmix]"//NL// &
+                  "use_kpp = false"//NL// &
+                  "[ocean.epbl]"//NL// &
+                  "enable = true"//NL
          end if
          if (label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. label == "bulk_flux_ice_fold") then
             wl = ATM_COLD_LIST
             if (label == "bulk_flux_ice_fold") wl = ATM_CRSE_COLD_LIST
             nml = nml// &
-                  "&tracer_nml initial_temperature = -1.83, initial_salinity = 34.0, "// &
-                  "T_init_surface = -1.82, T_init_bottom = -1.835 /"//NL// &
-                  "&ocean_atm_forcing_nml enable = .true., time_mode = 'interannual', "// &
-                  "filelist_tas = '"//trim(wl)//"', filelist_huss = '"//trim(wl)// &
-                  "', filelist_uas = '"//trim(wl)//"', filelist_vas = '"//trim(wl)// &
-                  "', filelist_psl = '"//trim(wl)//"', filelist_rlds = '"//trim(wl)// &
-                  "', filelist_rsds = '"//trim(wl)//"', filelist_prra = '"//trim(wl)// &
-                  "', filelist_prsn = '"//trim(wl)//"' /"//NL// &
-                  "&ocean_vmix_nml dt_therm_ratio = 2 /"//NL// &
-                  "&ocean_ice_nml enable = .true., ncat = 5, nk_ice = 2, "// &
-                  "restore_lambda = 20.0, dynamics = .true., evp_sub_steps = 30, "// &
-                  "cfl_trunc = 0.01, project_ci = .true., transport = .true., "// &
-                  "adv_substeps = 2 /"//NL// &
-                  "&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7 /"//NL
+                  "[tracer]"//NL// &
+                  "initial_temperature = -1.83"//NL// &
+                  "initial_salinity = 34.0"//NL// &
+                  "T_init_surface = -1.82"//NL// &
+                  "T_init_bottom = -1.835"//NL// &
+                  "[ocean.atm_forcing]"//NL// &
+                  "enable = true"//NL// &
+                  'time_mode = "interannual"'//NL// &
+                  'filelist_tas = "'//trim(wl)//'"'//NL// &
+                  'filelist_huss = "'//trim(wl)//'"'//NL// &
+                  'filelist_uas = "'//trim(wl)//'"'//NL// &
+                  'filelist_vas = "'//trim(wl)//'"'//NL// &
+                  'filelist_psl = "'//trim(wl)//'"'//NL// &
+                  'filelist_rlds = "'//trim(wl)//'"'//NL// &
+                  'filelist_rsds = "'//trim(wl)//'"'//NL// &
+                  'filelist_prra = "'//trim(wl)//'"'//NL// &
+                  'filelist_prsn = "'//trim(wl)//'"'//NL// &
+                  "[ocean.vmix]"//NL// &
+                  "dt_therm_ratio = 2"//NL// &
+                  "[ocean.ice]"//NL// &
+                  "enable = true"//NL// &
+                  "ncat = 5"//NL// &
+                  "nk_ice = 2"//NL// &
+                  "restore_lambda = 20.0"//NL// &
+                  "dynamics = true"//NL// &
+                  "evp_sub_steps = 30"//NL// &
+                  "cfl_trunc = 0.01"//NL// &
+                  "project_ci = true"//NL// &
+                  "transport = true"//NL// &
+                  "adv_substeps = 2"//NL// &
+                  "[ocean.ice_ic]"//NL// &
+                  'conc_config = "uniform"'//NL// &
+                  "h_ice = 1.0"//NL// &
+                  "conc = 0.7"//NL
          else
             wl = ATM_WARM_LIST
             if (label == "bulk_flux_fold" .or. label == "bulk_flux_fw_mass_fold") wl = ATM_CRSE_LIST
             if (index(label, "bulk_flux_bl") == 1) wl = ATM_COLD_LIST
             if (label == "bulk_flux_bl_fold") wl = ATM_CRSE_COLD_LIST
             nml = nml// &
-                  "&tracer_nml initial_temperature = 12.0, initial_salinity = 35.0, "// &
-                  "T_init_surface = 20.0, T_init_bottom = 4.0 /"//NL// &
-                  "&ocean_atm_forcing_nml enable = .true., time_mode = 'interannual', "// &
-                  "filelist_tas = '"//trim(wl)//"', filelist_huss = '"//trim(wl)// &
-                  "', filelist_uas = '"//trim(wl)//"', filelist_vas = '"//trim(wl)// &
-                  "', filelist_psl = '"//trim(wl)//"', filelist_rlds = '"//trim(wl)// &
-                  "', filelist_rsds = '"//trim(wl)//"', filelist_prra = '"//trim(wl)// &
-                  "', filelist_prsn = '"//trim(wl)//"' /"//NL
+                  "[tracer]"//NL// &
+                  "initial_temperature = 12.0"//NL// &
+                  "initial_salinity = 35.0"//NL// &
+                  "T_init_surface = 20.0"//NL// &
+                  "T_init_bottom = 4.0"//NL// &
+                  "[ocean.atm_forcing]"//NL// &
+                  "enable = true"//NL// &
+                  'time_mode = "interannual"'//NL// &
+                  'filelist_tas = "'//trim(wl)//'"'//NL// &
+                  'filelist_huss = "'//trim(wl)//'"'//NL// &
+                  'filelist_uas = "'//trim(wl)//'"'//NL// &
+                  'filelist_vas = "'//trim(wl)//'"'//NL// &
+                  'filelist_psl = "'//trim(wl)//'"'//NL// &
+                  'filelist_rlds = "'//trim(wl)//'"'//NL// &
+                  'filelist_rsds = "'//trim(wl)//'"'//NL// &
+                  'filelist_prra = "'//trim(wl)//'"'//NL// &
+                  'filelist_prsn = "'//trim(wl)//'"'//NL
          end if
          if (label == "bulk_flux_bl_ratio2") then
-            nml = nml//"&ocean_vmix_nml dt_therm_ratio = 2, diabatic_first = .false. /"//NL
+            nml = nml//"[ocean.vmix]"//NL// &
+                  "dt_therm_ratio = 2"//NL// &
+                  "diabatic_first = false"//NL
          end if
          if (label == "fw_mass_deferred") then
-            nml = nml//"&ocean_vmix_nml dt_therm_ratio = 2, diabatic_first = .false., "// &
-                  "dt_tracer_advect_ratio = 2 /"//NL
+            nml = nml//"[ocean.vmix]"//NL// &
+                  "dt_therm_ratio = 2"//NL// &
+                  "diabatic_first = false"//NL// &
+                  "dt_tracer_advect_ratio = 2"//NL
          end if
          if (label == "fw_mass_deferred_nowin") then
-            nml = nml//"&ocean_vmix_nml dt_therm_ratio = 2, diabatic_first = .false. /"//NL
+            nml = nml//"[ocean.vmix]"//NL// &
+                  "dt_therm_ratio = 2"//NL// &
+                  "diabatic_first = false"//NL
          end if
          if (label == "bulk_flux_fold" .or. label == "bulk_flux_bl_fold" .or. &
              label == "bulk_flux_ice_fold" .or. label == "bulk_flux_fw_mass_fold") then
@@ -2026,38 +3169,73 @@ contains
             ! of `phi_join`, so the bilinear state regrid has a meridional
             ! gradient over the whole cap, not only in longitude.
             nml = nml// &
-                  "&grid_nml nx = 30, ny = 24, nghost = 3, dx = 12.0, dy = 1.0 /"//NL// &
-                  "&ocean_grid_nml grid_config = 'tripolar', lon_west = 0.0, "// &
-                  "lat_south = 59.0, phi_join = 74.0, lon_pole = 0.0, "// &
-                  "rad_earth = 6.378e6, coriolis_scheme = 'planetary' /"//NL// &
-                  "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-                  "&ocean_topo_nml topo_config = 'double_drake', max_depth = "// &
-                  trim(merge("100.0 ", "1000.0", label == "bulk_flux_bl_fold"))// &
-                  ", slope_scale = 0.2 /"//NL// &
-                  "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', "// &
-                  "north = 'tripolar_fold' /"//NL
+                  "[grid]"//NL// &
+                  "nx = 30"//NL// &
+                  "ny = 24"//NL// &
+                  "nghost = 3"//NL// &
+                  "dx = 12.0"//NL// &
+                  "dy = 1.0"//NL// &
+                  "[ocean.grid]"//NL// &
+                  'grid_config = "tripolar"'//NL// &
+                  "lon_west = 0.0"//NL// &
+                  "lat_south = 59.0"//NL// &
+                  "phi_join = 74.0"//NL// &
+                  "lon_pole = 0.0"//NL// &
+                  "rad_earth = 6.378e6"//NL// &
+                  'coriolis_scheme = "planetary"'//NL// &
+                  "[vcoord]"//NL// &
+                  'vcoord_type = "sigma"'//NL// &
+                  "[ocean.topo]"//NL// &
+                  'topo_config = "double_drake"'//NL// &
+                  "max_depth = "//trim(merge("100.0 ", "1000.0", label == "bulk_flux_bl_fold"))//NL// &
+                  "slope_scale = 0.2"//NL// &
+                  "[ocean.bc]"//NL// &
+                  'west = "periodic"'//NL// &
+                  'east = "periodic"'//NL// &
+                  'south = "wall"'//NL// &
+                  'north = "tripolar_fold"'//NL
          else
             nml = nml// &
-                  "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, "// &
-                  "dx = 1.0, dy = 1.0 /"//NL// &
-                  "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, "// &
-                  "lat_south = 20.0, rad_earth = 6.371e6, "// &
-                  "coriolis_scheme = 'planetary' /"//NL// &
-                  "&vcoord_nml vcoord_type = 'sigma' /"//NL// &
-                  "&ocean_topo_nml topo_config = 'spoon', max_depth = 3000.0, "// &
-                  "edge_depth = 300.0, slope_scale = 300000.0 /"//NL
+                  "[grid]"//NL// &
+                  "nx = "//trim(snx)//NL// &
+                  "ny = "//trim(sny)//NL// &
+                  "nghost = 3"//NL// &
+                  "dx = 1.0"//NL// &
+                  "dy = 1.0"//NL// &
+                  "[ocean.grid]"//NL// &
+                  'grid_config = "spherical"'//NL// &
+                  "lon_west = 0.0"//NL// &
+                  "lat_south = 20.0"//NL// &
+                  "rad_earth = 6.371e6"//NL// &
+                  'coriolis_scheme = "planetary"'//NL// &
+                  "[vcoord]"//NL// &
+                  'vcoord_type = "sigma"'//NL// &
+                  "[ocean.topo]"//NL// &
+                  'topo_config = "spoon"'//NL// &
+                  "max_depth = 3000.0"//NL// &
+                  "edge_depth = 300.0"//NL// &
+                  "slope_scale = 300000.0"//NL
             if (index(label, "bulk_flux_bl") == 1) then
                ! 100 m / ten layers; the spoon's rim stays deeper than 60 m.
-               nml = nml(:index(nml, "&ocean_topo_nml") - 1)// &
-                     "&ocean_topo_nml topo_config = 'spoon', max_depth = 100.0, "// &
-                     "edge_depth = 60.0, slope_scale = 300000.0 /"//NL
+               nml = nml(:index(nml, "[ocean.topo]") - 1)// &
+                     "[ocean.topo]"//NL// &
+                     'topo_config = "spoon"'//NL// &
+                     "max_depth = 100.0"//NL// &
+                     "edge_depth = 60.0"//NL// &
+                     "slope_scale = 300000.0"//NL
             end if
             if (label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. index(label, "bulk_flux_bl") == 1) then
-               nml = nml//"&ocean_bc_nml west = 'periodic', east = 'periodic', "// &
-                     "south = 'wall', north = 'wall' /"//NL
+               nml = nml//"[ocean.bc]"//NL// &
+                     'west = "periodic"'//NL// &
+                     'east = "periodic"'//NL// &
+                     'south = "wall"'//NL// &
+                     'north = "wall"'//NL
             else
-               nml = nml//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', "// &
-                     "north = 'wall' /"//NL
+               nml = nml//"[ocean.bc]"//NL// &
+                     'west = "wall"'//NL// &
+                     'east = "wall"'//NL// &
+                     'south = "wall"'//NL// &
+                     'north = "wall"'//NL
             end if
          end if
       case default
@@ -2070,33 +3248,41 @@ contains
       ! rank from the exchanged bathymetry) and its on-target seed both
       ! straddle the rank seams.
       if (label == "file_readers") then
-         nml = nml//"&vcoord_nml vcoord_type = 'z_fixed', zfixed_closed_faces = .true., "// &
-               "z_fixed_profile = 'tanh', z_fixed_dz_top = 100.0 /"//NL
+         nml = nml//"[vcoord]"//NL// &
+               'vcoord_type = "z_fixed"'//NL// &
+               "zfixed_closed_faces = true"//NL// &
+               'z_fixed_profile = "tanh"'//NL// &
+               "z_fixed_dz_top = 100.0"//NL
       else if (label == "file_readers_zstar_full") then
-         nml = nml//"&vcoord_nml vcoord_type = 'zstar_full', zstar_h_surf_target = 1500.0, "// &
-               "zfixed_closed_faces = .true. /"//NL
+         nml = nml//"[vcoord]"//NL// &
+               'vcoord_type = "zstar_full"'//NL// &
+               "zstar_h_surf_target = 1500.0"//NL// &
+               "zfixed_closed_faces = true"//NL
       else if (label == "file_readers_zstar") then
          ! MOM6 z*: the z_fixed staircase (the same fillers, the same mask)
          ! with every live layer dilated by the column's (H + eta)/H each
          ! regrid, and the IC seeded on the eta = 0 target.
-         nml = nml//"&vcoord_nml vcoord_type = 'zstar', zfixed_closed_faces = .true. /"//NL
+         nml = nml//"[vcoord]"//NL// &
+               'vcoord_type = "zstar"'//NL// &
+               "zfixed_closed_faces = true"//NL
       end if
       if (label /= "file_readers" .and. label /= "file_readers_zstar_full" .and. &
           label /= "file_readers_zstar" .and. label /= "wetdry_file" .and. &
           label /= "wetdry_tidal_flat" .and. label /= "wetdry_open_flat" .and. &
           index(label, "bthx_coast") /= 1) then
-         nml = nml//"&output_nml output_to_file = .false. /"//NL
+         nml = nml//"[output]"//NL// &
+               "output_to_file = false"//NL
       end if
    end function case_nml
 
    function cice_ice_nml(label, scheme, px, py) result(nml)
-      !! The CICE-port sea ice (`&ocean_ice_nml scheme = 'cice'`) on the ocean's decomposition (stage A,
+      !! The CICE-port sea ice (`[ocean.ice] scheme = 'cice'`) on the ocean's decomposition (stage A,
       !! no fold): the full step (import, atmosphere, thermodynamics + ITD, dynamics with the category
       !! strength, remap transport, ridging, hand-off) on a cold column just above the liquidus under an
       !! oblique wind.  `cice_ice`: the re-entrant channel over a seamount (the ice crosses the wrap seam
       !! and every rank seam); `_wall`: a closed flat basin; `_island`: a closed basin with an interior
       !! land block (land crossing the seams); `_bulk`: the channel under the prescribed atmosphere of
-      !! `&ocean_atm_forcing_nml` (the atmosphere-prepare path with regridded, non-uniform fields).
+      !! `[ocean.atm_forcing]` (the atmosphere-prepare path with regridded, non-uniform fields).
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
       character(len=:), allocatable :: nml
@@ -2105,7 +3291,11 @@ contains
       character(len=:), allocatable :: bc, topo, atm, lbl
       logical :: led
       integer :: a_v, b_v
+      character(len=:), allocatable :: bt_force
 
+      ! Forced width (RDB_BITID_BT_HALO / `+w<W>`) on the decomposed legs, as `case_nml` does.
+      bt_force = ""
+      if (forced_width() >= 0) bt_force = "bt_halo = "//itoa(forced_width())//NL
       ! `<case>_led`: the case with the named-term ledger on
       led = .false.
       lbl = trim(label)
@@ -2119,104 +3309,244 @@ contains
       write (spy, '(i0)') py
       write (snx, '(i0)') NX_G
       write (sny, '(i0)') NY_G
-      bc = "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'wall', north = 'wall' /"//NL
-      topo = "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, edge_depth = 800.0, "// &
-             "slope_scale = 60000.0 /"//NL
-      atm = "&ocean_ice_atm_nml uni_tas = 255.0, uni_rlds = 180.0, uni_uas = 8.0, uni_vas = 2.0 /"//NL
+      bc = "[ocean.bc]"//NL// &
+           'west = "periodic"'//NL// &
+           'east = "periodic"'//NL// &
+           'south = "wall"'//NL// &
+           'north = "wall"'//NL
+      topo = "[ocean.topo]"//NL// &
+             'topo_config = "seamount"'//NL// &
+             "max_depth = 1000.0"//NL// &
+             "edge_depth = 800.0"//NL// &
+             "slope_scale = 60000.0"//NL
+      atm = "[ocean.ice_atm]"//NL// &
+            "uni_tas = 255.0"//NL// &
+            "uni_rlds = 180.0"//NL// &
+            "uni_uas = 8.0"//NL// &
+            "uni_vas = 2.0"//NL
       if (lbl == "cice_ice_pp") then
          ! periodic in BOTH directions: the corner ghosts and both wraps, on every split
-         bc = "&ocean_bc_nml west = 'periodic', east = 'periodic', south = 'periodic', north = 'periodic' /"//NL
-         topo = "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, slope_scale = 0.15 /"//NL
+         bc = "[ocean.bc]"//NL// &
+              'west = "periodic"'//NL// &
+              'east = "periodic"'//NL// &
+              'south = "periodic"'//NL// &
+              'north = "periodic"'//NL
+         topo = "[ocean.topo]"//NL// &
+                'topo_config = "island"'//NL// &
+                "max_depth = 1000.0"//NL// &
+                "slope_scale = 0.15"//NL
       end if
       if (lbl == "cice_ice_wall") then
-         bc = "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
-         topo = "&ocean_topo_nml topo_config = 'flat', max_depth = 1000.0 /"//NL
+         bc = "[ocean.bc]"//NL// &
+              'west = "wall"'//NL// &
+              'east = "wall"'//NL// &
+              'south = "wall"'//NL// &
+              'north = "wall"'//NL
+         topo = "[ocean.topo]"//NL// &
+                'topo_config = "flat"'//NL// &
+                "max_depth = 1000.0"//NL
       end if
       if (lbl == "cice_ice_island") then
-         bc = "&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', north = 'wall' /"//NL
-         topo = "&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, slope_scale = 0.15 /"//NL
+         bc = "[ocean.bc]"//NL// &
+              'west = "wall"'//NL// &
+              'east = "wall"'//NL// &
+              'south = "wall"'//NL// &
+              'north = "wall"'//NL
+         topo = "[ocean.topo]"//NL// &
+                'topo_config = "island"'//NL// &
+                "max_depth = 1000.0"//NL// &
+                "slope_scale = 0.15"//NL
       end if
-      nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-            "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-            "&time_nml t_end = 86400.0, dt_fixed = 900.0 /"//NL// &
-            "&nonhydrostatic_nml nz_layers = 4 /"//NL// &
-            "&tracer_nml initial_temperature = -1.83, initial_salinity = 34.0, "// &
-            "T_init_surface = -1.82, T_init_bottom = -1.835 /"//NL// &
-            "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"' /"//NL// &
-            "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', smag_ah = .true. /"//NL// &
-            "&ocean_diag_nml enabled = .false. /"//NL// &
-            "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, dx = 20000.0, dy = 20000.0 /"//NL// &
-            "&physics_nml coriolis_f = 1.4e-4, wind_stress_x = 0.1, wind_stress_y = 0.04 /"//NL// &
-            "&vcoord_nml vcoord_type = 'sigma' /"//NL//topo// &
-            "&ocean_thermo_nml enable_thermodynamics = .true. /"//NL// &
-            "&ocean_forcing_nml enable_components = .true. /"//NL// &
-            "&ocean_vmix_nml dt_therm_ratio = 2 /"//NL// &
-            "&ocean_ice_nml enable = .true., scheme = 'cice', ncat = 5, nilyr = 4, hfreeze = 10.0, "// &
-            "dynamics = .true., transport = .true. /"//NL// &
-            "&ocean_ice_thermo_nml update_ocn_f = .true. /"//NL// &
-            "&ocean_ice_dyn_nml advection = 'remap', ndte = 10 /"//NL// &
-            "&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7, h_snow = 0.1, "// &
-            "t_ice = -8.0 /"//NL//atm//bc// &
-            "&output_nml output_to_file = .false. /"//NL
+      nml = "[sim]"//NL// &
+            'sim_type = "ocean"'//NL// &
+            "[mpi]"//NL// &
+            "px = "//trim(spx)//NL// &
+            "py = "//trim(spy)//NL// &
+            "[time]"//NL// &
+            "t_end = 86400.0"//NL// &
+            "dt_fixed = 900.0"//NL// &
+            "[nonhydrostatic]"//NL// &
+            "nz_layers = 4"//NL// &
+            "[tracer]"//NL// &
+            "initial_temperature = -1.83"//NL// &
+            "initial_salinity = 34.0"//NL// &
+            "T_init_surface = -1.82"//NL// &
+            "T_init_bottom = -1.835"//NL// &
+            "[ocean.bt]"//NL// &
+            "auto_n_inner = true"//NL// &
+            'split_scheme = "'//scheme//'"'//NL// &
+            bt_force// &
+            "[ocean.hvisc]"//NL// &
+            "nu_h = 200.0"//NL// &
+            'lateral_closure = "smagorinsky"'//NL// &
+            "smag_ah = true"//NL// &
+            "[ocean.diag]"//NL// &
+            "enabled = false"//NL// &
+            "[grid]"//NL// &
+            "nx = "//trim(snx)//NL// &
+            "ny = "//trim(sny)//NL// &
+            "nghost = 3"//NL// &
+            "dx = 20000.0"//NL// &
+            "dy = 20000.0"//NL// &
+            "[physics]"//NL// &
+            "coriolis_f = 1.4e-4"//NL// &
+            "wind_stress_x = 0.1"//NL// &
+            "wind_stress_y = 0.04"//NL// &
+            "[vcoord]"//NL// &
+            'vcoord_type = "sigma"'//NL// &
+            topo// &
+            "[ocean.thermo]"//NL// &
+            "enable_thermodynamics = true"//NL// &
+            "[ocean.forcing]"//NL// &
+            "enable_components = true"//NL// &
+            "[ocean.vmix]"//NL// &
+            "dt_therm_ratio = 2"//NL// &
+            "[ocean.ice]"//NL// &
+            "enable = true"//NL// &
+            'scheme = "cice"'//NL// &
+            "ncat = 5"//NL// &
+            "nilyr = 4"//NL// &
+            "hfreeze = 10.0"//NL// &
+            "dynamics = true"//NL// &
+            "transport = true"//NL// &
+            "[ocean.ice_thermo]"//NL// &
+            "update_ocn_f = true"//NL// &
+            "[ocean.ice_dyn]"//NL// &
+            'advection = "remap"'//NL// &
+            "ndte = 10"//NL// &
+            "[ocean.ice_ic]"//NL// &
+            'conc_config = "uniform"'//NL// &
+            "h_ice = 1.0"//NL// &
+            "conc = 0.7"//NL// &
+            "h_snow = 0.1"//NL// &
+            "t_ice = -8.0"//NL// &
+            atm// &
+            bc// &
+            "[output]"//NL// &
+            "output_to_file = false"//NL
       if (lbl == "cice_ice_r1") call replace_once(nml, "dt_therm_ratio = 2", "dt_therm_ratio = 1")
       if (lbl == "cice_ice_epbl") then
          ! EPBL instead of KPP (its boundary-layer reads the same surface-flux ghosts)
-         call replace_once(nml, "&ocean_vmix_nml dt_therm_ratio = 2 /", &
-                           "&ocean_vmix_nml dt_therm_ratio = 2, use_kpp = .false. /"//NL//"&ocean_epbl_nml enable = .true. /")
+         call replace_once(nml, "[ocean.vmix]"//new_line("a")// &
+                           "dt_therm_ratio = 2"//new_line("a"), &
+                           "[ocean.vmix]"//NL// &
+                           "dt_therm_ratio = 2"//NL// &
+                           "use_kpp = false"//NL// &
+                           "[ocean.epbl]"//NL// &
+                           "enable = true"//NL)
       end if
-      if (lbl == "cice_ice_upwind") call replace_once(nml, "advection = 'remap'", "advection = 'upwind'")
+      if (lbl == "cice_ice_upwind") call replace_once(nml, 'advection = "remap"', 'advection = "upwind"')
       if (lbl == "cice_ice_sph" .or. lbl == "cice_ice_lat") then
          ! the channel on a lon-lat grid: latitude-dependent metrics (areas, spacings) under the uniform atmosphere
-         call replace_once(nml, "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)// &
-                           ", nghost = 3, dx = 20000.0, dy = 20000.0 /", &
-                           "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)//", nghost = 3, dx = 1.0, dy = 1.0 /"//NL// &
-                           "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, lat_south = 50.0, "// &
-                           "rad_earth = 6.371e6, coriolis_scheme = 'planetary' /")
-         call replace_once(nml, "&physics_nml coriolis_f = 1.4e-4, wind_stress_x = 0.1, wind_stress_y = 0.04 /", &
-                           "&physics_nml wind_stress_x = 0.1, wind_stress_y = 0.04 /")
-         call replace_once(nml, "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, edge_depth = 800.0, "// &
-                           "slope_scale = 60000.0 /", "&ocean_topo_nml topo_config = 'spoon', max_depth = 3000.0, "// &
-                           "edge_depth = 300.0, slope_scale = 300000.0 /")
+         call replace_once(nml, "[grid]"//new_line("a")// &
+                           "nx = "//trim(snx)//new_line("a")// &
+                           "ny = "//trim(sny)//new_line("a")// &
+                           "nghost = 3"//new_line("a")// &
+                           "dx = 20000.0"//new_line("a")// &
+                           "dy = 20000.0"//new_line("a"), &
+                           "[grid]"//NL// &
+                           "nx = "//trim(snx)//NL// &
+                           "ny = "//trim(sny)//NL// &
+                           "nghost = 3"//NL// &
+                           "dx = 1.0"//NL// &
+                           "dy = 1.0"//NL// &
+                           "[ocean.grid]"//NL// &
+                           'grid_config = "spherical"'//NL// &
+                           "lon_west = 0.0"//NL// &
+                           "lat_south = 50.0"//NL// &
+                           "rad_earth = 6.371e6"//NL// &
+                           'coriolis_scheme = "planetary"'//NL)
+         call replace_once(nml, "[physics]"//new_line("a")// &
+                           "coriolis_f = 1.4e-4"//new_line("a")// &
+                           "wind_stress_x = 0.1"//new_line("a")// &
+                           "wind_stress_y = 0.04"//new_line("a"), &
+                           "[physics]"//new_line("a")// &
+                           "wind_stress_x = 0.1"//new_line("a")// &
+                           "wind_stress_y = 0.04"//new_line("a"))
+         call replace_once(nml, "[ocean.topo]"//new_line("a")// &
+                           'topo_config = "seamount"'//new_line("a")// &
+                           "max_depth = 1000.0"//new_line("a")// &
+                           "edge_depth = 800.0"//new_line("a")// &
+                           "slope_scale = 60000.0"//new_line("a"), "[ocean.topo]"//new_line("a")// &
+                           'topo_config = "spoon"'//new_line("a")// &
+                           "max_depth = 3000.0"//new_line("a")// &
+                           "edge_depth = 300.0"//new_line("a")// &
+                           "slope_scale = 300000.0"//new_line("a"))
       end if
       if (lbl == "cice_ice_lat") then
          ! the `latitudes` seed: ice only poleward of 59 N, so the southern tile of a 1x2 / 1x4 split holds none
          ! (an empty tile must stay empty and still take part in every exchange)
-         call replace_once(nml, "conc_config = 'uniform', h_ice = 1.0, conc = 0.7", &
-                           "conc_config = 'latitudes', h_ice = 1.0, conc = 0.7, arctic_edge = 59.0")
+         call replace_once(nml, 'conc_config = "uniform"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL, &
+                           'conc_config = "latitudes"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL// &
+                           "arctic_edge = 59.0"//NL)
       end if
       if (lbl == "cice_ice_fw_mass" .or. lbl == "cice_ice_fw_mass_fold") then
          ! Real fresh-water mass with the sea ice's weight on the surface pressure (`freshwater = 'mass'`,
-         ! `&ocean_psurf_nml ice_load`): the ice's water leaves and enters the layers as volume (`seaice_melt` ->
+         ! `[ocean.psurf] ice_load`): the ice's water leaves and enters the layers as volume (`seaice_melt` ->
          ! `fw_net` -> the mass step, ratio 2: the in-stage thermo path) and its weight rides the `eta_forcing`
          ! seam.  The channel over the seamount (the ice crosses every rank seam) / the tripolar cap (below).
-         call replace_once(nml, "&ocean_forcing_nml enable_components = .true. /", &
-                           "&ocean_forcing_nml enable_components = .true., freshwater = 'mass' /"//NL// &
-                           "&ocean_psurf_nml enable = .true., ice_load = .true. /")
+         call replace_once(nml, "[ocean.forcing]"//new_line("a")// &
+                           "enable_components = true"//new_line("a"), &
+                           "[ocean.forcing]"//NL// &
+                           "enable_components = true"//NL// &
+                           'freshwater = "mass"'//NL// &
+                           "[ocean.psurf]"//NL// &
+                           "enable = true"//NL// &
+                           "ice_load = true"//NL)
       end if
       if (index(lbl, "cice_ice_fold") == 1 .or. lbl == "cice_ice_fw_mass_fold") then
          ! the tripolar cap of `sea_ice_fold` (59N-83N, phi_join 74N, double-Drake land reaching the fold line, closed by
          ! the north fold; 30 x 24, so 2x1 is 15|15 and 4x1 is 8/8/7/7) under the CICE-port ice: stage B
-         call replace_once(nml, "&grid_nml nx = "//trim(snx)//", ny = "//trim(sny)// &
-                           ", nghost = 3, dx = 20000.0, dy = 20000.0 /", &
-                           "&grid_nml nx = 30, ny = 24, nghost = 3, dx = 12.0, dy = 1.0 /"//NL// &
-                           "&ocean_grid_nml grid_config = 'tripolar', lon_west = 0.0, lat_south = 59.0, "// &
-                           "phi_join = 74.0, lon_pole = 0.0, rad_earth = 6.378e6, "// &
-                           "coriolis_scheme = 'planetary' /")
-         call replace_once(nml, "&physics_nml coriolis_f = 1.4e-4, wind_stress_x = 0.1, wind_stress_y = 0.04 /", &
-                           "&physics_nml wind_stress_x = 0.1, wind_stress_y = 0.04 /")
-         call replace_once(nml, "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, edge_depth = 800.0, "// &
-                           "slope_scale = 60000.0 /", "&ocean_topo_nml topo_config = 'double_drake', max_depth = 1000.0, "// &
-                           "slope_scale = 0.2 /")
-         call replace_once(nml, "south = 'wall', north = 'wall' /", "south = 'wall', north = 'tripolar_fold' /")
-         call replace_once(nml, "&ocean_thermo_nml enable_thermodynamics = .true. /", &
-                           "&ocean_thermo_nml enable_thermodynamics = .true., q_heat = -100.0 /")
+         call replace_once(nml, "[grid]"//new_line("a")// &
+                           "nx = "//trim(snx)//new_line("a")// &
+                           "ny = "//trim(sny)//new_line("a")// &
+                           "nghost = 3"//new_line("a")// &
+                           "dx = 20000.0"//new_line("a")// &
+                           "dy = 20000.0"//new_line("a"), &
+                           "[grid]"//NL// &
+                           "nx = 30"//NL// &
+                           "ny = 24"//NL// &
+                           "nghost = 3"//NL// &
+                           "dx = 12.0"//NL// &
+                           "dy = 1.0"//NL// &
+                           "[ocean.grid]"//NL// &
+                           'grid_config = "tripolar"'//NL// &
+                           "lon_west = 0.0"//NL// &
+                           "lat_south = 59.0"//NL// &
+                           "phi_join = 74.0"//NL// &
+                           "lon_pole = 0.0"//NL// &
+                           "rad_earth = 6.378e6"//NL// &
+                           'coriolis_scheme = "planetary"'//NL)
+         call replace_once(nml, "[physics]"//new_line("a")// &
+                           "coriolis_f = 1.4e-4"//new_line("a")// &
+                           "wind_stress_x = 0.1"//new_line("a")// &
+                           "wind_stress_y = 0.04"//new_line("a"), &
+                           "[physics]"//new_line("a")// &
+                           "wind_stress_x = 0.1"//new_line("a")// &
+                           "wind_stress_y = 0.04"//new_line("a"))
+         call replace_once(nml, "[ocean.topo]"//new_line("a")// &
+                           'topo_config = "seamount"'//new_line("a")// &
+                           "max_depth = 1000.0"//new_line("a")// &
+                           "edge_depth = 800.0"//new_line("a")// &
+                           "slope_scale = 60000.0"//new_line("a"), "[ocean.topo]"//new_line("a")// &
+                           'topo_config = "double_drake"'//new_line("a")// &
+                           "max_depth = 1000.0"//new_line("a")// &
+                           "slope_scale = 0.2"//new_line("a"))
+         call replace_once(nml, 'south = "wall"'//NL//'north = "wall"'//NL, &
+                           'south = "wall"'//NL//'north = "tripolar_fold"'//NL)
+         call replace_once(nml, "[ocean.thermo]"//new_line("a")// &
+                           "enable_thermodynamics = true"//new_line("a"), &
+                           "[ocean.thermo]"//new_line("a")// &
+                           "enable_thermodynamics = true"//new_line("a")// &
+                           "q_heat = -100.0"//new_line("a"))
       end if
       if (lbl == "cice_ice_fold_edge") then
          ! ice only poleward of 66 N on a column at the liquidus without cooling: the southern rows carry no ice, so
          ! on a 1x4 split a tile is ice free (an empty tile must stay empty and still take part in every exchange,
          ! the fold's included) and the cold start seeds the cap through the fold
-         call replace_once(nml, "conc_config = 'uniform', h_ice = 1.0, conc = 0.7", &
-                           "conc_config = 'latitudes', h_ice = 1.0, conc = 0.7, arctic_edge = 66.0")
+         call replace_once(nml, 'conc_config = "uniform"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL, &
+                           'conc_config = "latitudes"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL// &
+                           "arctic_edge = 66.0"//NL)
          call replace_once(nml, "q_heat = -100.0", "q_heat = 0.0")
       end if
       if (lbl == "cice_ice_bulk_fold") then
@@ -2235,16 +3565,23 @@ contains
          ! load and the in-flight fresh-water snapshot in the checkpoint.
          nml = case_nml("bulk_flux_ice_fold", scheme, px, py)
          call swap_to_cice(nml)
-         call replace_once(nml, "&ocean_forcing_nml enable_components = .true.", &
-                           "&ocean_forcing_nml enable_components = .true., freshwater = 'mass'")
-         ! the vmix group the bulk namelist carries (a group may appear once): ratio 8, deferred
-         a_v = index(nml, "&ocean_vmix_nml")
-         b_v = a_v + index(nml(a_v:), "/") - 1
-         nml = nml(1:a_v - 1)//"&ocean_vmix_nml dt_therm_ratio = 8, diabatic_first = .false. /"//nml(b_v + 1:)
-         nml = nml//"&ocean_psurf_nml enable = .true., ice_load = .true., atm_load = .true. /"//NL
+         call replace_once(nml, "[ocean.forcing]"//NL//"enable_components = true"//NL, &
+                           "[ocean.forcing]"//NL//"enable_components = true"//NL//'freshwater = "mass"'//NL)
+         ! the vmix group the bulk input carries (a group may appear once): ratio 8, deferred
+         a_v = index(nml, "[ocean.vmix]")
+         b_v = toml_table_end(nml, a_v)
+         nml = nml(1:a_v - 1)//"[ocean.vmix]"//new_line("a")// &
+               "dt_therm_ratio = 8"//new_line("a")// &
+               "diabatic_first = false"//new_line("a")// &
+               nml(b_v + 1:)
+         nml = nml//"[ocean.psurf]"//NL// &
+               "enable = true"//NL// &
+               "ice_load = true"//NL// &
+               "atm_load = true"//NL
          ! 'coszen' needs the 3-hourly rsds interval to divide the 8 x 900 s thermo interval; 'linear' does not
-         call replace_once(nml, "&ocean_atm_forcing_nml enable = .true., time_mode = 'interannual',", &
-                           "&ocean_atm_forcing_nml enable = .true., sw_interp = 'linear', time_mode = 'interannual',")
+         call replace_once(nml, "[ocean.atm_forcing]"//NL//"enable = true"//NL//'time_mode = "interannual"'//NL, &
+                           "[ocean.atm_forcing]"//NL//"enable = true"//NL//'sw_interp = "linear"'//NL// &
+                           'time_mode = "interannual"'//NL)
       end if
       if (lbl == "cice_ice_bulk_cz" .or. lbl == "cice_ice_bulk_cz_fold") then
          ! The prescribed atmosphere with `sw_interp = 'coszen'` (the default) at a 7200 s thermo window
@@ -2264,8 +3601,11 @@ contains
             call replace_all(nml, ATM_CRSE_COLD_LIST, ATM_CRSE_COLD_T_LIST)
          end if
          call swap_to_cice(nml)
-         call replace_once(nml, "&ocean_vmix_nml dt_therm_ratio = 2 /", &
-                           "&ocean_vmix_nml dt_therm_ratio = 8, diabatic_first = .false. /")
+         call replace_once(nml, "[ocean.vmix]"//new_line("a")// &
+                           "dt_therm_ratio = 2"//new_line("a"), &
+                           "[ocean.vmix]"//new_line("a")// &
+                           "dt_therm_ratio = 8"//new_line("a")// &
+                           "diabatic_first = false"//new_line("a"))
       end if
       if (lbl == "cice_ice_bulk_cz_s" .or. lbl == "cice_ice_bulk_cz_s_fold") then
          ! The step ITSELF straddles a record edge: records every 4800 s (`sw_offset_s = 2400`), dt 900,
@@ -2282,9 +3622,11 @@ contains
             call replace_all(nml, ATM_CRSE_COLD_LIST, ATM_CRSE_COLD_B_LIST)
          end if
          call swap_to_cice(nml)
-         call replace_once(nml, "&ocean_vmix_nml dt_therm_ratio = 2 /", "&ocean_vmix_nml dt_therm_ratio = 1 /")
-         call replace_once(nml, "&ocean_atm_forcing_nml enable = .true.,", &
-                           "&ocean_atm_forcing_nml enable = .true., sw_offset_s = 2400.0,")
+         call replace_once(nml, "[ocean.vmix]"//new_line("a")// &
+                           "dt_therm_ratio = 2"//new_line("a"), "[ocean.vmix]"//new_line("a")// &
+                           "dt_therm_ratio = 1"//new_line("a"))
+         call replace_once(nml, "[ocean.atm_forcing]"//NL//"enable = true"//NL, &
+                           "[ocean.atm_forcing]"//NL//"enable = true"//NL//"sw_offset_s = 2400.0"//NL)
       end if
       if (lbl == "cice_ice_bulk" .or. lbl == "cice_ice_bulk_sw") then
          ! the lon-lat re-entrant channel of `bulk_flux_ice` (non-uniform prescribed atmosphere, regridded per
@@ -2294,17 +3636,22 @@ contains
          if (label == "cice_ice_bulk_sw") then
             ! penetrating shortwave from the bulk `q_sw`: the through-ice shortwave also feeds `sw_net`, which the
             ! boundary layer reads in the ghost columns
-            call replace_once(nml, "&ocean_thermo_nml enable_thermodynamics = .true. /", &
-                              "&ocean_thermo_nml enable_thermodynamics = .true., sw_pen_frac = 0.6, sw_source = 'q_sw' /")
+            call replace_once(nml, "[ocean.thermo]"//new_line("a")// &
+                              "enable_thermodynamics = true"//new_line("a"), &
+                              "[ocean.thermo]"//new_line("a")// &
+                              "enable_thermodynamics = true"//new_line("a")// &
+                              "sw_pen_frac = 0.6"//new_line("a")// &
+                              'sw_source = "q_sw"'//new_line("a"))
          end if
       end if
-      if (led) call replace_once(nml, "dynamics = .true., transport = .true. /", "dynamics = .true., transport = .true., ledger = .true. /")
+      if (led) call replace_once(nml, "dynamics = true"//NL//"transport = true"//NL, &
+                                 "dynamics = true"//NL//"transport = true"//NL//"ledger = true"//NL)
       ! the land-block ledger case carries snow thinner than `hs_min` (and cold), so the thin-snow reset term is non-zero
       if (led .and. lbl == "cice_ice_island") call replace_once(nml, "h_snow = 0.1", "h_snow = 0.00005")
    end function cice_ice_nml
 
    function cdyn_nml(label, scheme, px, py) result(nml)
-      !! The C-grid EVP cases (D9.4): a sea-ice case with `&ocean_ice_dyn_nml dyn_scheme = 'cice_c'`
+      !! The C-grid EVP cases (D9.4): a sea-ice case with `[ocean.ice_dyn] dyn_scheme = 'cice_c'`
       !! on top of the SIS2 thermodynamics + transport.  `sea_ice_cdyn`: the periodic channel over a
       !! seamount (the ice crosses the wrap seam and every rank seam); `_rev`: revised EVP with the
       !! averaged-strength corner viscosity; `_island`: a closed basin with an interior land block;
@@ -2316,12 +3663,19 @@ contains
       character(len=:), allocatable :: dyn
       integer :: a, b
 
-      dyn = "&ocean_ice_ridge_nml kstrength = 0 /"//NL// &
-            "&ocean_ice_dyn_nml dyn_scheme = 'cice_c', ndte = 10 /"//NL
+      dyn = "[ocean.ice_ridge]"//NL// &
+            "kstrength = 0"//NL// &
+            "[ocean.ice_dyn]"//NL// &
+            'dyn_scheme = "cice_c"'//NL// &
+            "ndte = 10"//NL
       if (label == "sea_ice_cdyn_rev") then
-         dyn = "&ocean_ice_ridge_nml kstrength = 0 /"//NL// &
-               "&ocean_ice_dyn_nml dyn_scheme = 'cice_c', ndte = 10, revised_evp = .true., "// &
-               "visc_method = 'avg_strength' /"//NL
+         dyn = "[ocean.ice_ridge]"//NL// &
+               "kstrength = 0"//NL// &
+               "[ocean.ice_dyn]"//NL// &
+               'dyn_scheme = "cice_c"'//NL// &
+               "ndte = 10"//NL// &
+               "revised_evp = true"//NL// &
+               'visc_method = "avg_strength"'//NL
       end if
       if (label == "sea_ice_cdyn_fold") then
          nml = case_nml("sea_ice_fold", scheme, px, py)//dyn
@@ -2332,32 +3686,55 @@ contains
          ! southern rows carry no ice at all, so on a 1x4 split one rank's tile is ice free
          ! (an empty tile must stay empty and still take part in every exchange).
          nml = case_nml("sea_ice_fold", scheme, px, py)//dyn
-         call replace_once(nml, "conc_config = 'uniform', h_ice = 1.0, conc = 0.7", &
-                           "conc_config = 'latitudes', h_ice = 1.0, conc = 0.7, arctic_edge = 66.0")
+         call replace_once(nml, 'conc_config = "uniform"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL, &
+                           'conc_config = "latitudes"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL// &
+                           "arctic_edge = 66.0"//NL)
          call replace_once(nml, "q_heat = -100.0", "q_heat = 0.0")
          return
       end if
       nml = case_nml("sea_ice_transport", scheme, px, py)//dyn
       if (label == "sea_ice_cdyn_island") then
-         a = index(nml, "&ocean_topo_nml")
-         b = a + index(nml(a:), "/") - 1
-         nml = nml(1:a - 1)//"&ocean_topo_nml topo_config = 'island', max_depth = 1000.0, "// &
-               "slope_scale = 0.15 /"//nml(b + 1:)
-         a = index(nml, "&ocean_bc_nml")
-         b = a + index(nml(a:), "/") - 1
-         nml = nml(1:a - 1)//"&ocean_bc_nml west = 'wall', east = 'wall', south = 'wall', "// &
-               "north = 'wall' /"//nml(b + 1:)
+         a = index(nml, "[ocean.topo]")
+         b = toml_table_end(nml, a)
+         nml = nml(1:a - 1)//"[ocean.topo]"//new_line("a")// &
+               'topo_config = "island"'//new_line("a")// &
+               "max_depth = 1000.0"//new_line("a")// &
+               "slope_scale = 0.15"//new_line("a")// &
+               nml(b + 1:)
+         a = index(nml, "[ocean.bc]")
+         b = toml_table_end(nml, a)
+         nml = nml(1:a - 1)//"[ocean.bc]"//new_line("a")// &
+               'west = "wall"'//new_line("a")// &
+               'east = "wall"'//new_line("a")// &
+               'south = "wall"'//new_line("a")// &
+               'north = "wall"'//new_line("a")// &
+               nml(b + 1:)
       end if
    end function cdyn_nml
 
+   pure function toml_table_end(text, a) result(b)
+      !! Index of the last character of the TOML table whose `[header]` starts at `a`: the NL that
+      !! precedes the next header (or the end of the text), so `text(1:a-1)//new//text(b+1:)` replaces
+      !! the whole table.
+      character(len=*), intent(in) :: text
+      integer, intent(in) :: a
+      integer :: b, k
+      k = index(text(a:), new_line("a")//"[")
+      if (k == 0) then
+         b = len(text)
+      else
+         b = a + k - 1
+      end if
+   end function toml_table_end
+
    subroutine replace_once(str, old, new)
-      !! Replace the first occurrence of `old` in `str` (stop when absent: a test-namelist typo).
+      !! Replace the first occurrence of `old` in `str` (stop when absent: a test-input typo).
       character(len=:), allocatable, intent(inout) :: str
       character(len=*), intent(in) :: old, new
       integer :: a
 
       a = index(str, old)
-      if (a == 0) error stop "replace_once: pattern not found in the case namelist: "//old
+      if (a == 0) error stop "replace_once: pattern not found in the case input: "//old
       str = str(1:a - 1)//new//str(a + len(old):)
    end subroutine replace_once
 
@@ -2367,7 +3744,7 @@ contains
       character(len=*), intent(in) :: old, new
       integer :: a, from
       from = 1
-      if (index(str, old) == 0) error stop "replace_all: pattern not found in the case namelist: "//old
+      if (index(str, old) == 0) error stop "replace_all: pattern not found in the case input: "//old
       do
          a = index(str(from:), old)
          if (a == 0) exit
@@ -2411,7 +3788,10 @@ contains
       xlaw = "const_gamma"
       xedge = "wall"
       if (label == "cavity_periodic") xedge = "periodic"
-      tdrag = "&ocean_tdrag_nml enable = .true., form = 'quadratic', cd = 2.5e-3 /"//NL
+      tdrag = "[ocean.tdrag]"//NL// &
+              "enable = true"//NL// &
+              'form = "quadratic"'//NL// &
+              "cd = 2.5e-3"//NL
       if (label == "cavity_melt_only") tdrag = ""
       fw = ""
       pst = ""
@@ -2419,62 +3799,126 @@ contains
          ! Real freshwater mass (a Boussinesq volume on the top layer); the
          ! pseudo-salt tracer runs the mass step's pseudo-salt mirror.  Both
          ! cases are in the checkpoint/resume leg.
-         fw = ", freshwater = 'mass', volume_compensation = '"// &
-              merge("uniform_open_ocean", "none              ", label == "cavity_mass_comp")//"'"
-         pst = "&ocean_tracers_nml enable_pseudo_salt = .true. /"//NL
+         fw = 'freshwater = "mass"'//NL//'volume_compensation = "'// &
+              trim(merge("uniform_open_ocean", "none              ", label == "cavity_mass_comp"))//'"'//NL
+         pst = "[ocean.tracers]"//NL// &
+               "enable_pseudo_salt = true"//NL
       end if
       if (label == "cavity_zfixed") then
          nzl = "8"
-         vc = "&vcoord_nml vcoord_type = 'z_fixed', zfixed_closed_faces = .true. /"//NL
-         cav = ", h_min_cavity = 250.0 /"//NL
-         vm = "&ocean_vmix_nml use_kpp = .false., pp81_nu0 = 0.0, pp81_nu_bg = 1.0e-3, "// &
-              "pp81_kappa_bg = 5.0e-5 /"//NL
+         vc = "[vcoord]"//NL// &
+              'vcoord_type = "z_fixed"'//NL// &
+              "zfixed_closed_faces = true"//NL
+         cav = "h_min_cavity = 250.0"//NL
+         vm = "[ocean.vmix]"//NL// &
+              "use_kpp = false"//NL// &
+              "pp81_nu0 = 0.0"//NL// &
+              "pp81_nu_bg = 1.0e-3"//NL// &
+              "pp81_kappa_bg = 5.0e-5"//NL
       else
          nzl = "4"
-         vc = "&vcoord_nml vcoord_type = 'sigma' /"//NL
-         cav = ", h_min_cavity = 100.0 /"//NL
-         if (label == "cavity_sigma_ratio2") vm = "&ocean_vmix_nml dt_therm_ratio = 2 /"//NL
+         vc = "[vcoord]"//NL// &
+              'vcoord_type = "sigma"'//NL
+         cav = "h_min_cavity = 100.0"//NL
+         if (label == "cavity_sigma_ratio2") vm = "[ocean.vmix]"//NL// &
+                                                  "dt_therm_ratio = 2"//NL
          if (label == "cavity_combo") then
-            vm = "&ocean_vmix_nml use_kpp = .false., dt_therm_ratio = 2, dt_tracer_advect_ratio = 2 /"//NL// &
-                 "&ocean_epbl_nml enable = .true. /"//NL
-            vdf = "&ocean_vdiff_nml implicit_top_drag = .true. /"//NL
+            vm = "[ocean.vmix]"//NL// &
+                 "use_kpp = false"//NL// &
+                 "dt_therm_ratio = 2"//NL// &
+                 "dt_tracer_advect_ratio = 2"//NL// &
+                 "[ocean.epbl]"//NL// &
+                 "enable = true"//NL
+            vdf = "[ocean.vdiff]"//NL// &
+                  "implicit_top_drag = true"//NL
             xlaw = "hj99"
          end if
       end if
-      topo = "&ocean_topo_nml topo_config = 'seamount', max_depth = 1000.0, edge_depth = 400.0, "// &
-             "slope_scale = 80000.0, wind_config = 'constant', taux_magnitude = 0.05 /"//NL
-      draft = "draft_depth = 500.0, draft_slope = -4.0e-4, draft_x0 = 0.0, "// &
-              "draft_x1 = 380000.0, draft_y1 = 260000.0"
+      topo = "[ocean.topo]"//NL// &
+             'topo_config = "seamount"'//NL// &
+             "max_depth = 1000.0"//NL// &
+             "edge_depth = 400.0"//NL// &
+             "slope_scale = 80000.0"//NL// &
+             'wind_config = "constant"'//NL// &
+             "taux_magnitude = 0.05"//NL
+      draft = "draft_depth = 500.0"//NL//"draft_slope = -4.0e-4"//NL//"draft_x0 = 0.0"//NL// &
+              "draft_x1 = 380000.0"//NL//"draft_y1 = 260000.0"//NL
       if (index(label, "cavity_gall") == 1) then
-         topo = "&ocean_topo_nml topo_config = 'flat', max_depth = 1000.0, "// &
-                "wind_config = 'constant', taux_magnitude = 0.05 /"//NL
-         draft = "draft_depth = 1400.0, draft_slope = -2.2e-3, draft_x0 = 0.0"
+         topo = "[ocean.topo]"//NL// &
+                'topo_config = "flat"'//NL// &
+                "max_depth = 1000.0"//NL// &
+                'wind_config = "constant"'//NL// &
+                "taux_magnitude = 0.05"//NL
+         draft = "draft_depth = 1400.0"//NL//"draft_slope = -2.2e-3"//NL//"draft_x0 = 0.0"//NL
          sfrac = "0.6"
          if (present(gfrac)) write (sfrac, '(f6.3)') gfrac
-         cav = ", h_min_cavity = 100.0, grounded_max_frac = "//trim(adjustl(sfrac))//" /"//NL
+         cav = "h_min_cavity = 100.0"//NL//"grounded_max_frac = "//trim(adjustl(sfrac))//NL
       end if
-      nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-            "&mpi_nml px = "//trim(spx)//", py = "//trim(spy)//" /"//NL// &
-            "&time_nml t_end = 86400.0, dt_fixed = 900.0 /"//NL// &
-            "&nonhydrostatic_nml nz_layers = "//nzl//" /"//NL// &
-            "&tracer_nml initial_salinity = 34.5, T_init_surface = 3.0, T_init_bottom = 1.0 /"//NL// &
-            "&ocean_bt_nml auto_n_inner = .true., split_scheme = '"//scheme//"' /"//NL// &
-            "&ocean_hvisc_nml nu_h = 200.0, lateral_closure = 'smagorinsky', smag_ah = .true. /"//NL// &
-            "&ocean_diag_nml enabled = .false. /"//NL// &
-            "&grid_nml nx = 26, ny = 18, nghost = 3, dx = 20000.0, dy = 20000.0 /"//NL// &
-            "&physics_nml coriolis_f = -1.409e-4 /"//NL// &
-            vc//vm//topo// &
-            "&ocean_cavity_dyn_nml enable = .true., draft_config = 'linear', "// &
-            draft//cav// &
-            "&ocean_forcing_nml enable_components = .true. /"//NL// &
-            "&ocean_cavity_melt_nml enable = .true., exchange_law = '"//trim(xlaw)//"', "// &
-            "gamma_t = 2.2e-2, gamma_s = -1.0, cdrag_top = 2.5e-3, "// &
-            "ice_conduction = 'insulating', s_ice = 0.0, far_field_depth = 10.0"//trim(fw)//" /"//NL// &
-            pst//tdrag//vdf// &
-            "&ocean_pgf_nml form = 'fv_mom6', p_top_in_bc = .true. /"//NL// &
-            "&ocean_eos_nml eos = 'linear', tfreeze_set = 'isomip' /"//NL// &
-            "&ocean_bc_nml west = '"//xedge//"', east = '"//xedge//"', south = 'wall', "// &
-            "north = 'wall' /"//NL
+      nml = "[sim]"//NL// &
+            'sim_type = "ocean"'//NL// &
+            "[mpi]"//NL// &
+            "px = "//trim(spx)//NL// &
+            "py = "//trim(spy)//NL// &
+            "[time]"//NL// &
+            "t_end = 86400.0"//NL// &
+            "dt_fixed = 900.0"//NL// &
+            "[nonhydrostatic]"//NL// &
+            "nz_layers = "//nzl//NL// &
+            "[tracer]"//NL// &
+            "initial_salinity = 34.5"//NL// &
+            "T_init_surface = 3.0"//NL// &
+            "T_init_bottom = 1.0"//NL// &
+            "[ocean.bt]"//NL// &
+            "auto_n_inner = true"//NL// &
+            'split_scheme = "'//scheme//'"'//NL// &
+            "[ocean.hvisc]"//NL// &
+            "nu_h = 200.0"//NL// &
+            'lateral_closure = "smagorinsky"'//NL// &
+            "smag_ah = true"//NL// &
+            "[ocean.diag]"//NL// &
+            "enabled = false"//NL// &
+            "[grid]"//NL// &
+            "nx = 26"//NL// &
+            "ny = 18"//NL// &
+            "nghost = 3"//NL// &
+            "dx = 20000.0"//NL// &
+            "dy = 20000.0"//NL// &
+            "[physics]"//NL// &
+            "coriolis_f = -1.409e-4"//NL// &
+            vc// &
+            vm// &
+            topo// &
+            "[ocean.cavity_dyn]"//NL// &
+            "enable = true"//NL// &
+            'draft_config = "linear"'//NL// &
+            draft// &
+            cav// &
+            "[ocean.forcing]"//NL// &
+            "enable_components = true"//NL// &
+            "[ocean.cavity_melt]"//NL// &
+            "enable = true"//NL// &
+            'exchange_law = "'//trim(xlaw)//'"'//NL// &
+            "gamma_t = 2.2e-2"//NL// &
+            "gamma_s = -1.0"//NL// &
+            "cdrag_top = 2.5e-3"//NL// &
+            'ice_conduction = "insulating"'//NL// &
+            "s_ice = 0.0"//NL// &
+            "far_field_depth = 10.0"//NL// &
+            trim(fw)// &
+            pst// &
+            tdrag// &
+            vdf// &
+            "[ocean.pgf]"//NL// &
+            'form = "fv_mom6"'//NL// &
+            "p_top_in_bc = true"//NL// &
+            "[ocean.eos]"//NL// &
+            'eos = "linear"'//NL// &
+            'tfreeze_set = "isomip"'//NL// &
+            "[ocean.bc]"//NL// &
+            'west = "'//xedge//'"'//NL// &
+            'east = "'//xedge//'"'//NL// &
+            'south = "wall"'//NL// &
+            'north = "wall"'//NL
    end function cavity_nml
 
    subroutine run_one(nml, csize, crank, snap, ok)
@@ -2493,7 +3937,7 @@ contains
       real(wp), allocatable :: wd_prev(:, :)
 
       ok = .false.
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) return
       ! Dev axes (env): the in-halo BT march on the DECOMPOSED runs only
       ! (RDB_BITID_INHALO=1: N ranks with the march == 1 rank without), or on
@@ -2526,6 +3970,7 @@ contains
          end if
       end if
       call oh_counters_reset()
+      call ocean_fold_exchange_calls_reset()
       if (engine%state%surface_flux%fw_mass) then
          snap%fw_h_total0 = sum(engine%state%multilayer%h_layer( &
                                 engine%grid%nghost + 1:engine%grid%nghost + engine%grid%nx_phys, &
@@ -2536,11 +3981,11 @@ contains
       do n = 1, n_steps_cur
          call engine_step(engine, DT, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) exit
-         if (engine%state%cavity_flux%enable .and. index(nml, "freshwater = 'mass'") > 0) then
+         if (engine%state%cavity_flux%enable .and. index(nml, 'freshwater = "mass"') > 0) then
             call track_mass_range(snap, engine%state%cavity_flux%melt_volume_step, &
                                   engine%state%cavity_flux%comp_withdrawal_step, n)
          end if
-         ! Driver order: the sea-ice block (a no-op unless `&ocean_ice_nml
+         ! Driver order: the sea-ice block (a no-op unless `[ocean.ice]
          ! enable`) between the dyn-core advance and the finalize.
          call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) exit
@@ -2556,6 +4001,16 @@ contains
             call count_wd_flips(engine, wd_prev, snap%flips)
          t = t + DT
       end do
+      block
+         integer(int64) :: c_ml, c_c3, c_fx3, c_fy3
+         call oh_counters_get(snap%cnt_bt_group, snap%cnt_bt_u, c_ml, snap%cnt_c2d, c_c3, &
+                              snap%cnt_fx2, c_fx3, snap%cnt_fy2, c_fy3)
+         snap%cnt_pk = oh_counters_packed()
+         snap%cnt_fold_wide = ocean_fold_exchange_calls(FOLD_CTX_WIDE)
+         snap%fold_wide_active = ocean_fold_ctx_is_distributed(FOLD_CTX_WIDE)
+      end block
+      cur_n_inner = cfg%ocean%bt%n_inner
+      snap%bt_halo = cfg%ocean%bt%bt_halo
       if (engine%state%surface_flux%fw_mass .and. ierr == OCEAN_STATUS_OK) then
          !$acc update self(engine%state%multilayer%h_layer, engine%state%surface_flux%fw_net)
          snap%fw_pd_total = engine%state%multilayer%fw_n_passdown_total
@@ -3040,7 +4495,7 @@ contains
       logical :: ok
 
       nml_off = nml
-      call replace_once(nml_off, ", ledger = .true.", "")
+      call replace_once(nml_off, "ledger = true"//new_line("a"), "")
       call run_one(nml_off, nprocs, rank, off, ok)
       nb = 0
       nb = 0
@@ -3090,7 +4545,7 @@ contains
       integer :: ierr, n, ng, pass, st(2), smin(2), smax(2)
       logical :: fin
 
-      call read_config_from_string(case_nml("cice_ice_led", "pred_corr", nprocs, 1), cfg, ierr=ierr)
+      call read_config_from_toml_string(case_nml("cice_ice_led", "pred_corr", nprocs, 1), cfg, ierr=ierr)
       call validate_config(cfg, ierr)
       call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
       if (ierr /= OCEAN_STATUS_OK) then
@@ -3172,7 +4627,7 @@ contains
       else
          what = "ocean import refuses on the last rank"
       end if
-      call read_config_from_string(case_nml("cice_ice", "pred_corr", nprocs, 1), cfg, ierr=ierr)
+      call read_config_from_toml_string(case_nml("cice_ice", "pred_corr", nprocs, 1), cfg, ierr=ierr)
       call validate_config(cfg, ierr)
       call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
       if (ierr /= OCEAN_STATUS_OK) then
@@ -3427,7 +4882,7 @@ contains
       fname = output_rank_filename(RST_DIR, "restart", rank)
 
       ! ---- leg 1: N_CKPT steps, checkpoint ----
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (present(bth1)) cfg%ocean%bt%bt_halo = bth1
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr == OCEAN_STATUS_OK) &
@@ -3446,7 +4901,7 @@ contains
 
       ! ---- leg 2: warm restart from the per-rank files, finish ----
       if (ierr == OCEAN_STATUS_OK) then
-         call read_config_from_string(nml, cfg, ierr=ierr)
+         call read_config_from_toml_string(nml, cfg, ierr=ierr)
          if (present(bth2)) cfg%ocean%bt%bt_halo = bth2
          if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
          if (ierr == OCEAN_STATUS_OK) &
@@ -3469,6 +4924,9 @@ contains
       call delete_file(trim(fname))
 
       if (ok .and. present(ref)) then
+         ! A resumed leg runs no console report, so it has no ice totals of its own:
+         ! take the reference's (the fields are what this leg compares).
+         res%ice_tot = ref%ice_tot
          call compare(res, ref, nb, nfin_r, tag)
          nb = nb + nfin_r
       else if (ok) then
@@ -3758,12 +5216,13 @@ contains
    end subroutine compare_ghosts
 
    pure function fw_mass_keys(label) result(keys)
-      !! The `&ocean_forcing_nml` keys the fresh-water MASS cases add (empty elsewhere).
+      !! The `[ocean.forcing]` keys the fresh-water MASS cases add (empty elsewhere).
       character(len=*), intent(in) :: label
       character(len=:), allocatable :: keys
+      character(len=*), parameter :: NL = new_line("a")
       keys = ""
-      if (is_fw_mass_label(label)) keys = ", freshwater = 'mass'"
-      if (label == "fw_mass_thin") keys = keys//", fw_evap_cfl_limit = "//FW_THIN_CFL
+      if (is_fw_mass_label(label)) keys = 'freshwater = "mass"'//NL
+      if (label == "fw_mass_thin") keys = keys//"fw_evap_cfl_limit = "//FW_THIN_CFL//NL
    end function fw_mass_keys
 
    pure logical function is_fw_mass_label(label)
@@ -3932,14 +5391,19 @@ contains
       character(len=*), intent(in) :: label, scheme
       type(snap_t) :: ref, dec
       logical :: ok_ref, ok_dec
-      integer :: px, nbad, nfin, glob(3), nbud, nghost_bad, nb_img, nb_obs
+      integer :: px, nbad, nfin, glob(3), nbud, nghost_bad, nb_img, nb_obs, n_layouts_run
+      logical :: case_wide
       character(len=96) :: tag
+      character(len=8) :: wtag
       character(len=16) :: steps_env
       type(conservation_budget_t) :: buds(8)
 
       wtag = ""
       if (case_force >= 0) wtag = "+w"//itoa(case_force)
       n_steps_cur = N_STEPS
+      where_report = is_bth_case(label)
+      if (where_report .and. bth_steps_env > 0) n_steps_cur = bth_steps_env
+      psurf_pattern = index(label, "bthx_psurfv") == 1
       n_ckpt_cur = N_CKPT
       if (label == "fw_mass_deferred") n_ckpt_cur = N_CKPT - 1
       call get_environment_variable("RDB_BITID_STEPS", steps_env)
@@ -4058,7 +5522,7 @@ contains
             ! `cavity_sigma`, `cavity_gall`, `cavity_melt_only`) are NOT in the
             ! list: measured on ONE rank (np 1, same failure decomposed), their
             ! resume differs from the straight run (tracers ~1e-3, u/v ~3e-8,
-            ! `sf_heat_cavity` ~9e-2) while the same namelist with the melt off
+            ! `sf_heat_cavity` ~9e-2) while the same input with the melt off
             ! (dyn + draft only) resumes bit-identically and the ratio-2 twin
             ! does too: a serial warm-restart defect of the melt path at
             ! `dt_therm_ratio = 1`, not a decomposition defect.
@@ -4067,6 +5531,10 @@ contains
                  index(label, "cice_ice") == 1 .or. &
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
                  label == "cavity_mass_comp" .or. is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
+                 label == "bthx_tripsea_w4" .or. &
+                 ! AUTO-resolved cases: the checkpoint is written and resumed with the
+                 ! wide march (both legs AUTO), plain walls / spherical / the fold.
+                 (label == "island_basin" .or. label == "spherical" .or. label == "tripolar") .or. &
                  is_fw_mass_label(label)) .and. &
                 (nprocs/px == 1 .or. px == nprocs/px .or. (index(label, "cice_ice") == 1 .and. px == 1) .or. &
                  (is_fw_mass_label(label) .and. (label == "bulk_flux_fw_mass_fold" .or. label == "runoff_mass_fold" .or. &
@@ -4480,8 +5948,9 @@ contains
          nbad = 0
          write (tag, '(a,i0,a,i0)') "cavity_grounded_refused ", px, "x", nprocs/px
          nml = cavity_nml("cavity_gall", "pred_corr", int_str(px), int_str(nprocs/px), 0.4_wp)// &
-               "&output_nml output_to_file = .false. /"//new_line("a")
-         call read_config_from_string(nml, cfg, ierr=ierr)
+               "[output]"//new_line("a")// &
+               "output_to_file = false"//new_line("a")
+         call read_config_from_toml_string(nml, cfg, ierr=ierr)
          if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
          if (ierr /= OCEAN_STATUS_OK) then
             write (*, '(3a,i0)') "FAIL ", trim(tag), ": validate_config refused the probe, rank ", rank
@@ -4633,7 +6102,7 @@ contains
       if (.not. ref_bud%mass_active) then
          n_fail = n_fail + 1
          write (*, '(4a,i0)') "FAIL serial-out ", trim(label), "/", trim(scheme), &
-            ": reference budget was never computed (mass_active=.false.) on rank ", rank
+            ": reference budget was never computed (mass_active=false) on rank ", rank
          return
       end if
       if (.not. (ieee_is_finite(ref_bud%mass_out) .and. ieee_is_finite(ref_bud%salt_out) .and. &
@@ -4712,10 +6181,10 @@ contains
       type(config_t) :: cfg
       integer :: ierr, ierr_b, st(2), ibc, nfold, nf(1)
       character(len=:), allocatable :: nml
-      character(len=*), parameter :: WALLS = "north = 'wall'"
-      character(len=*), parameter :: FOLD = "north = 'tripolar_fold'"
-      character(len=*), parameter :: PERIODIC_X = "west = 'periodic', east = 'periodic'"
-      character(len=*), parameter :: ALL_WALLS = "west = 'wall', east = 'wall'"
+      character(len=*), parameter :: WALLS = 'north = "wall"'
+      character(len=*), parameter :: FOLD = 'north = "tripolar_fold"'
+      character(len=*), parameter :: PERIODIC_X = 'west = "periodic"'//new_line("a")//'east = "periodic"'
+      character(len=*), parameter :: ALL_WALLS = 'west = "wall"'//new_line("a")//'east = "wall"'
 
       ierr_b = -1
       nfold = 0
@@ -4724,7 +6193,7 @@ contains
       if (ibc > 0) nml = nml(:ibc - 1)//PERIODIC_X//nml(ibc + len(ALL_WALLS):)
       ibc = index(nml, WALLS)
       if (ibc > 0) nml = nml(:ibc - 1)//FOLD//nml(ibc + len(WALLS):)
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr == OCEAN_STATUS_OK) call engine_setup(engine, cfg, ierr, compute_rank=rank, &
                                                      compute_size=nprocs)
@@ -4755,30 +6224,45 @@ contains
    end subroutine check_balance_fold_refusal
 
    subroutine swap_to_cice(nml)
-      !! Replace the SIS2 ice groups of a sea-ice case namelist by the CICE-port ones (`scheme = 'cice'`, the
+      !! Replace the SIS2 ice groups of a sea-ice case input by the CICE-port ones (`scheme = 'cice'`, the
       !! default remap advection, the CICE-named initial slab).
       character(len=:), allocatable, intent(inout) :: nml
       character(len=*), parameter :: NL = new_line("a")
       integer :: a, b
 
-      a = index(nml, "&ocean_ice_nml")
-      b = a + index(nml(a:), "/") - 1
-      nml = nml(1:a - 1)//"&ocean_ice_nml enable = .true., scheme = 'cice', ncat = 5, nilyr = 4, "// &
-            "hfreeze = 10.0, dynamics = .true., transport = .true. /"//NL// &
-            "&ocean_ice_thermo_nml update_ocn_f = .true. /"//NL// &
-            "&ocean_ice_dyn_nml advection = 'remap', ndte = 10 /"//NL//nml(b + 1:)
-      a = index(nml, "&ocean_ice_ic_nml")
-      b = a + index(nml(a:), "/") - 1
-      nml = nml(1:a - 1)//"&ocean_ice_ic_nml conc_config = 'uniform', h_ice = 1.0, conc = 0.7, h_snow = 0.1, "// &
-            "t_ice = -8.0 /"//nml(b + 1:)
+      a = index(nml, "[ocean.ice]")
+      b = toml_table_end(nml, a)
+      nml = nml(1:a - 1)//"[ocean.ice]"//NL// &
+            "enable = true"//NL// &
+            'scheme = "cice"'//NL// &
+            "ncat = 5"//NL// &
+            "nilyr = 4"//NL// &
+            "hfreeze = 10.0"//NL// &
+            "dynamics = true"//NL// &
+            "transport = true"//NL// &
+            "[ocean.ice_thermo]"//NL// &
+            "update_ocn_f = true"//NL// &
+            "[ocean.ice_dyn]"//NL// &
+            'advection = "remap"'//NL// &
+            "ndte = 10"//NL// &
+            nml(b + 1:)
+      a = index(nml, "[ocean.ice_ic]")
+      b = toml_table_end(nml, a)
+      nml = nml(1:a - 1)//"[ocean.ice_ic]"//NL// &
+            'conc_config = "uniform"'//NL// &
+            "h_ice = 1.0"//NL// &
+            "conc = 0.7"//NL// &
+            "h_snow = 0.1"//NL// &
+            "t_ice = -8.0"//NL// &
+            nml(b + 1:)
    end subroutine swap_to_cice
 
    subroutine check_cice_fences()
       !! What stages A and B do NOT cover stays refused at configure on several ranks: the upwind advection across the
-      !! tripolar fold (its fold-row face flux is not paired).  The refused namelist is the accepted `cice_ice_fold` one
+      !! tripolar fold (its fold-row face flux is not paired).  The refused input is the accepted `cice_ice_fold` one
       !! with ONLY the advection swapped, so the refusal is that knob's, and the accepted twin proves the base is valid.
       !! The named-term ledger is NOT a fence: its sums are EFP values combined in one collective per step, so the same
-      !! namelist with `ledger = .true.` is ACCEPTED on several ranks, with an explicit or an unset process grid (the
+      !! input with `ledger = .true.` is ACCEPTED on several ranks, with an explicit or an unset process grid (the
       !! `cice_ice_*_led` cases pin its numbers).
       character(len=*), parameter :: NL = new_line("a")
       character(len=:), allocatable :: base, nml
@@ -4786,36 +6270,37 @@ contains
       integer :: ierr
 
       base = cice_ice_nml("cice_ice", "pred_corr", nprocs, 1)
-      call read_config_from_string(base, cfg, ierr=ierr)
+      call read_config_from_toml_string(base, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr /= OCEAN_STATUS_OK) then
-         write (*, '(a,i0)') "FAIL cice fence: the accepted base namelist is refused, rank ", rank
+         write (*, '(a,i0)') "FAIL cice fence: the accepted base input is refused, rank ", rank
          n_fail = n_fail + 1
          return
       end if
       ! the ledger: accepted at configure on several ranks (explicit process grid)
       nml = base
-      call replace_once(nml, "hfreeze = 10.0, dynamics", "hfreeze = 10.0, ledger = .true., dynamics")
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call replace_once(nml, "hfreeze = 10.0"//new_line("a")//"dynamics", &
+                        "hfreeze = 10.0"//new_line("a")//"ledger = true"//new_line("a")//"dynamics")
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr /= OCEAN_STATUS_OK) then
-         write (*, '(a,i0)') "FAIL cice fence: ledger = .true. is REFUSED on several ranks (it is supported now), rank ", rank
+         write (*, '(a,i0)') "FAIL cice fence: ledger = true is REFUSED on several ranks (it is supported now), rank ", rank
          n_fail = n_fail + 1
       else if (rank == 0) then
-         write (*, '(a)') "case cice fence: ledger = .true. accepted on several ranks (ok)"
+         write (*, '(a)') "case cice fence: ledger = true accepted on several ranks (ok)"
       end if
       call check_cice_ledger_unset_grid()
       ! the accepted tripolar-cap twin (`cice_ice_fold`, stage B) with ONLY the advection swapped to the upwind scheme
       nml = cice_ice_nml("cice_ice_fold", "pred_corr", nprocs, 1)
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr /= OCEAN_STATUS_OK) then
          write (*, '(a,i0)') "FAIL cice fence: the accepted tripolar twin is refused, rank ", rank
          n_fail = n_fail + 1
          return
       end if
-      call replace_once(nml, "advection = 'remap'", "advection = 'upwind'")
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call replace_once(nml, 'advection = "remap"', 'advection = "upwind"')
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr == OCEAN_STATUS_OK) then
          write (*, '(a,i0)') "FAIL cice fence: the upwind advection across the fold was ACCEPTED on several ranks, rank ", rank
@@ -4826,7 +6311,7 @@ contains
    end subroutine check_cice_fences
 
    subroutine check_cice_ledger_unset_grid()
-      !! The ledger with NO `&mpi_nml` (px = py = 1 for `validate_config`, auto-factored by the engine on N ranks) is
+      !! The ledger with NO `[mpi]` (px = py = 1 for `validate_config`, auto-factored by the engine on N ranks) is
       !! accepted by `engine_setup` on the actual rank count and comes up active.
       type(config_t) :: cfg
       type(ocean_engine_t) :: engine
@@ -4834,11 +6319,12 @@ contains
       integer :: ierr
 
       nml = cice_ice_nml("cice_ice", "pred_corr", 1, 1)
-      call replace_once(nml, "hfreeze = 10.0, dynamics", "hfreeze = 10.0, ledger = .true., dynamics")
-      call read_config_from_string(nml, cfg, ierr=ierr)
+      call replace_once(nml, "hfreeze = 10.0"//new_line("a")//"dynamics", &
+                        "hfreeze = 10.0"//new_line("a")//"ledger = true"//new_line("a")//"dynamics")
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr /= OCEAN_STATUS_OK) then
-         write (*, '(a,i0)') "FAIL cice fence: validate_config refused the unset-grid ledger namelist, rank ", rank
+         write (*, '(a,i0)') "FAIL cice fence: validate_config refused the unset-grid ledger input, rank ", rank
          n_fail = n_fail + 1
          return
       end if
@@ -4863,7 +6349,7 @@ contains
       !! the engine auto-factors and which `validate_config`'s px*py fences
       !! cannot see), so the engine-side gate is the one exercised.
       character(len=*), parameter :: NL = new_line("a")
-      ! The cavity entries need a namelist `validate_config` ACCEPTS (FV_MOM6 PGF
+      ! The cavity entries need an input `validate_config` ACCEPTS (FV_MOM6 PGF
       ! with `p_top_in_bc`, a sigma column, an analytic draft, virtual-freshwater
       ! melt with a matching top-drag coefficient): a bare `enable = .true.` is
       ! refused by `validate_config` before `engine_setup` runs, which made
@@ -4871,71 +6357,109 @@ contains
       ! entry honest.  The cavity itself RUNS decomposed (the `cavity_*` cases);
       ! each entry below is one narrow combination that has no case yet.
       character(len=*), parameter :: CAV = &
-                                     "&vcoord_nml vcoord_type = 'sigma' /"//new_line("a")// &
-                                     "&ocean_pgf_nml form = 'fv_mom6', p_top_in_bc = .true. /"//new_line("a")// &
-                                     "&ocean_eos_nml eos = 'linear', tfreeze_set = 'isomip' /"//new_line("a")// &
-                                     "&ocean_forcing_nml enable_components = .true. /"//new_line("a")// &
-                                     "&ocean_tdrag_nml enable = .true., form = 'quadratic', cd = 2.5e-3 /"//new_line("a")
+                                     "[vcoord]"//new_line("a")// &
+                                     'vcoord_type = "sigma"'//new_line("a")// &
+                                     "[ocean.pgf]"//new_line("a")// &
+                                     'form = "fv_mom6"'//new_line("a")// &
+                                     "p_top_in_bc = true"//new_line("a")// &
+                                     "[ocean.eos]"//new_line("a")// &
+                                     'eos = "linear"'//new_line("a")// &
+                                     'tfreeze_set = "isomip"'//new_line("a")// &
+                                     "[ocean.forcing]"//new_line("a")// &
+                                     "enable_components = true"//new_line("a")// &
+                                     "[ocean.tdrag]"//new_line("a")// &
+                                     "enable = true"//new_line("a")// &
+                                     'form = "quadratic"'//new_line("a")// &
+                                     "cd = 2.5e-3"//new_line("a")
       character(len=*), parameter :: CAV_DYN = &
-                                     "&ocean_cavity_dyn_nml enable = .true., draft_config = 'linear', "// &
-                                     "draft_depth = 300.0, draft_slope = 0.0, draft_x0 = 0.0, h_min_cavity = 10.0"
+                                     "[ocean.cavity_dyn]"//new_line("a")// &
+                                     "enable = true"//new_line("a")// &
+                                     'draft_config = "linear"'//new_line("a")// &
+                                     "draft_depth = 300.0"//new_line("a")// &
+                                     "draft_slope = 0.0"//new_line("a")// &
+                                     "draft_x0 = 0.0"//new_line("a")// &
+                                     "h_min_cavity = 10.0"//new_line("a")
       character(len=*), parameter :: CAV_MELT = &
-                                     "&ocean_cavity_melt_nml enable = .true., exchange_law = 'const_gamma', "// &
-                                     "gamma_t = 2.2e-2, gamma_s = -1.0, cdrag_top = 2.5e-3, "// &
-                                     "ice_conduction = 'insulating', s_ice = 0.0, far_field_depth = 10.0"
-      character(len=1400), parameter :: KNOBS(6) = [character(len=1400) :: &
+                                     "[ocean.cavity_melt]"//new_line("a")// &
+                                     "enable = true"//new_line("a")// &
+                                     'exchange_law = "const_gamma"'//new_line("a")// &
+                                     "gamma_t = 2.2e-2"//new_line("a")// &
+                                     "gamma_s = -1.0"//new_line("a")// &
+                                     "cdrag_top = 2.5e-3"//new_line("a")// &
+                                     'ice_conduction = "insulating"'//new_line("a")// &
+                                     "s_ice = 0.0"//new_line("a")// &
+                                     "far_field_depth = 10.0"//new_line("a")
+      character(len=2400), parameter :: KNOBS(6) = [character(len=2400) :: &
                                                     ! cavity covering every wet column + uniform_open_ocean (global open area 0)
-                                                    CAV//CAV_DYN//" /"//new_line("a")// &
-                                                    CAV_MELT//", freshwater = 'mass', "// &
-                                                    "volume_compensation = 'uniform_open_ocean' /", &
+                                                    CAV//CAV_DYN// &
+                                                    CAV_MELT//'freshwater = "mass"'//new_line("a")// &
+                                                    'volume_compensation = "uniform_open_ocean"'//new_line("a"), &
                                                     ! cavity + a file draft
-                                                    CAV//"&ocean_cavity_dyn_nml enable = .true., "// &
-                                                    "draft_config = 'file', draft_file = 'draft.nc', "// &
-                                                    "draft_var = 'draft', h_min_cavity = 10.0 /", &
+                                                    CAV//"[ocean.cavity_dyn]"//new_line("a")// &
+                                                    "enable = true"//new_line("a")// &
+                                                    'draft_config = "file"'//new_line("a")// &
+                                                    'draft_file = "draft.nc"'//new_line("a")// &
+                                                    'draft_var = "draft"'//new_line("a")// &
+                                                    "h_min_cavity = 10.0"//new_line("a"), &
                                                     ! cavity + bulk forcing
-                                                    CAV//CAV_DYN//" /"//new_line("a")// &
-                                                  "&ocean_grid_nml grid_config = 'spherical', lon_west = 0.0, lat_south = 0.0 /"// &
-                                                    new_line("a")// &
-                                                    "&ocean_atm_forcing_nml enable = .true., filelist_tas = 'a.txt', "// &
-                                                    "filelist_huss = 'a.txt', filelist_uas = 'a.txt', "// &
-                                                    "filelist_vas = 'a.txt', filelist_psl = 'a.txt', "// &
-                                                    "filelist_rlds = 'a.txt', filelist_rsds = 'a.txt', "// &
-                                                    "filelist_prra = 'a.txt', filelist_prsn = 'a.txt' /"// &
-                                                    new_line("a")// &
-                                                    "&ocean_bulk_flux_nml enable = .true. /", &
+                                                    CAV//CAV_DYN// &
+                                                    "[ocean.grid]"//new_line("a")// &
+                                                    'grid_config = "spherical"'//new_line("a")// &
+                                                    "lon_west = 0.0"//new_line("a")// &
+                                                    "lat_south = 0.0"//new_line("a")// &
+                                                    "[ocean.atm_forcing]"//new_line("a")// &
+                                                    "enable = true"//new_line("a")// &
+                                                    'filelist_tas = "a.txt"'//new_line("a")// &
+                                                    'filelist_huss = "a.txt"'//new_line("a")// &
+                                                    'filelist_uas = "a.txt"'//new_line("a")// &
+                                                    'filelist_vas = "a.txt"'//new_line("a")// &
+                                                    'filelist_psl = "a.txt"'//new_line("a")// &
+                                                    'filelist_rlds = "a.txt"'//new_line("a")// &
+                                                    'filelist_rsds = "a.txt"'//new_line("a")// &
+                                                    'filelist_prra = "a.txt"'//new_line("a")// &
+                                                    'filelist_prsn = "a.txt"'//new_line("a")// &
+                                                    "[ocean.bulk_flux]"//new_line("a")// &
+                                                    "enable = true"//new_line("a"), &
                                                     ! cavity + an open edge
-                                                    CAV//CAV_DYN//" /"//new_line("a")// &
-                                                    "&ocean_bc_nml east = 'open' /", &
+                                                    CAV//CAV_DYN// &
+                                                    "[ocean.bc]"//new_line("a")// &
+                                                    'east = "open"'//new_line("a"), &
                                                     ! cavity + a sponge edge
-                                                    CAV//CAV_DYN//" /"//new_line("a")// &
-                                                    "&ocean_bc_nml north = 'sponge' /", &
+                                                    CAV//CAV_DYN// &
+                                                    "[ocean.bc]"//new_line("a")// &
+                                                    'north = "sponge"'//new_line("a"), &
                                                     ! cavity + the tripolar fold
-                                                    CAV//CAV_DYN//" /"//new_line("a")// &
-                                                    "&ocean_grid_nml grid_config = 'tripolar', "// &
-                                                    "lat_south = 59.0, phi_join = 74.0, "// &
-                                                    "coriolis_scheme = 'planetary' /"//new_line("a")// &
-                                                    "&ocean_bc_nml west = 'periodic', "// &
-                                                    "east = 'periodic', north = 'tripolar_fold' /"]
+                                                    CAV//CAV_DYN// &
+                                                    "[ocean.grid]"//new_line("a")// &
+                                                    'grid_config = "tripolar"'//new_line("a")// &
+                                                    "lat_south = 59.0"//new_line("a")// &
+                                                    "phi_join = 74.0"//new_line("a")// &
+                                                    'coriolis_scheme = "planetary"'//new_line("a")// &
+                                                    "[ocean.bc]"//new_line("a")// &
+                                                    'west = "periodic"'//new_line("a")// &
+                                                    'east = "periodic"'//new_line("a")// &
+                                                    'north = "tripolar_fold"'//new_line("a")// &
+                                                    new_line("a")]
       ! One distinctive substring of the message each entry must produce, so a
       ! fence that is deleted while a LATER, more generic refusal still fires
       ! (the bulk-forcing one, the validate envelope) cannot pass unnoticed.
       character(len=64), parameter :: WHY(6) = [character(len=64) :: &
                                                 "global open area is 0", &
                                                 "draft_config = 'file' is unproven", &
-                                                "enable with &ocean_bulk_flux_nml enable is unproven", &
+                                                "enable with [ocean.bulk_flux] enable is unproven", &
                                                 "is not 'wall' or 'periodic'", &
                                                 "is not 'wall' or 'periodic'", &
                                                 "'tripolar_fold' is unproven"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       character(len=:), allocatable :: nml
-      character(len=1400) :: lab
+      character(len=2400) :: lab
       character(len=64) :: want
       character(len=96) :: rep
       integer :: ik, ierr, im, ie
       logical :: why_found, engine_ran, must_validate
 
-      ! Entries 1..size(KNOBS) share one namelist template; the last seven are
+      ! Entries 1..size(KNOBS) share one input template; the last seven are
       ! the dynamic wet/dry refusals, built from gate cases (wet/dry itself
       ! runs decomposed: the `wetdry_*` cases).
       do ik = 1, size(KNOBS) + 7
@@ -4943,27 +6467,41 @@ contains
             lab = KNOBS(ik)
             want = WHY(ik)
             must_validate = index(KNOBS(ik), "cavity_dyn") > 0
-            nml = "&sim_nml sim_type = 'ocean' /"//NL// &
-                  "&grid_nml nx = 26, ny = 18, nghost = 3, "// &
-                  merge("dx = 1.0, dy = 1.0        ", "dx = 20000.0, dy = 20000.0", &
-                        index(KNOBS(ik), "'spherical'") > 0)//" /"//NL// &
-                  "&time_nml t_end = 86400.0, dt_fixed = 900.0, start_date = '1958-01-01' /"//NL// &
-                  "&nonhydrostatic_nml nz_layers = 4 /"//NL// &
-                  "&ocean_bt_nml auto_n_inner = .true., split_scheme = 'ssp_rk2' /"//NL// &
-                  "&ocean_diag_nml enabled = .false. /"//NL// &
-                  "&output_nml output_to_file = .false. /"//NL// &
-                  trim(KNOBS(ik))//NL
+            nml = "[sim]"//NL// &
+                  'sim_type = "ocean"'//NL// &
+                  "[grid]"//NL// &
+                  "nx = 26"//NL// &
+                  "ny = 18"//NL// &
+                  "nghost = 3"//NL// &
+                  trim(merge("dx = 1.0"//NL//"dy = 1.0"//NL//repeat(" ", 8), "dx = 20000.0"//NL//"dy = 20000.0"//NL, &
+                             index(KNOBS(ik), '"spherical"') > 0))// &
+                  "[time]"//NL// &
+                  "t_end = 86400.0"//NL// &
+                  "dt_fixed = 900.0"//NL// &
+                  'start_date = "1958-01-01"'//NL// &
+                  "[nonhydrostatic]"//NL// &
+                  "nz_layers = 4"//NL// &
+                  "[ocean.bt]"//NL// &
+                  "auto_n_inner = true"//NL// &
+                  'split_scheme = "ssp_rk2"'//NL// &
+                  "[ocean.diag]"//NL// &
+                  "enabled = false"//NL// &
+                  "[output]"//NL// &
+                  "output_to_file = false"//NL// &
+                  trim(KNOBS(ik))
          else if (ik == size(KNOBS) + 1) then
             ! Wet/dry is decomposition-safe on a wall / periodic domain, but its
             ! masks and limiter fluxes are not folded: the very tripolar-cap case
             ! that is accepted (and bit-identical) above, plus wet/dry, must be
             ! refused on > 1 rank by the ENGINE gate (not validate_config: the
             ! positivity limiter is supplied, so the config is valid).
-            lab = "&ocean_wetdry_nml enable = .true. / on the tripolar-fold case"
+            lab = "[ocean.wetdry] enable = true / on the tripolar-fold case"
             want = "with north = 'tripolar_fold' is unproven"
             must_validate = .true.
-            nml = case_nml("tripolar", "ssp_rk2", 1, 1)//"&ocean_continuity_nml ppm_limit_pos = .true. /"//NL// &
-                  "&ocean_wetdry_nml enable = .true. /"//NL
+            nml = case_nml("tripolar", "ssp_rk2", 1, 1)//"[ocean.continuity]"//NL// &
+                  "ppm_limit_pos = true"//NL// &
+                  "[ocean.wetdry]"//NL// &
+                  "enable = true"//NL
          else
             ! The shoal (valid under validate_config) with an east edge or an
             ! open-edge option that has no decomposition case: every one must be
@@ -4971,40 +6509,40 @@ contains
             must_validate = .true.
             select case (ik - size(KNOBS) - 1)
             case (1)
-               lab = "&ocean_wetdry_nml enable = .true. / with a clamped east edge"
+               lab = "[ocean.wetdry] enable = true / with a clamped east edge"
                want = "edge 'clamped' is unproven"
-               rep = "east = 'clamped'"
+               rep = 'east = "clamped"'
             case (2)
-               lab = "&ocean_wetdry_nml enable = .true. / with a chapman east edge"
+               lab = "[ocean.wetdry] enable = true / with a chapman east edge"
                want = "edge 'chapman' is unproven"
-               rep = "east = 'chapman'"
+               rep = 'east = "chapman"'
             case (3)
-               lab = "&ocean_wetdry_nml enable = .true. / with an open east edge and Orlanski radiation"
+               lab = "[ocean.wetdry] enable = true / with an open east edge and Orlanski radiation"
                want = "Orlanski radiation, full Flather"
-               rep = "east = 'open', radiation_scheme = 'orlanski'"
+               rep = 'east = "open"'//NL//'radiation_scheme = "orlanski"'
             case (4)
-               lab = "&ocean_wetdry_nml enable = .true. / with an open east edge and full Flather"
+               lab = "[ocean.wetdry] enable = true / with an open east edge and full Flather"
                want = "Orlanski radiation, full Flather"
-               rep = "east = 'open', flather_form = 'full'"
+               rep = 'east = "open"'//NL//'flather_form = "full"'
             case (5)
-               lab = "&ocean_wetdry_nml enable = .true. / with an open east edge and inflow nudging"
+               lab = "[ocean.wetdry] enable = true / with an open east edge and inflow nudging"
                want = "Orlanski radiation, full Flather"
-               rep = "east = 'open', nudge_tau_in = 3600.0"
+               rep = 'east = "open"'//NL//"nudge_tau_in = 3600.0"
             case default
-               lab = "&ocean_wetdry_nml enable = .true. / with an open east edge and tracer reservoirs"
+               lab = "[ocean.wetdry] enable = true / with an open east edge and tracer reservoirs"
                want = "reservoirs are unproven"
-               rep = "east = 'open', res_lscale_out = 20000.0"
+               rep = 'east = "open"'//NL//"res_lscale_out = 20000.0"
             end select
             nml = case_nml("wetdry_shoal", "ssp_rk2", 1, 1)
-            ie = index(nml, "east = 'wall'")
+            ie = index(nml, 'east = "wall"')
             if (ie < 1) then
                write (*, '(3a,i0)') "FAIL fence: '", trim(lab), "' substitution found no east = 'wall', rank ", rank
                n_fail = n_fail + 1
                cycle
             end if
-            nml = nml(1:ie - 1)//trim(rep)//nml(ie + len("east = 'wall'"):)
+            nml = nml(1:ie - 1)//trim(rep)//nml(ie + len('east = "wall"'):)
          end if
-         call read_config_from_string(nml, cfg, ierr=ierr)
+         call read_config_from_toml_string(nml, cfg, ierr=ierr)
          if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
          if (ierr /= OCEAN_STATUS_OK .and. must_validate) then
             write (*, '(a,i0)') "  fence entry ", ik
@@ -5393,7 +6931,7 @@ contains
       !! the averaging interval from the `rsds` axis and needs >= 3 -- all nine CMOR
       !! names) of spatially varying, east-west and north-south ASYMMETRIC
       !! prescribed atmospheric state (affine + sinusoid in lon/lat), plus
-      !! the one-line filelist the namelist points at.
+      !! the one-line filelist the input points at.
       character(len=*), intent(in) :: path, listname
       real(wp), intent(in) :: tas0, huss0
       integer, intent(in) :: nlon, nlat

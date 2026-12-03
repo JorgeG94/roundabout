@@ -1,5 +1,5 @@
 !! Analytical tests for the chlorophyll-dependent N-band penetrating
-!! shortwave (`&ocean_thermo_nml sw_scheme = "manizza05"`, Manizza et al.
+!! shortwave (`[ocean.thermo] sw_scheme = "manizza05"`, Manizza et al.
 !! 2005, GRL 32, L05603): `rdb_ocean_sw_chl` (opacity + reader consumer),
 !! `sw_band_fractions` / `sw_transmission_nb` / the N-band deposition
 !! kernels in `rdb_ocean_surface_flux`, and the KPP `B_0` + EPBL ledger
@@ -20,7 +20,7 @@ module test_ocean_sw_chl
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
-   use rdb_config, only: config_t, ocean_thermo_config_t, read_config_from_string, &
+   use rdb_config, only: config_t, ocean_thermo_config_t, read_config_from_toml_string, &
                          validate_config
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: EOS_VARIANT_LINEAR
@@ -552,7 +552,7 @@ contains
       checks: block
          ! (a) scheme off == default, bit for bit.
          call check(error, all(v_off%kv == v_def%kv) .and. all(v_off%kt == v_def%kt), &
-                    "sw_chl = .false. must leave KPP identical to the two-band default")
+                    "sw_chl = false must leave KPP identical to the two-band default")
          if (allocated(error)) exit checks
 
          ! (b) with the scheme on, B_0 uses the N-band T(h_b): the kv ratio
@@ -683,7 +683,7 @@ contains
 
       checks: block
          call check(error, all(e_off%ctke_sw%data == e_def%ctke_sw%data), &
-                    "sw_chl = .false. must leave the EPBL SW ledger identical to the default")
+                    "sw_chl = false must leave the EPBL SW ledger identical to the default")
          if (allocated(error)) exit checks
 
          ! Analytical ledger: uniform linear-EOS column => constant prefactor.
@@ -728,10 +728,17 @@ contains
       integer :: ierr
       type(config_t) :: cfg
       ierr = -999
-      call read_config_from_string( &
-         "&sim_nml sim_type = 'ocean' /"//new_line('a')// &
-         "&grid_nml nx = 24, ny = 16, nghost = 3, dx = 20000.0, dy = 20000.0 /"// &
-         new_line('a')//"&ocean_thermo_nml "//body//" /"//new_line('a'), cfg, ierr=ierr)
+      call read_config_from_toml_string( &
+         "[sim]"//new_line('a')// &
+         'sim_type = "ocean"'//new_line('a')// &
+         "[grid]"//new_line('a')// &
+         "nx = 24"//new_line('a')// &
+         "ny = 16"//new_line('a')// &
+         "nghost = 3"//new_line('a')// &
+         "dx = 20000.0"//new_line('a')// &
+         "dy = 20000.0"//new_line('a')// &
+         "[ocean.thermo]"//new_line('a')// &
+         body, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) return
       call validate_config(cfg, ierr=ierr)
    end function validate_thermo
@@ -747,22 +754,25 @@ contains
       type(hgrid_t) :: grid
       integer :: ierr
 
-      ! ---- validate_config: namelist level ----
-      call check(error, validate_thermo("sw_scheme = 'manizza05', sw_chl_file = 'x.nc', "// &
-                                        "sw_chl_var = 'chl_a'") == OCEAN_STATUS_OK, &
+      ! ---- validate_config: input level ----
+      call check(error, validate_thermo('sw_scheme = "manizza05"'//new_line("a")// &
+                                        'sw_chl_file = "x.nc"'//new_line("a")// &
+                                        'sw_chl_var = "chl_a"'//new_line("a")) == OCEAN_STATUS_OK, &
                  "a complete manizza05 block must validate (and its keys must parse)")
       if (allocated(error)) return
-      call check(error, validate_thermo("sw_scheme = 'manizza05', sw_chl_file = 'x.nc', "// &
-                                        "sw_pen_frac = 0.5") /= OCEAN_STATUS_OK, &
+      call check(error, validate_thermo('sw_scheme = "manizza05"'//new_line("a")// &
+                                        'sw_chl_file = "x.nc"'//new_line("a")// &
+                                        "sw_pen_frac = 0.5"//new_line("a")) /= OCEAN_STATUS_OK, &
                  "a conflicting sw_pen_frac must be refused")
       if (allocated(error)) return
-      call check(error, validate_thermo("sw_scheme = 'manizza05'") /= OCEAN_STATUS_OK, &
+      call check(error, validate_thermo('sw_scheme = "manizza05"'//new_line("a")) /= OCEAN_STATUS_OK, &
                  "manizza05 without sw_chl_file must be refused")
       if (allocated(error)) return
-      call check(error, validate_thermo("sw_scheme = 'bogus'") /= OCEAN_STATUS_OK, &
+      call check(error, validate_thermo('sw_scheme = "bogus"'//new_line("a")) /= OCEAN_STATUS_OK, &
                  "an unknown sw_scheme must be refused")
       if (allocated(error)) return
-      call check(error, validate_thermo("sw_scheme = 'default', sw_pen_frac = 0.5") == OCEAN_STATUS_OK, &
+      call check(error, validate_thermo('sw_scheme = "default"'//new_line("a")// &
+                                        "sw_pen_frac = 0.5"//new_line("a")) == OCEAN_STATUS_OK, &
                  "the default scheme keeps its sw_pen_frac semantics")
       if (allocated(error)) return
 

@@ -123,9 +123,9 @@ set(RDB_TESTS
     "test_cice_flux|test_cice_flux|collect_cice_flux_tests|cice_flux|ocean"
     "test_cice_restart_convert|test_cice_restart_convert|collect_cice_restart_convert_tests|cice_restart_convert|ocean"
     "test_cice_therm1_ledger|test_cice_therm1_ledger|collect_cice_therm1_ledger_tests|cice_therm1_ledger|ocean"
-    "test_nml_schema|test_nml_schema|collect_nml_schema_tests|nml_schema|core"
     "test_toml_config|test_toml_config|collect_toml_config_tests|toml_config|core"
     "test_config_schema|test_config_schema|collect_config_schema_tests|config_schema|core"
+    "test_config_schema_toml|test_config_schema_toml|collect_config_schema_toml_tests|config_schema_toml|core"
     "test_ocean_knob_retirement|test_ocean_knob_retirement|collect_ocean_knob_retirement_tests|ocean_knob_retirement|ocean"
     "test_state_roundtrip|test_state_roundtrip|collect_state_roundtrip_tests|state_roundtrip|ocean"
     "test_continuity_barotropic|test_continuity_barotropic|collect_continuity_barotropic_tests|continuity_barotropic|ocean"
@@ -547,22 +547,22 @@ set(MPI_LAUNCH_TESTS test_driver_ocean test_ocean_halo_single_rank
 # the build (otherwise `cmake --build` itself fails; they can't be "tests that
 # fail"): test_config   - LLVM-backend codegen ICE ("x is nullptr") when a unit
 # consumes the .mod of a module that (transitively) calls rdb_config's
-# read_config_from_string. test_profiler - VOLATILE attribute statement,
+# read_config_from_toml_string. test_profiler - VOLATILE attribute statement,
 # rejected by lfortran 0.64 ("Attribute declaration not supported").
 #
 # (B) RUNTIME FAILURES — BUILD fine but crash when run.  Deliberately LEFT IN
 # the suite as live regression markers: they will start passing once lfortran
 # fixes the bug, so re-running the suite after an upgrade tells us for free.
-# test_nml_schema, test_config_schema - SIGSEGV on allocate(dst, source=src) of
-# a type with a character- pointer component (the nml_string/nml_enum key
-# `tgt`).
+# test_config_schema, test_config_schema_toml - SIGSEGV on allocate(dst,
+# source=src) of a type with a character- pointer component (the
+# nml_string/nml_enum key `tgt`).
 #
 # MREs for every bug live in tmp_local_artifacts/lf_nz_mre/; track upstream at
 # lfortran/lfortran.  Extend either list as more surface.
 # ---------------------------------------------------------------------------
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "LFortran")
   set(RDB_LFORTRAN_UNBUILDABLE test_config test_profiler)
-  set(RDB_LFORTRAN_RUNTIME_FAILURES test_nml_schema test_config_schema)
+  set(RDB_LFORTRAN_RUNTIME_FAILURES test_config_schema test_config_schema_toml)
 
   # (A) remove the unbuildable ones from the build
   foreach(_row ${RDB_TESTS})
@@ -675,6 +675,12 @@ foreach(row ${RDB_TESTS})
   endif()
   set_tests_properties(rdb_${test_name} PROPERTIES LABELS
                                                    "${TEST_REGIME_LABELS}")
+  if(test_name STREQUAL "test_toml_config")
+    # shipped inputs the doc-dump round-trip test reads
+    set_tests_properties(
+      rdb_${test_name} PROPERTIES ENVIRONMENT
+                                  "RDB_SOURCE_DIR=${PROJECT_SOURCE_DIR}")
+  endif()
   if(test_name STREQUAL "test_cice_closure")
     # the dynamics-only case freezes the thermodynamics, a harness-only switch
     set_tests_properties(
@@ -959,7 +965,7 @@ if(RDB_ENABLE_MPI)
   add_test(NAME rdb_test_ocean_decomp_bitid_mpi_4rank
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4
                    $<TARGET_FILE:test_ocean_decomp_bitid_mpi>)
-  # EXPERIMENTAL in-halo barotropic march (`&ocean_bt_nml inhalo_march`): the
+  # EXPERIMENTAL in-halo barotropic march (`[ocean.bt] inhalo_march`): the
   # decomposed runs march with it (poisoned NaN ghosts between exchanges), the
   # serial reference without; a representative subset of the families (walls +
   # island, periodic, open/tidal OBC, tripolar fold incl. px > 1).

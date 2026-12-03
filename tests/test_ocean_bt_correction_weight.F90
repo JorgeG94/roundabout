@@ -7,19 +7,19 @@
 !!     wt_k = open_k·vr_k / ⟨vr⟩_h,     ⟨vr⟩_h = Σ h_o·vr / Σ h_o,
 !!
 !! `vr = visc_rem` when the kernel's `use_visc_rem` dummy is `.true.`, else 1,
-!! and `open ≡ 1` unless `&vcoord_nml zfixed_closed_faces`.  Without visc_rem
+!! and `open ≡ 1` unless `[vcoord] zfixed_closed_faces`.  Without visc_rem
 !! that is the uniform fold, MOM6's `accel_layer_u(I,j,k) = u_accel_bt(I,j)`.
-!! `&ocean_bt_nml correction_visc_rem` — the namelist path that used to drive
+!! `[ocean.bt] correction_visc_rem` — the input path that used to drive
 !! `use_visc_rem` — is RETIRED (D1 follow-up, 2026-10): MOM6 never weights
 !! this fold, and roundabout's weighted version is what NaNs the 1-degree
 !! Southern Ocean z* open-step case under `bbl_glue`.  `visc_rem_chain` uses
 !! the UNIFORM branch below. The tests here call `apply_bt_correction`
 !! directly with a raw `use_visc_rem` argument, so the weighted-fold KERNEL
-!! path stays covered even though no live namelist reaches it any more.
+!! path stays covered even though no live input reaches it any more.
 !!
 !! ### Why this file exists
 !!
-!! The retired `&ocean_bt_nml correction_h_weighted` used `wt = h/⟨h⟩_h`.
+!! The retired `[ocean.bt] correction_h_weighted` used `wt = h/⟨h⟩_h`.
 !! Both weights preserve the depth mean, so a depth-mean test cannot tell
 !! them apart.  ENERGY can: for any depth-mean-preserving weight the
 !! column KE change is
@@ -62,7 +62,7 @@ module test_ocean_bt_correction_weight
    use rdb_ocean_metrics, only: ocean_metrics_t
    use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
    use rdb_vcoord, only: z_fixed_nominal_dz, ZFIXED_PROFILE_TANH, ZFIXED_DZ_OK
-   use rdb_config, only: config_t, read_config_from_string, validate_config, &
+   use rdb_config, only: config_t, read_config_from_toml_string, validate_config, &
                          ocean_bt_forcing_visc_rem_on, ocean_bt_renorm_visc_rem_on, &
                          ocean_bt_rem_from_visc_rem_on, ocean_bt_visc_rem_producer_on
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE
@@ -448,17 +448,17 @@ contains
       !! `correction_h_weighted = .true.` is REFUSED at configure, and the
       !! specific reason — energy non-conservation, no MOM6 counterpart,
       !! `visc_rem_chain` as the replacement — is on the error ring, not
-      !! only the generic rollup.  The same namelist without the key
+      !! only the generic rollup.  The same input without the key
       !! configures (so the refusal is the knob, not the fixture).
       type(error_type), allocatable, intent(out) :: error
       character(len=ERROR_RING_MSG_LEN) :: msg
       logical :: found
       integer :: n
-      call expect_status(error, base_nml(""), .true., "the fixture namelist")
+      call expect_status(error, base_nml(""), .true., "the fixture input")
       if (allocated(error)) return
       call error_ring_clear()
-      call expect_status(error, base_nml("correction_h_weighted = .true."), .false., &
-                         "correction_h_weighted = .true.")
+      call expect_status(error, base_nml("correction_h_weighted = true"), .false., &
+                         "correction_h_weighted = true")
       if (allocated(error)) return
       found = .false.
       do n = 0, error_ring_count() - 1
@@ -482,20 +482,21 @@ contains
       !! The three real consumers are each SELF-SUFFICIENT — no longer
       !! "require" a separate producer knob — and compose freely.
       type(error_type), allocatable, intent(out) :: error
-      call expect_status(error, base_nml("correction_visc_rem = .true."), .false., &
+      call expect_status(error, base_nml("correction_visc_rem = true"), .false., &
                          "correction_visc_rem alone (retired)")
       if (allocated(error)) return
-      call expect_status(error, base_nml("forcing_visc_rem = .true."), .true., &
+      call expect_status(error, base_nml("forcing_visc_rem = true"), .true., &
                          "forcing_visc_rem alone (self-sufficient)")
       if (allocated(error)) return
-      call expect_status(error, base_nml("renorm_visc_rem = .true."), .true., &
+      call expect_status(error, base_nml("renorm_visc_rem = true"), .true., &
                          "renorm_visc_rem alone (self-sufficient)")
       if (allocated(error)) return
-      call expect_status(error, base_nml("bt_rem_from_visc_rem = .true."), .true., &
+      call expect_status(error, base_nml("bt_rem_from_visc_rem = true"), .true., &
                          "bt_rem_from_visc_rem alone (self-sufficient)")
       if (allocated(error)) return
-      call expect_status(error, base_nml("forcing_visc_rem = .true., renorm_visc_rem = .true., "// &
-                                         "bt_rem_from_visc_rem = .true."), .true., &
+      call expect_status(error, base_nml("forcing_visc_rem = true"//new_line('a')// &
+                                         "renorm_visc_rem = true"//new_line('a')// &
+                                         "bt_rem_from_visc_rem = true"), .true., &
                          "forcing_visc_rem + renorm_visc_rem + bt_rem_from_visc_rem")
    end subroutine test_visc_rem_chain
 
@@ -504,7 +505,7 @@ contains
       !! `visc_rem_chain .OR. <the direct knob>` — never a superset, never
       !! a subset — and `ocean_bt_visc_rem_producer_on` is the OR of the
       !! three real consumers plus the (retired, direct-cfg-only) raw
-      !! `correction_visc_rem` field.  Truth-table, no namelist I/O.
+      !! `correction_visc_rem` field.  Truth-table, no input I/O.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
 
@@ -561,12 +562,12 @@ contains
       !! case two lines up), with no other knob touched — in particular
       !! it does NOT turn on the retired weighted BT-correction fold.
       type(error_type), allocatable, intent(out) :: error
-      call expect_status(error, base_nml("visc_rem_chain = .true."), .true., &
+      call expect_status(error, base_nml("visc_rem_chain = true"), .true., &
                          "visc_rem_chain alone")
    end subroutine test_chain_switch
 
    subroutine test_correction_visc_rem_retired(error)
-      !! `&ocean_bt_nml correction_visc_rem = .true.` is REFUSED at
+      !! `[ocean.bt] correction_visc_rem = true` is REFUSED at
       !! configure, naming MOM6's uniform `accel_layer_u`, the NaN
       !! isolation and `visc_rem_chain` as the replacement on the error
       !! ring, not only the generic rollup.
@@ -575,8 +576,8 @@ contains
       logical :: found
       integer :: n
       call error_ring_clear()
-      call expect_status(error, base_nml("correction_visc_rem = .true."), .false., &
-                         "correction_visc_rem = .true.")
+      call expect_status(error, base_nml("correction_visc_rem = true"), .false., &
+                         "correction_visc_rem = true")
       if (allocated(error)) return
       found = .false.
       do n = 0, error_ring_count() - 1
@@ -599,7 +600,8 @@ contains
       !! `bt_rem_from_visc_rem` already does — mutually exclusive,
       !! fail-loud (double-counted bed drag).
       type(error_type), allocatable, intent(out) :: error
-      call expect_status(error, base_nml("visc_rem_chain = .true., substep_drag = .true."), &
+      call expect_status(error, base_nml("visc_rem_chain = true"//new_line('a')// &
+                                         "substep_drag = true"), &
                          .false., "visc_rem_chain + substep_drag")
    end subroutine test_chain_substep_drag
 
@@ -608,34 +610,48 @@ contains
       !! reachable through `visc_rem_chain` exactly as it already is
       !! through `bt_rem_from_visc_rem`.
       type(error_type), allocatable, intent(out) :: error
-      call expect_status(error, base_nml("visc_rem_chain = .true., strong_drag = .true."), &
+      call expect_status(error, base_nml("visc_rem_chain = true"//new_line('a')// &
+                                         "strong_drag = true"), &
                          .true., "visc_rem_chain + strong_drag")
    end subroutine test_chain_strong_drag
 
    subroutine test_accel_visc_rem_retired(error)
-      !! PR-3: `&ocean_vdiff_nml accel_visc_rem = .true.` is REFUSED at
+      !! PR-3: `[ocean.vdiff] accel_visc_rem = true` is REFUSED at
       !! configure (no MOM6 state-update equivalent — see its docstring
       !! in `rdb_config.F90`), naming the real MOM6 mechanisms on the
       !! error ring.  The underlying kernels + their own direct unit
       !! tests (`tests/test_ocean_accel_visc_rem.F90`) are untouched —
-      !! only the configure-time path from a namelist is refused here.
+      !! only the configure-time path from an input is refused here.
       type(error_type), allocatable, intent(out) :: error
       character(len=:), allocatable :: nml
       character(len=ERROR_RING_MSG_LEN) :: msg
       logical :: found
       integer :: n
 
-      nml = "&sim_nml sim_type = 'ocean' /"//new_line("a")// &
-            "&grid_nml nx = 8, ny = 6, nghost = 2, dx = 1000.0, dy = 1000.0 /"//new_line("a")// &
-            "&nonhydrostatic_nml nz_layers = 4 /"//new_line("a")// &
-            "&time_nml t_end = 3600.0, dt_fixed = 60.0 /"//new_line("a")// &
-            "&ocean_topo_nml max_depth = 400.0 /"//new_line("a")// &
-            "&ocean_vdiff_nml accel_visc_rem = .true. /"//new_line("a")// &
-            "&ocean_diag_nml enabled = .false. /"//new_line("a")// &
-            "&output_nml output_to_file = .false. /"//new_line("a")
+      nml = "[sim]"//new_line("a")// &
+            'sim_type = "ocean"'//new_line("a")// &
+            "[grid]"//new_line("a")// &
+            "nx = 8"//new_line("a")// &
+            "ny = 6"//new_line("a")// &
+            "nghost = 2"//new_line("a")// &
+            "dx = 1000.0"//new_line("a")// &
+            "dy = 1000.0"//new_line("a")// &
+            "[nonhydrostatic]"//new_line("a")// &
+            "nz_layers = 4"//new_line("a")// &
+            "[time]"//new_line("a")// &
+            "t_end = 3600.0"//new_line("a")// &
+            "dt_fixed = 60.0"//new_line("a")// &
+            "[ocean.topo]"//new_line("a")// &
+            "max_depth = 400.0"//new_line("a")// &
+            "[ocean.vdiff]"//new_line("a")// &
+            "accel_visc_rem = true"//new_line("a")// &
+            "[ocean.diag]"//new_line("a")// &
+            "enabled = false"//new_line("a")// &
+            "[output]"//new_line("a")// &
+            "output_to_file = false"//new_line("a")
 
       call error_ring_clear()
-      call expect_status(error, nml, .false., "accel_visc_rem = .true.")
+      call expect_status(error, nml, .false., "accel_visc_rem = true")
       if (allocated(error)) return
       found = .false.
       do n = 0, error_ring_count() - 1
@@ -653,21 +669,36 @@ contains
    end subroutine test_accel_visc_rem_retired
 
    pure function base_nml(bt_body) result(nml)
-      !! A minimal in-envelope `z_fixed` namelist; `bt_body` is the extra
-      !! `&ocean_bt_nml` entries under test.
+      !! A minimal in-envelope `z_fixed` input; `bt_body` is the extra
+      !! `[ocean.bt]` entries under test.
       character(len=*), intent(in) :: bt_body
       character(len=:), allocatable :: nml, bt_l
-      bt_l = "auto_n_inner = .false., n_inner = 8"
-      if (len_trim(bt_body) > 0) bt_l = bt_l//", "//bt_body
-      nml = "&sim_nml sim_type = 'ocean' /"//new_line("a")// &
-            "&grid_nml nx = 8, ny = 6, nghost = 2, dx = 1000.0, dy = 1000.0 /"//new_line("a")// &
-            "&nonhydrostatic_nml nz_layers = 4 /"//new_line("a")// &
-            "&time_nml t_end = 3600.0, dt_fixed = 60.0 /"//new_line("a")// &
-            "&ocean_topo_nml max_depth = 400.0 /"//new_line("a")// &
-            "&vcoord_nml vcoord_type = 'z_fixed', zfixed_closed_faces = .true. /"//new_line("a")// &
-            "&ocean_bt_nml "//bt_l//" /"//new_line("a")// &
-            "&ocean_diag_nml enabled = .false. /"//new_line("a")// &
-            "&output_nml output_to_file = .false. /"//new_line("a")
+      bt_l = "auto_n_inner = false"//new_line("a")//"n_inner = 8"
+      if (len_trim(bt_body) > 0) bt_l = bt_l//new_line("a")//bt_body
+      nml = "[sim]"//new_line("a")// &
+            'sim_type = "ocean"'//new_line("a")// &
+            "[grid]"//new_line("a")// &
+            "nx = 8"//new_line("a")// &
+            "ny = 6"//new_line("a")// &
+            "nghost = 2"//new_line("a")// &
+            "dx = 1000.0"//new_line("a")// &
+            "dy = 1000.0"//new_line("a")// &
+            "[nonhydrostatic]"//new_line("a")// &
+            "nz_layers = 4"//new_line("a")// &
+            "[time]"//new_line("a")// &
+            "t_end = 3600.0"//new_line("a")// &
+            "dt_fixed = 60.0"//new_line("a")// &
+            "[ocean.topo]"//new_line("a")// &
+            "max_depth = 400.0"//new_line("a")// &
+            "[vcoord]"//new_line("a")// &
+            'vcoord_type = "z_fixed"'//new_line("a")// &
+            "zfixed_closed_faces = true"//new_line("a")// &
+            "[ocean.bt]"//new_line("a")// &
+            bt_l//new_line("a")// &
+            "[ocean.diag]"//new_line("a")// &
+            "enabled = false"//new_line("a")// &
+            "[output]"//new_line("a")// &
+            "output_to_file = false"//new_line("a")
    end function base_nml
 
    subroutine expect_status(error, nml, valid, what)
@@ -676,8 +707,8 @@ contains
       logical, intent(in) :: valid
       type(config_t) :: cfg
       integer :: ierr
-      call read_config_from_string(nml, cfg, ierr=ierr)
-      call check(error, ierr == OCEAN_STATUS_OK, "namelist must PARSE: "//what)
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "input must PARSE: "//what)
       if (allocated(error)) return
       ierr = -999
       call validate_config(cfg, ierr=ierr)
