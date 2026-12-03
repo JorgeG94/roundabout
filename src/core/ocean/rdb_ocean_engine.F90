@@ -106,7 +106,8 @@ module rdb_ocean_engine
                                    ocean_seam_refresh_surface_flux, ocean_seam_refresh_sw_net, &
                                    ocean_halo_exchange_centre_field
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_init, ocean_fold_exchange_reserve, &
-                                      ocean_fold_exchange_destroy, ocean_fold_north_corner
+                                      ocean_fold_exchange_destroy, ocean_fold_north_corner, &
+                                      FOLD_CTX_WIDE
    use rdb_ocean_periodic, only: ocean_periodic_wrap_state, ocean_periodic_wrap_centre_2d
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d
    use rdb_ocean_boundary_data, only: ocean_boundary_data_constant_t
@@ -637,7 +638,10 @@ contains
       ! the feature flags are both known (see rdb_config::resolve_bt_halo).
       bt_halo_req = cfg%ocean%bt%bt_halo
       call bt_halo_auto_exclusion(cfg, bt_excluded, bt_excl_reason)
-      bt_halo_res = resolve_bt_halo(bt_halo_req, csize, bt_excluded)
+      ! AUTO is resolved after `configure_ocean_bt_split` (below): the width
+      ! depends on `n_inner`, which `auto_n_inner` derives there.  Nothing reads
+      ! `bt_halo` in between.  An explicit value is final here.
+      bt_halo_res = max(bt_halo_req, 0)
       cfg%ocean%bt%bt_halo = bt_halo_res
       ! `dtbt_reset_period >= 0` re-derives `n_inner` mid-run.  Across ranks that
       ! is exact (the domain minimum of dt_max is reduced with an order-independent
@@ -665,20 +669,31 @@ contains
                    ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
-      if (rank == 0 .and. bt_halo_req == BT_HALO_AUTO_SENTINEL .and. csize > 1) then
-         if (bt_excluded) then
-            call logger%info("BT march-in: bt_halo auto -> 0 ("// &
-                             trim(bt_excl_reason)//" active)")
-         else
-            call logger%info("BT march-in: bt_halo auto -> 0 (opt-in: set "// &
-                             "[ocean.bt] bt_halo = 8 explicitly; it is not "// &
-                             "bit-reproducible across decompositions)")
+      ! Across the tripolar fold the wide band folds W + nghost rows of the
+      ! north tile (Murray 1996 bipolar cap): the fold reads that many rows
+      ! below the fold line, so the north tile must be taller than the band,
+      ! and under an east-west split (`px > 1`, owner-routed fold) every tile
+      ! must be wider than it.  The smallest tile is nx/px by ny/py (the
+      ! remainder goes to the first tiles), so the check is rank-invariant.
+      if (bt_halo_res > 0 .and. &
+          ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
+         if (cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > cfg%ny/cfg%py .or. &
+             (cfg%px > 1 .and. &
+              cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > cfg%nx/cfg%px)) then
+            call fail("[ocean.bt] bt_halo = "//to_string(bt_halo_res)//" across the tripolar "// &
+                      "north fold needs tiles of at least nghost + bt_halo + 1 = "// &
+                      to_string(cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1)// &
+                      " rows (and, with px > 1, columns); the smallest tile is "// &
+                      to_string(cfg%nx/cfg%px)//" x "//to_string(cfg%ny/cfg%py)// &
+                      ".  Reduce bt_halo or use fewer ranks.", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
          end if
       end if
       if (rank == 0 .and. bt_halo_res > 0 .and. csize > 1) then
-         call logger%warning("BT march-in ON (bt_halo = "//to_string(bt_halo_res)// &
-                             "): answers are NOT bit-identical to the serial run over "// &
-                             "variable bathymetry or with open boundaries.")
+         call logger%info("BT march-in ON (bt_halo = "//to_string(bt_halo_res)// &
+                          "): verified bitwise equal to the one-rank bt_halo = 0 run on the "// &
+                          "configurations tested (docs/CAPABILITIES_AND_LIMITATIONS.md, "// &
+                          "bth*/bthx* cases); other accepted combinations are untested.")
       end if
 
       call engine%grid%init(engine%decomp%nx_local, engine%decomp%ny_local, &
@@ -1159,6 +1174,28 @@ contains
       call configure_ocean_bt(cfg, engine%state, engine%grid, rank)
 
       call configure_ocean_bt_split(cfg, engine%state, engine%grid, rank)   ! may auto-set n_inner
+      if (bt_halo_req == BT_HALO_AUTO_SENTINEL) then
+         ! AUTO: now that `n_inner` is final.  Rank-uniform (every input is).
+         bt_halo_res = resolve_bt_halo(bt_halo_req, csize, bt_excluded, cfg%nghost, &
+                                       min(cfg%nx/cfg%px, cfg%ny/cfg%py), cfg%ocean%bt%n_inner, &
+                                       ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD)
+         cfg%ocean%bt%bt_halo = bt_halo_res
+         if (rank == 0) then
+            if (csize <= 1) then
+               call logger%info("BT march-in: bt_halo auto -> 0 (one rank)")
+            else if (bt_excluded) then
+               call logger%info("BT march-in: bt_halo auto -> 0 ("//trim(bt_excl_reason)// &
+                                ": no bitwise-proven wide-halo case)")
+            else if (bt_halo_res == 0) then
+               call logger%info("BT march-in: bt_halo auto -> 0 (n_inner = "// &
+                                to_string(cfg%ocean%bt%n_inner)//" or the "// &
+                                to_string(min(cfg%nx/cfg%px, cfg%ny/cfg%py))// &
+                                "-cell tile is too small for a wide halo)")
+            else
+               call logger%info("BT march-in: bt_halo auto -> "//to_string(bt_halo_res))
+            end if
+         end if
+      end if
       ! BC config: edge tags + tidal constituents + tracer inflow values.
       call configure_ocean_bc(cfg, engine%state, rank, ierr=ierr)
       if (setup_failed(ierr)) return
@@ -1287,7 +1324,9 @@ contains
       ! the widest ice group (one category field of `ncat*nk_ice` /
       ! `ncat+1` levels, `ng` rows; the EVP stress group is `3*ng+1`).
       call ocean_fold_exchange_init(engine%decomp, engine%grid%nghost, &
-                                    engine%state%bc%north_fold, ierr=ierr)
+                                    engine%state%bc%north_fold, ierr=ierr, &
+                                    nghost_wide=engine%grid%nghost + cfg%ocean%bt%bt_halo - &
+                                    mod(cfg%ocean%bt%bt_halo, 2))
       if (setup_failed(ierr)) return
       block
          integer :: ntr, nslab
@@ -1300,6 +1339,12 @@ contains
                         3*engine%grid%nghost + 1)
          end if
          call ocean_fold_exchange_reserve(nslab)
+         ! The wide-halo march-in folds eta + ubt (T and u, `ngw` rows each)
+         ! and then vbt (`ngw + 1` rows) on the wide plan, one group each.
+         if (cfg%ocean%bt%bt_halo > 0) then
+            call ocean_fold_exchange_reserve(2*(engine%grid%nghost + cfg%ocean%bt%bt_halo + 1), &
+                                             FOLD_CTX_WIDE)
+         end if
       end block
 
       ! Host-side seam ghost fill (D0 init-halo, O2): single-rank
@@ -1991,7 +2036,9 @@ contains
       !! "Content-safety argument" comment, carried over unchanged).
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(in) :: cfg
+      integer :: ring_poison_env
 
+      ring_poison_env = 0
       call ocean_state_enter_data(engine%state)
       ! CICE-port ice: the aggregates are not restart state; rebuild them on the device.
       call ice_cice_post_enter(engine%state)
@@ -2014,17 +2061,23 @@ contains
          call env_int_or_zero("RDB_BT_INHALO_POISON", engine%state%dyn%bt_work%inhalo_poison)
       end if
       if (cfg%ocean%bt%bt_halo > 0) then
+         ! Same hook for the wide-halo march-in (see `inhalo_poison`).
+         call env_int_or_zero("RDB_BT_INHALO_POISON", engine%state%dyn%bt_work%inhalo_poison)
+      end if
+      if (cfg%ocean%bt%bt_halo > 0) then
+         ! The wide static fields (metrics, f_corner) are taken from their
+         ! owners' HOST arrays, final by now (every setup-time host editor --
+         ! land mask, closed faces, porous seed, file metrics -- ran before the
+         ! map), then copied to the device by the wide enter_data.
+         call env_int_or_zero("RDB_BT_RING_POISON", ring_poison_env)
          call ocean_dyn_enable_bt_wide(engine%state%dyn, engine%grid, &
-                                       cfg%dx, cfg%dy, &
-                                       cfg%ocean%grid%lon_west, &
-                                       cfg%ocean%grid%lat_south, &
-                                       cfg%ocean%grid%rad_earth, &
-                                       cfg%ocean%grid%grid_config, &
-                                       cfg%coriolis_f, &
-                                       cfg%ocean%topo%coriolis_beta, &
-                                       cfg%ocean%topo%coriolis_y_ref, &
-                                       cfg%ocean%grid%coriolis_scheme, &
-                                       omega=cfg%ocean%grid%omega)
+                                       engine%state%metrics, &
+                                       engine%state%coriolis_adv%f_corner, &
+                                       refresh_widths=engine%state%metrics%use_porous .or. &
+                                       engine%state%metrics%use_closed_faces, &
+                                       ring_poison=ring_poison_env, &
+                                       eta_forcing_on=cfg%ocean%tides%enable .or. &
+                                       cfg%ocean%psurf%enable)
       end if
 
       ! The prognostic exchange is a WARM-UP (it opens the device-path

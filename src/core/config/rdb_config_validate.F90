@@ -1636,17 +1636,6 @@ contains
                            "fold, once again via the linear piston law)")
          has_error = .true.
       end if
-      ! Decomposition: av_rem/bt_rem are built on the SAME normal-width
-      ! face stencil visc_rem occupies (valid after PR-1's halo refresh);
-      ! the wide-halo BT clone's metrics_w/halo-widened arrays carry no
-      ! av_rem/visc_rem ghost width yet — same posture as porous.
-      if (ocean_bt_rem_from_visc_rem_on(cfg) .and. cfg%ocean%bt%bt_halo > 0) then
-         call logger%error("[ocean.bt] bt_rem_from_visc_rem=true (or "// &
-                           "visc_rem_chain=true) is mutually exclusive with "// &
-                           "bt_halo > 0 (the wide-halo BT clone carries no "// &
-                           "av_rem/visc_rem ghost-width statistics, like porous)")
-         has_error = .true.
-      end if
       ! D3: BT_STRONG_DRAG / RESCALE_STRONG_DRAG are refinements OF the
       ! av_rem chain, not independent knobs.
       if (cfg%ocean%bt%strong_drag .and. .not. ocean_bt_rem_from_visc_rem_on(cfg)) then
@@ -2726,10 +2715,9 @@ contains
          if (cfg%ocean%bt%bt_halo > 0) then
             call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
                               "exclusive with [ocean.bt] bt_halo > 0: the "// &
-                              "wide-halo BT clone rebuilds its own metrics from the "// &
-                              "grid formula and carries no z_draft, so its reference "// &
-                              "depth would be the bed and its solve would ignore the "// &
-                              "ice.")
+                              "wide-halo BT solve is not proven against the "// &
+                              "ice-base datum (z_draft, the ice-load eta_forcing "// &
+                              "and the shelf geometry), so it stays refused.")
             has_error = .true.
          end if
          ! --- mutually exclusive capabilities ---
@@ -3882,30 +3870,6 @@ contains
                               "with upstream_h_face (upstream h-face arrays not widened in v1)")
             has_error = .true.
          end if
-         if (cfg%ocean%tides%enable) then
-            call logger%error("[ocean.bt] bt_halo > 0 is mutually exclusive "// &
-                              "with [ocean.tides] enable (wide eta_forcing copy deferred)")
-            has_error = .true.
-         end if
-         if (cfg%ocean%psurf%enable) then
-            call logger%error("[ocean.bt] bt_halo > 0 is mutually exclusive "// &
-                              "with [ocean.psurf] enable (wide eta_forcing copy deferred)")
-            has_error = .true.
-         end if
-         if (cfg%ocean%porous%enable) then
-            ! `bt_wide` carries its OWN `metrics_w`, re-filled from the
-            ! grid formula on the widened grid.  Nothing fills its porous
-            ! statistics, so `bt_wide_substep` would hand the fast loop the
-            ! UN-narrowed `metrics_w%dy_cu` / `dx_cv` — silently reverting
-            ! the porous-aware barotropic solve and giving an answer that
-            ! is neither the porous one nor the baseline.  Fail loud until
-            ! the wide shadow carries `dy_cu_bt` / `dx_cv_bt` too.
-            call logger%error("[ocean.bt] bt_halo > 0 is mutually exclusive "// &
-                              "with [ocean.porous] enable (the wide-halo "// &
-                              "metrics shadow carries no porous statistics, so the "// &
-                              "BT solve would silently transport on un-narrowed widths)")
-            has_error = .true.
-         end if
          if (any_chapman_edge(cfg)) then
             ! The Chapman edge mean is gathered from the NORMAL-width
             ! `bt_eta` on the device, and the march-in's wide clone is not
@@ -3919,36 +3883,35 @@ contains
             has_error = .true.
          end if
          if (cfg%ocean%cavity_dyn%enable) then
-            ! Same failure mode as porous, one level up: `metrics_w` is
-            ! re-filled from the grid formula and carries no `z_draft`, so
-            ! the wide fast loop would take the BED as its reference depth
-            ! and solve a column that is twice as deep as the cavity's.
-            ! (The cavity block above refuses this from its own side too —
-            ! the knob that is "wrong" depends on which one the user meant.)
+            ! The wide clone's reference depth would be the BED, not the ice
+            ! base: the cavity datum (`z_draft`) reaches the fast loop through
+            ! `bt_H_ref` and the per-solve wide copy has not been proven
+            ! bitwise against it.
             call logger%error("[ocean.bt] bt_halo > 0 is mutually exclusive "// &
                               "with [ocean.cavity_dyn] enable (the wide-halo "// &
-                              "metrics shadow carries no ice draft, so the BT solve "// &
-                              "would reference the bed instead of the ice base)")
+                              "BT solve is not proven against the ice-base datum)")
             has_error = .true.
          end if
-         if (trim(cfg%ocean%grid%grid_config) == "supergrid" .or. &
-             trim(cfg%ocean%grid%grid_config) == "tripolar") then
-            call logger%error("[ocean.bt] bt_halo > 0 is mutually exclusive "// &
-                              "with grid_config='"//trim(cfg%ocean%grid%grid_config)// &
-                              "' (file-based metrics cannot be re-filled on a wide grid; "// &
-                              "cartesian/spherical formula fills supported)")
-            has_error = .true.
-         end if
-         if (ocean_bt_rem_from_visc_rem_on(cfg)) then
-            ! Same check as above, from the bt_halo side — belt-and-
-            ! braces so the error fires regardless of which knob a reader
-            ! finds first in the input.  PR-3 (D1): reads through the
-            ! helper, so visc_rem_chain = .true. is caught too.
-            call logger%error("[ocean.bt] bt_halo > 0 is mutually exclusive "// &
-                              "with bt_rem_from_visc_rem=true (or "// &
-                              "visc_rem_chain=true; the wide-halo BT clone carries "// &
-                              "no av_rem/visc_rem ghost-width statistics, like porous)")
-            has_error = .true.
+         if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
+            ! Across the tripolar fold (Murray 1996 bipolar cap) the band folds
+            ! `nghost + bt_halo` rows of the north tile -- read from rows below
+            ! the fold line, so the north tile must be taller than the band --
+            ! and, under an east-west split (`px > 1`, the owner-routed fold),
+            ! every tile must be wider than it.  Checked here for the process
+            ! grid the namelist names; `engine_setup` repeats it for an
+            ! auto-factored one.
+            if (cfg%nghost + cfg%ocean%bt%bt_halo - mod(cfg%ocean%bt%bt_halo, 2) + 1 > &
+                cfg%ny/max(cfg%py, 1) .or. &
+                (cfg%px > 1 .and. cfg%nghost + cfg%ocean%bt%bt_halo - &
+                 mod(cfg%ocean%bt%bt_halo, 2) + 1 > cfg%nx/cfg%px)) then
+               call logger%error("[ocean.bt] bt_halo > 0 across north='tripolar_fold' "// &
+                                 "needs tiles of at least nghost + W + 1 rows "// &
+                                 "(and, with px > 1, columns), W = bt_halo rounded "// &
+                                 "down to even: the fold reads the whole "// &
+                                 "wide band from the north tile.  Reduce bt_halo or use "// &
+                                 "fewer ranks.")
+               has_error = .true.
+            end if
          end if
       end if
       ! ---- BT in-halo march (inhalo_march) exclusions (EXPERIMENTAL) ----
@@ -4759,34 +4722,70 @@ contains
       reason = "ok"
    end subroutine ice_hlim_spec_is_valid
 
-   pure module function resolve_bt_halo(requested, compute_size, exclusion_active) result(width)
+   pure module function resolve_bt_halo(requested, compute_size, exclusion_active, nghost, min_tile, n_inner, &
+                                        fold) result(width)
       !! Resolve the `[ocean.bt] bt_halo` sentinel to a concrete march-in
       !! width.
-      !!   requested == BT_HALO_AUTO_SENTINEL (-1, the default) => AUTO: 0.
-      !!     The march-in used to switch itself on (BT_HALO_AUTO_WIDTH) on
-      !!     every compatible multi-rank run.  It is not bit-reproducible
-      !!     against the serial run over variable bathymetry or with open
-      !!     boundaries (`test_ocean_decomp_bitid_mpi`), so a default
-      !!     multi-rank run must not pick it: AUTO is off, serial or not.
       !!   requested >= 0 (user set it explicitly) => returned UNCHANGED; the
-      !!     fail-loud exclusion checks in validate_config police an explicit
-      !!     bt_halo > 0 against an incompatible feature (user asked for the
-      !!     impossible), so the auto-resolution never overrides an explicit 0
-      !!     or an explicit width.
-      !! `compute_size` / `exclusion_active` no longer change the answer; they
-      !! stay so the call site (and its exclusion log) keeps its shape for the
-      !! day the march-in is exact again.
+      !!     fail-loud checks in the engine / `validate_config` police an
+      !!     explicit `bt_halo > 0` against an incompatible feature, so the
+      !!     auto-resolution never overrides an explicit 0 or an explicit width.
+      !!   requested == BT_HALO_AUTO_SENTINEL (-1, the default) => AUTO:
+      !!     * one rank (`compute_size <= 1`)                       => 0;
+      !!     * any feature the `bth*` cases of
+      !!       `test_ocean_decomp_bitid_mpi` do not prove bitwise
+      !!       (`exclusion_active`, see `bt_halo_auto_exclusion`)  => 0;
+      !!     * otherwise the widest rung of `BT_HALO_AUTO_LADDER` (widths a
+      !!       `bth*` case proves) not above `BT_HALO_AUTO_WIDTH` and the two
+      !!       caps below, shrunk (never refused) until it fits:
+      !!         - n_inner cap: a cycle is `nghost + W - 2` substeps, so a
+      !!           width past `n_inner - nghost + 2` buys no further exchange
+      !!           saving and only widens the redundant band;
+      !!         - tile fit: `nghost + W <= min_tile`, one more across the
+      !!           tripolar fold (`fold`), as `engine_setup` enforces for an
+      !!           explicit width;
+      !!       and 0 when no rung fits or when `n_inner` is known and below `BT_HALO_AUTO_MIN_NINNER`
+      !!       (too few substeps for the entry / exit exchanges to pay).
+      !! `n_inner <= 0` means "not known yet" (`auto_n_inner`: derived later,
+      !! the engine narrows the result with the derived value).  The result
+      !! depends on rank-uniform inputs only, so every rank resolves it alike.
       integer, intent(in) :: requested
          !! The input value: BT_HALO_AUTO_SENTINEL (-1) for auto, else >= 0.
       integer, intent(in) :: compute_size
-         !! Number of compute ranks (1 = serial).  Unused by AUTO (see above).
+         !! Number of compute ranks (1 = serial).
       logical, intent(in) :: exclusion_active
          !! .true. iff any march-in exclusion feature is on (see
-         !! `bt_halo_auto_exclusion`).  Unused by AUTO (see above).
+         !! `bt_halo_auto_exclusion`).
+      integer, intent(in) :: nghost
+         !! Model ghost width.
+      integer, intent(in) :: min_tile
+         !! Smallest tile extent, `min(nx/px, ny/py)` cells.
+      integer, intent(in) :: n_inner
+         !! Barotropic substeps per solve; <= 0 if not known yet.
+      logical, intent(in) :: fold
+         !! .true. across a tripolar north fold (tile must be one cell larger).
       integer :: width
+      integer :: w, cap, c
       width = 0
-      if (requested >= 0) width = requested
-      if (compute_size < 0 .and. exclusion_active) width = 0   ! never taken; keeps the dummies referenced
+      if (requested >= 0) then
+         width = requested
+         return
+      end if
+      if (compute_size <= 1 .or. exclusion_active) return
+      if (n_inner > 0) then
+         if (n_inner < BT_HALO_AUTO_MIN_NINNER) return
+      end if
+      ! Only widths a `bth*` case proves: 2, 4, 8 (and 16 once a case does);
+      ! take the widest candidate not above the target / n_inner cap that fits.
+      cap = BT_HALO_AUTO_WIDTH
+      if (n_inner > 0) cap = min(cap, n_inner - nghost + 2)
+      do c = 1, size(BT_HALO_AUTO_LADDER)
+         w = BT_HALO_AUTO_LADDER(c)
+         if (w > cap) cycle
+         if (nghost + w + merge(1, 0, fold) > min_tile) cycle
+         width = w
+         exit
+      end do
    end function resolve_bt_halo
 
    pure function any_chapman_edge(cfg) result(any_ch)
@@ -4801,13 +4800,21 @@ contains
    end function any_chapman_edge
 
    pure module subroutine bt_halo_auto_exclusion(cfg, excluded, reason)
-      !! Single source of truth for the BT march-in exclusion set (mirrors the
-      !! explicit-`bt_halo > 0` fail-loud checks in `validate_config`).  Reports
-      !! whether ANY exclusion is active and names the first one (for the AUTO
-      !! resolution log).  When none is active, `reason` is "".
+      !! Single source of truth for the AUTO exclusion set: every configuration
+      !! NOT covered by a passing bitwise `bth*` / `bthx*` case of
+      !! `test_ocean_decomp_bitid_mpi` resolves AUTO to 0.  Reports whether ANY
+      !! exclusion is active and names the first one (for the AUTO resolution
+      !! log).  When none is active, `reason` is "".  The first five also
+      !! refuse an EXPLICIT `bt_halo > 0` in `validate_config`; the rest are
+      !! only "unproven", so an explicit width is honoured there.
+      use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_WALL, OBC_OPEN, OBC_TIDAL, &
+                                          OBC_PERIODIC, OBC_TRIPOLAR_FOLD
       type(config_t), intent(in) :: cfg
       logical, intent(out) :: excluded
       character(len=:), allocatable, intent(out) :: reason
+      integer :: e
+      integer :: et(4)
+      character(len=16), parameter :: EDGE_NAME(4) = [character(len=16) :: "west", "east", "south", "north"]
       reason = ""
       if (cfg%ocean%wetdry%enable) then
          reason = "wetdry enable"
@@ -4815,30 +4822,41 @@ contains
          reason = "use_cont_type"
       else if (cfg%ocean%bt%upstream_h_face) then
          reason = "upstream_h_face"
-      else if (cfg%ocean%tides%enable) then
-         reason = "tides enable"
-      else if (cfg%ocean%psurf%enable) then
-         ! Surface-pressure loading rides the SAME `eta_forcing` seam as
-         ! the body tide, and the wide BT clone carries no copy of it:
-         ! `run_stage_split` `error stop`s on `bt_halo > 0` with an
-         ! `eta_forcing` actual.  Must exclude alongside tides.
-         reason = "psurf enable"
-      else if (cfg%ocean%porous%enable) then
-         reason = "porous enable"
       else if (any_chapman_edge(cfg)) then
          reason = "chapman [ocean.bc] edge"
       else if (cfg%ocean%cavity_dyn%enable) then
-         ! The wide BT clone rebuilds `metrics_w` from the grid formula and
-         ! carries no `z_draft`, so its reference depth would be the BED —
-         ! it would solve a 1000 m ocean where the cavity has 500 m of
-         ! water under 500 m of ice.  `validate_config` refuses an EXPLICIT
-         ! `bt_halo > 0`; AUTO must resolve to 0 here or a multi-rank
-         ! cavity run manufactures a width the user never asked for and
-         ! then trips that abort.
          reason = "cavity_dyn enable"
-      else if (trim(cfg%ocean%grid%grid_config) == "supergrid" .or. &
-               trim(cfg%ocean%grid%grid_config) == "tripolar") then
-         reason = "grid_config='"//trim(cfg%ocean%grid%grid_config)//"'"
+      else if (cfg%ocean%bt%inhalo_march) then
+         reason = "inhalo_march"
+      else if (bt_dtbt_is_set(cfg%ocean%bt) .and. cfg%ocean%bt%dtbt_reset_period >= 0.0_wp) then
+         reason = "dtbt_reset_period >= 0 (n_inner re-derived mid-run)"
+      else if (cfg%ocean%cavity_melt%enable) then
+         reason = "cavity_melt enable"
+      else if (cfg%ocean%sponge%enable) then
+         reason = "[ocean.sponge] enable"
+      end if
+      if (len_trim(reason) == 0) then
+         ! Edges: only the types a `bth*` case proves (wall, Flather / open,
+         ! tidal, periodic, the tripolar fold).  Clamped, sponge, nested,
+         ! inflow and discharge edges have none.
+         et = [ocean_bc_type_from_string(cfg%ocean%bc%west), ocean_bc_type_from_string(cfg%ocean%bc%east), &
+               ocean_bc_type_from_string(cfg%ocean%bc%south), ocean_bc_type_from_string(cfg%ocean%bc%north)]
+         do e = 1, 4
+            if (et(e) /= OBC_WALL .and. et(e) /= OBC_OPEN .and. et(e) /= OBC_TIDAL .and. &
+                et(e) /= OBC_PERIODIC .and. et(e) /= OBC_TRIPOLAR_FOLD) then
+               reason = trim(EDGE_NAME(e))//" [ocean.bc] edge type (clamped / sponge / nested / inflow / discharge)"
+               exit
+            end if
+         end do
+      end if
+      if (len_trim(reason) == 0) then
+         if (cfg%ocean%bc%radiation_scheme /= "anomaly") then
+            reason = "[ocean.bc] radiation_scheme /= anomaly (Orlanski)"
+         else if (cfg%ocean%bc%nudge_tau_in /= 0.0_wp .or. cfg%ocean%bc%nudge_tau_out /= 0.0_wp) then
+            reason = "[ocean.bc] open-edge nudging"
+         else if (cfg%ocean%bc%res_lscale_out /= 0.0_wp .or. cfg%ocean%bc%res_lscale_in /= 0.0_wp) then
+            reason = "[ocean.bc] open-edge tracer reservoir"
+         end if
       end if
       excluded = len_trim(reason) > 0
    end subroutine bt_halo_auto_exclusion

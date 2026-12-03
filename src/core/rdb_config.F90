@@ -139,17 +139,26 @@ module rdb_config
    public :: MAX_ICE_HLIM_VALS
    public :: BT_HALO_AUTO_SENTINEL
    public :: BT_HALO_AUTO_WIDTH
+   public :: BT_HALO_AUTO_MIN_NINNER
+   public :: BT_HALO_AUTO_LADDER
    public :: ice_hlim_count
    public :: ice_hlim_spec_is_valid
 
    integer, parameter :: BT_HALO_AUTO_SENTINEL = -1
       !! `[ocean.bt] bt_halo` default: AUTO.  Resolved at configure (in the
-      !! driver, where `compute_size` is known).  AUTO resolves to 0 — the
-      !! march-in is OPT-IN (set `bt_halo` explicitly) because it is not yet
-      !! bit-reproducible against the serial run.  See `resolve_bt_halo`.
+      !! engine, where `compute_size` and the feature flags are known): one
+      !! rank => 0; any configuration the `bth*` / `bthx*` cases of
+      !! `test_ocean_decomp_bitid_mpi` do not prove bitwise => 0; else
+      !! `BT_HALO_AUTO_WIDTH` capped by `n_inner` and the tile.  See
+      !! `resolve_bt_halo`.
    integer, parameter :: BT_HALO_AUTO_WIDTH = 8
-      !! The recommended EXPLICIT march-in width (the validated production
-      !! width).  AUTO no longer selects it — see `resolve_bt_halo`.
+      !! The width AUTO aims for (before the `n_inner` and tile caps).
+   integer, parameter :: BT_HALO_AUTO_LADDER(3) = [8, 4, 2]
+      !! The widths AUTO may pick (each has a `bth*` case in
+      !! `test_ocean_decomp_bitid_mpi`): the widest not above the target, the
+      !! `n_inner` cap and the tile.
+   integer, parameter :: BT_HALO_AUTO_MIN_NINNER = 4
+      !! AUTO stays at 0 when the barotropic solve has fewer substeps than this.
 
    real(wp), parameter :: ZFIXED_CAVITY_NU_H_MIN = 2.0_wp
       !! Lower envelope of `[ocean.hvisc] nu_h` (m²/s) under
@@ -1234,10 +1243,9 @@ module rdb_config
          !! exclusive with
          !! `substep_drag` (bed drag would be double-counted — once
          !! inside visc_rem via the glue/implicit_drag fold, once again
-         !! via the linear piston) and with `bt_halo > 0` (the wide-halo
-         !! BT clone's `metrics_w`/halo-widened arrays carry no
-         !! `av_rem`/`visc_rem` ghost width yet — same posture as
-         !! porous). Composes with `wave_drag` (multiplied in after).
+         !! via the linear piston).  Composes with `bt_halo > 0` (the wide
+         !! fast loop reads only the wide-exchanged `bt_rem` and force) and
+         !! with `wave_drag` (multiplied in after).
       logical :: strong_drag = .false.
          !! MOM6 `BT_STRONG_DRAG` (default `.false.`):
          !! replace the plain power form with the rational approximation
@@ -1347,21 +1355,32 @@ module rdb_config
       character(len=64) :: wave_drag_var = "rH"
          !! Reserved for PR-14 (MOM6 `BT_WAVE_DRAG_VAR`); unused today.
       integer :: bt_halo = BT_HALO_AUTO_SENTINEL
-         !! Wide-halo march-in width.  `-1` (default) = AUTO, which resolves
-         !! to 0: the march-in is OPT-IN.  A decomposed run with the march-in
-         !! is not bit-identical to the serial run over variable bathymetry or
-         !! with open boundaries (measured by `test_ocean_decomp_bitid_mpi`;
-         !! flat-bottom closed / periodic / spherical cases are), so the
-         !! default keeps every decomposition bit-reproducible.  `8`
-         !! (`BT_HALO_AUTO_WIDTH`) is the recommended explicit width.
-         !! `0` = explicit off (per-substep grouped exchange, v1 bit-identical).
+         !! Wide-halo march-in width.  `-1` (default) = AUTO: on more than one
+         !! rank, the widest of 8 / 4 / 2 not above `BT_HALO_AUTO_WIDTH`
+         !! and `n_inner - nghost + 2` that fits the smallest tile (one more
+         !! cell across the tripolar fold); 0 on one rank, when nothing fits,
+         !! when `n_inner` is below `BT_HALO_AUTO_MIN_NINNER`, and for every
+         !! configuration `bt_halo_auto_exclusion` lists (no bitwise `bth*`
+         !! case).  The march-in is verified bitwise equal to the one-rank
+         !! `bt_halo = 0` run on the configurations tested
+         !! (`test_ocean_decomp_bitid_mpi`, cases `bth_*` / `bthx_*`), and the
+         !! whole test now runs AUTO on every decomposed leg of the cases that
+         !! leave it unset.
+         !! `0` = explicit off (per-substep packed exchange, v1 bit-identical).
          !! Even positive value: widen the BT ghost band to `nghost + bt_halo`
          !! and fire one grouped exchange every `bt_halo/2` substeps.  Odd
-         !! values are rounded DOWN to even with a warning.  Fail-loud
-         !! exclusions (apply when bt_halo is set EXPLICITLY > 0; AUTO instead
-         !! silently resolves to 0): wet/dry enable, use_cont_type,
-         !! upstream_h_face, tides enable, psurf enable, porous enable,
-         !! cavity_dyn enable, supergrid/tripolar grid_config.  The set of record is
+         !! values are rounded DOWN to even with a warning.  The wide clone's
+         !! metrics and `f_corner` are the model's OWN arrays (offset copy +
+         !! one host exchange at setup), `eta_forcing` is copied in and
+         !! exchanged once per solve, and the model time reaches the fast
+         !! loop.  Fail-loud exclusions (apply when bt_halo is set EXPLICITLY
+         !! > 0; AUTO instead silently resolves to 0): wet/dry enable,
+         !! use_cont_type, upstream_h_face, Chapman edges, cavity_dyn enable,
+         !! `inhalo_march`, `dtbt_reset_period >= 0`, a tile narrower than
+         !! `nghost + bt_halo` (one cell more across the tripolar fold, whose
+         !! band is folded every substep on a plan built for the wide ghost
+         !! width: the tripolar cap with `north = 'tripolar_fold'` composes
+         !! with the march-in at `px = 1` and `px > 1`).  The set of record is
          !! `bt_halo_auto_exclusion`; keep it and the `validate_config`
          !! checks in lockstep.
       logical :: inhalo_march = .false.
@@ -2971,7 +2990,7 @@ module rdb_config
       !! into the barotropic `eta_forcing` seam so an atmospheric high
       !! depresses SSH (~1 cm/hPa; Wunsch & Stammer 1997).  `enable =
       !! .false.` keeps the existing path bit-identical.  Split-solver only
-      !! and mutually exclusive with `[ocean.bt] bt_halo > 0`.  Requires
+      !! and composes with `[ocean.bt] bt_halo > 0` (wide `eta_forcing`).  Requires
       !! `[ocean.forcing] enable_components=true` (the `p_surf` field
       !! is allocated only with the component set).  ρ₀ is NOT a knob here —
       !! it is taken from `ocean_state%eos%rho0` (the single ρ₀ of record).
@@ -5019,12 +5038,17 @@ module rdb_config
          character(len=:), allocatable, intent(out) :: reason
       end subroutine ice_hlim_spec_is_valid
 
-      pure module function resolve_bt_halo(requested, compute_size, exclusion_active) result(width)
+      pure module function resolve_bt_halo(requested, compute_size, exclusion_active, nghost, min_tile, &
+                                           n_inner, fold) result(width)
             !! See submodule [[rdb_config_validate]].
          implicit none
          integer, intent(in) :: requested
          integer, intent(in) :: compute_size
          logical, intent(in) :: exclusion_active
+         integer, intent(in) :: nghost
+         integer, intent(in) :: min_tile
+         integer, intent(in) :: n_inner
+         logical, intent(in) :: fold
          integer :: width
       end function resolve_bt_halo
 
