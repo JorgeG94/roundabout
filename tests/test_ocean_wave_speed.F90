@@ -25,7 +25,7 @@
 !!        equator-crossing spherical sector; equatorial Rd matches the
 !!        Gill form — metric bug 2 + its tail.
 !!   T10 — beta-plane build_static is bit-identical to the legacy
-!!        set_f_centre; beta_centre == the namelist beta in the interior.
+!!        set_f_centre; beta_centre == the input beta in the interior.
 !!   T11 — EBT, constant N: c_ebt = 2NH/pi (and = 2 cg1), O(dz^2) in nz;
 !!        phi = cos(pi*depth/(2H)); phi(surface) = 1, monotone, >= 0.
 !!   T12 — EBT, exponential N = N0 exp(z/d): Bessel-function mode.
@@ -55,7 +55,7 @@ module test_ocean_wave_speed
    use rdb_ocean_wave_speed, only: ocean_wave_speed_t, wavespeed_compute, &
                                    wavespeed_cg1_column, wavespeed_mode_column, &
                                    wavespeed_rd
-   use rdb_config, only: config_t, read_config_from_string, validate_config
+   use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE
    implicit none
    private
@@ -672,7 +672,7 @@ contains
 
          ! (iii) equatorial (nearest-to-equator) row: rd finite and matches
          ! the Gill form sqrt(cg1/(2*beta_centre)) — the leg that fails if
-         ! f_centre is fixed but beta stays a namelist scalar (Rd would be
+         ! f_centre is fixed but beta stays an input scalar (Rd would be
          ! ~3e10 m).  Deliberately the row NEAREST lat=0, not one forced
          ! exactly onto it (see the LAT_SOUTH/DLAT comment above).
          found_eq = .false.
@@ -691,7 +691,7 @@ contains
 
          ic = grid%nghost + 1
          call check(error, ws%rd(ic, jeq) > 0.0_wp .and. ws%rd(ic, jeq) < 1.0e9_wp, &
-                    "equatorial Rd not finite (namelist-scalar-beta regression)")
+                    "equatorial Rd not finite (input-scalar-beta regression)")
          if (allocated(error)) exit checks
          gill = sqrt(ws%cg1(ic, jeq)/(2.0_wp*ws%beta_centre(ic, jeq)))
          rel = abs(ws%rd(ic, jeq) - gill)/gill
@@ -707,7 +707,7 @@ contains
 
    ! -----------------------------------------------------------------
    ! T10 — beta-plane build_static bit-identity with the legacy
-   ! set_f_centre; beta_centre == the namelist beta in the interior.
+   ! set_f_centre; beta_centre == the input beta in the interior.
    ! -----------------------------------------------------------------
    subroutine test_beta_plane_bit_identical(error)
       type(error_type), allocatable, intent(out) :: error
@@ -751,7 +751,7 @@ contains
          jc = grid%nghost + NY/2
          rel = abs(ws%beta_centre(ic, jc) - BETA)/BETA
          call check(error, rel < 1.0e-12_wp, &
-                    "beta_centre != namelist beta on a linear beta-plane field")
+                    "beta_centre != input beta on a linear beta-plane field")
 
          call ws%destroy()
          call metrics%destroy()
@@ -1190,14 +1190,15 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer :: ierr
 
-      ierr = validate_wavespeed("use_ebt = .true., mono_n2 = 500.0")
+      ierr = validate_wavespeed("use_ebt = true"//new_line("a")// &
+                                "mono_n2 = 500.0"//new_line("a"))
       call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                  "mono_n2 >= 0 with use_ebt must be refused")
       if (allocated(error)) return
-      ierr = validate_wavespeed("use_ebt = .true.")
+      ierr = validate_wavespeed("use_ebt = true"//new_line("a"))
       call check(error, ierr == OCEAN_STATUS_OK, "use_ebt alone must be accepted")
       if (allocated(error)) return
-      ierr = validate_wavespeed("mono_n2 = 500.0")
+      ierr = validate_wavespeed("mono_n2 = 500.0"//new_line("a"))
       call check(error, ierr == OCEAN_STATUS_OK, "mono_n2 without use_ebt keeps its old behaviour")
    end subroutine test_ebt_mono_n2_refused
 
@@ -1207,11 +1208,18 @@ contains
       type(config_t) :: cfg
 
       ierr = -999
-      call read_config_from_string( &
-         "&sim_nml sim_type = 'ocean' /"//new_line('a')// &
-         "&grid_nml nx = 24, ny = 16, nghost = 3, dx = 20000.0, dy = 20000.0 /"// &
-         new_line('a')// &
-         "&ocean_wavespeed enable = .true., "//body//" /"//new_line('a'), cfg, ierr=ierr)
+      call read_config_from_toml_string( &
+         "[sim]"//new_line('a')// &
+         'sim_type = "ocean"'//new_line('a')// &
+         "[grid]"//new_line('a')// &
+         "nx = 24"//new_line('a')// &
+         "ny = 16"//new_line('a')// &
+         "nghost = 3"//new_line('a')// &
+         "dx = 20000.0"//new_line('a')// &
+         "dy = 20000.0"//new_line('a')// &
+         "[ocean.wavespeed]"//new_line('a')// &
+         "enable = true"//new_line('a')// &
+         body, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) return
       call validate_config(cfg, ierr=ierr)
    end function validate_wavespeed

@@ -1,4 +1,4 @@
-!! The partial-step face closure (`&vcoord_nml zfixed_closed_faces`) on
+!! The partial-step face closure (`[vcoord] zfixed_closed_faces`) on
 !! `vcoord_type = "zstar"` — MOM6 z* (`ocean_vcoord_zstar_target`).
 !!
 !! z* lays the `z_fixed` nominal profile (here a `list` profile: two 20 m
@@ -36,7 +36,7 @@ module test_ocean_zstar_closed_faces
    use rdb_ocean_vcoord, only: ocean_vcoord_t, ocean_vcoord_closed_face_masks, &
                                ocean_vcoord_eta0_target, ocean_vcoord_set_z_fixed_profile
    use rdb_constants, only: VCOORD_ZSTAR, VCOORD_Z_FIXED
-   use rdb_config, only: config_t, read_config_from_string
+   use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_setup, only: configure_ocean_closed_faces
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
@@ -227,13 +227,22 @@ contains
       st%multilayer%is_init = .true.
       st%vcoord%coord_type = coord
       st%vcoord%z_fixed_h_ref = 0.0_wp
-      nml = '&sim_nml sim_type = "ocean" /'//new_line("a")// &
-            "&grid_nml nx = 8, ny = 8, dx = 2000.0, dy = 2000.0 /"//new_line("a")// &
-            "&nonhydrostatic_nml nz_layers = 4 /"//new_line("a")// &
-            "&time_nml t_end = 3600.0, dt_fixed = 300.0 /"//new_line("a")// &
-            '&vcoord_nml vcoord_type = "zstar", zfixed_closed_faces = .true. /'// &
-            new_line("a")
-      call read_config_from_string(nml, cfg)
+      nml = "[sim]"//new_line("a")// &
+            'sim_type = "ocean"'//new_line("a")// &
+            "[grid]"//new_line("a")// &
+            "nx = 8"//new_line("a")// &
+            "ny = 8"//new_line("a")// &
+            "dx = 2000.0"//new_line("a")// &
+            "dy = 2000.0"//new_line("a")// &
+            "[nonhydrostatic]"//new_line("a")// &
+            "nz_layers = 4"//new_line("a")// &
+            "[time]"//new_line("a")// &
+            "t_end = 3600.0"//new_line("a")// &
+            "dt_fixed = 300.0"//new_line("a")// &
+            "[vcoord]"//new_line("a")// &
+            'vcoord_type = "zstar"'//new_line("a")// &
+            "zfixed_closed_faces = true"//new_line("a")
+      call read_config_from_toml_string(nml, cfg)
       call error_ring_clear()
       call configure_ocean_closed_faces(cfg, st, grid, 1, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_ERR_SETUP, &
@@ -393,7 +402,7 @@ contains
             if (allocated(error)) exit leg_on
             ! The stratification, PER COORDINATE LAYER (5, 7, ..., 15 degC
             ! bed to surface), with every filler holding its DONOR's value.
-            ! Written here rather than taken from `&tracer_nml`: a per-index
+            ! Written here rather than taken from `[tracer]`: a per-index
             ! IC gives the shelf's fillers 5-11 degC of FOREIGN
             ! concentration, which an open-face reader would integrate
             ! (a real density step at an OPEN face).  This state has no

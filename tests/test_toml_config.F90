@@ -1,37 +1,44 @@
-!! Unit tests for the TOML configuration front end (rdb_toml_read).
+!! Unit tests for the TOML configuration reader (rdb_toml_read).
 module test_toml_config
-   !! The TOML reader is a second front end on the strict namelist schema.  These
-   !! tests pin (1) that a configuration spelled in TOML resolves to EXACTLY the
-   !! configuration the namelist spells -- compared through the schema's
-   !! resolved dumps, including a full-precision one -- (2) every refusal class
-   !! of the TOML syntax, with the file/line and key in the message, and (3) the
-   !! group <-> table mapping.
+   !! These tests pin (1) that a configuration spelled in TOML resolves to the
+   !! values it states -- exactly, bit for bit for reals -- (2) every refusal
+   !! class of the TOML syntax, with the file/line and key in the message, and
+   !! (3) the group <-> table mapping.  The resolved dumps (`write_doc_all`,
+   !! `write_resolved`) serve as the oracle where a whole configuration is
+   !! compared.
    use, intrinsic :: iso_fortran_env, only: int64, real64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use rdb_config, only: config_t, read_config, read_config_from_string, &
-                         read_config_from_toml_string, build_rdb_schema
+   use rdb_constants, only: DEG2RAD
+   use rdb_config, only: config_t, read_config, read_config_from_toml_string, build_rdb_schema
    use rdb_nml_schema, only: nml_schema_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_PARSE
    use rdb_toml_read, only: group_to_table, table_to_group, toml_schema_parse_string, &
                             toml_schema_parse_file
+   use tomlf, only: toml_table, toml_array, toml_error, toml_loads, get_value, len
    implicit none
    private
 
    public :: collect_toml_config_tests
 
    character(len=*), parameter :: NL = achar(10)
+   character(len=*), parameter :: BSL = achar(92)
 
 contains
 
    subroutine collect_toml_config_tests(testsuite)
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
-                  new_unittest("equivalent_all_key_types", test_equivalent_all_types), &
-                  new_unittest("equivalent_double_gyre", test_equivalent_double_gyre), &
-                  new_unittest("equivalent_file_entry", test_equivalent_file), &
+                  new_unittest("all_key_types_resolve", test_all_key_types), &
+                  new_unittest("double_gyre_resolves", test_double_gyre), &
+                  new_unittest("file_entry_and_non_toml_refused", test_file_entry), &
                   new_unittest("oracle_sees_one_ulp", test_oracle_sensitivity), &
                   new_unittest("real_stringify_is_exact", test_real_exact), &
+                  new_unittest("doc_dumps_read_back_defaults", test_roundtrip_defaults), &
+                  new_unittest("doc_dumps_read_back_tricky_values", test_roundtrip_tricky), &
+                  new_unittest("doc_dumps_read_back_shipped_inputs", test_roundtrip_shipped), &
+                  new_unittest("key_position_sweep", test_key_position_sweep), &
+                  new_unittest("parse_on_dirty_stack", test_dirty_stack), &
                   new_unittest("empty_and_missing_input", test_empty_missing), &
                   new_unittest("refuse_unknown_table", test_unknown_table), &
                   new_unittest("refuse_unknown_key_and_case", test_unknown_key_case), &
@@ -45,7 +52,7 @@ contains
                   new_unittest("integer_overflow_not_wrapped", test_int_overflow), &
                   new_unittest("number_spellings", test_number_spellings), &
                   new_unittest("nonfinite_and_ranges", test_nonfinite), &
-                  new_unittest("float_overflow_agrees", test_float_overflow), &
+                  new_unittest("float_overflow_is_deterministic", test_float_overflow), &
                   new_unittest("duplicate_group_routes", test_duplicate_group), &
                   new_unittest("dotted_keys_and_inline_tables", test_dotted_inline), &
                   new_unittest("refuse_exotic_values", test_exotic_values), &
@@ -60,7 +67,7 @@ contains
       !! Whole file into one string (newline-joined), then delete it.
       character(len=*), intent(in) :: path
       character(len=:), allocatable, intent(out) :: text
-      character(len=2048) :: buf
+      character(len=16384) :: buf
       integer :: u, ios
 
       text = ""
@@ -74,21 +81,15 @@ contains
       close (u, status="delete")
    end subroutine slurp
 
-   subroutine dumps_of(text, as_toml, dump_all, dump_exact, ierr)
-      !! Resolved dumps (doc + full-precision) of a config held in `text`,
-      !! read as TOML or as namelist.
+   subroutine dumps_of(text, dump_all, dump_exact, ierr)
+      !! Resolved dumps (doc + full-precision) of a config held in `text`.
       character(len=*), intent(in) :: text
-      logical, intent(in) :: as_toml
       character(len=:), allocatable, intent(out) :: dump_all, dump_exact
       integer, intent(out) :: ierr
       type(config_t), target :: cfg
       type(nml_schema_t) :: schema
 
-      if (as_toml) then
-         call read_config_from_toml_string(text, cfg, schema, ierr)
-      else
-         call read_config_from_string(text, cfg, schema, ierr)
-      end if
+      call read_config_from_toml_string(text, cfg, schema, ierr)
       dump_all = ""
       dump_exact = ""
       if (ierr /= OCEAN_STATUS_OK) return
@@ -98,39 +99,33 @@ contains
       call slurp("test_toml_dump.exact", dump_exact)
    end subroutine dumps_of
 
-   subroutine check_equivalent(error, nml_text, toml_text)
-      !! Both texts must resolve to byte-identical dumps.
+   subroutine check_real_value(error, token, expected)
+      !! `[physics] coriolis_f = <token>` reads as exactly `expected`.
       type(error_type), allocatable, intent(out) :: error
-      character(len=*), intent(in) :: nml_text, toml_text
-      character(len=:), allocatable :: a1, e1, a2, e2
-      integer :: i1, i2
+      character(len=*), intent(in) :: token
+      real(real64), intent(in) :: expected
+      type(config_t), target :: cfg
+      integer :: ierr
 
-      call dumps_of(nml_text, .false., a1, e1, i1)
-      call dumps_of(toml_text, .true., a2, e2, i2)
-      call check(error, i1, OCEAN_STATUS_OK, "namelist text accepted")
+      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = "//token//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "coriolis_f = "//token//" accepted")
       if (allocated(error)) return
-      call check(error, i2, OCEAN_STATUS_OK, "toml text accepted")
-      if (allocated(error)) return
-      call check(error, len(a1) > 0 .and. len(e1) > 0, "dumps are non-empty")
-      if (allocated(error)) return
-      call check(error, a2 == a1, "doc dumps identical")
-      if (allocated(error)) return
-      call check(error, e2 == e1, "full-precision dumps identical")
-   end subroutine check_equivalent
+      call check(error, real(cfg%coriolis_f, real64) == expected, "coriolis_f = "//token//" reads exactly")
+   end subroutine check_real_value
 
-   subroutine check_agree(error, nml_text, toml_text)
-      !! Same verdict from both front ends and, when accepted, the same dumps.
+   subroutine check_int_value(error, token, expected)
+      !! `[grid] nx = <token>` reads as exactly `expected`.
       type(error_type), allocatable, intent(out) :: error
-      character(len=*), intent(in) :: nml_text, toml_text
-      character(len=:), allocatable :: a1, e1, a2, e2
-      integer :: i1, i2
+      character(len=*), intent(in) :: token
+      integer, intent(in) :: expected
+      type(config_t), target :: cfg
+      integer :: ierr
 
-      call dumps_of(nml_text, .false., a1, e1, i1)
-      call dumps_of(toml_text, .true., a2, e2, i2)
-      call check(error, i1 == i2, "same accept/refuse verdict for: "//toml_text)
+      call read_config_from_toml_string("[grid]"//NL//"nx = "//token//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "nx = "//token//" accepted")
       if (allocated(error)) return
-      if (i1 == OCEAN_STATUS_OK) call check(error, e1 == e2 .and. a1 == a2, "same value for: "//toml_text)
-   end subroutine check_agree
+      call check(error, cfg%nx, expected, "nx = "//token//" reads exactly")
+   end subroutine check_int_value
 
    subroutine errors_of(text, status, errors)
       !! The schema's own error list for a TOML text, against a fresh schema.
@@ -176,69 +171,61 @@ contains
 
    ! ---- equivalence ----------------------------------------------------
 
-   subroutine test_equivalent_all_types(error)
+   subroutine test_all_key_types(error)
       !! Every key type, a real array, an integer for a real, an enum in
       !! non-canonical case, nested `ocean.*` tables and non-ocean tables.
       type(error_type), allocatable, intent(out) :: error
-      character(len=:), allocatable :: n, t
+      type(config_t), target :: cfg
+      integer :: ierr
 
-      n = "&sim_nml"//NL//' sim_type = "ocean"'//NL//"/"//NL// &
-          "&grid_nml"//NL//" nx = 24"//NL//" ny = 16"//NL//" nghost = 3"//NL//"/"//NL// &
-          "&time_nml"//NL//" t_end = 2.5"//NL//' time_unit = "day"'//NL// &
-          " dt_fixed = 600"//NL//"/"//NL// &
-          "&physics_nml"//NL//" coriolis_f = 9.4e-5"//NL//" wind_stress_x = 0.1"//NL//"/"//NL// &
-          "&ocean_hvisc_nml"//NL//" nu_h = 10000"//NL//" smag_ah = .true."//NL// &
-          ' lateral_closure = "Smagorinsky"'//NL//" c_smag = 0.15"//NL//"/"//NL// &
-          "&ocean_ic_nml"//NL//" layer_rho_init = 1036.0, 1035.0"//NL//"/"//NL// &
-          "&ocean_vmix_nml"//NL//" dt_therm_ratio = 2"//NL//"/"//NL// &
-          "&ocean_diag_nml"//NL//' filename = "run_a"'//NL//" enabled = .false."//NL//"/"//NL// &
-          "&ocean_ice_sw_nml"//NL//"/"//NL
-      t = "[sim]"//NL//'sim_type = "ocean"'//NL// &
-          "[grid]"//NL//"nx = 24"//NL//"ny = 16"//NL//"nghost = 3"//NL// &
-          "[time]"//NL//"t_end = 2.5"//NL//'time_unit = "day"'//NL//"dt_fixed = 600"//NL// &
-          "[physics]"//NL//"coriolis_f = 9.4e-5"//NL//"wind_stress_x = 0.1"//NL// &
-          "[ocean.hvisc]"//NL//"nu_h = 10000"//NL//"smag_ah = true"//NL// &
-          'lateral_closure = "Smagorinsky"'//NL//"c_smag = 0.15"//NL// &
-          "[ocean.ic]"//NL//"layer_rho_init = [1036.0, 1035.0]"//NL// &
-          "[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL// &
-          "[ocean.diag]"//NL//'filename = "run_a"'//NL//"enabled = false"//NL// &
-          "[ocean.ice_sw]"//NL
-      call check_equivalent(error, n, t)
-   end subroutine test_equivalent_all_types
+      call read_config_from_toml_string( &
+         "[sim]"//NL//'sim_type = "ocean"'//NL// &
+         "[grid]"//NL//"nx = 24"//NL//"ny = 16"//NL//"nghost = 3"//NL// &
+         "[time]"//NL//"t_end = 2.5"//NL//'time_unit = "day"'//NL//"dt_fixed = 600"//NL// &
+         "[physics]"//NL//"coriolis_f = 9.4e-5"//NL//"wind_stress_x = 0.1"//NL// &
+         "[ocean.hvisc]"//NL//"nu_h = 10000"//NL//"smag_ah = true"//NL// &
+         'lateral_closure = "Smagorinsky"'//NL//"c_smag = 0.15"//NL// &
+         "[ocean.ic]"//NL//"layer_rho_init = [1036.0, 1035.0]"//NL// &
+         "[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL// &
+         "[ocean.diag]"//NL//'filename = "run_a"'//NL//"enabled = false"//NL// &
+         "[ocean.ice_sw]"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "accepted")
+      if (allocated(error)) return
+      call check(error, trim(cfg%sim_type) == "ocean", "string")
+      if (allocated(error)) return
+      call check(error, cfg%nx == 24 .and. cfg%ny == 16 .and. cfg%nghost == 3, "integers")
+      if (allocated(error)) return
+      call check(error, real(cfg%t_end, real64) == 2.5_real64*86400.0_real64, "t_end scaled by time_unit = day")
+      if (allocated(error)) return
+      call check(error, real(cfg%dt_fixed, real64) == 600.0_real64, "integer for a real key")
+      if (allocated(error)) return
+      call check(error, real(cfg%coriolis_f, real64) == 9.4e-5_real64, "real")
+      if (allocated(error)) return
+      call check(error, real(cfg%ocean%hvisc%nu_h, real64) == 10000.0_real64, "integer for a real key (ocean table)")
+      if (allocated(error)) return
+      call check(error, cfg%ocean%hvisc%smag_ah, "boolean true")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%hvisc%lateral_closure) == "smagorinsky", &
+                 "enum canonicalised to its registered spelling")
+      if (allocated(error)) return
+      call check(error, real(cfg%ocean%ic%layer_rho_init(1), real64) == 1036.0_real64 .and. &
+                 real(cfg%ocean%ic%layer_rho_init(2), real64) == 1035.0_real64, "real array")
+      if (allocated(error)) return
+      call check(error, cfg%ocean%vmix%dt_therm_ratio == 2, "integer in an ocean table")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%diag%filename) == "run_a" .and. .not. cfg%ocean%diag%enabled, &
+                 "string and boolean false")
+   end subroutine test_all_key_types
 
-   subroutine test_equivalent_double_gyre(error)
-      !! `validation_examples/ocean/double_gyre/double_gyre_mom6.nml`,
-      !! hand-converted (comments dropped).
+   subroutine test_double_gyre(error)
+      !! The canonical double-gyre reference input (`validation_examples/ocean/
+      !! double_gyre/double_gyre_mom6.toml`), comments dropped: every table class
+      !! the reference uses resolves to the stated values.
       type(error_type), allocatable, intent(out) :: error
-      character(len=:), allocatable :: n, t
+      type(config_t), target :: cfg
+      integer :: ierr
 
-      n = &
-         '&sim_nml sim_type = "ocean" /'//NL// &
-         "&grid_nml nx = 44 ny = 40 nghost = 3 /"//NL// &
-         '&ocean_grid_nml axis_units = "degrees" len_lon = 22.0 len_lat = 20.0 rad_earth = 6.378e6 /'//NL// &
-         '&time_nml t_end = 10.0 time_unit = "day" dt_fixed = 1200.0 cfl_interval = 1 /'//NL// &
-         "&physics_nml coriolis_f = 9.4e-5 wind_stress_x = 0.0 wind_stress_y = 0.0 /"//NL// &
-         "&nonhydrostatic_nml nz_layers = 2 /"//NL// &
-         "&tracer_nml initial_temperature = 15.0 initial_salinity = 35.0 /"//NL// &
-         "&ocean_ic_nml layer_rho_init = 1036.0, 1035.0 /"//NL// &
-         '&ocean_coriolis_nml form = "sadourny_energy" /'//NL// &
-         "&ocean_thermo_nml enable_thermodynamics = .false. /"//NL// &
-         '&ocean_topo_nml topo_config = "spoon" max_depth = 2000.0 edge_depth = 100.0 '// &
-         'slope_scale = 400000.0 wind_config = "2gyre" taux_magnitude = 0.1 '// &
-         "coriolis_beta = 1.76e-11 coriolis_y_ref = 1113200.0 /"//NL// &
-         '&ocean_pgf_nml form = "gprime" gprime_gfs = 0.98 gprime_gint = 0.0098 maxvel = 6.0 /'//NL// &
-         '&ocean_bdrag_nml form = "linear" r = 2.5e-5 hbbl = 10.0 bg_vel = 0.1 bbl_thick_min = 0.1 /'//NL// &
-         "&ocean_hvisc_nml nu_h = 10000.0 nu_4 = 0.0 smag_ah = .true. smag_bi_const = 0.06 "// &
-         'nu_4_bg = 0.0 nu_4_max = 1.0e12 lateral_closure = "smagorinsky" c_smag = 0.15 '// &
-         "kh_vel_scale = 3.0e-3 ah_max = 1.0e4 /"//NL// &
-         "&ocean_vmix_nml kv_ml_invz2 = 0.01 hmix_fixed = 20.0 direct_stress = .false. "// &
-         "hmix_stress = 20.0 harmonic_visc = .true. dt_therm_ratio = 2 /"//NL// &
-         "&ocean_bt_nml auto_n_inner = .true. cfl_bt_safety = 0.65 bebt = 0.2 /"//NL// &
-         '&vcoord_nml vcoord_type = "zstar_full" zstar_h_surf_target = 1000.0 zstar_h_min = 1.5e-4 /'//NL// &
-         '&ocean_diag_nml enabled = .true. filename = "double_gyre" dt_out = 1.0 /'//NL// &
-         '&output_nml output_dir = "./out_double_gyre_mom6" output_to_file = .false. /'//NL// &
-         "&logging_nml status_interval = 1.0 /"//NL
-      t = &
+      call read_config_from_toml_string( &
          "[sim]"//NL//'sim_type = "ocean"'//NL// &
          "[grid]"//NL//"nx = 44"//NL//"ny = 40"//NL//"nghost = 3"//NL// &
          "[ocean.grid]"//NL//'axis_units = "degrees"'//NL//"len_lon = 22.0"//NL//"len_lat = 20.0"//NL// &
@@ -270,81 +257,114 @@ contains
          "zstar_h_min = 1.5e-4"//NL// &
          "[ocean.diag]"//NL//"enabled = true"//NL//'filename = "double_gyre"'//NL//"dt_out = 1.0"//NL// &
          "[output]"//NL//'output_dir = "./out_double_gyre_mom6"'//NL//"output_to_file = false"//NL// &
-         "[logging]"//NL//"status_interval = 1.0"//NL
-      call check_equivalent(error, n, t)
-   end subroutine test_equivalent_double_gyre
+         "[logging]"//NL//"status_interval = 1.0"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "accepted")
+      if (allocated(error)) return
+      call check(error, cfg%nx == 44 .and. cfg%ny == 40 .and. cfg%nghost == 3, "grid size")
+      if (allocated(error)) return
+      ! len_lon/len_lat in degrees derive dx/dy by the arc-length formula.
+      call check(error, abs(real(cfg%dx, real64) - 6.378e6_real64*22.0_real64*DEG2RAD/44.0_real64) < 1.0e-6_real64, &
+                 "dx derived from len_lon")
+      if (allocated(error)) return
+      call check(error, abs(real(cfg%dy, real64) - 6.378e6_real64*20.0_real64*DEG2RAD/40.0_real64) < 1.0e-6_real64, &
+                 "dy derived from len_lat")
+      if (allocated(error)) return
+      call check(error, real(cfg%dt_fixed, real64) == 1200.0_real64 .and. cfg%ocean%vmix%dt_therm_ratio == 2, &
+                 "time stepping")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%pgf%form) == "gprime" .and. trim(cfg%ocean%coriolis%form) == "sadourny_energy" &
+                 .and. trim(cfg%ocean%bdrag%form) == "linear", "the three `form` keys land in their own tables")
+      if (allocated(error)) return
+      call check(error, real(cfg%ocean%bt%bebt, real64) == 0.2_real64 .and. cfg%ocean%bt%auto_n_inner, "bt table")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%hvisc%lateral_closure) == "smagorinsky" .and. cfg%ocean%hvisc%smag_ah &
+                 .and. real(cfg%ocean%hvisc%nu_4_max, real64) == 1.0e12_real64, "hvisc table")
+      if (allocated(error)) return
+      call check(error, trim(cfg%vcoord_type) == "zstar_full" .and. trim(cfg%output_dir) == "./out_double_gyre_mom6" &
+                 .and. .not. cfg%output_to_file, "vcoord and output tables")
+      if (allocated(error)) return
+      call check(error, real(cfg%ocean%ic%layer_rho_init(2), real64) == 1035.0_real64, "layer_rho_init")
+   end subroutine test_double_gyre
 
-   subroutine test_equivalent_file(error)
-      !! `read_config` dispatches on the `.toml` extension; the file form
-      !! resolves like the namelist file form.
+   subroutine test_file_entry(error)
+      !! `read_config` reads a `.toml` file; any other name is refused with a
+      !! message naming TOML (never silently defaults), and a namelist file is
+      !! recognised as such.
       type(error_type), allocatable, intent(out) :: error
-      type(config_t), target :: c1, c2
-      type(nml_schema_t) :: s1, s2
-      character(len=:), allocatable :: a1, a2
-      integer :: u, i1, i2
+      type(config_t), target :: c1
+      type(nml_schema_t) :: s1
+      character(len=:), allocatable :: a1
+      integer :: u, i1
 
-      open (newunit=u, file="test_toml_in.nml", status="replace", action="write")
-      write (u, "(A)") "&grid_nml"
-      write (u, "(A)") " nx = 30"
-      write (u, "(A)") "/"
-      write (u, "(A)") "&ocean_hvisc_nml"
-      write (u, "(A)") " nu_h = 250.5"
-      write (u, "(A)") "/"
-      close (u)
       open (newunit=u, file="test_toml_in.toml", status="replace", action="write")
       write (u, "(A)") "[grid]"
       write (u, "(A)") "nx = 30"
       write (u, "(A)") "[ocean.hvisc]"
       write (u, "(A)") "nu_h = 250.5"
       close (u)
-
-      call read_config("test_toml_in.nml", c1, s1, i1)
-      call read_config("test_toml_in.toml", c2, s2, i2)
-      call check(error, i1, OCEAN_STATUS_OK)
-      if (allocated(error)) return
-      call check(error, i2, OCEAN_STATUS_OK)
-      if (allocated(error)) return
-      call s1%write_resolved("test_toml_f1.exact")
-      call s2%write_resolved("test_toml_f2.exact")
-      call slurp("test_toml_f1.exact", a1)
-      call slurp("test_toml_f2.exact", a2)
-      call check(error, len(a1) > 0 .and. a1 == a2, "file readers resolve identically")
-      open (newunit=u, file="test_toml_in.nml", status="old")
-      close (u, status="delete")
+      call read_config("test_toml_in.toml", c1, s1, i1)
       open (newunit=u, file="test_toml_in.toml", status="old")
       close (u, status="delete")
-   end subroutine test_equivalent_file
+      call check(error, i1, OCEAN_STATUS_OK)
+      if (allocated(error)) return
+      call check(error, c1%nx == 30 .and. real(c1%ocean%hvisc%nu_h, real64) == 250.5_real64, "file values resolved")
+      if (allocated(error)) return
+      call s1%write_resolved("test_toml_f1.exact")
+      call slurp("test_toml_f1.exact", a1)
+      call check(error, len(a1) > 0, "resolved dump written")
+      if (allocated(error)) return
+
+      ! A namelist file (and any other non-.toml name) is refused, not defaulted.
+      open (newunit=u, file="test_toml_in.nml", status="replace", action="write")
+      write (u, "(A)") "! a namelist"
+      write (u, "(A)") "&grid_nml"
+      write (u, "(A)") " nx = 30"
+      write (u, "(A)") "/"
+      close (u)
+      call read_config("test_toml_in.nml", c1, s1, i1)
+      open (newunit=u, file="test_toml_in.nml", status="old")
+      close (u, status="delete")
+      call check(error, i1, OCEAN_STATUS_ERR_CONFIG_PARSE, "a .nml file is refused")
+      if (allocated(error)) return
+      call check(error, c1%nx == 200, "refusal leaves the defaults untouched")
+      if (allocated(error)) return
+      call read_config("no_such_file_anywhere.nml", c1, s1, i1)
+      call check(error, i1, OCEAN_STATUS_ERR_CONFIG_PARSE, "a missing non-.toml name is refused too")
+      if (allocated(error)) return
+      call read_config("input.txt", c1, s1, i1)
+      call check(error, i1, OCEAN_STATUS_ERR_CONFIG_PARSE, "any non-.toml name is refused")
+   end subroutine test_file_entry
 
    subroutine test_oracle_sensitivity(error)
-      !! The equality oracle is not vacuous: the doc dump rounds reals to 11
-      !! digits and so cannot tell two values one ulp apart, the full-precision
-      !! dump can.
+      !! The equality oracle is not vacuous: two values one ulp apart give
+      !! different dumps -- the doc dump prints reals round-trip exact, so it
+      !! separates them too, as does the fixed 18-digit `.exact` dump.
       type(error_type), allocatable, intent(out) :: error
       character(len=:), allocatable :: a1, e1, a2, e2
       integer :: i1, i2
 
-      call dumps_of("[physics]"//NL//"coriolis_f = 1.0"//NL, .true., a1, e1, i1)
-      call dumps_of("[physics]"//NL//"coriolis_f = 1.0000000000000002"//NL, .true., a2, e2, i2)
+      call dumps_of("[physics]"//NL//"coriolis_f = 1.0"//NL, a1, e1, i1)
+      call dumps_of("[physics]"//NL//"coriolis_f = 1.0000000000000002"//NL, a2, e2, i2)
       call check(error, i1 == OCEAN_STATUS_OK .and. i2 == OCEAN_STATUS_OK, "both accepted")
       if (allocated(error)) return
       call check(error, e1 /= e2, "full-precision dump separates one ulp")
       if (allocated(error)) return
-      call check(error, a1 == a2, "doc dump (11 digits) cannot")
+      call check(error, a1 /= a2, "the doc dump separates one ulp as well")
    end subroutine test_oracle_sensitivity
 
    subroutine test_real_exact(error)
       !! A float written by the reader is read back bit for bit: sweep a few
       !! thousand bit patterns (every exponent, every mantissa shape) through
       !! TOML text -> toml-f -> stringify -> `read` and compare with the value
-      !! the namelist path reads from the SAME decimal text.
+      !! the text was written from; then a table of known values against the
+      !! compiler's own literals.
       type(error_type), allocatable, intent(out) :: error
       integer(int64) :: state, bits
-      real(real64) :: x, got_toml, got_nml
+      real(real64) :: x
       character(len=40) :: lit
       character(len=:), allocatable :: txt
       type(config_t), target :: cfg
-      type(nml_schema_t) :: schema
-      integer :: i, ierr, i_toml, nbad, ntest
+      integer :: i, ierr, nbad, ntest
 
       state = 88172645463325252_int64
       nbad = 0
@@ -363,48 +383,396 @@ contains
          if (.not. ieee_is_finite(x)) cycle
          write (lit, "(ES30.17E3)") x
          txt = "[physics]"//NL//"coriolis_f = "//trim(adjustl(lit))//NL
-         call read_config_from_toml_string(txt, cfg, schema, ierr)
-         i_toml = ierr
-         got_toml = cfg%coriolis_f
-         txt = "&physics_nml coriolis_f = "//trim(adjustl(lit))//" /"//NL
-         call read_config_from_string(txt, cfg, schema, ierr)
-         got_nml = cfg%coriolis_f
+         call read_config_from_toml_string(txt, cfg, ierr=ierr)
          ntest = ntest + 1
-         if (i_toml /= ierr) then
+         if (ierr /= OCEAN_STATUS_OK) then
             nbad = nbad + 1
-         else if (ierr == OCEAN_STATUS_OK) then
-            if (got_toml /= got_nml) nbad = nbad + 1
-            if (got_toml /= x) nbad = nbad + 1
+         else if (real(cfg%coriolis_f, real64) /= x) then
+            nbad = nbad + 1
          end if
       end do
       call check(error, ntest > 2000, "enough finite samples")
       if (allocated(error)) return
-      call check(error, nbad, 0, "every sampled real is identical across the readers")
+      call check(error, nbad, 0, "every sampled real reads back bit for bit")
+      if (allocated(error)) return
+
+      ! Known values, against the compiler's own literal parser.
+      call check_real_value(error, "0.1", 0.1_real64)
+      if (allocated(error)) return
+      call check_real_value(error, "0.3333333333333333", 0.3333333333333333_real64)
+      if (allocated(error)) return
+      call check_real_value(error, "1.7976931348623157e308", huge(1.0_real64))
+      if (allocated(error)) return
+      call check_real_value(error, "2.2250738585072014e-308", tiny(1.0_real64))
+      if (allocated(error)) return
+      call check_real_value(error, "4.9406564584124654e-324", transfer(1_int64, 1.0_real64))
+      if (allocated(error)) return
+      call check_real_value(error, "-6.378e6", -6.378e6_real64)
+      if (allocated(error)) return
+      call check_real_value(error, "9007199254740993", 9007199254740992.0_real64)
+      if (allocated(error)) return
+      call check_real_value(error, "1.0000000000000002", 1.0_real64 + epsilon(1.0_real64))
    end subroutine test_real_exact
 
    subroutine test_empty_missing(error)
-      !! Empty text and a missing file keep the defaults, as the namelist
-      !! path does.
+      !! Empty text, a comment-only document and a missing `.toml` file keep the
+      !! defaults.
       type(error_type), allocatable, intent(out) :: error
       character(len=:), allocatable :: a1, e1, a2, e2
       type(config_t), target :: cfg
       type(nml_schema_t) :: schema
       integer :: i1, i2, i3
 
-      call dumps_of("", .false., a1, e1, i1)
-      call dumps_of("", .true., a2, e2, i2)
+      call dumps_of("", a1, e1, i1)
       call check(error, i1, OCEAN_STATUS_OK)
       if (allocated(error)) return
-      call check(error, i2, OCEAN_STATUS_OK)
+      call check(error, len(a1) > 0 .and. len(e1) > 0, "the defaults dump is non-empty")
       if (allocated(error)) return
-      call check(error, a1 == a2 .and. e1 == e2, "empty text keeps defaults in both")
+      call dumps_of("# only a comment"//NL, a2, e2, i2)
+      call check(error, i2 == OCEAN_STATUS_OK .and. a2 == a1 .and. e2 == e1, "comment-only toml keeps defaults")
       if (allocated(error)) return
-      call dumps_of("# only a comment"//NL, .true., a2, e2, i2)
-      call check(error, i2 == OCEAN_STATUS_OK .and. a2 == a1, "comment-only toml keeps defaults")
-      if (allocated(error)) return
+      ! A missing FILE is an error (the empty STRING above is the way to ask
+      ! for defaults); the refusal names the path and leaves the defaults.
       call read_config("no_such_file_anywhere.toml", cfg, schema, i3)
-      call check(error, i3, OCEAN_STATUS_OK, "missing .toml keeps defaults")
+      call check(error, i3, OCEAN_STATUS_ERR_CONFIG_PARSE, "a missing .toml file is refused")
+      if (allocated(error)) return
+      call check(error, cfg%nx == 200, "a refused missing file leaves the default nx")
+      if (allocated(error)) return
+      call read_config("", cfg, schema, i3)
+      call check(error, i3, OCEAN_STATUS_ERR_CONFIG_PARSE, "an empty file name is refused")
    end subroutine test_empty_missing
+
+   ! ---- doc dumps are TOML that reads back ------------------------------
+
+   subroutine roundtrip_check(error, label, schema1)
+      !! The `write_doc_all` and `write_doc_short` dumps of a resolved
+      !! configuration, read back through `read_config_from_toml_string`, give
+      !! a byte-identical full-precision (`.exact`) dump; the table headers are
+      !! present.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: label
+      type(nml_schema_t), intent(in) :: schema1
+         !! Resolved schema (aliases the caller's live `config_t`)
+      type(config_t), target :: cfg2
+      type(nml_schema_t) :: schema2
+      character(len=:), allocatable :: ex1, ex2, doc_all, doc_short
+      integer :: ierr
+
+      call schema1%write_resolved("test_toml_rt.exact")
+      call slurp("test_toml_rt.exact", ex1)
+      call schema1%write_doc_all("test_toml_rt.all")
+      call slurp("test_toml_rt.all", doc_all)
+      call schema1%write_doc_short("test_toml_rt.short")
+      call slurp("test_toml_rt.short", doc_short)
+
+      call check(error, index(doc_all, NL//"[ocean.hvisc]"//NL) > 0 .and. index(doc_all, "[grid]"//NL) > 0, &
+                 label//": write_doc_all carries the [ocean.x] and [x] table headers")
+      if (allocated(error)) return
+
+      call read_config_from_toml_string(doc_all, cfg2, schema2, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, label//": write_doc_all output is accepted as TOML")
+      if (allocated(error)) return
+      call schema2%write_resolved("test_toml_rt.exact")
+      call slurp("test_toml_rt.exact", ex2)
+      call check(error, ex1 == ex2, label//": write_doc_all reads back to the identical configuration")
+      if (allocated(error)) return
+
+      call read_config_from_toml_string(doc_short, cfg2, schema2, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, label//": write_doc_short output is accepted as TOML")
+      if (allocated(error)) return
+      call schema2%write_resolved("test_toml_rt.exact")
+      call slurp("test_toml_rt.exact", ex2)
+      call check(error, ex1 == ex2, label//": write_doc_short reads back to the identical configuration")
+   end subroutine roundtrip_check
+
+   subroutine roundtrip_text(error, label, text)
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: label, text
+      type(config_t), target :: cfg1
+      type(nml_schema_t) :: schema1
+      integer :: ierr
+
+      call read_config_from_toml_string(text, cfg1, schema1, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, label//": input accepted")
+      if (allocated(error)) return
+      call roundtrip_check(error, label, schema1)
+   end subroutine roundtrip_text
+
+   subroutine test_roundtrip_defaults(error)
+      !! The default configuration: its dump holds `huge()` ceilings (`kv_max`,
+      !! `kd_max`) and every key type, and must read back to itself.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=:), allocatable :: doc_all
+      type(config_t), target :: cfg1
+      type(nml_schema_t) :: schema1
+      integer :: ierr
+
+      call read_config_from_toml_string("", cfg1, schema1, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK)
+      if (allocated(error)) return
+      call schema1%write_doc_all("test_toml_rt.all")
+      call slurp("test_toml_rt.all", doc_all)
+      call check(error, index(doc_all, "kv_max = 1.7976931348623157e+308") > 0, &
+                 "the huge() default prints as a valid, exactly round-tripping TOML float")
+      if (allocated(error)) return
+      call check(error, index(doc_all, " = Infinity") == 0 .and. index(doc_all, " = NaN") == 0, &
+                 "no Fortran spelling of a non-finite value")
+      if (allocated(error)) return
+      call roundtrip_check(error, "defaults", schema1)
+   end subroutine test_roundtrip_defaults
+
+   subroutine test_roundtrip_tricky(error)
+      !! Values that stress the real/string writers: one-ulp neighbours, the
+      !! extremes of the range, denormals, signs, and a string with a quote and a
+      !! backslash.
+      type(error_type), allocatable, intent(out) :: error
+
+      call roundtrip_text(error, "tricky reals", &
+                          "[physics]"//NL//"coriolis_f = 1.0000000000000002"//NL// &
+                          "wind_stress_x = -4.9406564584124654e-324"//NL// &
+                          "wind_stress_y = 123456.789e-30"//NL// &
+                          "[ocean.vmix]"//NL//"kv_max = 1.7976931348623157e308"//NL// &
+                          "[ocean.hvisc]"//NL//"nu_h = 1e22"//NL//"nu_4 = 0.1"//NL// &
+                          "[ocean.ic]"//NL//"layer_rho_init = [1036.0, 1035.0000000000002, 1e-7]"//NL// &
+                          "[time]"//NL//"t_end = 0.3"//NL//'time_unit = "day"'//NL)
+      if (allocated(error)) return
+      call roundtrip_text(error, "negative zero", "[physics]"//NL//"wind_stress_x = -0.0"//NL)
+      if (allocated(error)) return
+      call roundtrip_text(error, "escaped string", &
+                          "[ocean.diag]"//NL//'filename = "a'//BSL//'"b'//BSL//BSL//'c"'//NL)
+   end subroutine test_roundtrip_tricky
+
+   subroutine test_roundtrip_shipped(error)
+      !! Shipped inputs (time_unit = "day", Cartesian extent sizing, ...) round
+      !! trip through both doc dumps.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: FILES(3) = [character(len=64) :: &
+                                                 "ocean/double_gyre/double_gyre_mom6.toml", &
+                                                 "ocean/acc_channel/acc_channel_kitchensink.toml", &
+                                                 "ocean/isomip_plus/ocean0.toml"]
+      character(len=1024) :: root
+      type(config_t), target :: cfg1
+      type(nml_schema_t) :: schema1
+      integer :: i, ierr, n
+
+      call get_environment_variable("RDB_SOURCE_DIR", root, length=n)
+      call check(error, n > 0, "RDB_SOURCE_DIR is set by the ctest registration")
+      if (allocated(error)) return
+      do i = 1, size(FILES)
+         call read_config(trim(root)//"/validation_examples/"//trim(FILES(i)), cfg1, schema1, ierr)
+         call check(error, ierr, OCEAN_STATUS_OK, "shipped input "//trim(FILES(i))//" accepted")
+         if (allocated(error)) return
+         call roundtrip_check(error, trim(FILES(i)), schema1)
+         if (allocated(error)) return
+      end do
+   end subroutine test_roundtrip_shipped
+
+   ! ---- toml-f itself: every key position accepts an array --------------
+
+   subroutine sweep_doc(nkeys, pos, value, header, doc)
+      !! A document of `nkeys` keys `k1..k<nkeys>` in one table (the root, or
+      !! `[t]` when `header`): integers, except `k<pos>`, which is `value`
+      !! (`pos = 0`: EVERY key is `value`).
+      integer, intent(in) :: nkeys, pos
+      character(len=*), intent(in) :: value
+      logical, intent(in) :: header
+      character(len=:), allocatable, intent(out) :: doc
+      character(len=16) :: num
+      integer :: i
+
+      doc = ""
+      if (header) doc = "[t]"//NL
+      do i = 1, nkeys
+         write (num, '(i0)') i
+         if (i == pos .or. pos == 0) then
+            doc = doc//"k"//trim(num)//" = "//value//NL
+         else
+            doc = doc//"k"//trim(num)//" = "//trim(num)//NL
+         end if
+      end do
+   end subroutine sweep_doc
+
+   subroutine sweep_check(error, nkeys, pos, inline_table, header)
+      !! Parse one [[sweep_doc]] with toml-f and read the swept key(s) back:
+      !! an array `[7, 8, 9]`, or an inline table `{ a = 7, b = [8, 9] }`.
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: nkeys, pos
+      logical, intent(in) :: inline_table, header
+      type(toml_table), allocatable, target :: doc_table
+      type(toml_error), allocatable :: perr
+      type(toml_table), pointer :: tbl, sub
+      type(toml_array), pointer :: arr
+      character(len=:), allocatable :: doc
+      character(len=64) :: label
+      character(len=16) :: num
+      integer :: p, p1, p2, v, stat
+
+      write (label, '("nkeys=",i0," pos=",i0," inline_table=",l1," header=",l1)') nkeys, pos, inline_table, header
+      if (inline_table) then
+         call sweep_doc(nkeys, pos, "{ a = 7, b = [8, 9] }", header, doc)
+      else
+         call sweep_doc(nkeys, pos, "[7, 8, 9]", header, doc)
+      end if
+      call toml_loads(doc_table, doc, error=perr)
+      call check(error,.not. allocated(perr) .and. allocated(doc_table), trim(label)//": parses")
+      if (allocated(error)) return
+      tbl => doc_table
+      if (header) then
+         call get_value(doc_table, "t", tbl, requested=.false., stat=stat)
+         call check(error, associated(tbl), trim(label)//": [t] is a table")
+         if (allocated(error)) return
+      end if
+
+      p1 = pos
+      p2 = pos
+      if (pos == 0) then
+         p1 = 1
+         p2 = nkeys
+      end if
+      do p = p1, p2
+         write (num, '(i0)') p
+         nullify (arr, sub)
+         if (inline_table) then
+            call get_value(tbl, "k"//trim(num), sub, requested=.false., stat=stat)
+            call check(error, associated(sub), trim(label)//": k"//trim(num)//" is an inline table")
+            if (allocated(error)) return
+            call get_value(sub, "a", v, stat=stat)
+            call check(error, stat == 0 .and. v == 7, trim(label)//": k"//trim(num)//".a = 7")
+            if (allocated(error)) return
+            call get_value(sub, "b", arr, requested=.false., stat=stat)
+         else
+            call get_value(tbl, "k"//trim(num), arr, requested=.false., stat=stat)
+         end if
+         call check(error, associated(arr), trim(label)//": k"//trim(num)//" holds an array")
+         if (allocated(error)) return
+         call get_value(arr, len(arr), v, stat=stat)
+         call check(error, stat == 0 .and. v == 9 .and. len(arr) == merge(2, 3, inline_table), &
+                    trim(label)//": k"//trim(num)//" array contents")
+         if (allocated(error)) return
+      end do
+      ! the neighbours are still the integers they were written as
+      if (pos > 1) then
+         write (num, '(i0)') pos - 1
+         call get_value(tbl, "k"//trim(num), v, stat=stat)
+         call check(error, stat == 0 .and. v == pos - 1, trim(label)//": the key before is intact")
+      end if
+   end subroutine sweep_check
+
+   subroutine test_key_position_sweep(error)
+      !! An array (and an inline table) is accepted at EVERY key position of a
+      !! table of 1..80 keys, at the root and under a `[table]` header, and with
+      !! every key an array out to 140 keys.
+      !!
+      !! This is the gate on how toml-f is COMPILED, not on our reader: at -O2
+      !! and above nvfortran (26.5) miscompiles toml-f's `add_array_to_table`
+      !! (the key-length argument of the lookup that follows the insert is not
+      !! loaded), so the array that lands on a growth step of the table's
+      !! ordered list -- key 17, 26, 39, 59, 89, 134 -- is "not found", the
+      !! parser is handed a null pointer and `toml_load` SEGFAULTS on a valid
+      !! file (e.g. `[ocean.thermo]` with every key written out).
+      !! `cmake/Findtoml-f.cmake` builds toml-f at -O1 under nvfortran for
+      !! that reason; this sweep fails (crashes) if that is ever undone.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: nkeys, pos
+
+      do nkeys = 1, 80
+         do pos = 1, nkeys
+            call sweep_check(error, nkeys, pos, inline_table=.false., header=.false.)
+            if (allocated(error)) return
+            call sweep_check(error, nkeys, pos, inline_table=.false., header=.true.)
+            if (allocated(error)) return
+         end do
+         ! every position holds an inline table (itself carrying an array)
+         call sweep_check(error, nkeys, nkeys, inline_table=.true., header=.true.)
+         if (allocated(error)) return
+         call sweep_check(error, nkeys, 0, inline_table=.true., header=.false.)
+         if (allocated(error)) return
+      end do
+      ! every key an array, past the growth steps at 89 and 134
+      call sweep_check(error, 140, 0, inline_table=.false., header=.false.)
+      if (allocated(error)) return
+      call sweep_check(error, 140, 0, inline_table=.false., header=.true.)
+   end subroutine test_key_position_sweep
+
+   recursive subroutine dirty_stack(depth, pattern)
+      !! Leave `pattern` in every slot of the stack the next call will use
+      !! (`depth` frames of 2 kB).  `volatile` keeps the fill from being
+      !! optimised away.
+      integer, intent(in) :: depth
+      integer(int64), intent(in) :: pattern
+      integer(int64), volatile :: junk(256)
+
+      junk = pattern
+      if (depth > 0) call dirty_stack(depth - 1, pattern)
+      if (junk(1) /= pattern) error stop "dirty_stack: the fill was lost"
+   end subroutine dirty_stack
+
+   subroutine test_dirty_stack(error)
+      !! Parsing does not depend on what the caller left on the stack.
+      !!
+      !! nvfortran (26.5, every optimisation level) passes its runtime an
+      !! UNINITIALISED descriptor for some `move_alloc` / assignment sources
+      !! (a BLOCK-local allocatable, an allocatable component of a local, a
+      !! derived-type function result), and the runtime copies an "array
+      !! descriptor" of garbage rank whenever the stale slot holds 35, the
+      !! array-descriptor tag: heap corruption or a segfault in `toml_load`
+      !! on a valid file.  Unmodified toml-f has three such statements on the
+      !! load path; `cmake/patches/toml-f-nvfortran-descriptors.patch` rewrites
+      !! them.  Filling the stack with the tag (and with other non-zero
+      !! patterns) before each call makes the hazard deterministic: this test
+      !! crashes on nvfortran if the patch is dropped.
+      type(error_type), allocatable, intent(out) :: error
+      integer(int64), parameter :: PATTERNS(5) = [35_int64, int(z'0000002300000023', int64), &
+                                                  int(z'2323232323232323', int64), -1_int64, 1_int64]
+      character(len=*), parameter :: DOC = &
+                                     "a = 1"//NL//'s = "str"'//NL//"x.y = true"//NL//"arr = [1, 2, 3]"//NL// &
+                                     "nest = [[1, 2], [3]]"//NL//"it = { p = 1, q = [1, 2] }"//NL// &
+                                     "[t]"//NL//"b = [4, 5]"//NL//"[[aot]]"//NL//"n = 1"//NL//"[[aot]]"//NL//"n = 2"//NL
+      type(toml_table), allocatable, target :: doc_table
+      type(toml_error), allocatable :: perr
+      type(toml_table), pointer :: tbl
+      type(toml_array), pointer :: arr
+      type(config_t), target :: cfg
+      type(nml_schema_t) :: schema
+      character(len=24) :: label
+      integer :: ip, v, stat, ierr
+
+      do ip = 1, size(PATTERNS)
+         write (label, '("stack pattern ",i0)') ip
+         call dirty_stack(32, PATTERNS(ip))
+         call toml_loads(doc_table, DOC, error=perr)
+         call check(error,.not. allocated(perr) .and. allocated(doc_table), trim(label)//": a valid document parses")
+         if (allocated(error)) return
+
+         call dirty_stack(32, PATTERNS(ip))
+         nullify (tbl, arr)
+         call get_value(doc_table, "t", tbl, requested=.false., stat=stat)
+         call check(error, associated(tbl), trim(label)//": [t] is a table")
+         if (allocated(error)) return
+         call get_value(tbl, "b", arr, requested=.false., stat=stat)
+         call check(error, associated(arr), trim(label)//": t.b is an array")
+         if (allocated(error)) return
+         call get_value(arr, 2, v, stat=stat)
+         call check(error, stat == 0 .and. v == 5 .and. len(arr) == 2, trim(label)//": t.b = [4, 5]")
+         if (allocated(error)) return
+
+         ! the error path builds its diagnostic on the same stack
+         call dirty_stack(32, PATTERNS(ip))
+         call toml_loads(doc_table, "a = = 1"//NL, error=perr)
+         call check(error, allocated(perr) .and. .not. allocated(doc_table), &
+                    trim(label)//": a syntax error is reported, with no table")
+         if (allocated(error)) return
+
+         ! and the whole front end, schema included
+         call dirty_stack(32, PATTERNS(ip))
+         call read_config_from_toml_string("[grid]"//NL//"nx = 20"//NL//"[ocean.hvisc]"//NL//"nu_h = 5.0"//NL, &
+                                           cfg, schema, ierr)
+         call check(error, ierr, OCEAN_STATUS_OK, trim(label)//": the configuration front end")
+         if (allocated(error)) return
+         call check(error, cfg%nx, 20, trim(label)//": grid.nx read back")
+         if (allocated(error)) return
+      end do
+   end subroutine test_dirty_stack
 
    ! ---- refusals -------------------------------------------------------
 
@@ -421,7 +789,7 @@ contains
       call check_refused(error, "[ocean_hvisc]"//NL//"nu_h = 1.0"//NL, &
                          [character(len=24) :: ":1:", "unknown table [ocean_hvisc]", "ocean.hvisc"])
       if (allocated(error)) return
-      ! A namelist-style suffix is not a table name either.
+      ! A `_nml` suffix is not part of a table name.
       call check_refused(error, "[grid_nml]"//NL//"nx = 3"//NL, &
                          [character(len=24) :: "unknown table [grid_nml]"])
       if (allocated(error)) return
@@ -435,7 +803,7 @@ contains
       call check_refused(error, "[ocean.hvisc]"//NL//"nu_hh = 1.0"//NL, &
                          [character(len=24) :: ":2:", "unknown key 'nu_hh'", "[ocean.hvisc]", "nu_h"])
       if (allocated(error)) return
-      ! Keys are exact-case: the namelist spelling `NU_H` is NOT a key here.
+      ! Keys are exact-case: `NU_H` is NOT a key here.
       call check_refused(error, "[ocean.hvisc]"//NL//"NU_H = 1.0"//NL, &
                          [character(len=24) :: ":2:", "unknown key 'NU_H'", "did you mean 'nu_h'"])
       if (allocated(error)) return
@@ -546,14 +914,24 @@ contains
    end subroutine test_accumulate
 
    subroutine test_scalar_for_array(error)
-      !! A lone number is a legal value for an array key, as a single value
-      !! is in a namelist (it fills element 1 and leaves the rest alone).
+      !! A lone number is a legal value for an array key (it fills element 1 and
+      !! leaves the rest alone); a one-element and a two-element array likewise.
       type(error_type), allocatable, intent(out) :: error
-      call check_equivalent(error, "&ocean_ic_nml layer_rho_init = 1030.5 /"//NL, &
-                            "[ocean.ic]"//NL//"layer_rho_init = 1030.5"//NL)
+      type(config_t), target :: cfg, def
+      integer :: ierr
+
+      call read_config_from_toml_string("[ocean.ic]"//NL//"layer_rho_init = 1030.5"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK)
       if (allocated(error)) return
-      call check_equivalent(error, "&ocean_ic_nml layer_rho_init = 1030.5, 1031 /"//NL, &
-                            "[ocean.ic]"//NL//"layer_rho_init = [1030.5, 1031]"//NL)
+      call check(error, real(cfg%ocean%ic%layer_rho_init(1), real64) == 1030.5_real64, "scalar fills element 1")
+      if (allocated(error)) return
+      call check(error, cfg%ocean%ic%layer_rho_init(2) == def%ocean%ic%layer_rho_init(2), "element 2 untouched")
+      if (allocated(error)) return
+      call read_config_from_toml_string("[ocean.ic]"//NL//"layer_rho_init = [1030.5, 1031]"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK)
+      if (allocated(error)) return
+      call check(error, real(cfg%ocean%ic%layer_rho_init(1), real64) == 1030.5_real64 .and. &
+                 real(cfg%ocean%ic%layer_rho_init(2), real64) == 1031.0_real64, "two-element array")
    end subroutine test_scalar_for_array
 
    subroutine test_mapping(error)
@@ -605,7 +983,7 @@ contains
       !! toml-f wraps an overflowing integer silently; the reader hands the
       !! schema the source digits instead, so the schema sees (and refuses) the
       !! real magnitude for an integer key and reads the real value for a real
-      !! key, exactly as the namelist path does.
+      !! key, identically on every compiler.
       type(error_type), allocatable, intent(out) :: error
       call check_refused(error, "[grid]"//NL//"nx = 18446744073709551660"//NL, &
                          [character(len=24) :: ":2:", "key 'nx'", "cannot parse integer"])
@@ -613,17 +991,19 @@ contains
       call check_refused(error, "[grid]"//NL//"nx = 99999999999"//NL, &
                          [character(len=24) :: ":2:", "key 'nx'"])
       if (allocated(error)) return
-      ! An integer-looking literal beyond int64 for a real key: whatever the
-      ! compiler's `read` makes of those digits (1.0e20 on gfortran; nvfortran
-      ! refuses it), the two front ends must agree -- never toml-f's wrapped value.
-      call check_agree(error, "&ocean_hvisc_nml nu_h = 100000000000000000000 /"//NL, &
-                       "[ocean.hvisc]"//NL//"nu_h = 100000000000000000000"//NL)
+      ! An integer literal for a REAL key is read as a real on every compiler
+      ! (nvfortran's `read` refuses a bare integer beyond int64 for a real, gfortran
+      ! reads it as 1e20; the reader hands over `<digits>.0`) -- never toml-f's
+      ! wrapped value.
+      call check_real_value(error, "100000000000000000000", 1.0e20_real64)
       if (allocated(error)) return
-      call check_agree(error, "&ocean_hvisc_nml nu_h = -9223372036854775809 /"//NL, &
-                       "[ocean.hvisc]"//NL//"nu_h = -9223372036854775809"//NL)
+      call check_real_value(error, "-9223372036854775809", -9.223372036854775808e18_real64)
       if (allocated(error)) return
-      call check_agree(error, "&ocean_hvisc_nml nu_h = 9223372036854775807 /"//NL, &
-                       "[ocean.hvisc]"//NL//"nu_h = 9223372036854775807"//NL)
+      call check_real_value(error, "9223372036854775807", 9.223372036854775808e18_real64)
+      if (allocated(error)) return
+      call check_real_value(error, "1_000_000", 1.0e6_real64)
+      if (allocated(error)) return
+      call check_real_value(error, "-7", -7.0_real64)
    end subroutine test_int_overflow
 
    subroutine test_number_spellings(error)
@@ -631,81 +1011,85 @@ contains
       !! exponent without a dot read as the digits say; hex integers are refused.
       type(error_type), allocatable, intent(out) :: error
       type(config_t), target :: cfg
-      type(nml_schema_t) :: schema
       integer :: ierr
-      logical :: neg_toml, neg_nml
 
-      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = -0"//NL, cfg, schema, ierr)
+      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = -0"//NL, cfg, ierr=ierr)
       call check(error, ierr, OCEAN_STATUS_OK)
       if (allocated(error)) return
-      neg_toml = sign(1.0_real64, cfg%coriolis_f) < 0.0_real64
-      call read_config_from_string("&physics_nml coriolis_f = -0 /"//NL, cfg, schema, ierr)
-      neg_nml = sign(1.0_real64, cfg%coriolis_f) < 0.0_real64
-      call check(error, neg_toml .eqv. neg_nml, "integer -0 for a real key reads like the namelist path")
+      call check(error, sign(1.0_real64, real(cfg%coriolis_f, real64)) < 0.0_real64, "integer -0 for a real keeps its sign")
       if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = -0 /"//NL, &
-                            "[physics]"//NL//"coriolis_f = -0"//NL)
+      call check_int_value(error, "1_000", 1000)
       if (allocated(error)) return
-      call check_equivalent(error, "&grid_nml nx = 1000 /"//NL, "[grid]"//NL//"nx = 1_000"//NL)
+      call check_real_value(error, "1_500.2_5", 1500.25_real64)
       if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = 1500.25 /"//NL, &
-                            "[physics]"//NL//"coriolis_f = 1_500.2_5"//NL)
+      call check_real_value(error, "+1.5E-4", 1.5e-4_real64)
       if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = 1.5e-4 /"//NL, &
-                            "[physics]"//NL//"coriolis_f = +1.5E-4"//NL)
-      if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = 3000.0 /"//NL, &
-                            "[physics]"//NL//"coriolis_f = 3e3"//NL)
+      call check_real_value(error, "3e3", 3000.0_real64)
       if (allocated(error)) return
       call check_refused(error, "[grid]"//NL//"nx = 0x10"//NL, &
                          [character(len=24) :: ":2:", "hexadecimal"])
    end subroutine test_number_spellings
 
    subroutine test_nonfinite(error)
-      !! inf/nan are the same value in both front ends for an unranged key, and
-      !! are refused (both front ends) for a key with a declared range.
+      !! inf/nan read as those values for an unranged key and are refused for a
+      !! key with a declared range.
       type(error_type), allocatable, intent(out) :: error
       type(config_t), target :: cfg
-      type(nml_schema_t) :: schema
       integer :: ierr
+      real(real64) :: v
 
-      call check_equivalent(error, "&physics_nml coriolis_f = inf /"//NL, &
-                            "[physics]"//NL//"coriolis_f = inf"//NL)
+      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = inf"//NL, cfg, ierr=ierr)
+      v = cfg%coriolis_f
+      call check(error, ierr == OCEAN_STATUS_OK .and. .not. ieee_is_finite(v) .and. v > 0.0_real64, "inf")
       if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = -inf /"//NL, &
-                            "[physics]"//NL//"coriolis_f = -inf"//NL)
+      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = -inf"//NL, cfg, ierr=ierr)
+      v = cfg%coriolis_f
+      call check(error, ierr == OCEAN_STATUS_OK .and. .not. ieee_is_finite(v) .and. v < 0.0_real64, "-inf")
       if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = inf /"//NL, &
-                            "[physics]"//NL//"coriolis_f = +inf"//NL)
+      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = +inf"//NL, cfg, ierr=ierr)
+      v = cfg%coriolis_f
+      call check(error, ierr == OCEAN_STATUS_OK .and. .not. ieee_is_finite(v) .and. v > 0.0_real64, "+inf")
       if (allocated(error)) return
-      call check_equivalent(error, "&physics_nml coriolis_f = nan /"//NL, &
-                            "[physics]"//NL//"coriolis_f = nan"//NL)
+      call read_config_from_toml_string("[physics]"//NL//"coriolis_f = nan"//NL, cfg, ierr=ierr)
+      v = cfg%coriolis_f
+      call check(error, ierr == OCEAN_STATUS_OK .and. ieee_is_nan(v), "nan")
       if (allocated(error)) return
       call check_refused(error, "[ocean.bt]"//NL//"pc_be = nan"//NL, &
                          [character(len=24) :: ":2:", "key 'pc_be'", "not finite"])
       if (allocated(error)) return
       call check_refused(error, "[ocean.bt]"//NL//"pc_be = inf"//NL, &
                          [character(len=24) :: "not finite"])
-      if (allocated(error)) return
-      call read_config_from_string("&ocean_bt_nml pc_be = nan /"//NL, cfg, schema, ierr)
-      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "namelist path refuses NaN for a ranged key")
-      if (allocated(error)) return
-      call read_config_from_string("&ocean_bt_nml pc_be = inf /"//NL, cfg, schema, ierr)
-      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "namelist path refuses Inf for a ranged key")
    end subroutine test_nonfinite
 
    subroutine test_float_overflow(error)
-      !! A literal beyond the real range: both front ends give the same answer
-      !! (the same value, or both refuse), on every compiler.
+      !! ONE verdict on every compiler: a finite-looking float literal that
+      !! overflows the working real kind is REFUSED with a file:line message
+      !! naming the key (the front end decides, not the compiler's `read`, which
+      !! gives +Infinity on gfortran and an error on nvfortran); a literal that
+      !! underflows to zero is ACCEPTED and means exactly 0.0.
       type(error_type), allocatable, intent(out) :: error
       character(len=:), allocatable :: a1, e1, a2, e2
       integer :: i1, i2
 
-      call dumps_of("&physics_nml coriolis_f = 1e400 /"//NL, .false., a1, e1, i1)
-      call dumps_of("[physics]"//NL//"coriolis_f = 1e400"//NL, .true., a2, e2, i2)
-      call check(error, i1 == i2, "same accept/refuse verdict for 1e400")
+      call check_refused(error, "[physics]"//NL//"coriolis_f = 1e400"//NL, &
+                         [character(len=24) :: ":2:", "key 'coriolis_f'", "overflows"])
       if (allocated(error)) return
-      if (i1 == OCEAN_STATUS_OK) call check(error, e1 == e2, "same value for 1e400")
+      call check_refused(error, "[physics]"//NL//"coriolis_f = -1.5E+999"//NL, &
+                         [character(len=24) :: ":2:", "overflows"])
+      if (allocated(error)) return
+      call check_refused(error, "[physics]"//NL//"coriolis_f = 1e99999999999"//NL, &
+                         [character(len=24) :: ":2:", "overflows"])
+      if (allocated(error)) return
+
+      ! Underflow to zero is accepted, and is exactly 0.0 (either sign).
+      call dumps_of("[physics]"//NL//"coriolis_f = 1e-400"//NL, a1, e1, i1)
+      call check(error, i1, OCEAN_STATUS_OK, "1e-400 underflows to zero and is accepted")
+      if (allocated(error)) return
+      call dumps_of("[physics]"//NL//"coriolis_f = 0.0"//NL, a2, e2, i2)
+      call check(error, i2 == OCEAN_STATUS_OK .and. e1 == e2, "1e-400 resolves to exactly 0.0")
+      if (allocated(error)) return
+      call dumps_of("[physics]"//NL//"coriolis_f = 0.000001e-399"//NL, a1, e1, i1)
+      call check(error, i1 == OCEAN_STATUS_OK .and. e1 == e2, "0.000001e-399 resolves to 0.0")
    end subroutine test_float_overflow
 
    subroutine test_duplicate_group(error)
@@ -723,12 +1107,22 @@ contains
    subroutine test_dotted_inline(error)
       !! Dotted keys and inline tables build the same tables as headers do.
       type(error_type), allocatable, intent(out) :: error
-      character(len=*), parameter :: N = "&ocean_hvisc_nml nu_h = 5.0 /"//NL//"&grid_nml nx = 20 /"//NL
-      call check_equivalent(error, N, "[ocean]"//NL//"hvisc.nu_h = 5.0"//NL//"[grid]"//NL//"nx = 20"//NL)
+      character(len=:), allocatable :: a1, e1, a2, e2
+      integer :: i1, i2
+
+      call dumps_of("[ocean.hvisc]"//NL//"nu_h = 5.0"//NL//"[grid]"//NL//"nx = 20"//NL, a1, e1, i1)
+      call check(error, i1, OCEAN_STATUS_OK)
       if (allocated(error)) return
-      call check_equivalent(error, N, "grid = { nx = 20 }"//NL//"[ocean]"//NL//"hvisc = { nu_h = 5.0 }"//NL)
+      call dumps_of("[ocean]"//NL//"hvisc.nu_h = 5.0"//NL//"[grid]"//NL//"nx = 20"//NL, a2, e2, i2)
+      call check(error, i2 == OCEAN_STATUS_OK .and. a2 == a1 .and. e2 == e1, "dotted key under [ocean]")
       if (allocated(error)) return
-      call check_equivalent(error, N, "ocean.hvisc.nu_h = 5.0"//NL//"grid.nx = 20"//NL)
+      call dumps_of("grid = { nx = 20 }"//NL//"[ocean]"//NL//"hvisc = { nu_h = 5.0 }"//NL, a2, e2, i2)
+      call check(error, i2 == OCEAN_STATUS_OK .and. a2 == a1 .and. e2 == e1, "inline tables")
+      if (allocated(error)) return
+      call dumps_of("ocean.hvisc.nu_h = 5.0"//NL//"grid.nx = 20"//NL, a2, e2, i2)
+      call check(error, i2 == OCEAN_STATUS_OK .and. a2 == a1 .and. e2 == e1, "fully dotted keys")
+      if (allocated(error)) return
+      call check_int_value(error, "20", 20)
    end subroutine test_dotted_inline
 
    subroutine test_exotic_values(error)
@@ -788,10 +1182,6 @@ contains
       call read_config_from_toml_string("[output]"//NL//'output_dir = "'//longs//'"'//NL, cfg, schema, ierr)
       call check(error, ierr == OCEAN_STATUS_OK .and. trim(cfg%output_dir) == longs, "200 chars fit")
       if (allocated(error)) return
-      ! The namelist tokenizer no longer truncates a long token silently.
-      longs = repeat("z", 300)
-      call read_config_from_string("&output_nml output_dir = '"//longs//"' /"//NL, cfg, schema, ierr)
-      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "namelist path refuses a 300-char token")
    end subroutine test_strings
 
    subroutine test_unreadable(error)
