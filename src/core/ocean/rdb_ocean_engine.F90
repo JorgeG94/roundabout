@@ -2368,11 +2368,13 @@ contains
       !! `is_thermo_step()` AFTER the dynamics (the counter already advanced) would refresh one
       !! outer step before the delivery, from the ice state before its own hand-off: the load
       !! would lead the water by a step (and, at `dt_therm_ratio = N`, miss the whole interval's
-      !! growth).  Between deliveries the load is held, so ice DRIFT (which moves ice, and its
-      !! weight, every step) reaches the load at the next delivery only: a bounded lag, not
-      !! a leak (the ice's tilt reads `p_surf/(rho0 g)` as well, so the sheet does not slide off
-      !! its own dent).  `p_surf` is reassembled here so the ice step that follows sees the load
-      !! that goes with the layers it reads.
+      !! growth).  Ice DRIFT is not held for this rebuild: it moves no ocean water, and the CICE-port
+      !! transport adds its own mass change to the carried load on the step it happens
+      !! (`ocean_surface_flux_ice_drift_begin`/`_end`), so the rebuild here differs from the carried
+      !! load by the thermodynamic change alone.  Holding the drift to this rebuild was an
+      !! instability, not a bounded lag: weak ice sloshing at twice the hold period met a load half
+      !! a cycle out of phase and grew until a cell emptied.  `p_surf` is reassembled here so the
+      !! ice step that follows sees the load that goes with the layers it reads.
       type(ocean_engine_t), intent(inout) :: engine
       if (.not. engine%state%ice%cice%is_init) return
       associate (ice => engine%state%ice)

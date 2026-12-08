@@ -212,6 +212,7 @@ module rdb_ocean_surface_flux
    public :: sw_source_is_implemented
    public :: ocean_surface_flux_fw_virtual_step
    public :: ocean_surface_flux_apply_ice_load, ocean_surface_flux_ice_load_impl
+   public :: ocean_surface_flux_ice_drift_begin, ocean_surface_flux_ice_drift_end
    public :: ocean_surface_flux_assemble_p_surf
    public :: parse_surface_freshwater
    public :: SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS, SURF_FW_INVALID
@@ -702,10 +703,22 @@ module rdb_ocean_surface_flux
          !! of the last DELIVERY came from (`ocean_engine` rebuilds it at the end of the outer step
          !! that delivered it).  What holds is that the load and the water the ice exchanged with
          !! the OCEAN change on the same step; the ice's exchange with the atmosphere (sublimation,
-         !! snowfall, rain through the ice) changes the weight without moving ocean water, and ice
-         !! drift moves the weight between deliveries only at the next one.  Allocated only under
-         !! `ice_load`.  `p_surf = (seed or p_surf_atm) + p_ice_load` is the full overwrite.  Carried
-         !! between steps, so it is restart state (`sf_p_ice_load`, `sf_p_ice_valid`).
+         !! snowfall, rain through the ice) changes the weight without moving ocean water.  Ice
+         !! DRIFT moves no water, so it reaches the load on the step it happens: the ice transport
+         !! adds `g*(m_after - m_before)` of its own mass change (`ocean_surface_flux_ice_drift_begin`
+         !! / `_end`, around the transport in the CICE-port ice step), and the delivery rebuild
+         !! then adds only what the thermodynamics changed.  Holding the drift until the next
+         !! delivery is an INSTABILITY, not a bounded lag: weak ice sloshing at twice the hold
+         !! period meets a load half a cycle out of phase, and the oscillation grows until a cell
+         !! empties (TRANSPORT_NEG_AREA on the global 1-degree case, 2026-12-07).  Allocated only
+         !! under `ice_load`.  `p_surf = (seed or p_surf_atm) + p_ice_load` is the full overwrite.
+         !! Carried between steps, so it is restart state (`sf_p_ice_load`, `sf_p_ice_valid`).
+      real(wp), allocatable :: ice_mass_pre(:, :)
+         !! Scratch of the drift update (kg/m2): `rho_i*vice + rho_s*vsno` summed over the
+         !! categories, taken just before the ice transport (`ocean_surface_flux_ice_drift_begin`)
+         !! and differenced against the state just after it (`_end`), so a cell the transport did
+         !! not touch adds exactly zero.  Owned cells only; not restart state (it lives inside one
+         !! transport call).  Allocated and mapped with `p_ice_load`.
       real(wp) :: p_ice_valid = 0.0_wp
          !! Host scalar: 1 once `p_ice_load` holds a refreshed load (the restart carries it, so
          !! a warm restart resumes the carried load rather than rebuilding it from an ice state
@@ -806,6 +819,7 @@ contains
       if (allocated(this%p_surf_atm)) deallocate (this%p_surf_atm)
       if (allocated(this%p_surf)) deallocate (this%p_surf)
       if (allocated(this%p_ice_load)) deallocate (this%p_ice_load)
+      if (allocated(this%ice_mass_pre)) deallocate (this%ice_mass_pre)
       if (allocated(this%accum)) deallocate (this%accum)
       this%accum_on = .false.
       this%accum_n = 0.0_wp
@@ -858,6 +872,9 @@ contains
          !$acc&               this%fw_net, this%Q_salt_tracer, this%runoff, &
          !$acc&               this%p_surf_atm, this%p_surf)
       end if
+      if (allocated(this%ice_mass_pre)) then
+         !$acc enter data copyin(this%ice_mass_pre)
+      end if
       if (allocated(this%p_ice_load)) then
          !$acc enter data copyin(this%p_ice_load)
          !$acc update device(this%p_ice_load)
@@ -891,6 +908,9 @@ contains
          !$acc&                 this%salt_flux, this%salt_cavity, this%salt_fw, &
          !$acc&                 this%fw_net, this%Q_salt_tracer, this%runoff, &
          !$acc&                 this%p_surf_atm, this%p_surf)
+      end if
+      if (allocated(this%ice_mass_pre)) then
+         !$acc exit data delete(this%ice_mass_pre)
       end if
       if (allocated(this%p_ice_load)) then
          !$acc exit data delete(this%p_ice_load)
@@ -2340,7 +2360,7 @@ contains
                + arr_bytes(this%fw_net) + arr_bytes(this%Q_salt_tracer) &
                + arr_bytes(this%runoff) &
                + arr_bytes(this%p_surf_atm) + arr_bytes(this%p_surf) &
-               + arr_bytes(this%p_ice_load) + arr_bytes(this%accum)
+               + arr_bytes(this%p_ice_load) + arr_bytes(this%ice_mass_pre) + arr_bytes(this%accum)
    end function ocean_surface_flux_bytes
 
    pure subroutine ocean_surface_flux_apply_cover_const(sf, cover_frac)
@@ -2405,6 +2425,8 @@ contains
       this%ice_load = .true.
       if (allocated(this%p_ice_load)) deallocate (this%p_ice_load)
       allocate (this%p_ice_load(size(this%p_surf, 1), size(this%p_surf, 2)), source=0.0_wp)
+      if (allocated(this%ice_mass_pre)) deallocate (this%ice_mass_pre)
+      allocate (this%ice_mass_pre(size(this%p_surf, 1), size(this%p_surf, 2)), source=0.0_wp)
    end subroutine ocean_surfflux_set_ice_load
 
    subroutine ocean_surface_flux_apply_ice_load(sf, vice, vsno, rho_ice, rho_snow, g, nghost, nx_phys, ny_phys)
@@ -2430,6 +2452,44 @@ contains
                                             g*rho_ice, g*rho_snow, vice, vsno, sf%p_ice_load)
       sf%p_ice_valid = 1.0_wp
    end subroutine ocean_surface_flux_apply_ice_load
+
+   subroutine ocean_surface_flux_ice_drift_begin(sf, vicen, vsnon, rho_ice, rho_snow, nghost, nx_phys, ny_phys)
+      !! First half of the drift update of the carried ice load: record the ice + snow mass
+      !! per cell, `rho_ice*sum_n vicen + rho_snow*sum_n vsnon` (kg/m2), over the OWNED cells,
+      !! immediately before the ice transport moves it.  `vicen`/`vsnon` are the device-resident
+      !! category volumes per cell area, `(nx, ny, ncat)`.  No-op without `ice_load`.
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      real(wp), intent(in) :: vicen(:, :, :), vsnon(:, :, :) ! assumed-shape-ok: host shim, flat kernel below
+      real(wp), intent(in) :: rho_ice, rho_snow
+      integer, intent(in) :: nghost, nx_phys, ny_phys
+      integer :: nx, ny
+      if (.not. sf%ice_load) return
+      nx = size(sf%ice_mass_pre, 1)
+      ny = size(sf%ice_mass_pre, 2)
+      call ocean_surface_flux_ice_mass_impl(nx, ny, size(vicen, 3), nghost + 1, nghost + nx_phys, nghost + 1, &
+                                            nghost + ny_phys, rho_ice, rho_snow, vicen, vsnon, sf%ice_mass_pre)
+   end subroutine ocean_surface_flux_ice_drift_begin
+
+   subroutine ocean_surface_flux_ice_drift_end(sf, vicen, vsnon, rho_ice, rho_snow, g, nghost, nx_phys, ny_phys)
+      !! Second half: add the transport's own mass change to the carried load over the OWNED
+      !! cells, `p_ice_load += g*(m_after - m_before)` with `m_before` from
+      !! `ocean_surface_flux_ice_drift_begin`.  The transport moves ice without moving ocean water,
+      !! so its weight is not held for the next water delivery (see `p_ice_load`); the delivery
+      !! rebuild (`ocean_surface_flux_apply_ice_load`, a full overwrite) then differs from the
+      !! carried load by the thermodynamic change alone.  `g` is `bt_work%g_bt`, as there.  The
+      !! caller exchanges the seam ghosts of `p_ice_load` and reassembles `p_surf`.
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      real(wp), intent(in) :: vicen(:, :, :), vsnon(:, :, :) ! assumed-shape-ok: host shim, flat kernel below
+      real(wp), intent(in) :: rho_ice, rho_snow, g
+      integer, intent(in) :: nghost, nx_phys, ny_phys
+      integer :: nx, ny
+      if (.not. sf%ice_load) return
+      nx = size(sf%p_ice_load, 1)
+      ny = size(sf%p_ice_load, 2)
+      call ocean_surface_flux_ice_drift_impl(nx, ny, size(vicen, 3), nghost + 1, nghost + nx_phys, nghost + 1, &
+                                             nghost + ny_phys, rho_ice, rho_snow, g, vicen, vsnon, &
+                                             sf%ice_mass_pre, sf%p_ice_load)
+   end subroutine ocean_surface_flux_ice_drift_end
 
    subroutine ocean_surfflux_set_atm_load(this, enable)
       !! Latch `[ocean.psurf] atm_load`.  Host; a no-op without the component set (the
@@ -2503,6 +2563,47 @@ contains
          p_ice(i, j) = g_rho_ice*vice(i, j) + g_rho_snow*vsno(i, j)
       end do
    end subroutine ocean_surface_flux_ice_load_impl
+
+   pure subroutine ocean_surface_flux_ice_mass_impl(nx, ny, ncat, is, ie, js, je, rho_ice, rho_snow, vicen, &
+                                                    vsnon, mass)
+      !! `mass = rho_ice*sum_n vicen + rho_snow*sum_n vsnon` over the owned cells (kg/m2).
+      integer, intent(in) :: nx, ny, ncat, is, ie, js, je
+      real(wp), intent(in) :: rho_ice, rho_snow
+      real(wp), intent(in) :: vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
+      real(wp), intent(inout) :: mass(nx, ny)
+      integer :: i, j, n
+      real(wp) :: vi, vs
+      do concurrent(j=js:je, i=is:ie) local(n, vi, vs)
+         vi = 0.0_wp
+         vs = 0.0_wp
+         do n = 1, ncat
+            vi = vi + vicen(i, j, n)
+            vs = vs + vsnon(i, j, n)
+         end do
+         mass(i, j) = rho_ice*vi + rho_snow*vs
+      end do
+   end subroutine ocean_surface_flux_ice_mass_impl
+
+   pure subroutine ocean_surface_flux_ice_drift_impl(nx, ny, ncat, is, ie, js, je, rho_ice, rho_snow, g, vicen, &
+                                                     vsnon, mass_pre, p_ice)
+      !! `p_ice += g*(m_after - mass_pre)` over the owned cells, `m_after` summed as in
+      !! `ocean_surface_flux_ice_mass_impl` (same order, so an untouched cell adds exactly 0).
+      integer, intent(in) :: nx, ny, ncat, is, ie, js, je
+      real(wp), intent(in) :: rho_ice, rho_snow, g
+      real(wp), intent(in) :: vicen(nx, ny, ncat), vsnon(nx, ny, ncat), mass_pre(nx, ny)
+      real(wp), intent(inout) :: p_ice(nx, ny)
+      integer :: i, j, n
+      real(wp) :: vi, vs
+      do concurrent(j=js:je, i=is:ie) local(n, vi, vs)
+         vi = 0.0_wp
+         vs = 0.0_wp
+         do n = 1, ncat
+            vi = vi + vicen(i, j, n)
+            vs = vs + vsnon(i, j, n)
+         end do
+         p_ice(i, j) = p_ice(i, j) + g*((rho_ice*vi + rho_snow*vs) - mass_pre(i, j))
+      end do
+   end subroutine ocean_surface_flux_ice_drift_impl
 
    pure function parse_surface_freshwater(name) result(code)
       !! Translate a `[ocean.forcing] freshwater` string into a
