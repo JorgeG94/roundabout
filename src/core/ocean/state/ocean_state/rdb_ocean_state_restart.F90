@@ -536,9 +536,10 @@ contains
                                  size(state%surface_flux%Q_salt_tracer, 1), &
                                  size(state%surface_flux%Q_salt_tracer, 2), optional=.true.)
          end if
-         ! Ice mass loading: the load the ocean was last told about is carried (it is the ice
-         ! state at the last DELIVERY of the fresh water, one ice step behind the restored ice
-         ! state, so it cannot be rebuilt from it).  `p_surf` itself is reassembled at resume.
+         ! Ice mass loading: the load the ocean was last told about is carried (the ice state at
+         ! the last DELIVERY of the fresh water plus the drift since, so it lags the restored ice
+         ! state by the undelivered thermodynamic change and cannot be rebuilt from it).  `p_surf`
+         ! itself is reassembled at resume.
          if (state%surface_flux%ice_load .and. allocated(state%surface_flux%p_ice_load)) then
             call reg%register_2d("sf_p_ice_load", state%surface_flux%p_ice_load, 0, &
                                  size(state%surface_flux%p_ice_load, 1), &
