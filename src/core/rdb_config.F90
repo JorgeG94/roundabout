@@ -3043,8 +3043,11 @@ module rdb_config
          !! (cell-mean ice and snow volumes of the CICE-port aggregates; Campin et al. 2008
          !! "levitating" sea ice with its weight on the ocean, Adcroft et al. 2019).  A FULL
          !! OVERWRITE of `sf%p_surf` once per outer step, sent through the `eta_forcing` seam.  The
-         !! load follows the DELIVERY of the fresh water the ice exchanged with the ocean (thermo
-         !! cadence), so the load and the water change on the same outer step.  Required `.true.`
+         !! thermodynamic change of the load follows the DELIVERY of the fresh water the ice
+         !! exchanged with the ocean (thermo cadence), so the load and the water change on the same
+         !! outer step; the ice's DRIFT moves no water and reaches the load on the step the
+         !! transport moves it (holding it to the next delivery grew a grid-scale ice-ocean
+         !! oscillation in weak ice).  Required `.true.`
          !! by `[ocean.forcing] freshwater = "mass"` with `scheme = "cice"` (otherwise growing ice
          !! removes its water from under the ice only and drives a spurious flow), and refused
          !! WITHOUT mass (under `"none"`/`"virtual"` no water leaves, so a load would depress the

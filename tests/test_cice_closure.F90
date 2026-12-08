@@ -153,6 +153,7 @@ contains
                   new_unittest("rain_split_sums_to_total", test_rain_split), &
                   new_unittest("ice_load_no_flow", test_ice_load_no_flow), &
                   new_unittest("ice_load_drift", test_ice_load_drift), &
+                  new_unittest("ice_load_follows_drift", test_ice_load_follows_drift), &
                   new_unittest("psurf_ice_only_seam", test_psurf_ice_only), &
                   new_unittest("psurf_atm_load_ice", test_psurf_atm_load_ice), &
                   new_unittest("psurf_atm_load_ib", test_psurf_atm_load_ib), &
@@ -1931,6 +1932,107 @@ contains
       call check(error, (dep_bt/100.0_wp)*ICE_SPEED_OBS < 1.0e-3_wp*u_bt, &
                  "the drift's bound (d/H) v is three orders below the residual: the drift is not the residual")
    end subroutine test_ice_load_drift
+
+   subroutine test_ice_load_follows_drift(error)
+      !! The carried ice load takes the ice's DRIFT on the step the transport moves it, while its THERMODYNAMIC change
+      !! waits for the delivery of the water.  Wind drives the ice edge of the half-frozen basin across the cells at
+      !! `dt_therm_ratio = 4` (in-stage order) and 8 (deferred order).  The CICE-port ice runs its thermodynamics on
+      !! every step and hands the water over as the window mean, so the expected load is built from the ice's own
+      !! post-thermodynamics snapshot (`flux%vice_th`, the dvidtd diagnostic's reference), independently of the drift
+      !! kernels: at a delivery, the weight at the end of the previous ice step (the state the water came from); on
+      !! every step, plus `g*rho_i*(vice - vice_th)`, the volume the step's dynamics moved (the ridging after the
+      !! transport only redistributes within a cell).  It must match the carried load on every step, to round-off.
+      !! The run also carries the load the previous design held (the delivery rebuild alone) and requires the drift
+      !! to move the load away from it by far more than the tolerance, so the check cannot pass on ice that does not
+      !! move.  Holding the drift was an instability on the global 1-degree case: weak ice sloshing at twice the hold
+      !! period met a load half a cycle out of phase and grew until a cell emptied (TRANSPORT_NEG_AREA).
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: err4, gap4, sc4, err8, gap8, sc8
+      integer :: nd4, nd8
+      real(wp), parameter :: TOL = 1.0e-8_wp
+         !! of the largest weight; measured 1.2e-9 (ratio 4) and 1.5e-9 (ratio 8) on the cc90 GPU build, the
+         !! accumulated difference between the aggregate volumes the expectation uses and the category sums the drift
+         !! kernels add, over 16-32 steps; six orders below the drift the check must see (7-9 %)
+
+      call follows_drift_run(error, 4, .false., err4, gap4, sc4, nd4)
+      if (allocated(error)) return
+      call follows_drift_run(error, 8, .true., err8, gap8, sc8, nd8)
+      if (allocated(error)) return
+      write (output_unit, "(a)") "  ice_load_follows_drift: max|load - expected| / max weight, drift since the delivery / max weight, deliveries"
+      write (output_unit, "(a,2es11.3,i5)") "    ratio 4, in-stage: ", err4/sc4, gap4/sc4, nd4
+      write (output_unit, "(a,2es11.3,i5)") "    ratio 8, deferred: ", err8/sc8, gap8/sc8, nd8
+      call check(error, nd4 >= 3 .and. nd8 >= 3, "the runs span several deliveries")
+      if (allocated(error)) return
+      call check(error, gap4 > 1.0e-3_wp*sc4 .and. gap8 > 1.0e-3_wp*sc8, &
+                 "the ice drifts: a load held to the delivery would miss at least 0.1 % of the largest weight")
+      if (allocated(error)) return
+      call check(error, err4 < TOL*sc4, "ratio 4, in-stage: the load is the delivered weight plus the drift since")
+      if (allocated(error)) return
+      call check(error, err8 < TOL*sc8, "ratio 8, deferred: the load is the delivered weight plus the drift since")
+   end subroutine test_ice_load_follows_drift
+
+   subroutine follows_drift_run(error, ratio, deferred, err_max, gap_max, scale, ndeliver)
+      !! `err_max`: max over the steps and owned cells of |p_ice_load - expected| (Pa).  `gap_max`: max of
+      !! |expected - the delivery rebuild alone|, the drift a delivery-only load would miss.  `scale`: the largest
+      !! weight over the run.  `ndeliver`: deliveries in the run.  No snow in this basin (checked), so the snow
+      !! term of the weight, which the snapshot does not carry, is zero.
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: ratio
+      logical, intent(in) :: deferred
+      real(wp), intent(out) :: err_max, gap_max, scale
+      integer, intent(out) :: ndeliver
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      character(len=:), allocatable :: nml
+      real(wp), allocatable :: expect(:, :), w_prev(:, :), held(:, :)
+      real(wp) :: t, gri
+      integer :: n, is, ie, js, je
+      logical :: ok, deliver
+
+      err_max = 0.0_wp
+      gap_max = 0.0_wp
+      scale = 0.0_wp
+      ndeliver = 0
+      nml = no_flow_nml(.true., ratio, deferred)
+      nml = replace(nml, "uni_uas = 0.0", "uni_uas = 12.0")
+      nml = replace(nml, "uni_vas = 0.0", "uni_vas = -12.0")
+      call make_engine(engine, cfg, nml, ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) return
+      is = engine%grid%nghost + 1
+      ie = engine%grid%nghost + engine%grid%nx_phys
+      js = engine%grid%nghost + 1
+      je = engine%grid%nghost + engine%grid%ny_phys
+      gri = engine%state%dyn%bt_work%g_bt*engine%state%ice%cice%p%c%rhoi
+      !$acc update self(engine%state%surface_flux%p_ice_load)
+      expect = engine%state%surface_flux%p_ice_load
+      held = expect
+      w_prev = expect
+      t = 0.0_wp
+      do n = 1, 4*ratio
+         ! the step delivers iff the cadence says so BEFORE it runs (the engine latches it there)
+         deliver = engine%state%dyn%enable_thermodynamics .and. engine%state%dyn%is_thermo_step()
+         call one_step(engine, cfg, t, ok)
+         call check(error, ok, "step ran")
+         if (allocated(error)) exit
+         call pull_cice(engine)
+         !$acc update self(engine%state%surface_flux%p_ice_load, engine%state%icec%flux%vice_th)
+         call check(error, maxval(engine%state%ice%cice%vsnon) == 0.0_wp, "no snow in the test basin")
+         if (allocated(error)) exit
+         if (deliver) then
+            ndeliver = ndeliver + 1
+            expect(is:ie, js:je) = w_prev(is:ie, js:je)
+            held(is:ie, js:je) = w_prev(is:ie, js:je)
+         end if
+         expect(is:ie, js:je) = expect(is:ie, js:je) + &
+                                gri*(engine%state%ice%cice%vice(is:ie, js:je) - engine%state%icec%flux%vice_th(is:ie, js:je))
+         w_prev(is:ie, js:je) = gri*engine%state%ice%cice%vice(is:ie, js:je)
+         scale = max(scale, maxval(w_prev(is:ie, js:je)))
+         err_max = max(err_max, maxval(abs(engine%state%surface_flux%p_ice_load(is:ie, js:je) - expect(is:ie, js:je))))
+         gap_max = max(gap_max, maxval(abs(expect(is:ie, js:je) - held(is:ie, js:je))))
+      end do
+      call finish_engine(engine)
+   end subroutine follows_drift_run
 
    subroutine psurf_seam_case(error, mass, atm_load)
       !! The assembled `p_surf` on a periodic east-west channel under the bulk forcing with a latitude-dependent

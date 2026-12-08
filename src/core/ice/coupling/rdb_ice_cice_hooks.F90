@@ -105,6 +105,9 @@ module rdb_ice_cice_hooks
    use rdb_ice_ridge, only: ice_step_ridge
    use rdb_ice_flux_avg, only: ice_flux_avg_accumulate, ice_flux_avg_stash_pending, ICE_AVG_OK
    use rdb_ice_cice_adapters, only: ice_cice_apply_window, ICE_ADAPT_OK
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_ice_drift_begin, ocean_surface_flux_ice_drift_end, &
+                                     ocean_surface_flux_assemble_p_surf
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
    use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux_c
    use rdb_ice_init, only: ice_ic_params_t, ICE_IC_CONC_UNIFORM, ICE_IC_CONC_LATITUDES
    use pic_logger, only: logger => global_logger
@@ -549,6 +552,12 @@ contains
       end if
       ! test harness only (`ice_mr_test_skip`): the fold-row flux pairing off, a negative control of the decomposition test
       S%icec%tws%seam%pair_fold = iand(ice_mr_test_skip, ICE_SKIP_FOLD_FLUX) == 0
+      ! `[ocean.psurf] ice_load`: the transport moves ice weight without moving ocean water, so the
+      ! carried load takes the transport's own mass change NOW (begin / end bracket the call), not at
+      ! the next water delivery -- the next ocean step and the next ice tilt then read the same load
+      ! (see `p_ice_load` in `rdb_ocean_surface_flux`).
+      call ocean_surface_flux_ice_drift_begin(S%surface_flux, ctx%cice%vicen, ctx%cice%vsnon, ctx%cice%p%c%rhoi, &
+                                              ctx%cice%p%c%rhos, ctx%cice%nghost, ctx%cice%nx_phys, ctx%cice%ny_phys)
       associate (cm => S%ice_cgrid, c => ctx%cice, w => ctx%work, f => ctx%flux)
          call ice_step_transport(S%icec%tws, c%p, ctx%dt, ctx%transport_post, is, ie, js, je, &
                                  S%ice%u_ice, S%ice%v_ice, cm%HTE, cm%HTN, cm%tarea, cm%dxT, cm%dyT, &
@@ -557,6 +566,15 @@ contains
                                  w%Tsfc_c, w%qice_c, w%sice_c, w%qsno_c, f%fresh, f%fsalt, f%fhocn, &
                                  c%ice_err, tres, dxU=cm%dxU, dyU=cm%dyU, earea=cm%earea, narea=cm%narea, uvm=cm%uvm)
       end associate
+      if (S%surface_flux%ice_load) then
+         call ocean_surface_flux_ice_drift_end(S%surface_flux, ctx%cice%vicen, ctx%cice%vsnon, ctx%cice%p%c%rhoi, &
+                                               ctx%cice%p%c%rhos, S%dyn%bt_work%g_bt, ctx%cice%nghost, &
+                                               ctx%cice%nx_phys, ctx%cice%ny_phys)
+         ! owned cells only: refresh the seam ghosts (collective; `ice_load` is rank-uniform), then the
+         ! assembled `p_surf` the ocean's `eta_ib` seam and the ice tilt both read
+         call ocean_halo_exchange_centre_field(S%surface_flux%p_ice_load, G, S%bc)
+         call ocean_surface_flux_assemble_p_surf(S%surface_flux)
+      end if
       ! the step's clip/drop ledger of the remap update, kept for the conservation ledger (module slot)
       S%icec%tres = tres
       if (S%icec%ledger%on .and. allocated(S%icec%tws%fw%clip)) call S%icec%ledger%book_clip(S%icec%tws%fw%clip)
