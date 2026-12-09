@@ -4939,16 +4939,18 @@ module rdb_config
          integer, intent(out), optional :: ierr
       end subroutine read_config_from_toml_string_impl
 
-      module subroutine apply_time_unit_cascade(cfg)
+      module subroutine apply_time_unit_cascade(cfg, ok)
             !! See submodule [[rdb_config_read]].
          implicit none
          type(config_t), intent(inout) :: cfg
+         logical, intent(out) :: ok
       end subroutine apply_time_unit_cascade
 
-      module subroutine apply_cartesian_degrees(cfg)
+      module subroutine apply_cartesian_degrees(cfg, ok)
             !! See submodule [[rdb_config_read]].
          implicit none
          type(config_t), intent(inout) :: cfg
+         logical, intent(out) :: ok
       end subroutine apply_cartesian_degrees
 
       module subroutine validate_config(cfg, ierr)

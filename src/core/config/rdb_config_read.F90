@@ -107,8 +107,11 @@ contains
          if (failed) return
       end block
 
-      call apply_time_unit_cascade(cfg)
-      call apply_cartesian_degrees(cfg)
+      block
+         logical :: failed
+         call post_parse_cascades(cfg, ierr, failed)
+         if (failed) return
+      end block
       if (present(ierr)) ierr = OCEAN_STATUS_OK
 
    end subroutine read_config_impl
@@ -151,10 +154,34 @@ contains
       end if
       call parse_into_schema(sch, SRC_TOML_STRING, text, ierr, failed)
       if (failed) return
-      call apply_time_unit_cascade(cfg)
-      call apply_cartesian_degrees(cfg)
+      call post_parse_cascades(cfg, ierr, failed)
+      if (failed) return
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine read_config_from_toml_string_impl
+
+   subroutine post_parse_cascades(cfg, ierr, failed)
+      !! The two post-parse cascades (time unit, Cartesian sizing).  A refusal is
+      !! routed like a parse failure: `ierr = OCEAN_STATUS_ERR_CONFIG_PARSE` when
+      !! present, `error stop` otherwise -- never a logged error and a run that
+      !! carries on with a half-applied configuration.
+      type(config_t), intent(inout) :: cfg
+      integer, intent(out), optional :: ierr
+      logical, intent(out) :: failed
+
+      logical :: ok
+
+      failed = .false.
+      call apply_time_unit_cascade(cfg, ok)
+      if (ok) call apply_cartesian_degrees(cfg, ok)
+      if (ok) return
+      failed = .true.
+      call error_ring_push("configuration refused after parsing (time_unit / len_lon+len_lat+axis_units): see the log")
+      if (present(ierr)) then
+         ierr = OCEAN_STATUS_ERR_CONFIG_PARSE
+      else
+         error stop "read_config: invalid time_unit or Cartesian extent knobs"
+      end if
+   end subroutine post_parse_cascades
 
    subroutine refuse_non_toml(filename, ierr)
       !! A non-`.toml` input name: log why (naming TOML; when the file reads as a
@@ -260,7 +287,7 @@ contains
       end if
    end subroutine parse_into_schema
 
-   module subroutine apply_time_unit_cascade(cfg)
+   module subroutine apply_time_unit_cascade(cfg, ok)
       !! Post-parse time-unit fixup shared by the file + string config
       !! paths.  `t_end`, `status_interval`, `ocean_diag%dt_out` are given
       !! in `time_unit` from `[time]`; multiply through to SI seconds.
@@ -268,11 +295,12 @@ contains
       !! (and it is reset to "s" once the conversion is done)
       !! gives a 1× factor (bit-identical to before).
       type(config_t), intent(inout) :: cfg
+      logical, intent(out) :: ok
+         !! `.false.` for a `time_unit` outside the accepted set (logged; `cfg` untouched).
 
       real(wp) :: time_factor
-      logical :: unit_ok
 
-      unit_ok = .true.
+      ok = .true.
       select case (trim(cfg%time_unit))
       case ("s", "sec", "second", "seconds")
          time_factor = 1.0_wp
@@ -288,8 +316,8 @@ contains
       case default
          call logger%error("Invalid time_unit = '"//trim(cfg%time_unit)// &
                            "': must be one of s/min/hr/day/year")
-         time_factor = 1.0_wp  ! fallthrough so validation reports it
-         unit_ok = .false.
+         ok = .false.
+         return
       end select
       cfg%t_end = cfg%t_end*time_factor
       cfg%status_interval = cfg%status_interval*time_factor
@@ -299,10 +327,10 @@ contains
       ! `write_doc_short`) that states the converted seconds next to the original
       ! unit would be scaled a second time when it is read back.  Nothing else
       ! reads `time_unit`.
-      if (unit_ok) cfg%time_unit = "s"
+      cfg%time_unit = "s"
    end subroutine apply_time_unit_cascade
 
-   module subroutine apply_cartesian_degrees(cfg)
+   module subroutine apply_cartesian_degrees(cfg, ok)
       !! Post-parse Cartesian domain sizing (MOM6 GRID_CONFIG="cartesian" +
       !! AXIS_UNITS / LENLON / LENLAT).  When `[ocean.grid] len_lon`/`len_lat`
       !! are set (> 0) on an ocean Cartesian grid, DERIVE the uniform
@@ -316,15 +344,19 @@ contains
       !! metrics, barotropic CFL and Coriolis all see the derived metres.
       !! Default (len_lon <= 0) leaves `dx`/`dy` untouched ⇒ bit-identical.
       type(config_t), intent(inout) :: cfg
+      logical, intent(out) :: ok
+         !! `.false.` when the extent knobs are misused (logged; `dx`/`dy` untouched).
 
       real(wp) :: dx_scale, dy_scale
 
+      ok = .true.
       ! Opt-in: only engage when the extent knobs are set.
       if (cfg%ocean%grid%len_lon <= 0.0_wp .and. cfg%ocean%grid%len_lat <= 0.0_wp) return
 
       if (trim(cfg%sim_type) /= "ocean") then
          call logger%error("len_lon/len_lat are [ocean.grid] knobs; "// &
                            "set sim_type='ocean' to use them")
+         ok = .false.
          return
       end if
       if (trim(cfg%ocean%grid%grid_config) /= "cartesian") then
@@ -332,6 +364,7 @@ contains
                            "grid_config='cartesian' only (got '"// &
                            trim(cfg%ocean%grid%grid_config)//"'); the spherical/"// &
                            "tripolar paths already read [grid] dx/dy as degrees")
+         ok = .false.
          return
       end if
       if (cfg%ocean%grid%len_lon <= 0.0_wp .or. cfg%ocean%grid%len_lat <= 0.0_wp) then
@@ -339,6 +372,7 @@ contains
                            "Cartesian domain (got len_lon="// &
                            to_string(cfg%ocean%grid%len_lon)//", len_lat="// &
                            to_string(cfg%ocean%grid%len_lat)//")")
+         ok = .false.
          return
       end if
 
@@ -359,6 +393,7 @@ contains
          call logger%error("Invalid axis_units = '"// &
                            trim(cfg%ocean%grid%axis_units)// &
                            "': must be meters/degrees/km")
+         ok = .false.
          return
       end select
 

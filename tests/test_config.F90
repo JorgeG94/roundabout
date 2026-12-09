@@ -67,6 +67,7 @@ contains
                   new_unittest("read_ocean_subnmls", test_read_ocean_subnmls), &
                   new_unittest("ocean_diag_dt_out_time_unit", test_ocean_diag_time_unit), &
                   new_unittest("cartesian_degrees_extent", test_cartesian_degrees), &
+                  new_unittest("post_parse_cascade_refusals", test_post_parse_refusals), &
                   new_unittest("cartesian_meters_default_bitident", test_cartesian_meters_default), &
                   new_unittest("bt_halo_default_is_auto_sentinel", test_bt_halo_default_sentinel), &
                   new_unittest("resolve_bt_halo", test_resolve_bt_halo), &
@@ -341,6 +342,38 @@ contains
       if (allocated(error)) return
       call check(error, abs(cfg%dy - 7421.14_wp) < 0.1_wp, "dy ~ 7421.1 m")
    end subroutine test_cartesian_degrees
+
+   subroutine test_post_parse_refusals(error)
+      !! A bad `time_unit` and a misused `len_lon`/`len_lat` are REFUSED at read time
+      !! (`OCEAN_STATUS_ERR_CONFIG_PARSE`), not logged and carried on with.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr
+      character(len=*), parameter :: GRID = "[grid]"//NL//"   nx = 30"//NL//"   ny = 30"//NL
+      character(len=*), parameter :: OG = "[ocean.grid]"//NL//'   grid_config = "cartesian"'//NL
+
+      call read_config_from_toml_string("[time]"//NL//'   time_unit = "fortnight"'//NL//"   t_end = 3.0"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "invalid time_unit is refused")
+      if (allocated(error)) return
+      call read_config_from_toml_string("[time]"//NL//'   time_unit = "day"'//NL//"   t_end = 3.0"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "valid time_unit accepted")
+      if (allocated(error)) return
+      call check(error, abs(cfg%t_end - 3.0_wp*86400.0_wp) < 1.0e-9_wp, "t_end converted to seconds")
+      if (allocated(error)) return
+      ! only one of the two extents set
+      call read_config_from_toml_string(GRID//OG//"   len_lon = 10.0"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "len_lon without len_lat is refused")
+      if (allocated(error)) return
+      ! extents on a non-cartesian grid
+      call read_config_from_toml_string(GRID//"[ocean.grid]"//NL//'   grid_config = "spherical"'//NL// &
+                                        "   len_lon = 10.0"//NL//"   len_lat = 10.0"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "len_lon/len_lat on a spherical grid is refused")
+      if (allocated(error)) return
+      ! unknown axis_units
+      call read_config_from_toml_string(GRID//OG//'   axis_units = "furlongs"'//NL//"   len_lon = 10.0"//NL// &
+                                        "   len_lat = 10.0"//NL, cfg, ierr=ierr)
+      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "unknown axis_units is refused")
+   end subroutine test_post_parse_refusals
 
    subroutine test_cartesian_meters_default(error)
       !! Default axis_units="meters" with len_lon unset leaves [grid]
