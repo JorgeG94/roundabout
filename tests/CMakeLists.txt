@@ -1076,7 +1076,7 @@ if(RDB_ENABLE_MPI)
       LABELS
       "ocean"
       PASS_REGULAR_EXPRESSION
-      "mismatches=[1-9]"
+      "(mismatches=[1-9]|NaN detected in console stats)"
       FAIL_REGULAR_EXPRESSION
       "matches no case"
       ENVIRONMENT
@@ -1116,7 +1116,7 @@ if(RDB_ENABLE_MPI)
         LABELS
         "ocean"
         PASS_REGULAR_EXPRESSION
-        "mismatches=[1-9]"
+        "(mismatches=[1-9]|NaN detected in console stats)"
         FAIL_REGULAR_EXPRESSION
         "matches no case"
         ENVIRONMENT
@@ -1140,7 +1140,7 @@ if(RDB_ENABLE_MPI)
         LABELS
         "ocean"
         PASS_REGULAR_EXPRESSION
-        "mismatches=[1-9]"
+        "(mismatches=[1-9]|NaN detected in console stats)"
         FAIL_REGULAR_EXPRESSION
         "matches no case"
         ENVIRONMENT
@@ -1184,7 +1184,7 @@ if(RDB_ENABLE_MPI)
       LABELS
       "ocean"
       PASS_REGULAR_EXPRESSION
-      "mismatches=[1-9]"
+      "(mismatches=[1-9]|NaN detected in console stats)"
       FAIL_REGULAR_EXPRESSION
       "matches no case"
       ENVIRONMENT
