@@ -34,18 +34,12 @@ module rdb_ice_cice_run
    use rdb_ice_flux_avg, only: ice_flux_avg_t
    use rdb_ice_import_ocean, only: ice_ocean_in_t
    use rdb_ice_transport_cice, only: transport_cice_ws_t, transport_result_t
-   use rdb_ice_remap_flux, only: remap_ledger_t
    use rdb_ice_params, only: ICE_ADVECT_REMAP
    use rdb_ice_ledger_terms, only: ice_term_ledger_t
    implicit none
    private
 
    public :: ice_cice_run_t
-   public :: ICE_LCUM_N, ICE_LCUM_NCLIP, ICE_LCUM_AREA, ICE_LCUM_VICE, ICE_LCUM_VSNO, ICE_LCUM_EICE, ICE_LCUM_ESNO
-
-   integer, parameter :: ICE_LCUM_NCLIP = 1, ICE_LCUM_AREA = 2, ICE_LCUM_VICE = 3, ICE_LCUM_VSNO = 4
-   integer, parameter :: ICE_LCUM_EICE = 5, ICE_LCUM_ESNO = 6, ICE_LCUM_N = 6
-      !! Slots of `ice_cice_run_t%ledger_cum`.
 
    type :: ice_cice_run_t
       logical :: is_init = .false.
@@ -59,8 +53,6 @@ module rdb_ice_cice_run
       logical :: resume_cold = .false.
          !! The restart read found NO ice state (an ocean-only checkpoint): the ice cold-starts from
          !! `[ocean.ice_ic]` (the engine applies it) and says so in the log.
-      integer :: n_steps = 0
-         !! Ice steps taken (host counter, diagnostics only).
       type(ice_flux_t) :: flux
       type(ice_rad_state_t) :: rad
       type(ice_step_work_t) :: work
@@ -71,11 +63,6 @@ module rdb_ice_cice_run
          !! The result of the LAST transport call (host scalars, not restart state): `tres%ledger` is
          !! what the remap update's guards created or dropped that step (clipped cells and area,
          !! dropped volume and enthalpy content), for the conservation ledger to book.
-      real(wp) :: ledger_cum(ICE_LCUM_N) = 0.0_wp
-         !! The same, summed over the whole run on THIS RANK's owned cells with plain sums: a per-rank DIAGNOSTIC, not restart
-         !! state (the old optional `ice_remap_*` scalars were dropped: decomposition-dependent numbers; the global,
-         !! bitwise record is `ledger%cum_clip`, restart scalars `ice_led_clip_*`).  Entries `ICE_LCUM_NCLIP`
-         !! (clipped cells, as a real), `_AREA`, `_VICE`, `_VSNO`, `_EICE`, `_ESNO`: the fields of `remap_ledger_t`.
       type(ice_term_ledger_t) :: ledger
          !! The named-term conservation ledger (`[ocean.ice] ledger`; inert otherwise).
       logical :: skip_thermo = .false.

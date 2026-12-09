@@ -4,14 +4,14 @@ module rdb_ice_flux_avg
    !! while the ocean applies surface fluxes at the thermo step
    !! (`is_thermo_step()`, every `dt_therm_ratio` outer steps; MOM6
    !! `THERMO_SPANS_COUPLING`).  `ice_flux_avg_t` holds the TIME-WEIGHTED MEAN of
-   !! the ice's cell fluxes `fresh, fsalt, fhocn, fswthru, fswthru_vis`
-   !! (MASTER_PLAN C.4: per unit cell area, per second, Icepack signs) over the
+   !! the ice's cell fluxes `fresh, fsalt, fhocn, fswthru`
+   !! (per unit cell area, per second, Icepack signs) over the
    !! ice steps since the last hand-off.  The ocean applies that mean for the
    !! whole window, so `sum_cells A*applied*window = sum_steps sum_cells A*flux*dt`
    !! (closure B).
    !!
-   !! **Running mean, not `acc += flux*dt`.**  The plan writes the sum form
-   !! `acc += flux*dt; Q = acc/(n*dt)`.  This module keeps the mathematically
+   !! **Running mean, not `acc += flux*dt`.**  The sum form
+   !! `acc += flux*dt; Q = acc/(n*dt)` is not used; this module keeps the mathematically
    !! identical running mean `acc <- acc + (flux - acc)*w`, `w = dt/(t_acc + dt)`,
    !! because the sum form is NOT bitwise the direct hand-off at ratio 1
    !! (`(f*dt)/dt /= f` for some `f`).  With the running mean the first step of a
@@ -31,13 +31,13 @@ module rdb_ice_flux_avg
    !! **Valid on OWNED cells only** (the merged ice fluxes are); ghosts are zero.
    !!
    !! **Restart.**  A checkpoint in the middle of a window must resume bitwise:
-   !! `register_restart` adds the five mean arrays under the tags
-   !! `ice_avg_{fresh,fsalt,fhocn,fswthru,fswthru_vis}` (owned slice, like every
+   !! `register_restart` adds the four mean arrays under the tags
+   !! `ice_avg_{fresh,fsalt,fhocn,fswthru}` (owned slice, like every
    !! registry entry) and the host scalars `ice_avg_n`, `ice_avg_t`, `optional` by
    !! default and REQUIRED (`register_restart(reg, required=.true.)`) when the file was
    !! written by the new scheme, so a partial window cannot be dropped silently.  The slot is initialised, mapped and registered ONLY under the
-   !! new scheme; under `scheme = "sis2"` nothing exists, so no tag is added
-   !! (7 entries of `MAX_RESTART_ENTRIES = 256`).
+   !! new scheme (plus the always-optional pending-heat stash `ice_avg_pend_fhocn`, `ice_avg_pend_t`); under `scheme = "sis2"` nothing exists, so no tag is added
+   !! (9 entries of `MAX_RESTART_ENTRIES = 256`).
    !!
    !! **Lifecycle** (`mem:separate`): `init` allocates zeros; `enter_data` maps the
    !! COMPONENT arrays with `copyin` (host zeros or restart-seeded values);
@@ -91,8 +91,6 @@ module rdb_ice_flux_avg
          !! [W m-2] window mean of `fhocn`, + into the ocean (never frazil).
       real(wp), allocatable :: acc_fswthru(:, :)
          !! [W m-2] window mean of `fswthru`, + down.
-      real(wp), allocatable :: acc_fswthru_vis(:, :)
-         !! [W m-2] window mean of `fswthru_vis`, + down (visible part).
       real(wp) :: t_pend = 0.0_wp
          !! Seconds of the PENDING hand-over: the last window's mean `fhocn` that the ocean has not
          !! debited yet (it applies the hand-over of window k at the END of window k+1).  The melt cap
@@ -111,7 +109,7 @@ module rdb_ice_flux_avg
 contains
 
    subroutine avg_init(this, grid)
-      !! Allocate the five mean arrays at the ghosted extent, zeroed; empty window.
+      !! Allocate the four mean arrays at the ghosted extent, zeroed; empty window.
       class(ice_flux_avg_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
 
@@ -127,7 +125,6 @@ contains
       allocate (this%acc_fsalt(this%nx, this%ny), source=0.0_wp)
       allocate (this%acc_fhocn(this%nx, this%ny), source=0.0_wp)
       allocate (this%acc_fswthru(this%nx, this%ny), source=0.0_wp)
-      allocate (this%acc_fswthru_vis(this%nx, this%ny), source=0.0_wp)
       allocate (this%pend_fhocn(this%nx, this%ny), source=0.0_wp)
       this%t_pend = 0.0_wp
       this%is_init = .true.
@@ -144,7 +141,6 @@ contains
       if (allocated(this%acc_fsalt)) deallocate (this%acc_fsalt)
       if (allocated(this%acc_fhocn)) deallocate (this%acc_fhocn)
       if (allocated(this%acc_fswthru)) deallocate (this%acc_fswthru)
-      if (allocated(this%acc_fswthru_vis)) deallocate (this%acc_fswthru_vis)
       if (allocated(this%pend_fhocn)) deallocate (this%pend_fhocn)
       this%nx = 0
       this%ny = 0
@@ -168,7 +164,7 @@ contains
       !! `copyin` every component array (host zeros or restart-seeded values).
       type(ice_flux_avg_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru, this%acc_fswthru_vis)
+      !$acc enter data copyin(this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru)
       !$acc enter data copyin(this%pend_fhocn)
       this%mapped = .true.
    end subroutine avg_enter_data_impl
@@ -186,7 +182,7 @@ contains
       !! `copyout` is the restart path's `update self`; here the arrays are deleted.
       type(ice_flux_avg_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru, this%acc_fswthru_vis)
+      !$acc exit data delete(this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru)
       !$acc exit data delete(this%pend_fhocn)
       this%mapped = .false.
    end subroutine avg_exit_data_impl
@@ -203,7 +199,6 @@ contains
                + arr_bytes(this%acc_fsalt) &
                + arr_bytes(this%acc_fhocn) &
                + arr_bytes(this%acc_fswthru) &
-               + arr_bytes(this%acc_fswthru_vis) &
                + arr_bytes(this%pend_fhocn) &
                + 0_int64
    end function avg_bytes
@@ -229,8 +224,6 @@ contains
       call reg%register_2d("ice_avg_fhocn", this%acc_fhocn, this%nghost, this%nx_phys, this%ny_phys, optional=opt)
       call reg%register_2d("ice_avg_fswthru", this%acc_fswthru, this%nghost, this%nx_phys, this%ny_phys, &
                            optional=opt)
-      call reg%register_2d("ice_avg_fswthru_vis", this%acc_fswthru_vis, this%nghost, this%nx_phys, &
-                           this%ny_phys, optional=opt)
       call reg%register_2d("ice_avg_pend_fhocn", this%pend_fhocn, this%nghost, this%nx_phys, this%ny_phys, &
                            optional=.true.)
       call reg%register_scalar("ice_avg_pend_t", this%t_pend, optional=.true.)
@@ -270,23 +263,21 @@ contains
       w = dt/(avg%t_acc + dt)
       call ice_flux_avg_accumulate_impl(avg%nx, avg%ny, avg%nghost + 1, avg%nghost + avg%nx_phys, &
                                         avg%nghost + 1, avg%nghost + avg%ny_phys, w, &
-                                        flux%fresh, flux%fsalt, flux%fhocn, flux%fswthru, flux%fswthru_vis, &
-                                        avg%acc_fresh, avg%acc_fsalt, avg%acc_fhocn, avg%acc_fswthru, &
-                                        avg%acc_fswthru_vis)
+                                        flux%fresh, flux%fsalt, flux%fhocn, flux%fswthru, &
+                                        avg%acc_fresh, avg%acc_fsalt, avg%acc_fhocn, avg%acc_fswthru)
       avg%t_acc = avg%t_acc + dt
       avg%n_acc = avg%n_acc + 1.0_wp
    end subroutine ice_flux_avg_accumulate
 
    pure subroutine ice_flux_avg_accumulate_impl(nx, ny, is, ie, js, je, w, &
-                                                fresh, fsalt, fhocn, fswthru, fswthru_vis, &
-                                                a_fresh, a_fsalt, a_fhocn, a_fswthru, a_fswthru_vis)
+                                                fresh, fsalt, fhocn, fswthru, &
+                                                a_fresh, a_fsalt, a_fhocn, a_fswthru)
       !! Device kernel: one `do concurrent (j, i)` over the owned cells updating
-      !! the five running means (no loop index reaches a call).
+      !! the four running means (no loop index reaches a call).
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: w
-      real(wp), intent(in) :: fresh(nx, ny), fsalt(nx, ny), fhocn(nx, ny), fswthru(nx, ny), fswthru_vis(nx, ny)
+      real(wp), intent(in) :: fresh(nx, ny), fsalt(nx, ny), fhocn(nx, ny), fswthru(nx, ny)
       real(wp), intent(inout) :: a_fresh(nx, ny), a_fsalt(nx, ny), a_fhocn(nx, ny), a_fswthru(nx, ny)
-      real(wp), intent(inout) :: a_fswthru_vis(nx, ny)
       integer :: i, j
 
       do concurrent(j=js:je, i=is:ie)
@@ -294,7 +285,6 @@ contains
          a_fsalt(i, j) = a_fsalt(i, j) + (fsalt(i, j) - a_fsalt(i, j))*w
          a_fhocn(i, j) = a_fhocn(i, j) + (fhocn(i, j) - a_fhocn(i, j))*w
          a_fswthru(i, j) = a_fswthru(i, j) + (fswthru(i, j) - a_fswthru(i, j))*w
-         a_fswthru_vis(i, j) = a_fswthru_vis(i, j) + (fswthru_vis(i, j) - a_fswthru_vis(i, j))*w
       end do
    end subroutine ice_flux_avg_accumulate_impl
 
@@ -322,23 +312,22 @@ contains
    end subroutine ice_flux_avg_copy_impl
 
    subroutine ice_flux_avg_reset(avg)
-      !! Open a new window: zero the five means (ghosts included, ONE launch) and
+      !! Open a new window: zero the four means (ghosts included, ONE launch) and
       !! the window counters.  Called right after the hand-off.  The slot must be
       !! mapped on an offload build.
       type(ice_flux_avg_t), intent(inout) :: avg
 
       if (.not. avg%is_init) return
       call ice_flux_avg_reset_impl(avg%nx, avg%ny, avg%acc_fresh, avg%acc_fsalt, avg%acc_fhocn, &
-                                   avg%acc_fswthru, avg%acc_fswthru_vis)
+                                   avg%acc_fswthru)
       avg%t_acc = 0.0_wp
       avg%n_acc = 0.0_wp
    end subroutine ice_flux_avg_reset
 
-   pure subroutine ice_flux_avg_reset_impl(nx, ny, a_fresh, a_fsalt, a_fhocn, a_fswthru, a_fswthru_vis)
-      !! Device kernel zeroing the five means.
+   pure subroutine ice_flux_avg_reset_impl(nx, ny, a_fresh, a_fsalt, a_fhocn, a_fswthru)
+      !! Device kernel zeroing the four means.
       integer, intent(in) :: nx, ny
       real(wp), intent(inout) :: a_fresh(nx, ny), a_fsalt(nx, ny), a_fhocn(nx, ny), a_fswthru(nx, ny)
-      real(wp), intent(inout) :: a_fswthru_vis(nx, ny)
       integer :: i, j
 
       do concurrent(j=1:ny, i=1:nx)
@@ -346,12 +335,11 @@ contains
          a_fsalt(i, j) = 0.0_wp
          a_fhocn(i, j) = 0.0_wp
          a_fswthru(i, j) = 0.0_wp
-         a_fswthru_vis(i, j) = 0.0_wp
       end do
    end subroutine ice_flux_avg_reset_impl
 
    subroutine ice_flux_avg_scale(avg, factor)
-      !! `acc <- factor * acc` on the five window means (ghosts included, ONE launch): the short first
+      !! `acc <- factor * acc` on the four window means (ghosts included, ONE launch): the short first
       !! window of the deferred order, whose mean times the thermo interval would hand the ocean more than
       !! the ice booked (`ice_cice_apply_window`).  The slot must be mapped on an offload build.
       type(ice_flux_avg_t), intent(inout) :: avg
@@ -359,14 +347,13 @@ contains
 
       if (.not. avg%is_init) return
       call ice_flux_avg_scale_impl(avg%nx, avg%ny, factor, avg%acc_fresh, avg%acc_fsalt, avg%acc_fhocn, &
-                                   avg%acc_fswthru, avg%acc_fswthru_vis)
+                                   avg%acc_fswthru)
    end subroutine ice_flux_avg_scale
 
-   pure subroutine ice_flux_avg_scale_impl(nx, ny, factor, a_fresh, a_fsalt, a_fhocn, a_fswthru, a_fswthru_vis)
+   pure subroutine ice_flux_avg_scale_impl(nx, ny, factor, a_fresh, a_fsalt, a_fhocn, a_fswthru)
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: factor
       real(wp), intent(inout) :: a_fresh(nx, ny), a_fsalt(nx, ny), a_fhocn(nx, ny), a_fswthru(nx, ny)
-      real(wp), intent(inout) :: a_fswthru_vis(nx, ny)
       integer :: i, j
 
       do concurrent(j=1:ny, i=1:nx)
@@ -374,7 +361,6 @@ contains
          a_fsalt(i, j) = a_fsalt(i, j)*factor
          a_fhocn(i, j) = a_fhocn(i, j)*factor
          a_fswthru(i, j) = a_fswthru(i, j)*factor
-         a_fswthru_vis(i, j) = a_fswthru_vis(i, j)*factor
       end do
    end subroutine ice_flux_avg_scale_impl
 

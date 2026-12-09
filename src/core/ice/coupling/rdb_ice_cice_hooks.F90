@@ -71,15 +71,13 @@ module rdb_ice_cice_hooks
    !! step (and applies the blend itself at the top of the step, with the concentration and the ice
    !! stress of the previous ice step); with the constant wind of `[physics]` they are the
    !! configure-time snapshot.  Either way the hand-off blend of this stage uses the wind the ice
-   !! just felt.  The `ice_cice_stress_blend` of the adapters (a different formulation: per-ice-area
-   !! stress) is not used, the face blend of the C-grid dynamics conserves the momentum of the pair
+   !! just felt.  The face blend of the C-grid dynamics conserves the momentum of the pair
    !! exactly.  Rain through the ice (`rain_through_impl`) is removed from the window mean of `fresh`
    !! before the hand-over (unless `[ocean.forcing] freshwater = "virtual"`, where the open
    !! fraction's rain dilutes too and the term stays): see the module docstring of `rdb_ice_cice_adapters`.
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_config, only: config_t
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_halo, only: ocean_halo_nranks
    use rdb_ice_state, only: ice_aggregates_fill
@@ -101,7 +99,6 @@ module rdb_ice_cice_hooks
    use rdb_ice_transport_seam, only: seam_max_one
    use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind, ice_halo_category_state, ice_halo_centre_pair, &
                                           ice_transport_seam_bind_reductions, ice_err_bind_comm
-   use rdb_ice_cice_run, only: ICE_LCUM_NCLIP, ICE_LCUM_AREA, ICE_LCUM_VICE, ICE_LCUM_VSNO, ICE_LCUM_EICE, ICE_LCUM_ESNO
    use rdb_ice_ridge, only: ice_step_ridge
    use rdb_ice_flux_avg, only: ice_flux_avg_accumulate, ice_flux_avg_stash_pending, ICE_AVG_OK
    use rdb_ice_cice_adapters, only: ice_cice_apply_window, ICE_ADAPT_OK
@@ -212,7 +209,6 @@ contains
       opts%skip_thermo = S%icec%skip_thermo
       if (S%icec%ledger%on) opts%ledger => S%icec%ledger
       call ice_step_cice(S%ice%cice, S%icec%flux, S%icec%rad, S%icec%work, HOOKS, opts, dt, thermo_step, istep, res)
-      S%icec%n_steps = S%icec%n_steps + 1
    end subroutine ice_cice_step_result
 
    subroutine ice_cice_step(dt, thermo_step, istep)
@@ -582,12 +578,6 @@ contains
       ! the step's clip/drop ledger of the remap update, kept for the conservation ledger (module slot)
       S%icec%tres = tres
       if (S%icec%ledger%on .and. allocated(S%icec%tws%fw%clip)) call S%icec%ledger%book_clip(S%icec%tws%fw%clip)
-      S%icec%ledger_cum(ICE_LCUM_NCLIP) = S%icec%ledger_cum(ICE_LCUM_NCLIP) + real(tres%ledger%n_clip, wp)
-      S%icec%ledger_cum(ICE_LCUM_AREA) = S%icec%ledger_cum(ICE_LCUM_AREA) + tres%ledger%clip_area
-      S%icec%ledger_cum(ICE_LCUM_VICE) = S%icec%ledger_cum(ICE_LCUM_VICE) + tres%ledger%drop_vice
-      S%icec%ledger_cum(ICE_LCUM_VSNO) = S%icec%ledger_cum(ICE_LCUM_VSNO) + tres%ledger%drop_vsno
-      S%icec%ledger_cum(ICE_LCUM_EICE) = S%icec%ledger_cum(ICE_LCUM_EICE) + tres%ledger%drop_eice
-      S%icec%ledger_cum(ICE_LCUM_ESNO) = S%icec%ledger_cum(ICE_LCUM_ESNO) + tres%ledger%drop_esno
       ! A refused step (cell error bits) is reported by the sequencer's post-transport enforcement
       ! with the first offender; only a configuration refusal is a hook failure.
       if (tres%cfg /= TRANSPORT_CFG_OK) status = tres%cfg
@@ -619,7 +609,7 @@ contains
    end subroutine hook_ridging
 
    pure function first_window_length(dt) result(t_first)
-      !! Length of the first ice window of a run, in the deferred order (`diabatic_first = .false.`,
+      !! Length of the first ice window of a run, in the deferred order (`diabatic_first = false`,
       !! `dt_therm_ratio = N > 1`): the thermo step is the one BEFORE the interval's last step, so the
       !! first hand-off finds `N - 1` ice steps accumulated, not `N`.  `-1` (no short window allowed)
       !! when the order is the in-stage one, or after the first interval.  `outer_step_count` is

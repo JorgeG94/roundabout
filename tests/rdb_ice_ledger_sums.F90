@@ -1,7 +1,7 @@
 !! Device-side global sums behind the conservation ledger (roundabout-original).
 module rdb_ice_ledger_sums
    !! Area-weighted sums over the OWNED cells `is:ie, js:je` of the quantities of
-   !! MASTER_PLAN C.5, each kernel a `do concurrent ... reduce(+: ...)` with at
+   !! the conservation ledger, each kernel a `do concurrent ... reduce(+: ...)` with at
    !! most three accumulators (the proven footprint; wide reductions miscompile
    !! on the device).  Arrays are explicit-shape and device-present on an offload
    !! build; the result is a handful of scalars, the ONLY host<-device traffic of
@@ -10,9 +10,8 @@ module rdb_ice_ledger_sums
    !! **Reproducibility.**  A `reduce(+)` has no fixed summation order, so these
    !! totals are accurate to round-off but not bitwise reproducible across
    !! backends or rank counts.  The ledger reports residuals relative to the
-   !! flux scale, never exact zeros; a multi-rank PR replaces them with the EFP
-   !! reproducing sums behind the same interface (`rdb_ice_ledger`'s
-   !! collective hook).
+   !! flux scale, never exact zeros; the model's ledger (`rdb_ice_ledger_terms`) uses EFP
+   !! reproducing sums instead.  These feed only the single-rank test mirror `rdb_ice_ledger`.
    !!
    !! Non-finite input propagates through the plain sums; the caller tests the
    !! results with `ieee_is_finite`.
