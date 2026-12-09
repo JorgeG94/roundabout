@@ -1,9 +1,7 @@
 """D3 — field/state access: interior-by-default, lazy-sync, read-only views.
 
-Implements the five decisions from
-``tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md`` D3
-(and its sketch, ``sketch/03_field_semantics.py``), adapted to the
-stdlib-only P3 constraint (no numpy anywhere in this module):
+Implements five decisions, under the stdlib-only constraint (no numpy
+anywhere in this module):
 
   1. INTERIOR BY DEFAULT. ``model.h`` is ``(nx, ny, nz)``, never the
      ghost-inclusive full extent. Ghosts are reachable only through the

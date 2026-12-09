@@ -1,7 +1,7 @@
 !! Ocean -> ice import of the CICE-port sea ice (roundabout-original).
 module rdb_ice_import_ocean
    !! `ice_import_ocean` builds, once per ICE step, the per-cell ocean inputs the
-   !! ice thermodynamics reads (MASTER_PLAN C.4, "Imports every ice step"):
+   !! ice thermodynamics reads :
    !!
    !! | field | unit | meaning |
    !! |---|---|---|
@@ -31,8 +31,8 @@ module rdb_ice_import_ocean
    !! before this import, with `dt` = the ice step; a provider left at thermo
    !! cadence would hand `add_new_ice` the same bank again on every ice step of
    !! the window (the ice formed twice).  The import only copies: it does not
-   !! know the cadence, so the call order is the wiring PR's obligation
-   !! (provider -> import -> ice step).  The provider's ghosts are not filled and
+   !! know the cadence, so the call order is the caller's obligation
+   !! (provider -> import -> ice step: the `ocean_import` hook of `rdb_ice_cice_hooks`).  The provider's ghosts are not filled and
    !! neither are the import's: every field here is valid on OWNED cells only.
    !!
    !! **Melt-potential cap over a thermo window (interim).**  The ice steps every outer
@@ -45,7 +45,7 @@ module rdb_ice_import_ocean
    !! heat flux so far, so heat the ice already took this window is no longer on offer;
    !! `frzmlt_eff = -MP_eff/dt`.  The freezing side (`frzmlt > 0`, the bank) is never
    !! touched.  At the first step of a window `t_acc = 0`, the cap is skipped and the
-   !! result is BITWISE the copied `frzmlt`.  The plan is silent on this; the reference
+   !! result is BITWISE the copied `frzmlt`.  The reference
    !! coupled model has the same exposure.  A non-finite `acc_fhocn` poisons the cell.
    !!
    !! **Engine contract (scheme select).**  The engine must `select case` on the scheme:
@@ -66,7 +66,7 @@ module rdb_ice_import_ocean
    !!
    !! **Not imported here.**  The ocean surface velocity and the sea-surface tilt
    !! the dynamics needs live on FACES and are consumed by the EVP prep (`uocnE/N`
-   !! in `rdb_ice_evp_c`), which the dynamics coupling PR owns; the thermodynamics
+   !! in `rdb_ice_evp_c`), which `rdb_ice_dyn_c` owns; the thermodynamics
    !! needs only the five fields above.
    !!
    !! **Lifecycle.**  `ice_ocean_in_t%init` allocates (zero); `enter_data` maps the

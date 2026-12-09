@@ -4,9 +4,9 @@
 Fails (exit 1) when the closure documentation has drifted from the code:
 
   1. Every closure-selector knob in src/core/rdb_config.F90 must appear in
-     docs/CLOSURE_MATRIX.md.  The `vmix_use_*` family is *discovered* from the
-     config, so a new vertical-mixing scheme cannot be added without a matrix
-     row.  The other closure/forcing toggles are checked by name.
+     docs/CLOSURE_MATRIX.md.  The `use_*` switches of `ocean_vmix_config_t`
+     are *discovered* from the config, so a new vertical-mixing scheme
+     switch cannot be added without a matrix row.  The other closure/forcing toggles are checked by name.
   2. Every `test_*` named in the matrix must be registered in
      tests/CMakeLists.txt.
   3. The knob-driven ALE-remap default in the config (`remap_method = "ppm"`)
@@ -30,11 +30,12 @@ from typing import List
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "src" / "core" / "rdb_config.F90"
+REGISTER_DIR = ROOT / "src" / "core" / "config"
 MATRIX = ROOT / "docs" / "CLOSURE_MATRIX.md"
 TESTS_CMAKE = ROOT / "tests" / "CMakeLists.txt"
 
 # Named closure / forcing selector knobs (besides the auto-discovered
-# vmix_use_* family).  Each must exist in the config AND have a matrix cell.
+# ocean_vmix_config_t use_* family).  Each must exist in the config AND have a matrix cell.
 CURATED_KNOBS = [
     "[ocean.hvisc]",
     "[ocean.bdrag]",
@@ -150,19 +151,42 @@ def main() -> int:
     matrix = MATRIX.read_text()
     cmake = TESTS_CMAKE.read_text()
 
-    # 1a. discover vmix_use_* toggles *declared* in config_t (the `= default`
-    #     form, so comments and local `logical :: a, b` decls don't match).
-    vmix_knobs = sorted(set(re.findall(r"logical\s*::\s*(vmix_use_\w+)\s*=", config)))
+    # 1a. discover the `use_*` switches *declared* in ocean_vmix_config_t (the
+    #     `= default` form, so comments and local decls don't match).  The
+    #     slice is taken from the type header to its `end type`, so a `use_*`
+    #     in another config type is not swept in.
+    m = re.search(r"type\s*::\s*ocean_vmix_config_t\b(.*?)end\s+type\s+ocean_vmix_config_t", config, re.S)
+    if not m:
+        print("check_closure_matrix: FAIL — ocean_vmix_config_t not found in "
+              "rdb_config.F90 — renamed/removed in code, update this script.",
+              file=sys.stderr)
+        return 1
+    vmix_knobs = sorted(set(re.findall(r"logical\s*::\s*(use_\w+)\s*=", m.group(1))))
+    if not vmix_knobs:
+        print("check_closure_matrix: FAIL — no use_* switch discovered in "
+              "ocean_vmix_config_t; the discovery regex is stale.", file=sys.stderr)
+        return 1
     knobs = vmix_knobs + CURATED_KNOBS + CURATED_KEYS + ICE_KNOBS
 
     errors: List[str] = []
 
-    # the curated names must actually exist in the config (catch a rename here)
-    phantom = [k for k in CURATED_KNOBS + CURATED_KEYS + ICE_KNOBS if k not in config]
+    # The curated names must actually exist in the config (catch a rename
+    # here).  A "[ocean.<x>]" group is checked against the group the schema
+    # registers (`g%name = "ocean_<x>"` in src/core/config/); a bare key is
+    # checked against the config type declarations.
+    registered = "\n".join(f.read_text() for f in sorted(REGISTER_DIR.glob("rdb_config_register_*.F90")))
+    phantom = []
+    for k in CURATED_KNOBS + CURATED_KEYS + ICE_KNOBS:
+        gm = re.fullmatch(r"\[ocean\.(\w+)\]", k)
+        if gm:
+            if f'g%name = "ocean_{gm.group(1)}"' not in registered:
+                phantom.append(k)
+        elif k not in config:
+            phantom.append(k)
     if phantom:
         errors.append(
-            "curated knob(s) not found in rdb_config.F90 — renamed/removed in "
-            f"code, update this script: {phantom}"
+            "curated knob(s) not registered / declared in the config — "
+            f"renamed/removed in code, update this script: {phantom}"
         )
 
     # 1b. every selector knob must have a row in the matrix

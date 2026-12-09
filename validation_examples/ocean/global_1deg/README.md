@@ -729,7 +729,7 @@ dynamics + the ice-ocean stress blend. `./rdb --validate-only` on a
 [ocean.ice] dynamics=true requires every [ocean.bc] edge to be 'wall' or 'periodic' (v1: no OBC/tidal/sponge/clamped/Chapman edges for ice dynamics)
 [ocean.ice] dynamics=true is incompatible with north='tripolar_fold' (v1: plain periodic/wall ghost policy only)
 Configuration validation failed — see errors above
-VALIDATE-ONLY: REFUSED by validate_config: global_1deg_ice_dyntest.nml
+VALIDATE-ONLY: REFUSED by validate_config: global_1deg_ice_dyntest.toml
 ```
 
 This refusal is **unconditional on `north='tripolar_fold'`** — it fires on

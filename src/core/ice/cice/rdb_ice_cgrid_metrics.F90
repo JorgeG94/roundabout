@@ -148,8 +148,7 @@ contains
       !!
       !! `uarea` is the local-lengths product from the ocean's corner area
       !! (`areaBu`).  The upstream doubling of the corner sub-cell area on
-      !! the fold row is deliberately NOT reproduced (plan decision M-D9-1,
-      !! MASTER_PLAN B.7).
+      !! the fold row is deliberately NOT reproduced.
       class(ice_cgrid_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -195,14 +194,14 @@ contains
       allocate (tm(nx, ny))
       do j = 1, ny
          do i = 1, nx
-            if ((i <= ng .and. land_w) .or. (i > ng + ni .and. land_e) .or. &
-                (j <= ng .and. land_s) .or. (j > ng + nj .and. land_n)) then
-               tm(i, j) = 0.0_wp
-            else
-               tm(i, j) = merge(1.0_wp, 0.0_wp, metrics%wet_T(i, j) > 0.5_wp)
-            end if
+            tm(i, j) = merge(1.0_wp, 0.0_wp, metrics%wet_T(i, j) > 0.5_wp)
          end do
       end do
+      ! the physical-edge ghost bands, each in a loop of its own (never an in-loop edge guard)
+      if (land_w) tm(1:ng, :) = 0.0_wp
+      if (land_e) tm(ng + ni + 1:nx, :) = 0.0_wp
+      if (land_s) tm(:, 1:ng) = 0.0_wp
+      if (land_n) tm(:, ng + nj + 1:ny) = 0.0_wp
       wrap_x = bc%periodic_x .and. .not. ocean_halo_is_decomposed_x()
       wrap_y = bc%periodic_y .and. .not. ocean_halo_is_decomposed_y()
       call ocean_periodic_wrap_centre_2d(tm, nx, ny, ni, nj, ng, wrap_x, wrap_y)

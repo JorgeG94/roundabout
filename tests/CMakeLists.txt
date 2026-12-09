@@ -617,7 +617,11 @@ endif()
 # but also exercise shared infrastructure).
 set(RDB_TEST_REGIMES ocean core ocean+core)
 
-# Build per-test executables from the shared template.
+# Build per-test executables from the shared template. Tests that close a run
+# against `ice_ledger_mirror_t` (tests/rdb_ice_ledger.F90).
+set(RDB_ICE_LEDGER_MIRROR_TESTS
+    test_cice_flux test_cice_step_plan test_cice_tripole test_cice_engine
+    test_cice_therm1_ledger test_cice_forcing)
 foreach(row ${RDB_TESTS})
   string(REPLACE "|" ";" fields "${row}")
   list(LENGTH fields n_fields)
@@ -687,6 +691,12 @@ foreach(row ${RDB_TESTS})
     # the synthetic prescribed atmosphere shared by the two engine tests
     target_sources(${test_name}
                    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test_cice_synth_atm.F90)
+  endif()
+  if(${test_name} IN_LIST RDB_ICE_LEDGER_MIRROR_TESTS)
+    # the single-rank whole-step ledger mirror: test support, not library code
+    target_sources(
+      ${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/rdb_ice_ledger_sums.F90
+                           ${CMAKE_CURRENT_SOURCE_DIR}/rdb_ice_ledger.F90)
   endif()
   if(RDB_ENABLE_MPI AND ${test_name} IN_LIST MPI_LAUNCH_TESTS)
     add_test(NAME rdb_${test_name}

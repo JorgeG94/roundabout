@@ -3111,7 +3111,7 @@ contains
             end if
          end block
       end if
-      ! ---- Dynamic wetting/drying v1 scope (docs/ocean_wetdry_plan.md §6) ----
+      ! ---- Dynamic wetting/drying v1 scope ----
       ! Every restriction fails loud: silently running wet/dry outside its
       ! validated envelope is the coastal ZSTAR_FULL salt-leak foot-gun class.
       if (cfg%ocean%wetdry%enable) then
@@ -3340,12 +3340,6 @@ contains
          else if (.not. cfg%ocean%ice%enable) then
             call logger%error("[ocean.ice] hfreeze > 0 requires enable=true "// &
                               "(the melt potential is handed to the ice model)")
-            has_error = .true.
-         else if (cfg%ocean%cavity_dyn%enable) then
-            call logger%error("[ocean.ice] hfreeze > 0 is refused with "// &
-                              "[ocean.cavity_dyn] enable=true: the melt potential "// &
-                              "of the water under an ice shelf must not be offered to "// &
-                              "sea ice")
             has_error = .true.
          end if
       end if
@@ -3711,7 +3705,7 @@ contains
       ! seeder cannot handle consistently — fail loud rather than
       ! silently seed a meaningless or self-melting pack.
       if (trim(cfg%ocean%ice_ic%conc_config) /= "zero") then
-         ! V1: mirrors "transport=.true. requires enable=.true." above.
+         ! V1: mirrors "transport=true requires enable=true" above.
          if (.not. cfg%ocean%ice%enable) then
             call logger%error("[ocean.ice_ic] conc_config /= 'zero' requires "// &
                               "[ocean.ice] enable=true (the ice slot must be live)")
@@ -3959,7 +3953,7 @@ contains
          end if
       else if (cfg%ocean%bt%inhalo_stride /= 0) then
          call logger%warning("[ocean.bt] inhalo_stride is set but inhalo_march "// &
-                             "= .false.; the stride is ignored")
+                             "= false; the stride is ignored")
       end if
       ! ---- Porous barriers ([ocean.porous]) exclusions ----
       if (cfg%ocean%porous%enable) then
@@ -4183,20 +4177,6 @@ contains
             has_error = .true.
          end if
 
-         ! D3d: runoff with an ice-shelf cavity.  The assembler's cover twin scales `fw_net`,
-         ! `salt_fw` and `q_fus_rof` by the open-ocean fraction, so runoff on a covered cell would
-         ! be dropped without a word under 'virtual' ('mass' refuses the cavity outright), and the
-         ! runoff check only tests the wet mask.  Refused by name until a cavity-aware runoff
-         ! (a sub-shelf outflow) exists.
-         if ((len_trim(cfg%ocean%dataovr%lrunoff%file) > 0 .or. len_trim(cfg%ocean%dataovr%frunoff%file) > 0) .and. &
-             (cfg%ocean%cavity_dyn%enable .or. cfg%ocean%cavity_melt%enable)) then
-            call logger%error("[ocean.dataovr] lrunoff/frunoff file forcing is refused with an "// &
-                              "ice-shelf cavity ([ocean.cavity_dyn] / [ocean.cavity_melt]): the "// &
-                              "assembler's open-fraction twin would drop the runoff on covered cells "// &
-                              "silently")
-            has_error = .true.
-         end if
-
          ! D5: enabled but nothing driven is a wordless no-op — the
          ! house "silent no-op => fail loud" rule (cf. V2/V3 above).
          if (.not. dataovr_any_tag_set(cfg%ocean%dataovr)) then
@@ -4331,7 +4311,7 @@ contains
             ! spurious barotropic flow (Campin et al. 2008; Adcroft et al. 2019).
             if (.not. cfg%ocean%ice_thermo%update_ocn_f) then
                call logger%error("[ocean.forcing] freshwater='mass' with sea ice requires "// &
-                                 "[ocean.ice_thermo] update_ocn_f=true: with .false. the "// &
+                                 "[ocean.ice_thermo] update_ocn_f=true: with false the "// &
                                  "frazil water and salt never reach the hand-off, so the ice "// &
                                  "gains mass the ocean does not lose and the coupled water "// &
                                  "ledger cannot close.")

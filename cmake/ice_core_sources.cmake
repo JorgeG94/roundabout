@@ -18,7 +18,6 @@ set(RDB_ICE_CORE_SOURCES
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_itd_params.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_itd_shift.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_lateral_melt.F90
-    ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_ledger_sums.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_new_ice.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_params.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_rad_state.F90

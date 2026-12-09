@@ -148,10 +148,9 @@ module rdb_ice_remap_recon
    !! (`!$acc routine seq`).  Non-finite packed input is counted (`nbad`,
    !! `ICE_ERR_NONFINITE`) because a NaN fails every `>` test and would pass
    !! as an ice-free cell.
-   use, intrinsic :: iso_fortran_env, only: int8, int32, int64
+   use, intrinsic :: iso_fortran_env, only: int8, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
-   use rdb_ice_errors, only: ICE_ERR_NONE, ICE_ERR_NONFINITE
    use rdb_ice_transport_pack, only: transport_workspace_t
    implicit none
    private

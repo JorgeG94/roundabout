@@ -62,6 +62,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       integer, intent(in) :: nbatch, ntrace
+      integer :: nb
 
       sc_nghost = grid%nghost
       seam%multirank = ocean_halo_is_decomposed_x() .or. ocean_halo_is_decomposed_y()
@@ -73,8 +74,9 @@ contains
       seam%min_i => comm_min_i
       ! the batch size is the minimum over the ranks: tiles differ, and the batch loop and the fold pairing are
       ! collective per batch
-      seam%nbatch = nbatch
-      call seam_min_one(seam, seam%nbatch)
+      nb = nbatch
+      call seam_min_one(seam, nb)
+      seam%nbatch = nb
       if (seam%fold_dist) call ocean_fold_exchange_reserve((sc_nghost + 1)*seam%nbatch*(1 + ntrace))
    end subroutine ice_transport_seam_bind
 

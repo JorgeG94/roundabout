@@ -1,4 +1,4 @@
-!! Sea-ice slot scaffold (SIS2 port, PR 0/1/3a).
+!! Sea-ice slot (SIS2-derived scheme and the scheme-neutral aggregates).
 module rdb_ice_state
    !! Gated `ocean_sea_ice_t` slot for the SIS2-derived sea-ice model
    !! (`PLAN_SEA_ICE.md`).  PR 0 was plumbing only; PR 1 added the first
@@ -216,7 +216,7 @@ module rdb_ice_state
          !! Vertical ice layers per category (`[ocean.ice] nk_ice`).
          !! 2 = Winton two-layer (v1).  Bottom-up once arrays land
          !! (k=1 ice bottom — SIS2's top-down index is flipped at this
-         !! state layer, per the plan).
+         !! state layer, by design).
       logical :: transport = .false.
          !! Horizontal category transport switch (`[ocean.ice]
          !! transport`), set from config BEFORE `init` (same convention as
@@ -1491,11 +1491,11 @@ contains
       !! `this%cice%aice/vice/vsno/aice0` (a straight copy kernel, same shape)
       !! instead of being built from the SIS2 category state; every consumer
       !! already reads these slot arrays.
-      !! Swapping the SOURCE of the fill is not enough: a later scheme must
-      !! also call this fill after EVERY change to its own state (including
+      !! Swapping the SOURCE of the fill is not enough: the caller must
+      !! call this fill after EVERY change to the scheme's own state (including
       !! transport or any step running on a different cadence than the
-      !! thermo window), because the engine calls it only after the SIS2
-      !! thermo-window exchange and a stale aggregate is read silently.
+      !! thermo window), or a stale aggregate is read silently.  The SIS2 path calls it after
+      !! its thermo-window exchange; the CICE hooks call it after each `ice_update_state`.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
       if (.not. allocated(this%aice)) return
@@ -1519,7 +1519,7 @@ contains
                                                  aice, vice, vsno, aice0)
       !! Straight copy of the CICE-port aggregates into the scheme-neutral slot
       !! arrays, FULL (ghost-inclusive) extent, one launch.  The CICE aggregates
-      !! are rebuilt by `ice_update_state` (two sites per step, MASTER_PLAN C.6-5);
+      !! are rebuilt by `ice_update_state` (two sites per step);
       !! the caller must call `ice_aggregates_fill` after each, because the
       !! consumers (`aice0` in the bulk forcing) read the copy.
       integer, intent(in) :: nx, ny

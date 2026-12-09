@@ -2,9 +2,9 @@
 module rdb_ice_aggregate
    !! In-place aggregate of the per-category state into the per-cell totals
    !! `aice`, `vice`, `vsno` and open water `aice0` (the state update of the
-   !! ice step; the tracer aggregate is imported with the ITD PR).
+   !! ice step).
    !!
-   !! GPU shape (MASTER_PLAN C.1, brief "cell-coupled kernels"): ONE
+   !! GPU shape (cell-coupled kernel): ONE
    !! `do concurrent` over cells, the category loop INSIDE the cell, reading
    !! the SoA arrays `aicen(nx,ny,ncat)` in place through `(i,j,n)` indexing.
    !! No column is gathered into a packed block, nothing is allocated, nothing

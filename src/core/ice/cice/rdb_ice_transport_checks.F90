@@ -39,7 +39,7 @@ module rdb_ice_transport_checks
    !!
    !! The registry has no separate monotonicity bit; it shares the conservation
    !! bit (both mean "an invariant of the remapping failed").  Upwind is
-   !! monotone only inside its CFL limit, so check 6 is a remap-PR tool and an
+   !! monotone only inside its CFL limit, so check 6 is a remap tool and an
    !! upwind regression guard.
    !!
    !! **Conservation sums are EFP reproducing sums** (`rdb_efp`): each summand
@@ -488,7 +488,7 @@ contains
       !! category.  `depend` is `tab%depend`.  `ok = .false.` (and `sums`
       !! zero) if the range holds more summands than `EFP_MAX_SUMMANDS`.  A
       !! cross-rank total is a bin-wise `MPI_SUM` of `sums(q)%v` and `%poison`
-      !! (`efp_to_transport`), added by the multi-rank PR.
+      !! (`efp_to_transport`), done by the caller.
       type(transport_check_workspace_t), intent(inout) :: ws
       integer, intent(in) :: nx, ny, ncat, ntrace, is, ie, js, je
       integer, intent(in) :: depend(ntrace)

@@ -5,7 +5,7 @@ module rdb_ice_restart_convert
    !! `enth_snow`) into the Icepack state of `ice_cice_state_t` (`aicen`,
    !! `vicen`, `vsnon`, `Tsfcn`, `qicen`, `sicen`, `qsnon`).  It is plain-array,
    !! HOST-ONLY set-up code that runs ONCE at start-up before the device map
-   !! (decision M-D1-c: it lives until one release after the default flips), so
+   !! (kept until the CICE scheme is the default for a release), so
    !! nothing here is a kernel: no `do concurrent`, no directives.
    !!
    !! **What the SIS2 slot stores** (read from `rdb_ice_state`, not assumed).
@@ -29,7 +29,7 @@ module rdb_ice_restart_convert
    !! `puny` after merging, are not carried; their mass is in
    !! `mass_*_dropped`, so `in = out + dropped` holds to rounding.
    !!
-   !! **Rules (MASTER_PLAN B.5, decision M-D1-g).**
+   !! **Rules.**
    !!  1. MASS is conserved: `vicen = a*m_ice/rhoi`, `vsnon = a*m_snow/rhos`
    !!     with the Icepack densities of `p%c` (917 and 330), so the ice THICKNESS
    !!     changes by `905/917 - 1 = -1.3 %` while `rhoi*vicen = a*m_ice` holds
@@ -46,8 +46,8 @@ module rdb_ice_restart_convert
    !!     profile (the SIS2 bulk salinity is discarded).  Snow likewise, with
    !!     `ice_qsno_init_from_T`.  The heat content therefore CHANGES (different
    !!     heat capacity, density, liquidus) and the relative change is REPORTED
-   !!     (`ice_convert_report_t`), never hidden.  Interim choice (the plan only
-   !!     says "T from SIS2 enthalpy, then the Icepack formula").
+   !!     (`ice_convert_report_t`), never hidden.  Preserving T (not enthalpy) is the
+   !!     chosen convention.
    !!  4. `Tsfcn` = the snow temperature capped at `Timelt` where the category
    !!     carries snow, else the top ice-layer temperature capped at `Timelt` (the
    !!     surface temperature is not in the SIS2 restart; area-weighted on merge).

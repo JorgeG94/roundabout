@@ -86,6 +86,30 @@ def test_config_generated_matches_live_schema(tmp_path):
             f"Diff (checked-in vs regenerated):\n{diff}")
 
 
+def test_generated_knob_reference_matches_live_schema(tmp_path):
+    """`docs/generated_nml_knobs.md` is the rendering of the live schema by
+    `rdb_nml_doc`; a hand edit or a stale copy fails here."""
+    binary = _find_nml_json_binary()
+    doc_bin = None if binary is None else binary.parent / "rdb_nml_doc"
+    if doc_bin is None or not doc_bin.is_file():
+        pytest.skip("rdb_nml_doc not found next to rdb_nml_json -- build the "
+                    "rdb_nml_doc target to enable this drift check")
+    regen = tmp_path / "generated_nml_knobs.md"
+    result = subprocess.run([str(doc_bin), str(regen)],
+                            capture_output=True, text=True, cwd=str(ROOT))
+    assert result.returncode == 0, (
+        f"rdb_nml_doc failed: {result.stdout}\n{result.stderr}")
+    checked_in = ROOT / "docs" / "generated_nml_knobs.md"
+    if regen.read_text() != checked_in.read_text():
+        diff = subprocess.run(
+            ["diff", "-u", str(checked_in), str(regen)],
+            capture_output=True, text=True).stdout
+        pytest.fail(
+            "docs/generated_nml_knobs.md has drifted from the live schema. "
+            f"Regenerate with:\n\n    {doc_bin} docs/generated_nml_knobs.md\n\n"
+            f"Diff (checked-in vs regenerated):\n{diff[:4000]}")
+
+
 def test_table_mapping_is_the_one_rule_and_round_trips():
     """Every generated group names its TOML table through the ONE rule in
     `tools/gen_python_config.py` (only the leading `ocean_` nests), the

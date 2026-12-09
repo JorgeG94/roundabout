@@ -66,7 +66,7 @@ module rdb_ice_transport_cice
    !! **The reference sequence, and which post step the step driver uses.**
    !! The reference runs transport, then the ridging (which closes the ADVECTED
    !! open-water fraction `aice0` and whose own clean-up removes slivers), then
-   !! the aggregate.  The step-sequencing PR must therefore call this driver
+   !! the aggregate.  The step sequencer therefore calls this driver
    !! with `ICE_TRANSPORT_POST_NONE`, run the ridging on the advected state
    !! (the advected open-water category stays in `aice0`), and aggregate after
    !! it.  `POST_AGGREGATE` before the ridging would replace the open water by
@@ -156,7 +156,7 @@ module rdb_ice_transport_cice
    use rdb_efp, only: efp_t, efp_to_real
    use rdb_ice_errors, only: ICE_ERR_NONE, ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, &
                              ICE_ERR_TRANSPORT_NEG_AREA, ICE_ERR_TRANSPORT_CONSERV
-   use rdb_ice_params, only: ice_params_t, ice_transport_params_valid, ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP
+   use rdb_ice_params, only: ice_params_t, ice_transport_params_valid, ICE_ADVECT_REMAP
    use rdb_ice_aggregate, only: ice_aggregate_state_impl
    use rdb_ice_itd_cleanup, only: ice_cleanup_itd_step
    use rdb_ice_transport_pack, only: transport_workspace_t, transport_tracer_table_build, TT_OK, &

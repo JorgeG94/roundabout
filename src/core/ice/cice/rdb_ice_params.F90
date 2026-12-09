@@ -49,7 +49,6 @@ module rdb_ice_params
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX
-   use rdb_safe_math, only: safe_cos, safe_pow
    use rdb_safe_math, only: safe_cos, safe_log, safe_pow
    implicit none
    private
@@ -60,7 +59,7 @@ module rdb_ice_params
    real(wp), parameter :: ICE_QNAN = transfer(int(z'7FC00000', int32), 1.0_wp)
 #endif
       !! Quiet NaN as a constant, for device routines: `ieee_value` inside the ITD aggregate kernels
-      !! broke nvfortran's device compile (see the MRE under tmp_local_artifacts), a `parameter` does not.
+      !! broke nvfortran's device compile (an nvfortran bug), a `parameter` does not.
       !! The bit pattern follows the working precision.
 
    public :: ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM
@@ -349,8 +348,7 @@ contains
    pure function ice_params_default(constants_set, ncat, nilyr, nslyr) result(p)
       !! Parameter bundle with upstream code defaults for the given structure,
       !! EXCEPT `tfrz_option`: upstream's default is `mushy` (needs the mushy
-      !! thermodynamics, not ported); `linear_salt` is the plan's choice for
-      !! OM3 (interim).  OM3 values otherwise live in an OM3 example input.
+      !! thermodynamics, not ported); `linear_salt` is OM3's value.  OM3 values otherwise live in an OM3 example input.
       !! `p%bad` is set when `constants_set` is unknown or a layer/category
       !! count is outside `1..ICE_*_MAX`; the caller must test it.
       integer, intent(in) :: constants_set, ncat, nilyr, nslyr

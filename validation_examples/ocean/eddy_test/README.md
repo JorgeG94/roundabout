@@ -87,7 +87,7 @@ plt.title('SSH at day 30')
 
 ## Known limitation: wind-driven 2-layer runs go runaway
 
-A 2-layer cheat config (named `eddy_test_2layer.nml`, removed from
+A 2-layer cheat config (named `eddy_test_2layer`, removed from
 the tree as documented-failing) blew up at day 9-15 with both
 vcoord variants attempted:
 

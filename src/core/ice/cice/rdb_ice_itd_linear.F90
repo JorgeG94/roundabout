@@ -52,7 +52,7 @@ module rdb_ice_itd_linear
    !! cleanup.  A category drained by a transfer carries an ill-conditioned intensive tracer
    !! (a small difference of two large extensive products divided by a small area) until the
    !! small-area zap removes it, and a fallback cell may have categories outside their bins
-   !! until it is rebinned.  The therm2 driver PR must therefore test that a fallback cell ends
+   !! until it is rebinned.  The therm2 driver (`rdb_ice_therm2`) therefore tests that a fallback cell ends
    !! inside its bins after the cleanup.  An emptied category's snow enthalpy is `-rhos*Lfresh`
    !! after a remap (upstream's offset) but 0 after a rebin.  An out-of-range `ncat` (`< 1` or
    !! `> ICE_NCAT_MAX`) is reported under `ICE_ERR_NONFINITE`, like every other invalid input.

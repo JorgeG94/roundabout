@@ -1,6 +1,6 @@
 !! Ocean-ice coupling library of the CICE-port ice (D11.2): the ocean import, the window-mean
 !! flux averager (+ restart tags), the `Q_*` adapters (virtual-salt form), the open-fraction
-!! hook and the face stress blend.
+!! hook.
 !!
 !! "Closure B on a stub ice": a stub emits known, time-varying fluxes with a varying ice
 !! step; over several thermo windows (ratio 1, 2, 3, both component modes) the heat, salt
@@ -28,7 +28,6 @@ module test_cice_coupling
    use rdb_ocean_restart_io, only: ocean_restart_write_local, ocean_restart_read_local, &
                                    ocean_restart_metadata_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data, &
                               ocean_state_seed_from_cfg, ocean_state_build_restart_registry
@@ -49,9 +48,8 @@ module test_cice_coupling
    use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, ocean_surface_flux_apply_tracers, &
                                      ocean_surface_flux_apply_sw_penetration, ocean_surface_flux_refresh_sw_net
    use rdb_ice_import_ocean, only: ice_melt_cap
-   use rdb_ice_cice_adapters, only: ice_cice_stress_mirror_t, ice_cice_stress_resume_apply, &
-                                    ICE_ADAPT_ERR_WINDOW, &
-                                    ice_cice_to_surface_flux, ice_cice_apply_window, ice_cice_stress_blend, &
+   use rdb_ice_cice_adapters, only: ICE_ADAPT_ERR_WINDOW, &
+                                    ice_cice_to_surface_flux, ice_cice_apply_window, &
                                     ICE_ADAPT_OK, ICE_ADAPT_ERR_EMPTY, PSU_PER_MASS_FRACTION
    implicit none
    private
@@ -86,9 +84,6 @@ contains
                   new_unittest("import_nan_in", test_import_nan), &
                   new_unittest("import_frzmlt_cadence", test_import_cadence), &
                   new_unittest("open_fraction_hook", test_open_fraction), &
-                  new_unittest("stress_blend_hook", test_stress_blend), &
-                  new_unittest("stress_blend_needs_unweighted_wind", test_stress_unweighted), &
-                  new_unittest("stress_mirror_restart_roundtrip", test_stress_restart), &
                   new_unittest("ice_components_summed_not_overwritten", test_ice_components_end_to_end), &
                   new_unittest("through_ice_sw_penetrates_under_q_sw", test_through_ice_sw_penetrates), &
                   new_unittest("seam_ghosts_equal_owners_periodic", test_ghosts), &
@@ -214,19 +209,19 @@ contains
       call av%init(g)
       call oin%init(g)
       b0 = 5_int64*int(NX*NY, int64)*storage_size(1.0_wp)/8
-      call check(error, av%bytes() == b0 + int(NX*NY, int64)*storage_size(1.0_wp)/8 .and. oin%bytes() == b0, &
-                 "bytes() counts the arrays of each slot (averager: five means + the pending hand-over)")
+      call check(error, av%bytes() == b0 .and. oin%bytes() == b0, &
+                 "bytes() counts the arrays of each slot (averager: four means + the pending hand-over)")
       call av%enter_data()
       call oin%enter_data()
       if (allocated(error)) goto 900
       call check(error, av%mapped .and. oin%mapped, "mapped")
       call av%register_restart(reg)
       if (allocated(error)) goto 900
-      call check(error, reg%n == 9, "five arrays + the pending hand-over (array + length) + two window scalars registered")
+      call check(error, reg%n == 8, "four arrays + the pending hand-over (array + length) + two window scalars registered")
       if (allocated(error)) goto 900
-      call check(error, all(reg%entries(1:7)%optional), "every averager tag is optional")
+      call check(error, all(reg%entries(1:8)%optional), "every averager tag is optional")
       if (allocated(error)) goto 900
-      call check(error, trim(reg%entries(1)%tag) == "ice_avg_fresh" .and. trim(reg%entries(9)%tag) == "ice_avg_t", &
+      call check(error, trim(reg%entries(1)%tag) == "ice_avg_fresh" .and. trim(reg%entries(8)%tag) == "ice_avg_t", &
                  "tags")
 900   continue
       call av%destroy()
@@ -533,7 +528,7 @@ contains
       end do
       ! The registry writer is host-only: like the state's own restart path, the caller pulls
       ! the device-mapped entries first.
-      !$acc update self(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru, a%acc_fswthru_vis)
+      !$acc update self(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru)
       call a%register_restart(ra)
       call b%register_restart(rb)
       call decomp_init(d, NXP, NYP, 1, 1, 0)
@@ -556,11 +551,10 @@ contains
       call emit(fx, base, 3)
       call ice_flux_avg_accumulate(a, fx, dts(3), ierr)
       call ice_flux_avg_accumulate(b, fx, dts(3), ierr)
-      !$acc update self(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru, a%acc_fswthru_vis)
-      !$acc update self(b%acc_fresh, b%acc_fsalt, b%acc_fhocn, b%acc_fswthru, b%acc_fswthru_vis)
+      !$acc update self(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru)
+      !$acc update self(b%acc_fresh, b%acc_fsalt, b%acc_fhocn, b%acc_fswthru)
       call check(error, all(a%acc_fresh == b%acc_fresh) .and. all(a%acc_fsalt == b%acc_fsalt) .and. &
-                 all(a%acc_fhocn == b%acc_fhocn) .and. all(a%acc_fswthru == b%acc_fswthru) .and. &
-                 all(a%acc_fswthru_vis == b%acc_fswthru_vis), "resumed window mean is bitwise the uninterrupted one")
+  all(a%acc_fhocn == b%acc_fhocn) .and. all(a%acc_fswthru == b%acc_fswthru), "resumed window mean is bitwise the uninterrupted one")
       if (allocated(error)) goto 900
       call check(error, a%n_acc == b%n_acc .and. a%t_acc == b%t_acc, "counters equal after the resume")
 900   continue
@@ -1028,199 +1022,6 @@ contains
       call ice2%destroy()
    end subroutine test_open_fraction
 
-   subroutine test_stress_blend(error)
-      !! Face blend with `a = 0.6` everywhere: interior faces tau = 0.4 tau_atm + 0.6 tau_ice; the
-      !! magnitude is re-derived.  a = 0 gives the wind, a = 1 the ice stress.
-      type(error_type), allocatable, intent(out) :: error
-      type(hgrid_t) :: g
-      type(ice_cice_state_t) :: cice
-      type(ice_params_t) :: p
-      type(ocean_surface_stress_t) :: stress
-      type(ice_cice_stress_mirror_t) :: mirror
-      real(wp), allocatable :: ta_x(:, :), ta_y(:, :), ti_x(:, :), ti_y(:, :)
-      integer :: ierr, k
-      real(wp) :: a, ex, ey
-
-      call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
-      p = ice_params_default(ICE_CONSTANTS_ICEPACK, NCAT, NILYR, 1)
-      call cice%init(g, p, ierr)
-      call stress%init(g, nz_ml=1)
-      call mirror%init(g)
-      call mirror%enter_data()
-      call stress%set_wind_stress_const(0.0_wp, 0.0_wp)
-      allocate (ta_x(NX + 1, NY), ta_y(NX, NY + 1), ti_x(NX + 1, NY), ti_y(NX, NY + 1))
-      ta_x = 0.3_wp
-      ta_y = 0.1_wp
-      ti_x = 0.7_wp
-      ti_y = -0.2_wp
-      call cice%enter_data()
-      call stress%enter_data()
-      !$acc enter data copyin(ta_x, ta_y, ti_x, ti_y)
-      do k = 1, 3
-         select case (k)
-         case (1)
-            a = 0.6_wp
-         case (2)
-            a = 0.0_wp
-         case default
-            a = 1.0_wp
-         end select
-         cice%aice = a
-         !$acc update device(cice%aice)
-         call ice_cice_stress_blend(stress, ta_x, ta_y, ti_x, ti_y, cice, mirror)
-         !$acc update self(stress%tau_x, stress%tau_y, stress%stress_mag)
-         ex = (1.0_wp - a)*0.3_wp + a*0.7_wp
-         ey = (1.0_wp - a)*0.1_wp + a*(-0.2_wp)
-         call check(error, all(abs(stress%tau_x(IS:IE + 1, JS:JE) - ex) <= 1.0e-14_wp) .and. &
-                    all(abs(stress%tau_y(IS:IE, JS:JE + 1) - ey) <= 1.0e-14_wp), "blend closed form")
-         if (allocated(error)) goto 900
-         call check(error, all(abs(stress%stress_mag(IS:IE, JS:JE) - sqrt(ex*ex + ey*ey)) <= 1.0e-12_wp), &
-                    "stress_mag re-derived from the blended pair")
-         if (allocated(error)) exit
-      end do
-      !$acc exit data delete(ta_x, ta_y, ti_x, ti_y)
-900   continue
-      call mirror%exit_data()
-      call stress%exit_data()
-      call cice%exit_data()
-   end subroutine test_stress_blend
-
-   ! ------------------------------------------------- fix-round tests
-
-   subroutine stress_setup(g, cice, stress, mirror, a, ta, ti)
-      !! Shared setup of the blend tests: uniform cover `a`, uniform unweighted wind `ta`
-      !! (both components), uniform ice stress `ti`.
-      type(hgrid_t), intent(out) :: g
-      type(ice_cice_state_t), intent(inout) :: cice
-      type(ocean_surface_stress_t), intent(inout) :: stress
-      type(ice_cice_stress_mirror_t), intent(inout) :: mirror
-      real(wp), intent(in) :: a, ta, ti
-      type(ice_params_t) :: p
-      integer :: ierr
-
-      call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
-      p = ice_params_default(ICE_CONSTANTS_ICEPACK, NCAT, NILYR, 1)
-      call cice%init(g, p, ierr)
-      cice%aice = a
-      call stress%init(g, nz_ml=1)
-      call stress%set_wind_stress_const(0.0_wp, 0.0_wp)
-      call mirror%init(g)
-      call cice%enter_data()
-      call stress%enter_data()
-      call mirror%enter_data()
-      !$acc update device(cice%aice)
-   end subroutine stress_setup
-
-   subroutine test_stress_unweighted(error)
-      !! The blend's `tau_a` is the UNWEIGHTED wind: with cover a = 0.6 and wind 0.5 the ocean
-      !! gets 0.4*0.5 + 0.6*ti.  Feeding the bulk forcing's already open-water-weighted wind
-      !! (0.4*0.5) instead weights it by 0.4 twice: 0.4*(0.4*0.5) + 0.6*ti, wrong by 0.12.
-      type(error_type), allocatable, intent(out) :: error
-      type(hgrid_t) :: g
-      type(ice_cice_state_t) :: cice
-      type(ocean_surface_stress_t) :: stress
-      type(ice_cice_stress_mirror_t) :: mirror
-      real(wp), allocatable :: ta(:, :), tw(:, :), ti(:, :), tay(:, :), tiy(:, :)
-      real(wp) :: right, double
-
-      call stress_setup(g, cice, stress, mirror, 0.6_wp, 0.5_wp, 0.2_wp)
-      allocate (ta(NX + 1, NY), tw(NX + 1, NY), ti(NX + 1, NY), tay(NX, NY + 1), tiy(NX, NY + 1))
-      ta = 0.5_wp
-      tw = 0.4_wp*0.5_wp
-      ti = 0.2_wp
-      tay = 0.0_wp
-      tiy = 0.0_wp
-      !$acc enter data copyin(ta, tw, ti, tay, tiy)
-      call ice_cice_stress_blend(stress, ta, tay, ti, tiy, cice, mirror)
-      !$acc update self(stress%tau_x)
-      right = stress%tau_x(IS + 1, JS + 1)
-      call ice_cice_stress_blend(stress, tw, tay, ti, tiy, cice, mirror)
-      !$acc update self(stress%tau_x)
-      double = stress%tau_x(IS + 1, JS + 1)
-      call check(error, abs(right - (0.4_wp*0.5_wp + 0.6_wp*0.2_wp)) <= 1.0e-14_wp, "unweighted wind: 0.4 tau_a + 0.6 tau_ice")
-      if (allocated(error)) goto 900
-      call check(error, abs((right - double) - 0.4_wp*0.5_wp*0.6_wp) <= 1.0e-14_wp, &
-                 "a pre-weighted wind is double-weighted (off by 0.12): the contract is the unweighted stress")
-      !$acc exit data delete(ta, tw, ti, tay, tiy)
-900   continue
-      call mirror%exit_data()
-      call stress%exit_data()
-      call cice%exit_data()
-   end subroutine test_stress_unweighted
-
-   subroutine test_stress_restart(error)
-      !! The blended face stress survives a restart: write the mirror through the registry, read it
-      !! into a fresh mirror, apply the resume to a re-seeded (wind-only) stress slot: the faces equal
-      !! the blend bit for bit.  A fresh run (valid = 0) keeps the wind.
-      type(error_type), allocatable, intent(out) :: error
-      type(hgrid_t) :: g
-      type(ice_cice_state_t) :: cice
-      type(ocean_surface_stress_t) :: stress, s2, s3
-      type(ice_cice_stress_mirror_t) :: mirror, m2
-      type(restart_registry_t) :: ra, rb
-      type(decomp_t) :: d
-      type(ocean_restart_metadata_t) :: meta
-      character(len=*), parameter :: FN = "test_cice_coupling_stress.nc"
-      real(wp), allocatable :: ta(:, :), ti(:, :), tay(:, :), tiy(:, :)
-      real(wp) :: t
-      integer :: ierr, step, osc, lun, i, j
-      integer(int64) :: sd
-
-      call stress_setup(g, cice, stress, mirror, 0.35_wp, 0.5_wp, 0.2_wp)
-      allocate (ta(NX + 1, NY), ti(NX + 1, NY), tay(NX, NY + 1), tiy(NX, NY + 1))
-      sd = 321_int64
-      do j = 1, NY
-         do i = 1, NX + 1
-            ta(i, j) = 0.5_wp*rnd(sd)
-            ti(i, j) = 0.5_wp*rnd(sd)
-         end do
-      end do
-      do j = 1, NY + 1
-         do i = 1, NX
-            tay(i, j) = 0.5_wp*rnd(sd)
-            tiy(i, j) = 0.5_wp*rnd(sd)
-         end do
-      end do
-      !$acc enter data copyin(ta, ti, tay, tiy)
-      call ice_cice_stress_blend(stress, ta, tay, ti, tiy, cice, mirror)
-      !$acc update self(stress%tau_x, stress%tau_y, mirror%tau_x, mirror%tau_y)
-      call check(error, mirror%valid == 1.0_wp .and. all(mirror%tau_x == stress%tau_x) .and. &
-                 all(mirror%tau_y == stress%tau_y), "the mirror is the blend, bit for bit")
-      call mirror%register_restart(ra)
-      call m2%init(g)
-      call m2%register_restart(rb)
-      call decomp_init(d, NXP, NYP, 1, 1, 0)
-      meta%nghost = 0
-      open (newunit=lun, file=FN, status="replace")
-      close (lun, status="delete")
-      call ocean_restart_write_local(FN, ra, d, meta, 1.0_wp, 1, 1, ierr)
-      if (allocated(error)) goto 900
-      call check(error, ierr, 0, "write")
-      call ocean_restart_read_local(FN, rb, d, meta, t, step, osc, ierr)
-      if (allocated(error)) goto 900
-      call check(error, ierr, 0, "read")
-      open (newunit=lun, file=FN, status="old")
-      close (lun, status="delete")
-      if (allocated(error)) goto 900
-      call s2%init(g, nz_ml=1)
-      call s2%set_wind_stress_const(0.7_wp, 0.0_wp)
-      call ice_cice_stress_resume_apply(s2, m2)
-      call check(error, m2%valid == 1.0_wp, "valid flag restored")
-      if (allocated(error)) goto 900
-      call check(error, all(s2%tau_x == stress%tau_x) .and. all(s2%tau_y == stress%tau_y), &
-                 "resumed faces are the blended stress, not the wind")
-      call s3%init(g, nz_ml=1)
-      call s3%set_wind_stress_const(0.7_wp, 0.0_wp)
-      call mirror%init(g)
-      call ice_cice_stress_resume_apply(s3, mirror)
-      if (allocated(error)) goto 900
-      call check(error, all(s3%tau_x == 0.7_wp), "a fresh run keeps the wind")
-900   continue
-      !$acc exit data delete(ta, ti, tay, tiy)
-      call stress%exit_data()
-      call cice%exit_data()
-   end subroutine test_stress_restart
-
    subroutine stub_growth(fx, ratio_scale, step)
       !! Growing-ice stub: dhi = 1 cm * cell factor per step; fresh = -rhoi dhi/dt, fsalt = -Sref 1e-3 rhoi dhi/dt
       !! (update_ocn_f form), a heat flux and an under-ice shortwave.
@@ -1640,8 +1441,8 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       call av%init(g)
       call av%register_restart(r1)
       call av%register_restart(r2, required=.true.)
-      call check(error, all(r1%entries(1:r1%n)%optional) .and. count(.not. r2%entries(1:r2%n)%optional) == 7 .and. &
-            r1%n == 9 .and. r2%n == 9, "required=.true. makes the seven window tags non-optional (the pending pair stays optional)")
+      call check(error, all(r1%entries(1:r1%n)%optional) .and. count(.not. r2%entries(1:r2%n)%optional) == 6 .and. &
+              r1%n == 8 .and. r2%n == 8, "required=.true. makes the six window tags non-optional (the pending pair stays optional)")
       call make_halo(g, bc, .false.)
       call sf%init(g)
       call sf%set_components(g, .true.)

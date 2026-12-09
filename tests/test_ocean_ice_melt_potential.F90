@@ -446,10 +446,8 @@ contains
          call validate_config(cfg, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, "hfreeze > 0 without ice refused")
          if (allocated(error)) exit checks
-         ! NOTE (what this assertion cannot isolate): hfreeze > 0 needs [ocean.ice] enable, and `validate_config` also
-         ! refuses [ocean.cavity_dyn] together with [ocean.ice] enable ("a SECOND surface load on the same column"),
-         ! so no input reaches the dedicated hfreeze-with-cavity rule without tripping that exclusion first.  The
-         ! rule is unreachable on its own; the refusal below stands on the exclusion until one of the two is lifted.
+         ! hfreeze > 0 needs [ocean.ice] enable, and `validate_config` refuses [ocean.cavity_dyn] together with
+         ! [ocean.ice] enable ("a SECOND surface load on the same column"), so this refusal stands on that exclusion.
          call parse_case(cfg, "[ocean.ice]"//new_line("a")// &
                          "enable = true"//new_line("a")// &
                          "hfreeze = 10.0"//new_line("a")// &
