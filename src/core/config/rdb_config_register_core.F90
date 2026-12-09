@@ -1120,7 +1120,7 @@ contains
       call g%add(nml_logical("reproducing_sums", pl, &
                              "Order-invariant EFP console totals + budget terms: identical "// &
                              "console on every rank count, exact drift residual "// &
-                             "(.false. = the pre-v0.1.0 FP sums)"))
+                             "(false = the pre-v0.1.0 FP sums)"))
       ps => cfg%ocean%diag%output_precision
       call g%add(nml_enum("output_precision", ps, &
                           "Element width of the diag NetCDF data vars; "// &

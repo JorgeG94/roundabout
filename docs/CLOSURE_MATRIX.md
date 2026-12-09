@@ -772,7 +772,7 @@ non-conservative — increment mirrored into the surface heat/salt budget)
 | `sss_as_sflux` | `false` | Must be `true` with `sss_file` (salt-flux form is the only one). |
 | `sss_convention` | `"model"` | `"practical"`: the file is SP, converted to SA under `cons_abs`. |
 
-**Ocean** dials live in the per-concern `[ocean.<group>]` sub-inputs
+**Ocean** dials live in the per-concern `[ocean.<group>]` tables
 (`vmix`, `hvisc`, `bdrag`, `pgf`, `coriolis`, …) — see the working envelope in
 [`CAPABILITIES_AND_LIMITATIONS.md`](CAPABILITIES_AND_LIMITATIONS.md).
 
@@ -787,7 +787,7 @@ non-conservative — increment mirrored into the surface heat/salt budget)
    gains a step: *input knob → kernel → unit test → **closure-matrix row** →
    pre-commit + fortitude → ctest → commit.* One row per scheme is cheap.
 2. **Automated gate.** `tools/check_closure_matrix.py` parses the closure knobs
-   from `src/core/rdb_config.F90` inputs and the ocean sub-inputs, asserts
+   from `src/core/rdb_config.F90` inputs and the ocean tables, asserts
    each appears somewhere in this file, and checks that every test named here
    exists in `tests/CMakeLists.txt`. Wired into pre-commit + CI so drift fails
    the build instead of rotting silently (this matrix was born because the prose

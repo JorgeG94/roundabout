@@ -22,7 +22,6 @@ module rdb_toml_read
    !! real key gets `.0` appended), which list-directed `read` returns bit for
    !! bit -- `tests/test_toml_config.F90` proves it over a sweep of bit patterns
    !! -- so stringifying loses nothing.
-   use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_nml_schema, only: nml_schema_t, nml_group_t, nml_real_key_t, &

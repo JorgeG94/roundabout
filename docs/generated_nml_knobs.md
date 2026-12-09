@@ -235,7 +235,7 @@ Redi continuous neutral (along-isopycnal) tracer diffusion.
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Master switch (default off ⇒ no-op; augments hdiff_tracer) |
-| `continuous` | `true` |  | Continuous variant (discontinuous deferred R4; .false. rejected) |
+| `continuous` | `true` |  | Continuous variant (discontinuous deferred R4; false rejected) |
 | `khtr` | `0.0` | m^2/s | Redi neutral diffusivity KhTr (production 1e2-1e3) |
 | `check_diffusive_cfl` | `false` |  | Subcycle Redi so the explicit-diffusion CFL stays <= 1 per pass (default off) |
 | `max_diffusive_cfl` | `-1.0` | nondim | Redi: cap face coefficients at this cell CFL (<=0 off; OM3 2.0) |
@@ -262,7 +262,7 @@ Spatially-varying GM/Redi lateral-diffusivity coefficients.
 | `khth_max` | `0.0` | m^2/s | Upper clamp on KhTh (<= 0 ⇒ no cap) |
 | `khtr_min` | `0.0` | m^2/s | Lower clamp on KhTr |
 | `khtr_max` | `0.0` | m^2/s | Upper clamp on KhTr (<= 0 ⇒ no cap) |
-| `visbeck_l_scale` | `0.0` | m | Visbeck length scale L (m); if < 0, |L|²·areaCu |
+| `visbeck_l_scale` | `0.0` | m | Visbeck length scale L (m); if < 0, abs(L)²·areaCu |
 | `visbeck_max_slope` | `0.0` | nondim | S² limiter scale (<= 0 ⇒ no limit) |
 
 ### [ocean.meke]
@@ -292,7 +292,7 @@ Prognostic mesoscale eddy kinetic energy (GM<->eddy loop).
 | `khmeke_fac` | `0.0` | nondim | meke%kh -> MEKE self-diffusivity factor |
 | `advection_factor` | `0.0` | nondim | Barotropic-transport advection scaling (0 ⇒ off) |
 | `cdrag` | `0.0025` | nondim | Bottom drag coefficient for MEKE |
-| `use_bbl_drag` | `false` |  | Add resolved |u_bed|^2 to the MEKE bottom-drag rate (default off ⇒ bit-identical) |
+| `use_bbl_drag` | `false` |  | Add resolved u_bed^2 to the MEKE bottom-drag rate (default off ⇒ bit-identical) |
 | `alpha_deform` | `0.0` | nondim | Weight on deformation length scale |
 | `alpha_rhines` | `0.0` | nondim | Weight on Rhines length scale (v1 default 0 ⇒ inert) |
 | `alpha_eady` | `0.0` | nondim | Weight on Eady length scale (needs VarMix SN) |
@@ -320,17 +320,17 @@ St-Laurent/Simmons internal-tide interior diapycnal mixing.
 | `h2_rough` | `0.0` | m^2 | Sub-grid topographic roughness variance <h^2> |
 | `frac_rough` | `0.1` |  | Roughness clamp <h^2> <= (frac_rough*H)^2 |
 | `e_max` | `1000.0` | W m-2 | TKE_itide_max cap on E |
-| `tideamp_source` | `"uniform"` |  | Tidal speed source: uniform (utide) | file (static 2-D field; needs e_compute) |
+| `tideamp_source` | `"uniform"` |  | Tidal speed source: uniform (utide), or file (static 2-D field; needs e_compute) |
 | `tideamp_file` | `""` |  | NetCDF file with the tidal-amplitude field |
 | `tideamp_var` | `"tideamp"` |  | Variable name in tideamp_file (m/s) |
-| `h2_source` | `"uniform"` |  | Roughness-variance source: uniform (h2_rough) | file (static 2-D field; needs e_compute) |
+| `h2_source` | `"uniform"` |  | Roughness-variance source: uniform (h2_rough), or file (static 2-D field; needs e_compute) |
 | `h2_file` | `""` |  | NetCDF file with the roughness-variance field |
 | `h2_var` | `"h2"` |  | Variable name in h2_file (m^2) |
 | `n2_bot_rough_avg` | `false` |  | Near-bed N^2 averaged over the roughness height and imposed in that span (OM3: true) |
-| `energy_limiter` | `"clamp"` |  | kd_max handling: clamp (clip Kd, discard power) | reinject (cap layer TKE, pass excess up) (OM3: reinject) |
-| `bed_share` | `"discard"` |  | Bed-layer power share: discard | lump into the first interior layer (OM3: lump) |
-| `n2_layer_form` | `"legacy"` |  | Layer N^2: legacy (interface value) | mean_interfaces (mean of the two bounding jumps; always under polzin) (OM3: mean_interfaces) |
-| `profile` | `"stlaurent"` |  | Vertical structure: stlaurent (exponential) | polzin (WKB-stretched algebraic; needs e_compute) (OM3: polzin) |
+| `energy_limiter` | `"clamp"` |  | kd_max handling: clamp (clip Kd, discard power), or reinject (cap layer TKE, pass excess up) (OM3: reinject) |
+| `bed_share` | `"discard"` |  | Bed-layer power share: discard, or lump into the first interior layer (OM3: lump) |
+| `n2_layer_form` | `"legacy"` |  | Layer N^2: legacy (interface value), or mean_interfaces (mean of the two bounding jumps; always under polzin) (OM3: mean_interfaces) |
+| `profile` | `"stlaurent"` |  | Vertical structure: stlaurent (exponential), or polzin (WKB-stretched algebraic; needs e_compute) (OM3: polzin) |
 | `nu_polzin` | `0.0697` |  | Polzin decay-scale constant NU_POLZIN |
 | `nbotref_polzin` | `9.61e-4` | s^-1 | Polzin reference bottom N (NBOTREF_POLZIN) |
 | `polzin_decay_scale_factor` | `1.0` |  | Multiplier on the Polzin decay scale |
@@ -367,7 +367,7 @@ Porous barriers: subgrid sill/strait blocking of the C-grid face widths.
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `enable` | `.false.` |  | Master switch (ocean multilayer path only; fails loud with wetdry enable; composes with bt_halo > 0) |
+| `enable` | `false` |  | Master switch (ocean multilayer path only; fails loud with wetdry enable; composes with bt_halo > 0) |
 | `source` | `"resolved"` |  | Along-face bathymetry-statistics source ('resolved' is a wet-gated proxy; 'file' is deferred) |
 | `eta_interp` | `"max"` |  | Interface height at the velocity point (PORBAR_ETA_INTERP); 'max' is the LEAST blocking, 'min' the most |
 | `masking_depth` | `0.0` | m | Faces shallower than this stay fully open (PORBAR_MASKING_DEPTH, positive below the surface) |
@@ -422,7 +422,7 @@ Static ice-shelf cavity geometry: prescribed draft + barotropic datum bt_H_ref =
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `enable` | `false` |  | Master switch (single-rank, split solver, fv_mom6 PGF, sigma/z_fixed only) |
+| `enable` | `false` |  | Master switch (split solver, fv_mom6 PGF, sigma/z_fixed only; multi-rank with a few refused combinations) |
 | `draft_config` | `"none"` |  | Draft source: analytic shape, or 'file' (static 2-D NetCDF on the model grid, single rank) |
 | `draft_source` | `"draft"` |  | Whether the formula gives the ice-base DEPTH or an ice THICKNESS ('in_situ' isostasy is deferred) |
 | `draft_depth` | `0.0` | m | Draft amplitude (ice thickness under draft_source='thickness') |
@@ -495,9 +495,9 @@ RH18 energetics-based planetary boundary layer.
 | `mld_bisection` | `false` |  | Bisection instead of false position |
 | `mld_use_prev_guess` | `false` |  | Seed from the previous step's MLD |
 | `omega` | `7.2921e-5` | 1/s | Earth rotation rate |
-| `omega_frac` | `0.0` |  | Blend |f| with 2*Omega |
+| `omega_frac` | `0.0` |  | Blend abs(f) with 2*Omega |
 | `prandtl` | `1.0` |  | Kv = prandtl*Kd into the momentum solve |
-| `combine` | `"add"` |  | Combine vs interior closure kv/kt: add | max | max_shear (bg + max(epbl, kappa-shear)) |
+| `combine` | `"add"` |  | Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, kappa-shear)) |
 | `tke_diags` | `false` |  | Compute per-column TKE budget diagnostics |
 | `use_lt` | `false` |  | Langmuir-turbulence enhancement (LF17 wind-only) |
 | `lt_scheme` | `"rescale"` |  | Langmuir enhancement scheme |
@@ -530,10 +530,10 @@ Fox-Kemper mixed-layer-eddy restratification (B5).
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Master switch (off => bit-identity) |
 | `ce` | `0.0625` |  | FK08 coefficient Ce (0.06-0.08) |
-| `f_floor` | `1.0e-5` | 1/s | |f| regularisation floor |
+| `f_floor` | `1.0e-5` | 1/s | abs(f) regularisation floor |
 | `mld_decay_time` | `0.0` | s | Running-mean MLD filter time-scale (0 = off, instantaneous MLD) |
 | `tail_dh` | `0.0` |  | mu cubic-tail extension (0 = exact mu) |
-| `use_mom_mixrate` | `false` |  | FK11 momentum-mixrate timescale (PRODUCTION-RECOMMENDED) vs bare Ce/|f| |
+| `use_mom_mixrate` | `false` |  | FK11 momentum-mixrate timescale (PRODUCTION-RECOMMENDED) vs bare Ce/abs(f) |
 | `resolution_taper` | `false` |  | B2 res_fn hook (hard error if on without B2) |
 | `use_bodner` | `false` |  | Bodner 2023 frontogenesis-arrest MLE (overrides ce/mixrate) |
 | `cr` | `0.0` |  | Bodner 2023 efficiency coefficient Cr (0 = off) |
@@ -579,7 +579,7 @@ Thermodynamics master switch + scalar surface fluxes.
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `sw_source` | `"net_heat"` |  | Shortwave irradiance source: net_heat (legacy) or q_sw |
-| `kpp_sw_method` | `"mxl_sw"` |  | KPP shortwave-in-BL method: all_sw | mxl_sw | lv1_sw |
+| `kpp_sw_method` | `"mxl_sw"` |  | KPP shortwave-in-BL method: all_sw, mxl_sw, or lv1_sw |
 | `epbl_sw_ctke` | `true` |  | Charge the EPBL TKE ledger for penetrating shortwave |
 | `enable_thermodynamics` | `true` |  | Run EOS + tracer advection + vertical mixing |
 | `q_heat` | `0.0` | W/m^2 | Net surface heat flux (positive down) |
@@ -588,7 +588,7 @@ Thermodynamics master switch + scalar surface fluxes.
 | `sw_band_ratio` | `0.58` |  | Two-band shortwave band-1 weight R (Jerlov type I) |
 | `sw_zeta1` | `0.35` | m | Shortwave band-1 e-folding depth |
 | `sw_zeta2` | `23.0` | m | Shortwave band-2 e-folding depth |
-| `sw_scheme` | `"default"` |  | Penetrating-SW scheme: default (two-band) | manizza05 (chlorophyll-dependent N-band, Manizza et al. 2005) |
+| `sw_scheme` | `"default"` |  | Penetrating-SW scheme: default (two-band), or manizza05 (chlorophyll-dependent N-band, Manizza et al. 2005) |
 | `sw_nbands` | `3` |  | manizza05: number of bands (3..6); NIR split evenly over bands 3..n |
 | `sw_blue_frac` | `0.5` |  | manizza05: blue share of the visible (0.42 of total) shortwave |
 | `sw_chl_file` | `""` |  | manizza05: NetCDF chlorophyll climatology (mg/m^3), monthly cyclic |
@@ -665,7 +665,7 @@ CICE-port ice thermodynamics and thickness-distribution knobs (scheme='cice'; up
 | `saltflux_option` | `"constant"` |  | Salt flux: constant (prognostic is refused) |
 | `congel_freeze` | `"two-step"` |  | Congelation freezing: two-step (one-step is mushy-only and refused) |
 | `cpl_frazil` | `"fresh_ice_correction"` |  | Frazil coupling (only fresh_ice_correction is supported) |
-| `update_ocn_f` | `false` |  | Frazil fresh water/salt fluxes to the ocean (OM3 .true.) |
+| `update_ocn_f` | `false` |  | Frazil fresh water/salt fluxes to the ocean (OM3 true) |
 | `hfrazilmin` | `0.05` | m | Minimum new-frazil thickness |
 | `hi_min` | `0.01` | m | Minimum ice thickness for thermodynamics |
 | `ustar_min` | `0.005` | m/s | Friction-velocity floor (OM3 5e-4) |
@@ -675,8 +675,8 @@ CICE-port ice thermodynamics and thickness-distribution knobs (scheme='cice'; up
 | `ksno` | `0.3` | W/m/K | Snow thermal conductivity |
 | `emissivity` | `0.985` |  | Surface emissivity (OM3 0.95) |
 | `kitd` | `1` |  | ITD conversion: 1 = linear remap (0 = delta function is refused) |
-| `calc_Tsfc` | `true` |  | Solve for the surface temperature (.false. is refused) |
-| `semi_implicit_Tsfc` | `false` |  | Semi-implicit surface temperature coupling (.true. is refused) |
+| `calc_Tsfc` | `true` |  | Solve for the surface temperature (false is refused) |
+| `semi_implicit_Tsfc` | `false` |  | Semi-implicit surface temperature coupling (true is refused) |
 
 ### [ocean.ice_sw]
 
@@ -692,7 +692,7 @@ CICE-port ice shortwave knobs of the CCSM3 scheme (Briegleb et al. 2004; scheme=
 | `albsnowi` | `0.7` |  | Near-infrared albedo of cold snow, in [0, 1] |
 | `ahmax` | `0.3` | m | Thickness above which the ice albedo is constant (OM3 0.1); must be > 0 |
 | `snowpatch` | `-1.0` | m | Snow-cover patchiness length; negative follows constants_set (0.02 icepack, 0.005 cesm) |
-| `sw_redist` | `false` |  | Move shortwave absorbed in a near-melting layer to the surface (OM3 .true.) |
+| `sw_redist` | `false` |  | Move shortwave absorbed in a near-melting layer to the surface (OM3 true) |
 | `sw_frac` | `0.9` |  | Fraction of the internal shortwave sw_redist moves to the surface; must be in (0, 1] |
 | `sw_dtemp` | `0.02` | K | sw_redist temperature offset from melting; must be >= 0 |
 | `sw_vis_frac` | `0.52` |  | Visible fraction of the broadband downwelling shortwave in a forced run (near-IR is the complement); must be in [0, 1] |
@@ -717,13 +717,13 @@ CICE-port atmosphere-ice boundary-layer knobs (scheme='cice'; upstream CICE defa
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `highfreq` | `false` |  | Relative-wind (ice-velocity) stress with a 0.5 m/s floor (OM3 .true.) |
+| `highfreq` | `false` |  | Relative-wind (ice-velocity) stress with a 0.5 m/s floor (OM3 true) |
 | `natmiter` | `5` |  | Monin-Obukhov iterations (Jordan et al. 1999); must be >= 0 |
 | `atmiter_conv` | `0.0` |  | Relative change in ustar that stops the iteration; must be >= 0 |
 | `iceruf` | `5.0e-4` | m | Ice surface roughness for the neutral drag; must be > 0 and below zref = 10 m (checked at configure); the forcing reference heights must also exceed it (checked at run time by the forcing input PR, not at configure) |
 | `atmbndy` | `"similarity"` |  | Boundary-layer form: similarity (constant and mixed are refused) |
-| `formdrag` | `false` |  | Form drag (.true. is refused) |
-| `calc_strair` | `true` |  | Compute the wind stress in the ice model (.false. is refused) |
+| `formdrag` | `false` |  | Form drag (true is refused) |
+| `calc_strair` | `true` |  | Compute the wind stress in the ice model (false is refused) |
 | `uni_tas` | `263.15` | K | Uniform-atmosphere air temperature, used when [ocean.atm_forcing] enable is off |
 | `uni_uas` | `0.0` | m/s | Uniform-atmosphere eastward wind (earth-relative) |
 | `uni_vas` | `0.0` | m/s | Uniform-atmosphere northward wind |
@@ -791,11 +791,11 @@ Surface buoyancy restoring (MOM6 RESTOREBUOY): piston-velocity relaxation of top
 | `sss_var` | `"salt"` |  | Variable name in sss_file (OM3 SALT_RESTORE_VARIABLE) |
 | `sss_time_cyclic` | `true` |  | sss_file is a climatology wrapped with sss_cycle_period |
 | `sss_cycle_period` | `3.1536e+7` | s | Climatology period for sss_time_cyclic |
-| `max_delta_sss` | `999.0` | g/kg | Cap on |S_target - S| (OM3 MAX_DELTA_SRESTORE); 999 = no clamp |
+| `max_delta_sss` | `999.0` | g/kg | Cap on abs(S_target - S) (OM3 MAX_DELTA_SRESTORE); 999 = no clamp |
 | `sss_adjust_net_zero` | `false` |  | Remove the global net restoring salt flux (OM3 ADJUST_NET_SRESTORE_TO_ZERO); needs sss_file |
-| `sss_adjust_by_scaling` | `false` |  | Net removal by scaling the larger of the +/- area integrals (OM3 ADJUST_NET_SRESTORE_BY_SCALING); .false. = subtract the mean |
-| `sss_as_sflux` | `false` |  | OM3 SRESTORE_AS_SFLUX; the only form here, so required .true. with sss_file |
-| `sss_convention` | `"model"` |  | Convention of the file: model (as-is) | practical (SP, converted to SA under ts_convention=cons_abs) |
+| `sss_adjust_by_scaling` | `false` |  | Net removal by scaling the larger of the +/- area integrals (OM3 ADJUST_NET_SRESTORE_BY_SCALING); false = subtract the mean |
+| `sss_as_sflux` | `false` |  | OM3 SRESTORE_AS_SFLUX; the only form here, so required true with sss_file |
+| `sss_convention` | `"model"` |  | Convention of the file: model (as-is), or practical (SP, converted to SA under ts_convention=cons_abs) |
 
 ### [ocean.geothermal]
 
@@ -861,7 +861,7 @@ Split-explicit barotropic substep controls.
 | `correction_h_weighted` | `false` |  | RETIRED h-weighted BT-corrector fold (refused when set) |
 | `visc_rem_chain` | `true` |  | PR-3 (D1): ONE switch for exactly MOM6's visc_rem/av_rem/bt_rem set -- equivalent to switching on the visc_rem producer plus forcing_visc_rem + renorm_visc_rem + bt_rem_from_visc_rem all at once (never a superset); the BT-correction fold stays UNIFORM (MOM6 accel_layer_u never weights it; correction_visc_rem, which used to, is retired). strong_drag/rescale_strong_drag stay separate keys (their own MOM6 params). Still requires [ocean.vdiff] implicit_drag or bbl_glue, else visc_rem is inert (=1, warned). |
 | `correction_visc_rem` | `false` |  | RETIRED (refused when set) |
-| `bt_rem_from_visc_rem` | `.false.` |  | bt_rem_u/v = mask*av_rem**(1/n_inner), av_rem the frhat-weighted depth mean of visc_rem (MOM6's barotropic solver); self-sufficient (the producer runs whenever this is on), mutually exclusive with substep_drag. An equivalent subset of visc_rem_chain, kept for granular testing -- prefer visc_rem_chain. |
+| `bt_rem_from_visc_rem` | `false` |  | bt_rem_u/v = mask*av_rem**(1/n_inner), av_rem the frhat-weighted depth mean of visc_rem (MOM6's barotropic solver); self-sufficient (the producer runs whenever this is on), mutually exclusive with substep_drag. An equivalent subset of visc_rem_chain, kept for granular testing -- prefer visc_rem_chain. |
 | `strong_drag` | `false` |  | MOM6 BT_STRONG_DRAG: rational-approximation bt_rem form n_inner*av_rem/(1+(n_inner-1)*av_rem) instead of the plain power; requires bt_rem_from_visc_rem (or visc_rem_chain) |
 | `rescale_strong_drag` | `false` |  | MOM6 RESCALE_STRONG_DRAG: rescale the BT-correction increment by min(bt_rem**n_inner/av_rem, 1.0); requires strong_drag |
 | `split_scheme` | `"pred_corr"` |  | Outer split-explicit time scheme: pred_corr (DEFAULT; MOM6 predictor-corrector, slow tendencies on the u_av/h_av step time-means, forward-backward gravity-wave pairing; lifts the internal-wave dt ceiling) or ssp_rk2 (EXPERIMENTAL; two-stage SSP average, widest envelope — the only scheme wired through eulerian_z and wet/dry — but it spuriously grows internal gravity waves out of a stratified REST state, En 2.992E-05 vs 1.739E-09 at day 25 on resting_stratified_channel.toml; a (omega*dt)^4 noise floor, so forced viscous runs sit decades above it and quiescent or long spin-up runs do not) |
@@ -870,9 +870,9 @@ Split-explicit barotropic substep controls.
 | `forcing_visc_rem` | `false` |  | MOM6 wt_u parity: h*visc_rem-weight the BT forcing depth-mean so friction-damped (glued) layers do not force the fast loop; self-sufficient (the producer runs whenever this is on). An equivalent subset of visc_rem_chain, kept for granular testing -- prefer visc_rem_chain. |
 | `frhat_scheme` | `"hybrid"` |  | Per-layer barotropic face-thickness closure for every depth mean that reads a face thickness (derive_bt_from_layers, face_depth_mean_u/v, face_depth_mean_rem_u/v's wt_u, apply_bt_correction's open/visc_rem folds, and av_rem via face_depth_mean_u/v): arithmetic (DEFAULT, bit-identical -- the plain two-abutting-cell mean) or hybrid (MOM6 btcalc HVEL_SCHEME=HYBRID -- arithmetic mean above the shallower column's bed, harmonic mean below it, suppressing a thin partial-bed layer's weight next to a thick abutting one) |
 | `correction_bc_pgf` | `false` |  | Per-layer baroclinic-PGF retro-correction for the eta change (requires [ocean.pgf] form='fv_mom6') |
-| `bc_pgf_forcing` | `true` |  | Force the BT substep with the depth mean of the full slow layer PGF, shedding only the free-surface term the PGF itself carries (MOM6 BT_force/eta_PF); .false. = legacy split that discarded the depth-mean baroclinic PGF (no JEBAR) |
+| `bc_pgf_forcing` | `true` |  | Force the BT substep with the depth mean of the full slow layer PGF, shedding only the free-surface term the PGF itself carries (MOM6 BT_force/eta_PF); false = legacy split that discarded the depth-mean baroclinic PGF (no JEBAR) |
 | `substep_drag` | `false` |  | Apply a per-substep BT velocity damping factor |
-| `substep_zeta_ke` | `true` |  | Integrate live zeta_bt + KE-gradient in the BT fast loop (.false. = MOM6 parity: planetary Coriolis only, zeta/KE frozen in the slow forcing) |
+| `substep_zeta_ke` | `true` |  | Integrate live zeta_bt + KE-gradient in the BT fast loop (false = MOM6 parity: planetary Coriolis only, zeta/KE frozen in the slow forcing) |
 | `wave_drag` | `false` |  | Barotropic linear wave drag master switch (MOM6 BT_LINEAR_WAVE_DRAG) |
 | `wave_drag_form` | `"uniform"` |  | Wave-drag r_H filler |
 | `wave_drag_scale` | `1.0` |  | Global tuning multiplier on r_H (MOM6 BT_WAVE_DRAG_SCALE) |
@@ -883,7 +883,7 @@ Split-explicit barotropic substep controls.
 | `wave_drag_file` | `""` |  | Reserved for PR-14 (MOM6 BT_WAVE_DRAG_FILE); unused today |
 | `wave_drag_var` | `"rH"` |  | Reserved for PR-14 (MOM6 BT_WAVE_DRAG_VAR); unused today |
 | `bt_halo` | `-1` |  | Wide-halo BT march-in width (-1 = auto, the default: on more than one rank the widest of 8 / 4 / 2 that the tile and n_inner allow, 0 on one rank, on a tile too small, when n_inner is too small to gain, and for every configuration with no bitwise-proven wide-halo case: sponge / clamped / nested / inflow / discharge edges, Orlanski radiation, open-edge nudging or reservoirs, map-driven sponge, ice-shelf cavity (dyn or melt), wet/dry, Chapman edges, use_cont_type, upstream_h_face, inhalo_march, dtbt_reset_period >= 0; one rank-0 log line names the reason; 0 = explicit off). > 0: verified bitwise equal to the one-rank bt_halo = 0 run on walls, periodic, Flather (legacy and full) and tidal edges, land (incl. land meeting an open edge), lon-lat and supergrid metrics, porous barriers, z-level closed faces, body tides, scalar SAL, surface-pressure loading, wave and substep drag, the viscous-remnant chain, sea ice and the tripolar north fold (px = 1 and the owner-routed px > 1 fold); the wide exchanges are packed (one message per neighbour per direction pass, cadence nghost + W - 2 substeps, W = bt_halo rounded down to even). An explicit value is always honoured; it is refused with wet/dry, use_cont_type, upstream_h_face, Chapman edges, the ice-shelf cavity, inhalo_march, dtbt_reset_period >= 0 and a tile narrower than nghost + W (one cell more across the fold) |
-| `inhalo_march` | `.false.` |  | EXPERIMENTAL: in-halo BT march -- exchange the fast-loop ghost bands once per (nghost-1) substeps inside the existing halo; N ranks bitwise == 1 rank; exclusive with bt_halo > 0, wet/dry, use_cont_type, upstream_h_face, tides, psurf |
+| `inhalo_march` | `false` |  | EXPERIMENTAL: in-halo BT march -- exchange the fast-loop ghost bands once per (nghost-1) substeps inside the existing halo; N ranks bitwise == 1 rank; exclusive with bt_halo > 0, wet/dry, use_cont_type, upstream_h_face, tides, psurf |
 | `inhalo_stride` | `0` |  | Substeps per ghost exchange under inhalo_march (0 = derive nghost-1; refused above nghost-1, which breaks the bitwise contract) |
 
 ### [ocean.debug]
@@ -935,7 +935,7 @@ Pressure-gradient-force kernel selector + knobs.
 | `mass_weight` | `false` |  | FV_MOM6 shelf-break hWght mass-weighting at unequal-depth faces |
 | `reconstruct_for_pressure` | `false` |  | FV_MOM6 in-layer PLM/PPM T/S reconstruction for the density integral |
 | `recon_scheme` | `1` |  | In-layer reconstruction scheme: 1=PLM, 2=PPM |
-| `insitu_density` | `true` |  | FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); .false. = legacy potential density at [ocean.eos] p_ref. Inert for the linear EOS |
+| `insitu_density` | `true` |  | FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); false = legacy potential density at [ocean.eos] p_ref. Inert for the linear EOS |
 | `p_top_in_bc` | `false` |  | FV_MOM6: add the top-of-column load ms%p_top to the pressure-stack surface boundary condition pa(nz+1) = rho_ref*g*eta + p_top |
 
 ### [ocean.eos]
@@ -1011,14 +1011,14 @@ Lateral-viscosity closure + coefficients.
 | `nu_4_max` | `1.0e+12` | m^4/s | Cap on per-face biharmonic viscosity |
 | `nu_h` | `0.0` | m^2/s | Constant horizontal eddy viscosity |
 | `nu_4` | `0.0` | m^4/s | Constant biharmonic eddy viscosity |
-| `no_slip` | `false` |  | Coastal lateral BC: .false.=free-slip (×wet_q), .true.=no-slip (×(2-wet_q)) |
+| `no_slip` | `false` |  | Coastal lateral BC: false=free-slip (×wet_q), true=no-slip (×(2-wet_q)) |
 | `stress_tensor` | `false` |  | MOM6 thickness-weighted stress-div operator + per-cell CFL + coast-mask |
 | `bound_coef` | `0.8` |  | Per-cell viscosity-CFL safety coefficient (MOM6 HORVISC_BOUND_COEF) |
 | `bound_kh` | `false` |  | Per-face harmonic viscosity CFL clamp on the velocity-Laplacian paths (MOM6 BOUND_KH) |
 | `resoln_scaled_visc` | `false` |  | Scale dynamic LAPLACIAN viscosity (Leith/Smag_KH A_h, not biharmonic) by VarMix Res_fn (MOM6 RESOLN_SCALED_KH) |
-| `kh_vel_scale_live` | `0.0` | m/s | Live velocity-scale viscosity Kh=U*dx*|u| (0=off; distinct from kh_vel_scale floor) |
-| `kh_sin_lat` | `0.0` | m^2/s | Latitude Laplacian viscosity floor kh_sin_lat*|sin(lat)|^kh_pwr_of_sine (0=off; MOM6 KH_SIN_LAT) |
-| `kh_pwr_of_sine` | `4.0` |  | Exponent of |sin(lat)| in the kh_sin_lat floor (MOM6 KH_PWR_OF_SINE) |
+| `kh_vel_scale_live` | `0.0` | m/s | Live velocity-scale viscosity Kh=U*dx*abs(u) (0=off; distinct from kh_vel_scale floor) |
+| `kh_sin_lat` | `0.0` | m^2/s | Latitude Laplacian viscosity floor kh_sin_lat*abs(sin(lat))^kh_pwr_of_sine (0=off; MOM6 KH_SIN_LAT) |
+| `kh_pwr_of_sine` | `4.0` |  | Exponent of abs(sin(lat)) in the kh_sin_lat floor (MOM6 KH_PWR_OF_SINE) |
 | `bound_thin_layer` | `false` |  | stress_tensor: thin-layer ratio on Kh bound + harmonic corner thickness + T-masked h_u/h_v |
 | `biharm_stress` | `false` |  | stress_tensor: biharmonic inside the stress tensor with the joint Laplacian+biharmonic bound |
 | `kh_bg_at_points` | `false` |  | stress_tensor: Laplacian floor (vel-scale, sin-lat) built AT T and corner points |
@@ -1036,7 +1036,7 @@ Vertical-mixing module switches + knobs.
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `use_closure` | `true` |  | Master switch for the interior closure (PP81 or interior_closure) and its contributors |
-| `interior_closure` | `"pp81"` |  | Interior closure under use_closure: pp81 (default) | none (background + other schemes only) |
+| `interior_closure` | `"pp81"` |  | Interior closure under use_closure: pp81 (default), or none (background + other schemes only) |
 | `use_kpp` | `true` |  | KPP surface-boundary-layer overlay (needs use_closure) |
 | `direct_stress` | `false` |  | Spread wind stress over hmix_stress (MOM6 DIRECT_STRESS) |
 | `hmix_stress` | `20.0` | m | Surface-slab thickness for direct_stress |
@@ -1046,8 +1046,8 @@ Vertical-mixing module switches + knobs.
 | `dt_therm_ratio` | `1` |  | Thermo step runs at ratio*dt_dyn (MOM6 DT_THERM) |
 | `diabatic_first` | `true` |  | Thermo step + ALE remap lead (T) or close (F, OM3) each dt_therm interval (MOM6 DIABATIC_FIRST) |
 | `dt_tracer_advect_ratio` | `1` |  | Horizontal tracer advect runs at ratio*dt_dyn (MOM6 DT_TRACER_ADVECT) |
-| `tracer_advection_scheme` | `"ppm"` |  | Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm|ppm_h3 |
-| `tracer_recon` | `"ppm"` |  | Windowed tracer-advect drain face reconstruction (ocean): ppm|weno5|weno7|weno9 |
+| `tracer_advection_scheme` | `"ppm"` |  | Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm, ppm_h3 |
+| `tracer_recon` | `"ppm"` |  | Windowed tracer-advect drain face reconstruction (ocean): ppm, weno5, weno7, weno9 |
 | `kv_max` | `1.7976931348623157e+308` | m^2/s | Assembly ceiling on kv; huge=off (MOM6 Kd_max momentum) |
 | `kd_max` | `1.7976931348623157e+308` | m^2/s | Assembly ceiling on kt/ks; huge=off (MOM6 Kd_max) |
 | `kd_smooth_iterations` | `0` |  | 1-2-1 smoothing passes on kv/kt (MOM6 Kd_smooth) |
@@ -1066,11 +1066,11 @@ Vertical-mixing module switches + knobs.
 | `pp81_nu_bg` | `1.0e-4` | m^2/s | PP81 background viscosity (also seeds vmix%kv_bg) |
 | `pp81_kappa_bg` | `1.0e-5` | m^2/s | PP81 background diffusivity (also seeds vmix%kt_bg/ks_bg) |
 | `pp81_alpha` | `5.0` |  | PP81 Richardson-number scaling coefficient (paper value 5) |
-| `shear2_floor` | `1.0e-10` | 1/s^2 | Floor on |du/dz|^2+|dv/dz|^2 in the PP81 Ri denominator |
+| `shear2_floor` | `1.0e-10` | 1/s^2 | Floor on abs(du/dz)^2+abs(dv/dz)^2 in the PP81 Ri denominator |
 | `kpp_ri_crit` | `0.3` |  | Critical bulk Richardson number for KPP BL-depth |
 | `kpp_cs_nonlocal` | `6.3` |  | KPP non-local (counter-gradient) transport coefficient C_s |
 | `kpp_c_vt2` | `1.8` |  | KPP unresolved-turbulence V_t^2 coefficient (0 disables V_t^2) |
-| `buoyancy_coeffs` | `"constant"` |  | Source of alpha/beta for KPP B_0 + double diffusion: constant (scalar [ocean.ic] pair) | eos (active EOS derivatives) |
+| `buoyancy_coeffs` | `"constant"` |  | Source of alpha/beta for KPP B_0 + double diffusion: constant (scalar [ocean.ic] pair), or eos (active EOS derivatives) |
 
 ### [ocean.vdiff]
 
@@ -1083,11 +1083,11 @@ Backward-Euler vertical-friction solver knobs.
 | `implicit_drag` | `false` |  | Fold bottom drag into the vdiff bed (k=1) diagonal |
 | `implicit_top_drag` | `false` |  | Fold the ice-shelf top drag into the vdiff surface (k=nz) diagonal, masking the wind RHS under cover |
 | `hvel_mom6` | `true` |  | MOM6 HARMONIC_VISC parity: harmonic momentum face thickness with the near-bed upwind blend, and arithmetic h_shear. Suppresses grounded-sliver momentum as MOM6 does |
-| `hvel_harmonic` | `false` |  | MOM6 HARMONIC_VISC for the hvel_mom6 face thickness: .false. = MOM6 default (arithmetic + z_clear near-bed harmonic blend), .true. = harmonic + near-bed upwind-arithmetic blend |
+| `hvel_harmonic` | `false` |  | MOM6 HARMONIC_VISC for the hvel_mom6 face thickness: false = MOM6 default (arithmetic + z_clear near-bed harmonic blend), true = harmonic + near-bed upwind-arithmetic blend |
 | `hbbl_visc` | `10.0` | m | Bottom-layer scale for the hvel_mom6 botfn blend without the BBL glue, and the glue's HBBL when ocean_bdrag hbbl = 0 (MOM6 HBBL) |
 | `bbl_glue` | `true` |  | MOM6 BOTTOMDRAGLAW: per-face set_viscous_BBL kv_bbl/bbl_thick from the ocean_bdrag law (quadratic or linear); kv_bbl botfn glue at near-bed interfaces + piston bed row replace the bed drag apply. Requires hvel_mom6 |
 | `bbl_piston` | `3.0e-4` | m/s | Historical constant BBL piston u* (hand-built slots only; a configured glue takes its drag from ocean_bdrag) |
-| `hvel_upwind` | `true` |  | Near-bed upwind blend in the hvel_mom6 thickness build (.false. = pure harmonic; the u-sign blend flip-flops on roundoff at rest and collapses the BBL glue, PGF_BUG.md par.9.8) |
+| `hvel_upwind` | `true` |  | Near-bed upwind blend in the hvel_mom6 thickness build (false = pure harmonic; the u-sign blend flip-flops on roundoff at rest and collapses the BBL glue, PGF_BUG.md par.9.8) |
 
 ### [ocean.continuity]
 
@@ -1313,7 +1313,7 @@ Ocean diag-manager output controls.
 | `rho_levels` | `[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]` | kg/m^3 | Output potential-density bin edges when vgrid=density; strictly increasing, light->dense |
 | `n_rho_levels` | `0` |  | Number of rho_levels entries used (0 = none) |
 | `mask_vanished_layers` | `false` |  | Mask below-bottom/pinched remap cells to missing_value (default off) |
-| `reproducing_sums` | `true` |  | Order-invariant EFP console totals + budget terms: identical console on every rank count, exact drift residual (.false. = the pre-v0.1.0 FP sums) |
+| `reproducing_sums` | `true` |  | Order-invariant EFP console totals + budget terms: identical console on every rank count, exact drift residual (false = the pre-v0.1.0 FP sums) |
 | `output_precision` | `"double"` |  | Element width of the diag NetCDF data vars; 'single' halves the bytes written (restarts/gauges/console totals stay double regardless) |
 | `diag_remap_scheme` | `"ppm"` |  | Reconstruction for the conservative diagnostic vertical remap |
 | `diags` | `""` |  | Unified diag list modifying the default set: name[:off][:cadence][:op] (e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); default empty = canonical set |
@@ -1376,4 +1376,4 @@ Open-boundary condition config: per-edge BC type, clamped/inflow Dirichlet value
 | `north_tidal_phase` | `[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]` | rad | Constituent phases, north edge |
 | `north_tidal_omega` | `[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]` | rad/s | Constituent angular frequencies, north edge |
 | `obc_tidal_nodal` | `false` |  | Apply the 18.6-yr nodal factor + equilibrium/nodal phase to the open-boundary tidal elevation forcing (shares the [ocean.tides] astro generator); when true *_tidal_phase becomes a Greenwich phase lag |
-| `mask_wall_velocity` | `true` |  | Zero the T-cell wet-mask in the ghost cells beyond every solid WALL edge at setup, so wall-normal C-grid face velocities are masked rather than left as garbage (default ON; set .false. to reproduce a pre-fix legacy closed-basin baseline) |
+| `mask_wall_velocity` | `true` |  | Zero the T-cell wet-mask in the ghost cells beyond every solid WALL edge at setup, so wall-normal C-grid face velocities are masked rather than left as garbage (default ON; set false to reproduce a pre-fix legacy closed-basin baseline) |

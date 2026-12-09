@@ -867,7 +867,7 @@ defaults" (`read_config_from_toml_string("")`, the Python `Config()` path).
 The model's input used to be Fortran namelists; that reader has been removed.
 
 The tables below cover the **core** groups. The ~46 `[ocean.*]`
-sub-inputs (one per physics concern — `coriolis`, `pgf`, `bt`,
+tables (one per physics concern — `coriolis`, `pgf`, `bt`,
 `bdrag`, `hvisc`, `hdiff`, `vmix`, `vdiff`, `thermo`, `continuity`,
 `topo`, `grid`, `ic`, `diag`, `bc`, `sponge`, `tides`, `epbl`,
 `kappa_shear`, `meke`, `gm`, `redi`, `foxkemper`, `porous`, `wetdry`,

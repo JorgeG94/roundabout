@@ -1223,7 +1223,7 @@ class OceanRedi(Group):
 
     continuous = Bool(
         'continuous',
-        doc='Continuous variant (discontinuous deferred R4; .false. rejected)',
+        doc='Continuous variant (discontinuous deferred R4; false rejected)',
         units='',
         required=False,
         default=True,
@@ -1390,7 +1390,7 @@ class OceanVarmix(Group):
 
     visbeck_l_scale = Real(
         'visbeck_l_scale',
-        doc='Visbeck length scale L (m); if < 0, |L|²·areaCu',
+        doc='Visbeck length scale L (m); if < 0, abs(L)²·areaCu',
         units='m',
         required=False,
         default=0.0,
@@ -1581,7 +1581,7 @@ class OceanMeke(Group):
 
     use_bbl_drag = Bool(
         'use_bbl_drag',
-        doc='Add resolved |u_bed|^2 to the MEKE bottom-drag rate (default off ⇒ bit-identical)',
+        doc='Add resolved u_bed^2 to the MEKE bottom-drag rate (default off ⇒ bit-identical)',
         units='',
         required=False,
         default=False,
@@ -1756,7 +1756,7 @@ class OceanTidalMixing(Group):
 
     tideamp_source = Enum(
         'tideamp_source',
-        doc='Tidal speed source: uniform (utide) | file (static 2-D field; needs e_compute)',
+        doc='Tidal speed source: uniform (utide), or file (static 2-D field; needs e_compute)',
         units='',
         required=False,
         default='uniform',
@@ -1783,7 +1783,7 @@ class OceanTidalMixing(Group):
 
     h2_source = Enum(
         'h2_source',
-        doc='Roughness-variance source: uniform (h2_rough) | file (static 2-D field; needs e_compute)',
+        doc='Roughness-variance source: uniform (h2_rough), or file (static 2-D field; needs e_compute)',
         units='',
         required=False,
         default='uniform',
@@ -1818,7 +1818,7 @@ class OceanTidalMixing(Group):
 
     energy_limiter = Enum(
         'energy_limiter',
-        doc='kd_max handling: clamp (clip Kd, discard power) | reinject (cap layer TKE, pass excess up) (OM3: reinject)',
+        doc='kd_max handling: clamp (clip Kd, discard power), or reinject (cap layer TKE, pass excess up) (OM3: reinject)',
         units='',
         required=False,
         default='clamp',
@@ -1827,7 +1827,7 @@ class OceanTidalMixing(Group):
 
     bed_share = Enum(
         'bed_share',
-        doc='Bed-layer power share: discard | lump into the first interior layer (OM3: lump)',
+        doc='Bed-layer power share: discard, or lump into the first interior layer (OM3: lump)',
         units='',
         required=False,
         default='discard',
@@ -1836,7 +1836,7 @@ class OceanTidalMixing(Group):
 
     n2_layer_form = Enum(
         'n2_layer_form',
-        doc='Layer N^2: legacy (interface value) | mean_interfaces (mean of the two bounding jumps; always under polzin) (OM3: mean_interfaces)',
+        doc='Layer N^2: legacy (interface value), or mean_interfaces (mean of the two bounding jumps; always under polzin) (OM3: mean_interfaces)',
         units='',
         required=False,
         default='legacy',
@@ -1845,7 +1845,7 @@ class OceanTidalMixing(Group):
 
     profile = Enum(
         'profile',
-        doc='Vertical structure: stlaurent (exponential) | polzin (WKB-stretched algebraic; needs e_compute) (OM3: polzin)',
+        doc='Vertical structure: stlaurent (exponential), or polzin (WKB-stretched algebraic; needs e_compute) (OM3: polzin)',
         units='',
         required=False,
         default='stlaurent',
@@ -2244,7 +2244,7 @@ class OceanCavityDyn(Group):
 
     enable = Bool(
         'enable',
-        doc='Master switch (single-rank, split solver, fv_mom6 PGF, sigma/z_fixed only)',
+        doc='Master switch (split solver, fv_mom6 PGF, sigma/z_fixed only; multi-rank with a few refused combinations)',
         units='',
         required=False,
         default=False,
@@ -2743,7 +2743,7 @@ class OceanEpbl(Group):
 
     omega_frac = Real(
         'omega_frac',
-        doc='Blend |f| with 2*Omega',
+        doc='Blend abs(f) with 2*Omega',
         units='',
         required=False,
         default=0.0,
@@ -2759,7 +2759,7 @@ class OceanEpbl(Group):
 
     combine = Enum(
         'combine',
-        doc='Combine vs interior closure kv/kt: add | max | max_shear (bg + max(epbl, kappa-shear))',
+        doc='Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, kappa-shear))',
         units='',
         required=False,
         default='add',
@@ -2929,7 +2929,7 @@ class OceanFoxkemper(Group):
 
     f_floor = Real(
         'f_floor',
-        doc='|f| regularisation floor',
+        doc='abs(f) regularisation floor',
         units='1/s',
         required=False,
         default=1e-05,
@@ -2953,7 +2953,7 @@ class OceanFoxkemper(Group):
 
     use_mom_mixrate = Bool(
         'use_mom_mixrate',
-        doc='FK11 momentum-mixrate timescale (PRODUCTION-RECOMMENDED) vs bare Ce/|f|',
+        doc='FK11 momentum-mixrate timescale (PRODUCTION-RECOMMENDED) vs bare Ce/abs(f)',
         units='',
         required=False,
         default=False,
@@ -3192,7 +3192,7 @@ class OceanThermo(Group):
 
     kpp_sw_method = Enum(
         'kpp_sw_method',
-        doc='KPP shortwave-in-BL method: all_sw | mxl_sw | lv1_sw',
+        doc='KPP shortwave-in-BL method: all_sw, mxl_sw, or lv1_sw',
         units='',
         required=False,
         default='mxl_sw',
@@ -3265,7 +3265,7 @@ class OceanThermo(Group):
 
     sw_scheme = Enum(
         'sw_scheme',
-        doc='Penetrating-SW scheme: default (two-band) | manizza05 (chlorophyll-dependent N-band, Manizza et al. 2005)',
+        doc='Penetrating-SW scheme: default (two-band), or manizza05 (chlorophyll-dependent N-band, Manizza et al. 2005)',
         units='',
         required=False,
         default='default',
@@ -3796,7 +3796,7 @@ class OceanIceThermo(Group):
 
     update_ocn_f = Bool(
         'update_ocn_f',
-        doc='Frazil fresh water/salt fluxes to the ocean (OM3 .true.)',
+        doc='Frazil fresh water/salt fluxes to the ocean (OM3 true)',
         units='',
         required=False,
         default=False,
@@ -3891,7 +3891,7 @@ class OceanIceThermo(Group):
 
     calc_Tsfc = Bool(
         'calc_Tsfc',
-        doc='Solve for the surface temperature (.false. is refused)',
+        doc='Solve for the surface temperature (false is refused)',
         units='',
         required=False,
         default=True,
@@ -3899,7 +3899,7 @@ class OceanIceThermo(Group):
 
     semi_implicit_Tsfc = Bool(
         'semi_implicit_Tsfc',
-        doc='Semi-implicit surface temperature coupling (.true. is refused)',
+        doc='Semi-implicit surface temperature coupling (true is refused)',
         units='',
         required=False,
         default=False,
@@ -3980,7 +3980,7 @@ class OceanIceSw(Group):
 
     sw_redist = Bool(
         'sw_redist',
-        doc='Move shortwave absorbed in a near-melting layer to the surface (OM3 .true.)',
+        doc='Move shortwave absorbed in a near-melting layer to the surface (OM3 true)',
         units='',
         required=False,
         default=False,
@@ -4082,7 +4082,7 @@ class OceanIceAtm(Group):
 
     highfreq = Bool(
         'highfreq',
-        doc='Relative-wind (ice-velocity) stress with a 0.5 m/s floor (OM3 .true.)',
+        doc='Relative-wind (ice-velocity) stress with a 0.5 m/s floor (OM3 true)',
         units='',
         required=False,
         default=False,
@@ -4123,7 +4123,7 @@ class OceanIceAtm(Group):
 
     formdrag = Bool(
         'formdrag',
-        doc='Form drag (.true. is refused)',
+        doc='Form drag (true is refused)',
         units='',
         required=False,
         default=False,
@@ -4131,7 +4131,7 @@ class OceanIceAtm(Group):
 
     calc_strair = Bool(
         'calc_strair',
-        doc='Compute the wind stress in the ice model (.false. is refused)',
+        doc='Compute the wind stress in the ice model (false is refused)',
         units='',
         required=False,
         default=True,
@@ -4567,7 +4567,7 @@ class OceanRestore(Group):
 
     max_delta_sss = Real(
         'max_delta_sss',
-        doc='Cap on |S_target - S| (OM3 MAX_DELTA_SRESTORE); 999 = no clamp',
+        doc='Cap on abs(S_target - S) (OM3 MAX_DELTA_SRESTORE); 999 = no clamp',
         units='g/kg',
         required=False,
         default=999.0,
@@ -4585,7 +4585,7 @@ class OceanRestore(Group):
 
     sss_adjust_by_scaling = Bool(
         'sss_adjust_by_scaling',
-        doc='Net removal by scaling the larger of the +/- area integrals (OM3 ADJUST_NET_SRESTORE_BY_SCALING); .false. = subtract the mean',
+        doc='Net removal by scaling the larger of the +/- area integrals (OM3 ADJUST_NET_SRESTORE_BY_SCALING); false = subtract the mean',
         units='',
         required=False,
         default=False,
@@ -4593,7 +4593,7 @@ class OceanRestore(Group):
 
     sss_as_sflux = Bool(
         'sss_as_sflux',
-        doc='OM3 SRESTORE_AS_SFLUX; the only form here, so required .true. with sss_file',
+        doc='OM3 SRESTORE_AS_SFLUX; the only form here, so required true with sss_file',
         units='',
         required=False,
         default=False,
@@ -4601,7 +4601,7 @@ class OceanRestore(Group):
 
     sss_convention = Str(
         'sss_convention',
-        doc='Convention of the file: model (as-is) | practical (SP, converted to SA under ts_convention=cons_abs)',
+        doc='Convention of the file: model (as-is), or practical (SP, converted to SA under ts_convention=cons_abs)',
         units='',
         required=False,
         default='model',
@@ -4901,7 +4901,7 @@ class OceanBt(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path='RETIRED -- the h-weighted barotropic-correction fold was energy-non-conserving (a positive 0.5*D^2*H*(kappa-1) source plus shear feedback) and MOM6 has no such fold; setting it .true. is a fail-loud configure error (validate_config). Drag-aware damping is visc_rem_chain (it does not re-weight this fold -- correction_visc_rem, which used to, is itself retired).',
+        dead_on_ocean_path='RETIRED -- the h-weighted barotropic-correction fold was energy-non-conserving (a positive 0.5*D^2*H*(kappa-1) source plus shear feedback) and MOM6 has no such fold; setting it true is a fail-loud configure error (validate_config). Drag-aware damping is visc_rem_chain (it does not re-weight this fold -- correction_visc_rem, which used to, is itself retired).',
     )
 
     visc_rem_chain = Bool(
@@ -4918,7 +4918,7 @@ class OceanBt(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="RETIRED -- MOM6's accel_layer_u applies the BT-correction acceleration UNIFORMLY across every layer, then the SAME implicit friction the glue uses distributes it -- never twice. This fold re-weighted it a second time by visc_rem/<visc_rem>_h, an unbounded ratio that NaNs the 1-degree Southern Ocean z* open-step case under bbl_glue at step ~40. Setting it .true. is a fail-loud configure error (validate_config). Use visc_rem_chain instead.",
+        dead_on_ocean_path="RETIRED -- MOM6's accel_layer_u applies the BT-correction acceleration UNIFORMLY across every layer, then the SAME implicit friction the glue uses distributes it -- never twice. This fold re-weighted it a second time by visc_rem/<visc_rem>_h, an unbounded ratio that NaNs the 1-degree Southern Ocean z* open-step case under bbl_glue at step ~40. Setting it true is a fail-loud configure error (validate_config). Use visc_rem_chain instead.",
     )
 
     bt_rem_from_visc_rem = Bool(
@@ -5001,7 +5001,7 @@ class OceanBt(Group):
 
     bc_pgf_forcing = Bool(
         'bc_pgf_forcing',
-        doc='Force the BT substep with the depth mean of the full slow layer PGF, shedding only the free-surface term the PGF itself carries (MOM6 BT_force/eta_PF); .false. = legacy split that discarded the depth-mean baroclinic PGF (no JEBAR)',
+        doc='Force the BT substep with the depth mean of the full slow layer PGF, shedding only the free-surface term the PGF itself carries (MOM6 BT_force/eta_PF); false = legacy split that discarded the depth-mean baroclinic PGF (no JEBAR)',
         units='',
         required=False,
         default=True,
@@ -5017,7 +5017,7 @@ class OceanBt(Group):
 
     substep_zeta_ke = Bool(
         'substep_zeta_ke',
-        doc='Integrate live zeta_bt + KE-gradient in the BT fast loop (.false. = MOM6 parity: planetary Coriolis only, zeta/KE frozen in the slow forcing)',
+        doc='Integrate live zeta_bt + KE-gradient in the BT fast loop (false = MOM6 parity: planetary Coriolis only, zeta/KE frozen in the slow forcing)',
         units='',
         required=False,
         default=True,
@@ -5351,7 +5351,7 @@ class OceanPgf(Group):
 
     insitu_density = Bool(
         'insitu_density',
-        doc='FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); .false. = legacy potential density at [ocean.eos] p_ref. Inert for the linear EOS',
+        doc='FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); false = legacy potential density at [ocean.eos] p_ref. Inert for the linear EOS',
         units='',
         required=False,
         default=True,
@@ -5737,7 +5737,7 @@ class OceanHvisc(Group):
 
     no_slip = Bool(
         'no_slip',
-        doc='Coastal lateral BC: .false.=free-slip (×wet_q), .true.=no-slip (×(2-wet_q))',
+        doc='Coastal lateral BC: false=free-slip (×wet_q), true=no-slip (×(2-wet_q))',
         units='',
         required=False,
         default=False,
@@ -5777,7 +5777,7 @@ class OceanHvisc(Group):
 
     kh_vel_scale_live = Real(
         'kh_vel_scale_live',
-        doc='Live velocity-scale viscosity Kh=U*dx*|u| (0=off; distinct from kh_vel_scale floor)',
+        doc='Live velocity-scale viscosity Kh=U*dx*abs(u) (0=off; distinct from kh_vel_scale floor)',
         units='m/s',
         required=False,
         default=0.0,
@@ -5785,7 +5785,7 @@ class OceanHvisc(Group):
 
     kh_sin_lat = Real(
         'kh_sin_lat',
-        doc='Latitude Laplacian viscosity floor kh_sin_lat*|sin(lat)|^kh_pwr_of_sine (0=off; MOM6 KH_SIN_LAT)',
+        doc='Latitude Laplacian viscosity floor kh_sin_lat*abs(sin(lat))^kh_pwr_of_sine (0=off; MOM6 KH_SIN_LAT)',
         units='m^2/s',
         required=False,
         default=0.0,
@@ -5793,7 +5793,7 @@ class OceanHvisc(Group):
 
     kh_pwr_of_sine = Real(
         'kh_pwr_of_sine',
-        doc='Exponent of |sin(lat)| in the kh_sin_lat floor (MOM6 KH_PWR_OF_SINE)',
+        doc='Exponent of abs(sin(lat)) in the kh_sin_lat floor (MOM6 KH_PWR_OF_SINE)',
         units='',
         required=False,
         default=4.0,
@@ -5891,7 +5891,7 @@ class OceanVmix(Group):
 
     interior_closure = Enum(
         'interior_closure',
-        doc='Interior closure under use_closure: pp81 (default) | none (background + other schemes only)',
+        doc='Interior closure under use_closure: pp81 (default), or none (background + other schemes only)',
         units='',
         required=False,
         default='pp81',
@@ -5976,7 +5976,7 @@ class OceanVmix(Group):
 
     tracer_advection_scheme = Enum(
         'tracer_advection_scheme',
-        doc='Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm|ppm_h3',
+        doc='Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm, ppm_h3',
         units='',
         required=False,
         default='ppm',
@@ -5985,7 +5985,7 @@ class OceanVmix(Group):
 
     tracer_recon = Enum(
         'tracer_recon',
-        doc='Windowed tracer-advect drain face reconstruction (ocean): ppm|weno5|weno7|weno9',
+        doc='Windowed tracer-advect drain face reconstruction (ocean): ppm, weno5, weno7, weno9',
         units='',
         required=False,
         default='ppm',
@@ -6156,7 +6156,7 @@ class OceanVmix(Group):
 
     shear2_floor = Real(
         'shear2_floor',
-        doc='Floor on |du/dz|^2+|dv/dz|^2 in the PP81 Ri denominator',
+        doc='Floor on abs(du/dz)^2+abs(dv/dz)^2 in the PP81 Ri denominator',
         units='1/s^2',
         required=False,
         default=1e-10,
@@ -6196,7 +6196,7 @@ class OceanVmix(Group):
 
     buoyancy_coeffs = Enum(
         'buoyancy_coeffs',
-        doc='Source of alpha/beta for KPP B_0 + double diffusion: constant (scalar [ocean.ic] pair) | eos (active EOS derivatives)',
+        doc='Source of alpha/beta for KPP B_0 + double diffusion: constant (scalar [ocean.ic] pair), or eos (active EOS derivatives)',
         units='',
         required=False,
         default='constant',
@@ -6224,7 +6224,7 @@ class OceanVdiff(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="RETIRED -- PR-3's audit found no MOM6 state-update equivalent: btstep_layer_accel applies the depth-mean barotropic acceleration uniformly across every layer, no visc_rem weight. Setting it .true. is a fail-loud configure error (validate_config). The real MOM6 visc_rem*velocity mechanisms are [ocean.bt] renorm_visc_rem and rescale_strong_drag.",
+        dead_on_ocean_path="RETIRED -- PR-3's audit found no MOM6 state-update equivalent: btstep_layer_accel applies the depth-mean barotropic acceleration uniformly across every layer, no visc_rem weight. Setting it true is a fail-loud configure error (validate_config). The real MOM6 visc_rem*velocity mechanisms are [ocean.bt] renorm_visc_rem and rescale_strong_drag.",
     )
 
     implicit_drag = Bool(
@@ -6253,7 +6253,7 @@ class OceanVdiff(Group):
 
     hvel_harmonic = Bool(
         'hvel_harmonic',
-        doc='MOM6 HARMONIC_VISC for the hvel_mom6 face thickness: .false. = MOM6 default (arithmetic + z_clear near-bed harmonic blend), .true. = harmonic + near-bed upwind-arithmetic blend',
+        doc='MOM6 HARMONIC_VISC for the hvel_mom6 face thickness: false = MOM6 default (arithmetic + z_clear near-bed harmonic blend), true = harmonic + near-bed upwind-arithmetic blend',
         units='',
         required=False,
         default=False,
@@ -6287,7 +6287,7 @@ class OceanVdiff(Group):
 
     hvel_upwind = Bool(
         'hvel_upwind',
-        doc='Near-bed upwind blend in the hvel_mom6 thickness build (.false. = pure harmonic; the u-sign blend flip-flops on roundoff at rest and collapses the BBL glue, PGF_BUG.md par.9.8)',
+        doc='Near-bed upwind blend in the hvel_mom6 thickness build (false = pure harmonic; the u-sign blend flip-flops on roundoff at rest and collapses the BBL glue, PGF_BUG.md par.9.8)',
         units='',
         required=False,
         default=True,
@@ -7683,7 +7683,7 @@ class OceanDiag(Group):
 
     reproducing_sums = Bool(
         'reproducing_sums',
-        doc='Order-invariant EFP console totals + budget terms: identical console on every rank count, exact drift residual (.false. = the pre-v0.1.0 FP sums)',
+        doc='Order-invariant EFP console totals + budget terms: identical console on every rank count, exact drift residual (false = the pre-v0.1.0 FP sums)',
         units='',
         required=False,
         default=True,
@@ -8175,7 +8175,7 @@ class OceanBc(Group):
 
     mask_wall_velocity = Bool(
         'mask_wall_velocity',
-        doc='Zero the T-cell wet-mask in the ghost cells beyond every solid WALL edge at setup, so wall-normal C-grid face velocities are masked rather than left as garbage (default ON; set .false. to reproduce a pre-fix legacy closed-basin baseline)',
+        doc='Zero the T-cell wet-mask in the ghost cells beyond every solid WALL edge at setup, so wall-normal C-grid face velocities are masked rather than left as garbage (default ON; set false to reproduce a pre-fix legacy closed-basin baseline)',
         units='',
         required=False,
         default=True,
@@ -8183,8 +8183,7 @@ class OceanBc(Group):
 
 
 #: schema group name -> generated Group subclass, in the order build_rdb_schema
-#: registers them. Combined with OceanBc (python/rdb/_config_bc.py)
-#: by python/rdb/_config.py to build the full Config object.
+#: registers them. python/rdb/_config.py builds the full Config object from it.
 GENERATED_GROUPS = {
     'sim': Sim,
     'grid': Grid,
