@@ -1,8 +1,8 @@
-!! Ice -> ocean adapters of the CICE-port sea ice: surface-flux fields and the face stress blend (roundabout-original).
+!! Ice -> ocean adapters of the CICE-port sea ice: surface-flux fields (roundabout-original).
 module rdb_ice_cice_adapters
    !! Turn the ice's window-mean cell fluxes (`ice_flux_avg_t`, or the fluxes of one
    !! step handed over directly) into the ocean's surface forcing fields
-   !! (MASTER_PLAN C.4), in the ocean's units and signs.  Each adapter is ONE small
+   !! in the ocean's units and signs.  Each adapter is ONE small
    !! device kernel over the OWNED cells (ghosts keep their seed); the ice-side
    !! signs are Icepack's (`rdb_ice_flux_state`).
    !!
@@ -12,7 +12,7 @@ module rdb_ice_cice_adapters
    !! | `fswthru` [W m-2, + down] | `sw_ice` (comp. on) / `Q_heat` (off) | `fswthru` | + warms, W m-2; `Q_heat` CONTAINS the shortwave; `sw_ice` enters `sw_net` (penetrates) |
    !! | `fsalt`, `fresh` [kg m-2 s-1] | `salt_ice` (comp. on) / `Q_salt` (off) | `1000*fsalt - S_surf*fresh` (+ `Q_salt_const` when off) | + salinifies, psu kg m-2 s-1 |
    !! | `fresh` | optional output of `ice_cice_apply_window` | `fresh` | + into ocean, kg m-2 s-1 |
-   !! | `fswthru_vis` | not adapted here (a visible-band consumer is not wired); stays in the averager's `acc_fswthru_vis` | | |
+   !! | `fswthru_vis` | not adapted (no visible-band consumer); the averager does not carry it | | |
    !!
    !! **Write order and ownership of the ocean slots (components on).**  Per outer step the
    !! ocean's shared components are written by `engine_step` (data forcing, atm state, bulk
@@ -82,7 +82,7 @@ module rdb_ice_cice_adapters
    !! the ice runs with `update_ocn_f = .true.` (the OM3 value); the adapters are
    !! agnostic and pass whatever the ice emitted.  With `.false.` the ice gains
    !! mass and salt the ocean does not lose: the coupling does NOT compensate (the
-   !! plan keeps the knob as legal and documented), and the ledger reports the
+   !! knob stays legal and documented), and the ledger reports the
    !! unpaid `rhoi*frazil_vol` as the water/salt residual.  The HEAT side is
    !! independent of the knob: frazil heat never enters `fhocn` (the ocean paid it
    !! when the bank was filled).
@@ -113,41 +113,24 @@ module rdb_ice_cice_adapters
    !! `tau` the ocean diagnoses / mirrors after the ice step is the HAND-OFF blend (the ice state of the
    !! step just finished), not the top-of-step blend the ocean dynamics consumed.
    !!
-   !! **Stress.**  `ice_cice_stress_blend` is the retarget point of the face stress
-   !! blend: the same `(1 - a)*tau_atm + a*tau_ice` as the SIS2 coupler with
-   !! `a` the face mean of the CICE aggregate `cice%aice` and `tau_ice` the
-   !! per-ice-area stress ON the ocean (`-strocn/ai`, MASTER_PLAN C.4) from the
-   !! dynamics.  **`tau_a` must be the UNWEIGHTED wind stress.**  The bulk forcing already
-   !! sends `aice0 x wind stress` to the faces now that the open fraction is live; blending
-   !! that again by `(1 - a)` weights the wind by open water twice.  The wiring PR snapshots
-   !! the stress BEFORE the open-water weighting and passes the snapshot.  The blend is
-   !! mirrored into `ice_cice_stress_mirror_t` (restart tags `ice_cice_tau_x/y`, the valid
-   !! scalar `ice_cice_tau_valid`, registered only under this scheme) and
-   !! `ice_cice_stress_resume_apply` restores it at configure, so the first ocean step after a
-   !! restart sees the blended stress, not the wind.
+   !! **Stress.**  Not adapted here.  The face stress of the CICE ice is blended on the C-grid by
+   !! the ice hooks (`rdb_ice_cice_hooks`), from the unweighted wind stress and the ice's stress on the
+   !! ocean, and rides the ocean's own restart entries.
    !!
-   !! **Hand-off order for the wiring PRs, every outer step:** ice step;
-   !! `ice_flux_avg_accumulate`; the stress blend; and at `is_thermo_step()` only:
-   !! `ice_cice_apply_window` (adapters, then `ice_flux_avg_reset`).
+   !! **Hand-off order, every outer step:** ice step; `ice_flux_avg_accumulate`; and at
+   !! `is_thermo_step()` only: `ice_cice_apply_window` (adapters, then `ice_flux_avg_reset`).
    !! `ice_cice_apply_window` refuses an EMPTY window (`n_acc = 0`) instead of
    !! zeroing the ocean's forcing.
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ocean_restart, only: restart_registry_t
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t, ocean_surface_stress_refresh_mag
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress, ocean_halo_exchange_centre_field
-   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
    use rdb_ice_flux_avg, only: ice_flux_avg_t, ice_flux_avg_reset, ice_flux_avg_scale
-   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux_impl
    implicit none
    private
 
-   public :: ice_cice_to_surface_flux, ice_cice_apply_window, ice_cice_stress_blend
-   public :: ice_cice_stress_mirror_t, ice_cice_stress_resume_apply
+   public :: ice_cice_to_surface_flux, ice_cice_apply_window
    public :: ICE_ADAPT_ERR_WINDOW
    public :: ice_adapt_heat_impl, ice_adapt_set_impl, ice_adapt_salt_impl
    public :: ICE_ADAPT_OK, ICE_ADAPT_ERR_SHAPE, ICE_ADAPT_ERR_EMPTY
@@ -164,29 +147,6 @@ module rdb_ice_cice_adapters
       !! The accumulated time differs from the expected thermo-window length; nothing ran.
    integer, parameter :: ICE_ADAPT_ERR_EMPTY = 2
       !! The averaging window holds no ice step; nothing ran, the ocean fields are untouched.
-
-   type :: ice_cice_stress_mirror_t
-      !! Restart-carried copy of the blended face stress (the new scheme's `tau_ocn_*`).
-      logical :: is_init = .false.
-      logical :: mapped = .false.
-      integer :: nx = 0
-         !! Total extent in x including ghosts.
-      integer :: ny = 0
-         !! Total extent in y including ghosts.
-      real(wp) :: valid = 0.0_wp
-         !! Host scalar: 1 once a blend was recorded or restored (never device-mapped).
-      real(wp), allocatable :: tau_x(:, :)
-         !! [N m-2] blended stress on the u faces `(nx+1, ny)`.
-      real(wp), allocatable :: tau_y(:, :)
-         !! [N m-2] blended stress on the v faces `(nx, ny+1)`.
-   contains
-      procedure, non_overridable :: init => mirror_init
-      procedure, non_overridable :: destroy => mirror_destroy
-      procedure, non_overridable :: enter_data => mirror_enter_data
-      procedure, non_overridable :: exit_data => mirror_exit_data
-      procedure, non_overridable :: bytes => mirror_bytes
-      procedure, non_overridable :: register_restart => mirror_register_restart
-   end type ice_cice_stress_mirror_t
 
 contains
 
@@ -250,7 +210,7 @@ contains
       !! returns `ICE_ADAPT_ERR_WINDOW` and touches nothing (a skipped or doubled ice step
       !! would otherwise be applied for the wrong duration).  `t_first_window` (>= 0): the one window
       !! that may be SHORT, the first after a cold start in the deferred order
-      !! (`diabatic_first = .false.`), whose hand-off comes `dt_therm_ratio - 1` steps in; a window
+      !! (`diabatic_first = false`), whose hand-off comes `dt_therm_ratio - 1` steps in; a window
       !! of exactly that length is accepted and its mean scaled by `t_acc/window_expected`, so the
       !! amount the ocean spends over the thermo interval is what the ice booked over its shorter
       !! window (mean flux times `window_expected` would hand it `ratio/(ratio-1)` too much).
@@ -374,124 +334,5 @@ contains
          Q_salt(i, j) = Q_const + PSU_PER_MASS_FRACTION*fsalt(i, j)
       end do
    end subroutine ice_adapt_salt_mass_impl
-
-   subroutine ice_cice_stress_blend(stress, tau_a_x, tau_a_y, tau_ice_x, tau_ice_y, cice, mirror, grid, bc)
-      !! Face stress blend of the CICE ice (retarget of `ice_ocean_stress_flux`):
-      !! `tau = (1 - a)*tau_atm + a*tau_ice`, `a` the face mean of `cice%aice` (half
-      !! weight at the array edge faces, as the SIS2 blend), a FULL overwrite of
-      !! `stress%tau_x/tau_y`, then `stress_mag` (and, with `grid` and `bc`, the seam
-      !! ghosts) is re-derived and the blend is copied into `mirror`.
-      !! **`tau_a_*` MUST BE THE UNWEIGHTED WIND STRESS** (`(nx+1, ny)` / `(nx, ny+1)`
-      !! snapshot taken BEFORE the bulk forcing's open-water weighting), else the wind is
-      !! weighted by open water twice; `tau_ice_*` is the per-ice-area stress on the ocean.
-      !! Nothing calls this under `scheme = "sis2"`.
-      type(ocean_surface_stress_t), intent(inout) :: stress
-      real(wp), intent(in) :: tau_a_x(:, :), tau_a_y(:, :), tau_ice_x(:, :), tau_ice_y(:, :)
-      type(ice_cice_state_t), intent(in) :: cice
-      type(ice_cice_stress_mirror_t), intent(inout) :: mirror
-      type(hgrid_t), intent(in), optional :: grid
-      type(ocean_bc_state_t), intent(in), optional :: bc
-
-      call ice_ocean_stress_flux_impl(stress%tau_x, stress%tau_y, tau_a_x, tau_a_y, tau_ice_x, tau_ice_y, &
-                                      cice%aice, cice%nx, cice%ny)
-      if (present(grid) .and. present(bc)) then
-         call ocean_seam_refresh_surface_stress(stress, grid, bc)
-      else
-         call ocean_surface_stress_refresh_mag(stress)
-      end if
-      ! Mirror AFTER the seam refresh, so a checkpoint carries the exchanged ghosts.
-      call ice_cice_tau_mirror_impl(mirror%tau_x, mirror%tau_y, stress%tau_x, stress%tau_y, cice%nx, cice%ny)
-      mirror%valid = 1.0_wp
-   end subroutine ice_cice_stress_blend
-
-   pure subroutine ice_cice_tau_mirror_impl(m_x, m_y, tau_x, tau_y, nx, ny)
-      !! Device copy of the blend into the restart-carried mirror.
-      integer, intent(in) :: nx, ny
-      real(wp), intent(out) :: m_x(nx + 1, ny), m_y(nx, ny + 1)
-      real(wp), intent(in) :: tau_x(nx + 1, ny), tau_y(nx, ny + 1)
-      integer :: i, j
-
-      do concurrent(j=1:ny, i=1:nx + 1)
-         m_x(i, j) = tau_x(i, j)
-      end do
-      do concurrent(j=1:ny + 1, i=1:nx)
-         m_y(i, j) = tau_y(i, j)
-      end do
-   end subroutine ice_cice_tau_mirror_impl
-
-   subroutine ice_cice_stress_resume_apply(stress, mirror)
-      !! Configure-time resume (host, BEFORE `enter_data`): if the checkpoint carried a
-      !! blend (`mirror%valid > 0.5`) overwrite the freshly re-seeded `stress%tau_x/y` with
-      !! it and re-derive `stress_mag`; otherwise leave the wind (a fresh run).
-      type(ocean_surface_stress_t), intent(inout) :: stress
-      type(ice_cice_stress_mirror_t), intent(in) :: mirror
-
-      if (mirror%valid <= 0.5_wp) return
-      stress%tau_x = mirror%tau_x
-      stress%tau_y = mirror%tau_y
-      call ocean_surface_stress_refresh_mag(stress)
-   end subroutine ice_cice_stress_resume_apply
-
-   subroutine mirror_init(this, grid)
-      !! Allocate the two face arrays (zero), not valid.
-      class(ice_cice_stress_mirror_t), intent(inout) :: this
-      type(hgrid_t), intent(in) :: grid
-      if (this%is_init) call this%destroy()
-      this%nx = grid%nx_total
-      this%ny = grid%ny_total
-      allocate (this%tau_x(this%nx + 1, this%ny), source=0.0_wp)
-      allocate (this%tau_y(this%nx, this%ny + 1), source=0.0_wp)
-      this%valid = 0.0_wp
-      this%is_init = .true.
-      this%mapped = .false.
-   end subroutine mirror_init
-
-   subroutine mirror_destroy(this)
-      class(ice_cice_stress_mirror_t), intent(inout) :: this
-      if (this%mapped) call this%exit_data()
-      this%is_init = .false.
-      if (allocated(this%tau_x)) deallocate (this%tau_x)
-      if (allocated(this%tau_y)) deallocate (this%tau_y)
-      this%valid = 0.0_wp
-   end subroutine mirror_destroy
-
-   subroutine mirror_enter_data(this)
-      class(ice_cice_stress_mirror_t), intent(inout) :: this
-      select type (this)
-      type is (ice_cice_stress_mirror_t)
-         if (.not. this%is_init .or. this%mapped) return
-         !$acc enter data copyin(this%tau_x, this%tau_y)
-         this%mapped = .true.
-      end select
-   end subroutine mirror_enter_data
-
-   subroutine mirror_exit_data(this)
-      class(ice_cice_stress_mirror_t), intent(inout) :: this
-      select type (this)
-      type is (ice_cice_stress_mirror_t)
-         if (.not. this%is_init .or. .not. this%mapped) return
-         !$acc exit data delete(this%tau_x, this%tau_y)
-         this%mapped = .false.
-      end select
-   end subroutine mirror_exit_data
-
-   pure function mirror_bytes(this) result(nbytes)
-      class(ice_cice_stress_mirror_t), intent(in) :: this
-      integer(int64) :: nbytes
-      nbytes = 0_int64
-      if (.not. this%is_init) return
-      nbytes = arr_bytes(this%tau_x) + arr_bytes(this%tau_y)
-   end function mirror_bytes
-
-   subroutine mirror_register_restart(this, reg)
-      !! Optional restart entries `ice_cice_tau_x/y` and the host scalar `ice_cice_tau_valid`.
-      !! Call ONLY under the new scheme.  The caller pulls the device arrays first.
-      class(ice_cice_stress_mirror_t), intent(inout) :: this
-      type(restart_registry_t), intent(inout) :: reg
-      if (.not. this%is_init) return
-      call reg%register_2d("ice_cice_tau_x", this%tau_x, 0, size(this%tau_x, 1), size(this%tau_x, 2), optional=.true.)
-      call reg%register_2d("ice_cice_tau_y", this%tau_y, 0, size(this%tau_y, 1), size(this%tau_y, 2), optional=.true.)
-      call reg%register_scalar("ice_cice_tau_valid", this%valid, optional=.true.)
-   end subroutine mirror_register_restart
 
 end module rdb_ice_cice_adapters

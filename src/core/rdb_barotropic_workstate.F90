@@ -466,7 +466,7 @@ module rdb_barotropic_workstate
       ! `use_bt_cont_type = .false.` the arrays stay unallocated and
       ! every BT path is bit-identical.
       logical :: use_bt_cont_type = .false.
-         !! Driver writes from the `ocean_use_bt_cont_type` input.
+         !! Driver writes from `[ocean.bt] use_cont_type`.
       type(local_BT_cont_u_type), allocatable :: BTCL_u(:, :)
          !! Per-u-face flux-closure coefficients, shape (nx+1, ny).
          !! Allocated only when `use_bt_cont_type = .true.`.
@@ -482,7 +482,7 @@ module rdb_barotropic_workstate
       ! slopes.  `use_upstream_h_face = .false.` ⇒ unallocated, legacy
       ! centred-h (bit-identical).
       logical :: use_upstream_h_face = .false.
-         !! Driver writes from the `ocean_bt_upstream_h_face` input.
+         !! Driver writes from `[ocean.bt] upstream_h_face`.
       real(wp), allocatable :: h_face_up_x(:, :)
          !! East-face upstream-h column sum (m), shape (nx+1, ny).
          !! `Σ_k h_layer(upstream_cell, j, k)` where the per-layer

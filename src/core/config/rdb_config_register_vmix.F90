@@ -141,7 +141,7 @@ contains
       call g%add(nml_real("e_max", pr, "TKE_itide_max cap on E", units="W m-2"))
       ps => cfg%ocean%tidal_mixing%tideamp_source
       call g%add(nml_enum("tideamp_source", ps, &
-                          "Tidal speed source: uniform (utide) | file (static 2-D field; needs e_compute)", &
+                          "Tidal speed source: uniform (utide), or file (static 2-D field; needs e_compute)", &
                           allowed=[character(len=7) :: "uniform", "file"]))
       ps => cfg%ocean%tidal_mixing%tideamp_file
       call g%add(nml_string("tideamp_file", ps, "NetCDF file with the tidal-amplitude field"))
@@ -149,7 +149,7 @@ contains
       call g%add(nml_string("tideamp_var", ps, "Variable name in tideamp_file (m/s)"))
       ps => cfg%ocean%tidal_mixing%h2_source
       call g%add(nml_enum("h2_source", ps, &
-                          "Roughness-variance source: uniform (h2_rough) | file (static 2-D field; needs e_compute)", &
+                          "Roughness-variance source: uniform (h2_rough), or file (static 2-D field; needs e_compute)", &
                           allowed=[character(len=7) :: "uniform", "file"]))
       ps => cfg%ocean%tidal_mixing%h2_file
       call g%add(nml_string("h2_file", ps, "NetCDF file with the roughness-variance field"))
@@ -160,19 +160,19 @@ contains
                              "Near-bed N^2 averaged over the roughness height and imposed in that span (OM3: true)"))
       ps => cfg%ocean%tidal_mixing%energy_limiter
       call g%add(nml_enum("energy_limiter", ps, &
-                     "kd_max handling: clamp (clip Kd, discard power) | reinject (cap layer TKE, pass excess up) (OM3: reinject)", &
+                   "kd_max handling: clamp (clip Kd, discard power), or reinject (cap layer TKE, pass excess up) (OM3: reinject)", &
                           allowed=[character(len=8) :: "clamp", "reinject"]))
       ps => cfg%ocean%tidal_mixing%bed_share
       call g%add(nml_enum("bed_share", ps, &
-                          "Bed-layer power share: discard | lump into the first interior layer (OM3: lump)", &
+                          "Bed-layer power share: discard, or lump into the first interior layer (OM3: lump)", &
                           allowed=[character(len=7) :: "discard", "lump"]))
       ps => cfg%ocean%tidal_mixing%n2_layer_form
       call g%add(nml_enum("n2_layer_form", ps, &
-                          "Layer N^2: legacy (interface value) | mean_interfaces (mean of the two bounding jumps; always under polzin) (OM3: mean_interfaces)", &
+                          "Layer N^2: legacy (interface value), or mean_interfaces (mean of the two bounding jumps; always under polzin) (OM3: mean_interfaces)", &
                           allowed=[character(len=15) :: "legacy", "mean_interfaces"]))
       ps => cfg%ocean%tidal_mixing%profile
       call g%add(nml_enum("profile", ps, &
-                  "Vertical structure: stlaurent (exponential) | polzin (WKB-stretched algebraic; needs e_compute) (OM3: polzin)", &
+                "Vertical structure: stlaurent (exponential), or polzin (WKB-stretched algebraic; needs e_compute) (OM3: polzin)", &
                           allowed=[character(len=9) :: "stlaurent", "polzin"]))
       pr => cfg%ocean%tidal_mixing%nu_polzin
       call g%add(nml_real("nu_polzin", pr, "Polzin decay-scale constant NU_POLZIN"))
@@ -368,11 +368,11 @@ contains
       pr => cfg%ocean%epbl%omega
       call g%add(nml_real("omega", pr, "Earth rotation rate", units="1/s"))
       pr => cfg%ocean%epbl%omega_frac
-      call g%add(nml_real("omega_frac", pr, "Blend |f| with 2*Omega"))
+      call g%add(nml_real("omega_frac", pr, "Blend abs(f) with 2*Omega"))
       pr => cfg%ocean%epbl%prandtl
       call g%add(nml_real("prandtl", pr, "Kv = prandtl*Kd into the momentum solve"))
       ps => cfg%ocean%epbl%combine
-      call g%add(nml_enum("combine", ps, "Combine vs interior closure kv/kt: add | max | max_shear (bg + max(epbl, kappa-shear))", &
+     call g%add(nml_enum("combine", ps, "Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, kappa-shear))", &
                           allowed=[character(len=9) :: "add", "max", "max_shear"]))
       pl => cfg%ocean%epbl%tke_diags
       call g%add(nml_logical("tke_diags", pl, "Compute per-column TKE budget diagnostics"))
@@ -449,7 +449,7 @@ contains
                           allowed=[character(len=8) :: "net_heat", "q_sw"]))
       ps => cfg%ocean%thermo%kpp_sw_method
       call g%add(nml_enum("kpp_sw_method", ps, &
-                          "KPP shortwave-in-BL method: all_sw | mxl_sw | lv1_sw", &
+                          "KPP shortwave-in-BL method: all_sw, mxl_sw, or lv1_sw", &
                           allowed=[character(len=8) :: "all_sw", "mxl_sw", "lv1_sw"]))
       pl => cfg%ocean%thermo%epbl_sw_ctke
       call g%add(nml_logical("epbl_sw_ctke", pl, &
@@ -477,7 +477,7 @@ contains
                           "Shortwave band-2 e-folding depth", units="m"))
       ps => cfg%ocean%thermo%sw_scheme
       call g%add(nml_enum("sw_scheme", ps, &
-                          "Penetrating-SW scheme: default (two-band) | manizza05 "// &
+                          "Penetrating-SW scheme: default (two-band), or manizza05 "// &
                           "(chlorophyll-dependent N-band, Manizza et al. 2005)", &
                           allowed=[character(len=9) :: "default", "manizza05"]))
       pi => cfg%ocean%thermo%sw_nbands
@@ -509,7 +509,7 @@ contains
 
    module subroutine register_ocean_wetdry(cfg, schema)
       !! `[ocean.wetdry]`: dynamic wetting/drying for the BT substep.
-      !! Design + validation numbers: docs/ocean_wetdry_plan.md.
+      !! Envelope: docs/CAPABILITIES_AND_LIMITATIONS.md.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -582,7 +582,7 @@ contains
       pl => cfg%ocean%pgf%insitu_density
       call g%add(nml_logical("insitu_density", pl, &
                              "FV_MOM6 constant-by-layer density at its in-situ pressure "// &
-                             "(MOM6 PCM parity); .false. = legacy potential density at "// &
+                             "(MOM6 PCM parity); false = legacy potential density at "// &
                              "[ocean.eos] p_ref. Inert for the linear EOS"))
       pl => cfg%ocean%pgf%p_top_in_bc
       call g%add(nml_logical("p_top_in_bc", pl, &
@@ -753,7 +753,7 @@ contains
 call g%add(nml_logical("use_closure", pl, "Master switch for the interior closure (PP81 or interior_closure) and its contributors"))
       ps => cfg%ocean%vmix%interior_closure
       call g%add(nml_enum("interior_closure", ps, &
-                          "Interior closure under use_closure: pp81 (default) | none (background + other schemes only)", &
+                          "Interior closure under use_closure: pp81 (default), or none (background + other schemes only)", &
                           allowed=[character(len=8) :: "pp81", "none"]))
       pl => cfg%ocean%vmix%use_kpp
       call g%add(nml_logical("use_kpp", pl, "KPP surface-boundary-layer overlay (needs use_closure)"))
@@ -778,11 +778,11 @@ call g%add(nml_logical("use_closure", pl, "Master switch for the interior closur
                          "Horizontal tracer advect runs at ratio*dt_dyn (MOM6 DT_TRACER_ADVECT)", min=1))
       ps => cfg%ocean%vmix%tracer_advection_scheme
       call g%add(nml_enum("tracer_advection_scheme", ps, &
-                          "Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm|ppm_h3", &
+                          "Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm, ppm_h3", &
                           allowed=[character(len=8) :: "ppm", "ppm_h3"]))
       ps => cfg%ocean%vmix%tracer_recon
       call g%add(nml_enum("tracer_recon", ps, &
-                          "Windowed tracer-advect drain face reconstruction (ocean): ppm|weno5|weno7|weno9", &
+                          "Windowed tracer-advect drain face reconstruction (ocean): ppm, weno5, weno7, weno9", &
                           allowed=[character(len=8) :: "ppm", "weno5", "weno7", "weno9"]))
       pr => cfg%ocean%vmix%kv_max
       call g%add(nml_real("kv_max", pr, "Assembly ceiling on kv; huge=off (MOM6 Kd_max momentum)", &
@@ -847,7 +847,7 @@ call g%add(nml_real("bkgnd_prandtl", pr, "Background Prandtl number: kv floor = 
                           min=1.0e-12_wp))
       pr => cfg%ocean%vmix%shear2_floor
       call g%add(nml_real("shear2_floor", pr, &
-                          "Floor on |du/dz|^2+|dv/dz|^2 in the PP81 Ri denominator", &
+                          "Floor on abs(du/dz)^2+abs(dv/dz)^2 in the PP81 Ri denominator", &
                           units="1/s^2", min=1.0e-30_wp))
       pr => cfg%ocean%vmix%kpp_ri_crit
       call g%add(nml_real("kpp_ri_crit", pr, "Critical bulk Richardson number for KPP BL-depth", &
@@ -866,7 +866,7 @@ call g%add(nml_real("bkgnd_prandtl", pr, "Background Prandtl number: kv floor = 
       ps => cfg%ocean%vmix%buoyancy_coeffs
       call g%add(nml_enum("buoyancy_coeffs", ps, &
                           "Source of alpha/beta for KPP B_0 + double diffusion: "// &
-                          "constant (scalar [ocean.ic] pair) | eos (active EOS derivatives)", &
+                          "constant (scalar [ocean.ic] pair), or eos (active EOS derivatives)", &
                           allowed=[character(len=8) :: "constant", "eos"]))
       call schema%add_group(g)
    end subroutine register_ocean_vmix
@@ -890,7 +890,7 @@ call g%add(nml_real("bkgnd_prandtl", pr, "Background Prandtl number: kv floor = 
                              dead_on_ocean_path="RETIRED -- PR-3's audit found no MOM6 "// &
                              "state-update equivalent: btstep_layer_accel applies the "// &
                              "depth-mean barotropic acceleration uniformly across every "// &
-                             "layer, no visc_rem weight. Setting it .true. is a "// &
+                             "layer, no visc_rem weight. Setting it true is a "// &
                              "fail-loud configure error (validate_config). The real MOM6 "// &
                              "visc_rem*velocity mechanisms are [ocean.bt] "// &
                              "renorm_visc_rem and rescale_strong_drag."))
@@ -908,9 +908,9 @@ call g%add(nml_real("bkgnd_prandtl", pr, "Background Prandtl number: kv floor = 
                              "h_shear. Suppresses grounded-sliver momentum as MOM6 does"))
       pl => cfg%ocean%vdiff%hvel_harmonic
       call g%add(nml_logical("hvel_harmonic", pl, &
-                             "MOM6 HARMONIC_VISC for the hvel_mom6 face thickness: .false. = "// &
+                             "MOM6 HARMONIC_VISC for the hvel_mom6 face thickness: false = "// &
                              "MOM6 default (arithmetic + z_clear near-bed harmonic blend), "// &
-                             ".true. = harmonic + near-bed upwind-arithmetic blend"))
+                             "true = harmonic + near-bed upwind-arithmetic blend"))
       pr => cfg%ocean%vdiff%hbbl_visc
       call g%add(nml_real("hbbl_visc", pr, &
                           "Bottom-layer scale for the hvel_mom6 botfn blend without the BBL "// &
@@ -930,7 +930,7 @@ call g%add(nml_real("bkgnd_prandtl", pr, "Background Prandtl number: kv floor = 
       pl => cfg%ocean%vdiff%hvel_upwind
       call g%add(nml_logical("hvel_upwind", pl, &
                              "Near-bed upwind blend in the hvel_mom6 thickness build "// &
-                             "(.false. = pure harmonic; the u-sign blend flip-flops on "// &
+                             "(false = pure harmonic; the u-sign blend flip-flops on "// &
                              "roundoff at rest and collapses the BBL glue, PGF_BUG.md par.9.8)"))
       call schema%add_group(g)
    end subroutine register_ocean_vdiff

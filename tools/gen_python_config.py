@@ -10,8 +10,7 @@ machinery: `Real`/`Int`/`Bool`/`Str`/`Enum`/`RealArray`).
 
 This script parses no Fortran source -- the JSON is the only input, and it
 was produced by introspecting the actual `nml_schema_t` object, not by
-scraping text. That is the whole point of the pipeline (see
-`tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md` D5):
+scraping text. That is the whole point of the pipeline (that is the design):
 the generated Python layer cannot drift from the Fortran schema because it
 is a direct rendering of it.
 
@@ -211,8 +210,8 @@ def generate(schema: dict) -> str:
         "#: schema group name -> generated Group subclass, in the order "
         "build_rdb_schema")
     out_lines.append(
-        "#: registers them. Combined with OceanBc (python/rdb/_config_bc.py)")
-    out_lines.append("#: by python/rdb/_config.py to build the full Config object.")
+        "#: registers them. python/rdb/_config.py builds the full Config "
+        "object from it.")
     out_lines.append("GENERATED_GROUPS = {")
     for attr, cls in group_attrs:
         out_lines.append(f"    {attr!r}: {cls},")

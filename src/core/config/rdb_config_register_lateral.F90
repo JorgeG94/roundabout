@@ -99,7 +99,7 @@ contains
                              "Master switch (default off ⇒ no-op; augments hdiff_tracer)"))
       pl => cfg%ocean%redi%continuous
       call g%add(nml_logical("continuous", pl, &
-                             "Continuous variant (discontinuous deferred R4; .false. rejected)"))
+                             "Continuous variant (discontinuous deferred R4; false rejected)"))
       pr => cfg%ocean%redi%khtr
       call g%add(nml_real("khtr", pr, &
                           "Redi neutral diffusivity KhTr (production 1e2-1e3)", units="m^2/s"))
@@ -166,7 +166,7 @@ contains
       call g%add(nml_real("khtr_max", pr, "Upper clamp on KhTr (<= 0 ⇒ no cap)", units="m^2/s"))
       pr => cfg%ocean%varmix%visbeck_l_scale
       call g%add(nml_real("visbeck_l_scale", pr, &
-                          "Visbeck length scale L (m); if < 0, |L|²·areaCu", units="m"))
+                          "Visbeck length scale L (m); if < 0, abs(L)²·areaCu", units="m"))
       pr => cfg%ocean%varmix%visbeck_max_slope
       call g%add(nml_real("visbeck_max_slope", pr, &
                           "S² limiter scale (<= 0 ⇒ no limit)", units="nondim"))
@@ -235,7 +235,7 @@ contains
       call g%add(nml_real("cdrag", pr, "Bottom drag coefficient for MEKE", units="nondim"))
       pl => cfg%ocean%meke%use_bbl_drag
       call g%add(nml_logical("use_bbl_drag", pl, &
-                             "Add resolved |u_bed|^2 to the MEKE bottom-drag rate (default off ⇒ bit-identical)"))
+                             "Add resolved u_bed^2 to the MEKE bottom-drag rate (default off ⇒ bit-identical)"))
       pr => cfg%ocean%meke%alpha_deform
       call g%add(nml_real("alpha_deform", pr, "Weight on deformation length scale", units="nondim"))
       pr => cfg%ocean%meke%alpha_rhines
@@ -307,7 +307,7 @@ contains
       pr => cfg%ocean%foxkemper%ce
       call g%add(nml_real("ce", pr, "FK08 coefficient Ce (0.06-0.08)"))
       pr => cfg%ocean%foxkemper%f_floor
-      call g%add(nml_real("f_floor", pr, "|f| regularisation floor", units="1/s"))
+      call g%add(nml_real("f_floor", pr, "abs(f) regularisation floor", units="1/s"))
       pr => cfg%ocean%foxkemper%mld_decay_time
       call g%add(nml_real("mld_decay_time", pr, &
                           "Running-mean MLD filter time-scale (0 = off, instantaneous MLD)", &
@@ -316,7 +316,7 @@ contains
       call g%add(nml_real("tail_dh", pr, "mu cubic-tail extension (0 = exact mu)"))
       pl => cfg%ocean%foxkemper%use_mom_mixrate
       call g%add(nml_logical("use_mom_mixrate", pl, &
-                             "FK11 momentum-mixrate timescale (PRODUCTION-RECOMMENDED) vs bare Ce/|f|"))
+                             "FK11 momentum-mixrate timescale (PRODUCTION-RECOMMENDED) vs bare Ce/abs(f)"))
       pl => cfg%ocean%foxkemper%resolution_taper
       call g%add(nml_logical("resolution_taper", pl, &
                              "B2 res_fn hook (hard error if on without B2)"))
@@ -417,7 +417,7 @@ contains
                              dead_on_ocean_path="RETIRED -- the h-weighted barotropic-"// &
                              "correction fold was energy-non-conserving (a positive "// &
                              "0.5*D^2*H*(kappa-1) source plus shear feedback) and MOM6 "// &
-                             "has no such fold; setting it .true. is a fail-loud "// &
+                             "has no such fold; setting it true is a fail-loud "// &
                              "configure error (validate_config). Drag-aware damping "// &
                              "is visc_rem_chain (it does not re-weight this fold -- "// &
                              "correction_visc_rem, which used to, is itself retired)."))
@@ -443,7 +443,7 @@ contains
                              "fold re-weighted it a second time by visc_rem/<visc_rem>_h, "// &
                              "an unbounded ratio that NaNs the 1-degree Southern Ocean z* "// &
                              "open-step case under bbl_glue at step ~40. Setting it "// &
-                             ".true. is a fail-loud configure error (validate_config). "// &
+                             "true is a fail-loud configure error (validate_config). "// &
                              "Use visc_rem_chain instead."))
       pl => cfg%ocean%bt%bt_rem_from_visc_rem
       call g%add(nml_logical("bt_rem_from_visc_rem", pl, &
@@ -522,7 +522,7 @@ contains
       call g%add(nml_logical("bc_pgf_forcing", pl, &
                              "Force the BT substep with the depth mean of the full slow layer "// &
                              "PGF, shedding only the free-surface term the PGF itself carries "// &
-                             "(MOM6 BT_force/eta_PF); .false. = legacy split that discarded the "// &
+                             "(MOM6 BT_force/eta_PF); false = legacy split that discarded the "// &
                              "depth-mean baroclinic PGF (no JEBAR)"))
       pl => cfg%ocean%bt%substep_drag
       call g%add(nml_logical("substep_drag", pl, &
@@ -530,7 +530,7 @@ contains
       pl => cfg%ocean%bt%substep_zeta_ke
       call g%add(nml_logical("substep_zeta_ke", pl, &
                              "Integrate live zeta_bt + KE-gradient in the BT fast loop "// &
-                             "(.false. = MOM6 parity: planetary Coriolis only, "// &
+                             "(false = MOM6 parity: planetary Coriolis only, "// &
                              "zeta/KE frozen in the slow forcing)"))
       pl => cfg%ocean%bt%wave_drag
       call g%add(nml_logical("wave_drag", pl, &
@@ -666,7 +666,7 @@ contains
       call g%add(nml_real("nu_4", pr, "Constant biharmonic eddy viscosity", units="m^4/s"))
       pl => cfg%ocean%hvisc%no_slip
       call g%add(nml_logical("no_slip", pl, &
-                             "Coastal lateral BC: .false.=free-slip (×wet_q), .true.=no-slip (×(2-wet_q))"))
+                             "Coastal lateral BC: false=free-slip (×wet_q), true=no-slip (×(2-wet_q))"))
       pl => cfg%ocean%hvisc%stress_tensor
       call g%add(nml_logical("stress_tensor", pl, &
                              "MOM6 thickness-weighted stress-div operator + per-cell CFL + coast-mask"))
@@ -680,14 +680,14 @@ contains
                   "Scale dynamic LAPLACIAN viscosity (Leith/Smag_KH A_h, not biharmonic) by VarMix Res_fn (MOM6 RESOLN_SCALED_KH)"))
       pr => cfg%ocean%hvisc%kh_vel_scale_live
       call g%add(nml_real("kh_vel_scale_live", pr, &
-                          "Live velocity-scale viscosity Kh=U*dx*|u| (0=off; distinct from kh_vel_scale floor)", &
+                          "Live velocity-scale viscosity Kh=U*dx*abs(u) (0=off; distinct from kh_vel_scale floor)", &
                           units="m/s"))
       pr => cfg%ocean%hvisc%kh_sin_lat
       call g%add(nml_real("kh_sin_lat", pr, &
-                          "Latitude Laplacian viscosity floor kh_sin_lat*|sin(lat)|^kh_pwr_of_sine (0=off; MOM6 KH_SIN_LAT)", &
+                          "Latitude Laplacian viscosity floor kh_sin_lat*abs(sin(lat))^kh_pwr_of_sine (0=off; MOM6 KH_SIN_LAT)", &
                           units="m^2/s"))
       pr => cfg%ocean%hvisc%kh_pwr_of_sine
-      call g%add(nml_real("kh_pwr_of_sine", pr, "Exponent of |sin(lat)| in the kh_sin_lat floor (MOM6 KH_PWR_OF_SINE)"))
+      call g%add(nml_real("kh_pwr_of_sine", pr, "Exponent of abs(sin(lat)) in the kh_sin_lat floor (MOM6 KH_PWR_OF_SINE)"))
       pl => cfg%ocean%hvisc%bound_thin_layer
       call g%add(nml_logical("bound_thin_layer", pl, &
                              "stress_tensor: thin-layer ratio on Kh bound + harmonic corner thickness + T-masked h_u/h_v"))

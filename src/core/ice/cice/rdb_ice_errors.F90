@@ -14,8 +14,8 @@ module rdb_ice_errors
    !!
    !! Bits are `ishft(1, n)` for `n = 0 .. ICE_NERR-1`; the registry below is the
    !! single authority.  Class is FATAL (F) or COUNTED (C); bit 10
-   !! (`ICE_ERR_ITD_HBNEW_ORDER`) is COUNTED unless `[ocean.ice]
-   !! fatal_on_error`, which `ice_err_fatal_set` folds in.
+   !! (`ICE_ERR_ITD_HBNEW_ORDER`) is COUNTED unless `ice_err_fatal_set` folds it into the fatal mask (a programmatic
+   !! switch of tests and benchmarks; there is no configuration knob).
    !!
    !! Reduction layout.  The grid is reduced in passes no wider than a few
    !! accumulators each (a reduction kernel carrying many accumulators has been seen
@@ -77,7 +77,7 @@ module rdb_ice_errors
    integer(int32), parameter :: ICE_ERR_NEW_ICE_AREA = ishft(1_int32, 9)
       !! F. New-ice step: a category area below `-puny` at entry, or a negative open-water area at exit.
    integer(int32), parameter :: ICE_ERR_ITD_HBNEW_ORDER = ishft(1_int32, 10)
-      !! C (F with `fatal_on_error`). Category-boundary order violated; the cell falls back to a rebin.
+      !! C (F after `ice_err_fatal_set`). Category-boundary order violated; the cell falls back to a rebin.
    integer(int32), parameter :: ICE_ERR_ITD_SHIFT_RANGE = ishft(1_int32, 11)
       !! F. Category-shift area/volume change outside its tolerance band.
    integer(int32), parameter :: ICE_ERR_AICE_RANGE = ishft(1_int32, 12)

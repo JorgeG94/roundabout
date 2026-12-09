@@ -105,8 +105,8 @@ contains
 
       pl => cfg%ocean%cavity_dyn%enable
       call g%add(nml_logical("enable", pl, &
-                             "Master switch (single-rank, split solver, "// &
-                             "fv_mom6 PGF, sigma/z_fixed only)"))
+                             "Master switch (split solver, fv_mom6 PGF, "// &
+                             "sigma/z_fixed only; multi-rank with a few refused combinations)"))
       ps => cfg%ocean%cavity_dyn%draft_config
       call g%add(nml_enum("draft_config", ps, &
                           "Draft source: analytic shape, or 'file' (static 2-D "// &
@@ -522,7 +522,7 @@ contains
                                    "internal", "external"]))
       pl => cfg%ocean%ice_thermo%update_ocn_f
       call g%add(nml_logical("update_ocn_f", pl, "Frazil fresh water/salt fluxes "// &
-                             "to the ocean (OM3 .true.)"))
+                             "to the ocean (OM3 true)"))
       pr => cfg%ocean%ice_thermo%hfrazilmin
       call g%add(nml_real("hfrazilmin", pr, "Minimum new-frazil thickness", &
                           units="m", min=0.0_wp))
@@ -554,10 +554,10 @@ contains
                          "(0 = delta function is refused)"))
       pl => cfg%ocean%ice_thermo%calc_tsfc
       call g%add(nml_logical("calc_Tsfc", pl, "Solve for the surface temperature "// &
-                             "(.false. is refused)"))
+                             "(false is refused)"))
       pl => cfg%ocean%ice_thermo%semi_implicit_tsfc
       call g%add(nml_logical("semi_implicit_Tsfc", pl, "Semi-implicit surface "// &
-                             "temperature coupling (.true. is refused)"))
+                             "temperature coupling (true is refused)"))
       call schema%add_group(g)
 
       gs%name = "ocean_ice_sw"
@@ -590,7 +590,7 @@ contains
                            units="m"))
       pl => cfg%ocean%ice_sw%sw_redist
       call gs%add(nml_logical("sw_redist", pl, "Move shortwave absorbed in a "// &
-                              "near-melting layer to the surface (OM3 .true.)"))
+                              "near-melting layer to the surface (OM3 true)"))
       pr => cfg%ocean%ice_sw%sw_frac
       call gs%add(nml_real("sw_frac", pr, "Fraction of the internal shortwave "// &
                            "sw_redist moves to the surface; must be in (0, 1]"))
@@ -638,7 +638,7 @@ contains
                "upstream CICE defaults)."
       pl => cfg%ocean%ice_atm%highfreq
       call ga%add(nml_logical("highfreq", pl, "Relative-wind (ice-velocity) stress with "// &
-                              "a 0.5 m/s floor (OM3 .true.)"))
+                              "a 0.5 m/s floor (OM3 true)"))
       pi => cfg%ocean%ice_atm%natmiter
       call ga%add(nml_int("natmiter", pi, "Monin-Obukhov iterations (Jordan et al. "// &
                           "1999); must be >= 0"))
@@ -657,10 +657,10 @@ contains
                            allowed=[character(len=16) :: "similarity", "constant", &
                                     "mixed"]))
       pl => cfg%ocean%ice_atm%formdrag
-      call ga%add(nml_logical("formdrag", pl, "Form drag (.true. is refused)"))
+      call ga%add(nml_logical("formdrag", pl, "Form drag (true is refused)"))
       pl => cfg%ocean%ice_atm%calc_strair
       call ga%add(nml_logical("calc_strair", pl, "Compute the wind stress in the "// &
-                              "ice model (.false. is refused)"))
+                              "ice model (false is refused)"))
       pr => cfg%ocean%ice_atm%uni_tas
       call ga%add(nml_real("uni_tas", pr, "Uniform-atmosphere air temperature, used when "// &
                            "[ocean.atm_forcing] enable is off", units="K", min=1.0_wp))
@@ -862,7 +862,7 @@ contains
                           "Climatology period for sss_time_cyclic", units="s", min=0.0_wp))
       pr => cfg%ocean%restore%max_delta_sss
       call g%add(nml_real("max_delta_sss", pr, &
-                          "Cap on |S_target - S| (OM3 MAX_DELTA_SRESTORE); 999 = no clamp", &
+                          "Cap on abs(S_target - S) (OM3 MAX_DELTA_SRESTORE); 999 = no clamp", &
                           units="g/kg", min=0.0_wp))
       pl => cfg%ocean%restore%sss_adjust_net_zero
       call g%add(nml_logical("sss_adjust_net_zero", pl, &
@@ -871,14 +871,14 @@ contains
       pl => cfg%ocean%restore%sss_adjust_by_scaling
       call g%add(nml_logical("sss_adjust_by_scaling", pl, &
                              "Net removal by scaling the larger of the +/- area integrals "// &
-                             "(OM3 ADJUST_NET_SRESTORE_BY_SCALING); .false. = subtract the mean"))
+                             "(OM3 ADJUST_NET_SRESTORE_BY_SCALING); false = subtract the mean"))
       pl => cfg%ocean%restore%sss_as_sflux
       call g%add(nml_logical("sss_as_sflux", pl, &
                              "OM3 SRESTORE_AS_SFLUX; the only form here, so required "// &
-                             ".true. with sss_file"))
+                             "true with sss_file"))
       ps => cfg%ocean%restore%sss_convention
       call g%add(nml_string("sss_convention", ps, &
-                            "Convention of the file: model (as-is) | practical "// &
+                            "Convention of the file: model (as-is), or practical "// &
                             "(SP, converted to SA under ts_convention=cons_abs)"))
       call schema%add_group(g)
    end subroutine register_ocean_restore
@@ -1216,7 +1216,7 @@ contains
                              "Zero the T-cell wet-mask in the ghost cells beyond every "// &
                              "solid WALL edge at setup, so wall-normal C-grid face "// &
                              "velocities are masked rather than left as garbage "// &
-                             "(default ON; set .false. to reproduce a pre-fix legacy "// &
+                             "(default ON; set false to reproduce a pre-fix legacy "// &
                              "closed-basin baseline)"))
 
       call schema%add_group(g)

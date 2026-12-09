@@ -118,7 +118,7 @@ module rdb_ice_thickness
    !! afterwards unless the snow ran out).  `snoice` accumulates `dhin` (the
    !! history diagnostic); `dsnow` accumulates the snow change (negative here).
    !!
-   !! **Salt and fresh water (decision M-D3-3) - hand-off to the thermodynamic
+   !! **Salt and fresh water - hand-off to the thermodynamic
    !! driver.**  `ice_freeboard` books nothing to the ocean, as upstream.  The
    !! driver books, AFTER `thickness_changes` returns, from
    !! `dhi = hin - worki` and `dhs = hsn - works - hsn_new` (`worki`, `works`

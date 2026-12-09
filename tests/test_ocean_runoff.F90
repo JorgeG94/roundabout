@@ -616,10 +616,9 @@ contains
                  "refused: a runoff file that does not exist")
       if (allocated(error)) return
       ! Runoff with an ice-shelf cavity.  The cavity input below is valid on its own (twin accepted first: the
-      ! cavity needs the fv_mom6 PGF with the ice load in the boundary condition).  Note what this pair CANNOT
-      ! isolate: `[ocean.cavity_dyn]` is also mutually exclusive with `[ocean.dataovr] enable`, and every runoff
-      ! file input goes through `[ocean.dataovr]`, so the dedicated runoff-with-cavity rule in `validate_config`
-      ! (D3d) never decides alone: removing it leaves this refusal standing on the dataovr exclusion.
+      ! cavity needs the fv_mom6 PGF with the ice load in the boundary condition).  The refusal stands on the
+      ! mutual exclusion of `[ocean.cavity_dyn]` and `[ocean.dataovr] enable`: every runoff file input goes
+      ! through `[ocean.dataovr]`, so a runoff file can never reach a cavity run.
       call check(error, nml_ierr(basin_nml("virtual", CAVITY, "")) == OCEAN_STATUS_OK, &
                  "accepted: the ice-shelf cavity under 'virtual' with no runoff file")
       if (allocated(error)) return

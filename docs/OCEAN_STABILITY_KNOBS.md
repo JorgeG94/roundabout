@@ -70,7 +70,7 @@ damping was the whole cure; the ports only delayed the symptom.
 Quadratic bottom drag `du/dt = −C_d·|U|·u/h` is **explicit** by default and
 goes unstable when `C_d·|U|·dt/h > 1` — easy on a thin shelf bottom layer
 (5 m layer, dt=300, C_d=2.5e-3 ⇒ |U|≈6.7 m/s). `[ocean.bdrag] implicit =
-.true.` makes it backward-Euler (`u/(1+dt·C_d·|U|/h)`), unconditionally
+true` makes it backward-Euler (`u/(1+dt·C_d·|U|/h)`), unconditionally
 stable for any `h` (matches MOM6's implicit bottom-BC drag). Default-off ⇒
 bit-identical.
 

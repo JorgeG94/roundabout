@@ -109,7 +109,6 @@ generate — are:
 | [`docs/CAPABILITIES_AND_LIMITATIONS.md`](../CAPABILITIES_AND_LIMITATIONS.md) | What the solver can / can't do today. |
 | [`docs/REFERENCE.md`](../REFERENCE.md) | Physics, numerics, input keys. |
 | [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) | Style + the GPU (`do concurrent` + OpenACC) programming guide. |
-| [`docs/OPENMP_VARIANT_STATUS.md`](../OPENMP_VARIANT_STATUS.md) | Status of the generated OpenMP variant branches on ROCm — which build, and the flang bug that stops `dc-openmp-target`. |
 
 ## Run lifecycle (`app/main.F90` → `driver_run`)
 

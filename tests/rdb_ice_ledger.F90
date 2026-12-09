@@ -1,8 +1,8 @@
-!! Host mirror of the sea-ice conservation ledger (roundabout-original).
+!! Single-rank test mirror of the sea-ice conservation ledger (roundabout-original; tests only).
 module rdb_ice_ledger
    !! `ice_ledger_mirror_t` pulls, at a diagnostic cadence, the global sums of the
    !! conserved ice quantities and of the accumulated ocean/atmosphere fluxes, and
-   !! reports the per-step closure residual of each line of MASTER_PLAN C.5.  It
+   !! reports the per-step closure residual of each line of the water, salt and heat balances.  It
    !! holds scalars only; the sums are small `reduce(+)` kernels over the OWNED
    !! cells (`rdb_ice_ledger_sums`), so the only host<-device traffic is a
    !! handful of scalars, and only when `open`/`close` are called.  It never
@@ -43,9 +43,8 @@ module rdb_ice_ledger
    !! bank of `E_frz` lowers the stored ice energy by `E_frz` (the ocean kept the heat: the
    !! frazil clamp warmed the water back to freezing); an earlier version of this text said
    !! `+ E_frz`.  The named-term ledger (`rdb_ice_ledger_terms`) books this as the `newice`
-   !! term `-rhoi*Lfresh*dt*sum A*frazil_vol`.  Where the plan's C.5 text
-   !! differs (a second `aice_init` weight on the atmosphere terms, `flat` in
-   !! the heat line, no vapour term, `+ frzmlt_pos`) the code and upstream win.
+   !! term `-rhoi*Lfresh*dt*sum A*frazil_vol`.  Upstream's form is followed (no second `aice_init` weight on the
+   !! atmosphere terms, no `flat` in the heat line, a vapour term, `- E_frz`).
    !! The residual of a line is `LHS - RHS` (signed); its scale is the sum of the
    !! absolute values of every term, and `rel_residual` is `|res|/scale`.  There
    !! are no dropped-flux terms: this port conserves, so a non-zero residual is a
@@ -148,7 +147,7 @@ contains
    subroutine ice_ledger_reduce(v)
       !! Collective hook: sum `v` over the ranks.  Single-rank: identity.
       real(wp), intent(inout) :: v(:)
-      if (size(v) < 0) v = 0.0_wp   ! single-rank identity; a multi-rank PR all-reduces here
+      if (size(v) < 0) v = 0.0_wp   ! single-rank identity (this mirror refuses more than one rank)
    end subroutine ice_ledger_reduce
 
    subroutine state_totals(cice, area, mass, salt, energy)

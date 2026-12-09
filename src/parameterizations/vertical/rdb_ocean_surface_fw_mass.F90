@@ -68,8 +68,10 @@
 !! so `(M - M0) + mass_out - mass_src` closes to round-off and is the same on every rank count.
 !!
 !! ## What this does not do
-!! * No sea ice: under `scheme = "cice"` or the old ice scheme the mode is refused at configure
-!!   (the ice hand-off has no mass slot yet).
+!! * Sea ice: the SIS2-derived ice scheme is refused at configure (its brine coupler has no mass
+!!   slot).  The CICE-port ice is accepted with `[ocean.ice_thermo] update_ocn_f = true` and
+!!   `[ocean.psurf] enable` + `ice_load`; its fresh water arrives as `seaice_melt` (see
+!!   `ice_cice_to_surface_flux`).
 !! * No dynamic wet/dry, no `eulerian_z` / `lagrangian` coordinate (no remap to give the volume
 !!   back to the target), no cavity: refused by name in `validate_config`.
 module rdb_ocean_surface_fw_mass
@@ -134,7 +136,7 @@ contains
       real(wp) :: dt_over_rho0
       type(efp_t) :: tot
       integer(int64) :: loc, glob
-      integer(int64), parameter :: PACK = 4294967296_int64
+      integer(int64), parameter :: COUNT_RADIX = 4294967296_int64
 
       if (.not. sf%fw_mass) return
       if (.not. sf%use_components) return
@@ -171,10 +173,10 @@ contains
       call efp_carry(ms%mass_src_efp)
 
       ! Rank-uniform verdict, one packed reduction (each count is far below 2**32).
-      loc = int(n_thin, int64) + int(n_pd, int64)*PACK
+      loc = int(n_thin, int64) + int(n_pd, int64)*COUNT_RADIX
       call grid_allreduce_sum_i8(grid, loc, glob)
-      ms%fw_n_thin_step = modulo(glob, PACK)
-      ms%fw_n_passdown_step = glob/PACK
+      ms%fw_n_thin_step = modulo(glob, COUNT_RADIX)
+      ms%fw_n_passdown_step = glob/COUNT_RADIX
       ms%fw_n_passdown_total = ms%fw_n_passdown_total + ms%fw_n_passdown_step
       if (fw_mass_thin_is_fatal(ms%fw_n_thin_step)) then
          call global_logger%error("surface fresh-water mass: "//to_string(int(ms%fw_n_thin_step))// &
@@ -211,57 +213,98 @@ contains
          !! Owned columns that could not be satisfied (or non-finite flux).
       integer, intent(out) :: n_pd
          !! Owned columns that drew from a layer below the first live one.
-      integer :: i, j, k, kt, c_thin, c_pd, npd_col
-      real(wp) :: dh, left, take, h0, dh_app
-      logical :: owned
+      integer :: i, j, c_thin, c_pd, thin, pd
 
       c_thin = 0
       c_pd = 0
-      do concurrent(j=1:ny, i=1:nx) local(k, kt, dh, left, take, h0, dh_app, npd_col, owned) &
-         reduce(+:c_thin, c_pd)
-         fw_dh(i, j) = 0.0_wp
-         fw_passdown(i, j) = 0.0_wp
-         fw_dhT(i, j) = 0.0_wp
-         if (wet_mask(i, j) > 0.5_wp) then
-            owned = (i > nghost .and. i <= nx - nghost .and. j > nghost .and. j <= ny - nghost)
-            dh = fw_net(i, j)*dt_over_rho0
-            kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
-            if (.not. ieee_is_finite(dh)) then
-               if (owned) c_thin = c_thin + 1
-            else if (dh > 0.0_wp .and. h_layer(i, j, kt) > H_VANISHED) then
-               h_layer(i, j, kt) = h_layer(i, j, kt) + dh
-               heat_budget(i, j, kt) = heat_budget(i, j, kt) + dh*c_T(i, j, kt)
-               fw_dh(i, j) = dh
-               fw_dhT(i, j) = dh*c_T(i, j, kt)
-            else if (dh < 0.0_wp .and. h_layer(i, j, kt) > H_VANISHED) then
-               left = -dh
-               dh_app = 0.0_wp
-               npd_col = 0
-               do k = kt, 1, -1
-                  h0 = h_layer(i, j, k)
-                  if (h0 > H_VANISHED) then
-                     take = fw_mass_take(left, cfl, h0)
-                     if (take > 0.0_wp) then
-                        h_layer(i, j, k) = h0 - take
-                        heat_budget(i, j, k) = heat_budget(i, j, k) - take*c_T(i, j, k)
-                        fw_dhT(i, j) = fw_dhT(i, j) - take*c_T(i, j, k)
-                        dh_app = dh_app - take
-                        left = left - take
-                        if (k < kt) npd_col = npd_col + 1
-                     end if
-                     if (left <= 0.0_wp) exit
-                  end if
-               end do
-               if (left > 0.0_wp .and. owned) c_thin = c_thin + 1
-               if (npd_col > 0 .and. owned) c_pd = c_pd + 1
-               fw_dh(i, j) = dh_app
-               fw_passdown(i, j) = real(npd_col, wp)
-            end if
-         end if
+      ! Owned cells: the update, plus the two counts.  The loop RANGE selects them (no in-loop index guard).
+      do concurrent(j=nghost + 1:ny - nghost, i=nghost + 1:nx - nghost) local(thin, pd) reduce(+:c_thin, c_pd)
+         call fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, k_top, h_layer, &
+                                  c_T, heat_budget, fw_dh, fw_passdown, fw_dhT, thin, pd)
+         c_thin = c_thin + thin
+         c_pd = c_pd + pd
+      end do
+      ! Ghost bands (same update, never counted): south, north, then west and east of the owned rows.
+      do concurrent(j=1:nghost, i=1:nx) local(thin, pd)
+         call fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, k_top, h_layer, &
+                                  c_T, heat_budget, fw_dh, fw_passdown, fw_dhT, thin, pd)
+      end do
+      do concurrent(j=ny - nghost + 1:ny, i=1:nx) local(thin, pd)
+         call fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, k_top, h_layer, &
+                                  c_T, heat_budget, fw_dh, fw_passdown, fw_dhT, thin, pd)
+      end do
+      do concurrent(j=nghost + 1:ny - nghost, i=1:nghost) local(thin, pd)
+         call fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, k_top, h_layer, &
+                                  c_T, heat_budget, fw_dh, fw_passdown, fw_dhT, thin, pd)
+      end do
+      do concurrent(j=nghost + 1:ny - nghost, i=nx - nghost + 1:nx) local(thin, pd)
+         call fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, k_top, h_layer, &
+                                  c_T, heat_budget, fw_dh, fw_passdown, fw_dhT, thin, pd)
       end do
       n_thin = c_thin
       n_pd = c_pd
    end subroutine fw_mass_column_impl
+
+   pure subroutine fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, &
+                                       k_top, h_layer, c_T, heat_budget, fw_dh, fw_passdown, &
+                                       fw_dhT, thin, pd)
+      !! One column of `fw_mass_column_impl`.  `thin` is 1 when the column could not be satisfied
+      !! (or carries a non-finite flux), `pd` is 1 when it drew from a layer below the first live
+      !! one; the caller counts them over the owned cells only.
+      !$acc routine seq
+      integer, intent(in), value :: nx, ny, nz, i, j
+      real(wp), intent(in), value :: dt_over_rho0, cfl
+      real(wp), intent(in) :: fw_net(nx, ny), wet_mask(nx, ny)
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(inout) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: c_T(nx, ny, nz)
+      real(wp), intent(inout) :: heat_budget(nx, ny, nz)
+      real(wp), intent(inout) :: fw_dh(nx, ny), fw_passdown(nx, ny), fw_dhT(nx, ny)
+      integer, intent(out) :: thin, pd
+      integer :: k, kt, npd_col
+      real(wp) :: dh, left, take, h0, dh_app
+
+      thin = 0
+      pd = 0
+      fw_dh(i, j) = 0.0_wp
+      fw_passdown(i, j) = 0.0_wp
+      fw_dhT(i, j) = 0.0_wp
+      if (wet_mask(i, j) > 0.5_wp) then
+         dh = fw_net(i, j)*dt_over_rho0
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         if (.not. ieee_is_finite(dh)) then
+            thin = 1
+         else if (dh > 0.0_wp .and. rdb_vl_is_live(h_layer(i, j, kt))) then
+            h_layer(i, j, kt) = h_layer(i, j, kt) + dh
+            heat_budget(i, j, kt) = heat_budget(i, j, kt) + dh*c_T(i, j, kt)
+            fw_dh(i, j) = dh
+            fw_dhT(i, j) = dh*c_T(i, j, kt)
+         else if (dh < 0.0_wp .and. rdb_vl_is_live(h_layer(i, j, kt))) then
+            left = -dh
+            dh_app = 0.0_wp
+            npd_col = 0
+            do k = kt, 1, -1
+               h0 = h_layer(i, j, k)
+               if (rdb_vl_is_live(h0)) then
+                  take = fw_mass_take(left, cfl, h0)
+                  if (take > 0.0_wp) then
+                     h_layer(i, j, k) = h0 - take
+                     heat_budget(i, j, k) = heat_budget(i, j, k) - take*c_T(i, j, k)
+                     fw_dhT(i, j) = fw_dhT(i, j) - take*c_T(i, j, k)
+                     dh_app = dh_app - take
+                     left = left - take
+                     if (k < kt) npd_col = npd_col + 1
+                  end if
+                  if (left <= 0.0_wp) exit
+               end if
+            end do
+            if (left > 0.0_wp) thin = 1
+            if (npd_col > 0) pd = 1
+            fw_dh(i, j) = dh_app
+            fw_passdown(i, j) = real(npd_col, wp)
+         end if
+      end if
+   end subroutine fw_mass_column_cell
 
    pure function fw_mass_take(left, cfl, h0) result(take)
       !! The thickness one withdrawal takes from a live layer of thickness `h0`:
@@ -299,14 +342,14 @@ contains
             kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
             if (.not. ieee_is_finite(dh)) then
                continue
-            else if (dh > 0.0_wp .and. h_layer(i, j, kt) > H_VANISHED) then
+            else if (dh > 0.0_wp .and. rdb_vl_is_live(h_layer(i, j, kt))) then
                h0 = h_layer(i, j, kt)
                c(i, j, kt) = rdb_conc_add_source_mass(c(i, j, kt), h0, h0 + dh, 0.0_wp)
-            else if (dh < 0.0_wp .and. h_layer(i, j, kt) > H_VANISHED) then
+            else if (dh < 0.0_wp .and. rdb_vl_is_live(h_layer(i, j, kt))) then
                left = -dh
                do k = kt, 1, -1
                   h0 = h_layer(i, j, k)
-                  if (h0 > H_VANISHED) then
+                  if (rdb_vl_is_live(h0)) then
                      take = fw_mass_take(left, cfl, h0)
                      if (take > 0.0_wp) then
                         c(i, j, k) = rdb_conc_add_source_mass(c(i, j, k), h0, h0 - take, 0.0_wp)

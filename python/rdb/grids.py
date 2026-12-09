@@ -4,10 +4,8 @@ Every class here is a WRITER over the P4 generated `Config` (D2.0 rule 1):
 its only effect is `.apply(config)` setting named knobs, or -- for the one
 array-shaped object, `Bathymetry` -- carrying a normalised interior array
 plus enough metadata for `rdb._compose` to stage it through the P2.5
-pending/finalize window. See
-`tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md` D2.1-D2.3
-and D6.2/D6.4/D6.5 for the full rationale; this module states the mapping
-and the guards, not the essay.
+pending/finalize window. This module states the mapping
+and the guards, not the rationale.
 
 Stdlib only (no numpy at import time; `Bathymetry` accepts a numpy array at
 runtime through `_ffi.flatten_nested`'s `__array_interface__` duck-typing

@@ -139,7 +139,7 @@ def check_against_config(cfg):
                   if k not in skip and mine.get(k) != theirs.get(k))
     if diff:
         raise SystemExit("Config API and global_1deg_unforced.toml disagree on: " +
-                         ", ".join(f"&{g}_nml {k} ({mine.get((g, k))!r} vs "
+                         ", ".join(f"[{g.replace('ocean_', 'ocean.', 1)}] {k} ({mine.get((g, k))!r} vs "
                                    f"{theirs.get((g, k))!r})" for g, k in diff))
     print(f"config: {len(mine)} knobs, identical to {os.path.basename(CONFIG_FILE)}")
 

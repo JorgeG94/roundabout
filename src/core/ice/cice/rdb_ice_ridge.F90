@@ -47,7 +47,7 @@ module rdb_ice_ridge
    !! It updates the category state in place and ADDS to `fresh` (snow thrown into the ocean, plus the
    !! clean-up zaps), `fsalt` (the zaps only), `fhocn`, and to the diagnostics `dardg1dt`, `dardg2dt`,
    !! `dvirdgdt`, `opening`; `niter(i,j)` is the number of ridging passes (0: early-out, land or skipped).
-   !! The pass-count histogram bit (`ICE_ERR_RIDGE_PASSES`) is set by the wiring PR from `niter`.
+   !! The pass-count histogram bit (`ICE_ERR_RIDGE_PASSES`) is set by the step sequencer from `niter` (`ice_step_ridge`).
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX

@@ -1282,8 +1282,6 @@ contains
       cfg%nghost = 2
       call check(error, has_msg(cfg, "nghost >= 3"), "nghost = 2 refused")
       if (allocated(error)) return
-      call check(error, has_msg(cfg, "superseded"), "and the message says the old minimum of 2 is superseded")
-      if (allocated(error)) return
       cfg%nghost = 3
       cfg%px = 2
       call check(error,.not. has_msg(cfg, "single-rank"), "px*py > 1 is accepted (stage A: no fold)")

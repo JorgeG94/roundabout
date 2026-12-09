@@ -28,7 +28,7 @@ def test_group_and_knob_counts():
 
 def test_absence_is_the_default():
     """A config with nothing set serialises to nothing -- the
-    bit-identity property `read_config_from_string` relies on."""
+    bit-identity property the TOML text path relies on."""
     cfg = Config()
     assert cfg.to_toml() == ""
     assert list(cfg.explicit_knobs()) == []

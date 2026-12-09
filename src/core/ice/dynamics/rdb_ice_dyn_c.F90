@@ -79,7 +79,7 @@ module rdb_ice_dyn_c
    !! consumer until the basal-heat wiring.  When the ice mass loads the
    !! surface (`[ocean.psurf] ice_load`) the tilt uses the pressure-loaded surface
    !! `sum h - b + p_surf/(rho0 g)` (`p_surf`, `inv_rho0_g` of `ice_dyn_c_step`), not `sum h - b`.
-   use, intrinsic :: iso_fortran_env, only: int32, int64
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t

@@ -15,8 +15,8 @@
 !! of are refused here with a message naming the value); every default is the
 !! upstream CICE code default EXCEPT `tfrz_option = "linear_salt"` (upstream's
 !! code default is `mushy`, which is out of scope and refused; linear_salt is
-!! OM3's value).  Every new knob is registered DEAD until the PR that consumes
-!! it wires it (only `scheme` is live: it drives a refusal).
+!! OM3's value).  Every knob is read, range-checked here and consumed by the
+!! CICE-port modules; a value the port cannot run is refused (below).
 !!
 !! **Refusals.**  `ice_config_check` collects every reason a configuration is
 !! not supported (all of them, not just the first); `ice_config_validate`
@@ -50,8 +50,8 @@ module rdb_ice_config
 
    integer, parameter :: ICE_CONFIG_MSG_LEN = 240
       !! Length of one refusal message.
-   integer, parameter :: ICE_CONFIG_MAX_MSGS = 72
-      !! Capacity of the refusal list (more than every check can raise).
+   integer, parameter :: ICE_CONFIG_MAX_MSGS = 128
+      !! Capacity of the refusal list (more than every check can raise: about 85 call sites).
 
 contains
 
@@ -108,7 +108,7 @@ contains
                       "books the CICE-port stages; it would be silently inert under 'sis2')")
       end if
 
-      ! ---- structure: scheme and the not-yet-runnable refusal ----
+      ! ---- structure: scheme ----
       if (ice_scheme_is_cice(cfg)) then
          nilyr = cfg%ocean%ice%nilyr
          nslyr = cfg%ocean%ice%nslyr
@@ -153,8 +153,7 @@ contains
          ! ---- the step sequencer's envelope (rdb_ice_step_cice) ----
          if (cfg%nghost < 3) then
             call add_msg(msgs, n, "[grid] nghost >= 3 is required by scheme='cice' "// &
-                         "(the C-grid dynamics reads three ghost rings; an earlier plan "// &
-                         "text said 2, which is superseded)")
+                         "(the C-grid dynamics reads three ghost rings)")
          end if
          if (cfg%ocean%ice_dyn%ndtd /= 1) then
             call add_msg(msgs, n, "[ocean.ice_dyn] ndtd /= 1 is not supported "// &

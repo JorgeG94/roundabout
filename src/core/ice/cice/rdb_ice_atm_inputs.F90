@@ -16,8 +16,8 @@ module rdb_ice_atm_inputs
    !!  * `rhoa = psl/(287.058*(1 + 0.608*huss)*tas)` [kg/m3], the ideal-gas law with the
    !!    virtual-temperature factor (Large and Yeager 2009, the same law the ocean bulk
    !!    formulae use, but with the sea-ice constants set `R = 287.058`, `0.608`, which
-   !!    differ from the ocean's `287.04`, `0.6078`: plan decision M-D8-b, "CICE's
-   !!    potT/rhoa formulas for the ice");
+   !!    differ from the ocean's `287.04`, `0.6078`: the ice uses CICE's
+   !!    potT/rhoa formulas);
    !!  * `uatm, vatm` = the earth-relative wind rotated onto the model axes with the
    !!    grid angle `angle_dx` exactly as the ocean bulk forcing does
    !!    (`u = cos(a) uas + sin(a) vas`, `v = -sin(a) uas + cos(a) vas`), `wind =
@@ -28,10 +28,10 @@ module rdb_ice_atm_inputs
    !! **Ocean and ice see slightly different air, on purpose.**  The ocean bulk forcing
    !! uses the air temperature `tas` directly with the ocean's own constants
    !! (`R = 287.04`, `0.6078`) and wind floor; the ice uses the potential temperature
-   !! and the sea-ice constants set above (plan decision M-D8-b).  The pressure used
+   !! and the sea-ice constants set above.  The pressure used
    !! here is the sea-level pressure `psl` of the forcing, where the reference uses
    !! the lowest-level pressure (equal only if the forcing provides the same field):
-   !! an interim choice, logged in the PR report.
+   !! a documented simplification.
    !!
    !! **The grid angle** is static: `ice_atm_grid_rotation` computes `cos` and `sin`
    !! of it ONCE at setup into two arrays the caller keeps device-resident and passes

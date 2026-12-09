@@ -3,7 +3,7 @@ module rdb_ice_cice_state
    !! `ice_cice_state_t` holds the prognostic state of the CICE-port ice
    !! (`[ocean.ice] scheme = "cice"`), laid out as named structure-of-arrays
    !! with the HORIZONTAL indices FIRST and the ocean's ghost extents
-   !! (`nx_total, ny_total`), exactly the table of MASTER_PLAN C.1:
+   !! (`nx_total, ny_total`), as in the table:
    !!
    !! | array | shape | unit | role |
    !! |---|---|---|---|
@@ -43,12 +43,12 @@ module rdb_ice_cice_state
    !! `copyin` (host zeros until `ice_save_init` writes them).  `exit_data`
    !! copies the persistent state and aggregates back and deletes the rest.
    !!
-   !! **Aggregates and warm starts (for the driver PRs).**  `aice0, aice, vice,
+   !! **Aggregates and warm starts (for the driver).**  `aice0, aice, vice,
    !! vsno` are NOT restart state: after a warm-start read they arrive as the
    !! `init` values (0, 0, 0, `aice0 = 1`), so the driver must call
    !! `ice_update_state(.true.)` after `enter_data` before anything reads them.
-   !! Outside that, `ice_update_state` is called only at the two sites the plan
-   !! allows (MASTER_PLAN C.6-5): `aice0` is STATE through transport (D10 writes
+   !! Outside that, `ice_update_state` is called only at two sites
+   !! per step (after the thermodynamics, and at the close of the step): `aice0` is STATE through transport (D10 writes
    !! it), so rebuilding it elsewhere would overwrite the transport result.  A
    !! ghost aggregate holds the aggregate of its own ghost state only when
    !! `include_ghosts = .true.`; otherwise ghosts need a halo exchange before

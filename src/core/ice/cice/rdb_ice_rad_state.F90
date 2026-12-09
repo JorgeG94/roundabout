@@ -2,7 +2,7 @@
 module rdb_ice_rad_state
    !! `ice_rad_state_t` holds the per-step OUTPUTS of the CCSM3 shortwave driver
    !! (`rdb_ice_radiation`; Briegleb et al. 2004, NCAR/TN-463+STR), laid out as
-   !! structure-of-arrays with the horizontal indices FIRST (MASTER_PLAN C.1):
+   !! structure-of-arrays with the horizontal indices FIRST:
    !!
    !! | array | shape | unit | role |
    !! |---|---|---|---|
@@ -15,14 +15,13 @@ module rdb_ice_rad_state
    !! **Aggregate.**  A grid-cell albedo is `alv_ai + aice0*(ocean albedo)`; an ice-only mean is `alv_ai/aice`.
    !!
    !! There is no snow-layer absorption array: `Sswabs` is identically zero under CCSM3 and the
-   !! wiring PR passes a zero snow absorption to the thermodynamics.
+   !! shortwave wiring (`rdb_ice_sw_wiring`) passes a zero snow absorption to the thermodynamics.
    !!
-   !! **Not restart state.**  With `sw_lag = .false.` (the only mode, MASTER_PLAN
-   !! C.6-9) every array is RECOMPUTED from the current ice state and the current
+   !! **Not restart state.**  With `sw_lag = .false.` (the only mode) every array is RECOMPUTED from the current ice state and the current
    !! shortwave at the start of each step, before therm1 reads it; there is no
    !! `prep_radiation` rescale and no previous-step value is ever consumed.  So
-   !! nothing here is registered with the restart registry, and the slot is not
-   !! composed into the live ice state yet (the wiring PR does that).
+   !! nothing here is registered with the restart registry, and the slot is
+   !! composed into the CICE run slot (`ice_cice_run_t%rad`).
    !!
    !! **Device lifecycle** (`mem:separate`): `enter_data` `copyin`s the COMPONENT
    !! arrays (host zeros: defined device contents, never `create`d garbage);

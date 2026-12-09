@@ -2,8 +2,8 @@
 module rdb_ice_step_cice
    !! `ice_step_cice` owns the ORDER of one ice step, the cadence switches and the
    !! error enforcement between stage groups.  It computes nothing: every stage is a
-   !! call to an existing driver, or, for a stage whose implementation another PR
-   !! delivers, a PROCEDURE HOOK that defaults to "stage missing".  It lives in the
+   !! call to an existing driver, or, for a stage that lives in the coupling layer,
+   !! a PROCEDURE HOOK that defaults to "stage missing".  It lives in the
    !! MAIN library (not `rdb_ice_core_objs`) because it takes the state slots
    !! (`ice_cice_state_t` composes the ocean grid and restart registry).  The engine
    !! calls it once per outer step (`ice_cice_step`, `rdb_ice_cice_hooks`).
@@ -92,7 +92,7 @@ module rdb_ice_step_cice
    !! state, not scratch: written by the `dynamics` hook, read by the basal heat of the
    !! next step, never zeroed by the sequencer, registered for restart by
    !! `work%register_restart` (tags `ice_strocnTx`, `ice_strocnTy`).  The dynamics
-   !! coupling PR owns the field's physics; it may move the arrays into its own slot but
+   !! hook (`rdb_ice_dyn_c`) owns the field's physics; it may move the arrays into its own slot but
    !! must keep the tags.
    !!
    !! **The wet mask.**  `work%wet` is produced by the setup from the land mask through
@@ -126,33 +126,33 @@ module rdb_ice_step_cice
    !! still before the first write.  The default hook returns `ICE_HOOK_MISSING`; it is
    !! never a silent skip.
    !!
-   !! **Hook contract (what the in-flight PRs must satisfy).**  Every hook is
+   !! **Hook contract (what a hook must satisfy).**  Every hook is
    !! `subroutine(ctx, status)`; `status = 0` is success.  `ctx` carries the slots by
    !! pointer (`ctx%cice, ctx%flux, ctx%rad, ctx%work`), `ctx%dt`, `ctx%istep`,
    !! `ctx%thermo_step` and `ctx%transport_post` (the post mode the `transport` hook MUST
    !! pass to `ice_step_transport`).  All arrays are device-mapped; a hook launches
    !! kernels and never copies state to the host.
-   !! - `ocean_import` (ocean import PR): `work%sst`, `work%Tf` (ice-side linear freezing
+   !! - `ocean_import`: `work%sst`, `work%Tf` (ice-side linear freezing
    !!   point), `work%bank` and the signed `work%frzmlt` (above).
-   !! - `velocity_to_T` (dynamics PR; only when `p%atm%highfreq`): `work%uvel, work%vvel`.
-   !! - `atm_prepare` (atmosphere PR): `work%uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow,
+   !! - `velocity_to_T` (only when `p%atm%highfreq`): `work%uvel, work%vvel`.
+   !! - `atm_prepare`: `work%uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow,
    !!   frain, sw_down` and the scalars `work%zlvl, work%zlvs`.
-   !! - `halo_state` and `halo_state_post` (halo/multi-rank PR): refresh the ghost ring
+   !! - `halo_state` and `halo_state_post`: refresh the ghost ring
    !!   of the category state (`aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon`) and
    !!   `aice0` (exchange on split axes, periodic wrap, fold; also on one rank).
    !!   On several ranks every hook status is reduced (`opts%seam`, `seam_max_one`) before the step goes
    !!   on, as is the verdict of the thermodynamics, and the error words (`enforce`) are combined over
    !!   the ranks by the collective `ice_err_set_combine` binds: the stages after them hold collectives,
    !!   so a rank must never stop alone.
-   !! - `stress_to_faces` and `dynamics` (dynamics-coupling PR): the first maps
+   !! - `stress_to_faces` and `dynamics`: the first maps
    !!   `work%strair_x_T/y_T` onto the faces; the second computes `ice_compute_strength`
    !!   from the post-thermodynamics, halo-refreshed category state, runs the EVP
    !!   (`ice_evp_c_step`) and fills `work%rdg_conv, work%rdg_shear` and the persistent
    !!   `work%tau_x, work%tau_y`.
-   !! - `transport`, `ridging` (the wiring PR: adapters over `ice_step_transport` with
+   !! - `transport`, `ridging` (adapters over `ice_step_transport` with
    !!   `post = ctx%transport_post` and `ice_step_ridge`, which also adds the
    !!   `ICE_ERR_RIDGE_PASSES` bit from `niter`).
-   !! - `ocean_handoff` (the flux averager PR): accumulate `ctx%flux` every step; apply
+   !! - `ocean_handoff`: accumulate `ctx%flux` every step; apply
    !!   when `ctx%thermo_step`; write the spent `work%bank` back to `work%bank_ocean`.
    !!
    !! Teardown: `ice_sw_wiring_cleanup` (module `rdb_ice_sw_wiring`) releases the zero
@@ -753,7 +753,7 @@ contains
 
    subroutine work_enter_data(this)
       !! `copyin` every COMPONENT array (never the aggregate type); the inputs the
-      !! hooks fill are set on the host first and pushed by the hooks' own updates.
+      !! hooks fill are written on the device by the hooks themselves.
       class(ice_step_work_t), intent(inout) :: this
 
       if (.not. this%is_init .or. this%mapped) return

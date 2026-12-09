@@ -1217,14 +1217,30 @@ contains
                associate (k => this%groups(ig)%keys(ik)%key)
                   ustr = ""
                   if (len_trim(k%units) > 0) ustr = trim(k%units)
-                  write (u, "(A)") "| `"//k%name//"` | `"//k%default_string()// &
-                     "` | "//ustr//" | "//trim(k%doc)//" |"
+                  write (u, "(A)") "| `"//k%name//"` | `"//md_cell_escape(k%default_string())// &
+                     "` | "//md_cell_escape(ustr)//" | "//md_cell_escape(trim(k%doc))//" |"
                end associate
             end do
          end if
       end do
       close (u)
    end subroutine schema_render_markdown
+
+   pure function md_cell_escape(s) result(out)
+      !! Escape `|` as `\|` so a doc string cannot split a Markdown table cell.
+      character(len=*), intent(in) :: s
+      character(len=:), allocatable :: out
+      integer :: i
+
+      out = ""
+      do i = 1, len(s)
+         if (s(i:i) == "|") then
+            out = out//"\|"
+         else
+            out = out//s(i:i)
+         end if
+      end do
+   end function md_cell_escape
 
    ! ------------------------------------------------------------------
    ! JSON emitter (P4: python/rdb/_config_generated.py generator input).

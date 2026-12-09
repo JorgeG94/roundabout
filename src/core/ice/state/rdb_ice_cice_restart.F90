@@ -1,4 +1,4 @@
-!! Start-up read path of the CICE-port ice state: v2 read, SIS2 convert, or cold start.
+!! Start-up read path of the CICE-port ice state: v2 read, SIS2 convert, or cold start (roundabout-original).
 module rdb_ice_cice_restart
    !! The three ways a `scheme = "cice"` run can start, decided from which
    !! restart variables the file really had (`restart_registry_t%entry_found`),
@@ -309,7 +309,7 @@ contains
       end if
       st%state_version = ICE_STATE_VERSION
       status = ICE_RESUME_COLD
-      call logger%info("ice restart: no ice state in the file; cold start with open water")
+      call logger%info("ice restart: no ice state in the file; cold start from [ocean.ice_ic]")
    end subroutine ice_cice_restart_resume
 
 end module rdb_ice_cice_restart

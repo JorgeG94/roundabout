@@ -53,8 +53,8 @@ module rdb_ice_new_ice
    !! the mass and the reference-salinity salt of the ice it lost.  Without it
    !! both increments are exactly zero.  NOTHING in this model adds the water
    !! and salt back: with `.false.` the ice gains mass and salt the ocean never
-   !! loses.  That is legal but NOT conservative until the coupling PR handles
-   !! it.  The salt is a flux convention, not a closure: the ice stores
+   !! loses.  That is legal but NOT conservative: the coupling does not
+   !! compensate it (`[ocean.forcing] freshwater = "mass"` refuses it).  The salt is a flux convention, not a closure: the ice stores
    !! `salinz`, the ocean is charged `ice_ref_salinity`.  `frazil_vol += V`
    !! (the volume before the partition; closes to the bank to about 1 ulp,
    !! not bitwise, since the caller forms `frzmlt = bank/dt`; upstream assigns it, equal to `+=` after

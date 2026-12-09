@@ -5,9 +5,7 @@ by ``tools/gen_python_config.py`` from the live ``nml_schema_t``, which
 now covers every config group including ``[ocean.bc]`` since its
 P4.5 schema migration) imports from here.
 
-Two rules make this non-drifting, straight from
-``tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md`` D2.0
-and D5.3:
+Two rules make this non-drifting:
 
 1. **Absence is the default, not the Fortran value.** Every knob starts
    unset; only an explicit assignment marks it "set". ``Group._toml_lines()``
@@ -37,9 +35,7 @@ class RdbDeadKnobWarning(UserWarning):
     """A knob was assigned that is registered on the schema (accepted,
     type/range-validated, round-trips through ``to_toml()``) but does
     NOT reach any ocean-path behaviour -- see each knob's
-    ``dead_on_ocean_path`` docstring note for the specific reason. Found by
-    the P4 generator sweep (2026-09-10); see
-    ``tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md`` D5.6.
+    ``dead_on_ocean_path`` docstring note for the specific reason.
     """
 
 
