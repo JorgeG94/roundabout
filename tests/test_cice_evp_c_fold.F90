@@ -759,6 +759,7 @@ contains
          ! self-conjugate column (v = -v): zero, ghost copies included
          do i = 1, nx
             if (modulo(i - NG - 1, ni) + 1 == (ni + 1)/2) then
+               if (allocated(error)) return
                if (v(i, jf) /= 0.0_wp) call check(error, .false., "the self-conjugate fold-row column is not zero")
             end if
          end do

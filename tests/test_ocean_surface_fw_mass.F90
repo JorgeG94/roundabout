@@ -1387,6 +1387,16 @@ contains
                                      "enable = true"//NL// &
                                      "ncat = 5"//NL// &
                                      "nk_ice = 2"//NL
+      character(len=*), parameter :: CAVITY = "[ocean.pgf]"//NL// &
+                                     'form = "fv_mom6"'//NL// &
+                                     "p_top_in_bc = true"//NL// &
+                                     "[ocean.cavity_dyn]"//NL// &
+                                     "enable = true"//NL// &
+                                     'draft_config = "linear"'//NL// &
+                                     "draft_depth = 100.0"//NL// &
+                                     "draft_slope = -1.0e-3"//NL// &
+                                     "draft_x0 = 0.0"//NL// &
+                                     "h_min_cavity = 50.0"//NL
 
       call check(error, nml_ierr(mass_nml("pred_corr", 1, .false., "zstar", 6.0_wp, "")) == OCEAN_STATUS_OK, &
                  "accepted: pred_corr, zstar, ratio 1")
@@ -1427,15 +1437,14 @@ contains
                                           forcing_keys="fw_evap_cfl_limit = 1.5"//NL)) == REFUSED, &
                  "refused: fw_evap_cfl_limit outside (0, 1)")
       if (allocated(error)) return
-      call check(error, nml_ierr(mass_nml("pred_corr", 1, .false., "zstar", 6.0_wp, &
-                                          "[ocean.cavity_dyn]"//NL// &
-                                          "enable = true"//NL// &
-                                          'draft_config = "linear"'//NL// &
-                                          "draft_depth = 100.0"//NL// &
-                                          "draft_slope = -1.0e-3"//NL// &
-                                          "draft_x0 = 0.0"//NL// &
-                                          "h_min_cavity = 50.0"//NL)) == REFUSED, &
-                 "refused: the ice-shelf cavity")
+      ! The cavity twin pair: an input the validator accepts under 'virtual' (so nothing else refuses it: the
+      ! cavity needs the fv_mom6 PGF with the ice load in the boundary condition), and the same input with only
+      ! the fresh-water mode switched to 'mass'.  A single refused input would pass whichever rule refused it.
+      call check(error, nml_ierr(mass_nml("pred_corr", 1, .false., "sigma", 6.0_wp, CAVITY, freshwater="virtual")) &
+                 == OCEAN_STATUS_OK, "accepted: the ice-shelf cavity under freshwater = 'virtual' (the twin of the refusal)")
+      if (allocated(error)) return
+      call check(error, nml_ierr(mass_nml("pred_corr", 1, .false., "sigma", 6.0_wp, CAVITY)) == REFUSED, &
+                 "refused: the ice-shelf cavity with freshwater = 'mass'")
    end subroutine test_refusals
 
 end module test_ocean_surface_fw_mass

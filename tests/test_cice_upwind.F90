@@ -264,6 +264,7 @@ contains
         write (error_unit, "(a,a,a,z0,a,i0,a,5(a,i0),a,es10.3,a,i0)") "  [upwind] ", msg, ": ierr 0x", res%ierr, " cfg ", res%cfg, &
             ";", " n_cfl ", res%n_cfl, " n_slivers ", res%n_slivers, " n_nonfinite ", res%n_nonfinite, " n_neg ", res%n_neg, &
             " n_mono ", res%n_mono, " worst_rel ", res%worst_rel, " worst_q ", res%worst_q
+         if (allocated(error)) return
          call test_failed(error, msg)
       end if
    end subroutine chk_ierr
@@ -1842,9 +1843,12 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
                               s%sice_c, s%qsno_c, s%fresh, s%fsalt, s%fhocn, s%ice_err, res)
       call check(error, res%cfg, TRANSPORT_CFG_RANGE, "range without a ghost ring refused")
       if (allocated(error)) return
+      call sim_pull(s)   ! the refused calls ran on the device state
       call state_diff(s, ref, worst, .false.)
       if (.not. (worst == 0.0_wp)) call test_failed(error, "refused calls leave the state alone")
+      if (allocated(error)) goto 900
       call check(error, TRANSPORT_CFG_OK == 0 .and. TRANSPORT_CFG_WORKSPACE /= 0, "codes")
+900   continue
       call sim_destroy(s)
       call sim_destroy(ref)
    end subroutine test_cfg

@@ -1012,6 +1012,7 @@ contains
       integer :: ierr
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) then
+         if (allocated(error)) return
          call check(error, .false., what//": input must parse")
          return
       end if
@@ -1029,6 +1030,7 @@ contains
       if (ierr /= OCEAN_STATUS_OK) return   ! a parse-level rejection is a refusal too
       ierr = -999
       call validate_config(cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                  "the cavity must be REFUSED with "//what)
    end subroutine expect_invalid

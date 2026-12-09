@@ -639,8 +639,46 @@ program test_ocean_decomp_bitid_mpi
       call run_case(base, trim(SCHEMES(2)))
    end do
 
+   ! A filter that selects nothing would run zero cases and report PASSED, and an expected-failure
+   ! leg (WILL_FAIL-style) would then read the miss as its expected failure.  Every comma-list item
+   ! must select a case or a case-independent fence that runs on THIS rank count; a miss prints the
+   ! item and fails, and the legs that expect a mismatch reject this message (CMake
+   ! FAIL_REGULAR_EXPRESSION "matches no case").
+   if (len_trim(case_filter) > 0) then
+      block
+         integer :: p0, p1, jc
+         logical :: hit
+         p0 = 1
+         do while (p0 <= len_trim(case_filter))
+            p1 = index(case_filter(p0:len_trim(case_filter)), ",")
+            if (p1 == 0) then
+               p1 = len_trim(case_filter) + 1
+            else
+               p1 = p0 + p1 - 1
+            end if
+            if (p1 > p0) then
+               hit = .false.
+               do jc = 1, size(CASES)
+                  if (index(trim(CASES(jc)), case_filter(p0:p1 - 1)) > 0) hit = .true.
+               end do
+               ! fences: `cice_faults` by exact name, the other cice fences by any "cice" item (all need >= 2 ranks);
+               ! the grounded-cavity refusal probe by exact name (any rank count)
+               if (nprocs >= 2 .and. (case_filter(p0:p1 - 1) == "cice_faults" .or. index(case_filter(p0:p1 - 1), "cice") > 0)) &
+                  hit = .true.
+               if (case_filter(p0:p1 - 1) == "cavity_grounded_refused") hit = .true.
+               if (.not. hit) then
+                  if (rank == 0) write (*, '(a,i0,a)') "FAIL: RDB_BITID_CASES item '"//case_filter(p0:p1 - 1)// &
+                     "' matches no case and no fence on ", nprocs, " rank(s)"
+                  n_fail = n_fail + 1
+               end if
+            end if
+            p0 = p1 + 1
+         end do
+      end block
+   end if
+
    case_force = -1   ! the case-independent fences below run at AUTO (a `+w<W>` case must not leak its width)
-   if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index("cice_faults", trim(case_filter)) > 0 .or. &
+   if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. has_item(trim(case_filter), "cice_faults") .or. &
                           index(trim(case_filter), "cice") > 0)) call check_cice_faults()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_fences()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_ledger_poison()
@@ -652,7 +690,7 @@ program test_ocean_decomp_bitid_mpi
       call check_single_rank_fences()
       call check_balance_fold_refusal()
    end if
-   if (len_trim(case_filter) == 0 .or. index("cavity_grounded_refused", trim(case_filter)) > 0) &
+   if (len_trim(case_filter) == 0 .or. has_item(trim(case_filter), "cavity_grounded_refused")) &
       call check_cavity_grounded_refusal()
 
    if (nprocs > 1 .and. n_auto_runs > 0 .and. rank == 0) then
@@ -707,6 +745,26 @@ contains
          p0 = p1 + 1
       end do
    end function case_selected
+
+   pure function has_item(filter, name) result(has)
+      !! True iff `name` is exactly one of the comma-separated items of `filter`.
+      character(len=*), intent(in) :: filter, name
+      logical :: has
+      integer :: p0, p1
+
+      has = .false.
+      p0 = 1
+      do while (p0 <= len(filter))
+         p1 = index(filter(p0:), ",")
+         if (p1 == 0) then
+            p1 = len(filter) + 1
+         else
+            p1 = p0 + p1 - 1
+         end if
+         if (filter(p0:p1 - 1) == name) has = .true.
+         p0 = p1 + 1
+      end do
+   end function has_item
 
    subroutine env_int(name, val)
       character(len=*), intent(in) :: name
@@ -4566,6 +4624,7 @@ contains
       do pass = 1, 2
          associate (L => engine%state%icec%ledger, c => engine%state%ice%cice, w => engine%state%icec%work)
             if (pass == 2 .and. rank == nprocs - 1) then
+               !$acc update self(c%vicen)   ! the host copy is stale after the device steps: pull, poke, push
                c%vicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
                !$acc update device(c%vicen)
             end if
@@ -4649,6 +4708,7 @@ contains
       if (kind == 1 .and. rank == nprocs - 1) then
          ! the LAST rank (a non-zero global offset), so the global first-offender index must be decoded right
          expect = [(2 - 1)*NX_G + 2 + engine%grid%i_offset_global]
+         !$acc update self(engine%state%ice%cice%aicen)   ! the host copy is stale after the device steps
          engine%state%ice%cice%aicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
          !$acc update device(engine%state%ice%cice%aicen)
       end if

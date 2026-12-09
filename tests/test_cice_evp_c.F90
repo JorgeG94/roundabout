@@ -37,7 +37,7 @@
 module test_cice_evp_c
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-   use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed, skip_test
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_ice_errors, only: ICE_ERR_DYN_VEL
@@ -1185,6 +1185,7 @@ contains
          end do
          write (nm, '(a,i0,a,i0)') "mirror axis ", axis, " rev ", k - 1
          write (error_unit, '(a,a,a,es10.2,a,es10.2)') "  [evp_c] ", trim(nm), " worst ", worst, " |u|max ", scale
+         if (allocated(error)) return
          call check(error, scale > 1.0e-3_wp, .true., "mirror case moved (non-trivial)")
          if (.not. allocated(error)) call near(error, worst, 0.0_wp, 0.0_wp, 1.0e-9_wp*scale, trim(nm))
          call fx_destroy(a); call fx_destroy(b)
@@ -1339,6 +1340,7 @@ contains
       if (allocated(error)) return
       ! sigma_1 = sigma_11 + sigma_22 = -2 P at the pure-convergence vertex of the yield curve
       call near(error, smax, 0.0_wp, 0.0_wp, 2.0_wp*pval, "|stresspT| bounded by 2 P (sigma_11 = sigma_22 = -P)")
+      if (allocated(error)) return
       call check(error, smax > 0.5_wp*pval, .true., "the ice is actually compressed")
       call fx_destroy(fx)
    end subroutine test_closed_basin
@@ -2155,8 +2157,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(fx_t) :: fx
       character(len=16) :: env
-      integer :: stat, nxp, nyp, c0, c1, cr, irep, nrep, istate, only
-      real(wp) :: tstep
+      integer :: stat, nxp, nyp, irep, nrep, istate, only
+      real(wp) :: tstep, c0, c1
       logical :: ok
 
       call get_environment_variable("RDB_CICE_EVP_BENCH", env, status=stat)
@@ -2275,6 +2277,12 @@ contains
       character(len=12) :: tag
       integer :: stat
 
+#if defined(RDB_GPU_OFFLOAD) || defined(RDB_FP_REASSOC)
+      ! the recorded checksums are bit patterns of the unoptimised CPU solver: on a device or a reassociating build the
+      ! only assertion is compiled out, so say so instead of running five cases that assert nothing
+      call skip_test(error, "answer checksum is bitwise: unoptimised CPU builds only")
+      return
+#endif
       call get_environment_variable("RDB_CICE_EVP_DUMP", env, status=stat)
       do icase = 1, NCASE
          periodic = icase == NCASE            ! doubly periodic, no coast, island kept

@@ -247,6 +247,7 @@ contains
                     "no mid-run clobber from the narrow wind/bathymetry setters")
       end block runblock
       status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
       call check(error, status == OK, "cleanup destroy (run)")
    end subroutine test_setter_no_clobber
 
@@ -308,6 +309,7 @@ contains
                     "design rests on")
       end block checks
       status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
       call check(error, status == OK, "cleanup destroy")
    end subroutine test_host_ptr_stable_across_step
 

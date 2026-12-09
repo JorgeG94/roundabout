@@ -74,6 +74,7 @@ contains
       character(len=160) :: msg
       if (.not. (worst <= tol)) then
          write (msg, '(a,a,es10.3,a,es10.3)') label, ": worst relative difference ", worst, " > tolerance ", tol
+         if (allocated(error)) return
          call test_failed(error, trim(msg))
       end if
    end subroutine fail_if_worse

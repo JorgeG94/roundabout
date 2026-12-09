@@ -346,6 +346,7 @@ contains
                               trim(FAM_NAME(ifam))//" P3 positivity: target_h(k=", k, &
                               ") = ", vc%target_h(2, 2, k), " <= 0; H = ", bed_depth, &
                               ", eta = ", eta_val, ", nz = ", nz
+                           if (allocated(error)) goto 900
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -355,6 +356,7 @@ contains
                            write (msg, '(a,i0,a,es13.6,a,es13.6)') &
                               trim(FAM_NAME(ifam))//" P4 monotone: e(", k, ") = ", &
                               e_here, " is below e(k-1) = ", e_prev
+                           if (allocated(error)) goto 900
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -366,6 +368,7 @@ contains
                            trim(FAM_NAME(ifam))//" P2 conservation: sum(target_h) = ", &
                            got, " but H + eta = ", want, "; H = ", bed_depth, &
                            ", eta = ", eta_val, ", nz = ", nz
+                        if (allocated(error)) goto 900
                         call check(error, .false., trim(msg))
                         exit sweep
                      end if
@@ -375,6 +378,7 @@ contains
             end do
          end do
       end block sweep
+900   continue
       call vc%destroy()
    end subroutine test_column_invariants
 
@@ -499,6 +503,7 @@ contains
                            trim(FAM_NAME(ifam))//" displaced top: sum(target_h) = ", &
                            got, " but the live column is ", want, "; z_top = ", &
                            z_top_val, ", nz = ", nz
+                        if (allocated(error)) goto 900
                         call check(error, .false., trim(msg))
                         exit sweep
                      end if
@@ -508,6 +513,7 @@ contains
             end do
          end do
       end block sweep
+900   continue
       call vc%destroy()
    end subroutine test_displaced_top
 
@@ -595,6 +601,7 @@ contains
             call check(error, .false., trim(msg))
             exit checks
          end if
+         if (allocated(error)) goto 900
          call check(error, minval(vc%target_h(2, 2, :)) == 0.0_wp, &
                     "ZSTAR_FULL thin column: the exactly-zero layer is gone -- "// &
                     "if the builder now floors every layer, delete this case.")
@@ -612,6 +619,7 @@ contains
             exit checks
          end if
       end block checks
+900   continue
       call vc%destroy()
    end subroutine test_thin_column
 
@@ -663,6 +671,7 @@ contains
                      trim(FAM_NAME(ifam))//" land column: sum(target_h) = ", got, &
                      " exceeds the filler budget ", real(nz, wp)*H_MIN_SLOT, &
                      " on a dry column, nz = ", nz
+                  if (allocated(error)) goto 900
                   call check(error, .false., trim(msg))
                   exit sweep
                end if
@@ -670,6 +679,7 @@ contains
             end do
          end do
       end block sweep
+900   continue
       call vc%destroy()
    end subroutine test_land
 
@@ -1044,6 +1054,7 @@ contains
                   "remap "//trim(M_NAME(im))//" stretched-column error ", worst, &
                   " is an order above the pinned 2.3e-03/6.3e-04 -- a "// &
                   "regression, not the documented defect."
+               if (allocated(error)) return
                call check(error, .false., trim(msg))
                exit sweep
             end if

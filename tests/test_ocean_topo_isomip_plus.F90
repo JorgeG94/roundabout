@@ -266,6 +266,7 @@ contains
          ! Monotone from the wall into the trough (no spurious ridge).
          do j = 1, 19
             if (b(ng + 1, ng + j + 1) < b(ng + 1, ng + j) - 1.0e-9_wp) then
+               if (allocated(error)) return
                call check(error, .false., "bed must deepen monotonically toward the trough")
                exit checks
             end if
@@ -335,6 +336,7 @@ contains
          ! polynomial is even in x and Bx(-x) = Bx(x): the bed there is
          ! B0 + By = -150 + 499.72 = +349.72 m of ELEVATION, i.e. land.
          call set_bathymetry_isomip_plus(b_a, grid, MAX_DEPTH, 0.0_wp, 1.0_wp)
+         if (allocated(error)) return
          call check(error, b_a(ng + 1, ng + 1) == 0.0_wp, &
                     "x_origin = 0 puts the first side-wall column above sea level (land)")
       end block checks

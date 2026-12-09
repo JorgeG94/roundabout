@@ -234,17 +234,26 @@ contains
          end do
       end do
       call check(error,.not. bad, "mass errors finite")
+      if (allocated(error)) return
       call check(error, worst_i <= MASS_TOL .and. worst_s <= MASS_TOL, "per-category mass exact to 2e-15")
+      if (allocated(error)) return
       call check(error, relerr(rep%mass_ice_out, rep%mass_ice_in) <= 8.0_wp*MASS_TOL, "total ice mass exact (report)")
+      if (allocated(error)) return
       call check(error, relerr(rep%mass_snow_out, rep%mass_snow_in) <= 8.0_wp*MASS_TOL, "total snow mass exact (report)")
+      if (allocated(error)) return
       call check(error, relerr(o%v(1, 1, 1)/(o%a(1, 1, 1)), s%mi(1, 1, 1)/p%c%rhoi) < 1.0e-14_wp, "thickness = m/rhoi_new")
+      if (allocated(error)) return
       call check(error, abs(p%c%rhoi*o%v(1, 1, 1)/o%a(1, 1, 1)/(s%mi(1, 1, 1)) - 1.0_wp) < 1.0e-14_wp, "mass per area")
+      if (allocated(error)) return
       call check(error, rep%n_dropped == 0 .and. rep%n_rescaled == 0, "nothing dropped or rescaled")
+      if (allocated(error)) return
       call check(error, rep%n_t_capped == 0, "no cap in this data set")
+      if (allocated(error)) return
       call check(error, ieee_is_finite(rep%heat_rel_change), "heat change finite")
       if (allocated(error)) return
       call check(error, relerr(rep%heat_in, hin) < HEAT_TOL .and. relerr(rep%heat_out, hout) < HEAT_TOL, &
                  "heat before/after equal the closed-form category sums")
+      if (allocated(error)) return
       call check(error, abs(rep%heat_rel_change - (hout - hin)/abs(hin)) < HEAT_TOL, &
                  "relative heat change equals the closed form")
    end subroutine test_mass_exact
@@ -299,6 +308,7 @@ contains
          end do
       end do
       call check(error,.not. nonfin, "round-trip errors finite")
+      if (allocated(error)) return
       call check(error, worst < TEMP_TOL .and. worst_s < TEMP_TOL, "layer, snow and surface temperatures round-trip")
    end subroutine test_t_round_trip
 
@@ -329,9 +339,11 @@ contains
       Tprev = -100.0_wp
       do k = 1, NILYR
          call ice_T_from_q(o%q(3, 2, 3, k), o%s(3, 2, 3, k), p%c, p%thermo%l_brine, Tk, bad)
+         if (allocated(error)) return
          if (Tk <= Tprev) call test_failed(error, "temperature must increase monotonically downward")
          Tprev = Tk
       end do
+      if (allocated(error)) return
       call check(error, abs(o%ts(3, 2, 3) + 20.0_wp) < 1.0e-9_wp, "Tsfcn is the snow temperature (snow present)")
    end subroutine test_reversal
 
@@ -350,12 +362,15 @@ contains
       call check(error, all(y4 == [-3.0_wp, -3.0_wp, 5.0_wp, 5.0_wp]), "2 -> 4 piecewise constant")
       x4 = [1.0_wp, 2.0_wp, 4.0_wp, 8.0_wp]
       call ice_restart_remap_layers(4, 7, x4, y7)
+      if (allocated(error)) return
       call check(error, abs(y7(1) - 1.0_wp) < 1.0e-15_wp .and. abs(y7(2) - (3.0_wp*1.0_wp + 2.0_wp)/4.0_wp) < 1.0e-15_wp, &
                  "4 -> 7 first overlap rows (x1, (3x1+x2)/4)")
       call ice_restart_remap_layers(4, 7, [3.5_wp, 3.5_wp, 3.5_wp, 3.5_wp], u7)
+      if (allocated(error)) return
       call check(error, all(abs(u7 - 3.5_wp) < 1.0e-15_wp), "uniform stays uniform")
       x7 = [(0.5_wp*real(i, wp)**2, i=1, 7)]
       call ice_restart_remap_layers(7, 7, x7, z)
+      if (allocated(error)) return
       call check(error, all(z == x7), "equal counts: exact copy")
       seed = 99_int64
       worst = 0.0_wp
@@ -373,7 +388,9 @@ contains
             end block
          end do
       end do
+      if (allocated(error)) return
       call check(error,.not. nonfin, "remap errors finite")
+      if (allocated(error)) return
       call check(error, worst < REMAP_TOL, "layer-mean (energy) conserved for every 1..8 -> 1..8 pair")
    end subroutine test_resample
 
@@ -406,15 +423,19 @@ contains
       call convert(s2, p, hb, o2, r2, ierr)
       call check(error, ierr, ICE_CONV_OK, "2 -> 7")
       call convert(s4, p, hb, o4, r4, ierr)
+      if (allocated(error)) return
       call check(error, ierr, ICE_CONV_OK, "4 -> 7")
       call convert(s7, p, hb, o7, r7, ierr)
+      if (allocated(error)) return
       call check(error, ierr, ICE_CONV_OK, "7 -> 7")
       if (allocated(error)) return
       call check(error, relerr(r2%mass_ice_out, r2%mass_ice_in) < 1.0e-14_wp .and. &
                  relerr(r4%mass_ice_out, r4%mass_ice_in) < 1.0e-14_wp, "mass exact for resampled columns")
+      if (allocated(error)) return
       call check(error, abs(r2%heat_rel_change - r7%heat_rel_change) < 0.1_wp .and. &
                  abs(r4%heat_rel_change - r7%heat_rel_change) < 0.03_wp, &
                  "resampling adds no energy beyond the layering error")
+      if (allocated(error)) return
       call check(error, o2%q(1, 1, 2, 1) < o2%q(1, 1, 2, NILYR) .and. o4%q(1, 1, 2, 1) < o4%q(1, 1, 2, NILYR), &
                  "top layer colder (lower enthalpy) than the base layer after resampling")
    end subroutine test_resample_converter
@@ -448,9 +469,13 @@ contains
       ! (a)
       call check(error, abs(o%a(1, 1, 1) - 0.5_wp) < 1.0e-15_wp, "merged area = 0.2 + 0.3")
       vsum = (0.2_wp*0.20_wp + 0.3_wp*0.40_wp)*RHOI_OLD/p%c%rhoi
+      if (allocated(error)) return
       call check(error, relerr(o%v(1, 1, 1), vsum) < 1.0e-14_wp, "merged volume = sum of volumes")
+      if (allocated(error)) return
       call check(error, abs(o%vs(1, 1, 1) - 0.3_wp*0.05_wp*RHOS/p%c%rhos) < 1.0e-15_wp, "snow volume carried")
+      if (allocated(error)) return
       call check(error, o%a(1, 1, 3) == 0.0_wp .and. o%v(1, 1, 3) == 0.0_wp, "unused middle bin exactly empty")
+      if (allocated(error)) return
       call check(error, abs(o%a(1, 1, 2) - 0.4_wp) < 1.0e-15_wp, "thick category stays in bin 2")
       ! volume-weighted layer energy (top-down layer k = SIS2 layer NILYR+1-k)
       do k = 1, NILYR
@@ -458,12 +483,15 @@ contains
          call col_q(p, -2.0_wp, -10.0_wp, k, q2)
          want = (0.2_wp*0.20_wp*q1 + 0.3_wp*0.40_wp*q2)/(0.2_wp*0.20_wp + 0.3_wp*0.40_wp)
          if (relerr(o%q(1, 1, 1, k), want) > 1.0e-12_wp) then
+            if (allocated(error)) return
             call test_failed(error, "merged layer enthalpy is the volume-weighted mean")
             exit
          end if
       end do
       ! (b), (c)
+      if (allocated(error)) return
       call check(error, o%a(2, 1, 1) == 0.0_wp .and. abs(o%a(2, 1, 2) - 0.5_wp) < 1.0e-15_wp, "0.9 m goes to bin 2")
+      if (allocated(error)) return
       call check(error, abs(o%a(2, 1, NCAT) - 0.5_wp) < 1.0e-15_wp .and. &
                  relerr(o%v(2, 1, NCAT), 0.5_wp*1500.0_wp*RHOI_OLD/p%c%rhoi) < 1.0e-14_wp, "above the top bound -> top category")
    end subroutine test_rebin
@@ -506,16 +534,22 @@ contains
       call check(error, sst, ICE_SEED_OK, "reference seed")
       do c = 1, NCAT
          if (c == 2) cycle
+         if (allocated(error)) return
          call check(error, all(o%a(:, :, c) == 0.0_wp) .and. all(o%v(:, :, c) == 0.0_wp) .and. &
                     all(o%vs(:, :, c) == 0.0_wp), "unoccupied categories exactly zero")
+         if (allocated(error)) return
          call check(error, all(o%ts(:, :, c) == ref%ts(:, :, c)), "empty Tsfcn as the seed")
          do k = 1, NILYR
+            if (allocated(error)) return
             call check(error, all(o%q(:, :, c, k) == ref%q(:, :, c, k)) .and. all(o%s(:, :, c, k) == ref%s(:, :, c, k)), &
                        "empty layer tracers as the seed")
          end do
       end do
+      if (allocated(error)) return
       call check(error, rep%n_dropped == 1, "tiny category dropped and counted")
+      if (allocated(error)) return
       call check(error, o%a(2, 2, 2) == 0.5_wp, "the occupied cell is kept")
+      if (allocated(error)) return
       call check(error, o%a(1, 1, 2) == 0.0_wp .and. o%vs(1, 1, 2) == 0.0_wp, "land cell empty")
    end subroutine test_empty
 
@@ -542,7 +576,9 @@ contains
       call check(error, ierr, ICE_CONV_OK, "converted")
       if (allocated(error)) return
       call check(error, o%a(3, 3, 2) == 1.0_wp .and. sum(o%a(3, 3, :)) == 1.0_wp, "concentration 1 in the bin of h = 0.79 m")
+      if (allocated(error)) return
       call check(error, relerr(p%c%rhoi*o%v(3, 3, 2), RHOI_OLD*0.8_wp) <= MASS_TOL, "lumped mass exact")
+      if (allocated(error)) return
       call check(error, sum(o%a(1, 1, :)) == 0.0_wp, "iceless cell empty")
    end subroutine test_lumped
 
@@ -566,7 +602,9 @@ contains
       call check(error, ierr, ICE_CONV_OK, "converted")
       if (allocated(error)) return
       call check(error, abs(sum(o%a(1, 1, :)) - 1.0_wp) < 4.0e-16_wp, "area rescaled to 1")
+      if (allocated(error)) return
       call check(error, rep%n_rescaled == 1, "counted")
+      if (allocated(error)) return
       call check(error, relerr(rep%mass_ice_out, rep%mass_ice_in) < 1.0e-14_wp, "mass unchanged by the rescale")
    end subroutine test_rescale
 
@@ -593,7 +631,9 @@ contains
       call ice_salinity_profile(NILYR, p%c%saltmax, p%c%min_salin, sp)
       call ice_T_from_q(o%q(1, 1, 2, 1), o%s(1, 1, 2, 1), p%c, p%thermo%l_brine, T, bad)
       call check(error, rep%n_t_capped > 0, "cap counted")
+      if (allocated(error)) return
       call check(error, abs(T + p%c%depressT*sp(1)) < 1.0e-10_wp, "top layer sits at the new melting point")
+      if (allocated(error)) return
       call check(error, ieee_is_finite(o%q(1, 1, 2, 1)) .and. o%q(1, 1, 2, 1) < 0.0_wp, "finite negative enthalpy")
    end subroutine test_cap
 
@@ -615,19 +655,23 @@ contains
       s%en(5, 4, 1, 3) = ieee_value(1.0_wp, ieee_quiet_nan)
       call convert(s, p, hb, o, rep, ierr)
       call check(error, ierr, ICE_CONV_NONFINITE, "NaN enthalpy refused")
+      if (allocated(error)) return
       call check(error, all(o%a == 7.0_wp) .and. all(o%q == 7.0_wp), "outputs untouched on refusal")
       s%en(5, 4, 1, 3) = -1.0e8_wp
       s%mi(1, 1, 1) = -1.0_wp
       call convert(s, p, hb, o, rep, ierr)
+      if (allocated(error)) return
       call check(error, ierr, ICE_CONV_NEGATIVE, "negative mass refused")
       s%mi(1, 1, 1) = 0.0_wp
       s%ps(1, 1, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
       call convert(s, p, hb, o, rep, ierr)
+      if (allocated(error)) return
       call check(error, ierr, ICE_CONV_NONFINITE, "NaN part_size refused")
       s%ps(1, 1, 1) = 0.0_wp
       call ice_restart_convert_sis2(NX, NY, s%nc, s%nk, NCAT, NILYR + 1, 1, p, hb, TF, s%ps, s%mi, s%ms, s%en, s%sa, &
                                     s%es, o%a, o%v, o%vs, o%ts, o%q(:, :, :, 1:NILYR), o%s(:, :, :, 1:NILYR), &
                                     o%qs, rep, ierr)
+      if (allocated(error)) return
       call check(error, ierr, ICE_CONV_BAD_EXTENT, "layer count disagreeing with the parameters refused")
    end subroutine test_refusals
 
@@ -655,11 +699,16 @@ contains
       call check(error, ierr, ICE_CONV_OK, "converted")
       if (allocated(error)) return
       call check(error, relerr(o%a(1, 1, 1), RHOI_OLD*0.004_wp/(p%c%rhoi*hmin)) < 1.0e-14_wp, "aicen = m/(rhoi*hi_min)")
+      if (allocated(error)) return
       call check(error, relerr(o%v(1, 1, 1)/o%a(1, 1, 1), hmin) < 1.0e-13_wp, "thickness = hi_min")
+      if (allocated(error)) return
       call check(error, relerr(p%c%rhoi*o%v(1, 1, 1), RHOI_OLD*0.004_wp) <= MASS_TOL, "film mass exact")
+      if (allocated(error)) return
       call check(error, o%a(2, 1, 1) > 0.0_wp .and. o%a(2, 1, 1) < 1.0e-6_wp .and. &
                  relerr(p%c%rhoi*o%v(2, 1, 1), 1.0e-6_wp) <= MASS_TOL, "1e-6 kg/m2 film: tiny cover, mass exact")
+      if (allocated(error)) return
       call check(error, o%a(3, 1, 2) == 1.0_wp, "thick slab keeps concentration 1")
+      if (allocated(error)) return
       call check(error, relerr(rep%mass_ice_out + rep%mass_ice_dropped, rep%mass_ice_in) < 1.0e-14_wp, "mass identity")
    end subroutine test_thin_film
 
@@ -685,10 +734,13 @@ contains
       call check(error, ierr, ICE_CONV_OK, "converted")
       if (allocated(error)) return
       call check(error, rep%mass_snow_dropped > 0.0_wp .and. rep%mass_ice_dropped >= 0.0_wp, "snow dropped")
+      if (allocated(error)) return
       call check(error, relerr(rep%mass_snow_out + rep%mass_snow_dropped, rep%mass_snow_in) < 1.0e-14_wp, &
                  "snow: in = out + dropped")
+      if (allocated(error)) return
       call check(error, relerr(rep%mass_ice_out + rep%mass_ice_dropped, rep%mass_ice_in) < 1.0e-14_wp, &
                  "ice: in = out + dropped")
+      if (allocated(error)) return
       call check(error, abs(rep%mass_snow_dropped - (0.3_wp*RHOS*0.2_wp + 1.0e-13_wp*RHOS*0.2_wp)) &
                  < 1.0e-14_wp*rep%mass_snow_in, "dropped snow = the two lost categories")
    end subroutine test_dropped
@@ -713,6 +765,7 @@ contains
       call check(error, ierr, ICE_CONV_OK, "converted")
       if (allocated(error)) return
       call check(error, abs(o%ts(1, 1, 2) + 6.0_wp) < 1.0e-9_wp, "under snow: snow temperature")
+      if (allocated(error)) return
       call check(error, abs(o%ts(2, 1, 2) - (-12.0_wp + 10.0_wp*0.5_wp/real(NILYR, wp))) < 1.0e-9_wp, &
                  "no snow: top ice layer temperature")
    end subroutine test_tsfc_snow
@@ -849,14 +902,18 @@ contains
       call ice_restart_convert_sis2(NX, NY, 3, 4, NCAT, NILYR, 1, p, hb, TF, lw%part_size, lw%m_ice, lw%m_snow, &
                                     lw%enth_ice, lw%sal_ice, lw%enth_snow, want%a, want%v, want%vs, want%ts, &
                                     want%q, want%s, want%qs, rep2, ierr)
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_CONV_OK, "reference conversion")
       if (allocated(error)) return
       call check(error, all(st%aicen == want%a) .and. all(st%vicen == want%v) .and. all(st%vsnon == want%vs), &
                  "slot a/v/vs equal the direct conversion")
+      if (allocated(error)) goto 900
       call check(error, all(st%qicen == want%q) .and. all(st%sicen == want%s) .and. all(st%qsnon == want%qs) &
                  .and. all(st%Tsfcn == want%ts), "slot tracers equal the direct conversion")
+      if (allocated(error)) goto 900
       call check(error, relerr(rep%mass_ice_out + rep%mass_ice_dropped, rep%mass_ice_in) < 1.0e-13_wp, &
                  "mass in the report is exact")
+      if (allocated(error)) goto 900
       call check(error, rep%heat_rel_change == rep2%heat_rel_change .and. ieee_is_finite(rep%heat_rel_change), &
                  "heat change reported")
 
@@ -865,6 +922,7 @@ contains
       call st%register_restart(rw)
       call reg_sis2(rw, lw, "")
       call write_reg(FN, rw, d, meta, ierr)
+      if (allocated(error)) goto 900
       call check(error, ierr, 0, "write v2 file")
       block
          type(ice_cice_state_t), target :: st2
@@ -872,7 +930,9 @@ contains
          call st2%init(g, p, ierr)
          call l2%init(NX, NY, 3, 4, NG)
          call read_start(FN, st2, l2, d, meta, TF, status, rep)
+         if (allocated(error)) goto 900
          call check(error, status, ICE_RESUME_V2, "v2 read, not converted")
+         if (allocated(error)) goto 900
          call check(error, all(st2%aicen == st%aicen) .and. all(st2%qicen == st%qicen) .and. &
                     all(st2%vsnon == st%vsnon) .and. all(st2%sicen == st%sicen), "v2 state bitwise")
          call st2%destroy()
@@ -891,14 +951,18 @@ contains
          st3%aicen = 0.9_wp
          st3%state_version = 1.0_wp
          call read_start(FN, st3, l3, d, meta, TF, status, rep)
+         if (allocated(error)) goto 900
          call check(error, status, ICE_RESUME_COLD, "cold start")
+         if (allocated(error)) goto 900
          call check(error, all(st3%aicen == 0.0_wp) .and. all(st3%vicen == 0.0_wp) .and. all(st3%aice0 == 1.0_wp), &
                     "cold start is open water")
+         if (allocated(error)) goto 900
          call check(error, st3%state_version == ICE_STATE_VERSION, "version reset after cold start")
          call st3%destroy()
          call l3%destroy()
       end block
       open (newunit=lun, file=FN, status="old")
+900   continue
       close (lun, status="delete")
       call lw%destroy()
       call lr%destroy()
@@ -953,7 +1017,9 @@ contains
       call st%init(g, p, ierr)
       call lr%init(NX, NY, 3, 4, NG + 1)
       call read_start(FN, st, lr, d, meta, TF, status, rep)
+      if (allocated(error)) return
       call check(error, status, ICE_RESUME_FAILED, "legacy extents mismatch refused")
+      if (allocated(error)) return
       call check(error, all(st%aicen == 0.0_wp), "state untouched on extents refusal")
       call st%destroy()
       call lr%destroy()

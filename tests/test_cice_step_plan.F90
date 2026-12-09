@@ -269,6 +269,9 @@ contains
       integer, intent(out) :: status
 
       if (scn_ghost) then
+         ! the host copy is stale after the step's thermodynamics ran on the device: pull before the edit, or the
+         ! whole-array push below reverts the device state to the seeded one
+         !$acc update self(ctx%cice%aicen, ctx%cice%aice0)
          ctx%cice%aicen(1, 1, :) = 0.1_wp
          call push_state_ring(ctx%cice)
       end if
@@ -1324,6 +1327,7 @@ contains
          rs = led%rel_residual(ICE_LEDGER_SALT)
          rh = led%rel_residual(ICE_LEDGER_HEAT)
          if (.not. (ieee_is_finite(rw) .and. ieee_is_finite(rs) .and. ieee_is_finite(rh))) then
+            if (allocated(error)) goto 900
             call test_failed(error, "non-finite ledger residual")
             exit
          end if
@@ -1365,6 +1369,7 @@ contains
             call check(error, all(abs(va - wd%st%aice) < 1.0e-14_wp), "aggregate area equals the category sum")
          end if
       end if
+900   continue
       call free_world(wd)
    end subroutine run_smoke
 

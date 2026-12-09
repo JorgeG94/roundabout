@@ -189,11 +189,8 @@ contains
       integer :: p
 
       p = index(s, a)
-      if (p == 0) then
-         r = s
-      else
-         r = s(1:p - 1)//b//s(p + len(a):)
-      end if
+      if (p == 0) error stop "test_cice_closure: replace(): needle not found in the case text: "//a
+      r = s(1:p - 1)//b//s(p + len(a):)
    end function replace
 
    function uni_nml(geom) result(nml)
@@ -518,6 +515,7 @@ contains
          !$acc update self(sf%q_sw, sf%q_lw, sf%q_lat, sf%q_sens, sf%q_fus, sf%evap, sf%lprec, sf%fprec)
          !$acc update self(sf%heat_content_lprec, sf%heat_content_fprec)
          !$acc update self(sf%fw_net, sf%seaice_melt, sf%Q_salt_tracer, sf%p_surf)
+         !$acc update self(sf%vprec, sf%lrunoff, sf%frunoff)
       end associate
    end subroutine pull_sf
 
@@ -2181,8 +2179,14 @@ contains
       end if
       do n = 1, 6
          call one_step(ea, cfg_a, ta, ok)
+         call check(error, ok, "A post-checkpoint step ran")
+         if (allocated(error)) then
+            call finish_engine(ea)
+            return
+         end if
       end do
       call pull_sf(ea)
+      !$acc update self(ea%state%surface_flux%p_ice_load)
       call make_engine(eb, cfg_b, nml, ok, restart_file=FN_RT, t0=t0, step0=step0)
       call check(error, ok, "engine B (restart) setup failed")
       if (allocated(error)) then
@@ -2192,8 +2196,15 @@ contains
       tb = t0
       do n = 1, 6
          call one_step(eb, cfg_b, tb, ok)
+         call check(error, ok, "B step ran")
+         if (allocated(error)) then
+            call finish_engine(eb)
+            call finish_engine(ea)
+            return
+         end if
       end do
       call pull_sf(eb)
+      !$acc update self(eb%state%surface_flux%p_ice_load)
       !$acc update self(ea%state%multilayer%h_layer, eb%state%multilayer%h_layer)
       call check(error, all(ea%state%surface_flux%p_surf == eb%state%surface_flux%p_surf), "p_surf is bitwise after the resume")
       if (.not. allocated(error)) call check(error, all(ea%state%surface_flux%p_ice_load == eb%state%surface_flux%p_ice_load), &
@@ -2656,6 +2667,7 @@ contains
       end if
       call check(error, eb%state%icec%ledger%nsteps == real(nw, wp), "the step counter was restored")
       call advance(eb, cfg_b, t_b, na, ok)
+      if (allocated(error)) goto 900
       call check(error, ok, "engine B failed after the restart")
       if (allocated(error)) then
          call finish_engine(eb)
@@ -2694,6 +2706,7 @@ contains
                                              eb%state%icec%ledger%cum_rel(ICE_LT_SALT) < 1.0e-11_wp .and. &
                                              heat_rel_net < 1.0e-6_wp, &
                                              "the closure holds after the restart")
+900   continue
       call finish_engine(eb)
       call delete_file(FN_RT)
       if (.not. allocated(error)) call compare(error, sa, sb, "after the resumed steps", n_led)
@@ -2983,6 +2996,7 @@ contains
             if (pass == 1) then
             write (output_unit, "(a,3es13.5)") "  booked clip source (water, salt, heat):", L%tab%clip_w, L%tab%clip_s, L%tab%clip_h
             write (output_unit, "(a,3es13.5)") "  state change in the stage (water, salt, heat):", L%tab%dstate(:, ICE_LT_TRANSPORT)
+               if (allocated(error)) goto 900
                call check(error, L%tab%n_clip == 1.0_wp, "one clipped cell is reported")
                if (.not. allocated(error)) call check(error, abs(L%tab%clip_w - w_exp) <= 1.0e-12_wp*abs(w_exp), &
                                                       "booked water equals the removal")
@@ -3005,6 +3019,7 @@ contains
                        "withheld, the drop shows as the residual (the test can fail)")
          end if
       end associate
+900   continue
       call finish_engine(engine)
    end subroutine test_clip_booked
 

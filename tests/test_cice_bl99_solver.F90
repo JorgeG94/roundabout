@@ -292,6 +292,7 @@ contains
             call run_col(col, c)
             write (msg, '(a,a,i0,a,i0,a,i0)') label, ": nilyr ", nil, " case ", j, " error bits ", col%ierr
             if (col%ierr /= 0_int32) then
+               if (allocated(error)) return
                call test_failed(error, trim(msg))
                return
             end if

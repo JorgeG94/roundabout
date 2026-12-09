@@ -1296,6 +1296,7 @@ contains
             if (dp /= 1_int64) call test_failed(error, "poison where the canonical flags")
          else
             if (dp /= 0_int64) call test_failed(error, "no poison where the canonical does not")
+            if (allocated(error)) return
             if (any([d1, d2, d3, d4, d5, d6] /= e)) call test_failed(error, "bins equal the canonical bins")
          end if
          if (allocated(error)) return

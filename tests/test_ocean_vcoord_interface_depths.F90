@@ -242,6 +242,7 @@ contains
                family//": interface e(", k, ") at z = ", e_got(k), &
                " m, analytic z = ", e_want(k), " m (miss ", &
                abs(e_got(k) - e_want(k)), " m)"
+            if (allocated(error)) return
             call check(error, .false., trim(msg))
             return
          end if
@@ -256,6 +257,7 @@ contains
       character(len=*), intent(in) :: family
       real(wp), intent(in) :: target_h_col(NZ)
       real(wp), intent(in) :: column_total
+      if (allocated(error)) return
       call check(error, abs(sum(target_h_col) - column_total) <= TOL_FILLER, &
                  family//": sum(target_h) should equal H + eta")
    end subroutine check_column_sum

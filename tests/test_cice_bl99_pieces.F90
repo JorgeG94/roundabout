@@ -1128,7 +1128,7 @@ contains
       !! One column through the whole BL99 setup: profile -> conductivity ->
       !! matrix -> solve.  Used by the host reference and the device kernel.
       !$acc routine seq
-      integer, intent(in) :: i
+      integer, value :: i
       real(wp), intent(in) :: hi, Tsfc
       real(wp), intent(in) :: Tl(4), Sl(4)
       type(ice_constants_t), intent(in) :: c

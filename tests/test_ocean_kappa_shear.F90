@@ -385,9 +385,11 @@ contains
                end if
             end if
          end do
+         if (allocated(error)) goto 900
          call check(error, max_rel_err < TOL_REL, &
                     "golden profile: max relative error exceeds tolerance")
       end block checks
+900   continue
       call ks%destroy()
       call ms%destroy()
    end subroutine test_golden_profile

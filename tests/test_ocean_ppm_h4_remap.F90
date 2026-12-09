@@ -218,6 +218,7 @@ contains
       ! PPM_H4 retains more variance (sharper interface = less spurious mixing).
       call check(error, var_h4 > var_p, &
                  "PPM_H4 must retain more tracer variance than PPM over N remap cycles")
+      if (allocated(error)) return
       call check(error, var_h4 <= var0 + 1.0e-12_wp, "variance cannot grow")
    end subroutine test_spurious_mixing
 

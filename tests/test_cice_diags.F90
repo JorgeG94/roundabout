@@ -266,10 +266,10 @@ contains
       integer :: p
       p = index(s, a)
       if (p == 0) then
-         r = s
-      else
-         r = s(1:p - 1)//b//s(p + len(a):)
+         ! a needle that is not there would run the base case under the variant's name
+         error stop "test_cice_diags: replace(): needle not found in the case text: "//a
       end if
+      r = s(1:p - 1)//b//s(p + len(a):)
    end function replace
 
    subroutine warm_east(engine)
@@ -1107,15 +1107,14 @@ contains
       integer :: stat, n, run
       real(wp) :: ms(2)
       character(len=:), allocatable :: nml
-      character(len=*), parameter :: GRID_SMALL = "nx = 24, ny = 16"
-      character(len=*), parameter :: GRID_BIG = "nx = 512, ny = 512"
 
       call get_environment_variable("RDB_DIAGS_COST", v, status=stat)
       if (stat /= 0) return
       n = 40
       do run = 1, 2
-         if (run == 1) nml = replace(case_nml("mixed", "", .true.), GRID_SMALL, GRID_BIG)
-         if (run == 2) nml = replace(case_nml("mixed", "tmp_cice_diags_cost", .true.), GRID_SMALL, GRID_BIG)
+         if (run == 1) nml = case_nml("mixed", "", .true.)
+         if (run == 2) nml = case_nml("mixed", "tmp_cice_diags_cost", .true.)
+         nml = replace(replace(nml, "nx = 24", "nx = 512"), "ny = 16", "ny = 512")
          if (run == 2) nml = replace(nml, "dt_out = 1200.0", "dt_out = 864000.0")
          call time_steps(nml, n, ms(run), error)
          if (allocated(error)) return
