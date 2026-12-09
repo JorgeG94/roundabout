@@ -109,6 +109,7 @@ contains
                   new_unittest("merge_equals_hand_sum_and_is_additive", test_merge), &
                   new_unittest("reflected_longwave_only_for_active_categories", test_flwout_gate), &
                   new_unittest("golden_vs_upstream_step_therm1", test_golden), &
+                  new_unittest("configured_sw_redist_knobs_take_effect", test_sw_knobs), &
                   new_unittest("device_sweep_every_output", test_device) &
                   ]
    end subroutine collect_cice_therm1_tests
@@ -879,6 +880,39 @@ contains
          w%fswintn(i, j, n) = ws + w%Sswabsn(i, j, n, 1)
       end do
    end subroutine random_cell
+
+   subroutine test_sw_knobs(error)
+      !! `p%sw%sw_frac` / `p%sw%sw_dtemp` reach the BL99 solver through `ice_step_therm1`: with the defaults the production
+      !! step is bitwise the hand-run path that passes the compile-time constants (0.9, 0.02 K); a non-default pair changes
+      !! the answer.  (It once passed the constants regardless of the configured values.)
+      type(error_type), allocatable, intent(out) :: error
+      type(world_t) :: w, wm, wk
+      logical :: same_def, same_knob
+
+      call fill_grid_world(w, 4, 3, 3, 4, 20241208_int64)
+      wm = w
+      wk = w
+      wm%manual = .true.
+      wk%p%sw%sw_frac = 0.3_wp
+      wk%p%sw%sw_dtemp = 0.5_wp
+      call world_map(w)
+      call world_step(w)
+      call world_unmap(w)
+      call world_map(wm)
+      call world_step(wm)
+      call world_unmap(wm)
+      call world_map(wk)
+      call world_step(wk)
+      call world_unmap(wk)
+      same_def = all(transfer(w%qicen, [0_int64]) == transfer(wm%qicen, [0_int64])) .and. &
+                 all(transfer(w%Tsfcn, [0_int64]) == transfer(wm%Tsfcn, [0_int64])) .and. &
+                 all(transfer(w%fhocn, [0_int64]) == transfer(wm%fhocn, [0_int64]))
+      same_knob = all(transfer(w%qicen, [0_int64]) == transfer(wk%qicen, [0_int64])) .and. &
+                  all(transfer(w%Tsfcn, [0_int64]) == transfer(wk%Tsfcn, [0_int64]))
+      call check(error, same_def, "defaults: production step is bitwise the constants path")
+      if (allocated(error)) return
+      call check(error,.not. same_knob, "non-default sw_frac/sw_dtemp changes the step")
+   end subroutine test_sw_knobs
 
    subroutine test_empty(error)
       !! A category with `aicen_init <= puny` (exactly 0, or half of `puny`) holds garbage state: it must come out BITWISE

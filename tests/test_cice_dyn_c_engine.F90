@@ -550,7 +550,7 @@ contains
          g = st%ice%dync%p%c%gravit
          rhow = st%ice%dync%p%c%rhow
          cw = st%ice%dync%p%dyn%cdn_ocn
-         mass_ice = ICE_RHO_ICE*1.0_wp
+         mass_ice = ice_rho(st%ice)*1.0_wp
          m = mass_ice
          gmag = sqrt(SX*SX + SY*SY)
          vmag = sqrt(m*g*gmag/(rhow*cw))
@@ -955,7 +955,7 @@ contains
          vavg = vavg/nsum
          do j = js, je
             do i = is, ie
-               ke = ke + 0.5_wp*ICE_RHO_ICE*ice%vice(i, j)*m%areaT(i, j)* &
+               ke = ke + 0.5_wp*ice_rho(ice)*ice%vice(i, j)*m%areaT(i, j)* &
                     (0.25_wp*(ice%u_ice(i, j) + ice%u_ice(i + 1, j))**2 + &
                      0.25_wp*(ice%v_ice(i, j) + ice%v_ice(i, j + 1))**2)
             end do
@@ -968,7 +968,16 @@ contains
    ! experiments: why the two cores differ (frozen ocean, direct steps)
    ! ------------------------------------------------------------------
 
-   subroutine frozen_stats(label, nsteps, margin, uavg, vavg, ke, ok)
+   function ice_rho(ice) result(rho)
+      !! The ice density of the core that ran: the CICE parameter bundle's `rhoi` (917) on the CICE state, the
+      !! SIS2-derived column's `ICE_RHO_ICE` (905) on the SIS2 state (also under `dyn_scheme = "cice_c"`).
+      use rdb_ice_state, only: ocean_sea_ice_t
+      type(ocean_sea_ice_t), intent(in) :: ice
+      real(wp) :: rho
+      rho = merge(ice%dync%p%c%rhoi, ICE_RHO_ICE, ice%cice%is_init)
+   end function ice_rho
+
+   subroutine frozen_stats(label, nsteps, margin, uavg, vavg, ke, ok, rho)
       !! `nsteps` ice steps of the core selected by `label` on a FROZEN ocean
       !! (the ocean is never stepped, so both cores see the same forcing and the
       !! only difference is the ice dynamics).  Mean ice velocity of the
@@ -977,6 +986,8 @@ contains
       integer, intent(in) :: nsteps, margin
       real(wp), intent(out) :: uavg, vavg, ke
       logical, intent(out) :: ok
+      real(wp), intent(out), optional :: rho
+         !! The ice density the core ran with (see `ice_rho`).
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(ice_err_summary_t) :: summ
@@ -1019,12 +1030,13 @@ contains
          vavg = vavg/nsum
          do j = js, je
             do i = is, ie
-               ke = ke + 0.5_wp*ICE_RHO_ICE*st%ice%vice(i, j)*st%metrics%areaT(i, j)* &
+               ke = ke + 0.5_wp*ice_rho(st%ice)*st%ice%vice(i, j)*st%metrics%areaT(i, j)* &
                     (0.25_wp*(st%ice%u_ice(i, j) + st%ice%u_ice(i + 1, j))**2 + &
                      0.25_wp*(st%ice%v_ice(i, j) + st%ice%v_ice(i, j + 1))**2)
             end do
          end do
       end associate
+      if (present(rho)) rho = ice_rho(engine%state%ice)
       call finish_engine(engine)
    end subroutine frozen_stats
 
@@ -1089,27 +1101,28 @@ contains
       !! without and with Coriolis, against the analytic free drift.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: ua, va, ka, ub, vb, kb, ref(2), f
-      real(wp) :: rc, m, e_sis, e_cice
+      real(wp) :: rc, e_sis, e_cice, rho_sis, rho_cice, ref_sis(2)
       integer :: icase
       logical :: ok
       character(len=*), parameter :: NL = new_line("a")
 
       rc = 1026.0_wp*5.36e-3_wp
-      m = ICE_RHO_ICE
       do icase = 1, 2
          f = merge(0.0_wp, 1.4e-4_wp, icase == 1)
          call ex_clear()
          call ex_add("physics_nml", "coriolis_f", merge("0.0   ", "1.4e-4", icase == 1))
-         call frozen_stats("uniform", 200, 0, ua, va, ka, ok)
+         call frozen_stats("uniform", 200, 0, ua, va, ka, ok, rho_sis)
          call check(error, ok, "sis2_c run failed")
          if (allocated(error)) return
-         call frozen_stats("uniform_cice", 200, 0, ub, vb, kb, ok)
+         call frozen_stats("uniform_cice", 200, 0, ub, vb, kb, ok, rho_cice)
          call check(error, ok, "cice_c run failed")
          if (allocated(error)) return
-         ref = analytic_free_drift(0.1_wp, f, m, rc)
+         ! each core drifts with its OWN ice density (905 SIS2-derived, 917 CICE): one analytic reference per core
+         ref_sis = analytic_free_drift(0.1_wp, f, rho_sis, rc)
+         ref = analytic_free_drift(0.1_wp, f, rho_cice, rc)
          write (*, '(a,i2,a,2es13.5,a,2es13.5,a,2es13.5)') "E2 case", icase, " analytic", ref, "  sis2_c", ua, va, &
             "  cice_c", ub, vb
-         e_sis = sqrt((ua - ref(1))**2 + (va - ref(2))**2)/sqrt(sum(ref**2))
+         e_sis = sqrt((ua - ref_sis(1))**2 + (va - ref_sis(2))**2)/sqrt(sum(ref_sis**2))
          e_cice = sqrt((ub - ref(1))**2 + (vb - ref(2))**2)/sqrt(sum(ref**2))
          write (*, '(a,2es10.3)') "E2   relative error |u-ref|/|ref|: sis2_c, cice_c", e_sis, e_cice
          ! Measured: f = 0: 8e-16 both; f /= 0: cice_c 7e-15, sis2_c 3.7e-4 (its own Coriolis
