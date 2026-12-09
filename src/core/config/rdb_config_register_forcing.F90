@@ -319,7 +319,6 @@ contains
       real(wp), pointer :: pr
       real(wp), pointer :: pra(:)
       character(len=:), pointer :: ps
-      character(len=*), parameter :: ICE_DEAD = "scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)"
 
       g%name = "ocean_ice"
       g%doc = "Sea-ice model (SIS2 port) master switch + category/layer counts."
@@ -371,8 +370,7 @@ contains
       pl => cfg%ocean%ice%ledger
       call g%add(nml_logical("ledger", pl, &
                              "scheme='cice': run the named-term ice conservation ledger every step and "// &
-                             "print its residual line at the console cadence (default off => bit-identical)", &
-                             dead_on_ocean_path=ICE_DEAD))
+                             "print its residual line at the console cadence (default off => bit-identical)"))
       pr => cfg%ocean%ice%hfreeze
       call g%add(nml_real("hfreeze", pr, &
                           "Depth cap of the melt-potential (frzmlt) integral, capped by the "// &
@@ -457,28 +455,24 @@ contains
       pi => cfg%ocean%ice%nilyr
       call g%add(nml_int("nilyr", pi, &
                          "scheme='cice': ice layers per category (upstream 7; OM3 4)", &
-                         min=1, &
-                         dead_on_ocean_path=ICE_DEAD))
+                         min=1))
       pi => cfg%ocean%ice%nslyr
       call g%add(nml_int("nslyr", pi, &
                          "scheme='cice': snow layers per category (only 1 supported)", &
-                         min=1, &
-                         dead_on_ocean_path=ICE_DEAD))
+                         min=1))
       pi => cfg%ocean%ice%kcatbound
       call g%add(nml_int("kcatbound", pi, &
-                         "scheme='cice': category-bound formula 0..3 (upstream 1; OM3 0)", &
-                         dead_on_ocean_path=ICE_DEAD))
+                         "scheme='cice': category-bound formula 0..3 (upstream 1; OM3 0)"))
       ps => cfg%ocean%ice%constants_set
       call g%add(nml_enum("constants_set", ps, &
                           "scheme='cice': physical-constants table: 'icepack' "// &
                           "(upstream) or 'cesm' (CESM-coupled override set)", &
-                          allowed=[character(len=8) :: "icepack", "cesm"], &
-                          dead_on_ocean_path=ICE_DEAD))
+                          allowed=[character(len=8) :: "icepack", "cesm"]))
       pr => cfg%ocean%ice%dt_ice
       call g%add(nml_real("dt_ice", pr, &
                           "scheme='cice': ice time step; <= 0 is the outer ocean step, "// &
                           "a positive value must equal [time] dt_fixed (refused otherwise)", &
-                          units="s", dead_on_ocean_path=ICE_DEAD))
+                          units="s"))
       call schema%add_group(g)
    end subroutine register_ocean_ice
 
@@ -496,34 +490,28 @@ contains
       integer, pointer :: pi
       real(wp), pointer :: pr
       character(len=:), pointer :: ps
-      character(len=*), parameter :: ICE_DEAD = "scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)"
 
       g%name = "ocean_ice_thermo"
       g%doc = "CICE-port ice thermodynamics and thickness-distribution knobs "// &
               "(scheme='cice'; upstream CICE defaults)."
       pi => cfg%ocean%ice_thermo%ktherm
       call g%add(nml_int("ktherm", pi, "Thermodynamics: 1 = Bitz-Lipscomb 1999 "// &
-                         "(2 = mushy is refused)", &
-                         dead_on_ocean_path=ICE_DEAD))
+                         "(2 = mushy is refused)"))
       ps => cfg%ocean%ice_thermo%conduct
       call g%add(nml_enum("conduct", ps, "Ice conductivity: bubbly (Pringle 2007) or MU71", &
-                          allowed=[character(len=8) :: "bubbly", "MU71"], &
-                          dead_on_ocean_path=ICE_DEAD))
+                          allowed=[character(len=8) :: "bubbly", "MU71"]))
       ps => cfg%ocean%ice_thermo%tfrz_option
       call g%add(nml_enum("tfrz_option", ps, "Ice-side sea freezing point (default "// &
                           "linear_salt is OM3's value, NOT upstream's mushy; mushy is refused)", &
                           allowed=[character(len=16) :: "linear_salt", "constant", &
-                                   "minus1p8", "mushy"], &
-                          dead_on_ocean_path=ICE_DEAD))
+                                   "minus1p8", "mushy"]))
       pr => cfg%ocean%ice_thermo%ice_ref_salinity
       call g%add(nml_real("ice_ref_salinity", pr, "Salt-flux reference salinity "// &
-                          "(OM3 5.0)", units="ppt", min=0.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "(OM3 5.0)", units="ppt", min=0.0_wp))
       ps => cfg%ocean%ice_thermo%saltflux_option
       call g%add(nml_enum("saltflux_option", ps, "Salt flux: constant "// &
                           "(prognostic is refused)", &
-                          allowed=[character(len=16) :: "constant", "prognostic"], &
-                          dead_on_ocean_path=ICE_DEAD))
+                          allowed=[character(len=16) :: "constant", "prognostic"]))
       ps => cfg%ocean%ice_thermo%congel_freeze
       call g%add(nml_enum("congel_freeze", ps, "Congelation freezing: two-step (one-step is mushy-only and refused)", &
                           allowed=[character(len=16) :: "two-step", "one-step"]))
@@ -531,58 +519,45 @@ contains
       call g%add(nml_enum("cpl_frazil", ps, "Frazil coupling "// &
                           "(only fresh_ice_correction is supported)", &
                           allowed=[character(len=24) :: "fresh_ice_correction", &
-                                   "internal", "external"], &
-                          dead_on_ocean_path=ICE_DEAD))
+                                   "internal", "external"]))
       pl => cfg%ocean%ice_thermo%update_ocn_f
       call g%add(nml_logical("update_ocn_f", pl, "Frazil fresh water/salt fluxes "// &
-                             "to the ocean (OM3 .true.)", &
-                             dead_on_ocean_path=ICE_DEAD))
+                             "to the ocean (OM3 .true.)"))
       pr => cfg%ocean%ice_thermo%hfrazilmin
       call g%add(nml_real("hfrazilmin", pr, "Minimum new-frazil thickness", &
-                          units="m", min=0.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          units="m", min=0.0_wp))
       pr => cfg%ocean%ice_thermo%hi_min
       call g%add(nml_real("hi_min", pr, "Minimum ice thickness for thermodynamics", &
-                          units="m", min=0.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          units="m", min=0.0_wp))
       pr => cfg%ocean%ice_thermo%ustar_min
       call g%add(nml_real("ustar_min", pr, "Friction-velocity floor (OM3 5e-4)", &
-                          units="m/s", min=0.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          units="m/s", min=0.0_wp))
       ps => cfg%ocean%ice_thermo%fbot_xfer_type
       call g%add(nml_enum("fbot_xfer_type", ps, "Basal heat-transfer coefficient: "// &
                           "constant (Cdn_ocn is refused)", &
-                          allowed=[character(len=8) :: "constant", "Cdn_ocn"], &
-                          dead_on_ocean_path=ICE_DEAD))
+                          allowed=[character(len=8) :: "constant", "Cdn_ocn"]))
       pr => cfg%ocean%ice_thermo%floediam
       call g%add(nml_real("floediam", pr, "Floe diameter for lateral melt "// &
                           "(Steele 1992); must be > 0", &
-                          units="m", min=0.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          units="m", min=0.0_wp))
       pr => cfg%ocean%ice_thermo%floeshape
       call g%add(nml_real("floeshape", pr, "Floe shape factor for lateral melt "// &
-                          "(Steele 1992); must be > 0", &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "(Steele 1992); must be > 0"))
       pr => cfg%ocean%ice_thermo%ksno
       call g%add(nml_real("ksno", pr, "Snow thermal conductivity", &
-                          units="W/m/K", min=0.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          units="W/m/K", min=0.0_wp))
       pr => cfg%ocean%ice_thermo%emissivity
       call g%add(nml_real("emissivity", pr, "Surface emissivity (OM3 0.95)", &
-                          min=0.0_wp, max=1.0_wp, &
-                          dead_on_ocean_path=ICE_DEAD))
+                          min=0.0_wp, max=1.0_wp))
       pi => cfg%ocean%ice_thermo%kitd
       call g%add(nml_int("kitd", pi, "ITD conversion: 1 = linear remap "// &
-                         "(0 = delta function is refused)", &
-                         dead_on_ocean_path=ICE_DEAD))
+                         "(0 = delta function is refused)"))
       pl => cfg%ocean%ice_thermo%calc_tsfc
       call g%add(nml_logical("calc_Tsfc", pl, "Solve for the surface temperature "// &
-                             "(.false. is refused)", &
-                             dead_on_ocean_path=ICE_DEAD))
+                             "(.false. is refused)"))
       pl => cfg%ocean%ice_thermo%semi_implicit_tsfc
       call g%add(nml_logical("semi_implicit_Tsfc", pl, "Semi-implicit surface "// &
-                             "temperature coupling (.true. is refused)", &
-                             dead_on_ocean_path=ICE_DEAD))
+                             "temperature coupling (.true. is refused)"))
       call schema%add_group(g)
 
       gs%name = "ocean_ice_sw"
@@ -591,53 +566,41 @@ contains
       ps => cfg%ocean%ice_sw%shortwave
       call gs%add(nml_enum("shortwave", ps, "Shortwave scheme: ccsm3 (Briegleb et al. "// &
                            "2004); the delta-Eddington options are refused (not ported)", &
-                           allowed=[character(len=16) :: "ccsm3", "dEdd", "dEdd_snicar_ad"], &
-                           dead_on_ocean_path=ICE_DEAD))
+                           allowed=[character(len=16) :: "ccsm3", "dEdd", "dEdd_snicar_ad"]))
       ps => cfg%ocean%ice_sw%albedo_type
       call gs%add(nml_enum("albedo_type", ps, "Albedo parameterisation: ccsm3 "// &
                            "(Briegleb et al. 2004); constant is refused (not ported)", &
-                           allowed=[character(len=16) :: "ccsm3", "constant"], &
-                           dead_on_ocean_path=ICE_DEAD))
+                           allowed=[character(len=16) :: "ccsm3", "constant"]))
       pr => cfg%ocean%ice_sw%albicev
       call gs%add(nml_real("albicev", pr, "Visible albedo of cold thick bare ice, "// &
-                           "in [0, 1] (OM3 0.86)", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "in [0, 1] (OM3 0.86)"))
       pr => cfg%ocean%ice_sw%albicei
       call gs%add(nml_real("albicei", pr, "Near-infrared albedo of cold thick bare "// &
-                           "ice, in [0, 1] (OM3 0.44)", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "ice, in [0, 1] (OM3 0.44)"))
       pr => cfg%ocean%ice_sw%albsnowv
-      call gs%add(nml_real("albsnowv", pr, "Visible albedo of cold snow, in [0, 1]", &
-                           dead_on_ocean_path=ICE_DEAD))
+      call gs%add(nml_real("albsnowv", pr, "Visible albedo of cold snow, in [0, 1]"))
       pr => cfg%ocean%ice_sw%albsnowi
-      call gs%add(nml_real("albsnowi", pr, "Near-infrared albedo of cold snow, in [0, 1]", &
-                           dead_on_ocean_path=ICE_DEAD))
+      call gs%add(nml_real("albsnowi", pr, "Near-infrared albedo of cold snow, in [0, 1]"))
       pr => cfg%ocean%ice_sw%ahmax
       call gs%add(nml_real("ahmax", pr, "Thickness above which the ice albedo is "// &
-                           "constant (OM3 0.1); must be > 0", units="m", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "constant (OM3 0.1); must be > 0", units="m"))
       pr => cfg%ocean%ice_sw%snowpatch
       call gs%add(nml_real("snowpatch", pr, "Snow-cover patchiness length; negative "// &
                            "follows constants_set (0.02 icepack, 0.005 cesm)", &
-                           units="m", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           units="m"))
       pl => cfg%ocean%ice_sw%sw_redist
       call gs%add(nml_logical("sw_redist", pl, "Move shortwave absorbed in a "// &
-                              "near-melting layer to the surface (OM3 .true.)", &
-                              dead_on_ocean_path=ICE_DEAD))
+                              "near-melting layer to the surface (OM3 .true.)"))
       pr => cfg%ocean%ice_sw%sw_frac
       call gs%add(nml_real("sw_frac", pr, "Fraction of the internal shortwave "// &
-                           "sw_redist moves to the surface; must be in (0, 1]", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "sw_redist moves to the surface; must be in (0, 1]"))
       pr => cfg%ocean%ice_sw%sw_dtemp
       call gs%add(nml_real("sw_dtemp", pr, "sw_redist temperature offset from "// &
-                           "melting; must be >= 0", units="K", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "melting; must be >= 0", units="K"))
       pr => cfg%ocean%ice_sw%sw_vis_frac
       call gs%add(nml_real("sw_vis_frac", pr, "Visible fraction of the broadband "// &
                            "downwelling shortwave in a forced run (near-IR is the "// &
-                           "complement); must be in [0, 1]", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "complement); must be in [0, 1]"))
       call schema%add_group(gs)
 
       gr%name = "ocean_ice_ridge"
@@ -645,25 +608,20 @@ contains
                "CICE defaults, which OM3 also uses)."
       pi => cfg%ocean%ice_ridge%kstrength
       call gr%add(nml_int("kstrength", pi, "Ice strength: 1 = Rothrock (1975), "// &
-                          "0 = Hibler (1979); other values are refused", &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "0 = Hibler (1979); other values are refused"))
       pi => cfg%ocean%ice_ridge%krdg_partic
       call gr%add(nml_int("krdg_partic", pi, "Ridge participation: 1 = Lipscomb et "// &
-                          "al. (2007), 0 = Thorndike et al. (1975); other values are refused", &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "al. (2007), 0 = Thorndike et al. (1975); other values are refused"))
       pi => cfg%ocean%ice_ridge%krdg_redist
       call gr%add(nml_int("krdg_redist", pi, "Ridge redistribution: 1 = exponential "// &
-                          "(Lipscomb et al. 2007), 0 = Hibler (1980); other values are refused", &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "(Lipscomb et al. 2007), 0 = Hibler (1980); other values are refused"))
       pr => cfg%ocean%ice_ridge%mu_rdg
       call gr%add(nml_real("mu_rdg", pr, "E-folding scale of ridged ice for "// &
                            "krdg_redist=1 (Lipscomb et al. 2007); must be > 0", &
-                           units="m^0.5", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           units="m^0.5"))
       pr => cfg%ocean%ice_ridge%cf
       call gr%add(nml_real("Cf", pr, "Ratio of ridging work to potential-energy "// &
-                           "change (Flato and Hibler 1995); must be > 0", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "change (Flato and Hibler 1995); must be > 0"))
       pr => cfg%ocean%ice_ridge%pstar
       call gr%add(nml_real("Pstar", pr, "Hibler (1979) strength constant, "// &
                            "kstrength=0; must be > 0.  Read by [ocean.ice_dyn] "// &
@@ -680,57 +638,46 @@ contains
                "upstream CICE defaults)."
       pl => cfg%ocean%ice_atm%highfreq
       call ga%add(nml_logical("highfreq", pl, "Relative-wind (ice-velocity) stress with "// &
-                              "a 0.5 m/s floor (OM3 .true.)", &
-                              dead_on_ocean_path=ICE_DEAD))
+                              "a 0.5 m/s floor (OM3 .true.)"))
       pi => cfg%ocean%ice_atm%natmiter
       call ga%add(nml_int("natmiter", pi, "Monin-Obukhov iterations (Jordan et al. "// &
-                          "1999); must be >= 0", &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "1999); must be >= 0"))
       pr => cfg%ocean%ice_atm%atmiter_conv
       call ga%add(nml_real("atmiter_conv", pr, "Relative change in ustar that stops "// &
-                           "the iteration; must be >= 0", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "the iteration; must be >= 0"))
       pr => cfg%ocean%ice_atm%iceruf
       call ga%add(nml_real("iceruf", pr, "Ice surface roughness for the neutral "// &
                            "drag; must be > 0 and below zref = 10 m (checked at configure); "// &
                            "the forcing reference heights must also exceed it "// &
                            "(checked at run time by the forcing input PR, not at configure)", &
-                           units="m", &
-                           dead_on_ocean_path=ICE_DEAD))
+                           units="m"))
       ps => cfg%ocean%ice_atm%atmbndy
       call ga%add(nml_enum("atmbndy", ps, "Boundary-layer form: similarity "// &
                            "(constant and mixed are refused)", &
                            allowed=[character(len=16) :: "similarity", "constant", &
-                                    "mixed"], &
-                           dead_on_ocean_path=ICE_DEAD))
+                                    "mixed"]))
       pl => cfg%ocean%ice_atm%formdrag
-      call ga%add(nml_logical("formdrag", pl, "Form drag (.true. is refused)", &
-                              dead_on_ocean_path=ICE_DEAD))
+      call ga%add(nml_logical("formdrag", pl, "Form drag (.true. is refused)"))
       pl => cfg%ocean%ice_atm%calc_strair
       call ga%add(nml_logical("calc_strair", pl, "Compute the wind stress in the "// &
-                              "ice model (.false. is refused)", &
-                              dead_on_ocean_path=ICE_DEAD))
+                              "ice model (.false. is refused)"))
       pr => cfg%ocean%ice_atm%uni_tas
       call ga%add(nml_real("uni_tas", pr, "Uniform-atmosphere air temperature, used when "// &
-                           "[ocean.atm_forcing] enable is off", units="K", min=1.0_wp, &
-                           dead_on_ocean_path=ICE_DEAD))
+                           "[ocean.atm_forcing] enable is off", units="K", min=1.0_wp))
       pr => cfg%ocean%ice_atm%uni_uas
       call ga%add(nml_real("uni_uas", pr, "Uniform-atmosphere eastward wind (earth-relative)", &
-                           units="m/s", dead_on_ocean_path=ICE_DEAD))
+                           units="m/s"))
       pr => cfg%ocean%ice_atm%uni_vas
-      call ga%add(nml_real("uni_vas", pr, "Uniform-atmosphere northward wind", units="m/s", dead_on_ocean_path=ICE_DEAD))
+      call ga%add(nml_real("uni_vas", pr, "Uniform-atmosphere northward wind", units="m/s"))
       pr => cfg%ocean%ice_atm%uni_psl
       call ga%add(nml_real("uni_psl", pr, "Uniform-atmosphere sea-level pressure; must be > 0", &
-                           units="Pa", min=1.0_wp, &
-                           dead_on_ocean_path=ICE_DEAD))
+                           units="Pa", min=1.0_wp))
       pr => cfg%ocean%ice_atm%uni_huss
       call ga%add(nml_real("uni_huss", pr, "Uniform-atmosphere specific humidity", &
-                           units="kg/kg", min=0.0_wp, &
-                           dead_on_ocean_path=ICE_DEAD))
+                           units="kg/kg", min=0.0_wp))
       pr => cfg%ocean%ice_atm%uni_rlds
       call ga%add(nml_real("uni_rlds", pr, "Uniform-atmosphere downward longwave", &
-                           units="W/m2", min=0.0_wp, &
-                           dead_on_ocean_path=ICE_DEAD))
+                           units="W/m2", min=0.0_wp))
       call schema%add_group(ga)
 
       gd%name = "ocean_ice_dyn"
@@ -802,22 +749,19 @@ contains
       call gd%add(nml_enum("advection", ps, "Horizontal transport: remap = incremental "// &
                            "remapping (Lipscomb and Hunke 2004; upstream default), "// &
                            "upwind = first-order upwind", &
-                           allowed=[character(len=8) :: "remap", "upwind"], &
-                           dead_on_ocean_path=ICE_DEAD))
+                           allowed=[character(len=8) :: "remap", "upwind"]))
       pl => cfg%ocean%ice_dyn%transport_check
       call gd%add(nml_logical("transport_check", pl, "Run the transport checks "// &
                               "(non-finite entry, negative area, CFL, conservation of "// &
-                              "area and tracers, monotonicity)", &
-                              dead_on_ocean_path=ICE_DEAD))
+                              "area and tracers, monotonicity)"))
       pi => cfg%ocean%ice_dyn%transport_buffer_mib
       call gd%add(nml_int("transport_buffer_mib", pi, "advection='remap': memory budget [MiB] of the "// &
                           "flux and reconstruction buffers of one category batch (bigger = fewer "// &
                           "launches); at least one category index per batch whatever the budget; "// &
-                          "must be >= 1", dead_on_ocean_path=ICE_DEAD))
+                          "must be >= 1"))
       pi => cfg%ocean%ice_dyn%ndtd
       call gd%add(nml_int("ndtd", pi, "Dynamics substeps per ice step; only 1 is "// &
-                          "supported (refused otherwise)", &
-                          dead_on_ocean_path=ICE_DEAD))
+                          "supported (refused otherwise)"))
       call schema%add_group(gd)
    end subroutine register_ocean_ice_cice
 
