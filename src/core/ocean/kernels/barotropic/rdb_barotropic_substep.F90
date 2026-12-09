@@ -265,15 +265,19 @@ contains
       bc%chapman_corner_ready = .true.
    end subroutine chapman_setup_corner
 
-   pure function poison_value(mode, ig, jg) result(v)
+   pure function poison_value(mode, ig, jg, qnan) result(v)
       !! Debug garbage for the in-halo reach test (`bt_work%inhalo_poison`):
       !! a large finite, global-index-dependent (hence rank-dependent) value,
-      !! or a quiet NaN for `mode == 2`.
+      !! or the quiet NaN `qnan` for `mode == 2`.  `qnan` is built on the HOST
+      !! by the caller: `ieee_value(.., ieee_quiet_nan)` in this device routine
+      !! instantiates the derived-type `ieee_quiet_nan` in device code, which
+      !! segfaults nvfortran's fort2 under this file's (long) name.
       !$acc routine seq
       integer, intent(in) :: mode, ig, jg
+      real(wp), intent(in) :: qnan
       real(wp) :: v
       if (mode == 2) then
-         v = ieee_value(1.0_wp, ieee_quiet_nan)
+         v = qnan
       else
          v = 10.0_wp*real(1 + mod(abs(7*ig + 13*jg), 11), wp)
       end if
@@ -2454,18 +2458,20 @@ contains
       real(wp), intent(inout) :: bt_ubt_prev(nx + 1, ny)
       real(wp), intent(inout) :: bt_vbt_prev(nx, ny + 1)
       integer :: i, j
+      real(wp) :: qnan
+      qnan = ieee_value(1.0_wp, ieee_quiet_nan)
       !$acc wait(1)
       !$acc kernels async(1) present(bt_ubt_prev, bt_vbt_prev)
       do concurrent(j=1:ny, i=1:nx + 1)
          if ((pz_w .and. i <= pz) .or. (pz_e .and. i > nx + 1 - pz) .or. &
              (pz_s .and. j <= pz) .or. (pz_n .and. j > ny - pz)) then
-            bt_ubt_prev(i, j) = poison_value(pmode, i + ioff + 3000, j + joff)
+            bt_ubt_prev(i, j) = poison_value(pmode, i + ioff + 3000, j + joff, qnan)
          end if
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
          if ((pz_w .and. i <= pz) .or. (pz_e .and. i > nx - pz) .or. &
              (pz_s .and. j <= pz) .or. (pz_n .and. j > ny + 1 - pz)) then
-            bt_vbt_prev(i, j) = poison_value(pmode, i + ioff, j + joff + 4000)
+            bt_vbt_prev(i, j) = poison_value(pmode, i + ioff, j + joff + 4000, qnan)
          end if
       end do
       !$acc end kernels
@@ -2483,24 +2489,26 @@ contains
       real(wp), intent(inout) :: bt_ubt(nx + 1, ny)
       real(wp), intent(inout) :: bt_vbt(nx, ny + 1)
       integer :: i, j
+      real(wp) :: qnan
+      qnan = ieee_value(1.0_wp, ieee_quiet_nan)
       !$acc wait(1)
       !$acc kernels async(1) present(bt_eta, bt_ubt, bt_vbt)
       do concurrent(j=1:ny, i=1:nx)
          if ((pz_w .and. i <= pz) .or. (pz_e .and. i > nx - pz) .or. &
              (pz_s .and. j <= pz) .or. (pz_n .and. j > ny - pz)) then
-            bt_eta(i, j) = poison_value(pmode, i + ioff, j + joff)
+            bt_eta(i, j) = poison_value(pmode, i + ioff, j + joff, qnan)
          end if
       end do
       do concurrent(j=1:ny, i=1:nx + 1)
          if ((pz_w .and. i <= pz + 1) .or. (pz_e .and. i > nx - pz) .or. &
              (pz_s .and. j <= pz) .or. (pz_n .and. j > ny - pz)) then
-            bt_ubt(i, j) = poison_value(pmode, i + ioff, j + joff + 1000)
+            bt_ubt(i, j) = poison_value(pmode, i + ioff, j + joff + 1000, qnan)
          end if
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
          if ((pz_w .and. i <= pz + 1) .or. (pz_e .and. i > nx - pz - 1) .or. &
              (pz_s .and. j <= pz + 1) .or. (pz_n .and. j > ny - pz)) then
-            bt_vbt(i, j) = poison_value(pmode, i + ioff + 2000, j + joff)
+            bt_vbt(i, j) = poison_value(pmode, i + ioff + 2000, j + joff, qnan)
          end if
       end do
       !$acc end kernels
