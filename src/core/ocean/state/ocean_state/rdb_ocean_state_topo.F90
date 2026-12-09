@@ -413,9 +413,11 @@ contains
       !! ignore when developing production code in other modules.
       !!
       !! Fill `b(:,:)` with the **benchmark** basin bathymetry (MOM6
-      !! `TOPO_CONFIG = "benchmark"`): a sector with a re-entrant channel in
-      !! the south and a wavy, deepening-northward floor.  In normalised
-      !! coordinates
+      !! `TOPO_CONFIG = "benchmark"`): a shallow shelf along the southern edge,
+      !! a full-width deep band (to ~max_depth) over the southern third, and
+      !! north of it two meridional land ridges (the `cos(4πx)` term) that widen
+      !! as the floor shoals northward; the `cos(10πx)` term ripples it zonally.
+      !! In normalised coordinates
       !!
       !!     x = (i_phys - 0.5)/nx_global,   y = (j_phys - 0.5)/ny_global
       !!
