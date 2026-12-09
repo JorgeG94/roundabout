@@ -87,8 +87,8 @@ module rdb_ice_therm1
    !! driver: `fswsfcn, fswintn, fswthrun` [W/m2], `Iswabsn` per ice layer and
    !! `Sswabsn` per snow layer [W/m2] (all ZERO when the radiation driver is not
    !! wired).  They are updated in place only by `sw_redist` (upstream does the
-   !! same).  `sw_redist` is a shim argument (the input knob does not exist
-   !! yet); the iteration cap and thresholds are the BL99 constants.
+   !! same).  `sw_redist` is an argument (`[ocean.ice_sw] sw_redist`); its
+   !! `sw_frac`/`sw_dtemp` thresholds come from `p%sw`, the iteration cap is the BL99 constant.
    !!
    !! **Errors.**  Per-category word `ierr_n(i, j, n)` is WRITTEN (not OR-ed) each
    !! call; the merge kernel ORs the categories of a cell into `ice_err(i, j)`
