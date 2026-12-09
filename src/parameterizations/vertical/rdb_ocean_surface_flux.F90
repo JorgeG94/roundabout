@@ -414,8 +414,8 @@ module rdb_ocean_surface_flux
       logical :: has_mass_flux = .false.
          !! Host-side latch — set by a filler after writing ANY of
          !! `evap`/`lprec`/`fprec`/`vprec`/`lrunoff`/`frunoff`/
-         !! `seaice_melt`.  Cheap early-return gate for a future
-         !! freshwater kernel (real-mass PR).  Same contract as
+         !! `seaice_melt`.  Informational only: no kernel reads it
+         !! (the fresh-water kernels read the arrays themselves).  Same contract as
          !! `has_heat` (`:56-62`) — never set from a device reduction.
       logical :: fw_virtual = .false.
          !! `[ocean.forcing] freshwater = "virtual"`: the net fresh-water
@@ -635,10 +635,10 @@ module rdb_ocean_surface_flux
          !! `ocean_surface_flux_fw_virtual_step` and nothing else, a FULL
          !! OVERWRITE of the owned cells at every thermo step right before
          !! the assembler sums it (so not restart state).  Its seam ghosts are NOT
-         !! exchanged: nothing reads the ghosts of `Q_salt`.  All zero unless `fw_virtual`.  Excluded on purpose:
-         !! `vprec` (the restoring convention, owed to its own consumer),
+         !! exchanged: nothing reads the ghosts of `Q_salt`.  All zero unless `fw_virtual` or `fw_mass`.  Under `fw_virtual`
+         !! the excluded terms are `vprec` (the restoring convention, owed to its own consumer),
          !! `seaice_melt` (the ice hand-off already carries the melt water in
-         !! `salt_ice`) and every cavity term.
+         !! `salt_ice`) and every cavity term; under `fw_mass` `seaice_melt + vprec` are added.
       real(wp), allocatable :: fw_net(:, :)
          !! **Assembler output — do NOT write.**  Net open-ocean fresh-water mass
          !! flux (kg m-2 s-1, positive INTO the ocean), `wet*(lprec + fprec + evap
@@ -664,8 +664,7 @@ module rdb_ocean_surface_flux
          !! **Input component.**  Atmospheric surface-pressure load
          !! (Pa, >= 0).  Filled by an external reader / configure-time
          !! scalar seed — the sea-ice path never writes this field.
-         !! Ships zeroed with no consumer in this PR (the inverse-
-         !! barometer PGF fold is a same-release-cycle follow-up).
+         !! Consumed by `p_surf` (`[ocean.psurf] atm_load`); zero otherwise.
       real(wp), allocatable :: p_surf(:, :)
          !! **Assembled total** (Pa, >= 0) — the atmospheric part (`p_surf_atm` under
          !! `atm_load`, else the configure seed) plus the ice mass-loading term, **full
@@ -1260,33 +1259,21 @@ contains
                                                ms%wet_mask, wet_dyn, sf%Q_heat, &
                                                dt/(sf%rho0*sf%cp), ms%k_top, nz, nx, ny)
          end if
+         ! `freshwater = "mass"` is refused with dynamic wet/dry, so `Q_salt` is the whole salt source here.
          if (idx_S > 0 .and. sf%has_salt) then
-            if (sf%fw_mass) then
-               call apply_surface_src_2d_dyn_impl(ms%tracers(idx_S)%c, ms%h_layer, &
-                                                  ms%salt_budget_surface, &
-                                                  ms%wet_mask, wet_dyn, sf%Q_salt_tracer, &
-                                                  dt/sf%rho0, ms%k_top, nz, nx, ny)
-            else
-               call apply_surface_src_2d_dyn_impl(ms%tracers(idx_S)%c, ms%h_layer, &
-                                                  ms%salt_budget_surface, &
-                                                  ms%wet_mask, wet_dyn, sf%Q_salt, &
-                                                  dt/sf%rho0, ms%k_top, nz, nx, ny)
-            end if
+            call apply_surface_src_2d_dyn_impl(ms%tracers(idx_S)%c, ms%h_layer, &
+                                               ms%salt_budget_surface, &
+                                               ms%wet_mask, wet_dyn, sf%Q_salt, &
+                                               dt/sf%rho0, ms%k_top, nz, nx, ny)
          end if
          ! Pseudo-salt mirror: exactly salinity's surface salt flux,
          ! but through the NOBUDGET twin — budget_id = NONE so it must
          ! not add into salt_budget_surface (§5.6 / test
          ! pseudo_salt_no_budget_contribution).
          if (idx_ps > 0 .and. sf%has_salt) then
-            if (sf%fw_mass) then
-               call apply_surface_src_2d_dyn_nobudget_impl(ms%tracers(idx_ps)%c, ms%h_layer, &
-                                                           ms%wet_mask, wet_dyn, sf%Q_salt_tracer, &
-                                                           dt/sf%rho0, ms%k_top, nz, nx, ny)
-            else
-               call apply_surface_src_2d_dyn_nobudget_impl(ms%tracers(idx_ps)%c, ms%h_layer, &
-                                                           ms%wet_mask, wet_dyn, sf%Q_salt, &
-                                                           dt/sf%rho0, ms%k_top, nz, nx, ny)
-            end if
+            call apply_surface_src_2d_dyn_nobudget_impl(ms%tracers(idx_ps)%c, ms%h_layer, &
+                                                        ms%wet_mask, wet_dyn, sf%Q_salt, &
+                                                        dt/sf%rho0, ms%k_top, nz, nx, ny)
          end if
          if (sf%bound_salinity .and. idx_S > 0) then
             call bound_salinity_top_impl(ms%tracers(idx_S)%c, ms%h_layer, ms%wet_mask, &
@@ -2459,7 +2446,7 @@ contains
       !! immediately before the ice transport moves it.  `vicen`/`vsnon` are the device-resident
       !! category volumes per cell area, `(nx, ny, ncat)`.  No-op without `ice_load`.
       type(ocean_surface_flux_t), intent(inout) :: sf
-      real(wp), intent(in) :: vicen(:, :, :), vsnon(:, :, :) ! assumed-shape-ok: host shim, flat kernel below
+      real(wp), intent(in) :: vicen(:, :, :), vsnon(:, :, :)  ! assumed-shape-ok: host shim, flat kernel below
       real(wp), intent(in) :: rho_ice, rho_snow
       integer, intent(in) :: nghost, nx_phys, ny_phys
       integer :: nx, ny
@@ -2479,7 +2466,7 @@ contains
       !! carried load by the thermodynamic change alone.  `g` is `bt_work%g_bt`, as there.  The
       !! caller exchanges the seam ghosts of `p_ice_load` and reassembles `p_surf`.
       type(ocean_surface_flux_t), intent(inout) :: sf
-      real(wp), intent(in) :: vicen(:, :, :), vsnon(:, :, :) ! assumed-shape-ok: host shim, flat kernel below
+      real(wp), intent(in) :: vicen(:, :, :), vsnon(:, :, :)  ! assumed-shape-ok: host shim, flat kernel below
       real(wp), intent(in) :: rho_ice, rho_snow, g
       integer, intent(in) :: nghost, nx_phys, ny_phys
       integer :: nx, ny
@@ -2679,7 +2666,7 @@ contains
       !! et al., 2001; Huang, 1993).  Same units and sign as `salt_flux` /
       !! `salt_ice`.
       !!
-      !! Components deliberately NOT in `F`:
+      !! Components deliberately NOT in `F` (under `"virtual"`; `"mass"` adds `seaice_melt` and `vprec`, below):
       !!   * `vprec`: the SSS-restoring convention, owed to whatever
       !!     converts it (its own consumer); counting it here would apply a
       !!     restoring flux twice.
@@ -2695,7 +2682,7 @@ contains
       !!
       !! Outer-shim + flat-impl: the salinity is `ms%tracers(idx_S)%c`, an
       !! array-of-DT registry deref that stays on the host before the device
-      !! loop.  No-op unless `sf%fw_virtual` and a salinity tracer exists.
+      !! loop.  No-op unless `sf%fw_virtual` or `sf%fw_mass` and a salinity tracer exists.
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(multilayer_state_t), intent(in) :: ms
