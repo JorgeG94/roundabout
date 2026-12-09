@@ -106,15 +106,19 @@
     },
     {
       "name": "perlmutter",
-      "displayName": "NERSC Perlmutter (A100 + CUDA-aware MPI, no NetCDF)",
-      "description": "NVHPC GPU build for Perlmutter: A100 (cc80), CUDA-aware MPI, legacy MPI module, NetCDF off",
-      "inherits": "_nvhpc",
+      "displayName": "NERSC Perlmutter (PrgEnv-nvidia, A100 + Cray MPICH + NetCDF)",
+      "description": "module load PrgEnv-nvidia craype-accel-nvidia80 cray-hdf5, and source the tools/build_netcdf.sh env file (NetCDF found via CMAKE_PREFIX_PATH). Cray ftn/cc wrappers (nvfortran/nvc underneath) so Cray MPICH and its CUDA GTL come in through the wrapper, not FindMPI. Cray MPICH needs pic-mpi's legacy `mpi` backend, and tests must link the STATIC core: in a shared core nvfortran binds MPI_IN_PLACE's common block (mpifcmb5_) locally, libmpifort sees the executable's copy, and every in-place allreduce segfaults. PIC_MPICH_PERLMUTTER stays OFF (ON compiles pic-mpi's shared-window wrappers out). Run with MPICH_GPU_SUPPORT_ENABLED=1 (device buffers go to MPI) and srun -u.",
+      "inherits": "_base",
       "cacheVariables": {
+        "CMAKE_Fortran_COMPILER": "ftn",
+        "CMAKE_C_COMPILER": "cc",
+        "RDB_BUILD_SHARED": "OFF",
+        "RDB_TESTS_LINK_SHARED": "OFF",
         "RDB_ENABLE_GPU": "ON",
         "RDB_GPU_ARCH": "cc80",
         "RDB_ENABLE_MPI": "ON",
         "RDB_CUDA_AWARE_MPI": "ON",
-        "RDB_ENABLE_NETCDF": "OFF",
+        "RDB_ENABLE_NETCDF": "ON",
         "RDB_ENABLE_TESTING": "ON",
         "PIC_USE_LEGACY_MPI": "ON",
         "PIC_MPICH_PERLMUTTER": "OFF"
