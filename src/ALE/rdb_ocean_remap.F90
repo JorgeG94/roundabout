@@ -25,7 +25,7 @@ module rdb_ocean_remap
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_grid, only: hgrid_t
-   use rdb_remap_column, only: remap_column
+   use rdb_remap_column, only: remap_column, remap_close_column
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
@@ -169,6 +169,10 @@ contains
          end do
       end if
 
+      ! --- 4c. Close each target column onto its source total (bit for bit) so
+      ! the overlap sweep neither drops nor dilutes the top sliver.
+      call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h)
+
       ! --- 5. Remap every tracer ---
       use_stream = remap_use_stream(vcoord, nz, m, vcoord%remap_boundary_extrap, &
                                     vcoord%remap_nonuniform_weights)
@@ -232,6 +236,35 @@ contains
          end do
       end do
    end subroutine ocean_apply_ale_remap_centres
+
+   pure subroutine ocean_remap_close_targets(nx, ny, nz, h_old, k_top, h_new)
+      !! Per-column `remap_close_column` over the domain: the driver's
+      !! guarantee of the `sum(h_old) == sum(h_new)` precondition of the
+      !! overlap sweep.  The residual goes to the first live layer at or below
+      !! `k_top` (the rigid-top-aware surface layer, `nz` off a rigid top).
+      !! Columns the remap does not regrid (target == source, land, vanished)
+      !! have a zero or out-of-tolerance residual and are untouched.
+      !! The face-velocity remaps close their own face columns (their totals
+      !! are `0.5*(a+b)` sums that do not inherit this closure bitwise).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_old(nx, ny, nz)
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(inout) :: h_new(nx, ny, nz)
+
+      integer :: i, j, k
+      real(wp) :: h_old_col(NZ_STACK_MAX), h_new_col(NZ_STACK_MAX)
+
+      do concurrent(j=1:ny, i=1:nx) local(k, h_old_col, h_new_col)
+         do k = 1, nz
+            h_old_col(k) = h_old(i, j, k)
+            h_new_col(k) = h_new(i, j, k)
+         end do
+         call remap_close_column(nz, h_old_col(1:nz), h_new_col(1:nz), k_top(i, j))
+         do k = 1, nz
+            h_new(i, j, k) = h_new_col(k)
+         end do
+      end do
+   end subroutine ocean_remap_close_targets
 
    pure subroutine ocean_remap_tracer_field(nx, ny, nz, h_old, h_new, c, method, &
                                             bnd_extrap, nonunif, budget, c_new_out, clamp_out)
@@ -1036,6 +1069,7 @@ contains
             end if
             u_old_col(k) = u_face_x(I, j, k)
          end do
+         call remap_close_column(nz, h_old_face(1:nz), h_new_face(1:nz), 0)
          call remap_column(method, nz, &
                            h_old_face(1:nz), h_new_face(1:nz), &
                            u_old_col(1:nz), u_new_col(1:nz), bnd_extrap, nonunif)
@@ -1116,6 +1150,7 @@ contains
             end if
             v_old_col(k) = v_face_y(i, J, k)
          end do
+         call remap_close_column(nz, h_old_face(1:nz), h_new_face(1:nz), 0)
          call remap_column(method, nz, &
                            h_old_face(1:nz), h_new_face(1:nz), &
                            v_old_col(1:nz), v_new_col(1:nz), bnd_extrap, nonunif)
@@ -1265,6 +1300,10 @@ contains
                                        + wtd*(vcoord%target_h(i, j, k) - vcoord%remap_h_old(i, j, k))
          end do
       end if
+
+      ! 3c. Close each target column onto its source total, bit for bit: the
+      ! overlap sweep drops (short) or dilutes (long) the top sliver otherwise.
+      call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h)
 
       ! `vcoord%remap_h_old` and `vcoord%target_h` are the exact pair every
       ! column kernel below consumes, and neither is overwritten by steps 4-7

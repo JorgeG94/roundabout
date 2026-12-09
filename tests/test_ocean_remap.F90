@@ -13,7 +13,7 @@
 !!     same answer as a pre-computed analytic reference for a known
 !!     remap.
 module test_ocean_remap
-   use rdb_constants, only: wp, REMAP_PLM
+   use rdb_constants, only: wp, REMAP_PLM, REMAP_PPM, REMAP_PQM
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_remap, only: ocean_apply_ale_remap_centres, &
@@ -50,7 +50,9 @@ contains
                   new_unittest("ale_remap_budget_contributors_telescope", &
                                test_ale_remap_budget_contributors), &
                   new_unittest("precondition_scan_finds_the_bad_columns", &
-                               test_precondition_scan) &
+                               test_precondition_scan), &
+                  new_unittest("driver_closes_target_total_heat_exact", &
+                               test_driver_closes_target_total) &
                   ]
    end subroutine collect_ocean_remap_tests
 
@@ -767,6 +769,105 @@ contains
       call vc%destroy()
       call ms%destroy()
    end subroutine test_ale_remap_budget_contributors
+
+   subroutine test_driver_closes_target_total(error)
+      !! `driver_closes_target_total` for PLM, PPM and PQM (the column
+      !! kernels share the overlap-sweep precondition, so each must see it).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: METHODS(3) = [REMAP_PLM, REMAP_PPM, REMAP_PQM]
+      integer :: m
+      do m = 1, size(METHODS)
+         call closure_case(error, METHODS(m))
+         if (allocated(error)) return
+      end do
+   end subroutine test_driver_closes_target_total
+
+   subroutine closure_case(error, method)
+      !! The driver must hand the overlap sweep a target whose column total
+      !! equals the source total BIT FOR BIT.  A target builder reaches the
+      !! sum by another arithmetic route, so it is off by round-off; a SHORT
+      !! target used to delete the source's top sliver and its content
+      !! `delta*c_top`, one sign, every call (a steady heat drift).
+      !!
+      !! Stratified sigma columns of varied depth, a thin top layer carrying
+      !! a huge tracer value (so one lost ulp of thickness is a visible
+      !! relative content loss), source thicknesses nudged off the exact sigma
+      !! sum by a few ulp, pushed through `ocean_apply_ale_remap_step`.
+      !! Per column: `sum(h*c)` conserved to round-off, and `sum(h_new) ==
+      !! sum(h_old)` EXACTLY in the sweep's own bed-up summation order.
+      !! Like its neighbours this drives the driver on host-resident fixtures
+      !! (no `!$acc` mapping of `ms`/`vc`; see `precondition_scan_cases` for
+      !! the mapped pattern).
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: method
+         !! REMAP_PLM / REMAP_PPM / REMAP_PQM.
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vcoord_t) :: vc
+      integer, parameter :: NX = 6, NY = 5, NZ = 7
+      real(wp), allocatable :: bt_eta(:, :), bt_H_ref(:, :)
+      real(wp), allocatable :: tot_old(:, :), cont_old(:, :)
+      real(wp) :: tot_new, cont_new, worst_rel, dh, hk
+      integer :: i, j, k, nx_tot, ny_tot, n_unequal
+
+      call setup_state(grid, ms, NX, NY, NZ, 1.0_wp, 0.0_wp)
+      call vc%init(grid, nz_ml=NZ)
+      vc%coord_type = VCOORD_SIGMA
+      nx_tot = grid%nx_total
+      ny_tot = grid%ny_total
+      allocate (bt_eta(nx_tot, ny_tot), source=0.0_wp)
+      allocate (bt_H_ref(nx_tot, ny_tot))
+      allocate (tot_old(nx_tot, ny_tot), cont_old(nx_tot, ny_tot))
+
+      do j = 1, ny_tot
+         do i = 1, nx_tot
+            dh = 5500.3_wp + 37.1_wp*real(i, wp) + 11.7_wp*real(j, wp)
+            do k = 1, NZ
+               hk = dh*(0.05_wp + 0.03_wp*real(k, wp))/1.27_wp
+               if (k == NZ) hk = 0.01_wp*dh
+               if (k == 1) hk = hk*(1.0_wp + real(i + j, wp)*epsilon(1.0_wp))
+               ms%h_layer(i, j, k) = hk
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = 2.0_wp + 0.3_wp*real(k, wp)
+               if (k == NZ) ms%tracers(ms%idx_temperature)%c(i, j, k) = 1.0e8_wp
+            end do
+            tot_old(i, j) = 0.0_wp
+            cont_old(i, j) = 0.0_wp
+            do k = 1, NZ
+               tot_old(i, j) = tot_old(i, j) + ms%h_layer(i, j, k)
+               cont_old(i, j) = cont_old(i, j) + ms%h_layer(i, j, k)* &
+                                ms%tracers(ms%idx_temperature)%c(i, j, k)
+            end do
+            bt_H_ref(i, j) = tot_old(i, j)
+         end do
+      end do
+
+      call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=method)
+
+      worst_rel = 0.0_wp
+      n_unequal = 0
+      do j = 1, ny_tot
+         do i = 1, nx_tot
+            tot_new = 0.0_wp
+            cont_new = 0.0_wp
+            do k = 1, NZ
+               tot_new = tot_new + ms%h_layer(i, j, k)
+               cont_new = cont_new + ms%h_layer(i, j, k)* &
+                          ms%tracers(ms%idx_temperature)%c(i, j, k)
+            end do
+            if (tot_new /= tot_old(i, j)) n_unequal = n_unequal + 1
+            worst_rel = max(worst_rel, abs(cont_new - cont_old(i, j))/abs(cont_old(i, j)))
+         end do
+      end do
+      call check(error, n_unequal == 0, &
+                 "remap driver: column thickness must equal the source total bit for bit")
+      if (.not. allocated(error)) &
+         call check(error, worst_rel < 1.0e-13_wp, &
+                    "remap driver: per-column heat content must be conserved to round-off")
+
+      deallocate (bt_eta, bt_H_ref, tot_old, cont_old)
+      call vc%destroy()
+      call ms%destroy()
+   end subroutine closure_case
 
    subroutine test_precondition_scan(error)
       !! `ocean_remap_scan_preconditions` is the domain sweep the fail-loud

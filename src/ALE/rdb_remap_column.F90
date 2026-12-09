@@ -41,10 +41,10 @@ module rdb_remap_column
    !! unaffected except through their small-`nz` fallbacks.  Default
    !! `.false.` everywhere ⇒ bit-identical.
 #ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, H_DIV_EPS, REMAP_PCM, REMAP_PLM, REMAP_PPM, &
+   use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, REMAP_PCM, REMAP_PLM, REMAP_PPM, &
                             REMAP_PPM_H4, REMAP_PQM
 #else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_DIV_EPS, REMAP_PCM, REMAP_PLM, &
+   use rdb_constants, only: NZ_STACK_MAX, wp, H_DIV_EPS, H_VANISHED, REMAP_PCM, REMAP_PLM, &
                             REMAP_PPM, REMAP_PPM_H4, REMAP_PQM
 #endif
    implicit none
@@ -58,6 +58,12 @@ module rdb_remap_column
 #endif
 
    public :: remap_column
+   public :: remap_close_column
+   real(wp), parameter, public :: REMAP_CLOSE_RTOL = 1.0e-9_wp
+      !! Largest relative column-total mismatch `remap_close_column` will
+      !! absorb.  Round-off residuals are ~1e-16; anything this large is a
+      !! real defect in the target builder and is left for the precondition
+      !! scan to report rather than papered over.
    public :: remap_column_preconditions_ok
    public :: remap_column_pcm
    public :: remap_column_plm
@@ -134,6 +140,10 @@ contains
       !!     LONG target integrates it as `q = 0`, diluting the outermost
       !!     target cell.
       !!
+      !! The ALE drivers (`rdb_ocean_remap`) guarantee the total equality by
+      !! running `remap_close_column` on every source/target column pair before
+      !! the kernels, so a column that reaches them differs by zero ulp.
+      !!
       !! Neither is checked inside the kernels: they are caller obligations,
       !! and a kernel-side check would cost a branch per column in the hot
       !! loop for a condition that must never hold.  This predicate exists so
@@ -164,6 +174,102 @@ contains
       end do
       if (abs(s_new - s_old) > rel_tol*max(abs(s_old), abs(s_new))) ok = .false.
    end function remap_column_preconditions_ok
+
+   pure subroutine remap_close_column(nz, dz_old, dz_new, k_hint)
+      !$acc routine seq
+      !! Close one target column onto its source total, BIT FOR BIT.
+      !!
+      !! The overlap sweep (see `remap_column_preconditions_ok`) builds the
+      !! cumulative stacks `z(k) = z(k-1) + dz(k)` from the bed up and
+      !! integrates only the overlap of the two, so a target whose total
+      !! differs from the source by round-off (a target builder reaches the
+      !! sum by another arithmetic route than the continuity update) either
+      !! deletes the source's non-overlapping top sliver (short target; its
+      !! content `delta*q_top` is lost) or dilutes the top cell (long
+      !! target).  Per call that is ~1 ulp of the column content, but it has
+      !! one sign, so it accumulates as a steady drift (cf. the integral
+      !! conservation argument of White & Adcroft 2008).
+      !!
+      !! The residual is put into one layer: the highest layer at or below
+      !! `k_hint` that is live (`> H_VANISHED`), so a collapsed or filler top
+      !! layer never absorbs it.  That layer is SOLVED for, not nudged:
+      !! `t = sum(dz_old) - (the other layers)`, summed in the sweep's order
+      !! (`k = 1..nz`, running sum from zero), which is exact in floating
+      !! point when the layer is the topmost nonzero one, so the sweep's
+      !! `z_new(nz)` equals its `z_old(nz)` with no hidden real-arithmetic
+      !! error left (a `t + residual` update can sum to the right float while
+      !! `t` is a rounding off, a one-sided per-column leak).  A running-sum
+      !! check, walking `t` by its own spacing, covers filler layers above
+      !! it.  A column already closed is untouched (bit-identical), as is one
+      !! whose mismatch exceeds `REMAP_CLOSE_RTOL` (a real defect the
+      !! precondition scan reports) or whose absorbing layer would go negative.
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(nz)
+         !! Source-column thicknesses (never modified).
+      real(wp), intent(inout) :: dz_new(nz)
+         !! Target-column thicknesses; one layer absorbs the residual.
+      integer, intent(in) :: k_hint
+         !! Search for the absorbing layer starts here and goes down;
+         !! `k_hint >= nz` or `<= 0` starts at the surface layer `nz`.
+      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
+      real(wp) :: s_old, res, t
+      integer :: k, kc, it
+
+      ! Every sum here is the sweep's own ARRAY recurrence `z(k) = z(k-1) +
+      ! dz(k)`, never a scalar `s = s + dz(k)` reduction: an optimising CPU
+      ! compiler may vectorise a scalar reduction and reassociate it
+      ! (nvfortran `-fast` does), which sums in a different order from the
+      ! sweep and leaves the column a rounding off.  A recurrence through an
+      ! array carries a true dependence and keeps the order.
+      z_old(0) = 0.0_wp
+      z_new(0) = 0.0_wp
+      do k = 1, nz
+         z_old(k) = z_old(k - 1) + dz_old(k)
+         z_new(k) = z_new(k - 1) + dz_new(k)
+      end do
+      s_old = z_old(nz)
+      res = s_old - z_new(nz)
+      if (res == 0.0_wp) return
+      if (.not. (abs(res) <= REMAP_CLOSE_RTOL*abs(s_old))) return
+
+      kc = nz
+      if (k_hint > 0 .and. k_hint < nz) kc = k_hint
+      do while (kc >= 1)
+         if (dz_new(kc) > H_VANISHED) exit
+         kc = kc - 1
+      end do
+      if (kc < 1) return
+
+      ! Exact solve first: with every other layer fixed, `t = s_old - rest`
+      ! where `rest` is the sweep-order stack below the layer (`z_new(kc-1)`)
+      ! with `t` still to come.  When the absorbing layer is the topmost
+      ! nonzero one (the usual case) `s_old - z_new(kc-1)` is exact, so the
+      ! stack lands on `s_old` with NO real-arithmetic mismatch left.  (A
+      ! first-order `t + res` update can leave `t` a rounding off the exact
+      ! value while still summing to `s_old` in floating point: that hidden
+      ! error is one-sided per column and accumulates as a heat drift.)
+      t = s_old - z_new(kc - 1)
+      do k = kc + 1, nz
+         t = t - dz_new(k)
+      end do
+      do it = 1, 40
+         if (t < 0.0_wp) return
+         ! Re-stack with `t` in place of layer `kc`, in the sweep's order.
+         do k = kc, nz
+            if (k == kc) then
+               z_new(k) = z_new(k - 1) + t
+            else
+               z_new(k) = z_new(k - 1) + dz_new(k)
+            end if
+         end do
+         res = s_old - z_new(nz)
+         if (res == 0.0_wp) exit
+         ! A layer above `kc` (a filler) can leave the exact solve a rounding
+         ! off: walk `t` by its own spacing until the stack matches.
+         t = t + sign(spacing(t), res)
+      end do
+      dz_new(kc) = t
+   end subroutine remap_close_column
 
    pure subroutine plm_slope_nonuniform(h_l, h_c, h_r, q_l, q_c, q_r, slope)
       !$acc routine seq
