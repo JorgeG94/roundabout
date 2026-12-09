@@ -87,8 +87,8 @@ module rdb_ice_therm1
    !! driver: `fswsfcn, fswintn, fswthrun` [W/m2], `Iswabsn` per ice layer and
    !! `Sswabsn` per snow layer [W/m2] (all ZERO when the radiation driver is not
    !! wired).  They are updated in place only by `sw_redist` (upstream does the
-   !! same).  `sw_redist` is a shim argument (the input knob does not exist
-   !! yet); the iteration cap and thresholds are the BL99 constants.
+   !! same).  `sw_redist` is an argument (`[ocean.ice_sw] sw_redist`); its
+   !! `sw_frac`/`sw_dtemp` thresholds come from `p%sw`, the iteration cap is the BL99 constant.
    !!
    !! **Errors.**  Per-category word `ierr_n(i, j, n)` is WRITTEN (not OR-ed) each
    !! call; the merge kernel ORs the categories of a cell into `ice_err(i, j)`
@@ -117,7 +117,7 @@ module rdb_ice_therm1
    use rdb_constants, only: wp
    use rdb_ice_atmo, only: ice_atm_boundary_ice
    use rdb_ice_basal_heat, only: ice_basal_heat_step
-   use rdb_ice_bl99, only: ice_temperature_changes, ICE_NITERMAX, ICE_SW_FRAC, ICE_SW_DTEMP
+   use rdb_ice_bl99, only: ice_temperature_changes, ICE_NITERMAX
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX, ICE_NTHX, ICE_TH_EVAPI, ICE_TH_EVAPS, ICE_TH_MELTS
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_FATAL_MASK
    use rdb_ice_flux, only: ice_flux_merge_impl
@@ -546,7 +546,7 @@ contains
                                fbot, rside, wlat, ice_err)
       call ice_therm1_impl(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p%c, p%atm, &
                            p%thermo%conduct, p%thermo%l_brine, p%thermo%emissivity, p%thermo%ice_ref_salinity, &
-                           sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, ICE_SFC_BULK, 0.0_wp, 0.0_wp, zlvl, zlvs, &
+                           sw_redist, p%sw%sw_frac, p%sw%sw_dtemp, ICE_NITERMAX, ICE_SFC_BULK, 0.0_wp, 0.0_wp, zlvl, zlvs, &
                            uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, fbot, &
                            aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
                            fswsfcn, fswintn, fswthrun, Iswabsn, Sswabsn, &

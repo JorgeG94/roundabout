@@ -238,6 +238,12 @@ contains
          call add_msg(msgs, n, "[ocean.ice_thermo] ktherm /= 1 is not supported "// &
                       "(only Bitz-Lipscomb 1999; mushy thermodynamics is excluded)")
       end if
+      if (trim(adjustl(cfg%ocean%ice_thermo%congel_freeze)) /= "two-step") then
+         call add_msg(msgs, n, "[ocean.ice_thermo] congel_freeze='"// &
+                      trim(adjustl(cfg%ocean%ice_thermo%congel_freeze))// &
+                      "' is not supported (Icepack's one-step congelation, Plante et al. 2024, only "// &
+                      "exists in the mushy thermodynamics, which is excluded; use 'two-step')")
+      end if
       if (trim(adjustl(cfg%ocean%ice_thermo%tfrz_option)) == "mushy") then
          call add_msg(msgs, n, "[ocean.ice_thermo] tfrz_option='mushy' is not "// &
                       "supported (mushy thermodynamics is excluded)")
@@ -578,7 +584,6 @@ contains
          p%thermo%tfrz_option = ICE_TFRZ_LINEAR_SALT
       end select
       p%thermo%ice_ref_salinity = cfg%ocean%ice_thermo%ice_ref_salinity
-      p%thermo%congel_one_step = trim(adjustl(cfg%ocean%ice_thermo%congel_freeze)) == "one-step"
       p%thermo%update_ocn_f = cfg%ocean%ice_thermo%update_ocn_f
       p%thermo%hfrazilmin = cfg%ocean%ice_thermo%hfrazilmin
       p%thermo%hi_min = cfg%ocean%ice_thermo%hi_min

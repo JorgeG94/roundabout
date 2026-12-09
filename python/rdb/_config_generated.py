@@ -3494,7 +3494,6 @@ class OceanIce(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     hfreeze = Real(
@@ -3688,7 +3687,6 @@ class OceanIce(Group):
         default=7,
         has_min=True,
         vmin=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     nslyr = Int(
@@ -3699,7 +3697,6 @@ class OceanIce(Group):
         default=1,
         has_min=True,
         vmin=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     kcatbound = Int(
@@ -3708,7 +3705,6 @@ class OceanIce(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     constants_set = Enum(
@@ -3718,7 +3714,6 @@ class OceanIce(Group):
         required=False,
         default='icepack',
         allowed=('icepack', 'cesm'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     dt_ice = Real(
@@ -3727,7 +3722,6 @@ class OceanIce(Group):
         units='s',
         required=False,
         default=-1.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
 
@@ -3743,7 +3737,6 @@ class OceanIceThermo(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     conduct = Enum(
@@ -3753,7 +3746,6 @@ class OceanIceThermo(Group):
         required=False,
         default='bubbly',
         allowed=('bubbly', 'MU71'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     tfrz_option = Enum(
@@ -3763,7 +3755,6 @@ class OceanIceThermo(Group):
         required=False,
         default='linear_salt',
         allowed=('linear_salt', 'constant', 'minus1p8', 'mushy'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     ice_ref_salinity = Real(
@@ -3774,7 +3765,6 @@ class OceanIceThermo(Group):
         default=4.0,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     saltflux_option = Enum(
@@ -3784,17 +3774,15 @@ class OceanIceThermo(Group):
         required=False,
         default='constant',
         allowed=('constant', 'prognostic'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     congel_freeze = Enum(
         'congel_freeze',
-        doc='Congelation freezing: two-step or one-step',
+        doc='Congelation freezing: two-step (one-step is mushy-only and refused)',
         units='',
         required=False,
         default='two-step',
         allowed=('two-step', 'one-step'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     cpl_frazil = Enum(
@@ -3804,7 +3792,6 @@ class OceanIceThermo(Group):
         required=False,
         default='fresh_ice_correction',
         allowed=('fresh_ice_correction', 'internal', 'external'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     update_ocn_f = Bool(
@@ -3813,7 +3800,6 @@ class OceanIceThermo(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     hfrazilmin = Real(
@@ -3824,7 +3810,6 @@ class OceanIceThermo(Group):
         default=0.05,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     hi_min = Real(
@@ -3835,7 +3820,6 @@ class OceanIceThermo(Group):
         default=0.01,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     ustar_min = Real(
@@ -3846,7 +3830,6 @@ class OceanIceThermo(Group):
         default=0.005,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     fbot_xfer_type = Enum(
@@ -3856,7 +3839,6 @@ class OceanIceThermo(Group):
         required=False,
         default='constant',
         allowed=('constant', 'Cdn_ocn'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     floediam = Real(
@@ -3867,7 +3849,6 @@ class OceanIceThermo(Group):
         default=300.0,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     floeshape = Real(
@@ -3876,7 +3857,6 @@ class OceanIceThermo(Group):
         units='',
         required=False,
         default=0.66,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     ksno = Real(
@@ -3887,7 +3867,6 @@ class OceanIceThermo(Group):
         default=0.3,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     emissivity = Real(
@@ -3900,7 +3879,6 @@ class OceanIceThermo(Group):
         vmin=0.0,
         has_max=True,
         vmax=1.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     kitd = Int(
@@ -3909,7 +3887,6 @@ class OceanIceThermo(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     calc_Tsfc = Bool(
@@ -3918,7 +3895,6 @@ class OceanIceThermo(Group):
         units='',
         required=False,
         default=True,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     semi_implicit_Tsfc = Bool(
@@ -3927,7 +3903,6 @@ class OceanIceThermo(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
 
@@ -3944,7 +3919,6 @@ class OceanIceSw(Group):
         required=False,
         default='ccsm3',
         allowed=('ccsm3', 'dEdd', 'dEdd_snicar_ad'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     albedo_type = Enum(
@@ -3954,7 +3928,6 @@ class OceanIceSw(Group):
         required=False,
         default='ccsm3',
         allowed=('ccsm3', 'constant'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     albicev = Real(
@@ -3963,7 +3936,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=0.78,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     albicei = Real(
@@ -3972,7 +3944,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=0.36,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     albsnowv = Real(
@@ -3981,7 +3952,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=0.98,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     albsnowi = Real(
@@ -3990,7 +3960,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=0.7,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     ahmax = Real(
@@ -3999,7 +3968,6 @@ class OceanIceSw(Group):
         units='m',
         required=False,
         default=0.3,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     snowpatch = Real(
@@ -4008,7 +3976,6 @@ class OceanIceSw(Group):
         units='m',
         required=False,
         default=-1.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     sw_redist = Bool(
@@ -4017,7 +3984,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     sw_frac = Real(
@@ -4026,7 +3992,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=0.9,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     sw_dtemp = Real(
@@ -4035,7 +4000,6 @@ class OceanIceSw(Group):
         units='K',
         required=False,
         default=0.02,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     sw_vis_frac = Real(
@@ -4044,7 +4008,6 @@ class OceanIceSw(Group):
         units='',
         required=False,
         default=0.52,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
 
@@ -4060,7 +4023,6 @@ class OceanIceRidge(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     krdg_partic = Int(
@@ -4069,7 +4031,6 @@ class OceanIceRidge(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     krdg_redist = Int(
@@ -4078,7 +4039,6 @@ class OceanIceRidge(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     mu_rdg = Real(
@@ -4087,7 +4047,6 @@ class OceanIceRidge(Group):
         units='m^0.5',
         required=False,
         default=3.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     Cf = Real(
@@ -4096,7 +4055,6 @@ class OceanIceRidge(Group):
         units='',
         required=False,
         default=17.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     Pstar = Real(
@@ -4128,7 +4086,6 @@ class OceanIceAtm(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     natmiter = Int(
@@ -4137,7 +4094,6 @@ class OceanIceAtm(Group):
         units='',
         required=False,
         default=5,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     atmiter_conv = Real(
@@ -4146,7 +4102,6 @@ class OceanIceAtm(Group):
         units='',
         required=False,
         default=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     iceruf = Real(
@@ -4155,7 +4110,6 @@ class OceanIceAtm(Group):
         units='m',
         required=False,
         default=0.0005,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     atmbndy = Enum(
@@ -4165,7 +4119,6 @@ class OceanIceAtm(Group):
         required=False,
         default='similarity',
         allowed=('similarity', 'constant', 'mixed'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     formdrag = Bool(
@@ -4174,7 +4127,6 @@ class OceanIceAtm(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     calc_strair = Bool(
@@ -4183,7 +4135,6 @@ class OceanIceAtm(Group):
         units='',
         required=False,
         default=True,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     uni_tas = Real(
@@ -4194,7 +4145,6 @@ class OceanIceAtm(Group):
         default=263.15,
         has_min=True,
         vmin=1.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     uni_uas = Real(
@@ -4203,7 +4153,6 @@ class OceanIceAtm(Group):
         units='m/s',
         required=False,
         default=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     uni_vas = Real(
@@ -4212,7 +4161,6 @@ class OceanIceAtm(Group):
         units='m/s',
         required=False,
         default=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     uni_psl = Real(
@@ -4223,7 +4171,6 @@ class OceanIceAtm(Group):
         default=101325.0,
         has_min=True,
         vmin=1.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     uni_huss = Real(
@@ -4234,7 +4181,6 @@ class OceanIceAtm(Group):
         default=0.001,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     uni_rlds = Real(
@@ -4245,7 +4191,6 @@ class OceanIceAtm(Group):
         default=200.0,
         has_min=True,
         vmin=0.0,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
 
@@ -4409,7 +4354,6 @@ class OceanIceDyn(Group):
         required=False,
         default='remap',
         allowed=('remap', 'upwind'),
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     transport_check = Bool(
@@ -4418,7 +4362,6 @@ class OceanIceDyn(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     transport_buffer_mib = Int(
@@ -4427,7 +4370,6 @@ class OceanIceDyn(Group):
         units='',
         required=False,
         default=1024,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
     ndtd = Int(
@@ -4436,7 +4378,6 @@ class OceanIceDyn(Group):
         units='',
         required=False,
         default=1,
-        dead_on_ocean_path="scheme='cice' only; inert under scheme='sis2' (read by the CICE-port ice step)",
     )
 
 

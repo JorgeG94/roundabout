@@ -18,8 +18,9 @@ module rdb_ice_dyn_c
    !!
    !! **Ice state seen by the solver.**  The scheme-neutral aggregates of the
    !! ice slot (`aice`, `vice`, `vsno`, `aice0`, filled by `ice_aggregates_fill`
-   !! after every thermodynamics window; ghosts valid) with the SIS2 densities,
-   !! so the mass the dynamics moves is the mass of the state.  The strength is
+   !! after every thermodynamics window; ghosts valid) with the density of the state that
+   !! filled them: the SIS2 column densities (905/330) under `scheme = "sis2"` and the CICE parameter
+   !! densities (`rhoi` 917, `rhos` 330) under `scheme = "cice"`, so the mass the dynamics moves is the mass of the state.  The strength is
    !! the Hibler (1979) strength of the aggregates (`kstrength = 0`); the start
    !! of the step concentration is the current one (the dynamics runs on the
    !! state it finds).
@@ -125,8 +126,6 @@ contains
       integer :: ng
 
       k = ice_evp_c_constants(ice%dync%p, 1.0_wp)
-      k%rhoi = ICE_RHO_ICE
-      k%rhos = ICE_RHO_SNOW
       ng = grid%nghost
       call ice_evp_c_face_fraction(ice%dync%w, k, grid%nx_total, grid%ny_total, ng + 1, ng + grid%nx_phys, &
                                    ng + 1, ng + grid%ny_phys, cm%hm, ice%aice, ice%vice, ice%vsno, cm%tarea, &
@@ -211,8 +210,12 @@ contains
       je = ng + grid%ny_phys
 
       k = ice_evp_c_constants(ice%dync%p, dt)
-      k%rhoi = ICE_RHO_ICE
-      k%rhos = ICE_RHO_SNOW
+      if (.not. present(cat)) then
+         ! SIS2-derived state: `vice`/`vsno` are mass / 905 and mass / 330, so the dynamics must use those densities.
+         ! The CICE state (`cat` present) carries the CICE parameter densities (917), which `k` already holds.
+         k%rhoi = ICE_RHO_ICE
+         k%rhos = ICE_RHO_SNOW
+      end if
       odd = mod(k%ndte, 2) == 1
       decomposed = ocean_halo_is_decomposed()
       gi0 = 0

@@ -602,7 +602,7 @@ module rdb_config
       character(len=16) :: saltflux_option = "constant"
          !! `"constant"` only; `"prognostic"` is refused.
       character(len=16) :: congel_freeze = "two-step"
-         !! Congelation freezing: `"two-step"` / `"one-step"`.
+         !! Congelation freezing: only `"two-step"` runs; `"one-step"` (Plante et al. 2024, mushy-only) is refused.
       character(len=24) :: cpl_frazil = "fresh_ice_correction"
          !! Frazil coupling: only `"fresh_ice_correction"` is supported.
       logical :: update_ocn_f = .false.
@@ -4939,16 +4939,18 @@ module rdb_config
          integer, intent(out), optional :: ierr
       end subroutine read_config_from_toml_string_impl
 
-      module subroutine apply_time_unit_cascade(cfg)
+      module subroutine apply_time_unit_cascade(cfg, ok)
             !! See submodule [[rdb_config_read]].
          implicit none
          type(config_t), intent(inout) :: cfg
+         logical, intent(out) :: ok
       end subroutine apply_time_unit_cascade
 
-      module subroutine apply_cartesian_degrees(cfg)
+      module subroutine apply_cartesian_degrees(cfg, ok)
             !! See submodule [[rdb_config_read]].
          implicit none
          type(config_t), intent(inout) :: cfg
+         logical, intent(out) :: ok
       end subroutine apply_cartesian_degrees
 
       module subroutine validate_config(cfg, ierr)

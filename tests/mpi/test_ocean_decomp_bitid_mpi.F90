@@ -639,11 +639,11 @@ program test_ocean_decomp_bitid_mpi
       call run_case(base, trim(SCHEMES(2)))
    end do
 
+   case_force = -1   ! the case-independent fences below run at AUTO (a `+w<W>` case must not leak its width)
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index("cice_faults", trim(case_filter)) > 0 .or. &
                           index(trim(case_filter), "cice") > 0)) call check_cice_faults()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_fences()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_ledger_poison()
-   case_force = -1   ! the case-independent fences below run at AUTO
    ! The WILL_FAIL poison legs (cycle-break `RDB_BT_INHALO_POISON >= 2000`,
    ! north-ring liveness `RDB_BT_RING_POISON /= 0` on `bth_trip_w4`) must fail
    ! through their own case's mismatch, not through an unrelated fence check:

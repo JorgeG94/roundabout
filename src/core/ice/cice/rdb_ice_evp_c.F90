@@ -709,8 +709,8 @@ contains
             vrel = aiE(i, j)*rhow*cw*sqrt((uocnE(i, j) - u(i + 1, j))**2 + (vocnE(i, j) - vvelE(i, j))**2)
             sg = sign(1.0_wp, fmE(i, j))
             strocnxE(i, j) = vrel*((uocnE(i, j) - u(i + 1, j))*cosw - (vocnE(i, j) - vvelE(i, j))*sinw*sg)
-            bad = .not. ieee_is_finite(u(i + 1, j))
-            if (.not. bad) bad = abs(u(i + 1, j)) > vel_cap
+            if (.not. ieee_is_finite(u(i + 1, j))) bad = .true.
+            if (abs(u(i + 1, j)) > vel_cap) bad = .true.
          end if
          if (iand(imask(i, j), EVP_BIT_N) /= 0_int8) then
             vrel = aiN(i, j)*rhow*cw*sqrt((uocnN(i, j) - uvelN(i, j))**2 + (vocnN(i, j) - v(i, j + 1))**2)
