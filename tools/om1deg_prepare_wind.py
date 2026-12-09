@@ -90,7 +90,7 @@ def build_helper(build_dir, fc):
     """Compile tools/om1deg_wind_regrid.f90 into `build_dir`; return the binary path."""
     src = os.path.join(HERE, "om1deg_wind_regrid.f90")
     exe = os.path.join(build_dir, "om1deg_wind_regrid")
-    cmd = [fc, "-O2", *nf_config("--fflags"), "-J", build_dir, src, "-o", exe,
+    cmd = [fc, "-O2", *nf_config("--fflags"), src, "-o", exe,
            *nf_config("--flibs")]
     print("building helper:", " ".join(cmd))
     subprocess.run(cmd, check=True)
