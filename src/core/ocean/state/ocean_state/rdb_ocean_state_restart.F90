@@ -111,10 +111,17 @@ contains
       type(ocean_state_t), intent(in), target :: state
       type(hgrid_t), intent(in) :: grid
       type(restart_registry_t), intent(inout) :: reg
+      logical :: cice_wind_req
 
       integer :: it
       character(len=64) :: tag
 
+      ! The prescribed-atmosphere bulk forcing is a NetCDF-only slot; without NetCDF it cannot be on.
+#ifndef RDB_NO_NETCDF
+      cice_wind_req = state%bulk_forcing%cice_wind
+#else
+      cice_wind_req = .false.
+#endif
       call reg%clear()
 
       ! Ghost-cell policy (v1): the structured prognostic + closure
@@ -737,10 +744,10 @@ contains
             ! tag would hand the ocean the bare wind under ice); optional otherwise.
             call reg%register_2d("ice_dync_strocnxE", state%ice%dync%w%strocnxE, 0, &
                                  size(state%ice%dync%w%strocnxE, 1), size(state%ice%dync%w%strocnxE, 2), &
-                                 optional=.not. state%bulk_forcing%cice_wind)
+                                 optional=.not. cice_wind_req)
             call reg%register_2d("ice_dync_strocnyN", state%ice%dync%w%strocnyN, 0, &
                                  size(state%ice%dync%w%strocnyN, 1), size(state%ice%dync%w%strocnyN, 2), &
-                                 optional=.not. state%bulk_forcing%cice_wind)
+                                 optional=.not. cice_wind_req)
          end if
       end if
 
@@ -986,6 +993,7 @@ contains
 #endif
    end subroutine ocean_state_restart_read
 
+#ifndef RDB_NO_NETCDF
    subroutine resume_cice_ice(state, grid, decomp, filename, reg, meta, ierr)
       !! Start path of the CICE-port ice state after the run registry was read: v2 tags (read
       !! already), a SIS2 checkpoint (read into a short-lived legacy registry, converted ONCE,
@@ -1063,6 +1071,7 @@ contains
          end if
       end if
    end subroutine resume_cice_ice
+#endif
 
    subroutine convert_legacy_tracer_content(state, reg)
       !! One-time conversion of a pre-concentration restart: every tracer

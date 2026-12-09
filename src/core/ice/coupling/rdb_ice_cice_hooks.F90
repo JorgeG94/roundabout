@@ -448,6 +448,7 @@ contains
       ! `[ocean.atm_forcing] enable`, else the uniform one of the run slot (setting both is refused
       ! at configure).  The two paths are the same builder with different arrays; `tair_offset` is 0
       ! because the state is in kelvin on both.
+#ifndef RDB_NO_NETCDF
       if (S%atm%enable) then
          call ice_atm_prepare_cell_inputs(nx, ny, is, ie, js, je, 0.0_wp, S%ice_cgrid%hm, S%icec%cosA, &
                                           S%icec%sinA, S%atm%tas, S%atm%huss, S%atm%uas, &
@@ -460,7 +461,10 @@ contains
          ! ocean's thermo-window mean (`rsds`), which would be spent over one `dt` and so
          ! over-deliver on the thermo step and double-count the interval.
          call copy2_impl(nx, ny, S%atm%rsds_step, ctx%work%sw_down)
-      else
+         return
+      end if
+#endif
+      block
          call ice_atm_prepare_cell_inputs(nx, ny, is, ie, js, je, 0.0_wp, S%ice_cgrid%hm, S%icec%cosA, &
                                           S%icec%sinA, S%icec%u_tas, S%icec%u_huss, S%icec%u_uas, &
                                           S%icec%u_vas, S%icec%u_psl, S%icec%u_rlds, S%icec%u_prra, &
@@ -469,7 +473,7 @@ contains
                                           ctx%work%vatm, ctx%work%Qa, ctx%work%flw, ctx%work%fsnow, &
                                           ctx%work%frain, ctx%cice%ice_err)
          call copy2_impl(nx, ny, S%icec%u_rsds, ctx%work%sw_down)
-      end if
+      end block
    end subroutine hook_atm_prepare
 
    subroutine hook_halo_state(ctx, status)
@@ -653,12 +657,14 @@ contains
       ! Under `"mass"` the open share is real volume (`lprec`) and the covered share arrives as
       ! `seaice_melt = fresh`: the term stays in `fresh` there as well, so together the two shares
       ! are the whole precipitation exactly once.
+#ifndef RDB_NO_NETCDF
       if (S%atm%enable .and. .not. (S%surface_flux%fw_virtual .or. S%surface_flux%fw_mass)) then
          call rain_through_impl(ctx%work%nx, ctx%work%ny, ctx%cice%nghost + 1, &
                                 ctx%cice%nghost + ctx%cice%nx_phys, ctx%cice%nghost + 1, &
                                 ctx%cice%nghost + ctx%cice%ny_phys, ctx%dt/S%icec%avg%t_acc, &
                                 ctx%work%frain, ctx%cice%aice_init, S%icec%avg%acc_fresh)
       end if
+#endif
       call ice_ocean_stress_flux_c(S%metrics, S%surface_stress, S%ice, G, S%bc)
       if (ctx%thermo_step .and. S%dyn%enable_thermodynamics) then
          call ice_flux_avg_stash_pending(S%icec%avg)

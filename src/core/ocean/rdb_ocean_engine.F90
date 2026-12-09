@@ -824,7 +824,9 @@ contains
          cfg%ocean%forcing%fw_evap_cfl_limit)
       ! The restart registry makes the ice-ocean stress tags REQUIRED under the prescribed atmosphere
       ! under this scheme: latch the flag before the read (`bulk_forcing_configure` sets it again).
+#ifndef RDB_NO_NETCDF
       engine%state%bulk_forcing%cice_wind = bulk_forcing_wants_cice_wind(cfg)
+#endif
 
       ! c069 restart fix: the kappa-shear VERTEX corner carrier
       ! (`kshear%kd_corner`) MUST be allocated before the restart read too,
@@ -1487,6 +1489,7 @@ contains
             return
          end if
       end if
+#ifndef RDB_NO_NETCDF
       if (engine%state%bulk_forcing%cice_wind .and. .not. (engine%state%ice%dync%is_init .and. &
                                                            engine%state%icec%is_init)) then
          call fail("[ocean.ice] scheme = 'cice' with the prescribed atmosphere needs the C-grid ice "// &
@@ -1494,6 +1497,7 @@ contains
                    ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
+#endif
       ! CICE-port run slots: the wet mask (the C-grid metrics' pinned T mask) and the grid
       ! rotation, host values the device map then copies.
       if (engine%state%icec%is_init) then

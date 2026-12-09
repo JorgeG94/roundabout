@@ -621,12 +621,19 @@ contains
          if (ecfg%rivermix_depth > 0.0_wp) then
             ! River mixing is driven by the runoff mass flux; with no runoff source it would
             ! be silently inert.  `ocean_data_forcing_configure` has already run.
+#ifndef RDB_NO_NETCDF
             if (ocean_state%data_forcing%id_lrunoff <= 0 .and. ocean_state%data_forcing%id_frunoff <= 0) then
                call fail("[ocean.epbl]: rivermix_depth > 0 needs a runoff source "// &
                          "([ocean.dataovr] lrunoff and/or frunoff file); without one the "// &
                          "term would be silently inert", ierr, OCEAN_STATUS_ERR_SETUP)
                return
             end if
+#else
+            ! No file-backed forcing without NetCDF: there is never a runoff source.
+            call fail("[ocean.epbl]: rivermix_depth > 0 needs a runoff source, and file-backed "// &
+                      "forcing needs RDB_ENABLE_NETCDF=ON", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+#endif
             ocean_state%surface_flux%river_runoff_on = .true.
          end if
          epbl%tke_decay = ecfg%tke_decay
