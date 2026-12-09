@@ -87,7 +87,6 @@ module rdb_ice_dyn_c
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed, ocean_halo_global_extent
    use rdb_halo, only: halo_allreduce_sum_i8
-   use rdb_ice_column, only: ICE_RHO_ICE, ICE_RHO_SNOW
    use rdb_ice_state, only: ocean_sea_ice_t
    use rdb_ice_errors, only: ICE_ERR_FATAL_MASK, ice_err_summary_t, ice_err_clear, ice_err_reduce, ice_err_combine_bound, &
                              ice_err_enforce, ice_err_is_fatal
@@ -125,8 +124,6 @@ contains
       integer :: ng
 
       k = ice_evp_c_constants(ice%dync%p, 1.0_wp)
-      k%rhoi = ICE_RHO_ICE
-      k%rhos = ICE_RHO_SNOW
       ng = grid%nghost
       call ice_evp_c_face_fraction(ice%dync%w, k, grid%nx_total, grid%ny_total, ng + 1, ng + grid%nx_phys, &
                                    ng + 1, ng + grid%ny_phys, cm%hm, ice%aice, ice%vice, ice%vsno, cm%tarea, &
@@ -211,8 +208,6 @@ contains
       je = ng + grid%ny_phys
 
       k = ice_evp_c_constants(ice%dync%p, dt)
-      k%rhoi = ICE_RHO_ICE
-      k%rhos = ICE_RHO_SNOW
       odd = mod(k%ndte, 2) == 1
       decomposed = ocean_halo_is_decomposed()
       gi0 = 0
