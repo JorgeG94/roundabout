@@ -15,7 +15,7 @@ in the presence of another closure — that no single-physics unit test can see.
 
 | Tier | Grid | Run | Purpose |
 |---|---|---|---|
-| **this input** | 120 × 60 × 75 | 5 day | MOM6-exact grid, 5-day spin-up (GPU time not re-measured since the closures were switched on) |
+| **this input** | 120 × 60 × 75 | 5 day | MOM6-exact grid, 5-day spin-up; ~2.5 s per simulated day on one V100 |
 | MOM6 side-by-side | 120 × 60 × 75 | set `t_end=0.5` | matches MOM6 `DAYMAX` for a direct stats A/B |
 | fast dev | 60 × 30 × 75 | halve `nx/ny` (double `dx/dy`), keep `nz_layers` (the FNC1 list has exactly 75 entries) | CPU smoke: 48 steps (1 day) in ~32 s on one gfortran core, finite |
 
@@ -25,6 +25,22 @@ from `SOUTHLAT=-45°`, `MAXIMUM_DEPTH=5500 m`, `DT=1800`/`DT_THERM=3600`
 spins up. The differences vs MOM6 are the gaps tracked below. Long-time fields (`t_end`, `dt_out`,
 `status_interval`) are written in **days** via `[time] time_unit="day"`; the
 CFL-bounded `dt_fixed` stays in seconds.
+
+## Measured (2026-12-09, one V100, nvfortran 26.5)
+
+A 50-day run of this input (`t_end = 50`, diagnostics off) is stable: 2400 steps
+in 125 s, the energy climbs smoothly (En 1.0e-4 at day 1, 3.4e-3 at day 10,
+2.0e-2 at day 50, still spinning up), the max CFL stays below 0.033, and mass
+and salt close to round-off (worst daily relative error 2e-16). The heat budget
+error grows linearly with the geothermal source (-2.0e-13 relative by day 50,
+about 3 ppm of the heat added): small but systematic, an open item. Device
+memory is 12.6 GB.
+
+Cost: vertical mixing is about half the run, and kappa-shear is about 85 % of
+that. A kappa-shear refresh (once per thermodynamic step) costs 9 ms on day 1
+and 46 ms by day 10 as the shear develops. MOM6's own half-day CPU run spends
+about 21 % of its main loop in kappa-shear, so the scheme is expensive there
+too.
 
 ## How to run
 
