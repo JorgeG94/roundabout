@@ -227,7 +227,7 @@ def test_to_toml_round_trips_through_from_toml(tmp_path):
     hand.grid.dx = 2000.5
     hand.ocean_bt.auto_n_inner = True
     hand.ocean_hvisc.nu_h = 5000.0
-    hand.ocean_diag.filename = 'a "quoted" name'
+    hand.output.output_dir = 'a "quoted" dir'
     path = tmp_path / "round.toml"
     hand.write_toml(str(path))
     model = rdb.Model.from_toml(str(path), defer=True)
@@ -241,6 +241,8 @@ def test_to_toml_round_trips_through_from_toml(tmp_path):
 # (a name prefix, an output stem, a variable name) are exempted here, by name.
 _NOT_A_PATH = {
     ("ocean_diag", "filename"),
+    # An OUTPUT location: stays relative to the process cwd, as for `./rdb case.toml`.
+    ("output", "output_dir"),
 }
 
 

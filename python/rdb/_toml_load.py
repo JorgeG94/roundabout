@@ -118,7 +118,6 @@ _PATH_KNOBS = {
     ("ocean_cavity_dyn", "draft_file"),
     ("ocean_tidal_mixing", "h2_file"),
     ("ocean_tidal_mixing", "tideamp_file"),
-    ("output", "output_dir"),
     ("ocean_atm_forcing", "filelist_tas"),
     ("ocean_atm_forcing", "filelist_huss"),
     ("ocean_atm_forcing", "filelist_uas"),
