@@ -665,6 +665,7 @@ contains
          comm_inited = .true.
       end if
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == 0, name//": input parses")
       if (allocated(error)) return
       call validate_config(cfg, ierr)

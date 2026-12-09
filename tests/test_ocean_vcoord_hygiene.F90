@@ -116,6 +116,7 @@ contains
       integer :: ierr
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) then
+         if (allocated(error)) return
          call check(error, .false., what//": the input itself must parse")
          return
       end if

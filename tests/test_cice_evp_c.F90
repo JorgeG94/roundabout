@@ -1185,6 +1185,7 @@ contains
          end do
          write (nm, '(a,i0,a,i0)') "mirror axis ", axis, " rev ", k - 1
          write (error_unit, '(a,a,a,es10.2,a,es10.2)') "  [evp_c] ", trim(nm), " worst ", worst, " |u|max ", scale
+         if (allocated(error)) return
          call check(error, scale > 1.0e-3_wp, .true., "mirror case moved (non-trivial)")
          if (.not. allocated(error)) call near(error, worst, 0.0_wp, 0.0_wp, 1.0e-9_wp*scale, trim(nm))
          call fx_destroy(a); call fx_destroy(b)
@@ -1339,6 +1340,7 @@ contains
       if (allocated(error)) return
       ! sigma_1 = sigma_11 + sigma_22 = -2 P at the pure-convergence vertex of the yield curve
       call near(error, smax, 0.0_wp, 0.0_wp, 2.0_wp*pval, "|stresspT| bounded by 2 P (sigma_11 = sigma_22 = -P)")
+      if (allocated(error)) return
       call check(error, smax > 0.5_wp*pval, .true., "the ice is actually compressed")
       call fx_destroy(fx)
    end subroutine test_closed_basin

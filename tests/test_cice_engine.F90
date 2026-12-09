@@ -509,8 +509,11 @@ contains
       call check(error, ok, "default-scheme engine setup failed")
       if (allocated(error)) return
       call check(error,.not. engine%state%ice%cice%is_init, "the new state slot is not initialised")
+      if (allocated(error)) return
       call check(error,.not. engine%state%icec%is_init, "the run slots are not initialised")
+      if (allocated(error)) return
       call check(error, engine%state%icec%bytes() == 0_int64, "the run slots count no bytes")
+      if (allocated(error)) return
       call check(error,.not. engine%state%ice%dync%is_init, "the C-grid slot is absent under sis2_c")
       call ocean_state_build_restart_registry(engine%state, engine%grid, reg)
       found_new = .false.
@@ -519,6 +522,7 @@ contains
              index(reg%entries(e)%tag, "ice_state_version") == 1 .or. index(reg%entries(e)%tag, "ice_aicen") == 1) &
             found_new = .true.
       end do
+      if (allocated(error)) return
       call check(error,.not. found_new, "no restart tag of the new scheme under sis2")
       call finish_engine(engine)
    end subroutine test_default_untouched
@@ -546,6 +550,7 @@ contains
       call check(error, n == 0, "the supported configuration has no refusal")
       if (allocated(error)) return
       do k = 1, n
+         if (allocated(error)) return
          if (index(msgs(k), "not runnable") > 0) call check(error, .false., "the 'not runnable' refusal is gone")
       end do
       key = [character(len=80) :: "transport_buffer_mib", "ndtd /= 1", "nghost >= 3", "tripolar north fold", &
@@ -1231,6 +1236,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
             end do
          end do
          call check(error, dmax <= 1.0e-12_wp, "covered: tau_ocean = (1 - a) tau_a - strocn at every face")
+         if (allocated(error)) return
          call check(error, maxval(abs(eb%state%ice%dync%w%strocnxE)) > 0.0_wp, "and the ice does exert a stress")
       end if
       call finish_engine(eb)
@@ -1513,6 +1519,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
             end do
          end do
          call check(error, dmax == 0.0_wp, "the scheme-neutral aggregates are the new state's, bitwise")
+         if (allocated(error)) return
          call check(error, maxval(s%aice) > 0.5_wp, "and carry ice")
       end associate
       call finish_engine(engine)

@@ -264,6 +264,7 @@ contains
         write (error_unit, "(a,a,a,z0,a,i0,a,5(a,i0),a,es10.3,a,i0)") "  [upwind] ", msg, ": ierr 0x", res%ierr, " cfg ", res%cfg, &
             ";", " n_cfl ", res%n_cfl, " n_slivers ", res%n_slivers, " n_nonfinite ", res%n_nonfinite, " n_neg ", res%n_neg, &
             " n_mono ", res%n_mono, " worst_rel ", res%worst_rel, " worst_q ", res%worst_q
+         if (allocated(error)) return
          call test_failed(error, msg)
       end if
    end subroutine chk_ierr
@@ -540,6 +541,7 @@ contains
          call chk_ierr(error, res, "no error bit")
          if (allocated(error)) exit
          if (.not. (res%stepped .and. res%conserv_done)) then
+            if (allocated(error)) return
             call test_failed(error, "step taken and the conservation comparison ran")
             exit
          end if
@@ -1845,6 +1847,7 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
       call sim_pull(s)   ! the refused calls ran on the device state
       call state_diff(s, ref, worst, .false.)
       if (.not. (worst == 0.0_wp)) call test_failed(error, "refused calls leave the state alone")
+      if (allocated(error)) return
       call check(error, TRANSPORT_CFG_OK == 0 .and. TRANSPORT_CFG_WORKSPACE /= 0, "codes")
       call sim_destroy(s)
       call sim_destroy(ref)

@@ -378,6 +378,7 @@ contains
       call advance(e1, c1, ta, NSTEP, ok)
       call check(error, ok, "ratio-1 run failed")
       call advance(e4, c4, tb, NSTEP, ok)
+      if (allocated(error)) return
       call check(error, ok, "ratio-4 run failed")
       if (.not. allocated(error)) then
          call pull(e1, h1, s1, t1)

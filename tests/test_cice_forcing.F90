@@ -490,7 +490,9 @@ contains
             return
          end if
          call check(error,.not. engine%state%bulk_forcing%cice_wind, "no CICE wind under sis2")
+         if (allocated(error)) return
          call check(error,.not. engine%state%icec%is_init, "no CICE run slot under sis2")
+         if (allocated(error)) return
          call check(error,.not. engine%state%ice%cice%is_init, "no CICE state under sis2")
          if (.not. allocated(error)) then
             t = 0.0_wp
@@ -639,6 +641,8 @@ contains
                   call expected_wind_stress(engine, cfg, i, j, tx, ty)
                   e = 0.5_wp*(e + tx)
                   if (.not. ieee_is_finite(engine%state%ice%tau_a_x(i, j))) then
+                     if (allocated(error)) return
+                     if (allocated(error)) return
                      call check(error, .false., "tauw_x is finite")
                      exit
                   end if
@@ -1037,10 +1041,12 @@ contains
                end do
             end do
             call check(error, maxval(abs(a%uas(is:ie, js:je))) > 1.0_wp, "there is a wind")
+            if (allocated(error)) return
             call check(error, maxval(abs(a%vas(is:ie, js:je) - a%vas(is, js))) > 1.0e-3_wp, "the wind varies in space")
          end associate
          write (*, '(a,i0,a,es10.3,a,es10.3)') "  step ", n, ": ice inputs vs the forcing, worst relative ", worst, &
             "; sw_down ", sw_err
+         if (allocated(error)) return
          call check(error, worst < 1.0e-12_wp, "the ice's atmosphere inputs are the forcing's")
          if (allocated(error)) exit
          call check(error, sw_err == 0.0_wp, "the ice's downward shortwave is the forcing's rsds")

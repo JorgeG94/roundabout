@@ -1020,9 +1020,9 @@ contains
       real(wp), intent(in) :: gin(100, NR), gold(110, NR)
       type(ice_params_t) :: p
       type(cell_t) :: c
-      integer :: r, nilyr, ntr, kp, kr, ndtd, it, n, nbad, nmulti(0:3), ncomb, nsnow, nthrown, nquiet
+      integer :: r, nilyr, ntr, kp, kr, ndtd, it, n, nbad, nbad_total, nmulti(0:3), ncomb, nsnow, nthrown, nquiet
       real(wp) :: dt, tfx, tol, got(110), worst(0:3), d, fl
-      character(len=240) :: msg
+      character(len=240) :: msg, msg_first
 
       call fill_golden()
       worst = 0.0_wp
@@ -1030,6 +1030,8 @@ contains
       nsnow = 0
       nthrown = 0
       nquiet = 0
+      nbad_total = 0
+      msg_first = ""
       do r = 1, NR
          nilyr = GMETA(4, r); ndtd = GMETA(5, r); kp = GMETA(2, r); kr = GMETA(3, r)
          ntr = ice_ntrcr(nilyr, 1)
@@ -1084,10 +1086,10 @@ contains
                nbad = nbad + 1
                if (nbad <= 6) write (output_unit, '(a,i0,a,i0,a,i0,a,i0,a,es24.16,a,es24.16)') "   oracle row ", r, " (kp kr ", &
                   ncomb, ") passes ", c%niter, " output ", it, " got ", got(it), " expected ", gold(it, r)
-               if (nbad == 1) then
-                  write (msg, '(a,i0,a,i0,a,i0,a,es24.16,a,es24.16)') "oracle row ", r, " (kp kr ", ncomb, ") output ", it, &
+               nbad_total = nbad_total + 1
+               if (nbad_total == 1) then
+                  write (msg_first, '(a,i0,a,i0,a,i0,a,es24.16,a,es24.16)') "oracle row ", r, " (kp kr ", ncomb, ") output ", it, &
                      " got ", got(it), " expected ", gold(it, r)
-                  if (.not. allocated(error)) call test_failed(error, trim(msg))
                end if
             end if
          end do
@@ -1095,6 +1097,12 @@ contains
       write (output_unit, '(a,4es10.2)') "oracle worst relative difference (partic x redist 00 01 10 11), every output: ", worst
       write (output_unit, '(a,4i4,a,i0,a,i0)') "oracle multi-pass cells per combination: ", nmulti, "; cells that throw snow: ", nthrown, &
          "; tracers of quiescent cells compared: ", nquiet
+      ! every mismatch of every row is accumulated: a per-row check would be erased by the next row's check
+      if (nbad_total > 0) then
+         write (msg, '(a,i0,a)') "oracle value comparison, ", nbad_total, " mismatching outputs; first: "
+         call test_failed(error, trim(msg)//" "//trim(msg_first))
+         return
+      end if
       call check(error, all(nmulti >= 1), "every combination has a multi-pass cell in the oracle set")
       if (allocated(error)) return
       call check(error, nthrown >= 24, "the oracle set exercises the snow flux")

@@ -418,10 +418,11 @@ contains
       if (allocated(error)) return
       call check(error, abs(fbot + 128.2_wp) < 0.03_wp, "fbot = -128.2 W/m2 (plan, to the digits quoted)")
       if (allocated(error)) return
+      call check(error, ICE_FBOT_CH == 0.006_wp, "Ch = 0.006")
+      if (allocated(error)) return
       call chk_rel(error, "fbot closed form", fbot, -cpchr*dTemp*ustar, 1.0e-14_wp)
       call chk_rel(error, "wlat closed form", wlat, 1.6e-6_wp*dTemp**1.36_wp, 1.0e-14_wp)
       call chk_rel(error, "rside closed form", rside, 1.6e-6_wp*dTemp**1.36_wp*dt*p%c%pi/(0.66_wp*300.0_wp), 1.0e-14_wp)
-      call check(error, ICE_FBOT_CH == 0.006_wp, "Ch = 0.006")
    end subroutine test_known_answer
 
    subroutine test_ustar_floor(error)
@@ -440,18 +441,21 @@ contains
       ! tau = 0: the floor; OM3's 5e-4 gives -6.4915 W/m2, the code default 5e-3 ten times that
       call run_cell(p, NC, NIL, 900.0_wp, -1.0e4_wp, sst, Tf, 0.0_wp, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, f0, r, w, ie)
       call chk_rel(error, "tau=0, ustar_min=5e-4", f0, -cpchr*(sst - Tf)*5.0e-4_wp, 1.0e-14_wp)
+      if (allocated(error)) return
       call check(error, abs(f0 + 6.4915_wp) < 1.0e-3_wp, "fbot = -6.49 W/m2 at the floor (plan)")
       if (allocated(error)) return
       call run_cell(p, NC, NIL, 900.0_wp, -1.0e4_wp, sst, Tf, 0.0_wp, 0.0_wp, 5.0e-3_wp, a, v, vs, qi, qs, f1, r, w, ie)
       call chk_rel(error, "tau=0, ustar_min=5e-3", f1, -cpchr*(sst - Tf)*5.0e-3_wp, 1.0e-14_wp)
       ! stress below the floor: sqrt(1e-8/1026) = 9.9e-7 << 5e-4
       call run_cell(p, NC, NIL, 900.0_wp, -1.0e4_wp, sst, Tf, 1.0e-8_wp, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, f2, r, w, ie)
+      if (allocated(error)) return
       call check(error, f2 == f0, "stress under the floor gives the floor value exactly")
       if (allocated(error)) return
       ! sign of the stress is irrelevant; x and y enter as a magnitude
       call run_cell(p, NC, NIL, 900.0_wp, -1.0e4_wp, sst, Tf, -0.06_wp, 0.08_wp, 5.0e-4_wp, a, v, vs, qi, qs, f3, r, w, ie)
       call run_cell(p, NC, NIL, 900.0_wp, -1.0e4_wp, sst, Tf, 0.1_wp, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, f4, r, w, ie)
       call chk_rel(error, "|(-0.06, 0.08)| = 0.1", f3, f4, 1.0e-14_wp)
+      if (allocated(error)) return
       call check(error, ie == 0_int32, "no error bits")
    end subroutine test_ustar_floor
 

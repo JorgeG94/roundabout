@@ -965,6 +965,7 @@ contains
       t = 0.0_wp
       do n = 1, nsteps
          call one_step(engine, cfg, t, ok, thermo)
+         if (allocated(error)) return
          call check(error, ok, "step ran")
          if (allocated(error)) exit
          call pull_cice(engine)
@@ -2667,6 +2668,7 @@ contains
       end if
       call check(error, eb%state%icec%ledger%nsteps == real(nw, wp), "the step counter was restored")
       call advance(eb, cfg_b, t_b, na, ok)
+      if (allocated(error)) return
       call check(error, ok, "engine B failed after the restart")
       if (allocated(error)) then
          call finish_engine(eb)
@@ -2994,6 +2996,7 @@ contains
             if (pass == 1) then
             write (output_unit, "(a,3es13.5)") "  booked clip source (water, salt, heat):", L%tab%clip_w, L%tab%clip_s, L%tab%clip_h
             write (output_unit, "(a,3es13.5)") "  state change in the stage (water, salt, heat):", L%tab%dstate(:, ICE_LT_TRANSPORT)
+               if (allocated(error)) return
                call check(error, L%tab%n_clip == 1.0_wp, "one clipped cell is reported")
                if (.not. allocated(error)) call check(error, abs(L%tab%clip_w - w_exp) <= 1.0e-12_wp*abs(w_exp), &
                                                       "booked water equals the removal")

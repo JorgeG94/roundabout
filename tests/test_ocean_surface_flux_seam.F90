@@ -535,6 +535,7 @@ contains
       call check(error, status == OCEAN_STATUS_OK, "api: set_heat_flux")
       status = rdb_ocean_set_salt_flux(handle, 1.0e-4_wp*q, int(NX, c_int), int(NY, c_int))
       status = rdb_ocean_set_wind(handle, tx, ty, int(NX, c_int), int(NY, c_int))
+      if (allocated(error)) return
       call check(error, status == OCEAN_STATUS_OK, "api: set_wind")
       if (allocated(error)) return
       status = rdb_ocean_refresh_host(handle)

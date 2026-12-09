@@ -124,6 +124,7 @@ contains
       do k = 1, size(want)
          write (msg, "(a,a,i0,a,es22.15,a,es22.15)") what, ": k=", k, " got ", got(k), &
             " want ", want(k)
+         if (allocated(error)) return
          call check(error, abs(got(k) - want(k)) <= TOL, trim(msg))
          if (allocated(error)) return
       end do

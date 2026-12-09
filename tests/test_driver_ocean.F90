@@ -118,6 +118,7 @@ contains
          ! The default diag registrar set must all be present.
          do i = 1, size(names)
             ios = nf90_inq_varid(ncid, trim(names(i)), varid)
+            if (allocated(error)) return
             call check(error, ios == NF90_NOERR, &
                        "ocean diag var missing from driver output: "//trim(names(i)))
             if (allocated(error)) then; call nc_close(ncid); exit checks; end if
@@ -127,6 +128,7 @@ contains
          ! N_STEPS*DT total time at DT_OUT cadence, 800/200 = 4 frames.
          call nc_get_dim_len(ncid, "time_SSH", nframes)
          call nc_close(ncid)
+         if (allocated(error)) return
          call check(error, nframes == EXPECTED_FRAMES, &
                     "time_SSH frame count should match the diag cadence")
       end block checks
@@ -171,6 +173,7 @@ contains
          call check(error, ios == NF90_NOERR, "pc+sigma run must emit SSH")
          if (allocated(error)) then; call nc_close(ncid); exit checks; end if
          call nc_get_dim_len(ncid, "time_SSH", nframes)
+         if (allocated(error)) return
          call check(error, nframes == EXPECTED_FRAMES, &
                     "pc+sigma frame count should match the diag cadence")
          if (allocated(error)) then; call nc_close(ncid); exit checks; end if
@@ -178,6 +181,7 @@ contains
          ios = nf90_get_var(ncid, varid, ssh, start=[1, 1, nframes], &
                             count=[NX, NY, 1])
          call nc_close(ncid)
+         if (allocated(error)) return
          call check(error, ios == NF90_NOERR, "SSH final frame must read back")
          if (allocated(error)) exit checks
          do j = 1, NY

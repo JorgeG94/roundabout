@@ -184,6 +184,7 @@ contains
 
          ratio = dpdx_scaled/dpdx_full
          expected = GFS_SCALE
+         if (allocated(error)) return
          call check(error, abs(ratio - expected) < 1.0e-6_wp, &
                     "gfs_scale=0.1: dpdx ratio not 0.1×")
          if (allocated(error)) exit checks

@@ -1765,6 +1765,7 @@ contains
                   if (w%ice_err(i, j) /= h%ice_err(i, j) .or. any(w%ierr_n(i, j, :) /= h%ierr_n(i, j, :))) then
                      write (output_unit, '(a,2i5,a,i0,a,i0)') "injected-NaN cell ", i, j, ": device word ", w%ice_err(i, j), &
                         " host word ", h%ice_err(i, j)
+                     if (allocated(error)) return
                      call test_failed(error, "error words of an injected-NaN cell differ")
                      exit
                   end if

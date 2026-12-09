@@ -689,6 +689,7 @@ contains
       call ice_ocean_stress_face_impl(nx, ny, tau_x, tau_y, ta_x, ta_y, sx, sy, aiE, aiN, wu, wv)
       !$acc update self(tau_x, tau_y)
       ok = all(tau_x(fx%is + 2, :) == 0.0_wp) .and. all(tau_y(:, fx%js + 2) == 0.0_wp)
+      if (allocated(error)) return
       call check(error, ok, "closed faces carry no stress")
       if (allocated(error)) return
       call check(error, tau_x(fx%is + 3, fx%js) == -sx(fx%is + 2, fx%js) .and. &

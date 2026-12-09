@@ -1296,6 +1296,7 @@ contains
       do s = 1, NSTEP
          call led%open(wd%st, wd%area, DT, 1)
          call step(wd, h, opts, mod(s, 8) == 0, s, res)
+         if (allocated(error)) return
          call check(error, res%status, ICE_STEP_OK, "step runs: "//trim(res%message))
          if (allocated(error)) exit
          call check(error, res%err_mask == 0_int32, "no error bit, counted or fatal")
@@ -1327,6 +1328,7 @@ contains
          rs = led%rel_residual(ICE_LEDGER_SALT)
          rh = led%rel_residual(ICE_LEDGER_HEAT)
          if (.not. (ieee_is_finite(rw) .and. ieee_is_finite(rs) .and. ieee_is_finite(rh))) then
+            if (allocated(error)) return
             call test_failed(error, "non-finite ledger residual")
             exit
          end if

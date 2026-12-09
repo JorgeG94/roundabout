@@ -233,6 +233,7 @@ contains
 
          call register_default_diags(state, dt_out=1.0_wp)
          ithick = find_var(state, "hi")
+         if (allocated(error)) return
          call check(error, ithick > 0, "ice_thick must be registered (ncat=1)")
          if (allocated(error)) exit checks2
 

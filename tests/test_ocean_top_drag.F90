@@ -394,6 +394,7 @@ contains
       call map_out(ms, td)
 
       u_final = ms%u_face_x_layer(nx/2, ny/2, NZ)
+      if (allocated(error)) return
       call check(error, abs(ms%u_face_x_layer(nx/2, ny/2, 1) - U0) == 0.0_wp, &
                  "the bed layer moved under a TOP drag")
       call td%destroy(); call ms%destroy()
@@ -1099,6 +1100,7 @@ contains
       integer :: ierr
 
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, &
                  "the refusal case must PARSE cleanly (else it tests the schema, "// &
                  "not the rule): "//what)
@@ -1117,6 +1119,7 @@ contains
       integer :: ierr
 
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr /= OCEAN_STATUS_OK, &
                  "the strict schema must refuse: "//what)
    end subroutine expect_parse_refused
@@ -1127,6 +1130,7 @@ contains
       type(config_t) :: cfg
       integer :: ierr
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, "must parse: "//what)
       if (allocated(error)) return
       call validate_config(cfg, ierr=ierr)

@@ -208,6 +208,7 @@ contains
       do k = 1, N_TOTALS
          scale = max(abs(before(k)), abs(after(k)), 1.0e-30_wp)
          rel = abs(after(k) - before(k))/scale
+         if (allocated(error)) return
          call check(error, rel <= 1.0e-13_wp, &
                     label//": "//names(k)//" not conserved to 1e-13 rel")
          if (allocated(error)) return

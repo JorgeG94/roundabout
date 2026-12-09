@@ -337,6 +337,11 @@ contains
                               trim(FAM_NAME(ifam))//" P1 finite: target_h(k=", k, &
                               ") is not finite; H = ", bed_depth, ", eta = ", &
                               eta_val, ", nz = ", nz
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -346,6 +351,7 @@ contains
                               trim(FAM_NAME(ifam))//" P3 positivity: target_h(k=", k, &
                               ") = ", vc%target_h(2, 2, k), " <= 0; H = ", bed_depth, &
                               ", eta = ", eta_val, ", nz = ", nz
+                           if (allocated(error)) return
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -355,6 +361,7 @@ contains
                            write (msg, '(a,i0,a,es13.6,a,es13.6)') &
                               trim(FAM_NAME(ifam))//" P4 monotone: e(", k, ") = ", &
                               e_here, " is below e(k-1) = ", e_prev
+                           if (allocated(error)) return
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -366,6 +373,7 @@ contains
                            trim(FAM_NAME(ifam))//" P2 conservation: sum(target_h) = ", &
                            got, " but H + eta = ", want, "; H = ", bed_depth, &
                            ", eta = ", eta_val, ", nz = ", nz
+                        if (allocated(error)) return
                         call check(error, .false., trim(msg))
                         exit sweep
                      end if
@@ -432,6 +440,11 @@ contains
                               " changes live/vanished state under a 1e-10 m sea-level "// &
                               "perturbation; H = ", bed_depth, ", eta = ", eta_val, &
                               ", nz = ", nz, " (no family documents a threshold here)"
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -490,6 +503,11 @@ contains
                               trim(FAM_NAME(ifam))//" displaced top: target_h(k=", k, &
                               ") = ", vc%target_h(2, 2, k), " is not a live thickness; "// &
                               "H = ", bed_depth, ", z_top = ", z_top_val, ", nz = ", nz
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
+                           if (allocated(error)) return
                            call check(error, .false., trim(msg))
                            exit sweep
                         end if
@@ -499,6 +517,7 @@ contains
                            trim(FAM_NAME(ifam))//" displaced top: sum(target_h) = ", &
                            got, " but the live column is ", want, "; z_top = ", &
                            z_top_val, ", nz = ", nz
+                        if (allocated(error)) return
                         call check(error, .false., trim(msg))
                         exit sweep
                      end if
@@ -595,6 +614,7 @@ contains
             call check(error, .false., trim(msg))
             exit checks
          end if
+         if (allocated(error)) return
          call check(error, minval(vc%target_h(2, 2, :)) == 0.0_wp, &
                     "ZSTAR_FULL thin column: the exactly-zero layer is gone -- "// &
                     "if the builder now floors every layer, delete this case.")
@@ -654,6 +674,9 @@ contains
                      write (msg, '(a,i0,a,es13.6,a,i0)') &
                         trim(FAM_NAME(ifam))//" land column: target_h(k=", k, &
                         ") = ", vc%target_h(2, 2, k), " on H = 0, nz = ", nz
+                     if (allocated(error)) return
+                     if (allocated(error)) return
+                     if (allocated(error)) return
                      call check(error, .false., trim(msg))
                      exit sweep
                   end if
@@ -663,6 +686,7 @@ contains
                      trim(FAM_NAME(ifam))//" land column: sum(target_h) = ", got, &
                      " exceeds the filler budget ", real(nz, wp)*H_MIN_SLOT, &
                      " on a dry column, nz = ", nz
+                  if (allocated(error)) return
                   call check(error, .false., trim(msg))
                   exit sweep
                end if
@@ -795,6 +819,8 @@ contains
                      "remap "//trim(M_NAME(im))// &
                      " R1 identity: worst |dq| = ", worst, " over the 32-ulp bar ", &
                      bar, " at nz = ", nz
+                  if (allocated(error)) return
+                  if (allocated(error)) return
                   call check(error, .false., trim(msg))
                   exit sweep
                end if
@@ -853,6 +879,8 @@ contains
                      "remap "//trim(M_NAME(im))// &
                      " R2 conservation (shape ", ishape, "): sum(q*dz) went ", &
                      total_old, " -> ", total_new
+                  if (allocated(error)) return
+                  if (allocated(error)) return
                   call check(error, .false., trim(msg))
                   exit sweep
                end if
@@ -904,6 +932,8 @@ contains
                      "remap "//trim(M_NAME(im))//" R3 new extremum: q_new(", k, &
                      ") = ", q_new(k), " is outside the old range [", lo, ", ", &
                      hi, "]"
+                  if (allocated(error)) return
+                  if (allocated(error)) return
                   call check(error, .false., trim(msg))
                   exit sweep
                end if
@@ -942,6 +972,7 @@ contains
                   "remap "//trim(M_NAME(im))// &
                   " R4 (uniform old column): worst error ", worst, " at k = ", &
                   k_worst, ", bar ", TOL_LIN
+               if (allocated(error)) return
                call check(error, .false., trim(msg))
                exit sweep
             end if
@@ -980,6 +1011,7 @@ contains
                   "remap "//trim(M_NAME(im))// &
                   " R4 (stretched old column): worst error ", worst, " at k = ", &
                   k_worst, ", bar ", TOL_LIN
+               if (allocated(error)) return
                call check(error, .false., trim(msg))
                exit sweep
             end if
@@ -1035,6 +1067,7 @@ contains
                   "remap "//trim(M_NAME(im))//" is now linear-exact on a "// &
                   "stretched column (worst ", worst, &
                   ") -- the uniform-grid stencil is fixed. DELETE this case."
+               if (allocated(error)) return
                call check(error, .false., trim(msg))
                exit sweep
             end if
@@ -1044,6 +1077,7 @@ contains
                   "remap "//trim(M_NAME(im))//" stretched-column error ", worst, &
                   " is an order above the pinned 2.3e-03/6.3e-04 -- a "// &
                   "regression, not the documented defect."
+               if (allocated(error)) return
                call check(error, .false., trim(msg))
                exit sweep
             end if

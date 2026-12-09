@@ -583,6 +583,7 @@ contains
                        label//": empty layers keep their stale concentration")
             exit checks
          end if
+         if (allocated(error)) return
          call check(error, abs(sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_temperature)%c(1, 1, :)) - Th0) &
                     <= 1.0e-13_wp*max(abs(Th0), 1.0_wp), label//": T*h conserved")
          if (allocated(error)) exit checks

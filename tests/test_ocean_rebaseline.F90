@@ -303,6 +303,7 @@ contains
       real(wp) :: d
 
       d = max_diff_wet(a%h, b%h, a%wet)
+      if (allocated(error)) return
       call check(error, d == 0.0_wp, tag//": h differs on wet cells")
       if (allocated(error)) return
       d = max_diff_wet(a%hT, b%hT, a%wet)

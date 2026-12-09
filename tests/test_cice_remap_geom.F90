@@ -2409,6 +2409,7 @@ contains
       if (bits /= ICE_ERR_TRANSPORT_CFL) call test_failed(error, "cfl: crossing departure points")
       call remap_locate_edge(REMAP_EDGE_EAST, 0, PUNY, 0.2_wp, 1.2_wp, 0.1_wp, 0.1_wp, 1.0e8_wp, 1.0e8_wp, 1.0e8_wp, &
                              1.0e8_wp, 1.0e8_wp, 1.0e8_wp, 1.0e8_wp, 0.0_wp, px, py, ar, sc, icase, asum, bits)
+      if (allocated(error)) return
       if (bits /= ICE_ERR_TRANSPORT_CFL) call test_failed(error, "cfl: displacement beyond one cell at the edge")
       call geo_destroy(g)
    end subroutine test_cfl

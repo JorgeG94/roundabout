@@ -339,6 +339,7 @@ contains
          ! Column heat conserved to round-off (the apply step is
          ! flux-form and the boundaries are closed).
          heat_final = sum(ms%h_layer(i_probe, j_probe, :)*ms%tracers(idx_T)%c(i_probe, j_probe, :))
+         if (allocated(error)) return
          call check(error, abs(heat_final - heat_ic) < 1.0e-10_wp*abs(heat_ic), &
                     "vdiff_erfc: column heat drift > round-off under closed BC")
       end block checks

@@ -348,6 +348,7 @@ contains
          w%aicen_init = w%aicen
          E0 = enthalpy(w)
          call world_step(w, ierr, istat)
+         if (allocated(error)) return
          call check(error, ierr, ICE_RAD_OK, "radiation accepted")
          if (allocated(error)) exit
          call check(error, istat, 0, "therm1 accepted")

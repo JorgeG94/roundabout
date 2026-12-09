@@ -225,6 +225,7 @@ contains
       end do
       write (*, '(a,a,a,3(i5,i5))') "  [cgrid] zero-area ", tag, " (corners, E, N: zero / ocean-mask live): ", &
          nzq, nzq_live, nzu, nzu_live, nzv, nzv_live
+      if (allocated(error)) return
       call check(error, nbad == 0, tag//": a live ice mask sits on a zero area")
       call cm%destroy()
       call destroy_cartesian_metrics(m)
@@ -286,6 +287,7 @@ contains
          do i = 1, nx - 1
             if (cm%ratiodxN(i, j) /= -1.0_wp .or. cm%ratiodyE(i, j) /= -1.0_wp .or. &
                 cm%ratiodxNr(i, j) /= -1.0_wp .or. cm%ratiodyEr(i, j) /= -1.0_wp) then
+               if (allocated(error)) return
                call check(error, .false., "uniform-grid ratios must be exactly -1")
                return
             end if

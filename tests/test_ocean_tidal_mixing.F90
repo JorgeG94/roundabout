@@ -1342,6 +1342,7 @@ contains
             do k = 2, NZ_G
                worst = max(worst, abs(tm%kd_int(3, 3, k) - kd_ref(k))/max(kd_ref(k), 1.0e-30_wp))
             end do
+            if (allocated(error)) return
             call check(error, worst < 1.0e-9_wp, "mean_interfaces: Kd != oracle with mean-of-jumps layer N2")
             if (allocated(error)) return
             call check(error, abs(tm%kd_int(3, 3, 15) - legacy15)/legacy15 > 0.05_wp, &

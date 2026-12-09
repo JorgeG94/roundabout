@@ -538,6 +538,8 @@ contains
       do j = NGHOST + 1, ny - NGHOST
          do i = NGHOST + 1, NGHOST + 2
             if (rel_diff(cav%melt(i, j), m_ref) > TOL_PATH) then
+               if (allocated(error)) return
+               if (allocated(error)) return
                call check(error, .false., "every covered column must match the reference")
                go to 900
             end if
@@ -765,6 +767,7 @@ contains
       call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
       !$acc update self(cav%melt, cav%status)
       m_out = cav%melt(NGHOST + 1, NGHOST + 1)
+      if (allocated(error)) return
       call check(error, cav%status(NGHOST + 1, NGHOST + 1) == CAVITY_MELT_OK, &
                  "the ice-pump probe column must solve cleanly")
       call teardown_cavity_plane(metrics, ms, sf, cav)
@@ -1575,6 +1578,7 @@ contains
       integer :: ierr
 
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, &
                  "the refusal case must PARSE cleanly (else it tests the schema, "// &
                  "not the rule): "//what)
@@ -1590,6 +1594,7 @@ contains
       type(config_t) :: cfg
       integer :: ierr
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, "must parse: "//what)
       if (allocated(error)) return
       call validate_config(cfg, ierr=ierr)

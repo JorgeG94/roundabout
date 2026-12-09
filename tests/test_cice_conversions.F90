@@ -238,6 +238,7 @@ contains
       if (allocated(error)) return
       call check(error, ice_golden_first_bad([1.0_wp, 2.0_wp], [1.0_wp, 2.0_wp + 1.0e-3_wp], 1.0e-6_wp, 0.0_wp) == 2, &
                  "golden check detects a mismatch")
+      if (allocated(error)) return
       call check(error, ice_golden_first_bad([1.0_wp, 2.0_wp], [1.0_wp, 2.0_wp], 0.0_wp, 0.0_wp) == 0, &
                  "golden check accepts equality")
    end subroutine test_util

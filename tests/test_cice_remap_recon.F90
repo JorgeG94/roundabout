@@ -1268,6 +1268,7 @@ contains
       call rig_run(r, 2, 9, 2, 9, nbad, cfg)
       call check(error, cfg, RECON_CFG_TABLE, "a parent that is not earlier is refused")
       r%ws%tab%depend(5) = keep
+      if (allocated(error)) return
       call check(error, r%rw%bytes() > 0_int64, "bytes")
       call rw2%destroy()
       call rig_destroy(r)

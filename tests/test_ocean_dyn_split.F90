@@ -1060,10 +1060,12 @@ contains
          do it = 1, size(ms_a%tracers)
             if (.not. allocated(ms_a%tracers(it)%c)) cycle
             if (.not. all(ms_a%tracers(it)%c == ms_b%tracers(it)%c)) then
+               if (allocated(error)) return
                call check(error, .false., "every tracer hTr must be bit-for-bit identical")
                exit checks
             end if
          end do
+         if (allocated(error)) return
          call check(error, .true.)
 
       end block checks
