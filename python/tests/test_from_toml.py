@@ -234,3 +234,29 @@ def test_to_toml_round_trips_through_from_toml(tmp_path):
     assert set(model.config.explicit_knobs()) == set(hand.explicit_knobs())
     assert model.config.to_toml() == hand.to_toml()
     model.close()
+
+
+# A string knob whose name says it is a file is a path `from_toml` must
+# re-base onto the config file's directory.  Knobs that are NOT paths
+# (a name prefix, an output stem, a variable name) are exempted here, by name.
+_NOT_A_PATH = {
+    ("ocean_diag", "filename"),
+}
+
+
+def test_every_file_knob_is_rebased_or_exempt():
+    from rdb._config_generated import GENERATED_GROUPS
+    from rdb._toml_load import _PATH_KNOBS
+
+    missing = []
+    for group, cls in GENERATED_GROUPS.items():
+        for name, desc in vars(cls).items():
+            if getattr(desc, "kind", None) != "string":
+                continue
+            if not any(t in name for t in ("file", "dir")):
+                continue
+            if name.endswith("_var") or (group, name) in _NOT_A_PATH:
+                continue
+            if (group, name) not in _PATH_KNOBS:
+                missing.append((group, name))
+    assert not missing, f"path-shaped knobs missing from _PATH_KNOBS: {missing}"

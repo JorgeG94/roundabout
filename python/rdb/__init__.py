@@ -10,11 +10,6 @@ arrays, destroy it.
         model.step(10)
         print(model.time, model.total_mass)
         sst = model.temperature[:, :, -1]   # surface layer, degC
-
-See ``docs/ocean_python_api_plan.md`` and
-``tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md`` for the
-full design. The typed generated config layer (P4) and curated physics
-objects (P5) are NOT part of this phase.
 """
 
 from ._config import Config

@@ -9,9 +9,7 @@ zero wet cells lives in the Fortran error ring
 avoid, so ``check()`` below is the ONLY place a status code is allowed to
 become an exception, and it always drains the ring first.
 
-See ``tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md`` D4
-and its sketch ``sketch/04_errors.py`` for the full design rationale (this
-module follows both, adapted to drop numpy and to cover every status code
+This module is stdlib-only (no numpy) and covers every status code
 the current ``include/rdb_ocean.h`` defines, including the P2/P2.5
 additions the sketch predates: NOT_FOUND(13), BAD_SHAPE(14),
 BATHYMETRY_SIGN(15), NOT_PENDING(16)).

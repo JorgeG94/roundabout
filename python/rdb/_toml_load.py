@@ -111,6 +111,23 @@ _PATH_KNOBS = {
     ("ocean_dataovr", "evap_file"),
     ("ocean_dataovr", "lprec_file"),
     ("ocean_dataovr", "salt_file"),
+    ("ocean_dataovr", "lrunoff_file"),
+    ("ocean_dataovr", "frunoff_file"),
+    ("ocean_restore", "sss_file"),
+    ("ocean_thermo", "sw_chl_file"),
+    ("ocean_cavity_dyn", "draft_file"),
+    ("ocean_tidal_mixing", "h2_file"),
+    ("ocean_tidal_mixing", "tideamp_file"),
+    ("output", "output_dir"),
+    ("ocean_atm_forcing", "filelist_tas"),
+    ("ocean_atm_forcing", "filelist_huss"),
+    ("ocean_atm_forcing", "filelist_uas"),
+    ("ocean_atm_forcing", "filelist_vas"),
+    ("ocean_atm_forcing", "filelist_psl"),
+    ("ocean_atm_forcing", "filelist_rlds"),
+    ("ocean_atm_forcing", "filelist_rsds"),
+    ("ocean_atm_forcing", "filelist_prra"),
+    ("ocean_atm_forcing", "filelist_prsn"),
 }
 
 
