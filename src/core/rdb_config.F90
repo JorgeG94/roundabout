@@ -602,7 +602,7 @@ module rdb_config
       character(len=16) :: saltflux_option = "constant"
          !! `"constant"` only; `"prognostic"` is refused.
       character(len=16) :: congel_freeze = "two-step"
-         !! Congelation freezing: `"two-step"` / `"one-step"`.
+         !! Congelation freezing: only `"two-step"` runs; `"one-step"` (Plante et al. 2024, mushy-only) is refused.
       character(len=24) :: cpl_frazil = "fresh_ice_correction"
          !! Frazil coupling: only `"fresh_ice_correction"` is supported.
       logical :: update_ocn_f = .false.

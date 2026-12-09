@@ -3789,7 +3789,7 @@ class OceanIceThermo(Group):
 
     congel_freeze = Enum(
         'congel_freeze',
-        doc='Congelation freezing: two-step or one-step',
+        doc='Congelation freezing: two-step (one-step is mushy-only and refused)',
         units='',
         required=False,
         default='two-step',

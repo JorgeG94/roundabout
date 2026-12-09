@@ -171,8 +171,6 @@ contains
       if (allocated(error)) return
       call check(error, p%thermo%tfrz_option, ICE_TFRZ_LINEAR_SALT)
       if (allocated(error)) return
-      call check(error, p%thermo%congel_one_step, .false.)
-      if (allocated(error)) return
       call check(error, p%thermo%update_ocn_f, .false.)
       if (allocated(error)) return
       call check(error, p%thermo%calc_Tsfc, .true.)
@@ -337,6 +335,9 @@ contains
                           'tfrz_option = "mushy"'//new_line('a'), "mushy", error)
       if (allocated(error)) return
       call expect_refusal("[ocean.ice_thermo]"//new_line('a')// &
+                          'congel_freeze = "one-step"'//new_line('a'), "congel_freeze='one-step' is not supported", error)
+      if (allocated(error)) return
+      call expect_refusal("[ocean.ice_thermo]"//new_line('a')// &
                           'saltflux_option = "prognostic"'//new_line('a'), &
                           "saltflux_option", error)
       if (allocated(error)) return
@@ -471,7 +472,6 @@ contains
                  'conduct = "MU71"'//new_line('a')// &
                  'tfrz_option = "constant"'//new_line('a')// &
                  "ice_ref_salinity = 5.0"//new_line('a')// &
-                 'congel_freeze = "one-step"'//new_line('a')// &
                  "update_ocn_f = true"//new_line('a')// &
                  "hfrazilmin = 0.07"//new_line('a')// &
                  "hi_min = 0.02"//new_line('a')// &
@@ -503,8 +503,6 @@ contains
       call check(error, p%thermo%conduct, ICE_CONDUCT_MU71)
       if (allocated(error)) return
       call check(error, p%thermo%tfrz_option, ICE_TFRZ_CONSTANT)
-      if (allocated(error)) return
-      call check(error, p%thermo%congel_one_step, .true.)
       if (allocated(error)) return
       call check(error, p%thermo%update_ocn_f, .true.)
       if (allocated(error)) return

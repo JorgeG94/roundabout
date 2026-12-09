@@ -663,7 +663,7 @@ CICE-port ice thermodynamics and thickness-distribution knobs (scheme='cice'; up
 | `tfrz_option` | `"linear_salt"` |  | Ice-side sea freezing point (default linear_salt is OM3's value, NOT upstream's mushy; mushy is refused) |
 | `ice_ref_salinity` | `4.0` | ppt | Salt-flux reference salinity (OM3 5.0) |
 | `saltflux_option` | `"constant"` |  | Salt flux: constant (prognostic is refused) |
-| `congel_freeze` | `"two-step"` |  | Congelation freezing: two-step or one-step |
+| `congel_freeze` | `"two-step"` |  | Congelation freezing: two-step (one-step is mushy-only and refused) |
 | `cpl_frazil` | `"fresh_ice_correction"` |  | Frazil coupling (only fresh_ice_correction is supported) |
 | `update_ocn_f` | `false` |  | Frazil fresh water/salt fluxes to the ocean (OM3 .true.) |
 | `hfrazilmin` | `0.05` | m | Minimum new-frazil thickness |

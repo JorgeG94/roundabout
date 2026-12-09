@@ -156,7 +156,6 @@ module rdb_ice_params
       logical :: calc_Tsfc            !! solve for the surface temperature
       logical :: l_brine              !! brine pockets active (saltmax > min_salin)
       real(wp) :: floeshape           !! floe shape factor for lateral melt (Steele 1992)
-      logical :: congel_one_step      !! congelation freezing in one step (default two-step)
    end type ice_thermo_params_t
 
    type :: ice_itd_params_t
@@ -379,7 +378,6 @@ contains
       p%thermo%update_ocn_f = .false.
       p%thermo%calc_Tsfc = .true.
       p%thermo%l_brine = p%c%saltmax > p%c%min_salin
-      p%thermo%congel_one_step = .false.
 
       p%itd%kitd = 1
       p%itd%kcatbound = 1

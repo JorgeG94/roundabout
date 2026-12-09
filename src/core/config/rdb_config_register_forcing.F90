@@ -525,9 +525,8 @@ contains
                           allowed=[character(len=16) :: "constant", "prognostic"], &
                           dead_on_ocean_path=ICE_DEAD))
       ps => cfg%ocean%ice_thermo%congel_freeze
-      call g%add(nml_enum("congel_freeze", ps, "Congelation freezing: two-step or one-step", &
-                          allowed=[character(len=16) :: "two-step", "one-step"], &
-                          dead_on_ocean_path=ICE_DEAD))
+      call g%add(nml_enum("congel_freeze", ps, "Congelation freezing: two-step (one-step is mushy-only and refused)", &
+                          allowed=[character(len=16) :: "two-step", "one-step"]))
       ps => cfg%ocean%ice_thermo%cpl_frazil
       call g%add(nml_enum("cpl_frazil", ps, "Frazil coupling "// &
                           "(only fresh_ice_correction is supported)", &
