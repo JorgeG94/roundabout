@@ -227,7 +227,7 @@ def test_to_toml_round_trips_through_from_toml(tmp_path):
     hand.grid.dx = 2000.5
     hand.ocean_bt.auto_n_inner = True
     hand.ocean_hvisc.nu_h = 5000.0
-    hand.output.output_dir = 'a "quoted" dir'
+    hand.ocean_diag.filename = 'a "quoted" name'
     path = tmp_path / "round.toml"
     hand.write_toml(str(path))
     model = rdb.Model.from_toml(str(path), defer=True)
