@@ -474,6 +474,14 @@ set(RDB_STATIC_CORE_TESTS test_remap_pqm)
 # is active via -mp=multicore or -fopenmp).
 set(NETCDF_TESTS
     test_cice_diags
+    test_cice_engine
+    test_cice_forcing
+    test_cice_coupling
+    test_cice_state
+    test_cice_step_plan
+    test_cice_restart_convert
+    test_cice_dyn_c_engine
+    test_ocean_surface_fw_mass
     test_static_2d_reader
     test_ocean_cavity_draft_file
     test_ocean_periodic_seam_file
@@ -503,6 +511,20 @@ set(NETCDF_TESTS
 # rdb_gauges, rdb_output, ...).  Skipped when -DRDB_ENABLE_NETCDF=OFF because
 # those modules aren't built.
 set(NETCDF_REQUIRED_TESTS
+    # the cice engine suites: `use netcdf`, `use rdb_ocean_restart_io`, or the
+    # synthetic-atmosphere writer (test_cice_synth_atm, `use rdb_io_netcdf`);
+    # test_cice_diags and test_cice_dyn_c_engine write restarts, which is
+    # fail-loud without NetCDF.  (test_cice_closure sets OMP_NUM_THREADS itself,
+    # below, next to its harness switch.)
+    test_cice_engine
+    test_cice_coupling
+    test_cice_state
+    test_cice_step_plan
+    test_cice_restart_convert
+    test_cice_forcing
+    test_cice_closure
+    test_cice_diags
+    test_cice_dyn_c_engine
     test_static_2d_reader
     test_ocean_cavity_draft_file
     test_ocean_periodic_seam_file
