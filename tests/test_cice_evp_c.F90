@@ -37,7 +37,7 @@
 module test_cice_evp_c
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-   use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed, skip_test
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_ice_errors, only: ICE_ERR_DYN_VEL
@@ -2155,8 +2155,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(fx_t) :: fx
       character(len=16) :: env
-      integer :: stat, nxp, nyp, c0, c1, cr, irep, nrep, istate, only
-      real(wp) :: tstep
+      integer :: stat, nxp, nyp, irep, nrep, istate, only
+      real(wp) :: tstep, c0, c1
       logical :: ok
 
       call get_environment_variable("RDB_CICE_EVP_BENCH", env, status=stat)
@@ -2275,6 +2275,12 @@ contains
       character(len=12) :: tag
       integer :: stat
 
+#if defined(RDB_GPU_OFFLOAD) || defined(RDB_FP_REASSOC)
+      ! the recorded checksums are bit patterns of the unoptimised CPU solver: on a device or a reassociating build the
+      ! only assertion is compiled out, so say so instead of running five cases that assert nothing
+      call skip_test(error, "answer checksum is bitwise: unoptimised CPU builds only")
+      return
+#endif
       call get_environment_variable("RDB_CICE_EVP_DUMP", env, status=stat)
       do icase = 1, NCASE
          periodic = icase == NCASE            ! doubly periodic, no coast, island kept

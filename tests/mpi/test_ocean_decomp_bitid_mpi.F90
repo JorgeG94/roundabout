@@ -462,6 +462,7 @@ program test_ocean_decomp_bitid_mpi
       !! after `engine_enter_data` (the `balance_*` cases).
       !! Steps `run_one` takes; 0 for the `*_t0` labels (compare the seeded IC itself).
    character(len=256) :: case_filter = ""
+   logical :: filter_hit = .false.   ! some case or case-independent fence matched `case_filter`
    integer :: inhalo_mode = 0, inhalo_stride_env = 0, ninner_env = 0
    logical :: bth_ref_leg = .false.
       !! .true. while `case_nml` builds the 1-rank `bt_halo = 0` REFERENCE of a
@@ -599,6 +600,7 @@ program test_ocean_decomp_bitid_mpi
       if (len_trim(case_filter) > 0) then
          if (.not. case_selected(trim(CASES(ic)), trim(case_filter))) cycle
       end if
+      filter_hit = .true.
       ! `<label>+w<W>`: the same case with a pinned width (see `case_force`).
       block
          integer :: pw
@@ -638,6 +640,17 @@ program test_ocean_decomp_bitid_mpi
           base == "drain_ratio_fold_h3") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
+
+   ! A filter that selects nothing would run zero cases and report PASSED.  The case-independent
+   ! fences below answer to their own spellings of the filter (see their conditions).
+   if (len_trim(case_filter) > 0) then
+      if (index("cice_faults", trim(case_filter)) > 0 .or. index(trim(case_filter), "cice") > 0 .or. &
+          index("cavity_grounded_refused", trim(case_filter)) > 0) filter_hit = .true.
+      if (.not. filter_hit) then
+         if (rank == 0) write (*, '(a)') "FAIL: RDB_BITID_CASES='"//trim(case_filter)//"' matches no case and no fence"
+         n_fail = n_fail + 1
+      end if
+   end if
 
    case_force = -1   ! the case-independent fences below run at AUTO (a `+w<W>` case must not leak its width)
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index("cice_faults", trim(case_filter)) > 0 .or. &
@@ -4566,6 +4579,7 @@ contains
       do pass = 1, 2
          associate (L => engine%state%icec%ledger, c => engine%state%ice%cice, w => engine%state%icec%work)
             if (pass == 2 .and. rank == nprocs - 1) then
+               !$acc update self(c%vicen)   ! the host copy is stale after the device steps: pull, poke, push
                c%vicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
                !$acc update device(c%vicen)
             end if
@@ -4649,6 +4663,7 @@ contains
       if (kind == 1 .and. rank == nprocs - 1) then
          ! the LAST rank (a non-zero global offset), so the global first-offender index must be decoded right
          expect = [(2 - 1)*NX_G + 2 + engine%grid%i_offset_global]
+         !$acc update self(engine%state%ice%cice%aicen)   ! the host copy is stale after the device steps
          engine%state%ice%cice%aicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
          !$acc update device(engine%state%ice%cice%aicen)
       end if

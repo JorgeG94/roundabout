@@ -1587,11 +1587,8 @@ contains
       integer :: k
 
       k = index(s, a)
-      if (k == 0) then
-         r = s
-      else
-         r = s(:k - 1)//b//s(k + len(a):)
-      end if
+      if (k == 0) error stop "test_cice_forcing: replace(): needle not found in the case text: "//a
+      r = s(:k - 1)//b//s(k + len(a):)
    end function replace
 
    subroutine delete_file(fn_)

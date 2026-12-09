@@ -2520,6 +2520,7 @@ contains
       g%HTE(ei, ej) = 0.0_wp
       g%u(ei + 1, ej) = 0.0_wp
       g%earea(ei, ej) = ieee_value(1.0_wp, ieee_quiet_nan)
+      g%ierr = 0_int32
       call geo_run(g, 1)
       if (iand(g%ierr(ei, ej), ICE_ERR_NONFINITE) == 0_int32) then
          call test_failed(error, "zero-area face: a NaN area must raise the non-finite bit, not be treated as zero")
@@ -2531,6 +2532,8 @@ contains
       ! a prescribed area on a zero-area cell is NOT dropped: fatal bit, no triangle
       g%HTE(ei, ej) = 1.0e4_wp
       g%u(ei + 1, ej) = 0.05_wp*g%dxU(1, 1)
+      ! the kernels only OR into ierr: clear the bit the NaN-area run left behind, or this assertion is vacuous
+      g%ierr = 0_int32
       call geo_run(g, 1)
       call check(error, iand(g%ierr(ei, ej), ICE_ERR_NONFINITE) /= 0_int32 .and. all(g%ws%src_e(ei, ej, :) == 0_int8), &
                  "zero-area face with a prescribed area must raise the bit and carry no triangle")

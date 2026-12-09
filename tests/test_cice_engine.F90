@@ -1523,11 +1523,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       character(len=:), allocatable :: r
       integer :: p
       p = index(s, a)
-      if (p == 0) then
-         r = s
-      else
-         r = s(1:p - 1)//b//s(p + len(a):)
-      end if
+      if (p == 0) error stop "test_cice_engine: replace(): needle not found in the case text: "//a
+      r = s(1:p - 1)//b//s(p + len(a):)
    end function replace
 
    subroutine delete_file(fn_)
