@@ -27,7 +27,7 @@ module rdb_ice_remap_geom
    !! cell edge, the region the fluid crossing the edge in one step came from
    !! (the DEPARTURE REGION) cut into at most six triangles, each lying in one
    !! source cell, with its vertices in that cell's own frame and its signed
-   !! area.  The flux integrals (a later PR) integrate the reconstructed
+   !! area.  The flux integrals (`rdb_ice_remap_flux`) integrate the reconstructed
    !! fields over those triangles.  Nothing here depends on a category or a
    !! tracer, so the geometry is built ONCE per step and reused by every
    !! `ncat x ntrace` integral.
@@ -202,7 +202,7 @@ module rdb_ice_remap_geom
    !! Never take `|area|`: the sign carries the inflow and the cancelling pairs.
    !! Vertices may lie up to one cell outside their source cell (see below), so
    !! each triangle integral must be exact for the (linear) reconstruction
-   !! there, and the monotonicity tests of the flux PR must hit those branches
+   !! there, and the monotonicity tests of the flux integrals must hit those branches
    !! (centre branches 2 and 4 and the pinned-axis ones).
    !!
    !! **Ranges and halos.**  The caller gives the owned window `is:ie, js:je`

@@ -21,7 +21,7 @@ module rdb_ice_ocean_coupler
    !! .false.` (the default), this coupler OWNS the `Q_salt` field-fill —
    !! any future field-fill path (Area-A3 data-override) composing with
    !! sea ice must add into `salt_flux_diag` or fold in here, not
-   !! bypass this call. **With `enable_components = .true.` (PR-12), the
+   !! bypass this call. **With `enable_components = true`, the
    !! coupler instead OWNS the `salt_ice` / `heat_ice` / `sw_ice` COMPONENTS** —
    !! full overwrites, never `salt_flux` / `heat_added` / `q_sw`, which belong
    !! to the data-forcing reader and the bulk consumer (writing them from

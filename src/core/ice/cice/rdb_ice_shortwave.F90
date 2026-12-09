@@ -5,8 +5,8 @@
 !! melt-dependent ice and snow albedos in the visible and near-IR bands) and
 !! `ice_absorbed_ccsm3` (the absorbed / penetrating / transmitted split and the Beer-law
 !! layer absorption).  They are `pure`, carry `!$acc routine seq`, hold no state and are
-!! callable from inside a `do concurrent` kernel.  The drivers, state and aggregation are
-!! a later PR.
+!! callable from inside a `do concurrent` kernel.  The drivers, state and aggregation live in
+!! `rdb_ice_radiation` and `rdb_ice_sw_wiring`.
 !!
 ! SPDX-License-Identifier: BSD-3-Clause
 !
@@ -58,7 +58,7 @@ module rdb_ice_shortwave
    !! **Transcendentals.**  `exp` and `atan` come from the safe-math included bodies
    !! (`rdb_sm_exp`, `rdb_sm_atan`).  `atan(4 ahmax)` is per configuration, not per cell:
    !! compute it ONCE with `ice_albedo_fhtan` and pass it down as `fhtan`.  `ahmax = 0` divides
-   !! by zero here exactly as upstream; refusing it is owed by the config PR (D1.3, `validate_config`).
+   !! by zero here exactly as upstream; `ice_config_check` refuses it.
    !!
    !! **Band split of the transmitted light.**  `fswthru` is all visible; its direct/diffuse
    !! parts are recoverable as `fswthru*swvdr/SW_v` and `fswthru*swvdf/SW_v` (identical albedos).
@@ -74,9 +74,8 @@ module rdb_ice_shortwave
    public :: ICE_ALBICEV_DEFAULT, ICE_ALBICEI_DEFAULT, ICE_ALBSNOWV_DEFAULT
    public :: ICE_ALBSNOWI_DEFAULT, ICE_AHMAX_DEFAULT
 
-   ! NOTE: the constants below are local to this module until the shared ice parameter
-   ! module (D1.1, `rdb_ice_params`) lands; it then supersedes them and these become
-   ! `use` associations.  Values: Icepack parameter defaults / CCSM3 (Briegleb et al. 2004).
+   ! NOTE: the constants below are this module's own copies of the `rdb_ice_params` defaults
+   ! (kept so the kernels need no parameter bundle).  Values: Icepack parameter defaults / CCSM3 (Briegleb et al. 2004).
    real(wp), parameter :: ICE_ALBOCN = 0.06_wp
       !! Open-ocean albedo, and the floor of every ice albedo (fraction).
    real(wp), parameter :: ICE_KAPPAV = 1.4_wp

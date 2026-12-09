@@ -38,7 +38,7 @@ module rdb_ice_radiation
    !! MUST treat that as fatal, never as "no shortwave".
    !!
    !! **Not here.**  The `fswthru` / `fswthru_vis` flux producer (`sum_n aicen*fswthrun`
-   !! into the flux slot) and feeding therm1 are the wiring PR's.
+   !! into the flux slot) and feeding therm1 are done by `rdb_ice_sw_wiring`.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

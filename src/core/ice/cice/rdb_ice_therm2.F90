@@ -52,7 +52,7 @@ module rdb_ice_therm2
    !!    therm2 gets from the optional-argument defaults.
    !!
    !! **The `frzmlt` sign split.**  `frzmlt(nx, ny)` [W m-2] is ONE signed field
-   !! (MASTER_PLAN C.4/8): positive where the ocean-side frazil clamp banked heat
+   !! (imported by `ice_import_ocean`): positive where the ocean-side frazil clamp banked heat
    !! (`bank/dt`: the freezing potential), negative where the ocean can melt ice
    !! (the melt potential), never both.  This driver reads ONLY its positive part.
    !! The negative part was consumed upstream of it, in therm1, where the
@@ -95,7 +95,7 @@ module rdb_ice_therm2
    !! `frz_onset`; `first_ice`.  `wlat` is not an input: upstream reads it only for the floe-size
    !! distribution; the melted fraction `rside` carries everything the lateral melt needs.
    !!
-   !! **Caller contract** (the step-sequencing PR).  `ice_flux_zero` and `ice_save_init` first; therm1
+   !! **Caller contract** (`rdb_ice_step_cice`).  `ice_flux_zero` and `ice_save_init` first; therm1
    !! (vertical thermodynamics, its merge into `fresh/fsalt/fhocn`, and the basal-heat routine that
    !! fills `rside`); then this.  It supplies, per cell: `frzmlt` (signed, above), `bank` (J m-2 of
    !! cell), `Tf` (the ICE-side linear freezing temperature `-depressT*sss`, not the ocean
@@ -104,7 +104,7 @@ module rdb_ice_therm2
    !! `frzmlt*dt`: the caller forms `frzmlt = bank/dt` with the SAME `dt` (the volume then equals the
    !! bank's to about 1 ulp, not bitwise).  The ocean must be debited ONLY through `fhocn` (never by
    !! `-frzmlt`: the bank already paid the new ice).  A positive bank with `frzmlt <= 0` is KEPT.
-   !! A later PR (ridging, transport) aggregates again from the state it changes; the `aice, vice,
+   !! Ridging and transport aggregate again from the state it changes; the `aice, vice,
    !! vsno, aice0` left here are exact for the state left here.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

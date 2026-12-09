@@ -1,21 +1,21 @@
-!! Sea-ice enthalpy library (SIS2 port, PR 2).
+!! Sea-ice enthalpy library (SIS2 port).
 module rdb_ice_enthalpy
    !! Specific-enthalpy <-> temperature inversions for the sea-ice
    !! thermodynamic column model.
    !!
    !! * The thermodynamic prognostic of the ice model is SPECIFIC
    !!   ENTHALPY (J/kg), never temperature; these are the exact T<->E
-   !!   inversions every later rung (PR 3 Winton column, PR 4
-   !!   transport re-layering) consumes.
-   !! * Source: ../SIS2/src/SIS2_ice_thm.F90 (Apache-2.0) — T_Freeze
-   !!   (:1622), enth_from_TS (:1647), enthalpy_liquid_freeze (:1679),
-   !!   enthalpy_liquid (:1691), Temp_from_En_S (:1830); constant
-   !!   defaults from ice_thermo_init (:1534-1617).
-   !! * THE SIMPLIFICATION (ratified in PLAN_SEA_ICE.md): Cp_brine ==
+   !!   inversions the Winton column and the transport
+   !!   re-layering consume.
+   !! * Source: the SIS2 sea-ice thermodynamics (Winton, 2000; Apache-2.0),
+   !!   routines `T_Freeze`, `enth_from_TS`, `enthalpy_liquid_freeze`,
+   !!   `enthalpy_liquid`, `Temp_from_En_S`; constant defaults from
+   !!   `ice_thermo_init`.
+   !! * THE SIMPLIFICATION (a deliberate choice): Cp_brine ==
    !!   Cp_ice. SIS2's default Cp_brine = Cp_water makes Temp_from_En_S
    !!   transcendental (a T_fr*log(T_fr/T) term) and needs the
-   !!   20-iteration Newton/false-position solve at SIS2_ice_thm.F90:
-   !!   1876-1933; with Cp_brine = Cp_ice the log term vanishes and the
+   !!   20-iteration Newton/false-position solve of the SIS2 routine;
+   !!   with Cp_brine = Cp_ice the log term vanishes and the
    !!   T<->E map is a closed-form quadratic, invertible EXACTLY. Only
    !!   the Cp_ice == Cp_brine branches are ported; the else branches
    !!   are deliberately NOT.
@@ -37,8 +37,7 @@ module rdb_ice_enthalpy
    public :: ice_t_freeze, ice_enth_from_ts, ice_enthalpy_liquid_freeze, &
              ice_enthalpy_liquid, ice_temp_from_en_s
 
-   ! SIS2 ice-thermodynamics constants (ice_thermo_init defaults,
-   ! SIS2_ice_thm.F90:1534-1617), unscaled SI. Co-located with their
+   ! SIS2 ice-thermodynamics constants (`ice_thermo_init` defaults), unscaled SI. Co-located with their
    ! kernel per the rdb_eos TFR_S_COEFF precedent.
    real(wp), parameter, public :: ICE_LAT_FUS = 3.34e5_wp
       !! Latent heat of fusion (J/kg) — SIS2 `LATENT_HEAT_FUSION`.
@@ -82,8 +81,8 @@ module rdb_ice_enthalpy
       !! the algebra (even though it is 0) so a future non-zero
       !! reference is a one-line change.
    real(wp), parameter, public :: ICE_LIQ_LIM = 0.99_wp
-      !! `LIQUID_LIMIT` (PR 3a) — max liquid fraction before the
-      !! excess-enthalpy clamp (SIS2_ice_thm.F90:500-524) and the
+      !! `LIQUID_LIMIT` — max liquid fraction before the
+      !! excess-enthalpy clamp and the
       !! bottom-freeze `min_dEnth_freeze` floor (:1164-1188). Co-located
       !! here (not `rdb_ice_column`) so both `rdb_ice_column` and
       !! `rdb_ice_mass` can depend on this leaf module without a cycle.
@@ -100,7 +99,7 @@ contains
 
    pure elemental function ice_t_freeze(s) result(t_fr)
       !! Freezing temperature (degC) of the ice brine at bulk salinity
-      !! `s` — SIS2 `T_Freeze` (SIS2_ice_thm.F90:1622), linear liquidus.
+      !! `s` — SIS2 `T_Freeze`, linear liquidus.
       !! RAW `s` (no max(0,s) clamp) — faithful to SIS2, which clamps
       !! only in enth_from_TS. Do not unify with ice_enth_from_ts's
       !! internal t_fr.
@@ -114,7 +113,7 @@ contains
 
    pure elemental function ice_enthalpy_liquid_freeze(s) result(enth)
       !! Enthalpy (J/kg) of liquid water at the freezing point for
-      !! salinity `s` — SIS2 `enthalpy_liquid_freeze` (SIS2_ice_thm.F90:1679).
+      !! salinity `s` — SIS2 `enthalpy_liquid_freeze`.
       !$acc routine seq
       real(wp), intent(in) :: s
          !! Ice bulk salinity (PSU).
@@ -125,7 +124,7 @@ contains
 
    pure elemental function ice_enthalpy_liquid(t, s) result(enth)
       !! Enthalpy (J/kg) of liquid water at temperature `t` — SIS2
-      !! `enthalpy_liquid` (SIS2_ice_thm.F90:1691). `s` is unused in
+      !! `enthalpy_liquid`. `s` is unused in
       !! this linear form; the argument is kept for SIS2 call-site
       !! parity (`enthalpy_liquid(T, S, ITV)`).
       !$acc routine seq
@@ -140,9 +139,9 @@ contains
 
    pure elemental function ice_enth_from_ts(t, s) result(enth)
       !! Ice specific enthalpy (J/kg) from temperature + bulk salinity —
-      !! SIS2 `enth_from_TS` (SIS2_ice_thm.F90:1647). NOTE: here (and
+      !! SIS2 `enth_from_TS`. NOTE: here (and
       !! only here) the freezing point uses max(0, s), per SIS2.
-      !! The SIS2 `else` branch at :1667-1671 (Cp_brine /= Cp_ice, the
+      !! The SIS2 `else` branch (Cp_brine /= Cp_ice, the
       !! T_fr*log(T_fr/T) form) is deliberately NOT ported — with
       !! ICE_CP_BRINE == ICE_CP_ICE it is unreachable, and dropping it
       !! keeps the map closed-form-invertible (see module docstring).
@@ -165,7 +164,7 @@ contains
          ! Already melted: just the sensible heat relative to 0 degC.
          enth = ICE_ENTH_LIQ_0 + ICE_CP_WATER*t
       else
-         ! Cp_ice == Cp_brine closed form (SIS2 :1664-1666).
+         ! Cp_ice == Cp_brine closed form (SIS2 `enth_from_TS`).
          enth = (ICE_ENTH_LIQ_0 - ICE_LAT_FUS*(1.0_wp - t_fr/t)) + &
                 (ICE_CP_ICE*t + (ICE_CP_WATER - ICE_CP_ICE)*t_fr)
       end if
@@ -173,11 +172,11 @@ contains
 
    pure elemental function ice_temp_from_en_s(en, s) result(t)
       !! Ice temperature (degC) from specific enthalpy + bulk salinity —
-      !! SIS2 `Temp_from_En_S` (SIS2_ice_thm.F90:1830), Cp_ice ==
+      !! SIS2 `Temp_from_En_S`, Cp_ice ==
       !! Cp_brine path only: the quadratic
       !!   ICE_CP_ICE*T**2 - 2*BB*T + ICE_LAT_FUS*t_fr = 0
       !! solved for its smaller root. The SIS2 Newton/false-position
-      !! refinement (:1876-1933) is only needed when Cp_brine /= Cp_ice
+      !! refinement is only needed when Cp_brine /= Cp_ice
       !! and is deliberately NOT ported. Uses RAW `s` for t_fr (no max),
       !! faithful to SIS2.
       !$acc routine seq
@@ -205,7 +204,7 @@ contains
          ! Completely melted layer.
          t = en_j/ICE_CP_WATER
       else
-         ! Closed-form quadratic root (SIS2 :1868-1874).
+         ! Closed-form quadratic root (SIS2 `Temp_from_En_S`).
          bb = 0.5_wp*((en_j - t_fr*(ICE_CP_WATER - ICE_CP_ICE)) + ICE_LAT_FUS)
          t = (bb - sqrt(bb*bb - t_fr*ICE_CP_ICE*ICE_LAT_FUS))/ICE_CP_ICE
       end if

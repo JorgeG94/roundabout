@@ -1,4 +1,4 @@
-!! Ocean-side melt-potential provider for the sea ice (`frzmlt`).
+!! Ocean-side melt-potential provider for the sea ice (`frzmlt`; roundabout-original).
 module rdb_ice_melt_potential
    !! One signed heat-flux field per cell for the sea ice, `frzmlt` [W m-2]:
    !!
@@ -65,8 +65,8 @@ module rdb_ice_melt_potential
    !!  5. Provider cadence: `frzmlt = bank/dt` is a rate only if `dt` is the
    !!     window over which the bank accumulated.  The bank is filled every
    !!     outer step and spent (zeroed) by the frazil uptake at thermo
-   !!     cadence, so the engine calls this once per thermo step, with the
-   !!     thermo-window step, BEFORE the uptake.  A caller with another
+   !!     cadence, so the SIS2 path calls this once per thermo step, with the
+   !!     thermo-window step, BEFORE the uptake (the CICE hooks call it every ice step, with the ice step).  A caller with another
    !!     bank-spending cadence must pass that window.
    !!  6. Ghost cells of `frzmlt` / `melt_potential` are NOT filled (owned
    !!     cells only).  A consumer that averages `frzmlt` to faces or reads a
@@ -79,7 +79,7 @@ module rdb_ice_melt_potential
    !! Off by default (`[ocean.ice] hfreeze = -1`): the kernel is then never
    !! called and nothing changes.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY, NZ_STACK_MAX
+   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, NZ_STACK_MAX
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_freezing_point

@@ -34,7 +34,7 @@ module rdb_ice_lateral_melt
    !! (surface temperature, enthalpies, salinity) are unchanged, i.e. the
    !! energy per unit volume is constant while the energy per unit area falls.
    !!
-   !! **Split with the basal-heat PR (decision M-D4-a).**  This module owns the
+   !! **Split with the basal-heat routine (`rdb_ice_basal_heat`).**  This module owns the
    !! pure `rside` function and the application.  It does NOT own the gates
    !! (`aice > puny`, melt potential `frzmlt < 0`), the basal flux `fbot`, or the
    !! limiter that scales `fbot` and `rside` together so the melt energy never

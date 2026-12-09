@@ -113,7 +113,7 @@ module rdb_ice_remap_flux
    !! `!$acc routine seq` with every index `integer, value`.  With `nb = ncat+1`
    !! (the default while it fits) one batch does everything; a smaller `nb`
    !! gives bit-identical results with a flux buffer `nb/(ncat+1)` the size
-   !! (the plan's category-batched fallback for a 16 GB card at 1440 x 1152 x
+   !! (the category-batched fallback for a 16 GB card at 1440 x 1152 x
    !! 5 categories: see `bytes` and the driver's `remap_flux_bytes_max`); the budget counts the reconstruction too.
    !!
    !! **Ranges and halos.**  Owned window `is:ie, js:je`; the packed input

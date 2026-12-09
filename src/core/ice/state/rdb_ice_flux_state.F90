@@ -1,7 +1,6 @@
 !! Ocean-ice flux accumulators and start-of-step snapshots (roundabout-original).
 module rdb_ice_flux_state
-   !! `ice_flux_t` is the slot holding the ocean-ice flux contract of MASTER_PLAN
-   !! C.4: cell-level accumulators `(nx, ny)` that are ZEROED once per ice step by
+   !! `ice_flux_t` is the slot holding the ocean-ice flux contract: cell-level accumulators `(nx, ny)` that are ZEROED once per ice step by
    !! `ice_flux_zero` and ADDED INTO by every producer (no producer ever sets: the
    !! SIS2 overwrite-order trap is gone).  Every flux is per unit CELL area and
    !! per second; signs are ICEPACK's, taken from the upstream column physics:
@@ -33,7 +32,7 @@ module rdb_ice_flux_state
    !! Cell-coupled producers (lateral melt, new ice, ridging, the cleanup zaps, the
    !! rain pass-through, and the shortwave aggregate for `fswthru`/`fswthru_vis`,
    !! which is a sum over per-category values held in the radiation slot) add
-   !! directly into the cell fields.  Which later PR writes which field:
+   !! directly into the cell fields.  Which producer writes which field:
    !!
    !! | fields | written by |
    !! |---|---|
@@ -74,8 +73,7 @@ module rdb_ice_flux_state
    !! `[m per step]` field above when the history diagnostics turn it into a rate).  Scratch like the rest of the
    !! slot: written every step, never restart state, owned cells valid (the copy covers the whole extent).
    !!
-   !! **Coexistence.**  Nothing composes this slot into `ocean_sea_ice_t` yet (a
-   !! later PR adds the guarded `flux` component, as `cice` was); under the default
+   !! **Coexistence.**  The CICE run slot (`ice_cice_run_t`) composes this slot; under the default
    !! `scheme = "sis2"` nothing here is allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
