@@ -796,12 +796,12 @@ contains
       if (.not. allocated(error)) call check(error, engine%state%icec%tres%stepped, "the transport stepped")
       if (.not. allocated(error)) call check(error, engine%state%icec%tres%ierr == 0, "no transport error bit")
       if (.not. allocated(error)) then
-         call check(error, ieee_is_finite(engine%state%icec%ledger%cum_clip(2) + engine%state%icec%ledger%cum_clip(3)), &
-                    "the clip ledger is finite")
-         write (*, '(a,6(1x,es10.2))') "  transport ledger, 6 steps: clipped cells, area, vice, vsno, eice, esno:", &
-            engine%state%icec%ledger%cum_clip(1), engine%state%icec%ledger%cum_clip(2), &
-            engine%state%icec%ledger%cum_clip(3), engine%state%icec%ledger%cum_clip(4), &
-            engine%state%icec%ledger%cum_clip(5), engine%state%icec%ledger%cum_clip(6)
+         call check(error, ieee_is_finite(engine%state%icec%tres%ledger%clip_area + engine%state%icec%tres%ledger%drop_vice), &
+                    "the last step's transport clip record is finite")
+         write (*, '(a,6(1x,es10.2))') "  transport clip record, last of 6 steps: clipped cells, area, vice, vsno, eice, esno:", &
+            real(engine%state%icec%tres%ledger%n_clip, wp), engine%state%icec%tres%ledger%clip_area, &
+            engine%state%icec%tres%ledger%drop_vice, engine%state%icec%tres%ledger%drop_vsno, &
+            engine%state%icec%tres%ledger%drop_eice, engine%state%icec%tres%ledger%drop_esno
       end if
       call finish_engine(engine)
    end subroutine test_remap_config
@@ -822,9 +822,9 @@ contains
       call run_closed(engine, cfg, t, 300, ok, cl, 180.0_wp, 2)
       call check(error, ok, "300 steps of the closed basin ran with remap")
       if (.not. allocated(error)) call report_closure("basin remap (water salt heat | ocean heat salt)", cl)
- if (.not. allocated(error)) write (*, '(a,6(1x,es10.2))') "  remap ledger over the run (n_clip, area, vice, vsno, eice, esno): ", &
-         engine%state%icec%ledger%cum_clip(1), engine%state%icec%ledger%cum_clip(2), engine%state%icec%ledger%cum_clip(3), &
-         engine%state%icec%ledger%cum_clip(4), engine%state%icec%ledger%cum_clip(5), engine%state%icec%ledger%cum_clip(6)
+ if (.not. allocated(error)) write (*, '(a,6(1x,es10.2))') "  remap clip record, last step (n_clip, area, vice, vsno, eice, esno): ", &
+ real(engine%state%icec%tres%ledger%n_clip, wp), engine%state%icec%tres%ledger%clip_area, engine%state%icec%tres%ledger%drop_vice, &
+         engine%state%icec%tres%ledger%drop_vsno, engine%state%icec%tres%ledger%drop_eice, engine%state%icec%tres%ledger%drop_esno
       if (.not. allocated(error)) call check(error, cl%finite, "finite, no error bit in any cell")
       if (.not. allocated(error)) call check(error, cl%aice_max <= 1.0_wp + 1.0e-9_wp, "ice area <= 1 after every step")
      if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp, "water conserved against the fluxes (transport + ridging)")
