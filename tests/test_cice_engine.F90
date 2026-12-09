@@ -509,8 +509,11 @@ contains
       call check(error, ok, "default-scheme engine setup failed")
       if (allocated(error)) return
       call check(error,.not. engine%state%ice%cice%is_init, "the new state slot is not initialised")
+      if (allocated(error)) goto 900
       call check(error,.not. engine%state%icec%is_init, "the run slots are not initialised")
+      if (allocated(error)) goto 900
       call check(error, engine%state%icec%bytes() == 0_int64, "the run slots count no bytes")
+      if (allocated(error)) goto 900
       call check(error,.not. engine%state%ice%dync%is_init, "the C-grid slot is absent under sis2_c")
       call ocean_state_build_restart_registry(engine%state, engine%grid, reg)
       found_new = .false.
@@ -519,7 +522,9 @@ contains
              index(reg%entries(e)%tag, "ice_state_version") == 1 .or. index(reg%entries(e)%tag, "ice_aicen") == 1) &
             found_new = .true.
       end do
+      if (allocated(error)) goto 900
       call check(error,.not. found_new, "no restart tag of the new scheme under sis2")
+900   continue
       call finish_engine(engine)
    end subroutine test_default_untouched
 
@@ -546,6 +551,7 @@ contains
       call check(error, n == 0, "the supported configuration has no refusal")
       if (allocated(error)) return
       do k = 1, n
+         if (allocated(error)) return
          if (index(msgs(k), "not runnable") > 0) call check(error, .false., "the 'not runnable' refusal is gone")
       end do
       key = [character(len=80) :: "transport_buffer_mib", "ndtd /= 1", "nghost >= 3", "tripolar north fold", &
@@ -597,17 +603,20 @@ contains
          end select
          call read_config_from_toml_string(nml, cfg, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) then
+            if (allocated(error)) return
             call check(error, .false., "refusal case "//trim(what(k))//": the input did not parse")
             return
          end if
          call ice_config_check(cfg, msgs, n)
          if (k == 11) then
             ! the named-term ledger runs on several ranks (global EFP sums): NOT a refusal any more
+            if (allocated(error)) return
             call check(error, n == 0, "the ledger on px*py > 1 is accepted: "//trim(msgs(max(n, 1))))
             if (allocated(error)) return
             cycle
          end if
          hit = mentions(msgs, n, trim(key(k)))
+         if (allocated(error)) return
         call check(error, n > 0 .and. hit, "refusal '"//trim(what(k))//"' is reported and names its cause: "//trim(msgs(max(n, 1))))
          if (allocated(error)) return
       end do
@@ -1231,8 +1240,10 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
             end do
          end do
          call check(error, dmax <= 1.0e-12_wp, "covered: tau_ocean = (1 - a) tau_a - strocn at every face")
+         if (allocated(error)) goto 900
          call check(error, maxval(abs(eb%state%ice%dync%w%strocnxE)) > 0.0_wp, "and the ice does exert a stress")
       end if
+900   continue
       call finish_engine(eb)
    end subroutine test_wind_handoff
 
@@ -1513,8 +1524,10 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
             end do
          end do
          call check(error, dmax == 0.0_wp, "the scheme-neutral aggregates are the new state's, bitwise")
+         if (allocated(error)) goto 900
          call check(error, maxval(s%aice) > 0.5_wp, "and carry ice")
       end associate
+900   continue
       call finish_engine(engine)
    end subroutine test_consumers
 
@@ -1523,11 +1536,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       character(len=:), allocatable :: r
       integer :: p
       p = index(s, a)
-      if (p == 0) then
-         r = s
-      else
-         r = s(1:p - 1)//b//s(p + len(a):)
-      end if
+      if (p == 0) error stop "test_cice_engine: replace(): needle not found in the case text: "//a
+      r = s(1:p - 1)//b//s(p + len(a):)
    end function replace
 
    subroutine delete_file(fn_)

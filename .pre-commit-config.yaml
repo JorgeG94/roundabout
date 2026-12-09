@@ -34,14 +34,14 @@ repos:
         language: system
         types: [file]
         files: '\.(f|F|f90|F90)$'
-        exclude: 'tdl_boundary\.F90'
+        exclude: '(tdl_boundary\.F90|tools/cice_goldens/oracle/)'
       - id: fortitude
         name: fortitude
         entry: fortitude check --config-file fortitude.toml
         language: system
         types: [file]
         files: '\.(f|F|f90|F90)$'
-        exclude: '(benchmarks/|tests/|tdl_boundary\.F90|tdl_state\.F90)'
+        exclude: '(benchmarks/|tests/|tdl_boundary\.F90|tdl_state\.F90|tools/cice_goldens/oracle/)'
       - id: no-mpi-in-rdb
         name: No direct MPI imports anywhere in Roundabout (use pic_mpi_lib)
         entry: tools/no_mpi_in_rdb.sh
@@ -72,6 +72,13 @@ repos:
         pass_filenames: false
         args: [src]
 
+      - id: test-check-erasure
+        name: No unguarded check-after-check in tests (test-drive's check erases an earlier failure)
+        # `check`/`test_failed` take `error` intent(out): a later call deallocates an earlier
+        # failure unless `if (allocated(error)) return` sits between them.
+        entry: python3 tools/check_test_check_erasure.py
+        language: system
+        files: '^tests/.*\.F90$'
       - id: dc-assumed-shape
         name: No assumed-shape dummies in do concurrent kernels (NVHPC descriptor-walk memcpys)
         # Diff-aware against origin/main so only newly-introduced offenders fail —

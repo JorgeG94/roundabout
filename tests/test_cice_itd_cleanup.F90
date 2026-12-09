@@ -262,6 +262,7 @@ contains
 
       call closure(nilyr, p, dt, a0, v0, s0, tr0, a1, v1, s1, tr1, f0, f1, rm, rs, re)
       if (.not. (ieee_is_finite(rm) .and. ieee_is_finite(rs) .and. ieee_is_finite(re))) then
+         if (allocated(error)) return
          call test_failed(error, label//": non-finite closure residual")
          return
       end if
@@ -555,6 +556,7 @@ contains
          ie = 0_int32
          call ice_linear_itd_cell(1, 1, 1, 1, NCAT, nilyr, 1, HIN, ai0, vi0, a3, v3, s3, T3, q4, si4, qs4, TF, p%c%rhos, &
                                   p%c%Lfresh, p%thermo%hi_min, PUNY, .false., aice, aice0, ie)
+         if (allocated(error)) return
          call check(error, iand(ie(1, 1), ICE_ERR_REMAP_FALLBACK) /= 0_int32, "the remapping refused the cell")
          if (allocated(error)) return
          call check(error, a3(1, 1, 2) == 0.3_wp .and. v3(1, 1, 2) == 0.75_wp, "refused remapping left the state untouched")
@@ -893,6 +895,7 @@ contains
       end do
       write (output_unit, '(a,i0,a,i0,a,i0,a,3es10.2)') "cleanup closure nilyr ", nilyr, ": cells with a flux ", nzap, &
          ", round-off excess cells ", nexc, ", worst relative residual (mass, salt, energy) ", wm, ws, we
+      if (allocated(error)) return
       call check(error, nbad, 0, "postconditions (bins, areas, tracers) and aggregates on every cell")
       if (allocated(error)) return
       call check(error, nzap > 5000 .and. nexc > 100, "the random set exercises the zaps")
@@ -1092,9 +1095,10 @@ contains
       if (allocated(error)) return
      call check(error, abs(fh(1, 1) - ev) <= 1.0e-13_wp*abs(ev) .and. abs(fr(1, 1) - es) <= 1.0e-13_wp*es, "fluxes with two layers")
       if (allocated(error)) return
-      call check(error, size(qsc, 3) == nsl .and. qsc(1, 1, 1) == qs4(1, 1, 1, 1) .and. qsc(1, 1, 2) == qs4(1, 1, 1, 2) .or. &
-                 abs(qsc(1, 1, 1) - qs4(1, 1, 1, 1)) <= 1.0e-12_wp*abs(qs4(1, 1, 1, 1)), "cell-mean snow enthalpy per layer")
-      call check(error, ICE_NSLYR_MAX >= 1, "ICE_NSLYR_MAX documented (packed forms need nslyr <= ICE_NSLYR_MAX)")
+      call check(error, size(qsc, 3) == nsl, "cell-mean snow enthalpy has one entry per layer")
+      if (allocated(error)) return
+      call check(error, all(abs(qsc(1, 1, 1:nsl) - qs4(1, 1, 1, 1:nsl)) <= 1.0e-12_wp*abs(qs4(1, 1, 1, 1:nsl))), &
+                 "cell-mean snow enthalpy per layer (every layer)")
    end subroutine test_cell_two_snow_layers
 
    ! ------------------------------------------------------------------

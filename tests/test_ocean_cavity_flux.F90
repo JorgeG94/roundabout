@@ -765,8 +765,10 @@ contains
       call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
       !$acc update self(cav%melt, cav%status)
       m_out = cav%melt(NGHOST + 1, NGHOST + 1)
+      if (allocated(error)) goto 900
       call check(error, cav%status(NGHOST + 1, NGHOST + 1) == CAVITY_MELT_OK, &
                  "the ice-pump probe column must solve cleanly")
+900   continue
       call teardown_cavity_plane(metrics, ms, sf, cav)
    end subroutine melt_at_pressure
 
@@ -1575,6 +1577,7 @@ contains
       integer :: ierr
 
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, &
                  "the refusal case must PARSE cleanly (else it tests the schema, "// &
                  "not the rule): "//what)
@@ -1590,6 +1593,7 @@ contains
       type(config_t) :: cfg
       integer :: ierr
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, "must parse: "//what)
       if (allocated(error)) return
       call validate_config(cfg, ierr=ierr)

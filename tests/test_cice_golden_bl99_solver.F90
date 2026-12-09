@@ -101,6 +101,7 @@ contains
                                       fsens, flat, flwout, fsurf, fct, fcb, einex, diag, ierr)
          if (ierr /= 0_int32) then
             write (msg, '(a,a,i0,a,i0)') label, ": column ", i, " error bits ", ierr
+            if (allocated(error)) return
             call test_failed(error, trim(msg))
             return
          end if
@@ -191,6 +192,7 @@ contains
                                       fsens, flat, flwout, fsurf, fct, fcb, einex, diag, ierr)
          if (ierr /= ICE_ERR_TSFC_NOCONV) then
             write (msg, '(a,a,i0,a,i0,a)') label, ": column ", i, " error bits ", ierr, " (expected exactly NOCONV)"
+            if (allocated(error)) return
             call test_failed(error, trim(msg))
             return
          end if

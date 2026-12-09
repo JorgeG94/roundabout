@@ -890,8 +890,10 @@ contains
       call run_kpp(grid, ms, vmix, ss, sf)
       call run_kpp(grid, ms, vmix, ss, sf)
       h_b = vmix%bl_depth(nx/2, ny/2)
+      if (allocated(error)) goto 900
       call check(error, ieee_is_finite(h_b) .and. h_b > 0.0_wp, &
                  "KPP returned a non-positive or non-finite boundary-layer depth")
+900   continue
       call sf%destroy(); call td%destroy(); call ss%destroy()
       call vmix%destroy(); call ms%destroy()
    end subroutine kpp_depth_at_flow
@@ -1033,8 +1035,10 @@ contains
       call run_epbl(grid, ms, epbl, ss, sf, DT)
 
       mld = epbl%mld(nx/2, ny/2)
+      if (allocated(error)) goto 900
       call check(error, ieee_is_finite(mld) .and. mld > 0.0_wp, &
                  "EPBL returned a non-positive or non-finite MLD")
+900   continue
       call sf%destroy(); call td%destroy(); call ss%destroy()
       call epbl%destroy(); call ms%destroy()
    end subroutine epbl_mld_case
@@ -1248,6 +1252,7 @@ contains
          nml = lid_config(tdrag_on)
       end if
       status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+      if (allocated(error)) return
       call check(error, status == OCEAN_STATUS_OK, &
                  "the end-to-end cavity + KPP config must configure")
       if (allocated(error)) return
@@ -1451,8 +1456,10 @@ contains
       call ms%exit_data()
       !$acc exit data delete(ms, epbl, ss, sf)
 
+      if (allocated(error)) goto 900
       call check(error, all(ieee_is_finite(epbl%kd_int)), &
                  "EPBL returned a non-finite kd_int")
+900   continue
       call sf%destroy(); call ss%destroy(); call ms%destroy()
    end subroutine epbl_ptop_run
 

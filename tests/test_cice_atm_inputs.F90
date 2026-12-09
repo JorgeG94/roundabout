@@ -505,6 +505,7 @@ contains
       call d_faces(N + 2, 1, 1, N, 1, 1, sxT, syT, ta, ea, na, sE, sN)
       lhs = sum(ea(1:N, 1)*sE(1:N, 1))
       rhs = sum(ta(1:N, 1)*sxT(1:N, 1))
+      if (allocated(error)) return
       call check(error, near(lhs, rhs, 1.0e-13_wp, 1.0e-14_wp), "force identity on a periodic row")
       if (allocated(error)) return
       ! closed: land cells 1 and N+2 (zero stress), ice 2..N+1, faces 1..N+1
@@ -793,6 +794,7 @@ contains
       integer :: k
       do k = 1, size(a)
          if (.not. ieee_is_finite(a(k))) then
+            if (allocated(error)) return
             call test_failed(error, what//": non-finite")
             return
          end if

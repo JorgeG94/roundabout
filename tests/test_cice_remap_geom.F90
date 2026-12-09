@@ -2409,7 +2409,9 @@ contains
       if (bits /= ICE_ERR_TRANSPORT_CFL) call test_failed(error, "cfl: crossing departure points")
       call remap_locate_edge(REMAP_EDGE_EAST, 0, PUNY, 0.2_wp, 1.2_wp, 0.1_wp, 0.1_wp, 1.0e8_wp, 1.0e8_wp, 1.0e8_wp, &
                              1.0e8_wp, 1.0e8_wp, 1.0e8_wp, 1.0e8_wp, 0.0_wp, px, py, ar, sc, icase, asum, bits)
+      if (allocated(error)) goto 900
       if (bits /= ICE_ERR_TRANSPORT_CFL) call test_failed(error, "cfl: displacement beyond one cell at the edge")
+900   continue
       call geo_destroy(g)
    end subroutine test_cfl
 
@@ -2520,6 +2522,7 @@ contains
       g%HTE(ei, ej) = 0.0_wp
       g%u(ei + 1, ej) = 0.0_wp
       g%earea(ei, ej) = ieee_value(1.0_wp, ieee_quiet_nan)
+      g%ierr = 0_int32
       call geo_run(g, 1)
       if (iand(g%ierr(ei, ej), ICE_ERR_NONFINITE) == 0_int32) then
          call test_failed(error, "zero-area face: a NaN area must raise the non-finite bit, not be treated as zero")
@@ -2531,6 +2534,8 @@ contains
       ! a prescribed area on a zero-area cell is NOT dropped: fatal bit, no triangle
       g%HTE(ei, ej) = 1.0e4_wp
       g%u(ei + 1, ej) = 0.05_wp*g%dxU(1, 1)
+      ! the kernels only OR into ierr: clear the bit the NaN-area run left behind, or this assertion is vacuous
+      g%ierr = 0_int32
       call geo_run(g, 1)
       call check(error, iand(g%ierr(ei, ej), ICE_ERR_NONFINITE) /= 0_int32 .and. all(g%ws%src_e(ei, ej, :) == 0_int8), &
                  "zero-area face with a prescribed area must raise the bit and carry no triangle")

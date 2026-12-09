@@ -575,6 +575,16 @@ contains
                                      'time_mode = "static"'//NL// &
                                      'frunoff_file = "'//FN//'"'//NL// &
                                      'frunoff_var = "field"'//NL
+      character(len=*), parameter :: CAVITY = "[ocean.pgf]"//NL// &
+                                     'form = "fv_mom6"'//NL// &
+                                     "p_top_in_bc = true"//NL// &
+                                     "[ocean.cavity_dyn]"//NL// &
+                                     "enable = true"//NL// &
+                                     'draft_config = "linear"'//NL// &
+                                     "draft_depth = 100.0"//NL// &
+                                     "draft_slope = -1.0e-3"//NL// &
+                                     "draft_x0 = 0.0"//NL// &
+                                     "h_min_cavity = 50.0"//NL
       type(config_t) :: cfg
 
       call ensure_comm()
@@ -605,15 +615,16 @@ contains
                                            'lrunoff_var = "field"'//NL, "")) == REFUSED, &
                  "refused: a runoff file that does not exist")
       if (allocated(error)) return
-      call check(error, nml_ierr(basin_nml("virtual", LR, &
-                                           "[ocean.cavity_dyn]"//NL// &
-                                           "enable = true"//NL// &
-                                           'draft_config = "linear"'//NL// &
-                                           "draft_depth = 100.0"//NL// &
-                                           "draft_slope = -1.0e-3"//NL// &
-                                           "draft_x0 = 0.0"//NL// &
-                                           "h_min_cavity = 50.0"//NL)) == REFUSED, &
-                 "refused: runoff with an ice-shelf cavity under 'virtual' (the cover twin would drop it)")
+      ! Runoff with an ice-shelf cavity.  The cavity input below is valid on its own (twin accepted first: the
+      ! cavity needs the fv_mom6 PGF with the ice load in the boundary condition).  Note what this pair CANNOT
+      ! isolate: `[ocean.cavity_dyn]` is also mutually exclusive with `[ocean.dataovr] enable`, and every runoff
+      ! file input goes through `[ocean.dataovr]`, so the dedicated runoff-with-cavity rule in `validate_config`
+      ! (D3d) never decides alone: removing it leaves this refusal standing on the dataovr exclusion.
+      call check(error, nml_ierr(basin_nml("virtual", CAVITY, "")) == OCEAN_STATUS_OK, &
+                 "accepted: the ice-shelf cavity under 'virtual' with no runoff file")
+      if (allocated(error)) return
+      call check(error, nml_ierr(basin_nml("virtual", LR//CAVITY, "")) == REFUSED, &
+                 "refused: runoff file with an ice-shelf cavity under 'virtual' (the cover twin would drop it)")
       if (allocated(error)) return
 
       ! Not an atmosphere-forcing prerequisite: the runoff tags are exempt from the

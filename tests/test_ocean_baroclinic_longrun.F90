@@ -401,6 +401,7 @@ contains
                if (h_min <= 0.0_wp) then
                   write (msg, '("stommel β_S real: h_layer went non-positive at step ", &
                                 &i0, " (h_min=", es10.3, ")")') step, h_min
+                  if (allocated(error)) goto 900
                   call check(error, .false., trim(msg))
                   exit checks
                end if
@@ -410,6 +411,7 @@ contains
                   write (msg, '("stommel β_S real: max|S - S_ref|=", &
                                 &es10.3, " > ", es10.3, " at step ", i0)') &
                      max_dS, DS_TOLERANCE, step
+                  if (allocated(error)) goto 900
                   call check(error, .false., trim(msg))
                   exit checks
                end if
@@ -422,6 +424,7 @@ contains
                if (ke_total > KE_MAX) then
                   write (msg, '("stommel β_S real: KE ", es10.3, " > ", es10.3, &
                                 &" at step ", i0)') ke_total, KE_MAX, step
+                  if (allocated(error)) goto 900
                   call check(error, .false., trim(msg))
                   exit checks
                end if
@@ -432,6 +435,7 @@ contains
          call vc%exit_data()
 
       end block checks
+900   continue
       call vc%destroy()
       call destroy_slots(ms, ct, cor, pgf, hv, bd, ss, sf, va, hd, vd, vmix, eos, dyn)
    end subroutine test_stommel_realistic_betaS

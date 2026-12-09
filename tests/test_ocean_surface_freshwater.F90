@@ -530,7 +530,10 @@ contains
       !$acc update device(sf%lprec, sf%evap, sf%salt_flux, sf%salt_cavity, sf%heat_cavity, sf%heat_content_vprec)
       !$acc update device(sf%heat_content_seaice_melt, sf%q_sw, sf%heat_content_lprec)
       call ocean_surface_flux_fw_virtual_step(grid, sf, ms)
+      ! the cover twin reads `cover_frac` inside a `do concurrent`: a host-only allocatable is not device data
+      !$acc enter data copyin(cover)
       call ocean_surface_flux_assemble(grid, sf, ms, cover_frac=cover)
+      !$acc exit data delete(cover)
       !$acc update self(sf%Q_salt, sf%Q_heat, sf%salt_fw)
       call unmap_all(ms, sf)
 

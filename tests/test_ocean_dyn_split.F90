@@ -1064,6 +1064,7 @@ contains
                exit checks
             end if
          end do
+         if (allocated(error)) return
          call check(error, .true.)
 
       end block checks

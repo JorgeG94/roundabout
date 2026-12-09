@@ -404,6 +404,17 @@ contains
 
    subroutine test_validate(error)
       type(error_type), allocatable, intent(out) :: error
+      character(len=1), parameter :: NEWL = new_line("a")
+      character(len=*), parameter :: CAVITY = "[ocean.pgf]"//NEWL// &
+                                     'form = "fv_mom6"'//NEWL// &
+                                     "p_top_in_bc = true"//NEWL// &
+                                     "[ocean.cavity_dyn]"//NEWL// &
+                                     "enable = true"//NEWL// &
+                                     'draft_config = "linear"'//NEWL// &
+                                     "draft_depth = 100.0"//NEWL// &
+                                     "draft_slope = -1.0e-3"//NEWL// &
+                                     "draft_x0 = 0.0"//NEWL// &
+                                     "h_min_cavity = 50.0"//NEWL
       type(config_t) :: cfg
       integer :: ierr
       checks: block
@@ -435,11 +446,14 @@ contains
          call validate_config(cfg, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, "hfreeze > 0 without ice refused")
          if (allocated(error)) exit checks
+         ! NOTE (what this assertion cannot isolate): hfreeze > 0 needs [ocean.ice] enable, and `validate_config` also
+         ! refuses [ocean.cavity_dyn] together with [ocean.ice] enable ("a SECOND surface load on the same column"),
+         ! so no input reaches the dedicated hfreeze-with-cavity rule without tripping that exclusion first.  The
+         ! rule is unreachable on its own; the refusal below stands on the exclusion until one of the two is lifted.
          call parse_case(cfg, "[ocean.ice]"//new_line("a")// &
                          "enable = true"//new_line("a")// &
                          "hfreeze = 10.0"//new_line("a")// &
-                         "[ocean.cavity_dyn]"//new_line("a")// &
-                         "enable = true"//new_line("a"))
+                         CAVITY)
          ierr = -999
          call validate_config(cfg, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
@@ -651,6 +665,7 @@ contains
          comm_inited = .true.
       end if
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == 0, name//": input parses")
       if (allocated(error)) return
       call validate_config(cfg, ierr)

@@ -474,6 +474,14 @@ set(RDB_STATIC_CORE_TESTS test_remap_pqm)
 # is active via -mp=multicore or -fopenmp).
 set(NETCDF_TESTS
     test_cice_diags
+    test_cice_engine
+    test_cice_forcing
+    test_cice_coupling
+    test_cice_state
+    test_cice_step_plan
+    test_cice_restart_convert
+    test_cice_dyn_c_engine
+    test_ocean_surface_fw_mass
     test_static_2d_reader
     test_ocean_cavity_draft_file
     test_ocean_periodic_seam_file
@@ -503,6 +511,20 @@ set(NETCDF_TESTS
 # rdb_gauges, rdb_output, ...).  Skipped when -DRDB_ENABLE_NETCDF=OFF because
 # those modules aren't built.
 set(NETCDF_REQUIRED_TESTS
+    # the cice engine suites: `use netcdf`, `use rdb_ocean_restart_io`, or the
+    # synthetic-atmosphere writer (test_cice_synth_atm, `use rdb_io_netcdf`);
+    # test_cice_diags and test_cice_dyn_c_engine write restarts, which is
+    # fail-loud without NetCDF.  (test_cice_closure sets OMP_NUM_THREADS itself,
+    # below, next to its harness switch.)
+    test_cice_engine
+    test_cice_coupling
+    test_cice_state
+    test_cice_step_plan
+    test_cice_restart_convert
+    test_cice_forcing
+    test_cice_closure
+    test_cice_diags
+    test_cice_dyn_c_engine
     test_static_2d_reader
     test_ocean_cavity_draft_file
     test_ocean_periodic_seam_file
@@ -1053,8 +1075,10 @@ if(RDB_ENABLE_MPI)
     PROPERTIES
       LABELS
       "ocean"
-      WILL_FAIL
-      TRUE
+      PASS_REGULAR_EXPRESSION
+      "(mismatches=[1-9]|NaN detected in console stats)"
+      FAIL_REGULAR_EXPRESSION
+      "matches no case"
       ENVIRONMENT
       "OMP_NUM_THREADS=1;RDB_BT_INHALO_POISON=2002;RDB_BITID_CASES=bth_seamount_w4"
       TIMEOUT
@@ -1091,8 +1115,10 @@ if(RDB_ENABLE_MPI)
       PROPERTIES
         LABELS
         "ocean"
-        WILL_FAIL
-        TRUE
+        PASS_REGULAR_EXPRESSION
+        "(mismatches=[1-9]|NaN detected in console stats)"
+        FAIL_REGULAR_EXPRESSION
+        "matches no case"
         ENVIRONMENT
         "OMP_NUM_THREADS=1;RDB_BT_INHALO_POISON=2002;RDB_BITID_CASES=bthx_${bcase}_w4"
         TIMEOUT
@@ -1113,8 +1139,10 @@ if(RDB_ENABLE_MPI)
       PROPERTIES
         LABELS
         "ocean"
-        WILL_FAIL
-        TRUE
+        PASS_REGULAR_EXPRESSION
+        "(mismatches=[1-9]|NaN detected in console stats)"
+        FAIL_REGULAR_EXPRESSION
+        "matches no case"
         ENVIRONMENT
         "OMP_NUM_THREADS=1;RDB_BT_INHALO_POISON=2002;RDB_BITID_CASES=bth_trip_w4"
         TIMEOUT
@@ -1127,8 +1155,12 @@ if(RDB_ENABLE_MPI)
   # rows) the run breaks -- the model's own folded ghost row next to the fold
   # line IS read, as at `bt_halo = 0` (static and dynamic fields are poisoned
   # together, so this shows the ROW is read): the liveness control, WILL_FAIL.
-  # The unrelated fence checks are skipped under RING_POISON (and cycle-break
-  # POISON >= 2000), so the leg can only fail through its case's mismatch.
+  # These legs expect a field MISMATCH, so they are matched on the
+  # `mismatches=<n>` report line, not inverted with WILL_FAIL: an inverted leg
+  # passes on any non-zero exit, including a filter that matches no case
+  # (rejected here by FAIL_REGULAR_EXPRESSION), a launch error or a crash. The
+  # unrelated fence checks are skipped under RING_POISON (and cycle-break POISON
+  # >= 2000), so the leg can only fail through its case's mismatch.
   foreach(np 1 2 4)
     add_test(NAME rdb_test_ocean_decomp_bitid_mpi_${np}rank_btwide_fold_ring
              COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np}
@@ -1151,8 +1183,10 @@ if(RDB_ENABLE_MPI)
     PROPERTIES
       LABELS
       "ocean"
-      WILL_FAIL
-      TRUE
+      PASS_REGULAR_EXPRESSION
+      "(mismatches=[1-9]|NaN detected in console stats)"
+      FAIL_REGULAR_EXPRESSION
+      "matches no case"
       ENVIRONMENT
       "OMP_NUM_THREADS=1;RDB_BT_RING_POISON=132;RDB_BITID_CASES=bth_trip_w4"
       TIMEOUT

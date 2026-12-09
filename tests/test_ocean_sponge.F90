@@ -366,17 +366,20 @@ contains
             end if
             expected_u = expected_h
             if (abs(state%sponge%idamp_u(grid%nghost + 2 + d, j_probe) - expected_u) > 1.0e-14_wp) then
+               if (allocated(error)) goto 900
                call check(error, .false., "idamp_u band offset/rate mismatch (west edge, +1 face offset)")
                exit checks
             end if
             expected_v = expected_h
             if (abs(state%sponge%idamp_v(grid%nghost + 1 + d, j_probe) - expected_v) > 1.0e-14_wp) then
+               if (allocated(error)) goto 900
                call check(error, .false., "idamp_v band offset/rate mismatch (west edge)")
                exit checks
             end if
          end do
 
          ! Zero outside the band (east interior) and in the ghosts.
+         if (allocated(error)) goto 900
          call check(error, state%sponge%idamp_h(grid%nghost + NX_PHYS, j_probe) == 0.0_wp, &
                     "idamp_h must be zero far from the sponge-tagged edge")
          if (allocated(error)) exit checks
@@ -386,6 +389,7 @@ contains
          call check(error, .true.)
 
       end block checks
+900   continue
       call state%destroy()
    end subroutine test_band_builder
 
@@ -993,6 +997,7 @@ contains
             end if
             if (abs(sponge_band_alpha(d, BAND, SPONGE_RAMP_COSINE) &
                     - 0.5_wp*(1.0_wp + cos(PI_T*real(d, wp)/real(BAND, wp)))) > 1.0e-14_wp) then
+               if (allocated(error)) return
                call check(error, .false., "cosine ramp must stay the legacy shape bit-for-bit")
                exit checks
             end if
@@ -1004,6 +1009,7 @@ contains
             band_mean = band_mean + sponge_band_alpha(d, BAND, SPONGE_RAMP_LINEAR)
          end do
          band_mean = band_mean/real(BAND, wp)
+         if (allocated(error)) return
          call check(error, abs(band_mean - 0.5_wp) < 1.0e-14_wp, &
                     "the linear band mean must be 0.5")
       end block checks

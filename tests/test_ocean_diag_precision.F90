@@ -388,6 +388,7 @@ contains
       call nc_get_varid(ncid, "field", varid)
       call nc_check(nf90_inquire_attribute(ncid, varid, "_FillValue", xtype=att_xtype), &
                     "inquiring _FillValue type in "//trim(filename))
+      if (allocated(error)) return
       call check(error, att_xtype == expect_xtype, &
                  "_FillValue type must match the variable type in "//trim(filename))
       if (.not. allocated(error)) then

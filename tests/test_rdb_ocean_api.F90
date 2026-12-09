@@ -263,7 +263,9 @@ contains
       end block checks
 
       status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
       call check(error, status == OK, "destroy succeeds")
+      if (allocated(error)) return
       call check(error,.not. c_associated(handle), "destroy nulls the handle")
    end subroutine test_create_step_destroy
 
@@ -333,6 +335,7 @@ contains
       end block checks
 
       status = rdb_ocean_destroy(h1)
+      if (allocated(error)) return
       call check(error, status == OK, "destroy of the first handle succeeds")
       if (allocated(error)) return
 
@@ -579,6 +582,7 @@ contains
       end block checks
 
       status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
       call check(error, status == OK, "cleanup destroy")
    end subroutine test_ice_advances_through_abi
 

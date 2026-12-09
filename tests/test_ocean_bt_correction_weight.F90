@@ -708,6 +708,7 @@ contains
       type(config_t) :: cfg
       integer :: ierr
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (allocated(error)) return
       call check(error, ierr == OCEAN_STATUS_OK, "input must PARSE: "//what)
       if (allocated(error)) return
       ierr = -999
