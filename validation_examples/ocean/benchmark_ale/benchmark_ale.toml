@@ -1,19 +1,16 @@
 # ===========================================================================
-# rdb "benchmark_ALE" — our target ALE integration benchmark.
+# rdb "benchmark_ALE" -- our ALE integration benchmark.
 #
 # Mirrors MOM6's ocean_only/benchmark_ALE (spherical seamount, stratified,
-# wind-forced, full physics stack on a small cheap grid) AS CLOSELY AS our
-# CURRENT capability allows.  It is the north-star coupled-physics validation
-# we grow toward: each capability we add (FNC1 stretched z*, GM/Redi/MEKE,
-# Henyey background, ...) flips another knob from TODO to ON.  See README.md
-# for the full MOM6 knob -> rdb status checklist.
+# wind-forced, full physics stack on a small cheap grid) AS CLOSELY AS the
+# CURRENT code allows: every closure rdb ships that benchmark_ALE uses is ON.
+# The pieces rdb cannot yet express (benchmark topography, linear-in-latitude
+# SST restoring, frazil without sea ice, parabolic initial density, the
+# Bodner PBL-depth inputs) are left out, not faked -- README.md lists each.
 #
 # Grid matches MOM6 EXACTLY: 120 x 60 x 75, a 100 deg x 50 deg sector from
 # SOUTHLAT=-45, MAXIMUM_DEPTH=5500 m, DT=1800/DT_THERM=3600.  We run 5 days
-# (MOM6 DAYMAX is 0.5) so the wind-driven gyre spins up.  The remaining
-# differences vs MOM6 are the physics gaps tracked in README.md (each
-# capability we add — FNC1 stretched z*, GM/Redi/MEKE, Henyey, ... — flips
-# another knob from TODO to ON).
+# (MOM6 DAYMAX is 0.5) so the wind-driven gyre spins up.
 #
 # Long-time fields (t_end, dt_out, status_interval) are written in DAYS via
 # [time] time_unit="day"; the CFL-bounded dt_fixed stays in seconds.
@@ -33,7 +30,7 @@ lat_south   = -45.0  # MOM6 SOUTHLAT
 [time]
 time_unit = "day"    # t_end / dt_out / status_interval read in days
 t_end     = 5.0      # 5-day spin-up (MOM6 DAYMAX is 0.5; we run longer)
-dt_fixed  = 1800.0   # MOM6 DT (stays in seconds — CFL-bounded)
+dt_fixed  = 1800.0   # MOM6 DT (stays in seconds -- CFL-bounded)
 [nonhydrostatic]
 nz_layers = 75       # MOM6 NK
 [physics]
@@ -42,46 +39,117 @@ coriolis_f = 0.0     # beta-plane set via [ocean.topo]
 initial_temperature = 18.0  # MOM6 INITIAL_SST
 initial_salinity    = 33.0  # MOM6 INITIAL_SSS
 T_init_surface      = 18.0  # stratified: warm light surface ...
-T_init_bottom       = 9.0  # ... to cold dense bed (~MOM6 INITIAL_T_RANGE=-9)
+T_init_bottom       = 9.0   # ... to cold dense bed (MOM6 INITIAL_T_RANGE=-9)
 [ocean.eos]
-eos = "roquet_spv"         # Roquet TEOS-10 (~ MOM6 ROQUET_RHO)
+eos           = "roquet_spv"  # MOM6 EQN_OF_STATE=ROQUET_RHO
+ts_convention = "cons_abs"    # ROQUET_RHO takes conservative T / absolute S
+tfreeze_form  = "teos_poly"   # MOM6 TFREEZE_FORM (needs cons_abs)
+c_p           = 3992.0        # MOM6 C_P
 [vcoord]
-vcoord_type = "zstar_sigma"  # LITE.  TODO: "hycom" + FNC1 stretch once GVC merges
-# remap_method = "ppm"        ! TODO: "pqm" once P4 merges
-# regrid_time_scale = 0.0     ! TODO: tune once P5 merges (grid time-filter)
+vcoord_type       = "zstar"   # MOM6 REGRIDDING_COORDINATE_MODE=ZSTAR
+z_fixed_profile   = "list"    # MOM6 ALE_COORDINATE_CONFIG=FNC1:10,5500,1.5,0.1
+z_fixed_dz        = [10, 10.2, 10.7, 11.3, 12, 12.8, 13.6, 14.6, 15.6, 16.7, 17.8, 19, 20.3, 21.6, 23, 24.4, 25.9, 27.4, 28.9, 30.5, 32.2, 33.9, 35.6, 37.3, 39.1, 41, 42.9, 44.8, 46.7, 48.7, 50.7, 52.8, 54.9, 57, 59.1, 61.3, 63.5, 65.8, 68.1, 70.4, 72.7, 75.1, 77.5, 79.9, 82.3, 84.8, 87.3, 89.9, 92.4, 95, 97.6, 100.3, 103, 105.6, 108.4, 111.1, 113.9, 116.7, 119.5, 122.3, 125.2, 128.1, 131, 134, 136.9, 139.9, 142.9, 145.9, 149, 152.1, 155.2, 158.3, 161.4, 164.6, 168.1]
+remap_method      = "plm"     # MOM6 REMAPPING_SCHEME (default PLM)
 [ocean.topo]
-topo_config    = "seamount"  # MOM6 TS_CONFIG=seamount (benchmark topo deferred)
+topo_config    = "seamount"  # MOM6 TS_CONFIG=seamount (TOPO_CONFIG=benchmark has no rdb analogue)
 max_depth      = 5500.0    # MOM6 MAXIMUM_DEPTH
 edge_depth     = 200.0
 slope_scale    = 25000.0
 wind_config    = "2gyre"   # ~ MOM6 WIND_CONFIG=gyres
-taux_magnitude = 0.1       # ~ MOM6 TAUX_SIN_AMP
+taux_magnitude = 0.1       # MOM6 TAUX_SIN_AMP
 coriolis_beta  = 2.3e-11
 coriolis_y_ref = 0.0
 [ocean.pgf]
 form        = "fv_mom6"
 mass_weight = true       # MOM6 MASS_WEIGHT_IN_PRESSURE_GRADIENT
+maxvel      = 6.0        # MOM6 MAXVEL
 [ocean.coriolis]
-form = "sadourny"          # MOM6 SADOURNY75_ENSTRO
+form          = "sadourny"  # MOM6 SADOURNY75_ENSTRO
+bound_coriolis = true       # MOM6 BOUND_CORIOLIS
 [ocean.bt]
 bebt         = 0.2         # MOM6 BEBT
-auto_n_inner = true
+auto_n_inner = true        # MOM6 DTBT=-0.9 (fraction of max stable step)
+strong_drag  = true        # MOM6 BT_STRONG_DRAG
 [ocean.hvisc]
-smag_ah = true           # MOM6 SMAGORINSKY_AH
-nu_h    = 0.0
+smag_ah      = true        # MOM6 SMAGORINSKY_AH
+smag_bi_const = 0.06       # MOM6 SMAG_BI_CONST
+ah_vel_scale = 0.01        # MOM6 AH_VEL_SCALE
+nu_h         = 0.0         # MOM6 KH=0 (LAPLACIAN with no constant floor)
+resoln_scaled_visc = true  # MOM6 RESOLN_SCALED_KH
 [ocean.bdrag]
-form         = "quadratic"
-hbbl         = 10.0        # MOM6 HBBL
-channel_drag = true      # MOM6 CHANNEL_DRAG
-cdrag_side   = 2.5e-3
+form          = "quadratic"
+cd            = 3.0e-3    # MOM6 CDRAG (default; the BBL glue needs a non-zero law)
+hbbl          = 10.0       # MOM6 HBBL
+bg_vel        = 0.1        # MOM6 DRAG_BG_VEL
+bbl_thick_min = 0.1        # MOM6 BBL_THICK_MIN
+channel_drag  = true       # MOM6 CHANNEL_DRAG
+cdrag_side    = 2.5e-3
+[ocean.bbl_mixing]
+enable = true              # MOM6 USE_LOTW_BBL_DIFFUSIVITY
+effic  = 0.01              # MOM6 BBL_EFFIC
+kd_max = 0.1               # MOM6 KD_MAX
 [ocean.vmix]
-use_kpp        = false   # EPBL replaces KPP below
-dt_therm_ratio = 2         # MOM6 DT_THERM=3600 / DT=1800
+use_kpp          = false   # EPBL replaces KPP below
+interior_closure = "none"  # MOM6 has no PP81; background + shear + BBL only
+pp81_kappa_bg    = 1.5e-5  # MOM6 KD (seeds kt_bg/ks_bg)
+pp81_nu_bg       = 0.0     # MOM6 KV
+bkgnd_henyey     = true    # MOM6 HENYEY_IGW_BACKGROUND
+bkgnd_kd_min     = 2.0e-6  # MOM6 KD_MIN
+bkgnd_henyey_max_lat = 73.0  # MOM6 HENYEY_MAX_LAT
+kd_max           = 0.1     # MOM6 KD_MAX
+dt_therm_ratio   = 2       # MOM6 DT_THERM=3600 / DT=1800
+tracer_advection_scheme = "ppm_h3"  # MOM6 TRACER_ADVECTION_SCHEME=PPM:H3
 [ocean.epbl]
-enable = true            # MOM6 ENERGETICS_SFC_PBL
-use_lt = true            # MOM6 USE_LA_LI2016 (Langmuir)
+enable          = true     # MOM6 ENERGETICS_SFC_PBL
+combine         = "max"    # MOM6 EPBL_IS_ADDITIVE=False
+mstar_scheme    = "om4"    # MOM6 EPBL_MSTAR_SCHEME
+mstar_cap       = 1.25     # MOM6 MSTAR_CAP
+mstar_coef1     = 0.29     # MOM6 MSTAR2_COEF1
+c_ek            = 0.152    # MOM6 MSTAR2_COEF2
+mstar_conv_adj  = 0.667    # MOM6 MSTAR_CONV_ADJ
+nstar           = 0.06     # MOM6 NSTAR
+tke_decay       = 0.01     # MOM6 TKE_DECAY
+translay_scale  = 0.01     # MOM6 EPBL_TRANSITION_SCALE
+mixlen_exponent = 1.0      # MOM6 MIX_LEN_EXPONENT
+omega_frac      = 0.001    # MOM6 ML_OMEGA_FRAC
+use_lt          = true     # MOM6 USE_LA_LI2016
+lt_scheme       = "additive"  # MOM6 EPBL_LANGMUIR_SCHEME
+lt_enhance_coef = 0.044    # MOM6 LT_ENHANCE_COEF
+lt_enhance_exp  = -1.5     # MOM6 LT_ENHANCE_EXP
+lt_lac1         = 0.0      # MOM6 LT_MOD_LAC1
+lt_lac4         = 0.0      # MOM6 LT_MOD_LAC4
+lt_lac5         = 0.22     # MOM6 LT_MOD_LAC5
 [ocean.kappa_shear]
-enable = true            # MOM6 USE_JACKSON_PARAM
+enable       = true        # MOM6 USE_JACKSON_PARAM
+at_vertex    = true        # MOM6 VERTEX_SHEAR
+max_inner_it = 25          # MOM6 MAX_RINO_IT
+[ocean.slopes]
+enable = true              # MOM6 USE_STORED_SLOPES
+[ocean.wavespeed]
+enable = true              # first-baroclinic cg1 (Rossby radius) for VarMix / MEKE
+[ocean.gm]
+enable      = true         # MOM6 THICKNESSDIFFUSE
+khth        = 0.0          # MOM6 KHTH
+khth_max_cfl = 0.1         # MOM6 KHTH_MAX_CFL
+[ocean.varmix]
+enable             = true  # MOM6 USE_VARIABLE_MIXING
+resoln_scaled_khth = true  # MOM6 RESOLN_SCALED_KHTH
+[ocean.meke]
+enable        = true       # MOM6 USE_MEKE
+gmcoeff       = 1.0        # MOM6 MEKE_GMCOEFF
+bgsrc         = 1.0e-13    # MOM6 MEKE_BGSRC
+khmeke_fac    = 1.0        # MOM6 MEKE_KHMEKE_FAC
+alpha_rhines  = 0.15       # MOM6 MEKE_ALPHA_RHINES
+alpha_eady    = 0.15       # MOM6 MEKE_ALPHA_EADY
+[ocean.foxkemper]
+enable         = true      # MOM6 MIXEDLAYER_RESTRAT
+use_bodner     = true      # MOM6 USE_BODNER23
+cr             = 0.03      # MOM6 CR
+mld_decay_time = 2.592e6   # MOM6 MLD_DECAYING_TFILTER
+min_wstar2     = 1.0e-9    # MOM6 MIN_WSTAR2
+[ocean.geothermal]
+enable = true              # MOM6 DO_GEOTHERMAL
+q_geo  = 0.005             # MOM6 GEOTHERMAL_SCALE
 [ocean.tracers]
 enable_ideal_age = true  # MOM6 USE_IDEAL_AGE_TRACER
 [ocean.diag]
@@ -94,18 +162,3 @@ output_to_file = false
 [logging]
 log_level       = "info"
 status_interval = 0.125     # days (time_unit="day")
-
-# ---------------------------------------------------------------------------
-# GAPS vs MOM6 benchmark_ALE (NOT YET in rdb — the work-toward list):
-#   FNC1 stretched z* resolution     (we use uniform dsig)
-#   THICKNESSDIFFUSE / GM            (mesoscale eddy bolus transport)
-#   USE_STORED_SLOPES (isopycnal)    (Redi neutral diffusion)
-#   USE_MEKE                          (eddy kinetic energy)
-#   USE_VARIABLE_MIXING / RESOLN_*    (Visbeck-style scaled mixing)
-#   HENYEY_IGW_BACKGROUND             (lat-dependent background diffusivity)
-#   USE_LOTW_BBL_DIFFUSIVITY          (law-of-the-wall BBL)
-#   RESTOREBUOY / SST-SSS restoring   (partial: have q_heat/q_salt)
-#   FRAZIL / TFREEZE                  (freezing)
-#   USE_BODNER23                      (we have FK11 MLE)
-#   TOPO_CONFIG="benchmark"           (we use "seamount")
-# ---------------------------------------------------------------------------
