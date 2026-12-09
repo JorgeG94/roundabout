@@ -68,15 +68,28 @@ contains
       character(len=*), intent(in) :: path
       character(len=:), allocatable, intent(out) :: text
       character(len=16384) :: buf
-      integer :: u, ios
+      integer :: u, ios, n, pass, lb
 
+      ! Two passes (measure, then fill in place) rather than `text = text//line` per line:
+      ! flang-new puts that temporary on the stack inside the loop, and a resolved dump of
+      ! every knob overflowed an 8 MB stack.
       text = ""
       open (newunit=u, file=path, status="old", action="read", iostat=ios)
       if (ios /= 0) return
-      do
-         read (u, "(A)", iostat=ios) buf
-         if (ios /= 0) exit
-         text = text//trim(buf)//NL
+      do pass = 1, 2
+         n = 0
+         do
+            read (u, "(A)", iostat=ios) buf
+            if (ios /= 0) exit
+            lb = len_trim(buf)
+            if (pass == 2) text(n + 1:n + lb + 1) = buf(1:lb)//NL
+            n = n + lb + 1
+         end do
+         if (pass == 1) then
+            deallocate (text)
+            allocate (character(len=n) :: text)
+            rewind (u)
+         end if
       end do
       close (u, status="delete")
    end subroutine slurp

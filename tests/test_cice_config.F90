@@ -146,7 +146,6 @@ contains
       type(ice_params_t) :: p
       real(wp), parameter :: tol = 1.0e-15_wp
 
-      cfg = config_t()
       call check(error, count_msgs(cfg), 0, "default config has no refusal")
       if (allocated(error)) return
       call check(error, trim(cfg%ocean%ice%scheme), "sis2")
@@ -547,7 +546,6 @@ contains
       type(ice_params_t) :: p
       real(wp), parameter :: tol = 1.0e-15_wp
 
-      cfg = config_t()
       p = ice_params_from_config(cfg)
       call check(error, p%ridge%kstrength, 1)
       if (allocated(error)) return
@@ -845,7 +843,6 @@ contains
       type(ice_params_t) :: p
       real(wp), parameter :: tol = 1.0e-15_wp
 
-      cfg = config_t()
       call check(error, trim(cfg%ocean%ice_sw%shortwave), "ccsm3", "shortwave default ccsm3")
       if (allocated(error)) return
       call check(error, trim(cfg%ocean%ice_sw%albedo_type), "ccsm3", "albedo_type default ccsm3")
@@ -1008,7 +1005,6 @@ contains
       real(wp) :: a(8), b(8), fa(3), fb(3), ia(4), ib(4), fhp, fhd
       integer :: m
 
-      cfg = config_t()
       p = ice_params_from_config(cfg)
       fhp = ice_albedo_fhtan(p%sw%ahmax)
       fhd = ice_albedo_fhtan(ICE_AHMAX_DEFAULT)
@@ -1036,7 +1032,6 @@ contains
       type(config_t) :: cfg
       type(ice_params_t) :: p
 
-      cfg = config_t()
       p = ice_params_from_config(cfg)
       call check(error, p%transport%advection, ICE_ADVECT_REMAP, "advection default is remap")
       if (allocated(error)) return
@@ -1101,7 +1096,6 @@ contains
       type(ice_params_t) :: p
       real(wp), parameter :: tol = 1.0e-15_wp
 
-      cfg = config_t()
       p = ice_params_from_config(cfg)
       call check(error, p%dyn%ndte, 120)
       if (allocated(error)) return
@@ -1256,7 +1250,6 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
 
-      cfg = config_t()
       call check(error, cfg%ocean%ice_dyn%ndtd, 1, "ndtd default")
       if (allocated(error)) return
       call check(error, cfg%ocean%ice%dt_ice <= 0.0_wp, "dt_ice default: the outer step")

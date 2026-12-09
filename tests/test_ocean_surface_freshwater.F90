@@ -232,12 +232,18 @@ contains
             do i = 1, nxt
                ms%tracers(ms%idx_salinity)%c(i, j, k) = 30.0_wp + 0.5_wp*real(i, wp) + 0.25_wp*real(j, wp) &
                                                         + 0.1_wp*real(k, wp)
-               sf%lprec(i, j) = 1.0e-5_wp*real(1 + mod(i, 3), wp)
-               sf%fprec(i, j) = 2.0e-6_wp*real(mod(j, 2), wp)
-               sf%evap(i, j) = -3.0e-6_wp*real(mod(i + j, 4), wp)
-               if (i == 4) sf%lrunoff(i, j) = 1.0e-6_wp
-               if (j == 3) sf%frunoff(i, j) = 5.0e-7_wp
             end do
+         end do
+      end do
+      ! The 2-D inputs in a loop of their own: ifx 2025.0/2026.0 at -O2+ miscompiled them when they
+      ! sat (redundantly) inside the `k` loop above -- `fprec(3, 3)` came out as 2e-6 * 2**32.
+      do j = 1, nyt
+         do i = 1, nxt
+            sf%lprec(i, j) = 1.0e-5_wp*real(1 + mod(i, 3), wp)
+            sf%fprec(i, j) = 2.0e-6_wp*real(mod(j, 2), wp)
+            sf%evap(i, j) = -3.0e-6_wp*real(mod(i + j, 4), wp)
+            sf%lrunoff(i, j) = merge(1.0e-6_wp, 0.0_wp, i == 4)
+            sf%frunoff(i, j) = merge(5.0e-7_wp, 0.0_wp, j == 3)
          end do
       end do
       ! components that must NOT enter F: set large and everywhere
