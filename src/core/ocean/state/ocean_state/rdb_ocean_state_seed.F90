@@ -156,6 +156,8 @@ contains
                                             cfg%ocean%topo%nl_continent_amp, &
                                             cfg%ocean%topo%nl_roughness_amp, &
                                             cfg%ocean%topo%nl_min_depth)
+         case ("benchmark")
+            call set_bathymetry_benchmark(state%barotropic%b, grid, cfg%ocean%topo%max_depth)
          case ("island")
             ! Flat basin at `max_depth` with a central LAND square (depth
             ! forced below LAND_DEPTH_THRESHOLD).  Produces the interior

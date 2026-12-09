@@ -1206,6 +1206,7 @@ signature).
 | `spoon` | MOM6 spoon: `edge_depth` + sinusoid in x, exponential decay to the north wall over `slope_scale`. |
 | `seamount` | Centred Gaussian bump from `max_depth` up to `edge_depth`, e-folding `slope_scale`. |
 | `neverworld2` | Marques et al. (2022) single-basin continents + roughness (`nl_*` knobs). |
+| `benchmark` | MOM6 `TOPO_CONFIG="benchmark"` (benchmark_ALE): `D = -2·max_depth·(y(1+0.6cos 4πx) + 0.75e^{-6y} + 0.05cos 10πx - 0.7)`, clipped at `max_depth`, land (0) where below the 2 m land threshold; `x`,`y` = normalised cell-centre index coordinates, so independent of grid spacing. |
 | `island` / `double_drake` | Flat basin carved with land (mask showcases). |
 | `isomip_plus` | MISMIP+/ISOMIP+ analytic bedrock — see below. |
 | `file` | NetCDF, pre-projected onto the model grid (`bathymetry_file`). |

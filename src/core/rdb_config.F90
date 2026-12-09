@@ -3510,7 +3510,7 @@ module rdb_config
       !! selector (Sadourny vs HK), distinct from the `beta`/`y_ref`
       !! *parameters* here.
       character(len=16) :: topo_config = "flat"
-         !! Bathymetry profile selector: "flat", "spoon", etc.
+         !! Bathymetry profile selector: "flat", "spoon", "benchmark", etc.
       real(wp) :: max_depth = 2000.0_wp
          !! Basin maximum depth (m).  Used by spoon bathymetry and
          !! as the uniform depth for `topo_config="flat"`.

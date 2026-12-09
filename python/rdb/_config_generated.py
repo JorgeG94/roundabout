@@ -6425,7 +6425,7 @@ class OceanTopo(Group):
         units='',
         required=False,
         default='flat',
-        allowed=('flat', 'spoon', 'seamount', 'neverworld2', 'island', 'double_drake', 'isomip_plus', 'file'),
+        allowed=('flat', 'spoon', 'seamount', 'neverworld2', 'benchmark', 'island', 'double_drake', 'isomip_plus', 'file'),
     )
 
     max_depth = Real(

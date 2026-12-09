@@ -727,7 +727,7 @@ contains
       ps => cfg%ocean%topo%topo_config
       call g%add(nml_enum("topo_config", ps, "Bathymetry profile selector", &
                           allowed=[character(len=12) :: "flat", "spoon", "seamount", &
-                                   "neverworld2", "island", "double_drake", &
+                                   "neverworld2", "benchmark", "island", "double_drake", &
                                    "isomip_plus", "file"]))
       pr => cfg%ocean%topo%max_depth
       call g%add(nml_real("max_depth", pr, "Basin maximum depth", units="m"))
