@@ -233,7 +233,7 @@ contains
 
          call register_default_diags(state, dt_out=1.0_wp)
          ithick = find_var(state, "hi")
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, ithick > 0, "ice_thick must be registered (ncat=1)")
          if (allocated(error)) exit checks2
 
@@ -244,6 +244,7 @@ contains
          call check(error, maxval(abs(state%diag%vars(ithick)%output_buffer - 0.5_wp)) < TOL, &
                     "ice_thick (lumped) should equal 452.5/905 = 0.5 m")
       end block checks2
+900   continue
       call state%destroy()
    end subroutine test_ice_thick_mass_over_rho
 

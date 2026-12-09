@@ -218,7 +218,6 @@ contains
                ! (a) No NaN/Inf anywhere
                if (.not. all_finite_grounding(ms, NZ, culprit)) then
                   hit_nan = .true.
-                  if (allocated(error)) return
                   call check(error, .false., &
                              "grounding: NaN/Inf in "//trim(culprit)// &
                              " with Phase-1/2/3 ON at step "// &
@@ -240,7 +239,7 @@ contains
          if (.not. hit_nan) then
             ! (b) Floor held: min h_layer >= angstrom_h on interior cells.
             ! We require >= ANGSTROM - tiny round-off tolerance
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             call check(error, min_h_interior >= ANGSTROM - 1.0e-12_wp, &
                        "grounding: h_layer fell below angstrom_h floor on interior cell")
             if (allocated(error)) exit checks
@@ -265,6 +264,7 @@ contains
       call vc%exit_data()
       call map_out_grounding(metrics, ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
 
+900   continue
       call dyn%destroy(); call vmix%destroy(); call vd%destroy()
       call hd%destroy(); call va%destroy(); call ss%destroy()
       call bd%destroy(); call hv%destroy(); call pgf%destroy()

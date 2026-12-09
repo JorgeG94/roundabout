@@ -259,7 +259,6 @@ contains
          ! y symmetry across the 40-row box: j_phys and 41 - j_phys.
          do j = 1, 20
             if (abs(b(ng + 1, ng + j) - b(ng + 1, ng + 41 - j)) > 1.0e-9_wp) then
-               if (allocated(error)) return
                call check(error, .false., "bed must be symmetric about y = Ly/2")
                exit checks
             end if
@@ -329,7 +328,6 @@ contains
       checks: block
          do i = 1, 80
             if (abs(b_a(ng + i + 40, ng + 20) - b_b(ng + i, ng + 20)) > 1.0e-9_wp) then
-               if (allocated(error)) return
                call check(error, .false., "x_origin must translate the bed by whole cells")
                exit checks
             end if

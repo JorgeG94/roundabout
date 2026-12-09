@@ -541,7 +541,6 @@ contains
          call chk_ierr(error, res, "no error bit")
          if (allocated(error)) exit
          if (.not. (res%stepped .and. res%conserv_done)) then
-            if (allocated(error)) return
             call test_failed(error, "step taken and the conservation comparison ran")
             exit
          end if
@@ -1847,8 +1846,9 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
       call sim_pull(s)   ! the refused calls ran on the device state
       call state_diff(s, ref, worst, .false.)
       if (.not. (worst == 0.0_wp)) call test_failed(error, "refused calls leave the state alone")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, TRANSPORT_CFG_OK == 0 .and. TRANSPORT_CFG_WORKSPACE /= 0, "codes")
+900   continue
       call sim_destroy(s)
       call sim_destroy(ref)
    end subroutine test_cfg

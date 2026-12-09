@@ -1268,8 +1268,9 @@ contains
       call rig_run(r, 2, 9, 2, 9, nbad, cfg)
       call check(error, cfg, RECON_CFG_TABLE, "a parent that is not earlier is refused")
       r%ws%tab%depend(5) = keep
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, r%rw%bytes() > 0_int64, "bytes")
+900   continue
       call rw2%destroy()
       call rig_destroy(r)
    end subroutine test_cfg

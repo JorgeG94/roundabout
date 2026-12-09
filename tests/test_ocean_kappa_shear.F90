@@ -380,16 +380,16 @@ contains
                   write (msg, '(a,i0,a,es13.6,a,es13.6,a,es9.2)') &
                      "golden K_local=", k_local, &
                      " fort=", kd_fort, " ref=", kd_ref, " rel=", rel_err
-                  if (allocated(error)) return
                   call check(error, .false., trim(msg))
                   exit checks
                end if
             end if
          end do
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, max_rel_err < TOL_REL, &
                     "golden profile: max relative error exceeds tolerance")
       end block checks
+900   continue
       call ks%destroy()
       call ms%destroy()
    end subroutine test_golden_profile

@@ -135,7 +135,6 @@ contains
                               fx%freshn, fx%fsaltn, fx%fhocnn, fx%evapn, fx%fsensn, fx%flatn, fx%flwoutn, fx%fswabsn, &
                               fx%melttn, fx%meltbn, fx%congeln, fx%snoicen, fx%thxn, sxn, syn, sx, sy, fbot, rside, wlat, &
                               ierr_n, st%ice_err, istat)
-         if (allocated(error)) return
          call check(error, istat, 0, "step accepted")
          if (allocated(error)) exit
          ! the radiation driver's aggregate: fswthru = sum aicen_init * fswthrun
@@ -158,7 +157,7 @@ contains
             exit
          end if
          if (.not. led%valid) then
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             call test_failed(error, "the ledger did not close")
             exit
          end if
@@ -166,7 +165,7 @@ contains
          rs = led%rel_residual(ICE_LEDGER_SALT)
          rh = led%rel_residual(ICE_LEDGER_HEAT)
          if (.not. (ieee_is_finite(rw) .and. ieee_is_finite(rs) .and. ieee_is_finite(rh))) then
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             call test_failed(error, "non-finite ledger residual")
             exit
          end if
@@ -182,6 +181,7 @@ contains
       end do
       !$acc exit data delete(area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
       !$acc& delete(sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
+900   continue
       call fx%exit_data()
       call st%exit_data()
       if (allocated(error)) return

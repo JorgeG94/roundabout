@@ -394,9 +394,10 @@ contains
       call map_out(ms, td)
 
       u_final = ms%u_face_x_layer(nx/2, ny/2, NZ)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, abs(ms%u_face_x_layer(nx/2, ny/2, 1) - U0) == 0.0_wp, &
                  "the bed layer moved under a TOP drag")
+900   continue
       call td%destroy(); call ms%destroy()
    end subroutine spin_down_case
 

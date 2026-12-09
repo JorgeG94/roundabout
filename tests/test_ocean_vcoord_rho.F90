@@ -583,13 +583,14 @@ contains
                        label//": empty layers keep their stale concentration")
             exit checks
          end if
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, abs(sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_temperature)%c(1, 1, :)) - Th0) &
                     <= 1.0e-13_wp*max(abs(Th0), 1.0_wp), label//": T*h conserved")
          if (allocated(error)) exit checks
          call check(error, abs(sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :)) - Sh0) &
                     <= 1.0e-13_wp*max(abs(Sh0), 1.0_wp), label//": S*h conserved")
       end block checks
+900   continue
       call vc%destroy()
       call ms%destroy()
    end subroutine check_thin_column

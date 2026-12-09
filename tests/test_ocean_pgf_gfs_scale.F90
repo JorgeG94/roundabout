@@ -184,7 +184,7 @@ contains
 
          ratio = dpdx_scaled/dpdx_full
          expected = GFS_SCALE
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, abs(ratio - expected) < 1.0e-6_wp, &
                     "gfs_scale=0.1: dpdx ratio not 0.1×")
          if (allocated(error)) exit checks
@@ -196,6 +196,7 @@ contains
 
          deallocate (b_field)
       end block checks
+900   continue
       call pgf_a%destroy(); call pgf_b%destroy()
       call ms_a%destroy(); call ms_b%destroy()
    end subroutine test_gfs_scale_surface

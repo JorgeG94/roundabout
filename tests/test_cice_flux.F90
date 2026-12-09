@@ -275,17 +275,18 @@ contains
       call check(error, ierr, 0, "init ok")
       if (allocated(error)) return
       call check(error, fx%is_init .and. .not. fx%mapped, "is_init, not mapped")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, size(fx%fresh, 1) == NX .and. size(fx%fresh, 2) == NY, "cell shape is the ghosted extent")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, size(fx%freshn, 1) == NX .and. size(fx%freshn, 2) == NY .and. size(fx%freshn, 3) == NCAT, &
                  "per-category shape (nx,ny,ncat)")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(pt2(fx, 1) == 0.0_wp) .and. all(fx%snoicen == 0.0_wp), "inited to zero")
       ! +2 aice_th, vice_th and +3 the history extras thx (cell) / 3*ncat thxn (per category): none zeroed by ice_flux_zero's canary loop
       want = int(NX*NY, int64)*8_int64*(int(NCELL + 2 + 3, int64) + int((NCATF + 3)*NCAT, int64))
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, fx%bytes() == want, "bytes() counts every array (closed form)")
+900   continue
       call fx%destroy()
       if (allocated(error)) return
       call check(error,.not. fx%is_init .and. .not. allocated(fx%fresh) .and. fx%bytes() == 0_int64, &
@@ -675,7 +676,7 @@ contains
       call pull_flux(fx)
       !$acc update self(st%ice_err)
       call check(error,.not. ieee_is_finite(fx%fsalt(IB, JB)), "NaN reaches the cell accumulator")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error,.not. ieee_is_finite(fx%meltt(IS, JS)), "Inf reaches the cell accumulator")
       if (.not. allocated(error)) call check(error, iand(st%ice_err(IB, JB), ICE_ERR_NONFINITE) /= 0, "bit set (NaN cell)")
       if (.not. allocated(error)) call check(error, iand(st%ice_err(IS, JS), ICE_ERR_NONFINITE) /= 0, "bit set (Inf cell)")
@@ -693,6 +694,7 @@ contains
             end if
          end do
       end do
+900   continue
       call fx%exit_data()
       call st%exit_data()
    end subroutine test_merge_nan

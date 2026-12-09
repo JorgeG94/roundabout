@@ -287,6 +287,7 @@ contains
          ! Machinery must have demonstrably engaged, else the test is
          ! blind to the drying path.
          write (msg, '("wetdry cycle: no interior column dried (min_D reached=", es10.3, ")")') min_d
+         if (allocated(error)) goto 900
          call check(error, saw_dry, trim(msg))
          if (allocated(error)) exit checks
          call check(error, saw_rewet, &
@@ -308,6 +309,7 @@ contains
          call check(error, drift_T < CONSERV_TOL, trim(msg))
       end block checks
 
+900   continue
       call vc%exit_data()
       call map_out(metrics, ms, ct, cor, pgf, hv, bd, ss, sf, va, hd, vd, vmix, dyn)
 

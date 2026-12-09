@@ -902,18 +902,18 @@ contains
       call ice_restart_convert_sis2(NX, NY, 3, 4, NCAT, NILYR, 1, p, hb, TF, lw%part_size, lw%m_ice, lw%m_snow, &
                                     lw%enth_ice, lw%sal_ice, lw%enth_snow, want%a, want%v, want%vs, want%ts, &
                                     want%q, want%s, want%qs, rep2, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_CONV_OK, "reference conversion")
       if (allocated(error)) return
       call check(error, all(st%aicen == want%a) .and. all(st%vicen == want%v) .and. all(st%vsnon == want%vs), &
                  "slot a/v/vs equal the direct conversion")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(st%qicen == want%q) .and. all(st%sicen == want%s) .and. all(st%qsnon == want%qs) &
                  .and. all(st%Tsfcn == want%ts), "slot tracers equal the direct conversion")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, relerr(rep%mass_ice_out + rep%mass_ice_dropped, rep%mass_ice_in) < 1.0e-13_wp, &
                  "mass in the report is exact")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, rep%heat_rel_change == rep2%heat_rel_change .and. ieee_is_finite(rep%heat_rel_change), &
                  "heat change reported")
 
@@ -922,7 +922,7 @@ contains
       call st%register_restart(rw)
       call reg_sis2(rw, lw, "")
       call write_reg(FN, rw, d, meta, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, 0, "write v2 file")
       block
          type(ice_cice_state_t), target :: st2
@@ -930,9 +930,9 @@ contains
          call st2%init(g, p, ierr)
          call l2%init(NX, NY, 3, 4, NG)
          call read_start(FN, st2, l2, d, meta, TF, status, rep)
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, status, ICE_RESUME_V2, "v2 read, not converted")
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, all(st2%aicen == st%aicen) .and. all(st2%qicen == st%qicen) .and. &
                     all(st2%vsnon == st%vsnon) .and. all(st2%sicen == st%sicen), "v2 state bitwise")
          call st2%destroy()
@@ -951,17 +951,18 @@ contains
          st3%aicen = 0.9_wp
          st3%state_version = 1.0_wp
          call read_start(FN, st3, l3, d, meta, TF, status, rep)
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, status, ICE_RESUME_COLD, "cold start")
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, all(st3%aicen == 0.0_wp) .and. all(st3%vicen == 0.0_wp) .and. all(st3%aice0 == 1.0_wp), &
                     "cold start is open water")
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, st3%state_version == ICE_STATE_VERSION, "version reset after cold start")
          call st3%destroy()
          call l3%destroy()
       end block
       open (newunit=lun, file=FN, status="old")
+900   continue
       close (lun, status="delete")
       call lw%destroy()
       call lr%destroy()

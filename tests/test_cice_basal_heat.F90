@@ -419,7 +419,6 @@ contains
       call check(error, abs(fbot + 128.2_wp) < 0.03_wp, "fbot = -128.2 W/m2 (plan, to the digits quoted)")
       if (allocated(error)) return
       call check(error, ICE_FBOT_CH == 0.006_wp, "Ch = 0.006")
-      if (allocated(error)) return
       call chk_rel(error, "fbot closed form", fbot, -cpchr*dTemp*ustar, 1.0e-14_wp)
       call chk_rel(error, "wlat closed form", wlat, 1.6e-6_wp*dTemp**1.36_wp, 1.0e-14_wp)
       call chk_rel(error, "rside closed form", rside, 1.6e-6_wp*dTemp**1.36_wp*dt*p%c%pi/(0.66_wp*300.0_wp), 1.0e-14_wp)

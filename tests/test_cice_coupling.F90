@@ -207,7 +207,7 @@ contains
                  .not. allocated(none%acc_fresh) .and. .not. allocated(none_in%sst), &
                  "a default slot holds nothing (no arrays, 0 bytes)")
       call none%register_restart(reg)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, reg%n == 0, "an uninitialised averager registers no restart tag")
       if (allocated(error)) return
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
@@ -218,16 +218,17 @@ contains
                  "bytes() counts the arrays of each slot (averager: five means + the pending hand-over)")
       call av%enter_data()
       call oin%enter_data()
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, av%mapped .and. oin%mapped, "mapped")
       call av%register_restart(reg)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, reg%n == 9, "five arrays + the pending hand-over (array + length) + two window scalars registered")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(reg%entries(1:7)%optional), "every averager tag is optional")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, trim(reg%entries(1)%tag) == "ice_avg_fresh" .and. trim(reg%entries(9)%tag) == "ice_avg_t", &
                  "tags")
+900   continue
       call av%destroy()
       call oin%destroy()
       if (allocated(error)) return
@@ -291,18 +292,19 @@ contains
       call ice_flux_avg_accumulate(av, fx, 0.0_wp, ierr)
       call check(error, ierr == ICE_AVG_ERR_DT, "dt = 0 refused")
       call ice_flux_avg_accumulate(av, fx, ieee_value(1.0_wp, ieee_quiet_nan), ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr == ICE_AVG_ERR_DT, "dt = NaN refused")
       call ice_flux_avg_accumulate(av, fx, -1.0_wp, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr == ICE_AVG_ERR_DT, "dt < 0 refused")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, av%n_acc == 0.0_wp .and. av%t_acc == 0.0_wp, "a refused call leaves the window untouched")
       call g2%init(NXP + 1, NYP, NG, 1000.0_wp, 1000.0_wp)
       call fx2%init(g2, NCAT, ierr)
       call ice_flux_avg_accumulate(av, fx2, 900.0_wp, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr == ICE_AVG_ERR_SHAPE, "shape mismatch refused")
+900   continue
       call av%exit_data()
       call fx%exit_data()
    end subroutine test_avg_refuses
@@ -425,6 +427,7 @@ contains
       write (error_unit, "(a,i0,a,l1,a,3es10.2)") "closure_B ratio=", ratio, " components=", comps, &
          "  max rel residual heat/salt/water =", r_h, r_s, r_w
       tolr = 5.0e-15_wp
+      if (allocated(error)) goto 900
       call check(error, ieee_is_finite(r_h) .and. ieee_is_finite(r_s) .and. ieee_is_finite(r_w), &
                  "closure residuals are finite")
       if (allocated(error)) goto 900
@@ -694,9 +697,10 @@ contains
       call ice_cice_apply_window(g, bc, av, sf, sss, ierr)
       call check(error, ierr, ICE_ADAPT_ERR_EMPTY, "an empty window is refused")
       !$acc update self(sf%Q_heat)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(sf%Q_heat == 11.0_wp), "and the ocean field is untouched")
       !$acc exit data delete(sss)
+900   continue
       call av%exit_data()
       call sf%exit_data()
    end subroutine test_empty_window
@@ -799,7 +803,7 @@ contains
       call check(error, abs(dep - 0.054_wp) < 1.0e-15_wp, "depressT is the CICE 0.054")
       call import_map(ms, cice, oin, frz)
       call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_IMPORT_OK, "import ran")
       !$acc update self(oin%sst, oin%sss, oin%sss_ocn, oin%Tf, oin%frzmlt, cice%ice_err)
       nbad = 0
@@ -830,12 +834,14 @@ contains
             if (cice%ice_err(i, j) /= 0_int32) nbad = nbad + 1
          end do
       end do
+      if (allocated(error)) goto 900
       call check(error, nbad == 0, "every owned cell matches the host reference")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, nvan > 3 .and. nland > 3, "the random state exercises vanished tops and land")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(oin%sst(1:NG, :) == 0.0_wp) .and. all(oin%Tf(:, NY - NG + 1:NY) == 0.0_wp), &
                  "ghosts are not written")
+900   continue
       call import_unmap(ms, cice, oin, frz)
    end subroutine test_import
 
@@ -910,12 +916,13 @@ contains
                              ieee_is_finite(oin%frzmlt(i0, j0))])
          bit = iand(cice%ice_err(i0, j0), ICE_ERR_NONFINITE) /= 0_int32
          call check(error, nonfin, "case: all five outputs are NaN, never a plausible number")
-         if (allocated(error)) return
+         if (allocated(error)) goto 910
          call check(error, bit, "case: ICE_ERR_NONFINITE is set")
          nbad = 0
          if (any(cice%ice_err(IS:IE, JS:JE) /= 0_int32)) nbad = count(cice%ice_err(IS:IE, JS:JE) /= 0_int32)
-         if (allocated(error)) return
+         if (allocated(error)) goto 910
          call check(error, nbad == 1, "only the offending cell is flagged")
+910      continue
          call import_unmap(ms, cice, oin, frz)
          call oin%destroy()
          call cice%destroy()
@@ -964,8 +971,9 @@ contains
       call ice_import_ocean(grid, eos, ms, ice%frzmlt, cice, oin, ierr)
       !$acc update self(oin%frzmlt)
       got2 = oin%frzmlt(IS + 1, JS + 1)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, got2 <= 0.0_wp .and. ieee_is_finite(got2), "spent bank: no freezing potential next step")
+900   continue
       call ice%exit_data()
       call ice%destroy()
       call import_unmap(ms, cice, oin, frz)
@@ -1013,8 +1021,9 @@ contains
       call ice2%init(g)
       call ice2%enter_data()
       !$acc update self(ice2%aice0)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(ice2%aice0 == ice2%part_size(:, :, 0)), "SIS2 path unchanged: aice0 = part_size(0)")
+900   continue
       call ice2%exit_data()
       call ice2%destroy()
    end subroutine test_open_fraction
@@ -1064,12 +1073,13 @@ contains
          ey = (1.0_wp - a)*0.1_wp + a*(-0.2_wp)
          call check(error, all(abs(stress%tau_x(IS:IE + 1, JS:JE) - ex) <= 1.0e-14_wp) .and. &
                     all(abs(stress%tau_y(IS:IE, JS:JE + 1) - ey) <= 1.0e-14_wp), "blend closed form")
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, all(abs(stress%stress_mag(IS:IE, JS:JE) - sqrt(ex*ex + ey*ey)) <= 1.0e-12_wp), &
                     "stress_mag re-derived from the blended pair")
          if (allocated(error)) exit
       end do
       !$acc exit data delete(ta_x, ta_y, ti_x, ti_y)
+900   continue
       call mirror%exit_data()
       call stress%exit_data()
       call cice%exit_data()
@@ -1128,10 +1138,11 @@ contains
       !$acc update self(stress%tau_x)
       double = stress%tau_x(IS + 1, JS + 1)
       call check(error, abs(right - (0.4_wp*0.5_wp + 0.6_wp*0.2_wp)) <= 1.0e-14_wp, "unweighted wind: 0.4 tau_a + 0.6 tau_ice")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, abs((right - double) - 0.4_wp*0.5_wp*0.6_wp) <= 1.0e-14_wp, &
                  "a pre-weighted wind is double-weighted (off by 0.12): the contract is the unweighted stress")
       !$acc exit data delete(ta, tw, ti, tay, tiy)
+900   continue
       call mirror%exit_data()
       call stress%exit_data()
       call cice%exit_data()
@@ -1411,10 +1422,11 @@ contains
             worst_open = max(worst_open, abs(FRAC*qsw_ij*(tt - tb)*W/(sf%rho0*sf%cp*HL) - got)/want)
          end do
       end do
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, worst <= 1.0e-11_wp, "middle-layer deposit = pen_frac (q_sw + fswthru) (T(d_top) - T(d_bot))")
       if (.not. allocated(error)) call check(error, worst_open > 1.0e-3_wp, &
                                              "and it is NOT the open-water share alone")
+900   continue
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()
@@ -1466,10 +1478,11 @@ contains
             if (.not. ieee_is_finite(sf%salt_ice(i, j))) nbad = nbad + 1
          end do
       end do
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, nbad == 0, "every seam ghost equals its owner")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, sf%heat_ice(1, 1) /= 0.0_wp .and. sf%salt_ice(1, JS) /= 0.0_wp, "and the ghosts are not just zero")
+900   continue
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()
@@ -1601,9 +1614,10 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr, avg=av, dt=900.0_wp)
       !$acc update self(oin%frzmlt)
       call check(error, all(oin%frzmlt == base), "empty window: capped == uncapped, bitwise")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, any(base(IS:IE, JS:JE) < 0.0_wp) .and. any(base(IS:IE, JS:JE) > 0.0_wp), &
                  "the state has both melt and freezing cells")
+900   continue
       call av%exit_data()
       call import_unmap(ms, cice, oin, frz)
    end subroutine test_melt_cap_ratio1
@@ -1640,14 +1654,15 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       call stub_growth(fx, 1.0_wp, 1)
       call ice_flux_avg_accumulate(av, fx, 900.0_wp, ierr)
       call ice_cice_apply_window(g, bc, av, sf, sss, ierr, window_expected=1800.0_wp, t_window=tw)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_ADAPT_ERR_WINDOW, "a window of 900 s against an expected 1800 s is refused")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, tw == 900.0_wp .and. av%n_acc == 1.0_wp, "and left untouched; the accumulated time is reported")
       call ice_cice_apply_window(g, bc, av, sf, sss, ierr, window_expected=900.0_wp, t_window=tw)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_ADAPT_OK, "the right window passes")
       e = 0
+900   continue
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()

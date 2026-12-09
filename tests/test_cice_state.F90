@@ -108,20 +108,20 @@ contains
       call check(error, ierr, 0, "init ok")
       if (allocated(error)) return
       call check(error, st%is_init, "is_init")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, size(st%aicen, 1) == NX .and. size(st%aicen, 2) == NY .and. size(st%aicen, 3) == NCAT, &
                  "aicen shape (ghosted, ncat)")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, size(st%qicen, 4) == NILYR .and. size(st%sicen, 4) == NILYR, "layer extent")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, size(st%qsnon, 4) == 1, "snow layer extent")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, lbound(st%hin_max, 1) == 0 .and. ubound(st%hin_max, 1) == NCAT, "hin_max(0:ncat)")
       if (allocated(error)) return
       call same(error, st%hin_max(0), 0.0_wp, "hin_max(0)")
       call same(error, st%hin_max(1), 0.6_wp, "hin_max(1) = d1 = 3/ncat")
       call same(error, st%hin_max(NCAT), 999.9_wp, "hin_max(ncat) = top bound")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(st%aice0 == 1.0_wp) .and. all(st%aicen == 0.0_wp) .and. all(st%ice_err == 0_int32), &
                  "inited as open water, no errors")
       nxy = NX*NY
@@ -130,8 +130,9 @@ contains
       ! qsnon = n; aice0,aice,vice,vsno,aice_init = 5 reals; ice_err = one int32.
       want = int(nxy, int64)*8_int64*(8_int64*n + 2_int64*n*NILYR + n + 5_int64) &
              + 8_int64*(n + 1_int64) + int(nxy, int64)*4_int64
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, st%bytes() == want, "bytes() counts every array (closed form)")
+900   continue
       call st%destroy()
       if (allocated(error)) return
       call check(error,.not. st%is_init .and. .not. allocated(st%aicen) .and. st%bytes() == 0_int64, &
@@ -300,13 +301,14 @@ contains
             call same(error, st%vice(i, j), v0(i, j) + real(e0(i, j), wp), "vice")
             call same(error, st%vsno(i, j), 2.0_wp*vs0(i, j), "vsno")
             call same(error, st%aice0(i, j), 0.5_wp*ai0(i, j), "aice0")
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             if (st%ice_err(i, j) /= e0(i, j) + 1_int32) call test_failed(error, "ice_err canary")
             if (allocated(error)) return
          end do
       end do
       call st%exit_data()
       call check(error,.not. st%mapped, "exit_data unmaps")
+900   continue
       call st%destroy()
    end subroutine test_device_canary
 
@@ -386,7 +388,7 @@ contains
                call same(error, st%aice(i, j), 0.0_wp, "ghost aice untouched")
                call same(error, st%aice0(i, j), 1.0_wp, "ghost aice0 untouched")
             end if
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             if (st%ice_err(i, j) /= 0_int32) call test_failed(error, "no error bits on a finite state")
             if (allocated(error)) return
          end do
@@ -409,6 +411,7 @@ contains
             if (allocated(error)) return
          end do
       end do
+900   continue
       call st%exit_data()
       call st%destroy()
    end subroutine test_update_state
@@ -440,26 +443,26 @@ contains
          do i = 1, NX
             if (st%ice_err(i, j) /= 0_int32) then
                nbad = nbad + 1
-               if (allocated(error)) return
-               if (allocated(error)) return
+               if (allocated(error)) goto 900
                call check(error, i == ib .and. j == jb, "error bit only on the poisoned owned cell")
             end if
          end do
       end do
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, nbad, 1, "exactly one flagged cell")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error,.not. ieee_is_finite(st%aice(ib, jb)) .and. .not. ieee_is_finite(st%aice0(ib, jb)), &
                  "aice and aice0 stay non-finite")
       if (allocated(error)) return
       call ice_err_reduce(st%ice_err, NX, NY, NG + 1, NG + NXP, NG + 1, NG + NYP, &
                           st%i_offset_global, st%j_offset_global, st%nx_global, ICE_ERR_FATAL_MASK, sm)
       call check(error, iand(sm%mask, ICE_ERR_NONFINITE) /= 0_int32, "reduction sees the bit")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, int(sm%count(5)), 1, "one cell carries bit 5 (NONFINITE)")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, sm%first_idx == int(jb - NG - 1, int64)*NXP + int(ib - NG, int64), &
                  "first offender global index")
+900   continue
       call st%exit_data()
       call st%destroy()
    end subroutine test_update_state_nan
@@ -604,26 +607,27 @@ contains
                         st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
       !$acc update self(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
       call check(error, maxval(abs(st%aicen_init - st%aicen)) == 0.0_wp, "device aicen = seeded host aicen")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, maxval(abs(st%vicen_init - st%vicen)) == 0.0_wp, "device vicen = seeded host vicen")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, maxval(abs(st%vsnon_init - st%vsnon)) == 0.0_wp, "device vsnon = seeded host vsnon")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, maxval(abs(st%Tsfcn_init - (st%qicen(:, :, :, NILYR) + st%sicen(:, :, :, 1)))) &
                  <= 1.0e-6_wp*maxval(abs(st%qicen)), "device qicen/sicen = seeded host values")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, any(st%aicen_init /= 0.0_wp), "the seeded slab is non-zero on the device")
       call probe_device2(NX, NY, NCAT, st%Tsfcn, st%qsnon, st%aice0, st%aice, st%vice, st%vsno, st%ice_err, &
                          st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
       !$acc update self(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, maxval(abs(st%aicen_init - st%Tsfcn)) == 0.0_wp, "device Tsfcn = seeded host Tsfcn")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, maxval(abs(st%vicen_init - st%qsnon(:, :, :, 1))) == 0.0_wp, "device qsnon = seeded host qsnon")
       call same(error, st%vsnon_init(3, 3, 1), 0.5_wp + 10.0_wp*0.5_wp, "device aice0 + 10 aice")
       call same(error, st%Tsfcn_init(3, 3, 1), 1.0_wp + 100.0_wp*0.05_wp + 0.0_wp, "device vice + 100 vsno + ice_err (cleared)")
       if (allocated(error)) return
       call seed_check(error, st, 0.5_wp, 2.0_wp, 0.1_wp, -20.0_wp, -1.8_wp, 3)
+900   continue
       call st%exit_data()
       call st%destroy()
    end subroutine test_seed_device
@@ -641,16 +645,17 @@ contains
       call ice_state_seed_uniform(st, 1.5_wp, 1.0_wp, 0.0_wp, -5.0_wp, -1.8_wp, ierr)
       call check(error, ierr, ICE_SEED_BAD_ARG, "aice > 1")
       call ice_state_seed_uniform(st, 0.5_wp, 0.0_wp, 0.0_wp, -5.0_wp, -1.8_wp, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_SEED_BAD_ARG, "occupied with zero thickness")
       call ice_state_seed_uniform(st, 0.5_wp, 1000.0_wp, 0.0_wp, -5.0_wp, -1.8_wp, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_SEED_BAD_ARG, "thickness beyond the top bound")
       call ice_state_seed_uniform(st, 0.5_wp, 1.0_wp, nan, -5.0_wp, -1.8_wp, ierr)
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, ierr, ICE_SEED_BAD_ARG, "non-finite snow depth")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(st%aicen == 0.0_wp) .and. all(st%qicen == 0.0_wp), "arrays untouched on refusal")
+900   continue
       call st%destroy()
    end subroutine test_seed_refusals
 
@@ -668,37 +673,38 @@ contains
       if (allocated(error)) return
       call st%register_restart(reg)
  call check(error, reg%n, 1 + 4 + 2*NILYR + 1 + 3, "entry count: version + 4 + qicen/sicen per layer + qsnon + 3 structure scalars")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, trim(reg%entries(1)%tag) == "ice_state_version" .and. reg%entries(1)%rank == 0, &
                  "version scalar first")
       call same(error, st%state_version, ICE_STATE_VERSION, "state_version = 2")
       call same(error, ICE_STATE_VERSION, 2.0_wp, "ICE_STATE_VERSION is 2")
       if (allocated(error)) return
       do e = 1, reg%n
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, reg%entries(e)%optional, "every ice entry is optional")
          if (reg%entries(e)%rank == 3) then
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             call check(error, reg%entries(e)%nx_phys == NX .and. reg%entries(e)%ny_phys == NY .and. &
                        reg%entries(e)%ng == 0, "full ghosted local array")
-            if (allocated(error)) return
+            if (allocated(error)) goto 900
             call check(error, reg%entries(e)%nk == NCAT, "third extent is ncat")
          end if
       end do
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, trim(reg%entries(2)%tag) == "ice_aicen" .and. trim(reg%entries(5)%tag) == "ice_Tsfcn", &
                  "state tags")
       do k = 1, NILYR
          write (want, "(a,i0)") "ice_qicen_k", k
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, trim(reg%entries(4 + 2*k)%tag) == trim(want), trim(want))
          write (want, "(a,i0)") "ice_sicen_k", k
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, trim(reg%entries(5 + 2*k)%tag) == trim(want), trim(want))
       end do
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, trim(reg%entries(reg%n - 3)%tag) == "ice_qsnon_k1" .and. trim(reg%entries(reg%n)%tag) == "ice_nslyr", &
                  "snow layer tag, then the structure scalars")
+900   continue
       call st%destroy()
    end subroutine test_restart_registration
 
@@ -758,16 +764,17 @@ contains
       if (allocated(error)) return
       call check(error, rb%entries(1)%found .and. rb%entries(2)%found, "version scalar and arrays found in the file")
       call same(error, b%state_version, 2.0_wp, "version read back")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(a%aicen == b%aicen) .and. all(a%vicen == b%vicen) .and. all(a%vsnon == b%vsnon), &
                  "aicen/vicen/vsnon bitwise")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(a%Tsfcn == b%Tsfcn), "Tsfcn bitwise")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(a%qicen == b%qicen) .and. all(a%sicen == b%sicen), "qicen/sicen bitwise (every layer)")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, all(a%qsnon == b%qsnon), "qsnon bitwise")
       open (newunit=lun, file=FN, status="old")
+900   continue
       close (lun, status="delete")
       call a%destroy()
       call b%destroy()
@@ -809,20 +816,20 @@ contains
       call ocean_state_enter_data(state)
 
       call check(error, state%ice%is_init, "the SIS2 slot is live (the test would be vacuous otherwise)")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error,.not. state%ice%cice%is_init .and. .not. state%ice%cice%mapped, &
                  "cice slot neither initialised nor mapped by the parent enter_data")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error,.not. allocated(state%ice%cice%aicen), "cice arrays not allocated")
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, state%ice%cice%bytes() == 0_int64, "cice slot contributes 0 bytes")
       with_slot = state%ice%bytes()
-      if (allocated(error)) return
+      if (allocated(error)) goto 900
       call check(error, with_slot > 0_int64, "SIS2 slot bytes are counted")
 
       call ocean_state_build_restart_registry(state, grid, reg)
       do e = 1, reg%n
-         if (allocated(error)) return
+         if (allocated(error)) goto 900
          call check(error, index(reg%entries(e)%tag, "ice_state_version") == 0 .and. &
                     index(reg%entries(e)%tag, "ice_aicen") == 0 .and. index(reg%entries(e)%tag, "ice_vicen") == 0 &
                     .and. index(reg%entries(e)%tag, "ice_vsnon") == 0 .and. index(reg%entries(e)%tag, "ice_Tsfcn") == 0 &
@@ -832,6 +839,7 @@ contains
          if (allocated(error)) exit
       end do
       call ocean_state_exit_data(state)
+900   continue
       call state%destroy()
    end subroutine test_sis2_untouched
 
