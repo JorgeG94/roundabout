@@ -969,12 +969,12 @@ contains
    ! ------------------------------------------------------------------
 
    function ice_rho(ice) result(rho)
-      !! The ice density of the core that ran: the CICE parameter bundle's `rhoi` (917) under `cice_c`, the
-      !! SIS2-derived column's `ICE_RHO_ICE` (905) otherwise.
+      !! The ice density of the core that ran: the CICE parameter bundle's `rhoi` (917) on the CICE state, the
+      !! SIS2-derived column's `ICE_RHO_ICE` (905) on the SIS2 state (also under `dyn_scheme = "cice_c"`).
       use rdb_ice_state, only: ocean_sea_ice_t
       type(ocean_sea_ice_t), intent(in) :: ice
       real(wp) :: rho
-      rho = merge(ice%dync%p%c%rhoi, ICE_RHO_ICE, ice%dync%enable)
+      rho = merge(ice%dync%p%c%rhoi, ICE_RHO_ICE, ice%cice%is_init)
    end function ice_rho
 
    subroutine frozen_stats(label, nsteps, margin, uavg, vavg, ke, ok, rho)
