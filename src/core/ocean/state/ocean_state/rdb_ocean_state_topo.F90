@@ -1,7 +1,7 @@
 submodule(rdb_ocean_state) rdb_ocean_state_topo
    !! Host-only formula-bathymetry setter bodies (see `rdb_ocean_state.F90` for the public
    !! interface).
-   use rdb_constants, only: PI
+   use rdb_constants, only: PI, LAND_DEPTH_THRESHOLD
    use rdb_safe_math, only: safe_exp, safe_sin, safe_cos, safe_pow
    implicit none
 
@@ -407,5 +407,52 @@ contains
          end do
       end do
    end subroutine set_bathymetry_neverworld2
+
+   module subroutine set_bathymetry_benchmark(b, grid, max_depth)
+      !! Public only for the unit-test suite (no production module imports it);
+      !! ignore when developing production code in other modules.
+      !!
+      !! Fill `b(:,:)` with the **benchmark** basin bathymetry (MOM6
+      !! `TOPO_CONFIG = "benchmark"`): a sector with a re-entrant channel in
+      !! the south and a wavy, deepening-northward floor.  In normalised
+      !! coordinates
+      !!
+      !!     x = (i_phys - 0.5)/nx_global,   y = (j_phys - 0.5)/ny_global
+      !!
+      !! (equal to `(lon - lon_west)/len_lon`, `(lat - lat_south)/len_lat` at a
+      !! cell centre of a uniform grid, so the depth does not depend on the
+      !! grid spacing or units) the depth is
+      !!
+      !!     D = -2·max_depth · ( y·(1 + 0.6·cos(4πx)) + 0.75·exp(-6y)
+      !!                          + 0.05·cos(10πx) - 0.7 )
+      !!
+      !! clipped above at `max_depth`; a cell with D below
+      !! `LAND_DEPTH_THRESHOLD` is set to 0 (land), so the wet/dry mask
+      !! seeded downstream from `b` is the benchmark coastline.
+      !!
+      !! GHOST ROWS: the loop covers the FULL array including ghosts (the
+      !! formula is evaluated at the extrapolated coordinate), so no ghost is
+      !! left at the alloc-time zero (the EOS-fallback footgun).
+      !! MPI: global indices via `i_offset_global`/`j_offset_global`.
+      !! Host only - call `enter_data` afterwards.
+      real(wp), intent(inout) :: b(:, :)
+      type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in) :: max_depth
+      real(wp) :: x, y, d
+      integer :: i, j
+
+      do j = 1, size(b, 2)
+         y = (real(j - grid%nghost + grid%j_offset_global, wp) - 0.5_wp)/real(grid%ny_global, wp)
+         do i = 1, size(b, 1)
+            x = (real(i - grid%nghost + grid%i_offset_global, wp) - 0.5_wp)/real(grid%nx_global, wp)
+            d = -2.0_wp*max_depth*(y*(1.0_wp + 0.6_wp*safe_cos(4.0_wp*PI*x)) &
+                                   + 0.75_wp*safe_exp(-6.0_wp*y) &
+                                   + 0.05_wp*safe_cos(10.0_wp*PI*x) - 0.7_wp)
+            if (d > max_depth) d = max_depth
+            if (d < LAND_DEPTH_THRESHOLD) d = 0.0_wp
+            b(i, j) = d
+         end do
+      end do
+   end subroutine set_bathymetry_benchmark
 
 end submodule rdb_ocean_state_topo

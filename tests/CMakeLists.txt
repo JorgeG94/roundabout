@@ -191,6 +191,7 @@ set(RDB_TESTS
     "test_ocean_bathymetry_fill|test_ocean_bathymetry_fill|collect_ocean_bathymetry_fill_tests|ocean_bathymetry_fill|ocean"
     "test_ocean_topo_isomip_plus|test_ocean_topo_isomip_plus|collect_ocean_topo_isomip_plus_tests|ocean_topo_isomip_plus|ocean"
     "test_ocean_neverworld2|test_ocean_neverworld2|collect_ocean_neverworld2_tests|ocean_neverworld2|ocean"
+    "test_ocean_topo_benchmark|test_ocean_topo_benchmark|collect_ocean_topo_benchmark_tests|ocean_topo_benchmark|ocean"
     "test_ocean_layer_rho_init|test_ocean_layer_rho_init|collect_ocean_layer_rho_init_tests|ocean_layer_rho_init|ocean"
     "test_ocean_thickness_config|test_ocean_thickness_config|collect_ocean_thickness_config_tests|ocean_thickness_config|ocean"
     "test_ocean_kpp|test_ocean_kpp|collect_ocean_kpp_tests|ocean_kpp|ocean"

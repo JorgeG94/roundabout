@@ -128,6 +128,7 @@ module rdb_ocean_state
    public :: seed_h_layer_uniform_z_impl
    public :: topo_length_to_grid_units, grid_config_is_geographic
    public :: set_bathymetry_neverworld2
+   public :: set_bathymetry_benchmark
    public :: set_bathymetry_island
    public :: set_bathymetry_isomip_plus
    public :: isomip_plus_bx, isomip_plus_by
@@ -498,6 +499,14 @@ module rdb_ocean_state
          real(wp), intent(in) :: max_depth, nl_continent_amp, nl_roughness_amp
          real(wp), intent(in) :: min_depth
       end subroutine set_bathymetry_neverworld2
+
+      module subroutine set_bathymetry_benchmark(b, grid, max_depth)
+            !! See submodule [[rdb_ocean_state_topo]].
+         implicit none
+         real(wp), intent(inout) :: b(:, :)
+         type(hgrid_t), intent(in) :: grid
+         real(wp), intent(in) :: max_depth
+      end subroutine set_bathymetry_benchmark
 
       module subroutine ocean_state_build_restart_registry(state, grid, reg)
             !! See submodule [[rdb_ocean_state_restart]].

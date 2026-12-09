@@ -533,12 +533,13 @@ contains
              trim(cfg%ocean%topo%topo_config) /= "spoon" .and. &
              trim(cfg%ocean%topo%topo_config) /= "seamount" .and. &
              trim(cfg%ocean%topo%topo_config) /= "neverworld2" .and. &
+             trim(cfg%ocean%topo%topo_config) /= "benchmark" .and. &
              trim(cfg%ocean%topo%topo_config) /= "island" .and. &
              trim(cfg%ocean%topo%topo_config) /= "double_drake" .and. &
              trim(cfg%ocean%topo%topo_config) /= "isomip_plus" .and. &
              trim(cfg%ocean%topo%topo_config) /= "file") then
             call logger%error("Invalid topo_config = '"//trim(cfg%ocean%topo%topo_config)// &
-                              "': must be 'flat', 'spoon', 'seamount', 'neverworld2', "// &
+                              "': must be 'flat', 'spoon', 'seamount', 'neverworld2', 'benchmark', "// &
                               "'island', 'double_drake', 'isomip_plus', or 'file'")
             has_error = .true.
          end if
