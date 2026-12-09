@@ -86,7 +86,7 @@ type field (default)  ->  registered in the group's register_* routine
 ## Default-off / bit-identity
 
 The default must be the value that reproduces existing behaviour. Established
-conventions in the tree: `0.0` (e.g. `nu_h`, `nu_4`), `.false.` (every `enable`
+conventions in the tree: `0.0` (e.g. `nu_h`, `nu_4`), `false` (every `enable`
 master switch), a negative sentinel ("unset, derive it" — `ah_bg = -1.0`,
 `bkgnd_kd_min = -1.0`), a `1.0` multiplier, or `huge` as "no ceiling"
 (`kv_max` / `kd_max`). The kernel is gated so that the default changes nothing —

@@ -420,7 +420,7 @@ convention. Melt stays net positive everywhere after day 1 except brief,
 small (≥ −0.43 m yr⁻¹) local refreezing patches from day ~13 on near the
 grounding line, where the far-field sample runs coldest.
 
-**The shipped namelist now starts balanced** (`trim_ic_for_p_surf = .true.`, 2026-11-18), so the
+**The shipped input now starts balanced** (`trim_ic_for_p_surf = true`, 2026-11-18), so the
 table above is the run WITHOUT that option. The reference-density ice load does not balance the
 stratified column under the shelf, and the barotropic mode adjusts to the imbalance in the first
 days (`En` 2.628E-06 at day 1). With the balanced start, same binary (beta 73eccdded, one V100):
@@ -450,7 +450,7 @@ The new-defaults effect, isolated by itself, is much smaller. An A/B
 on the identical binary (same code as `bee159376`) with ONLY
 `hvel_mom6`/`bbl_glue`/`visc_rem_chain`/`frhat_scheme` toggled —
 everything else, including the age of the code, held fixed — measured
-`En` 4.713E-04 (old: both groups `.false.`, `frhat_scheme="arithmetic"`)
+`En` 4.713E-04 (old: both groups `false`, `frhat_scheme="arithmetic"`)
 vs 4.121E-04 (new, as shipped) at day 30, and mean melt 7.266 vs
 7.111 m yr⁻¹: **the flip moves this case by −13 % in En and −2 % in
 melt**, not by an order of magnitude. Logs:

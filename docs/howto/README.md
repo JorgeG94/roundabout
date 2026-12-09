@@ -135,7 +135,7 @@ detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and the "Gotchas" section
   `test_ocean_conservation_salt_heat`.
 - **Default-off = bit-identity** (rule 1 above, restated because it's the one most
   often forgotten): the default value must reproduce existing behaviour
-  (`0.0` / `.false.` / a sentinel / a `1.0` multiplier), and the kernel must be
+  (`0.0` / `false` / a sentinel / a `1.0` multiplier), and the kernel must be
   gated so an un-set knob changes nothing.
 
 ## Working with an LLM coding assistant here

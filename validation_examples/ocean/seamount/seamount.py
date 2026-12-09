@@ -99,7 +99,7 @@ def build_model():
             # "Pure dyn-core test": no interior closure, no boundary
             # layer at all. PacanowskiPhilander(enabled=False) ->
             # use_closure=false; KPP(enabled=False) -> use_kpp=
-            # .false. (KPP defaults ON in the schema). Composing
+            # false (KPP defaults ON in the schema). Composing
             # KPP(enabled=False) with no EPBL(...) is EXACTLY the
             # deliberate "no boundary-layer scheme" case
             # NoBoundaryLayerWarning documents -- expected and fine

@@ -38,7 +38,7 @@ else.
 Horizontal grids are selected by `[ocean.grid] grid_config`:
 `cartesian` (default), `spherical` lon-lat sector, `supergrid` (MOM6
 mosaic reader), and `tripolar` (Murray 1996 bipolar Arctic cap closed by
-a single-rank north fold).
+a north fold, bit-identical on any rank count).
 
 ## 2. Governing Equations
 
@@ -581,7 +581,9 @@ closure is active in which regime, and its tunable knobs, is tabulated in
   in-situ builders are still refused fail-loud); it is never added to
   `sf%p_surf`, so the
   `eta_forcing` seam carries the load ANOMALY only and the datum carries
-  the rest exactly once.  Single-rank, `fv_mom6` + sigma / z_fixed only.
+  the rest exactly once.  `fv_mom6` + sigma / z_fixed only; runs decomposed,
+  bit-identical to one rank (refused on more than one rank: a file draft, the
+  tripolar fold, bulk forcing, any edge other than wall or periodic).
 - **Ice-shelf basal melt** (`[ocean.cavity_melt]`, default off ⇒
   bit-identical) — the Holland & Jenkins (1999) three-equation
   interface on every ice-covered column, once per thermo step,
@@ -665,14 +667,15 @@ closure is active in which regime, and its tunable knobs, is tabulated in
   configuration is bit-identical.
 - **Interior land masking** (static free-slip walls via metric-zeroing)
   and **dynamic wet/dry** (`[ocean.wetdry]`; sigma only,
-  single-rank, positive-definite outflow limiter).
+  positive-definite outflow limiter; decomposed on wall, periodic, Flather and
+  tidal edges, see `docs/CAPABILITIES_AND_LIMITATIONS.md`).
 - **Sea ice** (`[ocean.ice]`, default off) — SIS2 port: Winton column
   thermodynamics, multi-category ITD, category transport, C-grid EVP
-  dynamics, snowfall, Archimedes snow-ice flooding. Single-rank,
-  wall/periodic edges, or a tripolar north fold (the SIS2 EVP and the CICE
-  C-grid EVP `dyn_scheme = "cice_c"` on any rank count); the CICE-port
+  dynamics, snowfall, Archimedes snow-ice flooding. Runs on any rank count
+  on wall/periodic edges or a tripolar north fold (the SIS2 EVP and the CICE
+  C-grid EVP `dyn_scheme = "cice_c"`); the CICE-port
   scheme `scheme = "cice"` runs on any rank count on wall/periodic edges
-  (not yet with the fold).
+  and under the fold.
 
 Most new-physics knobs default off ⇒ bit-identical; KPP and the ALE remap
 are the on-by-default exceptions. Each path is guarded by an analytical
@@ -695,8 +698,8 @@ the interval (steps `dt_therm_ratio, 2*dt_therm_ratio, ...`) right after the
 drain that closes the last window.  Without windowed advection the remap stays
 on the thermo step (unchanged).
 
-`[ocean.vmix] diabatic_first` (default `.true.`, unchanged behaviour)
-orders the interval at `dt_therm_ratio > 1`; `.false.` is ACCESS-OM3
+`[ocean.vmix] diabatic_first` (default `true`, unchanged behaviour)
+orders the interval at `dt_therm_ratio > 1`; `false` is ACCESS-OM3
 (`DIABATIC_FIRST = False`): the thermo work and the ALE remap close the
 interval (steps `N, 2N, ...`) while the GM coefficient chain keeps leading it.
 Lateral tracer diffusion (hdiff + Redi, full tracer dt) runs at the interval end, after the drain. Per-item placement table: `docs/howto/tracer_advect_cadence.md`.
@@ -911,12 +914,12 @@ regenerated from the live schema and is the authority for them.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `output_to_file` | `.false.` | Enable file output |
+| `output_to_file` | `false` | Enable file output |
 | `output_dir` | `"./output"` | Output directory |
 | `restart_interval` | 0.0 | Restart file interval (s; 0 = none) |
-| `compress_output` | `.false.` | Enable deflate compression |
+| `compress_output` | `false` | Enable deflate compression |
 | `compress_level` | 1 | Deflate level (1–9) |
-| `use_io_server` | `.false.` | Dedicated I/O rank per node. **Not supported on the ocean path** — the driver warns and the diag manager writes serial per-rank NetCDF. |
+| `use_io_server` | `false` | Dedicated I/O rank per node. **Not supported on the ocean path** — the driver warns and the diag manager writes serial per-rank NetCDF. |
 | `bathymetry_file` | `""` | NetCDF bathymetry file (empty = formula / flat) |
 | `restart_file` | `""` | Warm start from restart file |
 
@@ -1015,7 +1018,7 @@ size and the PP81 / KPP constants.
 | Parameter | Default | Description |
 |---|---|---|
 | `nz_layers` | 2 | Number of vertical layers |
-| `use_multilayer` | `.false.` | Enable the coupled vertical layer stack |
+| `use_multilayer` | `false` | Enable the coupled vertical layer stack |
 | `rho_0` | 1000.0 | Reference density (kg/m³). **Dead on the ocean path** — nothing reads `cfg%rho_0`. The live reference density is `[ocean.ic] rho_0` (default 1035), which feeds the EOS *and* both PGF reference densities. |
 | `kpp_ri_crit` | 0.3 | Critical bulk Richardson number for the KPP boundary-layer depth |
 | `kpp_cs_nonlocal` | 6.3 | KPP non-local (counter-gradient) transport coefficient |
@@ -1071,7 +1074,7 @@ The density kernel itself is selected by `[ocean.eos]`.
 | `rho_target_profile` | `"uniform"` | `rho`/`hycom` target densities: `"uniform"` (the light→dense linspace — default, byte-identical) or `"list"` (`rho_target_list`; MOM6 target densities from a list/file, e.g. OM4's `HYBRID:` sigma-2 list). A uniform list is a poor fit where most of the volume sits in a narrow density range. **Fails loud** on any other coordinate. |
 | `rho_target_list` | unset | `rho_target_profile = "list"`: the `nz_layers+1` interface potential densities (kg/m³, at `rho_ref_pressure`), lightest (surface) first, strictly increasing. **Fails loud** on the wrong count, a non-increasing entry, or when set under `"uniform"`. |
 | `regrid_time_scale` | 0.0 | ALE regrid time-filter timescale (s). `>0` relaxes the coordinate toward the regrid target by `dt/(τ+dt)` each thermo step (MOM6 `REGRID_TIME_SCALE`), damping grid-motion shock / σ-PGE; `0` = jump to target (default, bit-identical). |
-| `remap_vel_conserve_ke` | `.false.` | If true, rescale the remapped baroclinic velocity anomaly to conserve column KE (capped 1.25×; barotropic mean preserved) — MOM6 `REMAP_VEL_CONSERVE_KE`. Default off ⇒ momentum-only remap (bit-identical). |
+| `remap_vel_conserve_ke` | `false` | If true, rescale the remapped baroclinic velocity anomaly to conserve column KE (capped 1.25×; barotropic mean preserved) — MOM6 `REMAP_VEL_CONSERVE_KE`. Default off ⇒ momentum-only remap (bit-identical). |
 
 **When you need `thickness_config = "uniform_z"`.** Under a horizontally-uniform
 density stack — the linear density-coordinate IC (`[ocean.ic] rho_lightest` /
@@ -1098,8 +1101,8 @@ Gates test `coord_type == VCOORD_LAGRANGIAN` specifically; other vcoords
 | Parameter | Default | Description |
 |---|---|---|
 | `angstrom_h` | `0.0` | Minimum-thickness floor (m) on the Lagrangian continuity h-update — MOM6 GV%Angstrom_H analogue: `h_new = max(h - dt·div, angstrom_h)`. 0 = off (bit-identical). Recommended run value 1e-3..1e-2 m. **Non-conservative**: injects ≤ angstrom_h×cell-area per floored layer-cell; the mass `Error` diagnostic reflects the true divergence. The tracer update divides by the stored floored thickness, so tracer content is kept and c is diluted; an overdrawn cell (h_new ≤ `H_DIV_EPS`) keeps c, so the floor creates at most angstrom_h×c there. **Not yet supported** with `[ocean.vmix] dt_tracer_advect_ratio > 1` (the windowed drain does not carry the added thickness): `validate_config` refuses it unless `conservative_floor` is on (temporary limitation). |
-| `reset_vanished_u` | `.false.` | Zero the face velocity of a layer vanished on **both** adjacent cells (h ≤ max(angstrom_h, H_VANISHED) on both sides). One-sided faces — a massive-to-thin grounding front — are unchanged so the re-wetting flux survives. |
-| `cfl_ignore_vanished` | `.false.` | Exclude vanished layers (same both-sided criterion) from the console MaxCFL / CFL-panic / `apply_velocity_truncation`. A velocity spike in a vanished layer cannot falsely trigger an abort; the vanished face is zeroed (not CFL-clipped). |
+| `reset_vanished_u` | `false` | Zero the face velocity of a layer vanished on **both** adjacent cells (h ≤ max(angstrom_h, H_VANISHED) on both sides). One-sided faces — a massive-to-thin grounding front — are unchanged so the re-wetting flux survives. |
+| `cfl_ignore_vanished` | `false` | Exclude vanished layers (same both-sided criterion) from the console MaxCFL / CFL-panic / `apply_velocity_truncation`. A velocity spike in a vanished layer cannot falsely trigger an abort; the vanished face is zeroed (not CFL-clipped). |
 
 ### `[ocean.cavity_dyn]`
 
@@ -1117,7 +1120,7 @@ knob list with defaults is in [`docs/generated_nml_knobs.md`](generated_nml_knob
 | `h_min_cavity` | Grounding cutoff (m): less water than this under the ice ⇒ the column is LAND. |
 | `grounded_max_frac` | Fail loud if more than this fraction of the interior columns ground. |
 | `rho_ice` | Ice density, consulted only by `draft_source="thickness"`. |
-| `trim_ic_for_p_surf` | MOM6 `TRIM_IC_FOR_P_SURF` (default `.false.`). The `ρ₀·g·z_draft` load is lighter than the stratified water it displaces by `g∫(ρ−ρ₀)dz`, a depth-uniform bottom-pressure gradient the MOM6 barotropic split adjusts to. With the knob on, the load is kept and each loaded column's initial top moves to the depth `s` where `g∫_{−s}^0 ρ dz = p_ice_ref` (initial `η = z_draft − s`), with T/S evaluated at the trimmed layer centres, so the run starts at rest. Closed form: requires `[ocean.eos] eos="linear"` and `[ocean.zinit] enable, source="linear"`; fails loud otherwise. |
+| `trim_ic_for_p_surf` | MOM6 `TRIM_IC_FOR_P_SURF` (default `false`). The `ρ₀·g·z_draft` load is lighter than the stratified water it displaces by `g∫(ρ−ρ₀)dz`, a depth-uniform bottom-pressure gradient the MOM6 barotropic split adjusts to. With the knob on, the load is kept and each loaded column's initial top moves to the depth `s` where `g∫_{−s}^0 ρ dz = p_ice_ref` (initial `η = z_draft − s`), with T/S evaluated at the trimmed layer centres, so the run starts at rest. Closed form: requires `[ocean.eos] eos="linear"` and `[ocean.zinit] enable, source="linear"`; fails loud otherwise. |
 
 ### `[ocean.cavity_melt]`
 
