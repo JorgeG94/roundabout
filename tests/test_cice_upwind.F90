@@ -1842,6 +1842,7 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
                               s%sice_c, s%qsno_c, s%fresh, s%fsalt, s%fhocn, s%ice_err, res)
       call check(error, res%cfg, TRANSPORT_CFG_RANGE, "range without a ghost ring refused")
       if (allocated(error)) return
+      call sim_pull(s)   ! the refused calls ran on the device state
       call state_diff(s, ref, worst, .false.)
       if (.not. (worst == 0.0_wp)) call test_failed(error, "refused calls leave the state alone")
       call check(error, TRANSPORT_CFG_OK == 0 .and. TRANSPORT_CFG_WORKSPACE /= 0, "codes")

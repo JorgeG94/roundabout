@@ -181,7 +181,11 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
 
       !$acc update self(sf%Q_heat, sf%Q_salt, sf%fw_net, sf%Q_salt_tracer, sf%sw_net, sf%salt_fw)
-      !$acc update self(sf%q_sw, sf%evap, sf%lprec, sf%accum)
+      !$acc update self(sf%q_sw, sf%evap, sf%lprec)
+      ! `accum` is allocated only on a slot built with the interval mean on
+      if (sf%accum_on) then
+         !$acc update self(sf%accum)
+      end if
    end subroutine pull_assembled
 
    subroutine assemble_all(grid, ms, sf)

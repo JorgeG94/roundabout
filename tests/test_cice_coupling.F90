@@ -394,6 +394,7 @@ contains
          call ice_cice_apply_window(g, bc, av, sf, sss, ierr, fresh_mass_out=fw, window_expected=win)
          call check(error, ierr, ICE_ADAPT_OK, "apply_window")
          if (allocated(error)) goto 900
+         !$acc update self(av%acc_fhocn)
          call check(error, av%n_acc == 0.0_wp .and. av%t_acc == 0.0_wp .and. owned_max(av%acc_fhocn) == 0.0_wp, &
                     "the window is reset after the hand-off")
          if (comps) then

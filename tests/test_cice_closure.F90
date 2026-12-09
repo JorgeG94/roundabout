@@ -189,11 +189,8 @@ contains
       integer :: p
 
       p = index(s, a)
-      if (p == 0) then
-         r = s
-      else
-         r = s(1:p - 1)//b//s(p + len(a):)
-      end if
+      if (p == 0) error stop "test_cice_closure: replace(): needle not found in the case text: "//a
+      r = s(1:p - 1)//b//s(p + len(a):)
    end function replace
 
    function uni_nml(geom) result(nml)
@@ -518,6 +515,7 @@ contains
          !$acc update self(sf%q_sw, sf%q_lw, sf%q_lat, sf%q_sens, sf%q_fus, sf%evap, sf%lprec, sf%fprec)
          !$acc update self(sf%heat_content_lprec, sf%heat_content_fprec)
          !$acc update self(sf%fw_net, sf%seaice_melt, sf%Q_salt_tracer, sf%p_surf)
+         !$acc update self(sf%vprec, sf%lrunoff, sf%frunoff)
       end associate
    end subroutine pull_sf
 
@@ -2181,8 +2179,14 @@ contains
       end if
       do n = 1, 6
          call one_step(ea, cfg_a, ta, ok)
+         call check(error, ok, "A post-checkpoint step ran")
+         if (allocated(error)) then
+            call finish_engine(ea)
+            return
+         end if
       end do
       call pull_sf(ea)
+      !$acc update self(ea%state%surface_flux%p_ice_load)
       call make_engine(eb, cfg_b, nml, ok, restart_file=FN_RT, t0=t0, step0=step0)
       call check(error, ok, "engine B (restart) setup failed")
       if (allocated(error)) then
@@ -2192,8 +2196,15 @@ contains
       tb = t0
       do n = 1, 6
          call one_step(eb, cfg_b, tb, ok)
+         call check(error, ok, "B step ran")
+         if (allocated(error)) then
+            call finish_engine(eb)
+            call finish_engine(ea)
+            return
+         end if
       end do
       call pull_sf(eb)
+      !$acc update self(eb%state%surface_flux%p_ice_load)
       !$acc update self(ea%state%multilayer%h_layer, eb%state%multilayer%h_layer)
       call check(error, all(ea%state%surface_flux%p_surf == eb%state%surface_flux%p_surf), "p_surf is bitwise after the resume")
       if (.not. allocated(error)) call check(error, all(ea%state%surface_flux%p_ice_load == eb%state%surface_flux%p_ice_load), &

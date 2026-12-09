@@ -269,6 +269,9 @@ contains
       integer, intent(out) :: status
 
       if (scn_ghost) then
+         ! the host copy is stale after the step's thermodynamics ran on the device: pull before the edit, or the
+         ! whole-array push below reverts the device state to the seeded one
+         !$acc update self(ctx%cice%aicen, ctx%cice%aice0)
          ctx%cice%aicen(1, 1, :) = 0.1_wp
          call push_state_ring(ctx%cice)
       end if
