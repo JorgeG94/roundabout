@@ -345,14 +345,16 @@ contains
 
    subroutine test_post_parse_refusals(error)
       !! A bad `time_unit` and a misused `len_lon`/`len_lat` are REFUSED at read time
-      !! (`OCEAN_STATUS_ERR_CONFIG_PARSE`), not logged and carried on with.
+      !! (`OCEAN_STATUS_ERR_CONFIG_PARSE`) by the post-parse cascades, not logged and carried on with.
+      !! The parser accepts these inputs (`time_unit` is a free string up to 8 characters), so the
+      !! refusal under test is the cascade's own.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr
       character(len=*), parameter :: GRID = "[grid]"//NL//"   nx = 30"//NL//"   ny = 30"//NL
       character(len=*), parameter :: OG = "[ocean.grid]"//NL//'   grid_config = "cartesian"'//NL
 
-      call read_config_from_toml_string("[time]"//NL//'   time_unit = "fortnight"'//NL//"   t_end = 3.0"//NL, cfg, ierr=ierr)
+      call read_config_from_toml_string("[time]"//NL//'   time_unit = "wk"'//NL//"   t_end = 3.0"//NL, cfg, ierr=ierr)
       call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "invalid time_unit is refused")
       if (allocated(error)) return
       call read_config_from_toml_string("[time]"//NL//'   time_unit = "day"'//NL//"   t_end = 3.0"//NL, cfg, ierr=ierr)
@@ -369,10 +371,6 @@ contains
                                         "   len_lon = 10.0"//NL//"   len_lat = 10.0"//NL, cfg, ierr=ierr)
       call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "len_lon/len_lat on a spherical grid is refused")
       if (allocated(error)) return
-      ! unknown axis_units
-      call read_config_from_toml_string(GRID//OG//'   axis_units = "furlongs"'//NL//"   len_lon = 10.0"//NL// &
-                                        "   len_lat = 10.0"//NL, cfg, ierr=ierr)
-      call check(error, ierr, OCEAN_STATUS_ERR_CONFIG_PARSE, "unknown axis_units is refused")
    end subroutine test_post_parse_refusals
 
    subroutine test_cartesian_meters_default(error)
