@@ -5,16 +5,13 @@ module rdb_ocean_diag
    !! (instantaneous / MEAN / MAX / MIN / INTEGRAL) and an output vertical
    !! grid.  Design points:
    !!
-   !!   1. **Pull model, not push.**  Kernels write to `state` and stay
-   !!      diag-agnostic: never call a diag `send` from a slot's kernel and
-   !!      never add diagnostic code to one.  This manager iterates its
-   !!      registry on each cadence fire, fills a device-side buffer through
-   !!      a procedure-pointer fill (`rdb_ocean_diag_fills`,
-   !!      `rdb_ocean_diag_derived`), remaps onto the configured output
-   !!      vertical grid (layer->z / sigma / z* / density), accumulates time
-   !!      means, and copies H<-D only when a diagnostic fires.  A slot that
-   !!      exposes a new derived quantity adds a fill and a registry entry;
-   !!      its kernel stays untouched.
+   !!   1. **Pull model, not push.**  Kernels write to `state` and stay diag-agnostic: never call a
+   !!      diag `send` from a slot's kernel. This manager iterates its registry on each cadence
+   !!      fire, fills a device-side buffer through a procedure-pointer fill
+   !!      (`rdb_ocean_diag_fills`, `rdb_ocean_diag_derived`), remaps onto the configured output
+   !!      vertical grid (layer->z / sigma / z* / density), accumulates time means, and copies
+   !!      H<-D only when a diagnostic fires. A new derived quantity adds a fill and a registry
+   !!      entry; its kernel stays untouched.
    !!
    !!   2. **Compute-side remap.**  Vertical remap and time accumulation
    !!      happen on the compute rank before the write, so the writer only
@@ -57,12 +54,10 @@ module rdb_ocean_diag
 
    abstract interface
       subroutine diag_fill_proc(state_handle, buf)
-         !! Fill routine signature.  `state_handle` is polymorphic so
-         !! this module stays decoupled from `ocean_state_t` (which
-         !! itself composes `ocean_diag_t`).  Implementations live in
-         !! `rdb_ocean_diag_fills` and do a `select type` cast to the
-         !! concrete ocean state inside the body.  `buf` is the
-         !! pre-allocated output buffer the manager owns.
+          !! Fill routine signature.  `state_handle` is polymorphic so this module stays decoupled
+          !! from `ocean_state_t` (which composes `ocean_diag_t`). Implementations live in
+          !! `rdb_ocean_diag_fills` and `select type` to the concrete ocean state. `buf` is the
+          !! pre-allocated output buffer the manager owns.
          import :: wp
          implicit none
          class(*), intent(in) :: state_handle
@@ -70,12 +65,9 @@ module rdb_ocean_diag
       end subroutine diag_fill_proc
 
       subroutine diag_emit_proc(diag, ivar, t)
-         !! Optional post-fire emit hook.  Called by `step` once per
-         !! cadence-fire AFTER the log line; used by the NetCDF
-         !! writer to append a slice for the var that just fired.
-         !! Kept abstract so the diag module stays free of NetCDF /
-         !! I/O-server deps — `rdb_ocean_diag_netcdf` provides the
-         !! concrete implementation.
+          !! Optional post-fire emit hook. Called by `step` once per cadence-fire AFTER the log
+          !! line; the NetCDF writer uses it to append a slice. Abstract so this module stays free
+          !! of NetCDF deps; `rdb_ocean_diag_netcdf` provides the implementation.
          import :: wp
          implicit none
          class(*), intent(inout) :: diag
@@ -84,13 +76,11 @@ module rdb_ocean_diag
       end subroutine diag_emit_proc
 
       subroutine diag_remap_proc(state_handle, z_out, layer_buf, output_buf, is_extensive)
-         !! Vertical-remap routine signature.  Called by the manager
-         !! after `fill` when a var's `output_vgrid` is not LAYER.
-         !! `layer_buf` is the manager-owned native-grid scratch the
-         !! fill wrote into; `output_buf` is the remap target on the
-         !! configured output vgrid (z-levels / isopycnals / 2D).
-         !! State-side data needed for the remap (e.g. `h_layer`,
-         !! bathy) is fetched via `select type` on `state_handle`.
+          !! Vertical-remap routine signature. Called by the manager after `fill` when a var's
+          !! `output_vgrid` is not LAYER. `layer_buf` is the native-grid scratch the fill wrote
+          !! into; `output_buf` is the remap target on the output vgrid (z-levels / isopycnals /
+          !! 2D). State data the remap needs (e.g. `h_layer`, bathy) comes via `select type` on
+          !! `state_handle`.
          !!
          !! Conservation contract:  `is_extensive` (forwarded by the
          !! manager from `diag_var_t%is_extensive`) selects the operator.
@@ -118,8 +108,7 @@ module rdb_ocean_diag
    integer, parameter, public :: DIAG_LOC_CORNER = 4  !! south-west corner
 
    ! ---- Vertical-grid tags ----
-   ! Source vgrid: what the model stores.  Output vgrid: what we
-   ! remap to before handing the buffer to the I/O server.
+    ! Source vgrid: what the model stores.  Output vgrid: what we remap to before output.
    integer, parameter, public :: DIAG_VGRID_LAYER = 1
       !! Model layers (k=1 bed, k=nz surface).
    integer, parameter, public :: DIAG_VGRID_Z_FIXED = 2
@@ -187,23 +176,17 @@ module rdb_ocean_diag
       integer :: x_dimid = -1
       integer :: y_dimid = -1
       integer :: xtype = -1
-         !! Resolved NetCDF element type for the DATA variables of this
-         !! stream (`NC_WP` / `NC_R4` — see `rdb_io_netcdf`).  `-1` = unset;
-         !! `open_stream` resolves it from `[ocean.diag]
-         !! output_precision` ("double", the default, => `NC_WP` =>
-         !! byte-identical output).  Held as a bare integer so this module
-         !! stays NetCDF-free; only `rdb_ocean_diag_netcdf` interprets it.
-         !!
-         !! Scope note: this governs the DIAGNOSTIC stream only.  Restarts,
-         !! gauges, coastal output, console conservation totals and
-         !! checksums are unconditionally `NC_WP`/`wp` — there is
-         !! deliberately no knob that can make a restart lossy.
+          !! Resolved NetCDF element type for the DATA variables of this stream (`NC_WP` / `NC_R4`,
+          !! see `rdb_io_netcdf`). `-1` = unset; `open_stream` resolves it from `[ocean.diag]
+          !! output_precision` ("double", the default, => `NC_WP`). A bare integer so this module
+          !! stays NetCDF-free; only `rdb_ocean_diag_netcdf` interprets it.
+          !!
+          !! Scope: this governs the DIAGNOSTIC stream only. Restarts, gauges, console conservation
+          !! totals and checksums are always `NC_WP`/`wp`; no knob makes a restart lossy.
       real(real32), allocatable :: stage(:, :, :)
-         !! Host staging buffer for the fp64 -> fp32 conversion done
-         !! immediately before `nf90_put_var`.  Allocated by `open_stream`
-         !! ONLY when `xtype == NC_R4`, sized to the largest registered
-         !! variable's `output_buffer`; unallocated (zero cost) on the
-         !! default double-precision path.
+          !! Host staging buffer for the fp64 -> fp32 conversion before `nf90_put_var`. Allocated
+          !! by `open_stream` ONLY when `xtype == NC_R4`, sized to the largest registered
+          !! variable's `output_buffer`.
    end type ocean_diag_nc_stream_t
 
    type :: diag_var_t
@@ -216,10 +199,9 @@ module rdb_ocean_diag
       character(len=64)  :: standard_name = ""
 
       ! ---- Source binding ----
-      ! Procedure pointer to the per-var fill routine.  Set at
-      ! `register` time by the slot that owns the source data; the
-      ! manager invokes it on cadence-fire to populate the buffer.
-      ! `nopass` because the registry holds the bind, not the var.
+       ! Procedure pointer to the per-var fill routine. Set at `register` time by the slot that
+       ! owns the source data; invoked on cadence-fire to populate the buffer. `nopass` because
+       ! the registry holds the bind, not the var.
       procedure(diag_fill_proc), pointer, nopass :: fill => null()
       procedure(diag_remap_proc), pointer, nopass :: remap => null()
          !! Optional vertical-remap routine.  Set at register time
@@ -235,13 +217,11 @@ module rdb_ocean_diag
          !! fires when the accumulated dt passes the threshold.
 
       ! ---- Buffers ----
-      ! `output_buffer` is the post-remap buffer that gets shipped
-      ! to the I/O server.  `layer_buffer` is the manager-owned
-      ! native-grid scratch the `fill` routine writes into when a
-      ! remap step is required; for `output_vgrid == LAYER` the
-      ! fill writes directly to `output_buffer` and `layer_buffer`
-      ! stays unallocated.  `accumulator` is the running-sum buffer
-      ! used when `time_op /= DIAG_OP_INSTANT`.
+       ! `output_buffer` is the post-remap buffer that gets written. `layer_buffer` is the
+       ! manager-owned native-grid scratch the `fill` writes into when a remap is required; for
+       ! `output_vgrid == LAYER` the fill writes directly to `output_buffer` and `layer_buffer`
+       ! stays unallocated. `accumulator` is the running-sum buffer used when
+       ! `time_op /= DIAG_OP_INSTANT`.
       real(wp), allocatable :: output_buffer(:, :, :)
       real(wp), allocatable :: layer_buffer(:, :, :)
       real(wp), allocatable :: accumulator(:, :, :)
@@ -252,55 +232,37 @@ module rdb_ocean_diag
 
       ! ---- Region restriction ----
       type(diag_mask_t), allocatable :: mask
-         !! Optional region mask.  When allocated, `fold_sample`
-         !! multiplies each sample by `mask%weight(i, j)` before
-         !! folding into the accumulator — cells outside the region
-         !! contribute zero.  Output buffer shape is unchanged (full
-         !! domain with zeros outside the mask); scalar-aggregating
-         !! reductions land with the Phase D budget plumbing or as
-         !! a Phase C v2 follow-on.
+          !! Optional region mask. When allocated, `fold_sample` multiplies each sample by
+          !! `mask%weight(i, j)` before folding, so cells outside the region contribute zero. The
+          !! output buffer keeps the full-domain shape (zeros outside the mask).
 
       ! ---- Vertical quantity kind ----
       logical :: is_extensive = .false.
-         !! `.false.` (default): field is INTENSIVE — per-unit-thickness
-         !! quantity like temperature, salinity, velocity, density.
-         !! When remapped to a non-LAYER vgrid, the column value is
-         !! weight-averaged across overlapping source layers.
-         !!
-         !! `.true.`: field is EXTENSIVE — already thickness-integrated,
-         !! e.g. tracer content `h·c` (tracer · m), KE per layer (h · 0.5 · |u|²),
-         !! transport per layer (h · u).  When remapped, the column
-         !! values must be conservatively REDISTRIBUTED across the
-         !! target layers (sum preserved), not averaged.
-         !!
-         !! Phase B v1 status: the existing `remap_layer_to_z` is
-         !! intensive-only.  Extensive remap (and the corresponding
-         !! split inside `diag_remap_proc`) lands with isopycnal /
-         !! density-bin remap in Phase E.  Flag is here now so calling
-         !! code can declare intent and the upgrade is non-breaking.
+          !! `.false.` (default): field is INTENSIVE (per-unit-thickness: temperature, salinity,
+          !! velocity, density). When remapped to a non-LAYER vgrid the column value is
+          !! weight-averaged across overlapping source layers.
+          !!
+          !! `.true.`: field is EXTENSIVE (already thickness-integrated, e.g. tracer content `h·c`,
+          !! KE per layer, transport per layer `h·u`). When remapped, column values are
+          !! conservatively REDISTRIBUTED across the target layers (sum preserved), not averaged.
 
       ! ---- Enable gate ----
       logical :: enabled = .true.
-         !! When `.false.` the dispatcher skips this var entirely — no
-         !! `fill_*` kernel, no accumulator fold, no emit — so an
-         !! unrequested diagnostic costs zero GPU work.  Lets a run turn
-         !! off individual default diagnostics it does not want.  Default
-         !! `.true.` ⇒ every registered var runs (bit-identical).
+          !! When `.false.` the dispatcher skips this var entirely (no `fill_*` kernel, no
+          !! accumulator fold, no emit), so an unrequested diagnostic costs zero GPU work.
+          !! Default `.true.`.
 
       ! ---- Vanished-target masking ----
       logical :: has_missing = .false.
-         !! When `.true.` the remap fills target cells that overlap no water
-         !! (below-bottom / pinched-out in a shallow column) with
-         !! `DIAG_MISSING_VALUE` instead of 0, and the NetCDF writer tags the
-         !! variable with a `_FillValue` / `missing_value` attribute.  Set at
-         !! register time for non-LAYER diagnostics when masking is enabled
-         !! (`[ocean.diag] mask_vanished_layers`).  Default `.false.` =>
-         !! below-bottom cells read 0 (bit-identical to the legacy writer).
+          !! When `.true.` the remap fills target cells that overlap no water (below-bottom /
+          !! pinched-out in a shallow column) with `DIAG_MISSING_VALUE` instead of 0, and the
+          !! NetCDF writer tags the variable with `_FillValue` / `missing_value`. Set at register
+          !! time for non-LAYER diagnostics when `[ocean.diag] mask_vanished_layers` is on.
+          !! Default `.false.`: below-bottom cells read 0.
 
-      ! ---- I/O server binding ----
+      ! ---- Output stream binding ----
       integer :: stream_id = 0
-         !! ID of the output stream this var ships to (Phase 6 wires
-         !! the I/O server stream table).
+          !! ID of the output stream this var ships to.
 
       ! ---- Per-var NetCDF state ----
       ! Populated by `rdb_ocean_diag_netcdf` when the stream is
@@ -314,19 +276,14 @@ module rdb_ocean_diag
          !! Number of slices already written for this var (1-indexed
          !! position of the NEXT write).
 
-      ! ---- In-memory access generation (P7) ----
+       ! ---- In-memory access generation ----
       integer :: fire_count = 0
-         !! Number of times this var's `output_buffer` has been
-         !! refreshed (filled/folded/finalised + pulled host-ward) since
-         !! registration. Incremented unconditionally in `ocean_diag_step`
-         !! at the SAME point as the per-fire `update self` — independent
-         !! of whether a NetCDF stream is open (`nc_time_index` stays 0
-         !! with diagnostics disabled or output suppressed, so it cannot
-         !! serve this role). This is the `generation` the C ABI's
-         !! `rdb_ocean_get_diagnostic_ptr` returns: a Python `Field`
-         !! re-checks it on access and knows `output_buffer` is already
-         !! host-current the instant it changes (no separate refresh call
-         !! needed — the pull above already happened synchronously).
+          !! Number of times this var's `output_buffer` has been refreshed (filled/folded/finalised
+          !! + pulled host-ward) since registration. Incremented unconditionally in
+          !! `ocean_diag_step` at the same point as the per-fire `update self`, independent of
+          !! whether a NetCDF stream is open. This is the `generation` the C ABI's
+          !! `rdb_ocean_get_diagnostic_ptr` returns: a change tells a Python `Field` that
+          !! `output_buffer` is already host-current.
    contains
       procedure, non_overridable :: bytes => diag_var_bytes
    end type diag_var_t
@@ -336,12 +293,10 @@ module rdb_ocean_diag
          !! True between `init` and `destroy`.  Prefer this to
          !! `allocated(...)` — tracks GPU device attachment too.
       logical :: on_device = .false.
-         !! `.true.` between `enter_data` and `exit_data`.  The emit-time
-         !! statistics reduction reads `output_buffer` where it actually
-         !! lives: on the device via `do concurrent ... reduce` when mapped,
-         !! on the host otherwise (unit tests that skip `enter_data`).  A
-         !! device read of an unmapped buffer under `-gpu=mem:separate`
-         !! would return garbage silently, so this is not optional.
+          !! `.true.` between `enter_data` and `exit_data`. The emit-time statistics reduction
+          !! reads `output_buffer` where it lives: on the device via `do concurrent ... reduce`
+          !! when mapped, on the host otherwise (unit tests that skip `enter_data`). A device read
+          !! of an unmapped buffer under `-gpu=mem:separate` returns garbage silently.
 
       ! ---- Registry ----
       integer :: nvars = 0
@@ -352,9 +307,8 @@ module rdb_ocean_diag
       type(diag_var_t), allocatable :: vars(:)
 
       ! ---- Output vertical grids ----
-      ! Configured at init from the input.  The manager looks up
-      ! `vars(i)%output_vgrid` and dispatches the remap onto the
-      ! matching array.  Phase 6 wires the remap kernels.
+       ! Configured at init from the input. The manager looks up `vars(i)%output_vgrid` and
+       ! dispatches the remap onto the matching array.
       integer  :: nz_out = 0
       real(wp), allocatable :: z_out(:)
          !! Output z-levels (m, positive up; surface at index nz_out).
@@ -370,33 +324,29 @@ module rdb_ocean_diag
          !! reference total depth H_ref).  Per-column grid stretched by
          !! col_h / H_ref (SSH-tracking).
 
-      ! ---- I/O-server send buffer ----
-      ! Pre-allocated, reused across diag pushes.  Sized to the
-      ! largest registered variable's `output_buffer`.  Sending uses
-      ! a zero-copy `c_loc` view into this buffer.
+       ! ---- Send buffer ----
+       ! Pre-allocated, reused across diag pushes; sized to the largest registered variable's
+       ! `output_buffer`. Sending uses a zero-copy `c_loc` view into this buffer.
       real(wp), allocatable :: send_buf(:, :, :)
 
       ! ---- Triggering scalars ----
       logical :: enabled = .true.
-         !! Master switch.  Phase 6 reads from input.
+          !! Master switch.
       real(wp) :: dt_last_eval = 0.0_wp
          !! Wall time at last evaluation pass (s).
 
       ! ---- NetCDF stream ----
-      ! Inline state (no `use netcdf` here); the writer module
-      ! `rdb_ocean_diag_netcdf` opens / writes / closes against this.
+       ! Inline state (no `use netcdf` here); `rdb_ocean_diag_netcdf` opens / writes / closes
+       ! against this.
       type(ocean_diag_nc_stream_t) :: nc_stream
       procedure(diag_emit_proc), pointer, nopass :: emit_post_fire => null()
-         !! Optional post-fire hook the manager calls after the log
-         !! line.  `rdb_ocean_diag_netcdf::open_stream` binds this to
-         !! the NetCDF writer; unbound = log-only behaviour.
+          !! Optional post-fire hook the manager calls after the log line.
+          !! `rdb_ocean_diag_netcdf::open_stream` binds it to the NetCDF writer; unbound = log-only.
 
       type(hgrid_t) :: grid
-         !! Cached grid (scalar-only struct, cheap to copy).  Derived
-         !! diagnostic fills read `grid%nghost` from here (and the
-         !! per-cell spacing from `state%metrics` directly — design D5);
-         !! they only see `state_handle` so the grid has to be reachable
-         !! through the state composition.
+          !! Cached grid (scalar-only struct, cheap to copy). Derived diagnostic fills read
+          !! `grid%nghost` from here (per-cell spacing comes from `state%metrics`); they only see
+          !! `state_handle`, so the grid has to be reachable through the state composition.
    contains
       procedure, non_overridable :: init => ocean_diag_init
       procedure, non_overridable :: destroy => ocean_diag_destroy
@@ -633,27 +583,21 @@ contains
       if (allocated(this%sigma_out)) deallocate (this%sigma_out)
       if (allocated(this%zstar_out)) deallocate (this%zstar_out)
       if (allocated(this%send_buf)) deallocate (this%send_buf)
-      ! Host-only fp32 staging buffer for the single-precision diag stream
-      ! (never device-mapped, so no exit_data pairing).  Normally released
-      ! by `close_stream`; freed here too so a destroy without a close
-      ! does not leak.
+       ! Host-only fp32 staging buffer for the single-precision diag stream (never device-mapped).
+       ! Normally released by `close_stream`; freed here too so a destroy without a close does not
+       ! leak.
       if (allocated(this%nc_stream%stage)) deallocate (this%nc_stream%stage)
    end subroutine ocean_diag_destroy
 
    subroutine ocean_diag_enter_data(this)
-      !! Attach each registered var's per-buffer allocatables to the device.
-      !! Called by `ocean_state_enter_data` after `register_default_diags`
-      !! has populated `vars(:)` — buffers are sized at register time, so
-      !! the descriptors here are valid.
-      !!
-      !! Per-var bookkeeping (dt_accum, n_accum, time_op, ...) stays on
-      !! host; the manager step loop is host code that dispatches device
-      !! kernels via the outer-shim + flat-impl pattern.  Only the bulk
-      !! buffers (output_buffer, accumulator, layer_buffer, mask weight)
-      !! need device residency.
-      !! Type-bound wrapper — delegates to the non-polymorphic impl so the
-      !! map base is the heap object, not a polymorphic stack box (AMD
-      !! libomptarget cross-slot-overlap fix).
+       !! Attach each registered var's per-buffer allocatables to the device. Called by
+       !! `ocean_state_enter_data` after `register_default_diags` has populated `vars(:)`
+       !! (buffers are sized at register time). Per-var bookkeeping (dt_accum, n_accum, time_op,
+       !! ...) stays on host; the step loop is host code dispatching device kernels via the outer
+       !! shim + flat impl. Only the bulk buffers (output_buffer, accumulator, layer_buffer, mask
+       !! weight) need device residency.
+       !! Type-bound wrapper delegating to the non-polymorphic impl so the map base is the heap
+       !! object, not a polymorphic stack box (AMD libomptarget cross-slot-overlap fix).
       class(ocean_diag_t), intent(inout) :: this
       select type (this)
       type is (ocean_diag_t)
@@ -923,10 +867,7 @@ contains
    end subroutine reset_accumulator
 
    pure subroutine fill_buffer_impl(buf, val)
-      !! Device-side scalar fill.  Used by reset_accumulator and (when
-      !! `idx_temperature` / `idx_salinity` is unset) the manager could
-      !! also seed `output_buffer` via this; today only the accumulator
-      !! reset goes through here.
+       !! Device-side scalar fill, used by `reset_accumulator`.
       ! assumed-shape-ok: diag accumulator reset — fires once per output frame.
       real(wp), intent(inout) :: buf(:, :, :)
       real(wp), intent(in)    :: val
@@ -947,14 +888,12 @@ contains
       class(ocean_diag_t), intent(inout) :: this
       real(wp), intent(in) :: z(:)
       integer, intent(out), optional :: ierr
-         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`) when `size(z) >
-         !! NZ_STACK_MAX`, when present; absent behaves as today
-         !! (`error stop`). (F5 residual, P2.4)
+          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`) when `size(z) > NZ_STACK_MAX`, when present;
+          !! absent ⇒ `error stop`.
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%is_init) return
-      ! The conservative remap pads to max(nz, nz_out) in NZ_STACK_MAX-sized
-      ! per-column stack buffers; more output levels than that would overrun
-      ! them (silent device illegal-address).  Fail loud instead.
+       ! The conservative remap pads to max(nz, nz_out) in NZ_STACK_MAX-sized per-column stack
+       ! buffers; more output levels would overrun them (silent device illegal-address).
       if (size(z) > NZ_STACK_MAX) then
          call fail("set_output_z_levels: number of z-levels exceeds "// &
                    "NZ_STACK_MAX; raise NZ_STACK_MAX or use fewer levels", &
@@ -1040,18 +979,14 @@ contains
       !!     finalise the accumulator into `output_buffer` (see
       !!     `finalise_accumulator`), emit, reset.
       !!
-      !! Fill writes into `output_buffer` for LAYER vgrid or into
-      !! `layer_buffer` (then remap to `output_buffer`) for Z_FIXED.
-      !! The post-remap value is the unit of accumulation — so the
-      !! mean of T at fixed z-levels is computed in z-space, not
-      !! layer-space (matters when h_layer drifts).
+       !! Fill writes into `output_buffer` for LAYER vgrid or into `layer_buffer` (then remap to
+       !! `output_buffer`) for Z_FIXED. The post-remap value is the unit of accumulation, so the
+       !! mean of T at fixed z-levels is computed in z-space (matters when h_layer drifts).
       !!
       !! Time stamping (CF-1.8 convention):
       !!   * INSTANT, MAX, MIN -> emit at `t` (end of window).
-      !!   * MEAN, INTEGRAL    -> emit at the centre of the window,
-      !!     `t - dt_accum / 2`.  The centre lines up with the
-      !!     temporal centroid of the time-weighted average so
-      !!     downstream tools (CF-aware analysis) plot it correctly.
+       !!   * MEAN, INTEGRAL    -> emit at the centre of the window, `t - dt_accum / 2`, the
+       !!     temporal centroid of the time-weighted average (CF-aware tools plot it correctly).
       !!
       !! The emitted `[diag]` line's min / max / mean are taken over the
       !! FINITE cells only (`diag_field_stats`) — land columns and
@@ -1101,36 +1036,23 @@ contains
                t_emit = t
             end select
 
-            ! Single device→host pull at cadence fire — the fills, fold,
-            ! and finalise above all ran on device, so `output_buffer`
-            ! lives on the device.  Pull it once here so both the log-line
-            ! reductions and the NetCDF write below see fresh host data.
-            !
-            ! `if_present` keeps lightweight unit tests (which skip
-            ! `ocean_state_enter_data` and run on host) working — when
-            ! the buffer hasn't been attached, the directive is a no-op
-            ! and the host buffer is already current from the host-side
-            ! fills.
-            ! Statistics first, where the data already is.  On a GPU build
-            ! the buffer is device-resident, so one fused device reduction
-            ! returns a handful of scalars instead of dragging the whole
-            ! array through three host passes.  Without device residency
-            ! (unit tests that skip `enter_data`) the host path is the only
-            ! correct one -- a device read of an unmapped buffer under
-            ! `-gpu=mem:separate` returns garbage without failing.  Both
-            ! paths skip the NaN missing-data sentinel; see
-            ! `diag_field_stats`.
+             ! Statistics first, where the data already is. On a GPU build the buffer is
+             ! device-resident, so one fused device reduction returns a few scalars instead of
+             ! three host passes. Without device residency (unit tests that skip `enter_data`)
+             ! the host path is the only correct one (a device read of an unmapped buffer under
+             ! `-gpu=mem:separate` returns garbage). Both skip the NaN missing-data sentinel; see
+             ! `diag_field_stats`.
             call diag_field_stats(v%output_buffer, this%on_device, &
                                   vmin, vmax, vmean, n_valid, n_total)
 
-            ! The NetCDF write below needs the array itself on the host.
+             ! The NetCDF write below needs the array on the host; `if_present` keeps unit tests
+             ! that skip `enter_data` working.
             !$acc update self(v%output_buffer) if_present
             v%fire_count = v%fire_count + 1
             write (line, "(A,F12.2,A,A,A,A,A,ES13.5,A,ES13.5,A,ES13.5)") &
                "[diag] t=", t_emit, " ", trim(v%name), " [", trim(v%units), &
                "]  min=", vmin, "  max=", vmax, "  mean=", vmean
-            ! Only appended when cells were actually excluded, so a run with
-            ! no masked cells emits the byte-identical line it always did.
+             ! Only appended when cells were actually excluded.
             if (n_valid < n_total) then
                write (missing_tag, "(A,I0,A,I0)") "  missing=", n_total - n_valid, &
                   "/", n_total
@@ -1151,34 +1073,21 @@ contains
    end subroutine ocean_diag_step
 
    pure subroutine diag_field_stats(buf, on_device, vmin, vmax, vmean, n_valid, n_total)
-      !! The `[diag]` console line's min / max / mean for one diagnostic
-      !! buffer, **over the finite cells only**.
-      !!
-      !! A diagnostic buffer legitimately carries IEEE NaN as its "no water
-      !! here" sentinel: `fill_tracer_impl` writes one into every land
-      !! column and every dynamically vanished layer (ZSTAR_FULL bed layers
-      !! pinched out below `zstar_h_min`), because 0 degC / 0 PSU are legal
-      !! ocean values and must not be confused with missing data.  Those
-      !! cells are not data, so none of the three statistics may see them
-      !! and the mean divides by `n_valid`, not by the array size.
-      !!
-      !! What this replaced, and why it was wrong: a plain
-      !! `minval`/`maxval`/`sum` over the whole buffer.  Comparisons with
-      !! NaN are FALSE, so `minval`/`maxval` silently skipped the sentinel
-      !! cells while `sum` propagated them — emitting a self-contradictory
-      !! `min= 1.5E+01  max= 1.5E+01  mean= NaN` for a run whose state was
-      !! entirely healthy, and tripping the regression suite's NaN gate on
-      !! every masked configuration (island / coastline / vanishing-layer
-      !! cases).  Leaning on NaN-false comparisons is not portable either:
-      !! nvfortran's relaxed-FP default may lower an unguarded `min`/`max`
-      !! to a NaN-blind select (see CLAUDE.md's clamp-laundering gotcha).
-      !!
-      !! `n_valid == n_total` (the overwhelmingly common case — no land, no
-      !! vanished layer) takes the unmasked intrinsics, so the emitted
-      !! numbers stay BIT-IDENTICAL to the pre-fix behaviour on every
-      !! all-finite field.  `n_valid == 0` reports `DIAG_MISSING_VALUE` for
-      !! all three rather than the reduction's untouched `+huge`/`-huge`
-      !! seeds or a zero that reads as a legal value.
+       !! The `[diag]` console line's min / max / mean for one diagnostic buffer, **over the
+       !! finite cells only**.
+       !!
+       !! A diagnostic buffer carries IEEE NaN as its "no water here" sentinel: `fill_tracer_impl`
+       !! writes one into every land column and every dynamically vanished layer (ZSTAR_FULL bed
+       !! layers pinched out below `zstar_h_min`), because 0 degC / 0 PSU are legal ocean values.
+       !! None of the three statistics may see those cells and the mean divides by `n_valid`, not
+       !! the array size. A plain `minval`/`maxval`/`sum` would skip the NaNs in min/max (NaN
+       !! comparisons are FALSE) yet propagate them through `sum`, and is not portable:
+       !! nvfortran's relaxed-FP default may lower an unguarded `min`/`max` to a NaN-blind select
+       !! (see CLAUDE.md's clamp-laundering gotcha).
+       !!
+       !! `n_valid == n_total` (no land, no vanished layer) takes the unmasked intrinsics.
+       !! `n_valid == 0` reports `DIAG_MISSING_VALUE` for all three rather than the reduction's
+       !! `+huge`/`-huge` seeds or a zero that reads as a legal value.
       real(wp), intent(in) :: buf(:, :, :)  ! assumed-shape-ok: diag emit — cadence-bounded
       logical, intent(in) :: on_device
          !! `.true.` when `buf` is device-resident, so the fused device
@@ -1215,43 +1124,27 @@ contains
    end subroutine diag_field_stats
 
    pure subroutine diag_reduce_stats(buf, n1, n2, n3, vmin, vmax, vsum, n_valid)
-      !! Whole-array min / max / sum of a diagnostic buffer in ONE pass,
-      !! over the FINITE cells only.
-      !!
-      !! Replaces three separate host passes (`minval`/`maxval`/`sum`) with
-      !! a single `do concurrent ... reduce`, so on a GPU build this runs
-      !! where the buffer already lives and only a few scalars come back.
-      !! Explicit-shape dummies (never assumed-shape) so NVHPC does not walk
-      !! a descriptor per launch; index order is `(k, j, i)` with the
-      !! contiguous index last.
-      !!
-      !! **Missing data.**  A diagnostic buffer legitimately carries IEEE
-      !! NaN as the "no water here" sentinel — `fill_tracer_impl` writes it
-      !! into every land column and every dynamically vanished layer (see
-      !! its docstring, and `test_fill_vanished_nan`).  Those cells are not
-      !! data and must not enter the statistics, so every cell is
-      !! `ieee_is_finite`-guarded and `n_valid` counts the cells that did
-      !! contribute — the caller divides the sum by THAT, not by the array
-      !! size.  Relying on "comparisons with NaN are false" to make
-      !! `min`/`max` skip them is not enough and not portable: it leaves
-      !! `sum` poisoned (the whole field's mean becomes NaN next to a
-      !! perfectly finite min/max) and nvfortran's relaxed-FP default is
-      !! free to lower an unguarded `min`/`max` to a NaN-blind select.
-      !!
-      !! For an all-finite buffer the guard is always taken, so the
-      !! reduction order — and therefore the result — is bit-identical to
-      !! the unguarded form.  `n_valid == 0` (nothing finite anywhere)
-      !! leaves the `+huge` / `-huge` / `0` seeds untouched; the caller
-      !! substitutes the missing-value sentinel.
-      !!
-      !! The caller MUST only invoke this when the buffer is device-resident
-      !! on a GPU build — see `ocean_diag_t%on_device`.
+       !! Whole-array min / max / sum of a diagnostic buffer in ONE pass, over the FINITE cells
+       !! only: a single `do concurrent ... reduce`, so on a GPU build it runs where the buffer
+       !! lives and only a few scalars come back. Explicit-shape dummies so NVHPC does not walk a
+       !! descriptor per launch; index order is `(k, j, i)` with the contiguous index last.
+       !!
+       !! **Missing data.** NaN is the "no water here" sentinel (`fill_tracer_impl` writes it into
+       !! land columns and vanished layers; see `test_fill_vanished_nan`), so every cell is
+       !! `ieee_is_finite`-guarded and `n_valid` counts the cells that contributed; the caller
+       !! divides the sum by THAT. Relying on NaN-false comparisons is not enough: it leaves `sum`
+       !! poisoned and nvfortran may lower an unguarded `min`/`max` to a NaN-blind select.
+       !!
+       !! `n_valid == 0` leaves the `+huge` / `-huge` / `0` seeds untouched; the caller substitutes
+       !! the missing-value sentinel.
+       !!
+       !! The caller MUST only invoke this when the buffer is device-resident on a GPU build; see
+       !! `ocean_diag_t%on_device`.
       integer, intent(in) :: n1, n2, n3
       real(wp), intent(in) :: buf(n1, n2, n3)
       real(wp), intent(out) :: vmin, vmax, vsum
       integer, intent(out), optional :: n_valid
-         !! Number of finite cells folded in. Optional so the pre-existing
-         !! three-scalar call sites keep working unchanged.
+          !! Number of finite cells folded in.
       integer :: i, j, k, nv
       vmin = huge(1.0_wp)
       vmax = -huge(1.0_wp)
@@ -1281,11 +1174,9 @@ contains
       !! (`zstar_out`); other non-LAYER vgrids fall back to `z_out`.
       type(diag_var_t), intent(inout) :: v
       class(*), intent(in) :: state_handle
-      ! Allocatable so an unconfigured (unallocated) target array is a legal
-      ! actual argument — the select case below dereferences only the array
-      ! matching the var's output_vgrid, which is allocated when that vgrid
-      ! is in use.  (Non-allocatable dummies would make passing an
-      ! unallocated `this%*_out` undefined behaviour, F2018 15.5.2.4.)
+       ! Allocatable so an unconfigured (unallocated) target array is a legal actual argument: the
+       ! select case below dereferences only the array matching the var's output_vgrid.
+       ! (Non-allocatable dummies would make an unallocated actual undefined, F2018 15.5.2.4.)
       real(wp), intent(in), allocatable :: z_out(:)
       real(wp), intent(in), allocatable :: rho_out(:)
       real(wp), intent(in), allocatable :: sigma_out(:)
@@ -1310,10 +1201,8 @@ contains
                             v%is_extensive)
             end select
          else
-            ! Identity passthrough when caller registered a non-LAYER
-            ! output vgrid but no remap proc — device-side copy because
-            ! both buffers are device-resident under the GPU-resident
-            ! pipeline.
+             ! Identity passthrough when a non-LAYER output vgrid has no remap proc: device-side
+             ! copy, both buffers being device-resident.
             call finalise_copy_impl(v%output_buffer, v%layer_buffer)
          end if
       end if
@@ -1323,11 +1212,9 @@ contains
       !! Combine the current `output_buffer` sample into `accumulator`
       !! per `time_op`.
       !!
-      !! MEAN and INTEGRAL fold dt-weighted: `accumulator += sample · dt`.
-      !! With fixed `dt` this matches a count-weighted sum exactly, so
-      !! callers running uniform timesteps see no change.  With variable
-      !! `dt` it produces the true `(1/T) ∫ f dt` (MEAN) or `∫ f dt`
-      !! (INTEGRAL), which a count-weighted scheme would not.
+       !! MEAN and INTEGRAL fold dt-weighted: `accumulator += sample · dt`. With variable `dt`
+       !! this gives the true `(1/T) ∫ f dt` (MEAN) or `∫ f dt` (INTEGRAL); fixed `dt` matches a
+       !! count-weighted sum.
       !!
       !! MAX / MIN are dt-independent — the running extremum doesn't
       !! care about sample weight.
@@ -1378,10 +1265,8 @@ contains
             accum(i, j, k) = min(accum(i, j, k), out(i, j, k))
          end do
       case default
-         ! INSTANT and unknown ops don't accumulate.  The caller in
-         ! `fold_sample` already returns early when `accumulator` is
-         ! unallocated (which is the INSTANT path), so reaching here
-         ! with an unknown op is a defensive no-op.
+          ! INSTANT and unknown ops don't accumulate; `fold_sample` already returns early when
+          ! `accumulator` is unallocated (the INSTANT path), so an unknown op is a defensive no-op.
       end select
    end subroutine fold_sample_unmasked_impl
 
@@ -1458,9 +1343,8 @@ contains
       !! Device-side `out = accum * scale_factor`.  Used for MEAN
       !! finalise where `scale_factor = 1/dt_accum`.
       !!
-      !! Local var named `scale_factor` (not `scale`) to dodge the
-      !! NVHPC 26.3 intrinsic-shadow bug
-      !! (`feedback_nvhpc_local_intrinsic_shadow.md`).
+       !! Local var named `scale_factor` (not `scale`) to dodge the NVHPC 26.3 intrinsic-shadow
+       !! bug.
       ! assumed-shape-ok: diag finalise — fires once per output frame (cadence-bounded).
       real(wp), intent(inout) :: out(:, :, :)
       real(wp), intent(in)    :: accum(:, :, :)  ! assumed-shape-ok: diag finalise — cadence-bounded
@@ -1488,17 +1372,11 @@ contains
    end subroutine finalise_copy_impl
 
    pure function diag_var_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of ONE registered diagnostic
-      !! (0 for every buffer that is unallocated).
-      !!
-      !! All four terms are device-mapped by `ocean_diag_enter_data_impl`
-      !! and, until this function existed, none of them appeared in any
-      !! `bytes()` total — the single largest hole in the startup estimate
-      !! (~3.2 GB for the default catalog at 1000x800x50, up to ~9.9 GB
-      !! with the optional diags).  Conditionality rides `arr_bytes`:
-      !! `layer_buffer` is allocated only when `output_vgrid /= LAYER`,
-      !! `accumulator` only when `time_op /= INSTANT`, `mask` only when a
-      !! region was supplied at register time.
+       !! Counted allocatable footprint of ONE registered diagnostic (0 for every unallocated
+       !! buffer). All four terms are device-mapped by `ocean_diag_enter_data_impl`. Conditionality
+       !! rides `arr_bytes`: `layer_buffer` is allocated only when `output_vgrid /= LAYER`,
+       !! `accumulator` only when `time_op /= INSTANT`, `mask` only when a region was supplied at
+       !! register time.
       class(diag_var_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%output_buffer) &
@@ -1521,16 +1399,13 @@ contains
                + arr_bytes(this%sigma_out) &
                + arr_bytes(this%zstar_out) &
                + arr_bytes(this%send_buf)
-      ! `nc_stream%stage` is real32, which `arr_bytes` (real(wp) only) does
-      ! not cover — counted inline at 4 bytes/element.  Unallocated on the
-      ! default double-precision diag stream.
+       ! `nc_stream%stage` is real32, which `arr_bytes` (real(wp) only) does not cover: counted
+       ! inline at 4 bytes/element. Unallocated on the default double-precision stream.
       if (allocated(this%nc_stream%stage)) then
          nbytes = nbytes + 4_int64*int(size(this%nc_stream%stage), int64)
       end if
-      ! Registry: `nvars` live entries out of `nvars_max` capacity — the
-      ! tail slots past `nvars` are default-initialised and unallocated,
-      ! but bound the loop by `nvars` anyway so the term tracks what is
-      ! actually registered (and mapped).
+       ! Registry: `nvars` live entries out of `nvars_max` capacity; bound the loop by `nvars` so
+       ! the term tracks what is registered (and mapped).
       if (allocated(this%vars)) then
          do i = 1, min(this%nvars, size(this%vars))
             nbytes = nbytes + this%vars(i)%bytes()

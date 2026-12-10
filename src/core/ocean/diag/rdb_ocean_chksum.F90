@@ -72,20 +72,14 @@ module rdb_ocean_chksum
       logical :: header_done = .false.
          !! Column-header row emitted.
       logical :: interior = .false.
-         !! Restrict every reduction to PHYSICAL cells (exclude the whole
-         !! ghost ring).  Default `.false.` = legacy whole-array
-         !! behaviour, so existing logs are unchanged.
+         !! Restrict every reduction to PHYSICAL cells (exclude the whole ghost ring). Default
+         !! `.false.` reduces the whole array.
          !!
-         !! Set this to make `bits` a valid 1-rank-vs-N-rank gate.  With
-         !! ghosts included the reduced SET of values differs between
-         !! decompositions even for correct code (ghosts hold BC junk on
-         !! one layout and neighbour data on another), so a `bits` diff
-         !! is meaningless.  Restricted to physical cells the set is
-         !! identical by construction, and since the POPCNT reduction is
-         !! exact integer addition — associative and commutative — a
-         !! correct run gives the SAME `bits` on any decomposition.
-         !! A stage-by-stage diff then localises a decomposition bug to
-         !! the first seam whose `bits` disagree.
+         !! Set this to make `bits` a valid 1-rank-vs-N-rank gate: with ghosts included the
+         !! reduced SET of values differs between decompositions even for correct code, whereas
+         !! over physical cells it is identical and the POPCNT reduction is exact integer
+         !! addition, so a correct run gives the SAME `bits` on any decomposition. A stage-by-stage
+         !! diff then localises a decomposition bug to the first seam whose `bits` disagree.
    end type chksum_probe_t
 
    type :: chksum_stats_t

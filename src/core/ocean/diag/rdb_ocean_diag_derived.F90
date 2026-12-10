@@ -1,11 +1,8 @@
-!! Library of derived ocean diagnostics — static catalog binding a
-!! diagnostic name to a fill procedure + CF-1.8 metadata, picked by
-!! name from the input.  Every fill is a pure function of the
-!! current `ocean_state_t`; outputs at cell centres (vgrid LAYER,
-!! z-level remap via `remap_layer_to_z`).  Includes the opt-in sea-ice
-!! drift diagnostics (`ice_speed`/`ice_u`/`ice_v`) — the canonical
-!! `ice_conc`/`ice_thick` fills live in `rdb_ocean_diag_fills` (module-
-!! cycle rule: this module USES that one).
+!! Library of derived ocean diagnostics: a static catalog binding a diagnostic name to a fill
+!! procedure + CF-1.8 metadata, picked by name from the input. Every fill is a pure function of the
+!! current `ocean_state_t`, output at cell centres (vgrid LAYER, z-level remap via
+!! `remap_layer_to_z`). Includes the opt-in sea-ice drift diagnostics (`ice_speed`/`ice_u`/`ice_v`);
+!! the canonical `ice_conc`/`ice_thick` fills live in `rdb_ocean_diag_fills`, which this module USES.
 module rdb_ocean_diag_derived
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 #ifdef LFORTRAN_PASSING
@@ -70,24 +67,20 @@ module rdb_ocean_diag_derived
       procedure(diag_fill_proc), pointer, nopass :: fill => null()
       logical :: is_layered = .true.
       integer :: requires = DERIVED_REQ_NONE
-         !! Prerequisite knob, if any.  Registering an entry whose
-         !! prerequisite is off FAILS LOUD at configure — the same
-         !! stance `register_derived` already takes on an unknown name,
-         !! and for the same reason: a requested diagnostic that comes
-         !! back as a plane of missing values, or worse as a plane of
-         !! zeros, is indistinguishable from a physical answer.
+          !! Prerequisite knob, if any. Registering an entry whose prerequisite is off FAILS LOUD at
+          !! configure, as `register_derived` does for an unknown name: a requested diagnostic that
+          !! comes back as a plane of missing values or zeros is indistinguishable from a physical
+          !! answer.
       logical :: masks_land = .false.
-         !! The fill writes `DIAG_MISSING_VALUE` at land T-cells, so the
-         !! NetCDF variable advertises `_FillValue` on BOTH registration
-         !! paths, independent of `requires` and `mask_vanished_layers`.
+          !! The fill writes `DIAG_MISSING_VALUE` at land T-cells, so the NetCDF variable advertises
+          !! `_FillValue` on BOTH registration paths, independent of `requires` and
+          !! `mask_vanished_layers`.
       logical :: is_extensive = .false.
-         !! Forwarded to `state%diag%register`'s `is_extensive` on the
-         !! remap path (C7): `.false.` (default) is the catalog's existing
-         !! behaviour — INTENSIVE, weighted-average remap (right for a
-         !! layer-mean quantity like `rho_layer`/`vorticity_z`). A
-         !! per-layer FLUX (umo/vmo) is physically EXTENSIVE — combining
-         !! two source layers into one target bin must SUM their
-         !! transports, not average them — so those entries set `.true.`.
+          !! Forwarded to `state%diag%register`'s `is_extensive` on the remap path: `.false.`
+          !! (default) is INTENSIVE, a weighted-average remap (right for a layer-mean quantity like
+          !! `rho_layer`/`vorticity_z`). A per-layer FLUX (umo/vmo) is EXTENSIVE: combining two
+          !! source layers into one target bin must SUM their transports, so those entries set
+          !! `.true.`.
    end type derived_entry_t
 
    integer, parameter :: N_CATALOG = 32
@@ -98,17 +91,14 @@ module rdb_ocean_diag_derived
       !! De Boyer Montégut (2004) MLD criterion: Δσ_0 = 0.03 kg/m³ vs surface.
 
    real(wp), parameter :: RHO_FRESHWATER_ISOMIP = 1000.0_wp
-      !! Freshwater density (kg/m³) the ISOMIP+ melt-rate CONVENTION
-      !! divides by — Asay-Davis et al. (2016), *GMD* **9**, 2471–2497,
-      !! §3.3: melt rates are reported in m/yr of ICE-EQUIVALENT
-      !! freshwater.  It is a reporting convention, deliberately NOT the
-      !! model's Boussinesq `rho_0` (1035) and NOT the melt law's own
-      !! `const%rho_w`: quoting `melt_m_per_yr` against anything else
-      !! puts the number 3.5 % off every published ISOMIP+ figure.
+       !! Freshwater density (kg/m³) the ISOMIP+ melt-rate CONVENTION divides by (Asay-Davis et al.
+       !! 2016, *GMD* **9**, 2471–2497, §3.3: melt rates are reported in m/yr of ICE-EQUIVALENT
+       !! freshwater). It is deliberately NOT the model's Boussinesq `rho_0` (1035) nor the melt
+       !! law's `const%rho_w`: any other value puts `melt_m_per_yr` 3.5 % off published ISOMIP+
+       !! figures.
    real(wp), parameter :: SECONDS_PER_YEAR = 365.0_wp*86400.0_wp
-      !! 365-day year, the ISOMIP+ protocol's own calendar.  A Julian
-      !! year (365.25 d) would move every melt rate by 0.07 %, which is
-      !! below the noise but not below the reader's attention.
+      !! 365-day year, the ISOMIP+ protocol's calendar (a Julian year would shift melt rates by
+      !! 0.07 %).
 
 contains
 
@@ -182,21 +172,18 @@ contains
                     units="m s-1", &
                     standard_name="sea_ice_x_velocity", &
                     fill=fill_ice_u, is_layered=.false.)
-      ! CICE `uvel`/`vvel` are the B-grid U/V-point velocities; this
-      ! catalog value is the cell-CENTRE average of the face velocity
-      ! (`ice_u`), so the staggering differs -- documented, not hidden.
+      ! CICE `uvel`/`vvel` are B-grid U/V-point velocities; this catalog value is the cell-CENTRE
+      ! average of the face velocity (`ice_u`), so the staggering differs.
       CATALOG(30) = derived_entry_t( &
                     name="vvel", &
                     long_name="northward_sea_ice_velocity_cell_centre_alias_of_ice_v", &
                     units="m s-1", &
                     standard_name="sea_ice_y_velocity", &
                     fill=fill_ice_v, is_layered=.false.)
-      ! ---- TEOS-10 derived pair.  Under `ts_convention = "cons_abs"` the
-      ! canonical `temperature` / `salinity` are CT / SA (CMOR
-      ! `bigthetao` / `absso`); these two give the theta / SP the
-      ! conventional atlases and observations use (CMOR `thetao` / `so`),
-      ! computed per layer from the SA and CT tracers.  Under `pot_prac`
-      ! they are identity copies of T / S so a diag list stays portable.
+      ! ---- TEOS-10 derived pair. Under `ts_convention = "cons_abs"` the canonical `temperature` /
+      ! `salinity` are CT / SA (CMOR `bigthetao` / `absso`); these two give theta / SP (CMOR
+      ! `thetao` / `so`), computed per layer from the SA and CT tracers. Under `pot_prac` they are
+      ! identity copies of T / S so a diag list stays portable.
       CATALOG(31) = derived_entry_t( &
                     name="temperature_pt", &
                     long_name="potential temperature", &
@@ -211,11 +198,9 @@ contains
                     standard_name="sea_water_salinity", &
                     fill=fill_salinity_sp, is_layered=.true.)
       ! CMOR name: so.
-      ! ---- Ice-shelf cavity (P2c).  Eleven melt-interface fields, all
-      ! gated on `[ocean.cavity_melt] enable`, plus two GEOMETRY
-      ! fields that need only `[ocean.cavity_dyn]`.  Every one is
-      ! NaN outside the cover, so a domain mean over the output is a
-      ! mean over the CAVITY — see `cavity_mask_impl`.
+      ! ---- Ice-shelf cavity. Eleven melt-interface fields, all gated on `[ocean.cavity_melt]
+      ! enable`, plus two GEOMETRY fields that need only `[ocean.cavity_dyn]`. Every one is NaN
+      ! outside the cover, so a domain mean is a mean over the CAVITY (see `cavity_mask_impl`).
       CATALOG(11) = derived_entry_t( &
                     name="melt", &
                     long_name="ice_shelf_basal_melt_mass_flux", &
@@ -307,11 +292,10 @@ contains
                     standard_name="sea_water_column_thickness", &
                     fill=fill_water_column, is_layered=.false., &
                     requires=DERIVED_REQ_CAVITY_DYN)
-      ! ---- ACCESS-OM3 parity (C7 part 1): 3-D layer mass transports,
-      ! the applied wind stress and the total interior+boundary-layer
-      ! diapycnal diffusivity for heat.  Intended MOM6/CMOR names noted
-      ! per entry — a later converter (C8) does the rename; this catalog
-      ! keeps roundabout's own naming (REFERENCE.md documents the map).
+      ! ---- ACCESS-OM3 parity: 3-D layer mass transports, the applied wind stress and the total
+      ! interior+boundary-layer diapycnal diffusivity for heat. The intended MOM6/CMOR name is
+      ! noted per entry; the catalog keeps roundabout's own naming (REFERENCE.md documents the
+      ! map).
       CATALOG(24) = derived_entry_t( &
                     name="umo", &
                     long_name="ocean_mass_x_transport_per_layer", &
@@ -366,11 +350,9 @@ contains
    end function derived_catalog_name
 
    function derived_catalog_requires(name) result(req)
-      !! The `DERIVED_REQ_*` code a catalog entry is gated on, `-1` for
-      !! an unknown name.  The DECISION `register_derived` fails loud on,
-      !! exposed as a lookup so the suite can assert it without
-      !! provoking `error stop` — the repo's standing pattern for
-      !! testing a fail-loud rule.
+       !! The `DERIVED_REQ_*` code a catalog entry is gated on, `-1` for an unknown name. The
+       !! DECISION `register_derived` fails loud on, exposed as a lookup so the suite can assert it
+       !! without provoking `error stop`.
       character(len=*), intent(in) :: name
       integer :: req
       integer :: i
@@ -385,12 +367,11 @@ contains
    end function derived_catalog_requires
 
    subroutine register_derived(state, name, time_op, dt_out, coord)
-      !! Register ONE derived diagnostic by catalog `name` (used by
-      !! `apply_diag_selection`): look it up and forward to
-      !! `state%diag%register(...)` with the catalog metadata + correct buffer
-      !! shape.  Error-stops on an unknown name.  `coord` (a `DIAG_VGRID_*`)
-      !! sets the output vgrid for a LAYERED diag + attaches the conservative
-      !! remap (2D entries ignore it); default LAYER.  Remaps INTENSIVE.
+       !! Register ONE derived diagnostic by catalog `name` (used by `apply_diag_selection`): look
+       !! it up and forward to `state%diag%register(...)` with the catalog metadata + correct
+       !! buffer shape. Error-stops on an unknown name. `coord` (a `DIAG_VGRID_*`) sets the output
+       !! vgrid for a LAYERED diag + attaches the conservative remap (2D entries ignore it);
+       !! default LAYER. Remaps INTENSIVE.
       type(ocean_state_t), intent(inout), target :: state
       character(len=*), intent(in) :: name
       integer, intent(in), optional :: time_op
@@ -418,10 +399,8 @@ contains
       end if
       entry = CATALOG(idx)
 
-      ! Prerequisite gate.  FAIL LOUD, never a silent plane of zeros or
-      ! of missing values: a user who asked for `melt` on a run with no
-      ! melt slot has made a configuration error, and handing them a
-      ! NetCDF variable full of `_FillValue` would let it reach a figure.
+       ! Prerequisite gate. FAIL LOUD, never a silent plane of zeros or missing values: a user who
+       ! asked for `melt` on a run with no melt slot has made a configuration error.
       select case (entry%requires)
       case (DERIVED_REQ_CAVITY_DYN)
          if (.not. state%metrics%use_cavity) then
@@ -462,14 +441,12 @@ contains
                                                 ocoord /= DIAG_VGRID_DENSITY) .or. &
                                                entry%masks_land))
       else
-         ! Every cavity entry writes the NaN sentinel outside the cover
-         ! (`cavity_mask_impl`), so the NetCDF variable must advertise a
-         ! `_FillValue` — unconditionally, not via
-         ! `diag_mask_vanished_is_on()`, which gates the REMAP path's
-         ! below-target fill and has nothing to do with a calving front.
-         ! A `masks_land` entry (`vorticity_z`, `fill_vorticity_z_impl`)
-         ! writes `DIAG_MISSING_VALUE` at every land T-cell regardless of
-         ! `mask_vanished_layers`, so it advertises unconditionally too.
+          ! Every cavity entry writes the NaN sentinel outside the cover (`cavity_mask_impl`), so
+          ! the NetCDF variable must advertise a `_FillValue` unconditionally, not via
+          ! `diag_mask_vanished_is_on()` (which gates the REMAP path's below-target fill). A
+          ! `masks_land` entry (`vorticity_z`, `fill_vorticity_z_impl`) writes `DIAG_MISSING_VALUE`
+          ! at every land T-cell regardless of `mask_vanished_layers`, so it advertises
+          ! unconditionally too.
          call state%diag%register(name=trim(entry%name), units=trim(entry%units), &
                                   fill=entry%fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=trim(entry%long_name), &
@@ -481,10 +458,9 @@ contains
    end subroutine register_derived
 
    subroutine derived_requires_fail(name, knob, what)
-      !! Fail loud on a derived diagnostic whose prerequisite knob is
-      !! off.  Same three-step shape `register_derived` uses for an
-      !! unknown name — error ring, logger, `error stop` — so the C ABI
-      !! and the console both see it.
+       !! Fail loud on a derived diagnostic whose prerequisite knob is off. Same three steps as
+       !! `register_derived` for an unknown name (error ring, logger, `error stop`), so the C ABI
+       !! and the console both see it.
       character(len=*), intent(in) :: name
          !! Catalog name the user asked for.
       character(len=*), intent(in) :: knob
@@ -502,26 +478,22 @@ contains
    end subroutine derived_requires_fail
 
    subroutine apply_diag_selection(state, spec, dt_out, default_coord)
-      !! Configure the ocean diagnostic set from the unified
-      !! `[ocean.diag] diags` selection string.  Single production entry
-      !! point: parses `spec` once, registers the canonical defaults
-      !! (consulting the spec for per-diagnostic `:off` skips and
-      !! `:cadence` / `:op` / `:coord` overrides), then registers any spec
-      !! entries that name a derived-catalog diagnostic (with their overrides).
-      !!
-      !! `default_coord` (a `DIAG_VGRID_*`, default LAYER) is the global
-      !! output vgrid (`[ocean.diag] vgrid`) applied to layered diagnostics
-      !! that don't carry a per-diag `:coord`.
-      !!
-      !! An empty / blank `spec` + LAYER default reproduces the canonical set
-      !! exactly (bit-identical).  A spec name that is neither canonical nor
-      !! in the derived catalog fails loud via `register_derived`.  A `:off`
-      !! on a non-canonical name that is not registered is a harmless no-op.
-      !!
-      !! Must be called AFTER the output-level setters (`set_output_z_levels`
-      !! / `set_output_sigma_levels` / `set_output_zstar_levels` /
-      !! `set_output_density_levels`) so non-layer diagnostics size their
-      !! remap targets correctly.
+       !! Configure the ocean diagnostic set from the unified `[ocean.diag] diags` selection
+       !! string. Single production entry point: parses `spec` once, registers the canonical
+       !! defaults (consulting the spec for per-diagnostic `:off` skips and `:cadence` / `:op` /
+       !! `:coord` overrides), then registers any spec entries that name a derived-catalog
+       !! diagnostic (with their overrides).
+       !!
+       !! `default_coord` (a `DIAG_VGRID_*`, default LAYER) is the global output vgrid
+       !! (`[ocean.diag] vgrid`) applied to layered diagnostics without a per-diag `:coord`.
+       !!
+       !! An empty `spec` + LAYER default gives the canonical set. A spec name that is neither
+       !! canonical nor in the derived catalog fails loud via `register_derived`. A `:off` on a
+       !! non-canonical name that is not registered is a no-op.
+       !!
+       !! Must be called AFTER the output-level setters (`set_output_z_levels` /
+       !! `set_output_sigma_levels` / `set_output_zstar_levels` / `set_output_density_levels`) so
+       !! non-layer diagnostics size their remap targets correctly.
       type(ocean_state_t), intent(inout), target :: state
       character(len=*), intent(in) :: spec
       real(wp), intent(in), optional :: dt_out
@@ -564,13 +536,11 @@ contains
    end subroutine apply_diag_selection
 
    pure function gate_clause(name) result(clause)
-      !! Render `canonical_diag_gate_hint(name)` into a human-readable
-      !! sentence for the "requested but not registered" warning.  Phrased
-      !! as a QUESTION, never a diagnosis: the hint is a hand-maintained
-      !! mirror of `register_default_diags`'s gates (§11.2 of the PR-64
-      !! plan) and can drift from the true cause.  An empty hint means the
-      !! diagnostic is one of the four unconditional ones (SSH/u/v/KE) and
-      !! SHOULD have registered — that is a bug, not a closed gate.
+       !! Render `canonical_diag_gate_hint(name)` into a sentence for the "requested but not
+       !! registered" warning. Phrased as a QUESTION, never a diagnosis: the hint is a
+       !! hand-maintained mirror of `register_default_diags`'s gates and can drift from the true
+       !! cause. An empty hint means the diagnostic is one of the four unconditional ones
+       !! (SSH/u/v/KE) and SHOULD have registered, which is a bug, not a closed gate.
       character(len=*), intent(in) :: name
       character(len=96) :: clause
       character(len=64) :: hint
@@ -614,9 +584,8 @@ contains
    end subroutine fill_h_layer
 
    subroutine fill_rho_layer(state_handle, buf)
-      !! In-situ density per layer — direct read of the EOS slot (driver
-      !! must have run `ocean_eos_compute` this step; not re-invoked here),
-      !! with the NaN missing-data sentinel on every vanished layer.
+       !! In-situ density per layer: a direct read of the EOS slot (the driver must have run
+       !! `ocean_eos_compute` this step; not re-invoked here), NaN on every vanished layer.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -627,14 +596,11 @@ contains
    end subroutine fill_rho_layer
 
    pure subroutine fill_rho_layer_impl(h_layer, rho_layer, buf)
-      !! `buf = rho_layer` on live layers, IEEE NaN on vanished ones.
-      !!
-      !! The EOS deliberately evaluates a vanished layer at the reference
-      !! `T_ref`/`S_ref`, so `rho_layer` holds `rho_0` there (README
-      !! consumer table: a filler must not perturb the PGF's density
-      !! column).  That is a plausible-looking density, not a measurement,
-      !! so the diagnostic reports it as missing — the same convention
-      !! `fill_tracer_impl` applies to the T and S it is computed from.
+       !! `buf = rho_layer` on live layers, IEEE NaN on vanished ones.
+       !!
+       !! The EOS evaluates a vanished layer at the reference `T_ref`/`S_ref`, so `rho_layer` holds
+       !! `rho_0` there (a filler must not perturb the PGF's density column). That is not a
+       !! measurement, so it is reported as missing, as `fill_tracer_impl` does for T and S.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: rho_layer(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -781,13 +747,11 @@ contains
    end subroutine copy3_impl
 
    subroutine fill_vorticity_z(state_handle, buf)
-      !! The model's OWN relative vorticity ζ = ∂v/∂x − ∂u/∂y, at the same
-      !! C-grid corners `coriolis_adv` computes it at (circulation/area
-      !! form, C1 slip factor), averaged corner -> cell centre.  See
-      !! `fill_vorticity_z_impl` for the formula and why it replaced a
-      !! centred T-point stencil that differenced ocean velocity straight
-      !! against the zero stored at land faces (a spurious no-slip-like
-      !! vorticity sheet at every coast, even under the free-slip default).
+       !! The model's OWN relative vorticity ζ = ∂v/∂x − ∂u/∂y, at the same C-grid corners
+       !! `coriolis_adv` computes it at (circulation/area form, C1 slip factor), averaged corner ->
+       !! cell centre. See `fill_vorticity_z_impl`. A centred T-point stencil would difference
+       !! ocean velocity against the zero stored at land faces, a spurious no-slip-like vorticity
+       !! sheet at every coast.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -813,31 +777,22 @@ contains
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
       ! face-sized u_face/v_face and the Cv/Cu/Bu metrics carry the natural
       ! (nx[+1], ny[+1]) C-grid stagger; size() min-clips at call.
-      !! Cell-centred relative vorticity that MIRRORS the dynamics' own
-      !! corner ζ bit-for-bit — the shared `rdb_rvc_zeta_corner` body
-      !! (`src/shared_module_utilities/rdb_rel_vort_corner.inc`), the same
-      !! circulation-form formula `coriolis_adv_compute_tendencies` Pass 1
-      !! evaluates inline for its `q_corner` scratch
-      !! (`src/core/ocean/kernels/coriolis_adv/rdb_coriolis_adv.F90`), incl.
-      !! the C1 slip factor: `no_slip=.false.` (default, free-slip) masks a
-      !! land corner (`wet_q=0`) to zero rel-vort; `.true.` (no-slip) gives
-      !! it the `2-wet_q` image-vorticity value instead.
-      !!
-      !! The 4 corners of each T-cell (SW=(i,j), SE=(i+1,j), NW=(i,j+1),
-      !! NE=(i+1,j+1) in the corner-storage convention `q_corner(i,j)` sits
-      !! at (i-1/2,j-1/2)) are averaged onto the cell centre with a plain
-      !! `0.25*(sw+se+nw+ne)` — the SAME fixed-count average the dynamics
-      !! itself uses to interpolate `q_corner` onto a u/v-face
-      !! (`zeta_at_u = 0.5*(q_corner(i,j)+q_corner(i,j+1))`), just over 4
-      !! corners instead of 2.  It is deliberately NOT re-weighted by
-      !! `wet_q`: each corner's OWN value already carries the correct
-      !! land/coast physics via the C1 factor above (free-slip -> exactly
-      !! 0 at a land corner, so it dilutes a coastal cell's average toward
-      !! 0 the same way the dynamics' own face-average does; no-slip -> the
-      !! nonzero image-vorticity value, so the boundary condition actually
-      !! reaches the diagnostic instead of being masked out a second time
-      !! by a wet-only divisor). A land cell (`wet_T=0`) reports
-      !! `DIAG_MISSING_VALUE`.
+       !! Cell-centred relative vorticity that MIRRORS the dynamics' own corner ζ bit-for-bit: the
+       !! shared `rdb_rvc_zeta_corner` body (`src/shared_module_utilities/rdb_rel_vort_corner.inc`),
+       !! the circulation-form formula `coriolis_adv_compute_tendencies` Pass 1 evaluates inline
+       !! for its `q_corner` scratch (`src/core/ocean/kernels/coriolis_adv/rdb_coriolis_adv.F90`),
+       !! incl. the C1 slip factor: `no_slip=.false.` (default, free-slip) masks a land corner
+       !! (`wet_q=0`) to zero rel-vort; `.true.` (no-slip) gives it the `2-wet_q` image-vorticity
+       !! value.
+       !!
+       !! The 4 corners of each T-cell (SW=(i,j), SE=(i+1,j), NW=(i,j+1), NE=(i+1,j+1) in the
+       !! corner-storage convention `q_corner(i,j)` at (i-1/2,j-1/2)) are averaged onto the cell
+       !! centre with a plain `0.25*(sw+se+nw+ne)`, the same fixed-count average the dynamics uses
+       !! for `q_corner` onto a u/v-face (`zeta_at_u = 0.5*(q_corner(i,j)+q_corner(i,j+1))`). It is
+       !! NOT re-weighted by `wet_q`: each corner's value already carries the land/coast physics
+       !! via the C1 factor (free-slip: 0 at a land corner, diluting a coastal cell's average;
+       !! no-slip: the image-vorticity value, so the boundary condition reaches the diagnostic). A
+       !! land cell (`wet_T=0`) reports `DIAG_MISSING_VALUE`.
       real(wp), intent(in)    :: u_face(:, :, :), v_face(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       ! assumed-shape-ok: diag fill — cadence-bounded (once per output frame)
       real(wp), intent(in)    :: dyCv(:, :), dxCu(:, :), wet_q(:, :), wet_T(:, :)  ! assumed-shape-ok: diag fill
@@ -852,11 +807,8 @@ contains
       ny = min(size(buf, 2), size(wet_T, 2))
       nz = min(size(buf, 3), nz_ml)
       ns = merge(1.0_wp, 0.0_wp, no_slip)
-      ! Interior cells only (i in [2, nx-1], j in [2, ny-1]), matching the
-      ! predecessor stencil's rim convention: the ±1 corner reach needs
-      ! i-1/i+1 and j-1/j+1 in bounds, so the outer rim stays at the zero
-      ! seed exactly as before this fix (an orthogonal, pre-existing
-      ! limitation of the diag's domain coverage, not part of the bug).
+       ! Interior cells only (i in [2, nx-1], j in [2, ny-1]): the ±1 corner reach needs i-1/i+1
+       ! and j-1/j+1 in bounds, so the outer rim stays at the zero seed.
       do concurrent(k=1:nz, j=2:ny - 1, i=2:nx - 1) &
          local(z_sw, z_se, z_nw, z_ne)
          if (wet_T(i, j) > 0.5_wp) then
@@ -1001,20 +953,14 @@ contains
    end subroutine fill_transport_y_impl
 
    subroutine fill_umo(state_handle, buf)
-      !! 3-D layer mass transport through the zonal (u) face, kg/s —
-      !! MOM6/CMOR `umo`.  Reads `ms%mass_flux_x_layer`, the SAME
-      !! per-layer volume flux (`u · h_face · dy_cu`, m^3/s) continuity
-      !! differences to advance `h_layer` each step — not a re-derived
-      !! cell-centre reconstruction (cf. `transport_x`, which averages
-      !! the two bounding faces onto the T-cell for a depth-integrated
-      !! VELOCITY diagnostic). `umo = rho_0 · mass_flux_x_layer`
-      !! (Boussinesq: mass flux through a face is the reference density
-      !! times the volume flux). A STAGE flux: `mass_flux_x_layer` is
-      !! overwritten by every `rdb_continuity` call, so this reports
-      !! whatever the LAST continuity call of the step left there, not
-      !! a time-mean over the step's sub-stages. See
-      !! `fill_mass_transport_x_impl` for the face/T-cell index
-      !! convention (also where the dropped eastmost boundary face is).
+       !! 3-D layer mass transport through the zonal (u) face, kg/s: MOM6/CMOR `umo`. Reads
+       !! `ms%mass_flux_x_layer`, the SAME per-layer volume flux (`u · h_face · dy_cu`, m^3/s)
+       !! continuity differences to advance `h_layer` (cf. `transport_x`, which averages the two
+       !! bounding faces onto the T-cell for a depth-integrated VELOCITY diagnostic).
+       !! `umo = rho_0 · mass_flux_x_layer` (Boussinesq). A STAGE flux: `mass_flux_x_layer` is
+       !! overwritten by every `rdb_continuity` call, so this reports whatever the LAST continuity
+       !! call of the step left there, not a time-mean. See `fill_mass_transport_x_impl` for the
+       !! face/T-cell index convention (and the dropped eastmost boundary face).
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1025,14 +971,11 @@ contains
    end subroutine fill_umo
 
    pure subroutine fill_mass_transport_x_impl(mass_flux_x, rho0, buf)
-      !! `buf(i,j,k) = rho0 * mass_flux_x(i,j,k)` — the WEST-face mass
-      !! transport of T-cell (i,j,k) (face array index `i` is the west
-      !! face of T-cell `i`, `i+1` the east face — the same convention
-      !! `fill_ke_total_impl`/`fill_transport_x_impl` use to bracket a
-      !! T-cell, except here the face value is reported AS-IS, not
-      !! averaged: MOM6's `umo` is itself a face quantity). The
-      !! eastmost domain face (`i = nx+1`) has no T-cell slot in a
-      !! (nx,ny,nz)-shaped buffer and is dropped, same as `u`/`KE`.
+       !! `buf(i,j,k) = rho0 * mass_flux_x(i,j,k)`: the WEST-face mass transport of T-cell (i,j,k)
+       !! (face index `i` is the west face of T-cell `i`, `i+1` the east face, as in
+       !! `fill_ke_total_impl`/`fill_transport_x_impl`), reported AS-IS, not averaged (MOM6's `umo`
+       !! is a face quantity). The eastmost face (`i = nx+1`) has no T-cell slot in an
+       !! (nx,ny,nz)-shaped buffer and is dropped, as for `u`/`KE`.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: mass_flux_x(:, :, :)
       real(wp), intent(in)    :: rho0
@@ -1047,13 +990,9 @@ contains
    end subroutine fill_mass_transport_x_impl
 
    subroutine fill_vmo(state_handle, buf)
-      !! 3-D layer mass transport through the meridional (v) face, kg/s
-      !! — MOM6/CMOR `vmo`.  Mirror of `fill_umo`: reads
-      !! `ms%mass_flux_y_layer`, the time-consistent flux continuity
-      !! actually used to advance `h_layer` — a STAGE flux (whatever the
-      !! last `rdb_continuity` call of the step left there, not a
-      !! time-mean), with the northmost boundary face dropped the same
-      !! way.
+       !! 3-D layer mass transport through the meridional (v) face, kg/s: MOM6/CMOR `vmo`. Mirror
+       !! of `fill_umo`: reads `ms%mass_flux_y_layer`, a STAGE flux (whatever the last
+       !! `rdb_continuity` call of the step left there), with the northmost boundary face dropped.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1080,11 +1019,9 @@ contains
    end subroutine fill_mass_transport_y_impl
 
    subroutine fill_tauuo(state_handle, buf)
-      !! Applied zonal wind stress on the u face (N/m^2) — MOM6/CMOR
-      !! `tauuo`. Direct read of `surface_stress%tau_x`, the stress the
-      !! momentum solve actually applies (not re-derived from a wind
-      !! profile), so it reflects whatever `[ocean.vdiff]
-      !! implicit_stress` / cover masking did to it upstream.
+       !! Applied zonal wind stress on the u face (N/m^2): MOM6/CMOR `tauuo`. Direct read of
+       !! `surface_stress%tau_x`, the stress the momentum solve applies (so it reflects
+       !! `[ocean.vdiff] implicit_stress` / cover masking upstream).
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1132,17 +1069,12 @@ contains
    end subroutine fill_tau_y_impl
 
    subroutine fill_kd_interface(state_handle, buf)
-      !! Total diapycnal diffusivity actually applied to temperature
-      !! (m^2/s) — MOM6/CMOR `difvho`. Direct read of `vmix%kt`, the
-      !! single post-`vmix_assemble` field every interior + boundary-layer
-      !! closure (PP81, KPP/EPBL, kappa-shear, tidal mixing, convective
-      !! adjustment, background, double diffusion) contributes into and
-      !! `vdiff_apply_tracers` consumes as `kt_source` — NOT one closure's
-      !! own contribution (cf. `Kd_EPBL`/`Kd_KSHEAR`, which are
-      !! single-closure diagnostics). `kt` is interface-shaped
-      !! (nx,ny,nz+1); `copy3_impl`'s shape-min clips to the first `nz`
-      !! interfaces (same "drop the identically-zero surface interface"
-      !! convention `fill_kd_epbl_impl` documents).
+       !! Total diapycnal diffusivity applied to temperature (m^2/s): MOM6/CMOR `difvho`. Direct
+       !! read of `vmix%kt`, the post-`vmix_assemble` field every interior + boundary-layer closure
+       !! contributes into and `vdiff_apply_tracers` consumes as `kt_source` (cf. `Kd_EPBL` /
+       !! `Kd_KSHEAR`, the single-closure diagnostics). `kt` is interface-shaped (nx,ny,nz+1);
+       !! `copy3_impl`'s shape-min clips to the first `nz` interfaces (the "drop the zero surface
+       !! interface" convention of `fill_kd_epbl_impl`).
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1172,20 +1104,14 @@ contains
    end subroutine fill_mld_density
 
    pure subroutine fill_mld_density_impl(h_layer, rho_layer, k_top, nz_ml, buf)
-      !! Per-column scan from the first LIVE layer (`k_top`, which is
-      !! `nz_ml` unless a rigid top has vanished the layers above it)
-      !! toward the bed; first layer whose ρ exceeds (surface ρ +
-      !! MLD_DENSITY_THRESHOLD) marks the MLD as the cumulative h-sum
-      !! above it.  No crossing → MLD = full column depth.  Threshold met
-      !! at the surface itself → MLD = 0.
-      !!
-      !! A vanished layer cannot mark the crossing: its `rho_layer` is the
-      !! EOS's reference-density substitution (`rho_0`), not the density
-      !! of any water, so a filler bed layer would otherwise read as a
-      !! pycnocline whenever `rho_0` happens to exceed the surface density
-      !! by the threshold.  Its (sub-`H_VANISHED`) thickness still counts
-      !! toward the depth, so a column with no crossing still reports its
-      !! full depth.
+       !! Per-column scan from the first LIVE layer (`k_top`, which is `nz_ml` unless a rigid top
+       !! has vanished the layers above it) toward the bed; the first layer whose ρ exceeds
+       !! (surface ρ + MLD_DENSITY_THRESHOLD) marks the MLD as the cumulative h-sum above it. No
+       !! crossing → MLD = full column depth. Threshold met at the surface itself → MLD = 0.
+       !!
+       !! A vanished layer cannot mark the crossing: its `rho_layer` is the EOS's reference-density
+       !! substitution (`rho_0`), which a filler bed layer would otherwise read as a pycnocline.
+       !! Its (sub-`H_VANISHED`) thickness still counts toward the depth.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: h_layer(:, :, :), rho_layer(:, :, :)
       integer, intent(in)    :: k_top(:, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1295,42 +1221,29 @@ contains
       end select
    end subroutine fill_ice_v
 
-   ! ---------------------------------------------------------------------
-   ! Ice-shelf cavity (P2c)
-   ! ---------------------------------------------------------------------
-   !
-   ! Eleven melt-interface fields and two geometry fields.  Three rules
-   ! run through all of them:
-   !
-   !   MISSING OUTSIDE THE CAVITY.  Every melt field is IEEE NaN where
-   !   the column was not solved, the same sentinel `fill_tracer_impl`
-   !   writes for a vanished layer, so a domain mean over the output is
-   !   a mean over the CAVITY and not a cavity average diluted by a
-   !   basin of zeros.  The console reduction already skips non-finite
-   !   cells and reports how many it skipped, and the NetCDF writer tags
-   !   the variable with `_FillValue` (`has_missing` above).  A zero
-   !   would be much worse than absent here: zero melt is a LEGAL
-   !   answer, and 0 m/yr averaged over open ocean is how a 30 m/yr
-   !   shelf gets published as 2.
-   !
-   !   THE MASK IS `cavity_flux%active`, NOT `cover_frac`.  `active` is
-   !   what the kernel was actually handed — covered AND wet AND "the
-   !   far-field sample found mass" — so a covered column that was
-   !   skipped reads missing rather than reading the zeros its outputs
-   !   were left at.
-   !
-   !   NOTHING IS RE-DERIVED.  `exch_vel_t`/`exch_vel_s` come off the
-   !   slot because under `hj99`/`yung25` they are implicit functions of
-   !   the converged interface state; `tfreeze_ib` goes through the same
-   !   `eos_freezing_point` handle the solve used.  A diagnostic that
-   !   rebuilt either one would be a second, divergent implementation of
-   !   the physics.
+    ! ---------------------------------------------------------------------
+    ! Ice-shelf cavity
+    ! ---------------------------------------------------------------------
+    !
+    ! Eleven melt-interface fields and two geometry fields. Three rules run through all of them:
+    !
+    !   MISSING OUTSIDE THE CAVITY. Every melt field is IEEE NaN where the column was not solved
+    !   (the sentinel `fill_tracer_impl` writes for a vanished layer), so a domain mean is a mean
+    !   over the CAVITY. The console reduction skips non-finite cells and reports how many, and
+    !   the NetCDF writer tags the variable with `_FillValue` (`has_missing` above). Zero would be
+    !   worse than absent: zero melt is a LEGAL answer.
+    !
+    !   THE MASK IS `cavity_flux%active`, NOT `cover_frac`. `active` is what the kernel was
+    !   actually handed (covered AND wet AND the far-field sample found mass), so a covered column
+    !   that was skipped reads missing rather than the zeros its outputs were left at.
+    !
+    !   NOTHING IS RE-DERIVED. `exch_vel_t`/`exch_vel_s` come off the slot because under
+    !   `hj99`/`yung25` they are implicit functions of the converged interface state;
+    !   `tfreeze_ib` goes through the same `eos_freezing_point` handle the solve used.
 
    pure subroutine cavity_mask_impl(src, active, buf)
-      !! Copy a 2-D cavity field into the diag buffer, writing IEEE NaN
-      !! wherever the column was not solved.  Every cavity fill that is
-      !! a plain read of a slot array routes through here, so the
-      !! missing-value convention cannot drift between them.
+       !! Copy a 2-D cavity field into the diag buffer, writing IEEE NaN wherever the column was not
+       !! solved. Every cavity fill that is a plain read of a slot array routes through here.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: src(:, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: active(:, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1352,18 +1265,11 @@ contains
    end subroutine cavity_mask_impl
 
    pure function melt_m_per_yr_factor() result(f)
-      !! The ISOMIP+ melt-rate conversion, `kg m-2 s-1` → `m yr-1` of
-      !! ice-equivalent freshwater: `f = SECONDS_PER_YEAR / rho_fw`.
-      !!
-      !! Asay-Davis et al. (2016), *GMD* **9**, 2471–2497 §3.3.  With
-      !! `rho_fw = 1000 kg/m^3` and a 365-day year,
-      !! `f = 31 536 000 / 1000 = 31 536 m yr-1 per kg m-2 s-1`, i.e. a
-      !! melt flux of 1e-3 kg/m^2/s is 31.536 m/yr — hand-checkable, and
-      !! the test checks it by hand.
-      !!
-      !! A function rather than a parameter so the test can assert the
-      !! CONVERSION rather than re-typing the same two constants and
-      !! asserting its own arithmetic.
+       !! The ISOMIP+ melt-rate conversion, `kg m-2 s-1` → `m yr-1` of ice-equivalent freshwater:
+       !! `f = SECONDS_PER_YEAR / rho_fw` (Asay-Davis et al. 2016, *GMD* **9**, 2471–2497 §3.3).
+       !! With `rho_fw = 1000 kg/m^3` and a 365-day year, `f = 31 536 m yr-1 per kg m-2 s-1`, i.e.
+       !! a melt flux of 1e-3 kg/m^2/s is 31.536 m/yr. A function (not a parameter) so a test can
+       !! assert the CONVERSION.
       real(wp) :: f
       f = SECONDS_PER_YEAR/RHO_FRESHWATER_ISOMIP
    end function melt_m_per_yr_factor
@@ -1412,11 +1318,9 @@ contains
    end subroutine cavity_scale_impl
 
    subroutine fill_thermal_driving(state_handle, buf)
-      !! `T* = T_far − T_f(S_far, p_top)` (degC) — the far-field
-      !! temperature above the IN-SITU freezing point at the interface
-      !! pressure.  Positive drives melting.  This is the single number
-      !! the melt rate is roughly linear in, so it is the first thing to
-      !! look at when a melt rate looks wrong.
+       !! `T* = T_far − T_f(S_far, p_top)` (degC): the far-field temperature above the IN-SITU
+       !! freezing point at the interface pressure. Positive drives melting; the melt rate is
+       !! roughly linear in it.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1428,11 +1332,9 @@ contains
    end subroutine fill_thermal_driving
 
    pure subroutine thermal_driving_impl(t_far, s_far, p_top, active, eos, buf)
-      !! `T_far − eos_freezing_point(eos, S_far, p_top)`.  The liquidus
-      !! comes off the SAME `eos_t` handle the solve used
-      !! (`[ocean.eos] tfreeze_set`), never a local copy of the
-      !! coefficients — the two sets differ by ~0.03 degC, which is
-      !! enough to flip the sign of this field.
+       !! `T_far − eos_freezing_point(eos, S_far, p_top)`. The liquidus comes off the SAME `eos_t`
+       !! handle the solve used (`[ocean.eos] tfreeze_set`), never a local copy of the
+       !! coefficients (the two sets differ by ~0.03 degC, enough to flip the sign).
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       use rdb_eos, only: eos_t, eos_freezing_point
       real(wp), intent(in)    :: t_far(:, :), s_far(:, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1454,11 +1356,9 @@ contains
    end subroutine thermal_driving_impl
 
    subroutine fill_tfreeze_ib(state_handle, buf)
-      !! `T_f(S_far, p_top)` (degC) — the in-situ freezing point of the
-      !! FAR FIELD at the ice base.  Distinct from `tbdry`, which is the
-      !! freezing point of the INTERFACE salinity `S_b`; their
-      !! difference is the whole three-equation correction, so shipping
-      !! both makes it visible.
+       !! `T_f(S_far, p_top)` (degC): the in-situ freezing point of the FAR FIELD at the ice base.
+       !! Distinct from `tbdry`, the freezing point of the INTERFACE salinity `S_b`; their
+       !! difference is the three-equation correction.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1575,11 +1475,9 @@ contains
    end subroutine fill_ustar_shelf
 
    subroutine fill_cavity_melt_status(state_handle, buf)
-      !! Per-column `CAVITY_MELT_*` status code, as a real.  `0` is OK;
-      !! anything else is a column that took the kernel's documented
-      !! zero-melt safe state, and the console's warning line says how
-      !! many there were.  Masked like the rest, so the plane cannot be
-      !! read as "everything is fine" over open ocean.
+       !! Per-column `CAVITY_MELT_*` status code, as a real. `0` is OK; anything else is a column
+       !! that took the kernel's documented zero-melt safe state (the console warning says how
+       !! many). Masked like the rest.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1608,11 +1506,9 @@ contains
    end subroutine cavity_status_impl
 
    subroutine fill_z_draft(state_handle, buf)
-      !! Ice-shelf draft (m, POSITIVE DOWN from the geoid) — geometry,
-      !! so it needs only `[ocean.cavity_dyn]` and is masked by
-      !! `cover_frac` rather than by the melt slot's `active`.  Beyond
-      !! the calving front there is no draft, which is missing data, not
-      !! a draft of zero.
+       !! Ice-shelf draft (m, POSITIVE DOWN from the geoid): geometry, so it needs only
+       !! `[ocean.cavity_dyn]` and is masked by `cover_frac` rather than the melt slot's `active`.
+       !! Beyond the calving front there is no draft (missing data, not zero).
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1622,13 +1518,9 @@ contains
    end subroutine fill_z_draft
 
    subroutine fill_water_column(state_handle, buf)
-      !! Water-column thickness under the shelf, `D = bt_H_ref + bt_eta`
-      !! (m) — the ONE expression every consumer of the column depth
-      !! uses, which is exactly what the cavity datum
-      !! (`bt_H_ref = b − z_draft`) buys.  Masked by `cover_frac`: the
-      !! quantity is perfectly well defined in open water, but as a
-      !! CAVITY diagnostic a domain mean should be the mean cavity
-      !! thickness, not that diluted by the open basin.
+       !! Water-column thickness under the shelf, `D = bt_H_ref + bt_eta` (m), the expression every
+       !! consumer of the column depth uses (the cavity datum is `bt_H_ref = b − z_draft`). Masked
+       !! by `cover_frac` so a domain mean is the mean cavity thickness.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
