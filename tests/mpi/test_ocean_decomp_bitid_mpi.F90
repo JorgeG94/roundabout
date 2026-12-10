@@ -301,7 +301,7 @@ program test_ocean_decomp_bitid_mpi
    use rdb_console_stats, only: console_stats_t, conservation_budget_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report, ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
-   use rdb_ocean_balance, only: BALANCE_GEOSTROPHIC, ocean_balance_velocity
+   use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, ocean_balance_velocity
    use rdb_ocean_reinit, only: ocean_balance_apply
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count, ocean_fold_exchange_calls, &
                                       ocean_fold_exchange_calls_reset, ocean_fold_ctx_is_distributed, &

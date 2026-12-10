@@ -3,6 +3,7 @@ module test_remap_pqm
    !! Analytical tests for `remap_column_pqm` (REMAP_PQM, White & Adcroft 2008):
    !! conservation, high-order accuracy vs PPM, monotonicity, the N<5 PPM
    !! fallback, identity remap, dispatch, and an on-device `do concurrent` run.
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, REMAP_PQM, REMAP_PPM
    use rdb_remap_column, only: remap_column, remap_column_pqm, remap_column_ppm
@@ -54,14 +55,14 @@ contains
       real(wp), intent(in) :: amp
       real(wp), intent(out) :: dz(nz)
       integer :: k
-      integer(kind=8) :: lstate
+      integer(int64) :: lstate
       real(wp) :: r, tot
-      lstate = int(seed, 8)
+      lstate = int(seed, int64)
       tot = 0.0_wp
       do k = 1, nz
-         lstate = mod(lstate*6364136223846793005_8 + 1442695040888963407_8, &
-                      9223372036854775783_8)
-         r = real(modulo(lstate, 1000000_8), wp)/1.0e6_wp
+         lstate = mod(lstate*6364136223846793005_int64 + 1442695040888963407_int64, &
+                      9223372036854775783_int64)
+         r = real(modulo(lstate, 1000000_int64), wp)/1.0e6_wp
          dz(k) = 1.0_wp + amp*r
          tot = tot + dz(k)
       end do

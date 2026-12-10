@@ -36,6 +36,7 @@
 !! included, is mapped here and the results are pulled back with
 !! `update self` on the arrays (never on a derived type).
 module test_ocean_remap_stream
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_remap, only: ocean_remap_tracer_field, ocean_remap_tracer_field_stream, &
@@ -110,7 +111,7 @@ contains
       !! Deterministic uniform (0,1) generator (no dependence on the
       !! compiler's `random_number`).
       integer, intent(inout) :: state
-      state = int(mod(1103515245_8*int(state, 8) + 12345_8, 2147483648_8))
+      state = int(mod(1103515245_int64*int(state, int64) + 12345_int64, 2147483648_int64))
       lcg = (real(state, wp) + 0.5_wp)/2147483648.0_wp
    end function lcg
 

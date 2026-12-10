@@ -90,6 +90,7 @@
 !! MATH is `test_regrid_latlon`'s job; these tests exercise the
 !! reader-blend -> regrid -> scatter WIRING only).
 module test_ocean_atm_state
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check, skip_test
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -693,7 +694,7 @@ contains
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis(3), coefs(4, 9)
       real(wp) :: tq, ll(2), expect
-      integer(kind=8) :: measured, reported
+      integer(int64) :: measured, reported
       integer :: v, ierr
 
       call uniform_axis(NLON_SRC, 0.0_wp, 360.0_wp, lon_c, lon_bnds)
@@ -720,16 +721,16 @@ contains
       ! `bytes()` reconciled against the SAME arrays `enter_data` maps --
       ! measured independently here, not just re-derived from `atm`'s own
       ! stored sizes, so a term silently dropped from either side shows up.
-      measured = 8_8*(int(size(atm%tas), 8) + int(size(atm%huss), 8) + &
-                      int(size(atm%uas), 8) + int(size(atm%vas), 8) + &
-                      int(size(atm%psl), 8) + int(size(atm%rlds), 8) + &
-                      int(size(atm%prra), 8) + int(size(atm%prsn), 8) + &
-                      int(size(atm%rsds), 8) + int(size(atm%rsds_rec), 8) + &
-                      int(size(atm%cosz), 8) + int(size(atm%cosz_mean), 8) + &
-                      int(size(atm%rsds_alt), 8) + int(size(atm%rsds_step), 8) + &
-                      int(size(atm%win_bl), 8) + &
-                      int(size(atm%win_cv), 8) + int(size(atm%tgt_bl), 8) + &
-                      int(size(atm%tgt_cv), 8)) + atm%wb%bytes() + atm%wc%bytes()
+      measured = 8_int64*(int(size(atm%tas), int64) + int(size(atm%huss), int64) + &
+                          int(size(atm%uas), int64) + int(size(atm%vas), int64) + &
+                          int(size(atm%psl), int64) + int(size(atm%rlds), int64) + &
+                          int(size(atm%prra), int64) + int(size(atm%prsn), int64) + &
+                          int(size(atm%rsds), int64) + int(size(atm%rsds_rec), int64) + &
+                          int(size(atm%cosz), int64) + int(size(atm%cosz_mean), int64) + &
+                          int(size(atm%rsds_alt), int64) + int(size(atm%rsds_step), int64) + &
+                          int(size(atm%win_bl), int64) + &
+                          int(size(atm%win_cv), int64) + int(size(atm%tgt_bl), int64) + &
+                          int(size(atm%tgt_cv), int64)) + atm%wb%bytes() + atm%wc%bytes()
       reported = atm%bytes()
       call check(error, reported == measured, "atm_state%bytes() does not match the mapped arrays")
       if (allocated(error)) return
@@ -791,7 +792,7 @@ contains
       call check(error,.not. allocated(atm%tas), &
                  "disabled atm_state must allocate NOTHING")
       if (allocated(error)) return
-      call check(error, atm%bytes() == 0_8, "disabled atm_state must report 0 bytes")
+      call check(error, atm%bytes() == 0_int64, "disabled atm_state must report 0 bytes")
       if (allocated(error)) return
 
       ! A no-op update must not touch (or crash on) the unallocated state.
@@ -1378,11 +1379,11 @@ contains
    pure function bits_fingerprint(x) result(fp)
       !! Order-sensitive bitwise fingerprint of a real array.
       real(wp), intent(in) :: x(:)
-      integer(8) :: fp
+      integer(int64) :: fp
       integer :: k
-      fp = 0_8
+      fp = 0_int64
       do k = 1, size(x)
-         fp = ieor(ishftc(fp, 7), transfer(x(k), 0_8))
+         fp = ieor(ishftc(fp, 7), transfer(x(k), 0_int64))
       end do
    end function bits_fingerprint
 
@@ -1507,8 +1508,8 @@ contains
       !! is SKIPPED there (`atm_sw_one_bucket_direct` is the every-backend check),
       !! and it has not been recorded for ifx.
       type(error_type), allocatable, intent(out) :: error
-      integer(8), parameter :: GOLDEN(4) = [int(z'233EF6B694DC96CC', 8), int(z'336B755D63A04D21', 8), &
-                                            int(z'71DAA718B98CEB42', 8), int(z'3DA28DC75F670B9C', 8)]
+      integer(int64), parameter :: GOLDEN(4) = [int(z'233EF6B694DC96CC', int64), int(z'336B755D63A04D21', int64), &
+                                                int(z'71DAA718B98CEB42', int64), int(z'3DA28DC75F670B9C', int64)]
       real(wp) :: rec(8), dts(4)
       real(wp), allocatable :: r(:), c(:), m(:), w(:)
       logical, allocatable :: u(:)

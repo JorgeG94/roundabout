@@ -292,10 +292,10 @@ contains
          dz = hi(i)/4.0_wp
          ! deterministic pseudo-random growth (+) / melt (-), at most 90 % of a layer
          st = mod(st*1103515245_int64 + 12345_int64, 2147483648_int64)
-         u = real(st, wp)/2147483648_wp
+         u = real(st, wp)/2147483648.0_wp
          dtop = (2.0_wp*u - 1.0_wp)*0.9_wp*dz(1)
          st = mod(st*1103515245_int64 + 12345_int64, 2147483648_int64)
-         u = real(st, wp)/2147483648_wp
+         u = real(st, wp)/2147483648.0_wp
          dbot = (2.0_wp*u - 1.0_wp)*0.9_wp*dz(4)
          dz(1) = dz(1) + dtop
          dz(4) = dz(4) + dbot

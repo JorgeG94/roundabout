@@ -22,6 +22,7 @@ module test_ocean_cavity_draft
    !! (The three new arrays ARE mapped — by `metrics%enter_data`, with
    !! their `arr_bytes` terms asserted below — but nothing reads them on
    !! the device in this slice.)
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
@@ -751,7 +752,7 @@ contains
       type(ocean_state_t) :: on, off
       integer :: ierr
       integer :: nxt, nyt
-      integer(kind=8) :: delta, expect
+      integer(int64) :: delta, expect
 
       call build_seeded(cfg_off, grid_off, off, nml_case(""), ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "cavity-off state must seed")
@@ -763,7 +764,7 @@ contains
       nxt = NX_PHYS + 2*NGHOST
       nyt = NY_PHYS + 2*NGHOST
       delta = on%metrics%bytes() - off%metrics%bytes()
-      expect = 3_8*int(storage_size(1.0_wp)/8, 8)*(int(nxt, 8)*int(nyt, 8) - 1_8)
+      expect = 3_int64*int(storage_size(1.0_wp)/8, int64)*(int(nxt, int64)*int(nyt, int64) - 1_int64)
       call check(error, delta == expect, &
                  "metrics%bytes() must account for z_draft + cover_frac + p_ice_ref")
    end subroutine test_bytes_accounting
