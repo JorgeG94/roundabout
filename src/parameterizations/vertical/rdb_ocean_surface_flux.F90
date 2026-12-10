@@ -9,27 +9,21 @@
 !! virtual salt flux (PSU.kg m-2 s-1, POSITIVE SALINIFIES — evaporation
 !! excess, or sea-ice brine rejection via `rdb_ice_ocean_coupler`).
 !!
-!! The 2D fields `Q_heat(:,:)` / `Q_salt(:,:)` are seeded at configure
-!! time from the `[ocean.thermo] q_heat / q_salt` scalars via
-!! `set_surface_flux_const`.  They live on the device between
-!! `enter_data` and `exit_data`; Area-A3 data-override and Area-A4
-!! restoring write directly into these fields after seeding.
+!! The 2D fields `Q_heat(:,:)` / `Q_salt(:,:)` are seeded from the
+!! `[ocean.thermo] q_heat / q_salt` scalars via `set_surface_flux_const`.
+!! Data-override and restoring may update them after seeding.
 !!
 !! `Q_heat_const` / `Q_salt_const` are kept as the fill-path scalars
 !! (mirroring `set_wind_stress_const` on the stress side) so
 !! `set_surface_flux_const` produces identical arithmetic to the old
 !! scalar broadcast — existing nmls and tests are bit-identical.
 !!
-!! Phase 2 of the KPP / EPBL build-out also reads the heat/salt fluxes
-!! to compute B_0.  Those shimmed paths now pick up `Q_heat(i,j)` /
-!! `Q_salt(i,j)` per column instead of the broadcast scalar.
+!! KPP and EPBL read the per-column heat/salt fluxes to compute `B_0`.
 !!
-!! Restart: the fields are configure-time-filled static forcing; they
-!! are NOT registered in the restart registry (re-seeded from the
-!! input scalar on every resume — see `rdb_driver.F90` for the
-!! seeding call-site).
+!! These static forcing fields are not restart state; engine setup
+!! seeds them from the input scalars on each resume.
 !!
-!! **Component set (PR-12, `[ocean.forcing] enable_components`).**
+!! **Component set (`[ocean.forcing] enable_components`).**
 !! `Q_heat` / `Q_salt` are the derived views every downstream kernel
 !! keeps reading; when `use_components` is on, `ocean_surface_flux_assemble`
 !! rebuilds them every thermo step from `Q_heat_const`/`Q_salt_const`
@@ -392,7 +386,7 @@ module rdb_ocean_surface_flux
          !! 2D net surface salt flux (kg salt/m^2/s, positive salinifies),
          !! shape `(nx, ny)`.
 
-      ! ---- PR-12 component set — allocated iff `use_components` ----
+      ! ---- Component set — allocated iff `use_components` ----
       logical :: use_components = .false.
          !! Master gate (`[ocean.forcing] enable_components`).  `.false.`
          !! (default): none of the arrays below are allocated,
@@ -489,8 +483,8 @@ module rdb_ocean_surface_flux
          !! Restoring / flux-adjustment / "other" net heat term not
          !! decomposed into the radiative/turbulent bands above (W/m^2,
          !! either sign; MOM6 `heat_added`).  The v1 ice coupler's
-         !! `heat_flux_diag` lands here (§5.4 of the PR-12 plan) —
-         !! it is already a net W/m^2, not further decomposable.
+         !! `heat_flux_diag` lands here; it is already a net W/m^2,
+         !! not further decomposable.
       real(wp), allocatable :: sw_net(:, :)
          !! **Total shortwave the `sw_source="q_sw"` consumers read**
          !! (W/m^2, >= 0): `q_sw + sw_ice`, the open-water share plus the
@@ -587,8 +581,8 @@ module rdb_ocean_surface_flux
          !! evap` (W/m^2, <= 0 since `evap <= 0`) — the enthalpy the ocean
          !! loses with evaporating mass, computed from the ocean's own
          !! surface temperature (the ocean, not a filler, owns this
-         !! number).  There is deliberately NO `heat_content_evap` field
-         !! — see the PR-12 plan §11.6.  Filled by
+         !! number). There is deliberately NO `heat_content_evap` field
+         !! because evaporation is accounted for here. Filled by
          !! `ocean_surface_flux_assemble`.
 
       real(wp), allocatable :: salt_flux(:, :)
@@ -956,7 +950,7 @@ contains
       !! `sw_source` (optional; default `"net_heat"`) selects the
       !! irradiance source: `"net_heat"` ⇒ `I0 = sw_pen_frac*Q_heat`
       !! (legacy, bit-identical); `"q_sw"` ⇒ `I0 = sw_pen_frac*q_sw`
-      !! (requires the PR-12 component set — the caller / `validate_config`
+      !! (requires the component set — the caller / `validate_config`
       !! guards allocation).  Sets the host-side `sw_from_qsw` gate.
       class(ocean_surface_flux_t), intent(inout) :: this
       real(wp), intent(in) :: sw_pen_frac, sw_band_ratio, sw_zeta1, sw_zeta2
@@ -1045,8 +1039,8 @@ contains
    pure function sw_source_is_implemented(name) result(ok)
       !! Fail-loud predicate for the `[ocean.thermo] sw_source`
       !! selector — `validate_config` aborts on any string this rejects.
-      !! The two recognised sources are the net-heat legacy path and the
-      !! PR-12 `q_sw` component.
+      !! The two recognised sources are the net-heat path and the `q_sw`
+      !! component.
       character(len=*), intent(in) :: name
       logical :: ok
       ok = (trim(name) == "net_heat" .or. trim(name) == "q_sw")
@@ -1104,8 +1098,8 @@ contains
 
    subroutine ocean_surfflux_set_p_surf_const(this, p_surf_val)
       !! Seed the atmospheric surface-pressure INPUT component
-      !! `p_surf_atm` (Pa) uniformly from a scalar input value (PR-17
-      !! `[ocean.psurf] p_surf_const`).  Full overwrite of the pristine
+      !! `p_surf_atm` (Pa) uniformly from `[ocean.psurf] p_surf_const`.
+      !! Full overwrite of the pristine
       !! atmospheric base; the assembled total `p_surf` is built from it
       !! once per outer step in `p_surf_update_seam`.  No-op when the
       !! component set is not allocated (`use_components=.false.`) — the
@@ -1127,7 +1121,7 @@ contains
    end subroutine ocean_surfflux_set_p_surf_const
 
    subroutine ocean_surfflux_set_components(this, grid, enable)
-      !! Configure-time gate for the PR-12 component set
+      !! Configure-time gate for the component set
       !! (`[ocean.forcing] enable_components`).  `init` runs before the
       !! input gate is known, so allocation happens HERE rather than in
       !! `init`: `enable = .false.` (default) leaves `use_components`
@@ -1583,7 +1577,7 @@ contains
       ! Shim+_impl split: keep the `tracers(idx_T)%c` registry deref on
       ! the host (array-of-DT indirection blocks NVHPC device codegen).
       ! The irradiance source is selected HOST-SIDE (`sw_from_qsw`): the
-      ! PR-12 `q_sw` component is allocated only under `use_components`,
+      ! The `q_sw` component is allocated only under `use_components`,
       ! so passing it as an actual argument is only legal on the branch
       ! guarded by the host flag (validate_config forces
       ! enable_components when sw_source="q_sw", making this total).  The
@@ -1726,8 +1720,8 @@ contains
       !! `inv_scale` = dt/(rho0·cp); `R`/`zeta1`/`zeta2` are the two-band
       !! parameters; `sw_pen_frac` scales `sw_src` to the penetrating
       !! irradiance `I0`.  `sw_src` is the caller-selected source
-      !! (`Q_heat` for the legacy net-heat path, `q_sw` for the PR-12
-      !! component path); the additive-correction conservation identity
+      !! (`Q_heat` for the net-heat path, `q_sw` for the component path);
+      !! the additive-correction conservation identity
       !! `-I0 + Σ_k I0·(T_top - T_bot) = 0` holds for ANY `sw_src`, so the
       !! source swap cannot break conservation.  At `k = nz` the legacy
       !! `I0` lump is subtracted before adding the surface band, keeping
@@ -2743,7 +2737,7 @@ contains
 
    pure subroutine ocean_surface_flux_assemble(grid, sf, ms, active, cover_frac)
       !! **The single gate** that derives `Q_heat`/`Q_salt` from the
-      !! component set (§3.1/§3.3 of the PR-12 plan) — the exact analogue
+      !! component set — the exact analogue
       !! of `vmix_assemble`: fillers contribute components, this routine
       !! alone derives the net fields every downstream kernel reads.  A
       !! no-op unless `sf%use_components` — with components off, `Q_heat`

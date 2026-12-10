@@ -1440,21 +1440,10 @@ contains
          end block
          has_error = .true.
       end if
-      ! The vdiff operator's row sums are exactly 1 (a no-flux-top/no-flux-
-      ! bottom viscous operator cannot remove a uniform acceleration)
-      ! UNLESS the implicit-drag fold breaks the k=1 row sum.  So without
-      ! `implicit_drag` (or `bbl_glue`), the remnant producer still runs
-      ! but returns gamma ≡ 1 identically, and every `*_visc_rem` consumer
-      ! degenerates to its own no-op (the forcing weight to the plain
-      ! h-mean, the continuity renormaliser to the uniform `du`, av_rem to
-      ! 1).  Legal and mathematically correct — merely inert.  Warn (not
-      ! error): same "enabled but inert" precedent as the tidal-mixing
-      ! e_uniform=0 warning.  PR-3 (D1) follow-up: `forcing_visc_rem`/
-      ! `renorm_visc_rem`/`bt_rem_from_visc_rem` are each now
-      ! SELF-SUFFICIENT — the producer is decoupled from the retired
-      ! `correction_visc_rem` weighted fold and instead runs whenever ANY
-      ! of them (or `visc_rem_chain`) is on, so none of them "requires" a
-      ! separate producer knob any more.
+      ! Without `implicit_drag` or `bbl_glue`, the viscous operator cannot
+      ! remove a uniform acceleration: `visc_rem` is 1 and each consumer
+      ! reduces to its unweighted form. This is valid but inert, so warn.
+      ! The producer runs whenever any remnant consumer is enabled.
       if (ocean_bt_visc_rem_producer_on(cfg) .and. .not. &
           (cfg%ocean%vdiff%implicit_drag .or. cfg%ocean%vdiff%bbl_glue)) then
          call logger%warning("[ocean.bt] forcing_visc_rem/renorm_visc_rem/"// &
@@ -1463,15 +1452,9 @@ contains
                              "operator then carries no drag, so visc_rem = 1 identically "// &
                              "and every consumer is a no-op")
       end if
-      ! The bc-PGF retro-correction (MOM6 btstep_layer_accel) builds its
-      ! per-layer `pbce` from the FV_MOM6 interface-height stack
-      ! `pgf%e_face`, which no other form fills.  It used to be ACCEPTED here
-      ! and `error stop` inside step 1 (`compute_pbce`); refuse it at
-      ! configure, naming the same requirement.  Not generalised: the
-      ! MONT / FV_LITE / FV_WRIGHT forms are surface-relative (they carry no
-      ! free-surface term, `g_pf = 0`), so the response `pbce = dp_k/deta`
-      ! the correction redistributes is not the one their PGF sees, and
-      ! GPRIME runs the fast loop at the reduced `g_FS`.
+      ! The bc-PGF correction needs `pgf%e_face`, which only FV_MOM6
+      ! populates. Other forms are surface-relative or use a reduced
+      ! fast-mode gravity, so their pressure response is incompatible.
       if (cfg%ocean%bt%correction_bc_pgf .and. &
           parse_opgf_variant(cfg%ocean%pgf%form) /= OPGF_VARIANT_FV_MOM6) then
          call logger%error("[ocean.bt] correction_bc_pgf=true requires "// &
@@ -1558,18 +1541,9 @@ contains
             has_error = .true.
          end if
       end if
-      ! RETIRED `accel_visc_rem`: PR-3's audit found no MOM6 state-update
-      ! equivalent — `btstep_layer_accel` and the split-explicit RK2
-      ! corrector's `up`/`vp` update both apply the depth-mean
-      ! barotropic acceleration `u_accel_bt` UNIFORMLY across every
-      ! layer — no `visc_rem` weight anywhere in that path (the only
-      ! `visc_rem x u_accel_bt` products in MOM6 are a diagnostic-only
-      ! `id_u_BT_accel_visc_rem` post-product, never fed back into state,
-      ! and `RESCALE_STRONG_DRAG`'s depth-MEAN, not per-layer, rescale —
-      ! already its own knob).  The real MOM6 mechanisms that multiply a
-      ! velocity correction by `visc_rem` are `renorm_visc_rem` (continuity
-      ! `u_cor = u + du*visc_rem`) and `rescale_strong_drag`.  Refused,
-      ! never silently ignored.
+      ! Retired: MOM6 applies barotropic acceleration uniformly across
+      ! layers. Supported remnant-weighted corrections are handled by
+      ! `renorm_visc_rem` and `rescale_strong_drag`.
       if (cfg%ocean%vdiff%accel_visc_rem) then
          block
             character(len=*), parameter :: msg = &
@@ -2419,17 +2393,9 @@ contains
                ! vanished `k = nz` and are left alone.  What follows is
                ! everything that acts ON the ice-adjacent layer itself,
                ! and so is not masked by anything.
-               ! NOTE `[ocean.cavity_melt] enable` and
-               ! `[ocean.tdrag] enable` used to be refused HERE, and
-               ! are not any more: both are routed through the shared
-               ! first-live-layer index `ms%k_top` (and its two face
-               ! twins) — P6.3/P6.4.  The melt heat/salt deposit and the
-               ! `freshwater="mass"` column source land on
-               ! `k_top(i,j)`; the ice-ocean drag's band walk starts at
-               ! `k_top_u/v`, gates on `H_VANISHED` instead of on zero,
-               ! and captures its implicit-fold rate on the same row the
-               ! vdiff diagonal adds it to.  `k_top ≡ nz` off a rigid
-               ! top, so nothing else moved.
+               ! Cavity melt and top drag use the shared first-live-layer
+               ! indices (`k_top` and its face twins), so they are valid
+               ! here; `k_top` equals `nz` off a rigid top.
                if (cfg%ocean%vmix%use_kpp) then
                   call logger%error("[ocean.vmix] use_kpp=true is refused with "// &
                                     "vcoord_type='z_fixed' under a cavity: KPP's "// &
@@ -2696,12 +2662,8 @@ contains
                               "the default sigma-style split.")
             has_error = .true.
          end if
-         ! NOTE: `[ocean.zinit] enable` used to be refused here — the
-         ! overlay measured depth from the COLUMN TOP, which under a
-         ! draft is `z_draft` metres below `z = 0`, so a geopotential
-         ! profile landed systematically too shallow.  `build_z_ctr` now
-         ! takes the column-top depth and the seed passes
-         ! `metrics%z_draft`, so the two compose and the refusal is gone.
+         ! `[ocean.zinit]` uses the column-top depth; under a cavity the
+         ! seed passes `metrics%z_draft`.
          ! --- solver envelope ---
          if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
             call logger%error("[ocean.cavity_dyn] enable=true requires the "// &
@@ -3544,10 +3506,8 @@ contains
                                 "relax toward a uniform T = 0 degC column. Set the "// &
                                 "lin_* profile knobs.")
          end if
-         ! relax_h (interior-interface thickness damping) is NOT implemented
-         ! in PR-23 v1 — deferred to PR-23b alongside the file targets (the
-         ! plan's §14 Q1 recommendation). Abort unconditionally rather than
-         ! silently ignore the knob.
+         ! Refuse unsupported interior-interface thickness damping rather
+         ! than silently ignoring the knob.
          if (cfg%ocean%sponge%relax_h) then
             call logger%error("[ocean.sponge] relax_h=true is not implemented "// &
                               "in PR-23 v1 (interior-interface thickness damping is "// &
@@ -3628,11 +3588,9 @@ contains
       end if
 
       ! ---- Barotropic linear wave drag ([ocean.bt] wave_drag) ----
-      ! `wave_drag_form` is an `nml_enum` (allowed = uniform/roughness_proxy/
-      ! file), so a garbage tag is already rejected at nml-apply time; the
-      ! one form-specific case left to catch here is "file", which is
-      ! REGISTERED but has no reader yet (PR-14) — fail loud rather than
-      ! silently no-op (the audit's trap #12: a named-but-dead option).
+      ! Enum validation rejects unknown values during input parsing.
+      ! "file" is recognized but has no reader, so refuse it rather than
+      ! silently treating it as a no-op.
       if (trim(cfg%ocean%bt%wave_drag_form) == "file") then
          call logger%error("[ocean.bt] wave_drag_form='file' is not "// &
                            "implemented — the NetCDF map reader is PR-14; "// &
@@ -4199,16 +4157,8 @@ contains
             has_error = .true.
          end if
       end if
-      ! C2c-3a wires both the provider (`atm_state_update`) and the ocean
-      ! bulk-flux consumer (`bulk_forcing_apply`) into the engine -- the
-      ! generic "not yet wired" refusal that used to block this group is
-      ! gone (`atm_forcing_prereq_code` above already requires
-      ! `[ocean.bulk_flux] enable` whenever `[ocean.atm_forcing]
-      ! enable` is set). `[ocean.bulk_flux] enable` on its OWN has no
-      ! atmospheric state to act on -- the ocean consumer reads `atm%tas`
-      ! etc, which stay unallocated unless the provider is configured --
-      ! so that combination is still refused, honestly, rather than
-      ! silently running as a no-op.
+      ! Atmospheric forcing supplies the state consumed by bulk fluxes;
+      ! enabling bulk fluxes without that provider is refused below.
       if (cfg%ocean%bulk_flux%enable .and. .not. cfg%ocean%atm_forcing%enable) then
          call logger%error("[ocean.bulk_flux] enable=true requires "// &
                            "[ocean.atm_forcing] enable=true -- the bulk-flux "// &

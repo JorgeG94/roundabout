@@ -2457,61 +2457,19 @@ contains
    end subroutine reset_bt_rem
 
    pure subroutine compute_bt_rem_from_visc_rem(grid, bt_work, ms, metrics, n_inner)
-      !! PR-2 (bt-rem-from-av-rem): build `bt_rem_u/v` from the SAME
-      !! viscous remnant the layered momentum solve uses, MOM6's
-      !! barotropic solver.  Dispatched the same way as
-      !! `compute_bt_rem` — a RESETTER, mutually exclusive at configure
-      !! with `bt_substep_drag` (D2, double-counted bed drag; composes with
-      !! `bt_halo > 0`) — so this and `compute_bt_rem`/
-      !! `reset_bt_rem` never both run for the same stage; the "exactly one
-      !! resets, everything else MULTIPLIES" contract (see `reset_bt_rem`)
-      !! gets this as its third resetter.
+      !! Build the barotropic multiplier from the viscous remnant used by
+      !! the layered momentum solve. This is a resetter, mutually
+      !! exclusive with `bt_substep_drag`, and composes with `bt_halo`.
       !!
-      !! Two steps:
+      !! `av_rem = sum(h_face*visc_rem)/sum(h_face)` over the same open
+      !! column as `derive_bt_from_layers`; it is not the
+      !! `h_face*visc_rem` forcing weight. `bt_rem` is
+      !! `av_rem**(1/n_inner)` for positive `av_rem`, otherwise zero.
+      !! Strong drag uses `n_inner*av_rem/(1+(n_inner-1)*av_rem)`.
+      !! The dispatch masks land and dry faces after the reset.
       !!
-      !! 1. `av_rem_u/v := Σ_k frhat_k·visc_rem_k`, `frhat_k` the PLAIN
-      !!    face-thickness fraction (`h_face_k / Σ_k h_face_k`) —
-      !!    **not** `face_depth_mean_rem_u`'s `wt_u = h_face·visc_rem`
-      !!    weighting (that one is MOM6's FORCING weight, `forcing_
-      !!    visc_rem`/PR-3 scope; this is the plain depth mean MOM6 calls
-      !!    `frhatu`). `frhat_k/Σ_k h_face_k` is EXACTLY
-      !!    `face_depth_mean_u`'s own weight (num = Σ F·h_face, denom =
-      !!    Σ h_face), so `av_rem_u = face_depth_mean_u(visc_rem_u,
-      !!    h_layer)` — no separate kernel needed; this reuses the SAME
-      !!    `h_face`/`metrics%open_u` branches `derive_bt_from_layers`
-      !!    builds `ubt` with (the `metrics` REQUIRED-argument contract:
-      !!    see that routine's docstring), so `av_rem` is the depth mean
-      !!    over the SAME column the fast loop actually transports on.
-      !!    `face_depth_mean_u` already returns `0` on a dry/fully-closed
-      !!    face (`denom <= 0`), which is exactly the MOM6 "av_rem = 0 on
-      !!    a massless column" edge case.
-      !!
-      !!    NOTE this `frhat` is roundabout's own: the two-abutting-cell
-      !!    arithmetic-mean `h_face` `face_depth_mean_u`/`derive_bt_from_
-      !!    layers`/`apply_bt_correction` already share, which is what
-      !!    SELF-CONSISTENCY across the BT chain requires here — not
-      !!    necessarily MOM6's own `frhatu`, which comes from `BT_cont`'s
-      !!    face thicknesses (a different, flux-bounded construction).
-      !!    Auditing that parity (or documenting the deliberate
-      !!    divergence) is PR-3 scope, not this one.
-      !!
-      !! 2. `bt_rem = av_rem**(1/n_inner)` where `av_rem > 0` (MOM6
-      !!    `Instep = 1/nstep`), else `0` — no `max(..., eps)` floor
-      !!    substitute (CLAUDE.md: the thin-cell floor is the `av_rem >
-      !!    0` MASK itself, ported exactly).  `bt_strong_drag` (MOM6
-      !!    `BT_STRONG_DRAG`) swaps in the rational approximation
-      !!    `n_inner·av_rem/(1+(n_inner-1)·av_rem)` instead.  Land/dry
-      !!    faces are left to the existing `mask_bt_rem` call that always
-      !!    runs last in the dispatch (same posture as `compute_bt_rem`,
-      !!    which also does not self-mask) — MOM6's own `mask2dCu`
-      !!    multiply is therefore redundant with, not additional to, that
-      !!    final mask pass.
-      !!
-      !! Ghosts: both steps run over the FULL face extent (`size(...,1)`)
-      !! including ghost columns/rows, matching `face_depth_mean_u`'s own
-      !! convention — `visc_rem_u/v`'s ghosts are halo-valid after PR-1's
-      !! `visc_rem_halo_refresh`, so `av_rem`/`bt_rem` are correct on
-      !! every face the substep loop reads, not just the owned interior.
+      !! The loops cover the full face extents, including ghosts, so
+      !! `visc_rem` halos must be valid before this routine runs.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(multilayer_state_t), intent(in) :: ms

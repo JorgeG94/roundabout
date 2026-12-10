@@ -1,21 +1,10 @@
 !! Continuity-PPM kernel state + barotropic step.
 module rdb_continuity
-   !! Holds scheme-variant flags and reusable workspace for the
-   !! C-grid continuity-PPM (Lin & Rood) thickness-flux kernel, plus
-   !! the public step routines that the split-explicit driver calls
-   !! per barotropic substep.  The kernel is the primary mass-flux
-   !! producer for the ocean path: it consumes face velocities +
-   !! cell-centred thickness and emits per-face mass fluxes that the
-   !! tracer-advection kernels then reuse under CWC for free.
-   !!
-   !! Phase 2b: method-of-lines PPM face reconstruction (Colella &
-   !! Woodward 1984, eq 1.6 face value + eq 1.10 monotonic limiter)
-   !! on the barotropic C-grid state.  Closed-wall BC.  Cells too
-   !! close to a wall (< 2 cells from the boundary) fall back to
-   !! first-order (h_L = h_R = h_centre); the resulting kernel
-   !! preserves uniform fields bit-for-bit (the constancy-preservation
-   !! property the lake-at-rest tests guard) and propagates Gaussian
-   !! humps with < 5% peak diffusion over their own width.
+   !! Stores reusable workspace and exposes the C-grid continuity-PPM
+   !! thickness-flux and tracer-step routines. The fluxes computed from
+   !! face velocities and layer thicknesses are reused for tracer
+   !! advection, preserving the discrete conservation relation. Boundary
+   !! handling follows the configured ocean edge tags.
    use rdb_constants, only: H_VANISHED, wp, NZ_STACK_MAX, H_DIV_EPS
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -300,13 +289,9 @@ module rdb_continuity
          !! the `enter_data`/`exit_data`/drain paths already guard on
          !! `allocated()`.
          !!
-         !! Default `.false.`: the workspace is opt-in, so a `ct%init(...)`
-         !! on any path that does NOT run through
-         !! `ocean_state_init_from_config` costs nothing.  (It used to
-         !! default `.true.` for the convenience of direct test call sites —
-         !! which meant every such path silently paid the multi-GB
-         !! allocation whether or not the drain could ever run.  Those call
-         !! sites now set the flag explicitly before `init`.)
+         !! Default `.false.` avoids allocating the large workspace on
+         !! standalone init paths; callers that use the drain must enable
+         !! it before `init`.
       integer :: n_limited_step = 0
          !! P2 diagnostic counter: number of interior faces whose mass flux
          !! the positive-definite limiter scaled (θ_donor < 1) this outer-step
@@ -363,9 +348,7 @@ module rdb_continuity
          !! CW-PPM) — WENO is a drain-only scheme in this wave.
 
       ! ---- Face-reconstruction workspace ----
-      ! Phase 2b sizes these for the barotropic case (n3 = 1).  When
-      ! Phase 5 adds layers, the multilayer kernel re-`init`s them
-      ! at n3 = nz_ml.  Naming convention:
+      ! Naming convention:
       !
       !   h_face_left_x(i, j, k)  — value AT east face i extrapolated
       !                             from the LEFT-side cell (i-1, j, k),
@@ -413,15 +396,10 @@ module rdb_continuity
          !! footprint matches `mt_h_new` already carried; unused (but present)
          !! when `positive_definite = .false.`.
 
-      ! ---- Phase 2 flux-accumulator slots (DT_TRACER_ADVECT) ----
-      ! Persistent device-resident accumulators of the per-stage C-grid
-      ! face transports (`mass_flux_x/y_layer`).  When
-      ! `dt_tracer_advect_ratio > 1` the windowed horizontal tracer
-      ! advect (Phase 6b) drains these over the accumulation window;
-      ! reconstruction `hprev = areaT·h_end + div(uhtr)` closes
-      ! continuity by construction.  Allocated-but-unused at the default
-      ! ratio = 1 (the every-step path bypasses them) — they are still
-      ! mapped in enter_data so a ratio>1 run finds them present.
+      ! ---- Face-transport accumulators ----
+      ! Persistent device-resident accumulators for windowed tracer
+      ! advection. The window-boundary reconstruction closes continuity
+      ! by construction. Unused at ratio = 1.
       ! Shapes mirror mass_flux_x/y_layer: east-face (nx+1,ny,nz),
       ! north-face (nx,ny+1,nz).
       real(wp), allocatable :: uhtr(:, :, :)
@@ -432,15 +410,10 @@ module rdb_continuity
          !! Elapsed dynamics time (s) accumulated since the last tracer
          !! advect / accumulator reset.  Adds `dt` once per outer step.
 
-      ! ---- Phase 2 (6b) windowed-drain workspace ----
-      ! Persistent device-resident scratch for the fixed-budget PPM drain
-      ! that spends `uhtr/vhtr` at the DT_TRACER_ADVECT boundary.  All
-      ! allocated-but-unused at ratio = 1 (the every-step bypass never
-      ! touches them); mapped in enter_data so a ratio > 1 run finds them
-      ! present.  Sized at the same C-grid face / centre shapes as the
-      ! prognostics.  Per-pass re-reconstruction (V2) writes Tr_work /
-      ! pal / par / pa6 each sub-cycle pass (Reichl & Hallberg / MOM6
-      ! ADVECT_PPM pattern); hprev_work carries the evolving thickness.
+      ! ---- Windowed-drain workspace ----
+      ! Persistent device scratch for the fixed-budget PPM drain. These
+      ! arrays are allocated and mapped only when windowed advection is
+      ! enabled; their shapes match the C-grid faces and cell centres.
       real(wp), allocatable :: hprev_work(:, :, :)
       real(wp), allocatable :: h_win_start(:, :, :)
          !! Layer thickness captured when an accumulation window OPENS.
@@ -543,18 +516,10 @@ contains
       call this%h_pair_prev%init(nx, ny, nz, "continuity_h_pair_prev")
 
       this%t_dyn_rel_adv = 0.0_wp
-      ! Phase 2 flux accumulators + (6b) windowed-drain workspace — 13
-      ! 3D arrays (~3.7 GiB at 600²x100) consumed ONLY by the
-      ! TR_MODE_ACCUMULATE path (`dt_tracer_advect_ratio > 1`), so their
-      ! allocation is gated on `windowed_advection` (latched from cfg
-      ! BEFORE init by `ocean_state_init_from_config`, the same
-      ! conditional-allocation contract as the default-off closures).
-      ! Default .false. — direct `ct%init(...)` call sites that DO drive
-      ! the drain opt in explicitly.  Plain host allocation + zero (no `do
-      ! concurrent` before enter_data — that would force per-loop H<->D
-      ! round-trips; setup code is host-side); mapped onto the device in
-      ! continuity_enter_data_impl behind its existing `allocated()`
-      ! guards.
+      ! Windowed advection uses 13 additional 3D arrays (about 3.7 GiB
+      ! at 600x600x100), so allocate them only when enabled. Direct
+      ! continuity_init callers must set windowed_advection before init.
+      ! Setup initializes the arrays on the host before mapping them.
       if (this%windowed_advection) then
          allocate (this%uhtr(nx + 1, ny, nz))
          allocate (this%vhtr(nx, ny + 1, nz))
@@ -605,12 +570,8 @@ contains
    end subroutine continuity_destroy
 
    subroutine continuity_enter_data(this)
-      !! Bare `copyin(this)` removed (stack-descriptor map → AMD cross-slot
-      !! overlap; see ocean_surfstress_enter_data).  The face buffers attach
-      !! below; ct-descriptor presence (so DCs touching ct%h_face_left_x%data
-      !! don't per-launch memcpy) comes from the root copyin(state) in
-      !! ocean_state_enter_data.  A V100 A/B with copyin(this) gone is
-      !! bit-identical and faster overall, so the root copy fully covers it.
+      !! The root state mapping supplies the descriptor; map the component
+      !! buffers below rather than duplicating the derived-type mapping.
       class(continuity_t), intent(inout) :: this
       select type (this)
       type is (continuity_t)
@@ -628,12 +589,11 @@ contains
       call scratch_3d_buffer_enter_data_impl(this%mt_grounded)
       call scratch_3d_buffer_enter_data_impl(this%pd_theta)
       call scratch_3d_buffer_enter_data_impl(this%h_pair_prev)
-      ! Phase 2 flux accumulators (allocated-but-unused at ratio=1; the
-      ! windowed drain in Phase 6b reads/writes them on the device).
+      ! Attach the optional windowed-advection accumulators when allocated.
       if (allocated(this%uhtr)) then
          !$acc enter data copyin(this%uhtr, this%vhtr)
       end if
-      ! Phase 2 (6b) windowed-drain workspace.
+      ! Attach the optional windowed-drain workspace when allocated.
       if (allocated(this%hprev_work)) then
          !$acc enter data copyin(this%h_win_start)
          !$acc enter data copyin(this%hprev_work, this%uhr_x, this%uhr_y, &
@@ -2548,11 +2508,9 @@ contains
       real(wp), intent(in), optional :: uhbt(:, :)
       real(wp), intent(in), optional :: vhbt(:, :)
       type(ocean_bc_state_t), intent(in), optional :: bc
-         !! When present, per-edge OBC tags gate the wall-zero step
-         !! inside the flux kernels.  OBC_WALL keeps the Phase 3
-         !! closure; OBC_OPEN (and other non-wall tags) leaves the
-         !! computed mass flux at the wall face for the downstream
-         !! transport.  Absent ⇒ closed-wall everywhere.
+         !! Per-edge tags gate wall-zeroing in the flux kernels.
+         !! Wall edges are closed; non-wall edges retain their computed
+         !! mass flux for downstream transport. Absent means closed walls.
       type(ocean_mle_t), intent(in), optional :: mle
          !! Fox-Kemper mixed-layer-eddy transports (B5).  When present
          !! and enabled, `mle%uhml`/`vhml` are folded into the per-layer
@@ -2578,14 +2536,10 @@ contains
          !! MOM6 `u_cor`/`v_cor` destinations — the step TIME-MEAN velocity
          !! (`u_av`/`v_av`), never the prognostic.  Absent => flux-only.
       integer, intent(in), optional :: tracer_mode
-         !! Phase 2 (6b) windowed-advection mode.  `TR_MODE_ADVECT`
-         !! (default, absent) ⇒ the historical fused path: advance h AND
-         !! advect tracers each call (bit-identical to pre-6b).
-         !! `TR_MODE_ACCUMULATE` ⇒ advance h, accumulate
-         !! `tr_accum_weight·mass_flux·dt` into `this%uhtr/vhtr` (one +=
-         !! per call; closes the reconstruction against the step-mean h),
-         !! and SKIP the per-step tracer advect so `c` stays frozen until
-         !! the boundary drain.
+         !! `TR_MODE_ADVECT` (default, absent) advances thickness and
+         !! tracers each call. `TR_MODE_ACCUMULATE` advances thickness,
+         !! accumulates `tr_accum_weight·mass_flux·dt` into `this%uhtr/vhtr`,
+         !! and defers tracer advection until the window-boundary drain.
       real(wp), intent(in), optional :: tr_accum_weight
          !! Weight of this call's transport in the window accumulator.
          !! Absent ⇒ 0.5, the `ssp_rk2` per-stage value (bit-identical).

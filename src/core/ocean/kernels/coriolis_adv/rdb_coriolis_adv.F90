@@ -1,16 +1,9 @@
-!! PV-conserving Coriolis-advection kernel state + barotropic step.
+!! C-grid Coriolis and horizontal-momentum-advection kernels.
 module rdb_coriolis_adv
-   !! Holds variant flags + PV-at-corner workspace for the combined
-   !! Coriolis + horizontal-momentum-advection kernel.  We follow the
-   !! Sadourny (1975) energy/enstrophy-conserving form, optionally
-   !! upgraded with the Hollingsworth-Källén-Arakawa correction that
-   !! removes the spurious "Hollingsworth instability" on C-grids at
-   !! eddy-resolving resolutions.
-   !!
-   !! The energy-conserving form adds the relative-vorticity flux +
-   !! KE-gradient advection terms on top of the Coriolis force.  For
-   !! uniform velocity fields zeta=0 and grad(KE)=0, so the kernel
-   !! reduces to plain Coriolis.
+   !! Holds scheme settings and PV workspaces for the combined
+   !! Coriolis-advection kernels. Supported forms include Sadourny
+   !! enstrophy-conserving (default), Sadourny energy-conserving, and
+   !! the Hollingsworth-Kallen correction.
    use rdb_constants, only: wp, H_DIV_EPS
    use rdb_grid, only: hgrid_t
    use rdb_ocean_porous, only: porous_narrow_3d
@@ -41,14 +34,12 @@ module rdb_coriolis_adv
    public :: pv_adv_required_nghost
    public :: weno3_recon, weno5_recon, weno7_recon
 
-   ! PV-scheme variant tags.  Both `SADOURNY` and `SADOURNY_HK` ship;
-   ! `AL81` is reserved.  The default below points at the safe
-   ! enstrophy-conserving branch — flip to `SADOURNY_HK` for eddy-
-   ! resolving runs via `[ocean.coriolis] form`.
+   ! PV-scheme variant tags. `AL81` is reserved; Sadourny
+   ! enstrophy-conserving is the default.
    integer, parameter, public :: PV_VARIANT_SADOURNY = 1
       !! Sadourny enstrophy-conserving — the default.
    integer, parameter, public :: PV_VARIANT_AL81 = 2
-      !! Arakawa-Lamb 1981 PV-conserving (future; not yet wired).
+      !! Reserved Arakawa-Lamb 1981 variant; rejected by config validation.
    integer, parameter, public :: PV_VARIANT_SADOURNY_HK = 3
       !! Sadourny + Arakawa-Hsu (1990) "HK correction" — wider
       !! 3-corner stencil; suppresses the Hollingsworth-Källén
@@ -73,10 +64,9 @@ module rdb_coriolis_adv
       !! `ocean_coriolis_form = "sadourny_energy"`.
    integer, parameter, public :: PV_VARIANT_INVALID = -1
       !! Sentinel returned by `parse_pv_variant` for an unrecognised
-      !! string (PR-6 fail-loud).  Distinct from `PV_VARIANT_AL81`
-      !! (reserved-but-unwired): both are rejected by
-      !! `pv_variant_is_implemented`, but a caller/validate_config can
-      !! give a "typo" a different message than a "not-yet-implemented".
+      !! string. Distinct from the reserved `PV_VARIANT_AL81`; both are
+      !! rejected by `pv_variant_is_implemented`, allowing callers to
+      !! distinguish an invalid name from an unsupported variant.
 
    ! PV face-interpolation scheme (orthogonal to PV_VARIANT_*): how the
    ! corner absolute vorticity is interpolated onto the velocity faces in
@@ -90,7 +80,7 @@ module rdb_coriolis_adv
    ! (radius 2) keeps the nghost>=2 baseline because every decomposed run
    ! already floors nghost at 3 = its radius + 1.
    integer, parameter, public :: PV_ADV_CENTERED = 0
-      !! 2-point corner average (default; bit-identical to pre-F1).
+      !! 2-point corner average (default; preserves the centered scheme).
    integer, parameter, public :: PV_ADV_WENO3 = 1
       !! 3rd-order WENO-Z PV reconstruction (MOM6 WENOVI3RD, radius 2).
    integer, parameter, public :: PV_ADV_WENO5 = 2
@@ -392,12 +382,10 @@ contains
       !!
       !! For spatially uniform u, v this reduces to plain Coriolis:
       !! zeta vanishes and d/dx(KE) vanishes, leaving the f*v / -f*u
-      !! pair (the Phase 3a kernel).
+      !! pair.
       !!
       !! Three passes:
-      !!   1. zeta at corners (q_corner buffer; reused as "vorticity"
-      !!      until Phase 5 adds the q = (zeta+f)/h division for
-      !!      layered PV).
+      !!   1. Relative vorticity at corners (`q_corner` buffer).
       !!   2. KE at cell centres (ke_centre buffer), using
       !!      KE = (1/4)*(u_W^2 + u_E^2 + v_S^2 + v_N^2) for the
       !!      energy-consistent form.
@@ -1848,8 +1836,8 @@ contains
       !! loops are issued on OpenACC queue 1 and the routine returns WITHOUT
       !! syncing, so a batched caller (`run_stage_split` velocity-apply chain)
       !! can pipeline the whole additive apply sequence and `!$acc wait(1)`
-      !! ONCE.  Default ⇒ self-contained blocking apply (historical, safe for
-      !! non-batched callers — e.g. the unsplit `run_stage`).  Not `pure`
+      !! ONCE. Default ⇒ self-contained blocking apply, suitable for
+      !! non-batched callers such as the unsplit `run_stage`. Not `pure`
       !! because of the async/wait directives; still functionally pure.
       type(coriolis_adv_t), intent(in) :: this
       type(multilayer_state_t), intent(inout) :: ms
@@ -1887,8 +1875,8 @@ contains
       !! compute step wrote into pv_flux_x / pv_flux_y.
       !!   u_face_x(i, j) <- u_face_x(i, j) + dt * pv_flux_x(i, j)
       !!   v_face_y(i, j) <- v_face_y(i, j) + dt * pv_flux_y(i, j)
-      !! Split-explicit RK2 (Phase 4) wraps a pair of these around an
-      !! RK2 averaging pass.
+      !! The split-explicit RK2 driver applies this around its RK2
+      !! averaging pass.
       type(coriolis_adv_t), intent(in) :: this
       type(barotropic_state_t), intent(inout) :: bs
       real(wp), intent(in) :: dt
@@ -1909,10 +1897,10 @@ contains
 
    pure function parse_pv_variant(name) result(code)
       !! Translate an input string into a `PV_VARIANT_*` code.
-      !! An unrecognised string returns `PV_VARIANT_INVALID` (PR-6:
-      !! fail-loud — a typo must NOT silently degrade to `SADOURNY`,
+      !! An unrecognised string returns `PV_VARIANT_INVALID` (fail-loud:
+      !! a typo must NOT silently degrade to `SADOURNY`,
       !! which is a materially different conservation law).  `"al81"`
-      !! still maps to `PV_VARIANT_AL81` (the reservation), but that
+      !! still maps to `PV_VARIANT_AL81` (reserved), but that
       !! code is rejected by `pv_variant_is_implemented` at configure.
       character(len=*), intent(in) :: name
       integer :: code
@@ -1950,12 +1938,11 @@ contains
       !! `.true.` only for a Coriolis-advection variant that has a real
       !! kernel wired into `coriolis_adv_compute_tendencies`
       !! (SADOURNY / SADOURNY_HK / SADOURNY_ENERGY).  `PV_VARIANT_AL81`
-      !! returns `.false.` — the constant is reserved but the
-      !! Arakawa-Lamb kernel is not yet written, and the AL81 promise
+      !! returns `.false.` — the variant is reserved, and the AL81 promise
       !! (simultaneous energy + enstrophy conservation) must not be
       !! silently substituted by the enstrophy-only Sadourny kernel.
       !! `PV_VARIANT_INVALID` also returns `.false.`.  The predicate is
-      !! the single gate `validate_config` consumes (PR-6 fail-loud).
+      !! the single gate consumed by `validate_config`.
       integer, intent(in) :: code
       logical :: ok
       ok = (code == PV_VARIANT_SADOURNY) .or. &
