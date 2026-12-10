@@ -24,9 +24,8 @@ module rdb_driver
    use pic_io, only: to_char_count
    use pic_types, only: int64
    use pic_timer, only: timer_type
-   use rdb_comm_env, only: comm_env_rank, comm_env_size, comm_env_bcast_real, &
-                           comm_env_abort, &
-                           comm_env_io_server_rank, comm_env_compute_rank, &
+   use rdb_comm_env, only: comm_env_rank, comm_env_bcast_real, &
+                           comm_env_abort, comm_env_compute_rank, &
                            comm_env_compute_size
    use rdb_profiler, only: profiler_init, profiler_start, profiler_stop, &
                            profiler_report, profiler_end
@@ -45,48 +44,34 @@ module rdb_driver
    public :: diag_vgrid_from_name
 
    type :: mpi_info_t
-      !! demo derived type for mpi environment information
-      integer :: rank
-      integer :: size
-      integer :: io_server_rank
-      integer :: compute_rank
-      integer :: compute_size
+      !! This rank's place in the communicators, read once from `rdb_comm_env`
+      !! after `comm_env_setup_roles`.
+      integer :: rank = -1
+         !! Rank in the world communicator; names the per-rank output files.
+      integer :: compute_rank = -1
+         !! Rank in the compute communicator.
+      integer :: compute_size = 0
+         !! Number of compute ranks.
    contains
       procedure :: init => mpi_info_init
-      procedure :: is_io_server => mpi_info_is_io_server
-      procedure :: is_compute_rank => mpi_info_is_compute_rank
       procedure :: is_coordinator => mpi_info_is_coordinator
    end type mpi_info_t
 
 contains
 
    subroutine mpi_info_init(this)
-      !! Initialize the MPI environment information for this instance.
-      class(mpi_info_t), intent(inout) :: this
+      !! Fill `this` from `rdb_comm_env`.
+      class(mpi_info_t), intent(out) :: this
 
       this%rank = comm_env_rank()
-      this%size = comm_env_size()
-      this%io_server_rank = comm_env_io_server_rank()
       this%compute_rank = comm_env_compute_rank()
       this%compute_size = comm_env_compute_size()
    end subroutine mpi_info_init
 
-   logical function mpi_info_is_io_server(this) result(is_io_server)
-      !! Return true if this rank is the IO server rank.
+   pure logical function mpi_info_is_coordinator(this) result(is_coordinator)
+      !! True on compute rank 0, the rank that logs and reports.
       class(mpi_info_t), intent(in) :: this
-      is_io_server = (this%rank == this%io_server_rank)
-   end function mpi_info_is_io_server
-
-   logical function mpi_info_is_compute_rank(this) result(is_compute_rank)
-      !! Return true if this rank is a compute rank.
-      class(mpi_info_t), intent(in) :: this
-      is_compute_rank = (this%rank == this%compute_rank)
-   end function mpi_info_is_compute_rank
-
-   logical function mpi_info_is_coordinator(this) result(is_coordinator)
-      !! Return true if this rank is the coordinator (rank 0).
-      class(mpi_info_t), intent(in) :: this
-      is_coordinator = (this%rank == 0)
+      is_coordinator = (this%compute_rank == 0)
    end function mpi_info_is_coordinator
 
    subroutine driver_run(cfg)
@@ -104,9 +89,11 @@ contains
       integer, intent(out) :: ierr
 
       type(ocean_engine_t) :: engine
+      type(mpi_info_t) :: mpi_info
 
-      call engine_setup(engine, cfg, ierr, compute_rank=comm_env_compute_rank(), &
-                        compute_size=comm_env_compute_size(), mpi_rank=comm_env_rank(), &
+      call mpi_info%init()
+      call engine_setup(engine, cfg, ierr, compute_rank=mpi_info%compute_rank, &
+                        compute_size=mpi_info%compute_size, mpi_rank=mpi_info%rank, &
                         restart_file=cfg%restart_file, validate_only=.true.)
       ! Tear down only an accepted setup.
       if (ierr == OCEAN_STATUS_OK) call engine_teardown(engine)
@@ -148,7 +135,7 @@ contains
       type(console_stats_t) :: console_stats
          !! Conserved quantities and mean values for status reports.
       type(mpi_info_t) :: mpi_info
-         !! mpi env handler for rank, size, and I/O server info
+         !! This rank's world and compute ranks.
 
       real(wp) :: t_current, dt, wall_elapsed
       real(wp) :: next_status_time
@@ -156,20 +143,16 @@ contains
       integer :: n_steps, step_restart
       logical :: use_restart_output
       character(len=512) :: restart_filename
-      integer :: mpi_rank, compute_rank, compute_size
       integer :: ntrunc_last_report
       integer(int64) :: n_limited_last_report
       integer(int64) :: rss0, rss1
       integer :: setup_ierr, step_ierr
          !! Engine status codes.
 
-      call mpi_info_init(mpi_info)
-      !mpi_rank = comm_env_rank()
-      !compute_rank = comm_env_compute_rank()
-      !compute_size = comm_env_compute_size()
+      call mpi_info%init()
 
       if (cfg%use_io_server) then
-         if (compute_rank == 0) then
+         if (mpi_info%is_coordinator()) then
             call logger%warning("I/O server is not supported on the ocean path; "// &
                                 "diag manager writes serial NetCDF per rank.")
          end if
@@ -282,7 +265,7 @@ contains
                                             heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
                                             ice_aice=ocean_state%ice%aice, &
                                             ice_vice=ocean_state%ice%vice, &
-                                            compute_rank=compute_rank, &
+                                            compute_rank=mpi_info%compute_rank, &
                                             budget_stage_weight= &
                                             ocean_budget_stage_weight( &
                                             ocean_state%dyn%split_scheme == &
@@ -295,7 +278,7 @@ contains
                                             heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
                                             ice_aice=ocean_state%ice%aice, &
                                             ice_vice=ocean_state%ice%vice, &
-                                            compute_rank=compute_rank, &
+                                            compute_rank=mpi_info%compute_rank, &
                                             budget_stage_weight= &
                                             ocean_budget_stage_weight( &
                                             ocean_state%dyn%split_scheme == &
@@ -331,7 +314,7 @@ contains
                call ocean_dyn_flush_tracer_window(grid, ocean_state%metrics, &
                                                   ocean_state%dyn, ocean_state%continuity, &
                                                   ocean_state%multilayer, bc=ocean_state%bc)
-               restart_filename = output_rank_filename(trim(cfg%output_dir), "restart", mpi_rank)
+               restart_filename = output_rank_filename(trim(cfg%output_dir), "restart", mpi_info%rank)
                call ocean_state_restart_write(ocean_state, grid, decomp, &
                                               trim(restart_filename), t_current, n_steps)
                next_restart_time = next_restart_time + cfg%restart_interval
@@ -477,7 +460,7 @@ contains
             call logger%info("Solver complete: "//to_string(n_steps)//" steps in "// &
                              to_string(wall_elapsed)//" s")
             call report_throughput(real(cfg%nx, wp)*real(cfg%ny, wp), n_steps, &
-                                   wall_elapsed, compute_size, compute_rank)
+                                   wall_elapsed, mpi_info%compute_size, mpi_info%compute_rank)
             ! Check device memory growth from lazy workspaces.
             call mem_log_device_growth("ocean end of run")
          end if
