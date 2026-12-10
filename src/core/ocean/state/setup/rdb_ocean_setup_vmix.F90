@@ -1,6 +1,5 @@
 submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
-   !! R2 split: vmix-group configure_ocean_* bodies, moved verbatim
-   !! from rdb_ocean_setup.F90 (host-only configure code; see
+   !! Vmix-group `configure_ocean_*` bodies (host-only configure code; see
    !! src/core/ocean/state/rdb_ocean_setup.F90 for the public interface).
 #ifndef RDB_NO_NETCDF
    use rdb_bathymetry, only: load_static_2d_field
@@ -13,9 +12,8 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
 contains
 
    module subroutine configure_ocean_drag(cfg, ocean_state, compute_rank, ierr)
-      !! Bottom-drag variant + coefficients, the continuity PPM positivity
-      !! guard, and the BT-budget diagnostic probe — plus their rank-0 log
-      !! lines.  All knobs default off/zero (bit-identical to pre-knob nmls).
+      !! Bottom-drag variant + coefficients, the continuity PPM positivity guard, and the
+      !! BT-budget diagnostic probe, plus their rank-0 log lines. All knobs default off/zero.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -24,33 +22,26 @@ contains
          !! present; absent behaves as today (`error stop`).
 
       ! EOS variant FIRST: this is the earliest configure_ocean_* call, so
-      ! `ocean_state%eos%variant` is set before the EOS-handle is copied into
-      ! the vmix / EPBL / kappa-shear slots (in configure_ocean_lateral /
-      ! _epbl / _kappa_shear).  The device-callable gate + the FV_WRIGHT
-      ! cross-check run later, in configure_ocean_pgf (post pgf-variant parse).
+      ! `ocean_state%eos%variant` is set before the EOS handle is copied into the vmix / EPBL /
+      ! kappa-shear slots (configure_ocean_lateral / _epbl / _kappa_shear). The
+      ! device-callable gate + the FV_WRIGHT cross-check run later, in configure_ocean_pgf.
       ocean_state%eos%variant = parse_eos_variant(cfg%ocean%eos%eos)
-      ! Potential-density reference pressure.  Assigned HERE, in the
-      ! earliest configure_ocean_* call, so the value is already on the
-      ! handle when it is copied into the vmix / EPBL / kappa-shear slots
-      ! further down — and before `enter_data`, so the mapped copies carry
-      ! it.  `eos_t` is a flat POD read by value into the `_impl` calls, so
-      ! this host assignment owes no `!$acc update device` under
-      ! mem:separate (same contract as `rho0`/`rho_ref` on the PGF slot).
-      ! Horizontally uniform by design — see the knob's FORD docstring.
+      ! Potential-density reference pressure. Assigned HERE, in the earliest configure_ocean_*
+      ! call, so the value is on the handle when it is copied into the vmix / EPBL /
+      ! kappa-shear slots, and before `enter_data`. `eos_t` is a flat POD read by value into
+      ! the `_impl` calls, so this host assignment owes no `!$acc update device` under
+      ! mem:separate (same contract as `rho0`/`rho_ref` on the PGF slot). Horizontally uniform
+      ! by design (see the knob's FORD docstring).
       ocean_state%eos%p_ref = cfg%ocean%eos%p_ref
-      ! Freezing-point (liquidus) coefficient set — same site, same
-      ! reasons, and one more: the ICE slot reads the god-state handle
-      ! directly (`engine%state%eos` is what `ice_frazil_accumulate`,
-      ! `ice_frazil_uptake` and `ice_compute_basal_flux` are handed), so
-      ! landing the set here puts it on the ONE handle every liquidus
-      ! consumer sees, before any copy is taken and before `enter_data`.
-      ! An unrecognised string is already fatal in `validate_config`;
-      ! `eos_apply_tfreeze_set` leaves the handle untouched for it.
+      ! Freezing-point (liquidus) coefficient set: same site and reasons, and the ICE slot
+      ! reads the god-state handle directly (`engine%state%eos` is what `ice_frazil_accumulate`,
+      ! `ice_frazil_uptake` and `ice_compute_basal_flux` are handed), so landing the set here
+      ! puts it on the ONE handle every liquidus consumer sees. An unrecognised string is fatal
+      ! in `validate_config`; `eos_apply_tfreeze_set` leaves the handle untouched for it.
       call eos_apply_tfreeze_set(ocean_state%eos, &
                                  parse_tfreeze_set(cfg%ocean%eos%tfreeze_set))
-      ! T/S convention + liquidus form: same site and reasons as the
-      ! liquidus set above (flat POD, host assignment before any copy and
-      ! before `enter_data`).  Invalid strings are fatal in `validate_config`.
+      ! T/S convention + liquidus form: same site and reasons as the liquidus set above.
+      ! Invalid strings are fatal in `validate_config`.
       call eos_apply_ts_convention(ocean_state%eos, &
                                    parse_ts_convention(cfg%ocean%eos%ts_convention), &
                                    parse_tfreeze_form(cfg%ocean%eos%tfreeze_form), &
@@ -83,10 +74,9 @@ contains
       ! Continuity PPM positivity guard (MOM6 PPM_limit_pos analogue).
       ocean_state%continuity%use_ppm_limit_pos = cfg%ocean%continuity%ppm_limit_pos
       ocean_state%continuity%renorm_consistent_flux = cfg%ocean%continuity%renorm_consistent_flux
-      ! Wet/dry composition: the Newton uhbt renormalisation's donor
-      ! re-pick + CFL bracket destabilise the drying front (h_layer goes
-      ! negative, test_ocean_wetdry_driver) — wet/dry keeps the legacy
-      ! single-step form it was validated on.
+      ! Wet/dry composition: the Newton uhbt renormalisation's donor re-pick + CFL bracket
+      ! destabilise the drying front (h_layer goes negative, test_ocean_wetdry_driver), so
+      ! wet/dry keeps the single-step form it was validated on.
       ocean_state%continuity%renorm_legacy_single_step = cfg%ocean%wetdry%enable
       ocean_state%continuity%h_min = cfg%ocean%continuity%h_min
       ocean_state%continuity%vol_cfl = cfg%ocean%continuity%vol_cfl
@@ -94,9 +84,8 @@ contains
          call logger%info("Continuity PPM:   positivity guard ON (MOM6 PPM_limit_pos), "// &
                           "h_min = "//to_string(cfg%ocean%continuity%h_min)//" m")
       end if
-      ! Positive-definite split continuity (MOM6-prevention + Roundabout-conservation).
-      ! h_lim = angstrom_h on VCOORD_LAGRANGIAN, else 0 (⇒ P1 floor inert on
-      ! non-Lagrangian coords).  Default off ⇒ bit-identical.
+      ! Positive-definite split continuity. h_lim = angstrom_h on VCOORD_LAGRANGIAN, else 0
+      ! (the floor is inert on other coords). Default off.
       ocean_state%continuity%positive_definite = cfg%ocean%continuity%positive_definite
       if (parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_LAGRANGIAN) then
          ocean_state%continuity%h_lim = cfg%ocean%isopycnal%angstrom_h
@@ -107,17 +96,17 @@ contains
          call logger%info("Continuity PD:    positive_definite ON (h>=h_lim, zero mass "// &
                           "created), h_lim = "//to_string(ocean_state%continuity%h_lim)//" m")
       end if
-      ! Phase-1 Lagrangian minimum-thickness floor (MOM6 Angstrom_H analogue).
-      ! Only passed to the h-update kernels when the active vcoord is
-      ! VCOORD_LAGRANGIAN (gated in rdb_ocean_dyn at the call site). 0 = off.
+      ! Lagrangian minimum-thickness floor (MOM6 Angstrom_H analogue). Only passed to the
+      ! h-update kernels when the active vcoord is VCOORD_LAGRANGIAN (gated in rdb_ocean_dyn at
+      ! the call site). 0 = off.
       ocean_state%continuity%angstrom_h = cfg%ocean%isopycnal%angstrom_h
       if (compute_rank == 0 .and. cfg%ocean%isopycnal%angstrom_h > 0.0_wp) then
          call logger%info("Isopycnal floor:  angstrom_h = "// &
                           to_string(cfg%ocean%isopycnal%angstrom_h)//" m (Lagrangian only)")
       end if
-      ! Conservative minimum-thickness mode: replaces the injecting floor with a
-      ! per-column borrow (rdb_ocean_min_thickness), invoked from the dyn
-      ! continuity site. Fail-loud: needs angstrom_h > 0 AND VCOORD_LAGRANGIAN.
+      ! Conservative minimum-thickness mode: replaces the injecting floor with a per-column
+      ! borrow (rdb_ocean_min_thickness), invoked from the dyn continuity site. Fail-loud: needs
+      ! angstrom_h > 0 AND VCOORD_LAGRANGIAN.
       ocean_state%continuity%conservative_floor = cfg%ocean%isopycnal%conservative_floor
       if (cfg%ocean%isopycnal%conservative_floor) then
          if (cfg%ocean%isopycnal%angstrom_h <= 0.0_wp) then
@@ -135,8 +124,7 @@ contains
                              "(per-column borrow, mass/momentum/tracer conserving)")
          end if
       end if
-      ! Phase-2/3 Lagrangian grounding-stability knobs on ocean_dyn_t.
-      ! Gates tested at the dyn call sites; bit-identical when off.
+      ! Lagrangian grounding-stability knobs on ocean_dyn_t; gates tested at the dyn call sites.
       ocean_state%dyn%angstrom_h = cfg%ocean%isopycnal%angstrom_h
       ocean_state%dyn%reset_vanished_u = cfg%ocean%isopycnal%reset_vanished_u
       ocean_state%dyn%cfl_ignore_vanished = cfg%ocean%isopycnal%cfl_ignore_vanished
@@ -186,17 +174,14 @@ contains
                              " m/s  thick_min="//to_string(cfg%ocean%bdrag%bbl_thick_min)//" m")
          else
             call logger%info("Bottom drag BBL:  bed-layer only (HBBL=0)")
-            ! Bed-only mode drags the face's first LIVE layer `k_bot_u/v`.
-            ! Under z_fixed that index is filled at configure
-            ! (`configure_ocean_k_bot`) and skips the static bed fillers, so
-            ! the bed-only mode reaches water there.  `k_bot ≡ 1` under
-            ! zstar_full (its bed-side layers vanish DYNAMICALLY, no static
-            ! pattern) and, until `configure_ocean_k_bot` learns it, under
-            ! zstar (static z_fixed fillers): k = 1 is an inert filler in
-            ! every column shallower than the deepest nominal interface and
-            ! almost the whole domain runs with NO bottom drag.  HBBL mode
-            ! accumulates thickness from the bed up, skips those fillers and
-            ! reaches the live bottom layer.
+            ! Bed-only mode drags the face's first LIVE layer `k_bot_u/v`. Under z_fixed that
+            ! index is filled at configure (`configure_ocean_k_bot`) and skips the static bed
+            ! fillers, so the drag reaches water. `k_bot` is 1 under zstar_full (its bed-side
+            ! layers vanish DYNAMICALLY, no static pattern) and under zstar (static z_fixed
+            ! fillers, which `configure_ocean_k_bot` does not cover): k = 1 is an inert filler in
+            ! every column shallower than the deepest nominal interface, so almost the whole
+            ! domain runs with NO bottom drag. HBBL mode accumulates thickness from the bed up,
+            ! skips those fillers and reaches the live bottom layer.
             if ((cfg%ocean%bdrag%cd > 0.0_wp .or. cfg%ocean%bdrag%r > 0.0_wp) .and. &
                 (parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_ZSTAR .or. &
                  parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_ZSTAR_FULL)) then
@@ -217,12 +202,11 @@ contains
    end subroutine configure_ocean_drag
 
    module subroutine configure_ocean_hdiff(cfg, ocean_state, compute_rank)
-      !! Along-coordinate tracer Laplacian coefficient (`[ocean.hdiff]
-      !! kappa_h`).  Scalar copy onto `ocean_state%hdiff_tracer`, mapped
-      !! with its parent slot at `ocean_state_enter_data` — no explicit
-      !! `!$acc update` needed as long as this runs before that (it does;
-      !! see `rdb_driver.F90`).  Default `kappa_h = 0.0` leaves the
-      !! kernel's short-circuit intact ⇒ bit-identical.
+      !! Along-coordinate tracer Laplacian coefficient (`[ocean.hdiff] kappa_h`). Scalar copy
+      !! onto `ocean_state%hdiff_tracer`, mapped with its parent slot at
+      !! `ocean_state_enter_data`, so no `!$acc update` is needed as long as this runs before
+      !! that (it does; see `rdb_driver.F90`). `kappa_h = 0.0` leaves the kernel's
+      !! short-circuit intact.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -235,10 +219,9 @@ contains
    end subroutine configure_ocean_hdiff
 
    module subroutine configure_ocean_vmix(cfg, ocean_state, compute_rank, ierr)
-      !! Thermodynamics on/off, velocity-truncation clamp (MAXVEL), DIRECT_STRESS
-      !! surface-stress distribution, KV_ML_INVZ2 surface-band viscosity,
-      !! HARMONIC_VISC face-thickness mean, and the DT_THERM thermo/tracer
-      !! cadence — with their rank-0 log lines.
+      !! Thermodynamics on/off, velocity-truncation clamp (MAXVEL), DIRECT_STRESS surface-stress
+      !! distribution, KV_ML_INVZ2 surface-band viscosity, HARMONIC_VISC face-thickness mean, and
+      !! the DT_THERM thermo/tracer cadence, with their rank-0 log lines.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -256,7 +239,7 @@ contains
          end if
       end if
 
-      ! Advective-CFL velocity truncation (E7, MOM6 CFL_trunc); 0 = off.
+      ! Advective-CFL velocity truncation (MOM6 CFL_trunc); 0 = off.
       ocean_state%dyn%cfl_trunc = cfg%ocean%pgf%cfl_trunc
       if (compute_rank == 0) then
          if (cfg%ocean%pgf%cfl_trunc > 0.0_wp) then
@@ -264,7 +247,7 @@ contains
          end if
       end if
 
-      ! DIRECT_STRESS — wind stress spread over the top hmix_stress metres.
+      ! DIRECT_STRESS: wind stress spread over the top hmix_stress metres.
       ocean_state%surface_stress%direct_stress = cfg%ocean%vmix%direct_stress
       ocean_state%surface_stress%hmix_stress = cfg%ocean%vmix%hmix_stress
       if (compute_rank == 0) then
@@ -274,7 +257,7 @@ contains
          end if
       end if
 
-      ! KV_ML_INVZ2 — extra surface-band vertical viscosity (MOM6).
+      ! KV_ML_INVZ2: extra surface-band vertical viscosity (MOM6).
       ocean_state%vmix%kv_ml_invz2 = cfg%ocean%vmix%kv_ml_invz2
       ocean_state%vmix%hmix_fixed = cfg%ocean%vmix%hmix_fixed
       if (compute_rank == 0) then
@@ -284,16 +267,15 @@ contains
          end if
       end if
 
-      ! C11 assembly gate — ceilings / smoothing / guard.  Backgrounds
-      ! stay on the slot defaults (= pp81_*_bg, set in ocean_vmix_init)
-      ! so the floor is a no-op for the closure path; only the ceilings /
-      ! smoothing / guard are config-exposed.
+      ! Assembly gate: ceilings / smoothing / guard. Backgrounds stay on the slot defaults
+      ! (= pp81_*_bg, set in ocean_vmix_init) so the floor is a no-op for the closure path; only
+      ! the ceilings / smoothing / guard are config-exposed.
       ocean_state%vmix%kv_max = cfg%ocean%vmix%kv_max
       ocean_state%vmix%kd_max = cfg%ocean%vmix%kd_max
       ocean_state%vmix%kd_smooth_iterations = cfg%ocean%vmix%kd_smooth_iterations
       ocean_state%vmix%vmix_guard = cfg%ocean%vmix%vmix_guard
 
-      ! C7 Bryan-Lewis depth-varying background (default off = bit-identical).
+      ! Bryan-Lewis depth-varying background (default off).
       ocean_state%vmix%bkgnd_profile = cfg%ocean%vmix%bkgnd_profile
       ocean_state%vmix%bkgnd_kd_sfc = cfg%ocean%vmix%bkgnd_kd_sfc
       ocean_state%vmix%bkgnd_kd_deep = cfg%ocean%vmix%bkgnd_kd_deep
@@ -304,11 +286,10 @@ contains
       ocean_state%vmix%bkgnd_kd_min = cfg%ocean%vmix%bkgnd_kd_min
       ocean_state%vmix%bkgnd_henyey_n0_2omega = cfg%ocean%vmix%bkgnd_henyey_n0_2omega
       ocean_state%vmix%bkgnd_henyey_max_lat = cfg%ocean%vmix%bkgnd_henyey_max_lat
-      ! Backstop for the two `validate_config` guards (Bryan-Lewis and Henyey
-      ! mutually exclusive; non-cartesian grid_config required) — reached only
-      ! by a caller that bypassed validation, since the input path stops
-      ! there first.  Repeated here because a Henyey run with either
-      ! precondition violated is silent (wrong background field), not noisy.
+      ! Backstop for the two `validate_config` guards (Bryan-Lewis and Henyey mutually
+      ! exclusive; non-cartesian grid_config required), reached only by a caller that bypassed
+      ! validation. Repeated here because a Henyey run with either precondition violated is
+      ! silent (wrong background field), not noisy.
       if (bkgnd_henyey_conflicts_profile(cfg%ocean%vmix%bkgnd_henyey, &
                                          cfg%ocean%vmix%bkgnd_profile)) then
          call fail("[ocean.vmix]: bkgnd_henyey and bkgnd_profile are "// &
@@ -341,17 +322,14 @@ contains
                              to_string(vmix_resolve_kd_min(cfg%ocean%vmix%bkgnd_kd_min, &
                                                            cfg%ocean%vmix%pp81_kappa_bg))// &
                              " m^2/s)")
-            ! `pp81_kappa_bg` (not `ocean_state%vmix%kt_bg`) because
-            ! `seed_backgrounds` — which re-derives kt_bg from it — runs
-            ! later in this same routine; reading the slot here would log
-            ! the stale type default whenever the user retuned kappa_bg.
+            ! `pp81_kappa_bg` (not `ocean_state%vmix%kt_bg`) because `seed_backgrounds`, which
+            ! re-derives kt_bg from it, runs later in this routine; reading the slot here would
+            ! log the stale type default whenever the user retuned kappa_bg.
          end if
       end if
 
-      ! smooth_scratch is allocated ONLY when smoothing is requested —
-      ! here, after kd_smooth_iterations is known, before enter_data.
-      ! The enter_data path guards on allocated() so the not-allocated
-      ! case (smoothing off) is handled correctly.
+      ! smooth_scratch is allocated ONLY when smoothing is requested: here, after
+      ! kd_smooth_iterations is known, before enter_data (which guards on allocated()).
       if (cfg%ocean%vmix%kd_smooth_iterations > 0) then
          if (.not. allocated(ocean_state%vmix%smooth_scratch)) then
             associate (kv => ocean_state%vmix%kv)
@@ -376,21 +354,19 @@ contains
          end if
       end if
 
-      ! HARMONIC_VISC — vdiff face-thickness mean (better at thin layers).
+      ! HARMONIC_VISC: vdiff face-thickness mean (better at thin layers).
       ocean_state%vdiff%use_harmonic = cfg%ocean%vmix%harmonic_visc
-      ! MOM6 HARMONIC_VISC parity for the momentum face thickness (hvel) +
-      ! arithmetic h_shear.  Off by default => historical arithmetic h_u.
+      ! MOM6 HARMONIC_VISC parity for the momentum face thickness (hvel) + arithmetic h_shear.
+      ! Off => arithmetic h_u.
       ocean_state%vdiff%hvel_mom6 = cfg%ocean%vdiff%hvel_mom6
       ocean_state%vdiff%hbbl_visc = cfg%ocean%vdiff%hbbl_visc
       ocean_state%vdiff%hvel_harmonic = cfg%ocean%vdiff%hvel_harmonic
-      ! MOM6 bottomdraglaw coupling parity: kv_bbl botfn glue + piston bed
-      ! drag (PGF_BUG.md §9), with MOM6's per-face `set_viscous_BBL`
-      ! (`vdiff_set_viscous_bbl`) built from the bottom-drag configuration:
-      ! the drag law, `cd`/`r`, `bg_vel`, `bbl_thick_min`, and `HBBL` =
-      ! `[ocean.bdrag] hbbl`, falling back to `[ocean.vdiff]
-      ! hbbl_visc` for a drag configured bed-only (`hbbl = 0`) — MOM6 has
-      ! ONE HBBL and no bed-only form.  No drag configured ⇒ the latch
-      ! leaves the glue OFF.  `hvel_mom6` is validated at configure.
+      ! MOM6 bottomdraglaw coupling parity: kv_bbl botfn glue + piston bed drag, with MOM6's
+      ! per-face `set_viscous_BBL` (`vdiff_set_viscous_bbl`) built from the bottom-drag
+      ! configuration: the drag law, `cd`/`r`, `bg_vel`, `bbl_thick_min`, and `HBBL` =
+      ! `[ocean.bdrag] hbbl`, falling back to `[ocean.vdiff] hbbl_visc` for a drag configured
+      ! bed-only (`hbbl = 0`); MOM6 has ONE HBBL and no bed-only form. No drag configured => the
+      ! latch leaves the glue OFF. `hvel_mom6` is validated at configure.
       ocean_state%vdiff%bbl_glue = cfg%ocean%vdiff%bbl_glue
       ocean_state%vdiff%bbl_piston = cfg%ocean%vdiff%bbl_piston
       ocean_state%vdiff%hvel_upwind = cfg%ocean%vdiff%hvel_upwind
@@ -439,12 +415,10 @@ contains
          end if
       end if
 
-      ! Implicit stress/drag folding into the vdiff tridiagonal
-      ! (`[ocean.vdiff]`).  When on, the corresponding explicit
-      ! pre-solve apply is gated off in run_stage (see rdb_ocean_dyn), and
-      ! the bottom-drag slot fills the bed-layer Rayleigh-rate field
-      ! `lambda_bot_u/v` that the vdiff diagonal consumes.  Mutual
-      ! exclusions validated at configure (validate_config).
+      ! Implicit stress/drag folding into the vdiff tridiagonal (`[ocean.vdiff]`). When on, the
+      ! corresponding explicit pre-solve apply is gated off in run_stage (see rdb_ocean_dyn), and
+      ! the bottom-drag slot fills the bed-layer Rayleigh-rate field `lambda_bot_u/v` that the
+      ! vdiff diagonal consumes. Mutual exclusions validated at configure (validate_config).
       ocean_state%vdiff%implicit_stress = cfg%ocean%vdiff%implicit_stress
       ocean_state%vdiff%implicit_drag = cfg%ocean%vdiff%implicit_drag
       ocean_state%bdrag%implicit_fold = cfg%ocean%vdiff%implicit_drag
@@ -459,7 +433,7 @@ contains
          end if
       end if
 
-      ! DT_THERM ratio — thermo/tracer kernels fire every Nth outer step.
+      ! DT_THERM ratio: thermo/tracer kernels fire every Nth outer step.
       ocean_state%dyn%dt_therm_ratio = max(1, cfg%ocean%vmix%dt_therm_ratio)
       ocean_state%dyn%diabatic_first = cfg%ocean%vmix%diabatic_first
       if (compute_rank == 0) then
@@ -470,11 +444,10 @@ contains
          end if
       end if
 
-      ! DT_TRACER_ADVECT ratio — horizontal tracer advect fires every
-      ! Nth outer step over the accumulated face transports.  Must be
-      ! >= 1 and dt_therm_ratio must be an integer multiple of it so the
-      ! ALE remap (which fires at DT_THERM cadence) never lands inside an
-      ! open accumulation window.  Fail loud, host-side.
+      ! DT_TRACER_ADVECT ratio: horizontal tracer advect fires every Nth outer step over the
+      ! accumulated face transports. Must be >= 1 and dt_therm_ratio must be an integer multiple
+      ! of it so the ALE remap (which fires at DT_THERM cadence) never lands inside an open
+      ! accumulation window. Fail loud, host-side.
       if (cfg%ocean%vmix%dt_tracer_advect_ratio < 1) then
          call fail("[ocean.vmix]: dt_tracer_advect_ratio must be >= 1 (got "// &
                    to_string(cfg%ocean%vmix%dt_tracer_advect_ratio)//")", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -499,10 +472,9 @@ contains
          end if
       end if
 
-      ! Q6: windowed-drain tracer face reconstruction (ppm | weno5/7/9).
-      ! The per-rung nghost minimum is validated fail-loud in validate_config
-      ! (cfg%nghost is the ocean grid nghost); here we only map the parsed
-      ! code onto the continuity slot.  ppm (default) ⇒ bit-identical.
+      ! Windowed-drain tracer face reconstruction (ppm | weno5/7/9). The per-rung nghost
+      ! minimum is validated fail-loud in validate_config (cfg%nghost is the ocean grid nghost);
+      ! here the parsed code is mapped onto the continuity slot.
       ocean_state%continuity%tracer_h3 = &
          (trim(cfg%ocean%vmix%tracer_advection_scheme) == "ppm_h3")
       if (compute_rank == 0 .and. ocean_state%continuity%tracer_h3) then
@@ -526,13 +498,10 @@ contains
    end subroutine configure_ocean_vmix
 
    module subroutine configure_ocean_tracers(cfg, ocean_state, compute_rank)
-      !! `[ocean.tracers]` scalar knobs (PR-7): the ideal-age Dirichlet
-      !! surface value and its vintage-mode exponential growth rate.
-      !! `enable_ideal_age` itself is latched earlier by
-      !! `ocean_state_copy_config` (before `init(grid)`, since it gates
-      !! tracer-slot allocation) — these two scalars gate nothing, so
-      !! they land here in the post-init configure pass.  Both default
-      !! to 0 ⇒ bit-identical.
+      !! `[ocean.tracers]` scalar knobs: the ideal-age Dirichlet surface value and its
+      !! vintage-mode exponential growth rate. `enable_ideal_age` itself is latched earlier by
+      !! `ocean_state_copy_config` (before `init(grid)`, since it gates tracer-slot allocation);
+      !! these two scalars gate nothing, so they land here in the post-init configure pass.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -551,12 +520,9 @@ contains
    end subroutine configure_ocean_tracers
 
    module subroutine configure_ocean_epbl(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Copy the `[ocean.epbl]` knobs onto the EPBL slot — every
-      !! field, end to end (don't repeat the KPP ri_crit/c_vt2
-      !! dead-config gap).  Also fills `f_centre` from the same
-      !! beta-plane parameters the Coriolis slot uses, copies the EOS
-      !! hookup, validates the configuration, and resolves the
-      !! EPBL-vs-KPP mutual exclusion.
+      !! Copy the `[ocean.epbl]` knobs onto the EPBL slot, every field end to end. Also fills
+      !! `f_centre` from the same beta-plane parameters the Coriolis slot uses, copies the EOS
+      !! hookup, validates the configuration, and resolves the EPBL-vs-KPP mutual exclusion.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -566,10 +532,9 @@ contains
          !! behaves as today (`error stop`).
 
       associate (epbl => ocean_state%epbl, ecfg => cfg%ocean%epbl)
-         ! `enable` is flipped LAST, only once every validation below has
-         ! passed (P0.1 review F9 — `configure_ocean_porous` is the
-         ! pattern): setting it up front left a half-configured slot
-         ! flagged enabled on any of this routine's many failure returns.
+         ! `enable` is flipped LAST, only once every validation below has passed
+         ! (`configure_ocean_porous` is the pattern): setting it up front would leave a
+         ! half-configured slot flagged enabled on any failure return.
          if (.not. ieee_is_finite(ecfg%rivermix_depth) .or. ecfg%rivermix_depth < 0.0_wp) then
             call fail("[ocean.epbl]: rivermix_depth must be finite and >= 0 (got "// &
                       to_string(ecfg%rivermix_depth)//")", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -619,8 +584,8 @@ contains
          epbl%nstar = ecfg%nstar
          epbl%rivermix_depth = ecfg%rivermix_depth
          if (ecfg%rivermix_depth > 0.0_wp) then
-            ! River mixing is driven by the runoff mass flux; with no runoff source it would
-            ! be silently inert.  `ocean_data_forcing_configure` has already run.
+            ! River mixing is driven by the runoff mass flux; with no runoff source it would be
+            ! silently inert. `ocean_data_forcing_configure` has already run.
 #ifndef RDB_NO_NETCDF
             if (ocean_state%data_forcing%id_lrunoff <= 0 .and. ocean_state%data_forcing%id_frunoff <= 0) then
                call fail("[ocean.epbl]: rivermix_depth > 0 needs a runoff source "// &
@@ -654,8 +619,8 @@ contains
          epbl%omega_frac = ecfg%omega_frac
          epbl%prandtl = ecfg%prandtl
          epbl%tke_diags = ecfg%tke_diags
-         ! (PR-21) Penetrating-SW TKE ledger switch lives on
-         ! [ocean.thermo] (shared with KPP), not [ocean.epbl].
+         ! Penetrating-SW TKE ledger switch lives on [ocean.thermo] (shared with KPP), not
+         ! [ocean.epbl].
          epbl%epbl_sw_ctke = cfg%ocean%thermo%epbl_sw_ctke
 
          ! Langmuir (LF17 wind-only path).
@@ -684,24 +649,20 @@ contains
             end if
          end if
 
-         ! EOS hookup: the EPBL energy weights use the SAME EOS handle
-         ! the dyn-core runs (shared flat-POD copy — one source of
-         ! truth, no scalar copies that can drift).
+         ! EOS hookup: the EPBL energy weights use the SAME EOS handle the dyn-core runs (shared
+         ! flat-POD copy: one source of truth, no scalar copies that can drift).
          epbl%eos = ocean_state%eos
          epbl%rho0 = ocean_state%eos%rho0
 
-         ! (E3) Top-of-column pressure in the IN-SITU EOS arguments AND
-         ! in the PE weight.  `[ocean.psurf] in_eos` is the single
-         ! gate for the whole `ms%p_top` seam; assigned HERE, at
-         ! configure, so it is latched before `ocean_state_enter_data`
-         ! and the kernel reads it by value (host scalar -- no
-         ! `!$acc update device` owed).  Off (default) ⇒ the stack
-         ! starts at 0 Pa, bit-identically.  NOTE this is NOT redundant
-         ! with `p_top` being zero: a cavity fills `p_top` with the ice
-         ! load whether or not `in_eos` is set.
+         ! Top-of-column pressure in the IN-SITU EOS arguments AND in the PE weight.
+         ! `[ocean.psurf] in_eos` is the single gate for the whole `ms%p_top` seam; assigned
+         ! HERE, at configure, so it is latched before `ocean_state_enter_data` and the kernel
+         ! reads it by value (host scalar, no `!$acc update device` owed). Off => the stack
+         ! starts at 0 Pa. NOT redundant with `p_top` being zero: a cavity fills `p_top` with the
+         ! ice load whether or not `in_eos` is set.
          epbl%in_eos = cfg%ocean%psurf%in_eos
 
-         ! |f| at cell centres, same scheme the Coriolis slot uses (D7).
+         ! |f| at cell centres, same scheme the Coriolis slot uses.
          call fill_coriolis_centre(cfg, ocean_state%metrics, grid, epbl%f_centre)
 
          ! Validation.
@@ -728,8 +689,8 @@ contains
                       "ePBL-only surface scheme); set use_kpp=false", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
-         ! KPP mutual exclusion: EPBL replaces the overlay.  use_kpp
-         ! defaults on, so override with a log line rather than abort.
+         ! KPP mutual exclusion: EPBL replaces the overlay. use_kpp defaults on, so override
+         ! with a log line rather than abort.
          if (ocean_state%vmix%use_kpp) then
             ocean_state%vmix%use_kpp = .false.
             if (compute_rank == 0) then
@@ -752,9 +713,9 @@ contains
    end subroutine configure_ocean_epbl
 
    module subroutine configure_ocean_foxkemper(cfg, ocean_state, compute_rank, ierr)
-      !! Copy the `[ocean.foxkemper]` knobs onto the MLE slot (B5).
-      !! Validates: B5 reads `epbl%mld`, so EPBL must be enabled; and the
-      !! `resolution_taper` hook is a hard error until B2 lands.
+      !! Copy the `[ocean.foxkemper]` knobs onto the MLE slot. Validates that EPBL is enabled
+      !! (the MLE reads `epbl%mld`) and that the `resolution_taper` hook is not requested (a
+      !! hard error).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -781,14 +742,13 @@ contains
          mle%bodner_nstar = fcfg%bodner_nstar
          mle%min_wstar2 = fcfg%min_wstar2
 
-         ! B5 takes the mixed-layer depth from epbl%mld — EPBL is the
-         ! enabler and must be on.
+         ! The MLE takes the mixed-layer depth from epbl%mld, so EPBL must be on.
          if (.not. ocean_state%epbl%enable) then
             call fail("[ocean.foxkemper]: enable=true requires "// &
                       "[ocean.epbl] enable=true (B5 reads epbl%mld)", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
-         ! resolution_taper is a B2 hook; the res_fn is not available yet.
+         ! resolution_taper is a hook; the res_fn is not available.
          if (mle%resolution_taper) then
             call fail("[ocean.foxkemper]: resolution_taper=true "// &
                       "requires the B2 resolution function (not yet "// &
@@ -816,11 +776,9 @@ contains
    end subroutine configure_ocean_foxkemper
 
    module subroutine configure_ocean_kappa_shear(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Copy the `[ocean.kappa_shear]` knobs onto the kappa-shear slot
-      !! — every field, end to end (don't repeat the KPP dead-config
-      !! gap).  Fills `f_centre` from the same beta-plane parameters the
-      !! Coriolis slot uses, copies the EOS hookup, and validates.  No
-      !! mutual exclusion: kappa-shear is an interior closure that
+      !! Copy the `[ocean.kappa_shear]` knobs onto the kappa-shear slot, every field end to end.
+      !! Fills `f_centre` from the same beta-plane parameters the Coriolis slot uses, copies the
+      !! EOS hookup, and validates. No mutual exclusion: kappa-shear is an interior closure that
       !! coexists with KPP / EPBL and PP81/background.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
@@ -831,26 +789,24 @@ contains
          !! absent behaves as today (`error stop`).
 
       associate (ks => ocean_state%kshear, kcfg => cfg%ocean%kshear)
-         ! `enable` is flipped LAST, only once every validation below has
-         ! passed (P0.1 review F9 — `configure_ocean_porous` is the
-         ! pattern): setting it up front left a half-configured slot
-         ! flagged enabled on any of this routine's many failure returns.
+         ! `enable` is flipped LAST, only once every validation below has passed
+         ! (`configure_ocean_porous` is the pattern).
          if (.not. kcfg%enable) then
             ks%enable = .false.
             if (present(ierr)) ierr = OCEAN_STATUS_OK
             return
          end if
 
-         ! Fail loud at configure (wavespeed precedent): both kappa-shear
-         ! kernels gather into fixed-size NZ_STACK_MAX column arrays, so
-         ! nz > NZ_STACK_MAX would silently overrun per-thread stack.
+         ! Fail loud at configure: both kappa-shear kernels gather into fixed-size
+         ! NZ_STACK_MAX column arrays, so nz > NZ_STACK_MAX would silently overrun per-thread
+         ! stack.
          if (ocean_state%multilayer%nz_ml > NZ_STACK_MAX) then
             call fail("[ocean.kappa_shear]: nz_layers exceeds "// &
                       "NZ_STACK_MAX (raise NZ_STACK_MAX in rdb_constants)", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
 
-         ! Every JHL08 knob (no dead-config gaps).
+         ! Every JHL08 knob.
          ks%ri_crit = kcfg%ri_crit
          ks%shearmix_rate = kcfg%shearmix_rate
          ks%fri_curvature = kcfg%fri_curvature
@@ -872,28 +828,23 @@ contains
          ks%vertex_geometric_mean = kcfg%vertex_geometric_mean
          ks%vertex_geomean_kdmin = kcfg%vertex_geomean_kdmin
 
-         ! EOS hookup: the buoyancy derivatives use the SAME EOS handle
-         ! the dyn-core runs (shared flat-POD copy — one source of
-         ! truth, no scalar copies that can drift).
+         ! EOS hookup: the buoyancy derivatives use the SAME EOS handle the dyn-core runs
+         ! (shared flat-POD copy: one source of truth, no scalar copies that can drift).
          ks%eos = ocean_state%eos
          ks%rho0 = ocean_state%eos%rho0
 
-         ! |f| at cell centres, same scheme the Coriolis slot uses (D7).
+         ! |f| at cell centres, same scheme the Coriolis slot uses.
          call fill_coriolis_centre(cfg, ocean_state%metrics, grid, ks%f_centre)
 
-         ! Vertex form (MOM6 VERTEX_SHEAR): allocate the corner fields
-         ! (deliberately not in `init` — the corner carrier is nz+1 full
-         ! planes, paid only when selected) and fill the SIGNED corner
-         ! f via the same generator-driven scheme (the kernel squares
-         ! it).  Runs before `ocean_state_enter_data`, so the new
-         ! allocatables map with the slot.
+         ! Vertex form (MOM6 VERTEX_SHEAR): allocate the corner fields (deliberately not in
+         ! `init`: the corner carrier is nz+1 full planes, paid only when selected) and fill the
+         ! SIGNED corner f via the same generator-driven scheme (the kernel squares it). Runs
+         ! before `ocean_state_enter_data`, so the new allocatables map with the slot.
          if (kcfg%at_vertex) then
-            ! nghost >= 2 fail-loud (pv_adv_required_nghost precedent):
-            ! corners are solved on [2,nx]x[2,ny] only, so the outermost
-            ! array ring averages with never-solved zero ring corners.
-            ! With nghost >= 2 that ring is entirely ghost cells and the
-            ! owned-cell answer is exact; with nghost < 2 the depressed
-            ! first-ring kt could leak into owned cells via smoothing.
+            ! nghost >= 2 fail-loud: corners are solved on [2,nx]x[2,ny] only, so the outermost
+            ! array ring averages with never-solved zero ring corners. With nghost >= 2 that ring
+            ! is entirely ghost cells and the owned-cell answer is exact; with nghost < 2 the
+            ! depressed first-ring kt could leak into owned cells via smoothing.
             if (grid%nghost < 2) then
                call fail("[ocean.kappa_shear]: at_vertex requires "// &
                          "nghost >= 2 (corner solve covers interior "// &
@@ -972,12 +923,10 @@ contains
    end subroutine configure_ocean_kappa_shear
 
    module subroutine configure_ocean_tidal_mixing(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Copy the `[ocean.tidal_mixing]` knobs onto the tidal-mixing
-      !! slot — every field, end to end (no dead-config gaps).  Seeds the
-      !! prescribed bottom energy field `e_in` (v1 uniform path), copies
-      !! the shared EOS hookup for the N^2 buoyancy derivatives, and
-      !! validates.  No mutual exclusion: tidal mixing is an interior
-      !! closure that coexists with KPP / EPBL / PP81 / kappa-shear.
+      !! Copy the `[ocean.tidal_mixing]` knobs onto the tidal-mixing slot, every field end to
+      !! end. Seeds the prescribed bottom energy field `e_in` (uniform path), copies the shared
+      !! EOS hookup for the N^2 buoyancy derivatives, and validates. No mutual exclusion: tidal
+      !! mixing is an interior closure that coexists with KPP / EPBL / PP81 / kappa-shear.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -988,17 +937,15 @@ contains
       integer :: local_ierr
 
       associate (tm => ocean_state%vmix_tidal, tcfg => cfg%ocean%tidal_mixing)
-         ! `enable` is flipped LAST, only once every validation below has
-         ! passed (P0.1 review F9 — `configure_ocean_porous` is the
-         ! pattern): setting it up front left a half-configured slot
-         ! flagged enabled on any of this routine's failure returns.
+         ! `enable` is flipped LAST, only once every validation below has passed
+         ! (`configure_ocean_porous` is the pattern).
          if (.not. tcfg%enable) then
             tm%enable = .false.
             if (present(ierr)) ierr = OCEAN_STATUS_OK
             return
          end if
 
-         ! Every St-Laurent/Simmons knob (no dead-config gaps).
+         ! Every St-Laurent/Simmons knob.
          tm%gamma = tcfg%gamma
          tm%mu = tcfg%mu
          tm%zeta = tcfg%zeta
@@ -1014,15 +961,15 @@ contains
          tm%frac_rough = tcfg%frac_rough
          tm%e_max = tcfg%e_max
 
-         ! EOS hookup: the buoyancy derivatives use the SAME EOS handle
-         ! the dyn-core runs (shared flat-POD copy — one source of truth).
+         ! EOS hookup: the buoyancy derivatives use the SAME EOS handle the dyn-core runs (shared
+         ! flat-POD copy: one source of truth).
          tm%eos = ocean_state%eos
          tm%rho0 = ocean_state%eos%rho0
 
-         ! Seed the prescribed bottom energy field (v1 uniform path).
+         ! Seed the prescribed bottom energy field (uniform path).
          call tm%set_e_uniform(tm%e_uniform)
 
-         ! OM3 refinements (all default to the legacy behaviour).
+         ! OM3 refinements (all default to the baseline behaviour).
          tm%n2_bot_rough_avg = tcfg%n2_bot_rough_avg
          tm%limiter_reinject = (trim(tcfg%energy_limiter) == "reinject")
          tm%bed_lump = (trim(tcfg%bed_share) == "lump")
@@ -1072,8 +1019,8 @@ contains
             return
          end if
 
-         ! Static 2-D tide fields.  "uniform" spreads the scalar; "file"
-         ! reads the time-less 2-D variable (all ranks read their band).
+         ! Static 2-D tide fields. "uniform" spreads the scalar; "file" reads the time-less 2-D
+         ! variable (all ranks read their band).
          tm%tideamp(:, :) = tm%utide
          tm%h2(:, :) = tm%h2_rough
          tm%use_fields = (trim(tcfg%tideamp_source) == "file") .or. &
@@ -1122,9 +1069,8 @@ contains
    contains
 
       subroutine load_tide_field(fname, vname, arr, what, lierr)
-         !! Read one static 2-D tide field into `arr`; fail loud (via the
-         !! error ring) on a blank path, a missing variable or a grid
-         !! mismatch.
+         !! Read one static 2-D tide field into `arr`; fail loud (via the error ring) on a blank
+         !! path, a missing variable or a grid mismatch.
          character(len=*), intent(in) :: fname, vname, what
          real(wp), intent(inout) :: arr(:, :)
          integer, intent(out) :: lierr
@@ -1153,13 +1099,11 @@ contains
    end subroutine configure_ocean_tidal_mixing
 
    module subroutine configure_ocean_bbl_mixing(cfg, ocean_state, compute_rank, ierr)
-      !! Copy the `[ocean.bbl_mixing]` knobs onto `vdiff%bbl_mix`, allocate
-      !! its fields and validate.  Fails loud when enabled without the
-      !! per-face viscous BBL (no face friction velocity exists), with a
-      !! zero drag coefficient, without thermodynamics or the interior
-      !! closure, or with a non-physical knob.  `enable` is flipped LAST.
-      !! Must run after `configure_ocean_vmix` (which latches
-      !! `vdiff%bbl_per_face` / `bbl_cd`).
+      !! Copy the `[ocean.bbl_mixing]` knobs onto `vdiff%bbl_mix`, allocate its fields and
+      !! validate. Fails loud when enabled without the per-face viscous BBL (no face friction
+      !! velocity exists), with a zero drag coefficient, without thermodynamics or the interior
+      !! closure, or with a non-physical knob. `enable` is flipped LAST. Must run after
+      !! `configure_ocean_vmix` (which latches `vdiff%bbl_per_face` / `bbl_cd`).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -1228,14 +1172,10 @@ contains
    end subroutine configure_ocean_bbl_mixing
 
    module subroutine configure_ocean_conv(cfg, ocean_state, compute_rank, ierr)
-      !! Copy the `[ocean.conv]` knobs onto `ocean_state%vmix` -- every
-      !! field, no dead-config gaps.  Convective adjustment adds no new
-      !! slot / allocatable (it lives on the already-unconditionally-
-      !! allocated `vmix`), so unlike `configure_ocean_tidal_mixing` there
-      !! is no separate `enable` latch to set on a distinct sub-object;
-      !! `vmix%conv_enable` IS the latch.  No mutual exclusion with
-      !! KPP / EPBL: convection masks against whichever BL depth is live
-      !! this stage (`rdb_ocean_dyn.F90 vmix_apply_in_stage`).
+      !! Copy the `[ocean.conv]` knobs onto `ocean_state%vmix`, every field. Convective
+      !! adjustment adds no slot (it lives on the always-allocated `vmix`), so `vmix%conv_enable`
+      !! IS the latch. No mutual exclusion with KPP / EPBL: convection masks against whichever BL
+      !! depth is live this stage (`rdb_ocean_dyn.F90 vmix_apply_in_stage`).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -1244,10 +1184,8 @@ contains
          !! present; absent behaves as today (`error stop`).
 
       associate (vmix => ocean_state%vmix, ccfg => cfg%ocean%conv)
-         ! `conv_enable` is flipped LAST, only once every validation below
-         ! has passed (P0.1 review F9 — `configure_ocean_porous` is the
-         ! pattern): setting it up front left a half-configured slot
-         ! flagged enabled on any of this routine's failure returns.
+         ! `conv_enable` is flipped LAST, only once every validation below has passed
+         ! (`configure_ocean_porous` is the pattern).
          if (.not. ccfg%enable) then
             vmix%conv_enable = .false.
             if (present(ierr)) ierr = OCEAN_STATUS_OK
@@ -1291,13 +1229,11 @@ contains
    end subroutine configure_ocean_conv
 
    module subroutine configure_ocean_ddiff(cfg, ocean_state, compute_rank, ierr)
-      !! Copy the `[ocean.ddiff]` knobs onto `ocean_state%vmix` -- every
-      !! field, no dead-config gaps.  Like convection, double diffusion adds
-      !! no new slot (it rides the unconditionally-allocated `vmix` and the
-      !! already-mirrored `vmix%eos`); `vmix%ddiff_enable` IS the latch.
-      !! Folded into `vmix_split_kd_heat_salt`, so it needs the interior
-      !! closure pipeline (`use_closure`) and thermodynamics (it reads T/S
-      !! and the EOS alpha/beta).  `enable=.false.` => bit-identical.
+      !! Copy the `[ocean.ddiff]` knobs onto `ocean_state%vmix`, every field. Like convection,
+      !! double diffusion adds no slot (it rides the always-allocated `vmix` and the mirrored
+      !! `vmix%eos`); `vmix%ddiff_enable` IS the latch. Folded into `vmix_split_kd_heat_salt`,
+      !! so it needs the interior closure pipeline (`use_closure`) and thermodynamics (it reads
+      !! T/S and the EOS alpha/beta). `enable=.false.` => no-op.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -1306,10 +1242,8 @@ contains
          !! present; absent behaves as today (`error stop`).
 
       associate (vmix => ocean_state%vmix, dcfg => cfg%ocean%ddiff)
-         ! `ddiff_enable` is flipped LAST, only once every validation
-         ! below has passed (P0.1 review F9 — `configure_ocean_porous` is
-         ! the pattern): setting it up front left a half-configured slot
-         ! flagged enabled on any of this routine's failure returns.
+         ! `ddiff_enable` is flipped LAST, only once every validation below has passed
+         ! (`configure_ocean_porous` is the pattern).
          if (.not. dcfg%enable) then
             vmix%ddiff_enable = .false.
             if (present(ierr)) ierr = OCEAN_STATUS_OK

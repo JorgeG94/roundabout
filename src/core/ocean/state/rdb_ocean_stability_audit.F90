@@ -1,41 +1,19 @@
 !! Configure-time numerical-stability audit for the ocean dyn-core.
 module rdb_ocean_stability_audit
-   !! Motivating failure (`tmp_local_artifacts/global_run/FINDINGS.md`,
-   !! 2026-09-11): a global tripolar aquaplanet NaN'd at outer step 7. The
-   !! ONLY diagnostic on offer was a bare non-finite-face count — "producer
-   !! 0/0 upstream, investigate". A human needed several runs + a
-   !! bisection to find the actual cause: `nu_h = 2.0e4` with `dt = 900 s`
-   !! at the ~3 km polar cells gives a viscous-diffusion number of 1.65
-   !! against an explicit-Laplacian bound of 0.125 — 13x over — and
-   !! `bound_kh` (the per-cell runtime clamp that would have protected
-   !! against exactly this) was never enabled.
+   !! Checks run once at configure time, AFTER the real per-cell metric arrays exist
+   !! (`ocean_metrics_t`, filled by `configure_ocean_metrics` and land-masked by
+   !! `configure_ocean_land_mask`). They never use the nominal `[grid] dx`/`dy`, which are
+   !! DEGREES on spherical/tripolar grids and not the smallest actual cell. Each check reports
+   !! the computed number, the limit, the responsible knob(s) and a concrete fix.
    !!
-   !! Nothing at configure time said any of that. This module is the fix:
-   !! a small set of checks run once, AFTER the real per-cell metric
-   !! arrays exist (`ocean_metrics_t`, filled by `configure_ocean_metrics`
-   !! + land-masked by `configure_ocean_land_mask`) — never off the
-   !! nominal `[grid] dx`/`dy`, which are DEGREES on spherical/tripolar
-   !! grids and are in any case the NOMINAL spacing, not the smallest
-   !! actual cell (a spherical/tripolar grid's smallest cell can be an
-   !! order of magnitude below nominal near a pole).
-   !!
-   !! Each check reports the computed number, the limit, the knob(s)
-   !! responsible, and a concrete fix — never a bare "X exceeded".
-   !!
-   !! Severity: a VIOLATED HARD STABILITY BOUND (viscous CFL, the tracer
-   !! diffusive number) is an ERROR — returned via the P0 `ierr` status
-   !! (`OCEAN_STATUS_ERR_SETUP`), never `error stop` (this module always
-   !! has `ierr` to report through; `configure_ocean_metrics` et al. do
-   !! the same). A MARGINAL/QUALITY issue (the Munk-layer resolution
-   !! criterion, `ah_max` silently clamping `nu_h`) is a WARNING — logged,
-   !! run proceeds. The viscous-CFL check is itself downgraded from ERROR
-   !! to an informational WARNING when the run already carries automatic
-   !! runtime protection (`bound_kh`, or the `stress_tensor` operator's
-   !! own always-on per-cell CFL limiter) — the raw `nu_h*dt/dx^2` number
-   !! is no longer what the kernel actually uses in that case, so a hard
-   !! configure-time failure would be a false positive (see
-   !! `docs/CLOSURE_MATRIX.md` / `rdb_ocean_horizontal_viscosity.F90`
-   !! module header for `bound_kh` / `stress_tensor` semantics).
+   !! Severity: a violated HARD stability bound (viscous CFL, tracer diffusive number) is an
+   !! ERROR, returned via `ierr` (`OCEAN_STATUS_ERR_SETUP`), never `error stop`. A
+   !! marginal/quality issue (Munk-layer resolution, `ah_max` clamping `nu_h`, sigma
+   !! stiffness) is a WARNING: logged, the run proceeds. The viscous-CFL check is downgraded
+   !! to a WARNING when the run carries automatic runtime protection (`bound_kh`, or the
+   !! `stress_tensor` operator's always-on per-cell CFL limiter), since the raw `nu_h*dt/dx^2`
+   !! is then not what the kernel uses (see `docs/CLOSURE_MATRIX.md` and the
+   !! `rdb_ocean_horizontal_viscosity.F90` header).
    use rdb_constants, only: wp, PI, VCOORD_SIGMA, VCOORD_ZSIGMA, &
                             VCOORD_ZSTAR_SIGMA
    use rdb_safe_math, only: safe_cos, safe_cbrt
@@ -68,77 +46,44 @@ module rdb_ocean_stability_audit
    public :: ocean_vcoord_is_terrain_following
 
    real(wp), parameter :: VISCOUS_CFL_LIMIT = 0.125_wp
-      !! Single-axis viscous-diffusion stability bound `nu_h*dt/dx_min^2`.
-      !! Taken directly from the constant this codebase ALREADY uses at
-      !! runtime for exactly this quantity: the `bound_kh` per-face clamp
-      !! (`rdb_ocean_horizontal_viscosity.F90`) limits the harmonic
-      !! viscosity to `bound_coef*0.125/(dt*(idx^2+idy^2))`, documented
-      !! there as "~1/4 of the forward-Euler stability limit" of 0.5 (the
-      !! same two-axis sum-form bound `rdb_ocean_hdiff_tracer.F90`'s
-      !! `kappa_h` check already uses, see `DIFFUSIVE_NUMBER_LIMIT`
-      !! below). This audit collapses that two-axis form to the single
-      !! worst axis (`nu_h*dt/dx_min^2` rather than
-      !! `nu_h*dt*(1/dx_min^2+1/dy_min^2)`) so the reported number matches
-      !! the plain "viscous CFL" a user computes by hand, at `bound_coef=1`
-      !! parity with the runtime clamp's own margin — i.e. this check trips
-      !! at exactly the `nu_h` that would need `bound_kh`'s protection.
+      !! Single-axis viscous-diffusion stability bound `nu_h*dt/dx_min^2`. It is the constant
+      !! the runtime `bound_kh` per-face clamp uses (`rdb_ocean_horizontal_viscosity.F90`
+      !! limits the harmonic viscosity to `bound_coef*0.125/(dt*(idx^2+idy^2))`, about 1/4 of
+      !! the forward-Euler limit of 0.5; the same two-axis form as `DIFFUSIVE_NUMBER_LIMIT`).
+      !! The audit collapses it to the single worst axis so the number matches the plain
+      !! "viscous CFL" computed by hand, and trips at exactly the `nu_h` that needs
+      !! `bound_kh`'s protection.
    real(wp), parameter :: DIFFUSIVE_NUMBER_LIMIT = 0.5_wp
       !! Two-axis explicit forward-Euler Laplacian stability bound
-      !! `kappa_h*dt_therm*(1/dx^2+1/dy^2) <= 0.5` — unchanged from the
-      !! existing `rdb_config.F90` check this module absorbs (only the
-      !! length scale changes: the real per-cell metric minimum, not
-      !! nominal `dx`/`dy`).
+      !! Two-axis explicit forward-Euler Laplacian stability bound
+      !! `kappa_h*dt_therm*(1/dx^2+1/dy^2) <= 0.5`, evaluated at the real per-cell metric
+      !! minimum, not nominal `dx`/`dy`.
    real(wp), parameter :: SIGMA_STIFFNESS_LIMIT = 0.2_wp
       !! Terrain-following STIFFNESS (slope) parameter bound
-      !! `rx0 = |H_a - H_b| / (H_a + H_b) <= 0.2` over every face joining
-      !! two wet columns, where `H` is the COLUMN the sigma coordinate
-      !! divides into `nz` layers — under an ice shelf that is the WATER
-      !! column `b - z_draft`, not the bathymetry.
+      !! `rx0 = |H_a - H_b| / (H_a + H_b) <= 0.2` over every face joining two wet columns,
+      !! where `H` is the COLUMN the sigma coordinate divides into `nz` layers (under an ice
+      !! shelf the WATER column `b - z_draft`, not the bathymetry).
       !!
-      !! This is the classical σ-coordinate criterion: Beckmann &
-      !! Haidvogel (1993), J. Phys. Oceanogr. 23, 1736-1753, §2c, who
-      !! introduce `r = |Δh|/(2h̄)` (algebraically the same number) and
-      !! smooth their seamount to `r <= 0.2`; the "hydrostatic
-      !! consistency" condition of Haney (1991), J. Phys. Oceanogr. 21,
-      !! 610-619, is the same statement. It bounds the σ pressure-gradient
-      !! truncation, whose amplitude goes as the CUBE of the interface
-      !! offset `Δe` between neighbouring columns
-      !! (`a_peak = N²·Δe³/(6·dx·H̄)`, derived in
-      !! `validation_examples/ocean/ice_shelf_cavity/README.md`), so a
-      !! factor 2 in `rx0` is a factor 8 in spurious acceleration.
+      !! The classical sigma-coordinate criterion: Beckmann & Haidvogel (1993), J. Phys.
+      !! Oceanogr. 23, 1736-1753, §2c (`r = |dh|/(2 hbar)`, the same number); the "hydrostatic
+      !! consistency" condition of Haney (1991), J. Phys. Oceanogr. 21, 610-619. It bounds the
+      !! sigma pressure-gradient truncation, whose amplitude goes as the CUBE of the interface
+      !! offset `de` between neighbouring columns (`a_peak = N^2*de^3/(6*dx*Hbar)`, derived in
+      !! `validation_examples/ocean/ice_shelf_cavity/README.md`).
       !!
-      !! WARNING, never an error: a violated `rx0` is not an instability
-      !! on its own — with `N² = 0` the truncation is identically zero at
-      !! any `rx0` — and plenty of useful runs are forced hard enough,
-      !! damped hard enough, or short enough not to care. What it says is
-      !! that the run's spurious PGF force is NOT small, so a quiescent or
-      !! long integration over that geometry will measure the truncation
-      !! rather than the physics.
-      !!
-      !! **It fires on healthy shipped cases, by design.** Measured over
-      !! `validation_examples/ocean/`: 9 of 72 inputs trip it, on four
-      !! distinct geometries. The `double_gyre` `"spoon"` continental
-      !! slope reads `0.348` and `neverworld2`'s shelf reads `0.893`
-      !! (`seamount_obc_baroclinic` sits just over at `0.235`), and all of
-      !! them run for hundreds of days — because they carry
-      !! `nu_h = 10000 m² s⁻¹`, i.e. a constant lateral-viscosity floor
-      !! big enough to arrest a steady spurious force at `a/r` instead of
-      !! integrating it. That is the correct reading of the warning on a
-      !! forced configuration, and it is worth saying once at configure.
-      !! The three `ice_shelf_cavity/` files are QUIET (`rx0 ≈ 0.015`:
-      !! flat bed, and the only tilted boundary is a 13.8 m lid step).
-      !! Motivating failure:
-      !! `validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml`
-      !! carries `rx0 = 0.73` at the ISOMIP+ trough sidewall (a 23 m water
-      !! column beside a 146 m one across one 2 km face) and goes
-      !! non-finite at day 3.2 with nothing in the log at configure time.
+      !! WARNING, never an error: a violated `rx0` is not an instability on its own (with
+      !! `N^2 = 0` the truncation is zero at any `rx0`); it says the spurious PGF force is NOT
+      !! small, so a quiescent or long integration there measures the truncation rather than the
+      !! physics. It fires on healthy shipped cases by design (the `double_gyre` "spoon" slope,
+      !! `neverworld2`'s shelf), which run because their `nu_h = 10000 m^2/s` floor arrests a
+      !! steady spurious force. A real failure it flags:
+      !! `validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml` has `rx0 = 0.73` at
+      !! the trough sidewall (23 m water column beside a 146 m one across one 2 km face).
    real(wp), parameter :: MUNK_MIN_CELLS = 2.0_wp
       !! Minimum number of grid cells the Munk sidewall boundary layer
-      !! `delta_M = (nu_h/beta)^(1/3)` must span; below this the wall
-      !! carries grid-scale (2-delta) noise instead of a resolved
-      !! boundary-layer profile (see
-      !! `validation_examples/ocean/acc_channel/acc_channel.toml`, where
-      !! this exact criterion is documented and was hand-derived).
+      !! `delta_M = (nu_h/beta)^(1/3)` must span; below this the wall carries grid-scale
+      !! (2-delta) noise instead of a resolved profile (see
+      !! `validation_examples/ocean/acc_channel/acc_channel.toml`).
 
 contains
 
@@ -168,15 +113,10 @@ contains
    end function ocean_sigma_stiffness_limit
 
    pure function ocean_sigma_stiffness(h_a, h_b) result(rx0)
-      !! One face's terrain-following stiffness `|h_a-h_b|/(h_a+h_b)`.
-      !!
-      !! Both columns must be POSITIVE for the number to mean anything
-      !! (a land column carries `H_VANISHED`, not a water column, and the
-      !! caller masks it out); a non-positive sum returns `0` — "no
-      !! constraint expressible", the same stance
-      !! `ocean_viscous_cfl_number` takes for a degenerate `dx_min`.
-      !! Range `[0, 1)`: `0` = two equal columns, `-> 1` = one column
-      !! vanishing against its neighbour.
+      !! One face's terrain-following stiffness `|h_a-h_b|/(h_a+h_b)`, range `[0, 1)`.
+      !! Both columns must be POSITIVE (a land column carries `H_VANISHED`; the caller masks it
+      !! out); a non-positive sum returns `0` ("no constraint expressible", as
+      !! `ocean_viscous_cfl_number` does for a degenerate `dx_min`).
       real(wp), intent(in) :: h_a
          !! Column thickness on one side of the face (m).
       real(wp), intent(in) :: h_b
@@ -190,19 +130,14 @@ contains
    end function ocean_sigma_stiffness
 
    pure function ocean_vcoord_is_terrain_following(code) result(tf)
-      !! Does this `VCOORD_*` code put the layer interfaces on surfaces
-      !! that follow the bottom (and, under an ice shelf, the ice base)?
+      !! Does this `VCOORD_*` code put the layer interfaces on surfaces that follow the bottom
+      !! (and, under an ice shelf, the ice base)?
       !!
-      !! `VCOORD_ZSTAR` is NOT in the set: it is MOM6 z*
-      !! (`ocean_vcoord_zstar_target`), a fixed nominal z profile dilated
-      !! by `(H + eta)/H` over bed fillers, so its interfaces are
-      !! geopotential to `O(eta/H)` and do not tilt with the topography.
-      !! (Until the z* slice it shared the `VCOORD_SIGMA` branch and was
-      !! in the set.) `VCOORD_ZSIGMA` and
-      !! `VCOORD_ZSTAR_SIGMA` blend TO sigma in shallow water, which is
-      !! where the stiff faces are, so they are in too. The fixed-z,
-      !! Lagrangian and density families are not: their interfaces do not
-      !! tilt with the topography.
+      !! `VCOORD_ZSTAR` is NOT in the set: it is MOM6 z* (`ocean_vcoord_zstar_target`), a fixed
+      !! nominal z profile dilated by `(H + eta)/H` over bed fillers, so its interfaces are
+      !! geopotential to `O(eta/H)`. `VCOORD_ZSIGMA` and `VCOORD_ZSTAR_SIGMA` blend TO sigma in
+      !! shallow water, where the stiff faces are, so they are in. The fixed-z, Lagrangian and
+      !! density families are not.
       integer, intent(in) :: code
          !! A `VCOORD_*` code from `parse_vcoord_type`.
       logical :: tf
@@ -291,22 +226,12 @@ contains
    end function ocean_munk_required_nu_h
 
    pure subroutine ocean_stability_min_cell(metrics, grid, dx_min, i_at, j_at, is_x)
-      !! Smallest actual cell edge over the WET PHYSICAL domain (excludes
-      !! ghosts and land), taken over BOTH `dxT` and `dyT`, with its (i,j)
-      !! location and which axis (`is_x`) it came from — for actionable
-      !! messages ("near j=110"). Host-side, configure time; the grid
-      !! sizes here are at most a few 10^5 cells (a global tripolar
-      !! config), trivial to scan once.
-      !!
-      !! **Wet cells only** (`metrics%wet_T > 0.5`): no viscous or
-      !! diffusive operator acts on a land cell, and on the 1° tripolar
-      !! grid the smallest cell anywhere is a 362 m LAND cell at a
-      !! land-locked bipole, which made the viscous-CFL check abort a
-      !! configuration whose smallest OCEAN cell was comfortably inside
-      !! the bound.  Where the smallest cell is wet (every all-wet grid)
-      !! the result is unchanged, value and location.  No wet cell ⇒
-      !! `dx_min = huge`, which the caller already treats as "no
-      !! constraint expressible".
+      !! Smallest actual cell edge over the WET PHYSICAL domain (excludes ghosts and land),
+      !! over BOTH `dxT` and `dyT`, with its (i,j) location and axis (`is_x`), for actionable
+      !! messages. Host-side, configure time. Wet cells only (`metrics%wet_T > 0.5`): no
+      !! viscous or diffusive operator acts on a land cell, and on the 1-degree tripolar grid
+      !! the smallest cell anywhere is a 362 m land cell. No wet cell => `dx_min = huge`, which
+      !! the caller treats as "no constraint expressible".
       type(ocean_metrics_t), intent(in) :: metrics
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(out) :: dx_min
@@ -343,14 +268,11 @@ contains
    end subroutine ocean_stability_min_cell
 
    pure subroutine ocean_munk_worst_case(cfg, metrics, grid, nu_h, ratio_min, beta_at, dx_at, j_at)
-      !! Worst-case (smallest) `delta_M/dx` ratio over the physical
-      !! domain, honouring a latitude-varying `beta` under
-      !! `coriolis_scheme='planetary'` on a non-Cartesian grid (`beta =
-      !! 2*omega*cos(lat)/R`, maximal — hence `delta_M` MINIMAL, the
-      !! worst case — at the most equatorward row) and a constant `beta`
-      !! (`[ocean.topo] coriolis_beta`) everywhere else. `ratio_min` is
-      !! `huge(1.0_wp)` (no constraint) when `beta<=0` everywhere (an
-      !! f-plane run has no Munk boundary layer to resolve).
+      !! Worst-case (smallest) `delta_M/dx` ratio over the physical domain, honouring a
+      !! latitude-varying `beta = 2*omega*cos(lat)/R` under `coriolis_scheme='planetary'` on a
+      !! non-Cartesian grid (`delta_M` is minimal at the most equatorward row) and a constant
+      !! `beta` (`[ocean.topo] coriolis_beta`) elsewhere. `ratio_min` is `huge(1.0_wp)` (no
+      !! constraint) when `beta<=0` everywhere (an f-plane run has no Munk layer).
       type(config_t), intent(in) :: cfg
       type(ocean_metrics_t), intent(in) :: metrics
       type(hgrid_t), intent(in) :: grid
@@ -419,22 +341,15 @@ contains
    pure subroutine ocean_sigma_stiffness_worst(nx, ny, i0, i1, j0, j1, column, wet, &
                                                rx0_max, i_at, j_at, is_x, &
                                                h_thin, h_thick, n_over, n_face)
-      !! Worst (largest) `ocean_sigma_stiffness` over every face joining
-      !! two WET columns inside `[i0,i1] x [j0,j1]`, with its location,
-      !! its two column thicknesses, and how many faces are over
-      !! `SIGMA_STIFFNESS_LIMIT`.
+      !! Worst (largest) `ocean_sigma_stiffness` over every face joining two WET columns inside
+      !! `[i0,i1] x [j0,j1]`, with its location, its two column thicknesses, and how many faces
+      !! exceed `SIGMA_STIFFNESS_LIMIT`.
       !!
-      !! Only INTERIOR-to-INTERIOR faces are scanned (the loops stop one
-      !! short of `i1`/`j1`), so the number never depends on what a ghost
-      !! ring happens to hold — which is what makes it the same under any
-      !! decomposition and safe to quote in a configure message.
-      !!
-      !! A land column is excluded by `wet`, not by a thickness test: a
-      !! land T-cell holds `h_layer = H_VANISHED` per the land-state
-      !! contract, so its "column" is `nz*H_VANISHED` and would otherwise
-      !! read as a near-vanishing neighbour at every coastline and make
-      !! `rx0 -> 1` everywhere. A coastline is a WALL, not a stiff face:
-      !! the metrics are zeroed there and no pressure gradient is taken.
+      !! Only INTERIOR-to-INTERIOR faces are scanned (the loops stop one short of `i1`/`j1`), so
+      !! the number does not depend on ghost contents and is the same under any decomposition.
+      !! A land column is excluded by `wet`, not by a thickness test: a land T-cell holds
+      !! `h_layer = H_VANISHED`, which would read as a near-vanishing neighbour at every
+      !! coastline. A coastline is a WALL, not a stiff face.
       integer, intent(in) :: nx
          !! First dimension of `column`/`wet` (ghosts included).
       integer, intent(in) :: ny
@@ -526,25 +441,20 @@ contains
    end subroutine ocean_sigma_stiffness_worst
 
    subroutine ocean_stability_audit(cfg, metrics, grid, rank, ierr, column)
-      !! Run all configure-time stability checks. Must run AFTER
-      !! `configure_ocean_metrics` + `configure_ocean_land_mask` (needs
-      !! the real filled `ocean_metrics_t`), before `ocean_state_enter_data`.
-      !! `ierr` present -> `OCEAN_STATUS_ERR_SETUP` on any hard-bound
-      !! violation (never `error stop`); warnings always just log,
-      !! whatever `ierr` does. Rank-0-only logging (mirrors every other
-      !! `configure_ocean_*` info/warning line); the ERROR path itself
-      !! always fires (every rank must agree the config is broken).
+      !! Run all configure-time stability checks. Must run AFTER `configure_ocean_metrics` +
+      !! `configure_ocean_land_mask` (needs the filled `ocean_metrics_t`), before
+      !! `ocean_state_enter_data`. `ierr` present -> `OCEAN_STATUS_ERR_SETUP` on a hard-bound
+      !! violation (never `error stop`); warnings only log. Logging is rank-0-only; the ERROR
+      !! path fires on every rank.
       type(config_t), intent(in) :: cfg
       type(ocean_metrics_t), intent(in) :: metrics
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: rank
       integer, intent(out), optional :: ierr
       real(wp), intent(in), optional :: column(:, :)
-         !! Reference column thickness (m) at T cells, ghosts included —
-         !! `bt_work%bt_H_ref`, which is `b - z_draft` afloat and `0`
-         !! where grounded. Present ⇒ the terrain-following stiffness
-         !! check (Check 5) runs; absent ⇒ it is skipped, which is what a
-         !! caller with no barotropic datum yet should do.
+         !! Reference column thickness (m) at T cells, ghosts included: `bt_work%bt_H_ref`
+         !! (`b - z_draft` afloat, `0` where grounded). Present => the terrain-following
+         !! stiffness check (Check 5) runs; absent => it is skipped.
 
       real(wp) :: dx_min, dt, dt_therm, nu_h, kappa_h, ah_max
       integer :: i_at, j_at
@@ -558,8 +468,7 @@ contains
       kappa_h = cfg%ocean%hdiff%kappa_h
       ah_max = cfg%ocean%hvisc%ah_max
 
-      ! dt_fixed <= 0 => adaptive-CFL dt, not known at configure time
-      ! (matches the pre-existing kappa_h check's own gate).
+      ! dt_fixed <= 0 => adaptive-CFL dt, not known at configure time.
       if (dt <= 0.0_wp) return
 
       call ocean_stability_min_cell(metrics, grid, dx_min, i_at, j_at, is_x)
@@ -601,8 +510,7 @@ contains
       end if
 
       ! ---- Check 2: tracer diffusive number (kappa_h) ----
-      ! Absorbed + fixed from the old rdb_config.F90 check (Cartesian-only,
-      ! nominal dx/dy): now uses the REAL minimum cell, on ANY grid type.
+      ! Uses the real minimum cell, on any grid type.
       if (kappa_h > 0.0_wp) then
          block
             real(wp) :: dnum
@@ -669,12 +577,9 @@ contains
       end if
 
       ! ---- Check 5: terrain-following stiffness rx0 (WARNING) ----
-      ! Geometry only — no dt, no nz, no viscosity. A sigma-family
-      ! coordinate divides the COLUMN into nz layers, so a big column
-      ! contrast across one face offsets the two columns' K-th interfaces
-      ! by Delta_e ~ rx0*(H_a+H_b), and the pressure-gradient truncation
-      ! goes as Delta_e^3. See SIGMA_STIFFNESS_LIMIT for the citations and
-      ! for the ISOMIP+ Ocean0 failure that motivated this.
+      ! Geometry only. A sigma-family coordinate divides the COLUMN into nz layers, so a column
+      ! contrast across one face offsets the two K-th interfaces by Delta_e ~ rx0*(H_a+H_b) and
+      ! the pressure-gradient truncation goes as Delta_e^3 (see SIGMA_STIFFNESS_LIMIT).
       if (present(column)) then
          if (ocean_vcoord_is_terrain_following( &
              parse_vcoord_type(cfg%vcoord_type, VCOORD_SIGMA))) then

@@ -1,20 +1,15 @@
 !! 3D hydrostatic multilayer state on an Arakawa C-grid.
 module rdb_multilayer_state
-   !! Per-layer prognostic state for the ocean dynamical core.
-   !! Layout mirrors the 2D `barotropic_state_t`, lifted to (i, j, k):
+   !! Per-layer prognostic state for the ocean dynamical core. Layout mirrors the 2D
+   !! `barotropic_state_t`, lifted to (i, j, k):
    !!
-   !!   * Scalars (h_layer, tracers) at cell centres, shape
-   !!     (nx_total, ny_total, nz_ml).
-   !!   * x-velocity / x-momentum on east faces, shape
-   !!     (nx_total+1, ny_total, nz_ml).
-   !!   * y-velocity / y-momentum on north faces, shape
-   !!     (nx_total, ny_total+1, nz_ml).
-   !!   * Per-face per-layer mass fluxes — the continuity-PPM
-   !!     output that the tracer kernels consume.
+   !!   * Scalars (h_layer, tracers) at cell centres, shape (nx_total, ny_total, nz_ml).
+   !!   * x-velocity / x-momentum on west faces, shape (nx_total+1, ny_total, nz_ml).
+   !!   * y-velocity / y-momentum on south faces, shape (nx_total, ny_total+1, nz_ml).
+   !!   * Per-face per-layer mass fluxes: the continuity-PPM output the tracer kernels consume.
    !!
-   !! Lives at `ocean_state%multilayer` when `sim_type='ocean'`.
-   !! Caller must set `this%nz_ml` before calling `init` — typically
-   !! threaded through from `cfg%nz_layers` in `state_init_from_config`.
+   !! Lives at `ocean_state%multilayer`. The caller must set `this%nz_ml` before `init`
+   !! (threaded through from `cfg%nz_layers`).
    use, intrinsic :: iso_fortran_env, only: int64
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_VANISHED
@@ -32,9 +27,9 @@ module rdb_multilayer_state
 
 #ifdef LFORTRAN_PASSING
    integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
+      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value (an imported
+      !! parameter used as an explicit-shape dummy bound inside a PURE call becomes an impure
+      !! getter under LFortran). Keep in sync (=64).
 #endif
 
    public :: multilayer_state_t
@@ -43,75 +38,57 @@ module rdb_multilayer_state
       !! Per-layer multilayer C-grid state.
 
       logical :: is_init = .false.
-         !! True between `init` and `destroy`.  Prefer this to
-         !! `allocated(...)` — tracks GPU device attachment too.
+         !! True between `init` and `destroy`. Prefer this to `allocated(...)`: it tracks GPU
+         !! device attachment too.
 
       ! Conservation-budget accumulators (host scalars; not device-mapped).
       real(wp) :: mass_out = 0.0_wp
-         !! Cumulative mass (kg) that has left the domain through its open
-         !! boundaries since t=0 (positive = outflow), accumulated per RK2
-         !! stage from the continuity divergence (`flux_h_layer`) so the
-         !! console mass `Error` closes to round-off even with open BCs.
+         !! Cumulative mass (kg) that has left the domain through its open boundaries since t=0
+         !! (positive = outflow), accumulated per RK2 stage from the continuity divergence
+         !! (`flux_h_layer`) so the console mass `Error` closes to round-off even with open BCs.
       logical :: mass_out_efp_on = .false.
-         !! Also accumulate `mass_out` as an order-invariant extended-fixed-
-         !! point sum (`mass_out_efp`), set from `[ocean.diag]
-         !! reproducing_sums`: the FP running sum's last digits depend on the
-         !! decomposition (it is a telescoping sum of large cancelling terms),
-         !! the EFP one does not, so the console `out` column is the same on
-         !! every rank count.
+         !! Also accumulated as an order-invariant extended-fixed-point sum (`mass_out_efp`),
+         !! set from `[ocean.diag] reproducing_sums`: the FP running sum's last digits depend on
+         !! the decomposition (a telescoping sum of large cancelling terms), the EFP one does
+         !! not, so the console `out` column is the same on every rank count.
       integer(int64) :: mass_out_efp(EFP_DIGITS) = 0_int64
          !! This rank's `mass_out` as EFP bins (`rdb_efp` layout).
       integer(int64) :: mass_out_efp_poison = 0_int64
-         !! Non-finite counter for `mass_out_efp`, mirroring `efp_t%poison`
-         !! (this accumulator is a raw bin array, not an `efp_t`, since it
-         !! is a standalone module-level running total rather than a
-         !! collective-combined value -- see `efp_t`'s docstring in
-         !! `rdb_efp`). `ocean_accumulate_mass_out` adds a slab's poison
-         !! count here the same way it adds the slab's carried bins;
-         !! `ocean_console_stats_report` folds it into
-         !! `efp_local(IX_MOUT)%poison` so a NaN/Inf flux_h_layer poisons
-         !! the console's `Mass out` column instead of laundering into a
-         !! plausible finite number.
+         !! Non-finite counter for `mass_out_efp`, mirroring `efp_t%poison` (a raw bin array
+         !! here, not an `efp_t`; see `efp_t`'s docstring in `rdb_efp`).
+         !! `ocean_accumulate_mass_out` adds a slab's poison count the way it adds the slab's
+         !! bins; `ocean_console_stats_report` folds it into `efp_local(IX_MOUT)%poison` so a
+         !! NaN/Inf flux_h_layer poisons the console's `Mass out` column instead of laundering
+         !! into a finite number.
       logical :: mass_out_tracked = .false.
          !! Set once the dyn step has accumulated `mass_out`, so the console
          !! only activates the mass budget on a path that feeds it.
       real(wp) :: mass_src = 0.0_wp
-         !! Cumulative mass (kg) ADDED to the domain since t=0 by a
-         !! tracked volume SOURCE (positive = added), the mass twin of
-         !! `salt_budget_surface` / `heat_budget_surface`.  Accumulated
-         !! with the same per-stage weight as `mass_out`, so the console
-         !! residual `(M - M0) + mass_out - mass_src` stays at round-off
-         !! while the total legitimately grows.
+         !! Cumulative mass (kg) ADDED to the domain since t=0 by a tracked volume SOURCE
+         !! (positive = added), the mass twin of `salt_budget_surface` / `heat_budget_surface`.
+         !! Accumulated with the same per-stage weight as `mass_out`, so the console residual
+         !! `(M - M0) + mass_out - mass_src` stays at round-off while the total grows.
          !!
-         !! Fed today by the ice-shelf real-freshwater path
-         !! (`[ocean.cavity_melt] freshwater="mass"`) and by its
-         !! `volume_compensation` sink (which enters NEGATIVE).  Zero on
-         !! every other path ⇒ the printed budget is unchanged.
+         !! Fed by the ice-shelf real-freshwater path (`[ocean.cavity_melt] freshwater="mass"`)
+         !! and by its `volume_compensation` sink (which enters NEGATIVE). Zero elsewhere.
          !!
-         !! Scaled by `RHO_WATER`, not by the configured `rho_0`, because
-         !! that is the density the console's own `total_mass =
-         !! sum(h*areaT)*RHO_WATER` uses: the accumulator has to measure
-         !! the same mass the total does.  The VOLUME it came from was
-         !! converted from a kg/m^2/s flux with `rho_0` (Boussinesq
-         !! volume conservation) — see `ocean_cavity_mass_step`.
+         !! Scaled by `RHO_WATER`, not the configured `rho_0`, because the console's
+         !! `total_mass = sum(h*areaT)*RHO_WATER` uses that density and the accumulator must
+         !! measure the same mass. The VOLUME it came from was converted from a kg/m^2/s flux
+         !! with `rho_0` (Boussinesq volume conservation); see `ocean_cavity_mass_step`.
          !!
-         !! Host scalar, not device-mapped, and NOT restart-registered —
-         !! the same policy `mass_out` follows (the registry carries
-         !! device-mapped 2-D/3-D fields; these two cumulative host
-         !! scalars restart at zero together with the console's own
-         !! `mass0` reference latch, so the residual is measured over the
-         !! resumed window rather than across the gap).
+         !! Host scalar, not device-mapped, NOT restart-registered (as `mass_out`): both restart
+         !! at zero together with the console's own `mass0` latch, so the residual is measured
+         !! over the resumed window.
 
       integer(int64) :: mass_src_efp(EFP_DIGITS) = 0_int64
          !! This rank's tracked mass SOURCE of the surface fresh-water mass step
-         !! (`[ocean.forcing] freshwater="mass"`, `ocean_surface_fw_mass_step`) as
-         !! EFP bins (kg, `rdb_efp` layout), accumulated per call over this tile's
-         !! OWNED cells with the call's stage weight, exactly like `mass_out_efp`:
-         !! no per-step collective, order-invariant, so the console's
-         !! `(M - M0) + mass_out - mass_src` is the same on every rank count.  Added
-         !! to the plain `mass_src` (cavity) by the console.  What is booked is the
-         !! APPLIED thickness change.  Not restart state (the console residual is
-         !! measured over the resumed window, as for `mass_out`).
+         !! (`[ocean.forcing] freshwater="mass"`, `ocean_surface_fw_mass_step`) as EFP bins (kg,
+         !! `rdb_efp` layout), accumulated per call over this tile's OWNED cells with the call's
+         !! stage weight, like `mass_out_efp`: no per-step collective, order-invariant, so the
+         !! console's `(M - M0) + mass_out - mass_src` is the same on every rank count. Added to
+         !! the plain `mass_src` (cavity) by the console. What is booked is the APPLIED thickness
+         !! change. Not restart state (the residual is measured over the resumed window).
       integer(int64) :: mass_src_efp_poison = 0_int64
          !! Non-finite counter of `mass_src_efp` (see `mass_out_efp_poison`).
 
@@ -127,12 +104,9 @@ module rdb_multilayer_state
       ! ---- Face-located layer velocities + momenta ----
       ! Same face-indexing convention as the barotropic C-grid state.
       real(wp), allocatable :: u_face_x_layer(:, :, :)
-         !! x-velocity at the WEST face of cell (i,j,k), shape
-         !! (nx+1, ny, nz_ml): face i sits between cells i-1 and i, so a
-         !! cell's divergence reads faces (i, i+1) — the convention every
-         !! consumer (continuity `flux(i+1)-flux(i)`, `metrics%wet_u`,
-         !! the kappa-shear centre average) actually uses.  ("east face"
-         !! here previously was a stale docstring.)
+         !! x-velocity at the WEST face of cell (i,j,k), shape (nx+1, ny, nz_ml): face i sits
+         !! between cells i-1 and i, so a cell's divergence reads faces (i, i+1) (the convention
+         !! of continuity `flux(i+1)-flux(i)`, `metrics%wet_u`, the kappa-shear centre average).
       real(wp), allocatable :: hu_face_x_layer(:, :, :)
          !! h*u at the same west-face stagger (m^2/s).
       real(wp), allocatable :: v_face_y_layer(:, :, :)
@@ -143,13 +117,12 @@ module rdb_multilayer_state
          !! h*v at the same south-face stagger.
 
       ! ---- MOM6 split-RK2 time-mean fields (docs/MOM6_SPLIT_RK2_SPEC.md §1) ----
-      ! MOM6 carries an INSTANTANEOUS prognostic velocity AND a step time-mean
-      ! (`CS%u_av`, `CS%h_av`).  Every slow tendency (CorAdCalc, horizontal
-      ! viscosity) is evaluated on the TIME-MEAN, never on the prognostic —
-      ! that is where the predictor-corrector gets its second-order character
-      ! without an SSP stage average.  `u_av` is produced by continuity's
-      ! `u_cor` (the transport-matched velocity satisfying Sum_k u*h = uhbt)
-      ! and MUST NOT be written back into the prognostic.
+      ! MOM6 carries an INSTANTANEOUS prognostic velocity AND a step time-mean (`CS%u_av`,
+      ! `CS%h_av`). Every slow tendency (CorAdCalc, horizontal viscosity) is evaluated on the
+      ! TIME-MEAN, never on the prognostic: that is where the predictor-corrector gets its
+      ! second-order character without an SSP stage average. `u_av` is produced by continuity's
+      ! `u_cor` (the transport-matched velocity satisfying Sum_k u*h = uhbt) and MUST NOT be
+      ! written back into the prognostic.
       real(wp), allocatable :: u_av_layer(:, :, :)
          !! Step time-mean x face velocity, shape (nx+1, ny, nz_ml). MOM6 `u_av`.
       real(wp), allocatable :: v_av_layer(:, :, :)
@@ -166,44 +139,37 @@ module rdb_multilayer_state
       real(wp), allocatable :: mass_flux_y_layer(:, :, :)
 
       ! ---- Cell-centred per-layer flux divergence ----
-      ! continuity-PPM writes here; the apply step reads it for the
-      ! forward-Euler h_layer update.  Shape (nx, ny, nz_ml).
+      ! continuity-PPM writes here; the apply step reads it for the forward-Euler h_layer
+      ! update. Shape (nx, ny, nz_ml).
       real(wp), allocatable :: flux_h_layer(:, :, :)
 
       ! ---- Cell-centred density ----
-      ! EOS writes here from T, S; the PGF kernel reads it.  Shape
-      ! (nx, ny, nz_ml), matches h_layer.
+      ! EOS writes here from T, S; the PGF kernel reads it. Shape (nx, ny, nz_ml).
       real(wp), allocatable :: rho_layer(:, :, :)
 
       ! ---- Top-of-column pressure for the IN-SITU EOS builders ----
-      ! (nx, ny) Pa, cell-centred INCLUDING ghosts, `>= 0`.  The pressure
-      ! standing on the free surface that an IN-SITU pressure argument is
-      ! measured DOWN from: a hydrostatic builder that used to start its
-      ! column at 0 Pa starts it at `p_top(i,j)` instead.  Zero on every
-      ! shipped configuration — filled only when `[ocean.psurf]
-      ! in_eos = .true.`, from the assembled total
-      ! `ocean_surface_flux_t%p_surf` (atmospheric load today, ice-shelf
-      ! / sea-ice mass load later), refreshed once per outer step.
-      ! ALWAYS allocated and zero-filled so every kernel has ONE code
-      ! path: no optional dummy, no host-gated call handing a state array
-      ! to an external subroutine, and `p_top(i,j) + p` is bit-exact `p`
-      ! under IEEE-754 when the knob is off.
+      ! (nx, ny) Pa, cell-centred INCLUDING ghosts, `>= 0`. The pressure standing on the free
+      ! surface that an IN-SITU pressure argument is measured DOWN from: a hydrostatic builder
+      ! starts its column at `p_top(i,j)` instead of 0 Pa. Zero on every configuration except
+      ! `[ocean.psurf] in_eos = .true.`, where it is filled from the assembled total
+      ! `ocean_surface_flux_t%p_surf`, refreshed once per outer step. ALWAYS allocated and
+      ! zero-filled so every kernel has ONE code path: no optional dummy, no host-gated call
+      ! handing a state array to an external subroutine, and `p_top(i,j) + p` is bit-exact `p`
+      ! when the knob is off.
       !
       ! Three things it is NOT:
-      !   * NOT the POTENTIAL-density reference.  `rho_layer` is evaluated
-      !     at the scalar `eos%p_ref` and must stay that way — it is
-      !     differenced along layers, so a per-column reference pressure
-      !     would fabricate an along-layer density gradient.
-      !   * NOT the barotropic `eta_forcing` seam — that is a separate,
-      !     gradient-only, metres-valued field on `ocean_p_surf_t`, and it
-      !     already carries the depth-uniform load gradient.
-      !   * NOT the PGF top boundary condition by default: it reaches the
-      !     FV_MOM6 `pa(nz+1) = rho_ref*g*eta_geo + p_top` only through
-      !     `[ocean.pgf] p_top_in_bc` (default off).  FV_WRIGHT's and
-      !     FV_LITE's `p_edge(nz+1)` are still 0.
+      !   * NOT the POTENTIAL-density reference. `rho_layer` is evaluated at the scalar
+      !     `eos%p_ref` and must stay that way: it is differenced along layers, so a per-column
+      !     reference pressure would fabricate an along-layer density gradient.
+      !   * NOT the barotropic `eta_forcing` seam: that is a separate, gradient-only,
+      !     metres-valued field on `ocean_p_surf_t`, and it already carries the depth-uniform
+      !     load gradient.
+      !   * NOT the PGF top boundary condition by default: it reaches the FV_MOM6
+      !     `pa(nz+1) = rho_ref*g*eta_geo + p_top` only through `[ocean.pgf] p_top_in_bc`
+      !     (default off). FV_WRIGHT's and FV_LITE's `p_edge(nz+1)` are 0.
       !
-      ! THE P_TOP SEAM CONTRACT (three distinct pressures; conflating any
-      ! two is a physics bug with no symptom):
+      ! THE P_TOP SEAM CONTRACT (three distinct pressures; conflating any two is a physics bug
+      ! with no symptom):
       !   gradient of the load   `ocean_p_surf_t%eta_seam` (m)  -> barotropic
       !                          `eta_forcing`; only the gradient is physical
       !   magnitude of the load  this field `p_top` (Pa)        -> top of the
@@ -211,151 +177,120 @@ module rdb_multilayer_state
       !   potential-density ref  `eos%p_ref` (Pa, SCALAR by design) -> the
       !                          pressure `rho_layer` is referenced to
       ! Rules for a builder that joins the seam:
-      !   * Only an IN-SITU builder may join (the quantity must be a true
-      !     per-layer hydrostatic pressure of THAT column).  The Wright PGF
-      !     column sweep and EPBL's `pres`/`p_mid` stack are in; `eos%p_ref`
-      !     is not and must not be.  Replace the `p = 0` seed by
-      !     `p = p_top(i,j)` and accumulate downward; the result must be
-      !     `>= p_top > 0` and increase toward the bed (guard:
-      !     `test_ocean_eos_p_top :: p_top_sign_and_monotone`).
-      !   * A stack with two consumers moves BOTH or neither (EPBL's `p_mid`
-      !     is both an EOS argument and a PE weight).
-      !   * `[ocean.psurf] in_eos` (EOS arguments) and `[ocean.pgf]
-      !     p_top_in_bc` (PGF boundary condition) are independent knobs on
-      !     this one field; the per-step refresh fires on their disjunction.
-      !     A varying cavity draft REQUIRES `p_top_in_bc` (fail-loud).
-      !   * A COEFFICIENT read at a pressure (alpha/beta via
-      !     `eos_buoyancy_coeffs`) is a different kind of thing: the
-      !     double-diffusion density ratio is an ordinary joiner (seed
-      !     `p_top`, accumulate `g*rho0*h`, never add `p_ref`), while the KPP
-      !     surface `B_0` has no depth to accumulate over and takes `p_top`
-      !     under `in_eos`, else `eos%p_ref`.  Gate on `in_eos`, never on
-      !     `p_top /= 0` (a cavity fills `p_top` either way).
-      !   * Fill from `sf%p_surf` over the WHOLE array, ghosts included, so
-      !     `p_top` inherits `p_surf`'s halo validity.
-      !   * An unported in-situ builder is refused, never silently mixed:
-      !     `validate_config` rejects `in_eos` together with kappa-shear,
-      !     tidal mixing, Redi, isopycnal slopes, PGF in-layer
-      !     reconstruction and sea ice.  Porting one means deleting its line
-      !     there in the same PR.
-      !   * The basal-melt liquidus (`rdb_ocean_cavity_flux`) is a third
-      !     CONSUMER (it evaluates the freezing point at `p_top`); the only
-      !     producer is `configure_ocean_cavity` (per-step re-assembly in
-      !     `ocean_dyn_step_split`).  Consumers never write it.
+      !   * Only an IN-SITU builder may join (the quantity must be a true per-layer hydrostatic
+      !     pressure of THAT column). The Wright PGF column sweep and EPBL's `pres`/`p_mid` stack
+      !     are in; `eos%p_ref` is not and must not be. Replace the `p = 0` seed by
+      !     `p = p_top(i,j)` and accumulate downward; the result must be `>= p_top > 0` and
+      !     increase toward the bed (guard: `test_ocean_eos_p_top :: p_top_sign_and_monotone`).
+      !   * A stack with two consumers moves BOTH or neither (EPBL's `p_mid` is both an EOS
+      !     argument and a PE weight).
+      !   * `[ocean.psurf] in_eos` (EOS arguments) and `[ocean.pgf] p_top_in_bc` (PGF boundary
+      !     condition) are independent knobs on this one field; the per-step refresh fires on
+      !     their disjunction. A varying cavity draft REQUIRES `p_top_in_bc` (fail-loud).
+      !   * A COEFFICIENT read at a pressure (alpha/beta via `eos_buoyancy_coeffs`) is a
+      !     different kind of thing: the double-diffusion density ratio is an ordinary joiner
+      !     (seed `p_top`, accumulate `g*rho0*h`, never add `p_ref`), while the KPP surface
+      !     `B_0` has no depth to accumulate over and takes `p_top` under `in_eos`, else
+      !     `eos%p_ref`. Gate on `in_eos`, never on `p_top /= 0` (a cavity fills `p_top` either
+      !     way).
+      !   * Fill from `sf%p_surf` over the WHOLE array, ghosts included, so `p_top` inherits
+      !     `p_surf`'s halo validity.
+      !   * An unported in-situ builder is refused, never silently mixed: `validate_config`
+      !     rejects `in_eos` together with kappa-shear, tidal mixing, Redi, isopycnal slopes,
+      !     PGF in-layer reconstruction and sea ice. Porting one means deleting its line there
+      !     in the same PR.
+      !   * The basal-melt liquidus (`rdb_ocean_cavity_flux`) is a third CONSUMER (it evaluates
+      !     the freezing point at `p_top`); the only producer is `configure_ocean_cavity`
+      !     (per-step re-assembly in `ocean_dyn_step_split`). Consumers never write it.
       real(wp), allocatable :: p_top(:, :)
 
       ! ---- Vertical (cross-layer) velocity at layer interfaces ----
-      ! Diagnostic in z*; reads as residual w under ALE.  Shape
-      ! (nx, ny, nz_ml+1) with k=1 the bed (0) and k=nz_ml+1 the surface.
+      ! Diagnostic in z*; reads as residual w under ALE. Shape (nx, ny, nz_ml+1) with k=1 the bed
+      ! (0) and k=nz_ml+1 the surface.
       real(wp), allocatable :: w_interface(:, :, :)
 
       ! ---- First LIVE layer, counting down from the top ----
-      ! `k_top(i,j)` is the index of the shallowest layer that carries
-      ! mass — the largest `k` with `h_layer(i,j,k) > H_VANISHED` — with
-      ! a fallback of `nz_ml` when the column has no live layer at all
-      ! (land, or a fully collapsed column).  It exists because under a
-      ! quasi-geopotential coordinate beneath an ice shelf
-      ! (`vcoord_type = "z_fixed"`, `vcoord%z_top > 0`) the layers whose
-      ! nominal geopotential range lies INSIDE the ice are inert fillers
-      ! at `zstar_h_min`, so on an ice-covered column `k = nz_ml` is NOT
-      ! the ice-adjacent layer.  Every top-side consumer that used to
-      ! spell `nz` literally reads this instead.
+      ! `k_top(i,j)` is the index of the shallowest layer that carries mass (the largest `k`
+      ! with `h_layer(i,j,k) > H_VANISHED`), falling back to `nz_ml` when the column has no live
+      ! layer (land, or fully collapsed). It exists because under a quasi-geopotential
+      ! coordinate beneath an ice shelf (`vcoord_type = "z_fixed"`, `vcoord%z_top > 0`) the
+      ! layers whose nominal geopotential range lies INSIDE the ice are inert fillers at
+      ! `zstar_h_min`, so on an ice-covered column `k = nz_ml` is NOT the ice-adjacent layer.
+      ! Every top-side consumer reads this instead of spelling `nz`.
       !
-      ! **Fallback `nz_ml` is what makes the indirection free.**  On
-      ! sigma, z*-lite, and every other family shipped today no wet
-      ! column ever vanishes its top layer, so `k_top ≡ nz_ml`, every
-      ! rewritten consumer reads the same memory with the same
-      ! arithmetic, and the answer is bit-identical.  A land column also
-      ! reads `nz_ml` (all its layers sit AT the marker under the
-      ! land-state contract), matching what those consumers do today.
+      ! **Fallback `nz_ml` makes the indirection free.** On sigma, z*-lite and every other
+      ! family no wet column vanishes its top layer, so `k_top == nz_ml` and every consumer
+      ! reads the same memory with the same arithmetic. A land column also reads `nz_ml` (all
+      ! its layers sit AT the marker under the land-state contract).
       !
-      ! **Static, and deliberately so.**  It is filled ONCE at configure
-      ! (`configure_ocean_k_top`) from the `z_fixed` target at `eta = 0`
-      ! — the same kernel and the same input the closed-face mask uses,
-      ! so there is exactly one definition of "live".  Under `z_fixed`
-      ! `eta` is absorbed by the first LIVE layer (the partial cell) and
-      ! a filler's target is `zstar_h_min` whatever `eta` does, so the
-      ! live/filler pattern does not move and there is nothing to
-      ! recompute per stage.  `tests/test_ocean_ktop.F90` pins the
-      ! static claim against the mask builder's own live pattern.
+      ! **Static, deliberately.** Filled ONCE at configure (`configure_ocean_k_top`) from the
+      ! `z_fixed` target at `eta = 0`, the same kernel and input the closed-face mask uses, so
+      ! there is one definition of "live". Under `z_fixed` `eta` is absorbed by the first LIVE
+      ! layer (the partial cell) and a filler's target is `zstar_h_min` whatever `eta` does, so
+      ! the live/filler pattern does not move. `tests/test_ocean_ktop.F90` pins the static
+      ! claim against the mask builder's own live pattern.
       integer, allocatable :: k_top(:, :)
          !! Shallowest live layer at cell centres, shape (nx, ny).
       integer, allocatable :: k_top_u(:, :)
-         !! u-face twin, shape (nx+1, ny).  `min` of the two bounding
-         !! columns, NOT `max`: a velocity face carries water in layer
-         !! `k` only where BOTH abutting columns are live there — that is
-         !! the same statement `metrics%open_u` makes — so the shallowest
-         !! layer the FACE has is the DEEPER of the two column tops, i.e.
-         !! the smaller index.  Taking `max` would put the ice-ocean drag
-         !! and the implicit stress fold on a row that is a filler on one
-         !! side.
+         !! u-face twin, shape (nx+1, ny). `min` of the two bounding columns, NOT `max`: a
+         !! velocity face carries water in layer `k` only where BOTH abutting columns are live
+         !! there (as `metrics%open_u`), so the shallowest layer the FACE has is the DEEPER of
+         !! the two column tops, i.e. the smaller index. `max` would put the ice-ocean drag and
+         !! the implicit stress fold on a row that is a filler on one side.
       integer, allocatable :: k_top_v(:, :)
          !! v-face twin, shape (nx, ny+1).  Same `min` rule.
 
       ! ---- First LIVE layer, counting UP from the bed ----
-      ! `k_bot(i,j)` is the bed-side mirror of `k_top`: the index of the
-      ! deepest layer that carries mass — the smallest `k` with
-      ! `h_layer(i,j,k) > H_VANISHED` — with a fallback of `1` when the
-      ! column has no live layer at all.  Under `vcoord_type = "z_fixed"`
-      ! the layers whose nominal geopotential range lies INSIDE the bed
-      ! are inert fillers at `zstar_h_min`, so on every column shallower
-      ! than `z_fixed_h_ref` `k = 1` is NOT the bed-adjacent layer.
-      ! Every bed-side consumer (bottom drag + its HBBL band and the
-      ! implicit-fold rate, the vdiff bed row, geothermal, the tidal-
-      ! mixing bed anchor, the MEKE bed speed, the bed-reaching shortwave
-      ! residual) reads this instead of spelling `1`.
+      ! `k_bot(i,j)` is the bed-side mirror of `k_top`: the index of the deepest layer that
+      ! carries mass (the smallest `k` with `h_layer(i,j,k) > H_VANISHED`), falling back to `1`
+      ! when the column has no live layer. Under `vcoord_type = "z_fixed"` the layers whose
+      ! nominal geopotential range lies INSIDE the bed are inert fillers at `zstar_h_min`, so on
+      ! every column shallower than `z_fixed_h_ref` `k = 1` is NOT the bed-adjacent layer. Every
+      ! bed-side consumer (bottom drag + its HBBL band and implicit-fold rate, the vdiff bed
+      ! row, geothermal, the tidal-mixing bed anchor, the MEKE bed speed, the bed-reaching
+      ! shortwave residual) reads this instead of spelling `1`.
       !
-      ! **Fallback `1` is what makes the indirection free.**  No other
-      ! family has a STATIC bed filler: sigma / z*-lite / zsigma never
-      ! vanish a layer, and the dynamic bed pinch of `zstar_full` is not
-      ! a configure-time pattern (consumers that care keep their own
-      ! `h`-gated scan above `k_bot`), so `k_bot ≡ 1` there and every
-      ! rewritten consumer reads the same memory with the same
-      ! arithmetic.  A land column also reads `1`.
+      ! **Fallback `1` makes the indirection free.** No other family has a STATIC bed filler:
+      ! sigma / z*-lite / zsigma never vanish a layer, and the dynamic bed pinch of `zstar_full`
+      ! is not a configure-time pattern (consumers that care keep their own `h`-gated scan above
+      ! `k_bot`), so `k_bot == 1` there. A land column also reads `1`.
       !
-      ! **Static, and deliberately so** — exactly `k_top`'s argument:
-      ! filled ONCE at configure (`configure_ocean_k_bot`) from the
-      ! `z_fixed` target at `eta = 0`, the same kernel and input the
-      ! closed-face mask and `k_top` use; the bed is static and `eta` is
-      ! absorbed by the first live layer at the TOP, so the bed-side
-      ! live/filler pattern does not move.  Derived from bathymetry +
-      ! the vcoord config, so it is rebuilt on every start and is NOT
-      ! restart state.  `tests/test_ocean_zfixed_k_bot.F90` pins it.
+      ! **Static, deliberately** (as `k_top`): filled ONCE at configure
+      ! (`configure_ocean_k_bot`) from the `z_fixed` target at `eta = 0`, the same kernel and
+      ! input the closed-face mask and `k_top` use; the bed is static and `eta` is absorbed by
+      ! the first live layer at the TOP. Derived from bathymetry + the vcoord config, rebuilt on
+      ! every start, NOT restart state. `tests/test_ocean_zfixed_k_bot.F90` pins it.
       integer, allocatable :: k_bot(:, :)
          !! Deepest live layer at cell centres, shape (nx, ny).
       integer, allocatable :: k_bot_u(:, :)
-         !! u-face twin, shape (nx+1, ny).  `max` of the two bounding
-         !! columns — the mirror of `k_top_u`'s `min`: a face carries
-         !! water in layer `k` only where BOTH columns are live there
-         !! (`metrics%open_u`), so the deepest layer the FACE has is the
-         !! SHALLOWER of the two column bottoms, i.e. the larger index.
-         !! `min` would put the bottom drag and the implicit-drag fold on
-         !! a row that is a filler on one side (a closed face).
+         !! u-face twin, shape (nx+1, ny). `max` of the two bounding columns, the mirror of
+         !! `k_top_u`'s `min`: a face carries water in layer `k` only where BOTH columns are live
+         !! there (`metrics%open_u`), so the deepest layer the FACE has is the SHALLOWER of the
+         !! two column bottoms, i.e. the larger index. `min` would put the bottom drag and the
+         !! implicit-drag fold on a row that is a filler on one side (a closed face).
       integer, allocatable :: k_bot_v(:, :)
          !! v-face twin, shape (nx, ny+1).  Same `max` rule.
 
       ! ---- Land / ocean mask (surface-forcing mask) ----
-      ! 2D wet-cell indicator at cell centres: 1.0 = ocean, 0.0 = land.
-      ! Populated at IC time from the bathymetry threshold; consumed by
-      ! the three surface-forcing kernels (`ocean_surface_stress`,
-      ! `ocean_bottom_drag`, `ocean_surface_flux`) so forcing doesn't
-      ! drive fictitious land-column currents.  Default 1.0 everywhere
-      ! is bit-identical.  Not yet plumbed through the prognostic
+      ! 2D wet-cell indicator at cell centres: 1.0 = ocean, 0.0 = land. Populated at IC time
+      ! from the bathymetry threshold; consumed by the surface-forcing kernels
+      ! (`ocean_surface_stress`, `ocean_bottom_drag`, `ocean_surface_flux`) so forcing does not
+      ! drive fictitious land-column currents. Default 1.0. Not plumbed through the prognostic
       ! kernels (continuity, PGF, advection, viscosity, vdiff).
       real(wp), allocatable :: fw_dh(:, :)
-         !! Applied thickness change of the last surface fresh-water mass step (m, positive
-         !! grows the column), per column, ghosts included: the mass step's own scratch (the
-         !! tracked-source reduction reads it) and diagnostic.  Lives here, not on the
-         !! surface-flux slot, because the dynamics hand that slot down read-only.  Not restart
+         !! Applied thickness change of the last surface fresh-water mass step (m, positive grows
+         !! the column), per column, ghosts included: the mass step's own scratch (the
+         !! tracked-source reduction reads it) and diagnostic. Lives here, not on the
+         !! surface-flux slot, because the dynamics hand that slot down read-only. Not restart
          !! state; written only under `[ocean.forcing] freshwater="mass"`.
       real(wp), allocatable :: fw_passdown(:, :)
          !! Number of layers BELOW the first live one that supplied part of the last
          !! evaporative withdrawal (0 where none did); diagnostic, same lifetime as `fw_dh`.
       real(wp), allocatable :: fw_dhT(:, :)
-         !! `sum_k dh_k * T_k` (m K) of the last surface fresh-water mass step, per column: the heat
-         !! content the mass entered or left with, at the layer temperatures the step itself used.
-         !! Diagnostic (the coupled heat closure's named `cp rho0 T dM` term, exactly); same lifetime
-         !! as `fw_dh`.
+         !! `sum_k dh_k * T_k` (m K) of the last surface fresh-water mass step, per column: the
+         !! heat content the mass entered or left with, at the layer temperatures the step used.
+         !! Diagnostic (the coupled heat closure's `cp rho0 T dM` term); same lifetime as
+         !! `fw_dh`.
       integer(int64) :: fw_n_thin_step = 0_int64
          !! Columns (owned, global) whose whole live stack could not supply the requested
          !! withdrawal in the last mass step (any is fatal).
@@ -367,10 +302,9 @@ module rdb_multilayer_state
       real(wp), allocatable :: wet_mask(:, :)
 
       ! ---- Tracer registry ----
-      ! Reuses the coastal `tracer_t` verbatim, cell-centred shape
-      ! `(nx, ny, nz)` (stagger only affects velocities).  Salinity +
-      ! temperature first; passive tracers append.  Special-shape
-      ! kernels (EOS, surface flux) locate S/T via the named indices.
+      ! Cell-centred `tracer_t`, shape `(nx, ny, nz)` (stagger only affects velocities).
+      ! Salinity + temperature first; passive tracers append. Special-shape kernels (EOS,
+      ! surface flux) locate S/T via the named indices.
       type(tracer_t), allocatable :: tracers(:)
          !! Registered prognostic tracers.
       integer :: idx_salinity = 0
@@ -378,98 +312,81 @@ module rdb_multilayer_state
       integer :: idx_temperature = 0
          !! Index into tracers(:) for temperature. 0 = not registered.
       integer :: idx_age = 0
-         !! Index into tracers(:) for the ideal-age tracer.  0 = not
-         !! registered.  When > 0, the dyn step ages at 1 s/s and zeros
-         !! the surface layer (k = nz_ml) every step.  No EOS coupling.
+         !! Index into tracers(:) for the ideal-age tracer. 0 = not registered. When > 0, the
+         !! dyn step ages at 1 s/s and zeros the surface layer (k = nz_ml) every step. No EOS
+         !! coupling.
       integer :: idx_pseudo_salt = 0
          !! Index into tracers(:) for the pseudo-salt verification tracer.
          !! 0 = not registered.
       logical :: registry_locked = .false.
-         !! Set by `enter_data`, cleared by `exit_data`.  While locked,
-         !! `register_passive_tracer` REFUSES: the device map snapshots
-         !! `tracers(:)` element-by-element, so a slot appended after the
-         !! map has no device `c` and the first kernel touching it faults
-         !! on the `mem:separate` build.
+         !! Set by `enter_data`, cleared by `exit_data`. While locked,
+         !! `register_passive_tracer` REFUSES: the device map snapshots `tracers(:)`
+         !! element-by-element, so a slot appended after the map has no device `c` and the first
+         !! kernel touching it faults on the `mem:separate` build.
 
       ! ---- Budget contributor slots ----
-      ! Per-kernel mass / heat / salt accumulators: each physics kernel
-      ! writes its per-step `dt · delta` here; the budget module's
-      ! `drain_contributors` spatially integrates + zeroes them at each
-      ! eval cadence.
+      ! Per-kernel mass / heat / salt accumulators: each physics kernel writes its per-step
+      ! `dt * delta` here; the budget module's `drain_contributors` spatially integrates + zeroes
+      ! them at each eval cadence.
       real(wp), allocatable :: mass_budget_continuity(:, :, :)
-         !! Mass change per cell per step attributed to continuity-PPM
-         !! divergence (m·dt units; the budget integral over volume
-         !! recovers m³).  Shape (nx, ny, nz_ml).  Zero in a closed
+         !! Mass change per cell per step attributed to continuity-PPM divergence (m*dt units; the
+         !! budget integral over volume recovers m^3). Shape (nx, ny, nz_ml). Zero in a closed
          !! basin (perfect telescope).
       real(wp), allocatable :: heat_budget_surface(:, :, :)
-         !! Content `h*c` (K·m) change per cell per step attributed to the surface
-         !! heat-flux kernel.  Populated only at the column's first LIVE
-         !! layer (`rdb_vl_first_live`, scanned down from `k_top(i,j)`),
-         !! which is `nz_ml` on every column whose top layer is live;
-         !! zero elsewhere.  Sign
-         !! convention: positive = source into the ocean.
+         !! Content `h*c` (K m) change per cell per step attributed to the surface heat-flux
+         !! kernel. Populated only at the column's first LIVE layer (`rdb_vl_first_live`, scanned
+         !! down from `k_top(i,j)`), which is `nz_ml` on every column whose top layer is live;
+         !! zero elsewhere. Positive = source into the ocean.
       real(wp), allocatable :: salt_budget_surface(:, :, :)
-         !! Content `h*c` (PSU·m) change per cell per step attributed to the
-         !! surface salt-flux kernel.  Same shape + indexing convention
-         !! as `heat_budget_surface` (`k_top`, not a literal `nz_ml`).
+         !! Content `h*c` (PSU m) change per cell per step attributed to the surface salt-flux
+         !! kernel. Same shape + indexing convention as `heat_budget_surface`.
       real(wp), allocatable :: heat_budget_geothermal(:, :, :)
-         !! Content `h*c` (K·m) change per cell per step attributed to the
-         !! geothermal bottom-heat-flux kernel.  Populated only at the
-         !! lowest massive layer (k=1 in the common case); zero
-         !! elsewhere.  Sign convention: positive = source into the
-         !! ocean from below.
+         !! Content `h*c` (K m) change per cell per step attributed to the geothermal
+         !! bottom-heat-flux kernel. Populated only at the lowest massive layer (k=1 in the
+         !! common case); zero elsewhere. Positive = source into the ocean from below.
       real(wp), allocatable :: heat_budget_sponge(:, :, :)
-         !! Content `h*c` (K·m) change per cell per layer per step attributed to
-         !! the map-driven sponge's tracer relaxation
-         !! (`rdb_ocean_sponge::relax_tracer_budget_impl`).  Zero unless
-         !! `[ocean.sponge] enable=true, relax_tracers=true`.
-         !! Sign convention: positive = source into the ocean (relaxing
-         !! toward a warmer reference).  Not drained by the sponge.
+         !! Content `h*c` (K m) change per cell per layer per step attributed to the map-driven
+         !! sponge's tracer relaxation (`rdb_ocean_sponge::relax_tracer_budget_impl`). Zero unless
+         !! `[ocean.sponge] enable=true, relax_tracers=true`. Positive = source into the ocean
+         !! (relaxing toward a warmer reference). Not drained by the sponge.
       real(wp), allocatable :: salt_budget_sponge(:, :, :)
-         !! Content `h*c` (PSU·m) change per cell per layer per step attributed to
-         !! the map-driven sponge's tracer relaxation.  Same shape +
-         !! indexing convention as `heat_budget_sponge`.
+         !! Content `h*c` (PSU m) change per cell per layer per step attributed to the sponge's
+         !! tracer relaxation. Same shape + indexing as `heat_budget_sponge`.
       real(wp), allocatable :: heat_budget_vert_adv(:, :, :)
-         !! Content `h*c` (K·m) change per cell per layer per step attributed to
-         !! the first-order-upwind vertical-advection kernel for
-         !! temperature.  Closed-BC kernel: column sum telescopes to
-         !! zero, so the spatial integral is zero to FP.
+         !! Content `h*c` (K m) change per cell per layer per step attributed to the
+         !! first-order-upwind vertical-advection kernel for temperature. Closed-BC kernel: the
+         !! column sum telescopes to zero, so the spatial integral is zero to FP.
       real(wp), allocatable :: salt_budget_vert_adv(:, :, :)
-         !! Content `h*c` (PSU·m) change per cell per layer per step for
-         !! salinity.  Same closed-BC telescope property.
+         !! Content `h*c` (PSU m) change per cell per layer per step for salinity. Same closed-BC
+         !! telescope property.
       real(wp), allocatable :: heat_budget_vdiff(:, :, :)
-         !! Content `h*c` (K·m) change per cell per layer per step attributed to
-         !! the backward-Euler vertical-diffusion tridiag solve for
-         !! temperature.  Closed BCs (no flux through bed or surface)
-         !! ⇒ column sum telescopes to zero.
+         !! Content `h*c` (K m) change per cell per layer per step attributed to the
+         !! backward-Euler vertical-diffusion tridiag solve for temperature. Closed BCs (no flux
+         !! through bed or surface): the column sum telescopes to zero.
       real(wp), allocatable :: salt_budget_vdiff(:, :, :)
          !! Salinity analogue of `heat_budget_vdiff`.
       real(wp), allocatable :: heat_budget_hdiff(:, :, :)
-         !! Content `h*c` (K·m) change per cell per layer per step attributed to
-         !! the Laplacian horizontal-diffusion kernel for temperature.
-         !! Closed walls (wall faces forced to zero) ⇒ spatial integral
-         !! telescopes to zero.
+         !! Content `h*c` (K m) change per cell per layer per step attributed to the Laplacian
+         !! horizontal-diffusion kernel for temperature. Closed walls (wall faces forced to
+         !! zero): the spatial integral telescopes to zero.
       real(wp), allocatable :: salt_budget_hdiff(:, :, :)
          !! Salinity analogue of `heat_budget_hdiff`.
       real(wp), allocatable :: heat_budget_horiz_adv(:, :, :)
-         !! Content `h*c` (°C·m) change per cell per layer, accumulated (summed)
-         !! across BOTH RK2 stages from t=0 (`+=` each stage, never zeroed
-         !! mid-step; no 0.5 weight here — the console applies it),
-         !! attributed to the continuity-PPM HORIZONTAL tracer advection
-         !! (zonal + meridional divergence of the tracer mass flux).
-         !! Interior sum telescopes to the net advective flux across the
-         !! open boundaries; zero in a closed basin.  Only the fused
-         !! (`dt_tracer_advect_ratio=1`) path fills it — see the console
-         !! reporter for the >1 fallback.
+         !! Content `h*c` (degC m) change per cell per layer, accumulated across BOTH RK2 stages
+         !! from t=0 (`+=` each stage, never zeroed mid-step; no 0.5 weight here, the console
+         !! applies it), attributed to the continuity-PPM HORIZONTAL tracer advection (zonal +
+         !! meridional divergence of the tracer mass flux). The interior sum telescopes to the net
+         !! advective flux across the open boundaries; zero in a closed basin. Only the fused
+         !! (`dt_tracer_advect_ratio=1`) path fills it (see the console reporter for the >1
+         !! fallback).
       real(wp), allocatable :: salt_budget_horiz_adv(:, :, :)
          !! Salinity analogue (PSU·m) of `heat_budget_horiz_adv`.
       real(wp), allocatable :: mass_budget_remap(:, :, :)
-         !! Per-cell `h_layer_new − h_layer_old` from the ALE remap
-         !! step.  Column-conservative ⇒ Σ_k = 0 per (i, j).  Non-zero
-         !! residual flags a remap conservation leak.
+         !! Per-cell `h_layer_new - h_layer_old` from the ALE remap step. Column-conservative:
+         !! sum_k = 0 per (i, j); a non-zero residual flags a remap conservation leak.
       real(wp), allocatable :: heat_budget_remap(:, :, :)
-         !! Per-cell `h_new*c_new - h_old*c_old` from the ALE remap step for
-         !! temperature.  Same column-telescope property.
+         !! Per-cell `h_new*c_new - h_old*c_old` from the ALE remap step for temperature. Same
+         !! column-telescope property.
       real(wp), allocatable :: salt_budget_remap(:, :, :)
          !! Salinity analogue.
 
@@ -486,10 +403,9 @@ module rdb_multilayer_state
 contains
 
    subroutine multilayer_state_init(this, grid, with_ideal_age)
-      !! Allocate per-layer C-grid arrays at the grid size and the
-      !! configured layer count (caller must set `this%nz_ml` first).
-      !! Registers salinity + temperature with default identity strings.
-      !! When `with_ideal_age` is present and true, also registers an
+      !! Allocate per-layer C-grid arrays at the grid size and the configured layer count
+      !! (caller must set `this%nz_ml` first). Registers salinity + temperature with default
+      !! identity strings. When `with_ideal_age` is present and true, also registers an
       !! ideal-age tracer at index 3 (see `rdb_ocean_ideal_age`).
       class(multilayer_state_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
@@ -549,39 +465,35 @@ contains
       ! Cell-centred density (filled by the EOS each step)
       allocate (this%rho_layer(nx, ny, nz_ml), source=0.0_wp)
 
-      ! Top-of-column in-situ EOS pressure.  Unconditionally allocated +
-      ! zeroed (nx*ny*8 B against the nx*ny*nz prognostics): the OFF path
-      ! is then an unconditional `+ 0.0` inside the kernel rather than a
-      ! branch or an optional dummy.
+      ! Top-of-column in-situ EOS pressure. Unconditionally allocated + zeroed (nx*ny*8 B
+      ! against the nx*ny*nz prognostics): the OFF path is an unconditional `+ 0.0` inside the
+      ! kernel rather than a branch or an optional dummy.
       allocate (this%p_top(nx, ny), source=0.0_wp)
 
       ! Cross-layer vertical velocity at interfaces (k=1 bed .. k=nz+1 surface)
       allocate (this%w_interface(nx, ny, nz_ml + 1), source=0.0_wp)
 
-      ! Wet-cell mask: default to all-ocean (1.0) so analytical / flat-
-      ! bottom tests don't see a behaviour change.  Realistic-bathy runs
-      ! overwrite this in `ocean_state_seed_from_cfg` after the bathy load.
+      ! Wet-cell mask: default to all-ocean (1.0). Realistic-bathy runs overwrite it in
+      ! `ocean_state_seed_from_cfg` after the bathy load.
       allocate (this%wet_mask(nx, ny), source=1.0_wp)
       allocate (this%fw_dh(nx, ny), source=0.0_wp)
       allocate (this%fw_passdown(nx, ny), source=0.0_wp)
       allocate (this%fw_dhT(nx, ny), source=0.0_wp)
 
-      ! First-live-layer indices.  Seeded at the fallback `nz_ml`
-      ! everywhere, which IS the answer on every coordinate family that
-      ! does not vanish a layer against the top — `configure_ocean_k_top`
-      ! overwrites them only under `z_fixed` with a rigid top.
+      ! First-live-layer indices. Seeded at the fallback `nz_ml` everywhere, which IS the
+      ! answer on every coordinate family that does not vanish a layer against the top;
+      ! `configure_ocean_k_top` overwrites them only under `z_fixed` with a rigid top.
       allocate (this%k_top(nx, ny), source=nz_ml)
       allocate (this%k_top_u(nx + 1, ny), source=nz_ml)
       allocate (this%k_top_v(nx, ny + 1), source=nz_ml)
-      ! Bed-side mirror, seeded at its fallback `1` — the answer on every
-      ! family without a static bed filler; `configure_ocean_k_bot`
-      ! overwrites it only under `z_fixed`.
+      ! Bed-side mirror, seeded at its fallback `1`; `configure_ocean_k_bot` overwrites it only
+      ! under `z_fixed`.
       allocate (this%k_bot(nx, ny), source=1)
       allocate (this%k_bot_u(nx + 1, ny), source=1)
       allocate (this%k_bot_v(nx, ny + 1), source=1)
 
-      ! Tracer registry: salinity at index 1, temperature at index 2,
-      ! ideal-age at index 3 (optional).
+      ! Tracer registry: salinity at index 1, temperature at index 2, ideal-age at index 3
+      ! (optional).
       ntracers = 2
       if (age_on) ntracers = 3
       allocate (this%tracers(ntracers))
@@ -673,10 +585,9 @@ contains
    end subroutine multilayer_state_destroy
 
    pure function multilayer_state_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the ocean C-grid layer slot: the
-      !! layer prognostics + face transports + RK2 saves + density/vertical
-      !! diagnostics, the per-tracer registry (each tracer sums its own
-      !! arrays; ideal-age rides the registry when on), and the
+      !! Counted allocatable footprint of the ocean C-grid layer slot: the layer prognostics +
+      !! face transports + RK2 saves + density/vertical diagnostics, the per-tracer registry
+      !! (each tracer sums its own arrays; ideal-age rides the registry when on), and the
       !! device-resident conservation-budget accumulators.
       class(multilayer_state_t), intent(in) :: this
       integer(int64) :: nbytes
@@ -717,15 +628,13 @@ contains
 
    subroutine multilayer_register_passive_tracer(this, grid, name, units, &
                                                  long_name, idx)
-      !! Append a passive tracer (`eos_coeff = 0`, `budget_id = NONE`) to
-      !! the registry, growing `tracers(:)` past the default S/T[/age] set.
-      !! Returns its slot in `idx`, or `idx = 0` on refusal (registry not
-      !! init'd, or locked by `enter_data`).  MUST be called after `init`
-      !! and BEFORE `enter_data` — and, on the ocean path, before
-      !! `ocean_bc_state_init` sizes `bc%n_tracers`.  Caller populates
-      !! `c` once layer thicknesses exist, and may set
-      !! `tracers(idx)%standard_name` / the pipeline opt-outs directly
-      !! (public components).  S/T/age keep their indices.
+      !! Append a passive tracer (`eos_coeff = 0`, `budget_id = NONE`) to the registry, growing
+      !! `tracers(:)` past the default S/T[/age] set. Returns its slot in `idx`, or `idx = 0` on
+      !! refusal (registry not init'd, or locked by `enter_data`). MUST be called after `init`
+      !! and BEFORE `enter_data`, and, on the ocean path, before `ocean_bc_state_init` sizes
+      !! `bc%n_tracers`. The caller populates `c` once layer thicknesses exist, and may set
+      !! `tracers(idx)%standard_name` / the pipeline opt-outs directly (public components).
+      !! S/T/age keep their indices.
       class(multilayer_state_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       character(len=*), intent(in) :: name
@@ -763,8 +672,8 @@ contains
       n_old = size(this%tracers)
       call move_alloc(this%tracers, tmp)
       allocate (this%tracers(n_old + 1))
-      ! Deep-copy the existing tracers (intrinsic assignment reallocates
-      ! the allocatable c / c0 components and copies their data).
+      ! Deep-copy the existing tracers (intrinsic assignment reallocates the allocatable
+      ! c / c0 components and copies their data).
       do it = 1, n_old
          this%tracers(it) = tmp(it)
       end do
@@ -783,11 +692,9 @@ contains
    end subroutine multilayer_register_passive_tracer
 
    subroutine multilayer_state_enter_data(this)
-      !! Attach the C-grid multilayer allocatables to the device.  The
-      !! tracer registry uses the two-step pattern: array descriptor
-      !! first, then each element's c / c0 — NVHPC stdpar can't
-      !! dereference `tracers(it)%c` from a do-concurrent body
-      !! otherwise.
+      !! Attach the C-grid multilayer allocatables to the device. The tracer registry uses the
+      !! two-step pattern: array descriptor first, then each element's c / c0 (NVHPC stdpar
+      !! cannot dereference `tracers(it)%c` from a do-concurrent body otherwise).
       class(multilayer_state_t), intent(inout) :: this
       select type (this)
       type is (multilayer_state_t)
@@ -819,9 +726,9 @@ contains
       !$acc&                  this%mass_budget_remap, this%heat_budget_remap, &
       !$acc&                  this%salt_budget_remap, this%wet_mask)
       !$acc enter data copyin(this%fw_dh, this%fw_passdown, this%fw_dhT)
-      ! `copyin`, not `create`: the first-live-layer indices are filled
-      ! on the HOST at configure (before this map) and never recomputed
-      ! on device, so the seeded value has to travel with the map.
+      ! `copyin`, not `create`: the first-live-layer indices are filled on the HOST at
+      ! configure (before this map) and never recomputed on device, so the seeded value has to
+      ! travel with the map.
       !$acc enter data copyin(this%k_top, this%k_top_u, this%k_top_v)
       !$acc enter data copyin(this%k_bot, this%k_bot_u, this%k_bot_v)
 
@@ -837,11 +744,9 @@ contains
    end subroutine multilayer_state_enter_data_impl
 
    subroutine multilayer_state_exit_data(this)
-      !! Reverse of `enter_data`.  Copy out the prognostic fields and
-      !! the tracer c arrays (so post-run host inspection works),
-      !! drop scratch + RK saves.  Tracer registry tears down per-
-      !! element first, then the array descriptor — mirror of
-      !! `enter_data` order.
+      !! Reverse of `enter_data`. Copy out the prognostic fields and the tracer c arrays (so
+      !! post-run host inspection works), drop scratch + RK saves. The tracer registry tears
+      !! down per-element first, then the array descriptor (mirror of `enter_data` order).
       class(multilayer_state_t), intent(inout) :: this
       select type (this)
       type is (multilayer_state_t)
