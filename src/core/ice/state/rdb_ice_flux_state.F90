@@ -1,38 +1,27 @@
 !! Ocean-ice flux accumulators and start-of-step snapshots (roundabout-original).
 module rdb_ice_flux_state
-   !! `ice_flux_t` is the slot holding the ocean-ice flux contract: cell-level accumulators `(nx, ny)` that are ZEROED once per ice step by
-   !! `ice_flux_zero` and ADDED INTO by every producer (no producer ever sets: the
-   !! SIS2 overwrite-order trap is gone).  Every flux is per unit CELL area and
-   !! per second; signs are ICEPACK's, taken from the upstream column physics:
-   !! positive into the ocean for `fresh`, `fsalt` (salinifies) and `fhocn`;
-   !! positive DOWN for `fswthru` and `fswabs`; for the atmosphere-side fields
-   !! `fsens` and `flat` are positive DOWNWARD (into the surface), `flwout` is
-   !! NEGATIVE (it is `-emis*sigma*Tsfc^4`, net of the reflected incoming
-   !! longwave once merged), and `evap > 0` is CONDENSATION (mass gain; sublimation
-   !! is `evap < 0`).  `fresh` already contains `evap`
-   !! (`freshn = evapn - (rhoi*dhi + rhos*dhs)/dt`).  The docstring on each
-   !! component states its unit and producers.  The merged fields are valid on the
-   !! OWNED cells only (the merge never writes ghosts): consumers loop owned cells
-   !! or halo-refresh first.  The four-band split of the shortwave through the ice
-   !! is owned by the shortwave and coupling PRs, not by this slot.  The set is
-   !! exactly the `flux%` row of C.1, less `strocnT_x/y`, which are RESTART state
-   !! owned by the dynamics PR (one-step lag), and `strair_x_T/y_T`, owned by the
-   !! atmosphere PR; both are separate C.1 rows, not accumulators.
+   !! `ice_flux_t` is the slot holding the ocean-ice flux contract: cell-level accumulators `(nx, ny)`
+   !! ZEROED once per ice step by `ice_flux_zero` and ADDED INTO by every producer (no producer ever
+   !! sets).  Every flux is per unit CELL area and per second; signs are ICEPACK's: positive into the
+   !! ocean for `fresh`, `fsalt` (salinifies) and `fhocn`; positive DOWN for `fswthru` and `fswabs`;
+   !! `fsens` and `flat` are positive DOWNWARD (into the surface), `flwout` is NEGATIVE (it is
+   !! `-emis*sigma*Tsfc^4`, net of the reflected incoming longwave once merged), and `evap > 0` is
+   !! CONDENSATION (mass gain; sublimation is `evap < 0`).  `fresh` already contains `evap`
+   !! (`freshn = evapn - (rhoi*dhi + rhos*dhs)/dt`).  Each component's docstring states its unit and
+   !! producers.  The merged fields are valid on the OWNED cells only (the merge never writes ghosts):
+   !! consumers loop owned cells or halo-refresh first.  `strocnT_x/y` (restart state, owned by the
+   !! dynamics) and `strair_x_T/y_T` (atmosphere) are separate rows, not accumulators here.
    !!
-   !! **Cell producers versus category producers (GPU audit amendment to C.4).**
-   !! The vertical thermodynamics, shortwave and atmosphere kernels run
-   !! category-parallel (`do concurrent (n, j, i)`), and different `n` must not add
-   !! into one cell (a race; atomics make the sum order non-reproducible).  So the
-   !! slot ALSO holds the per-category outputs `(nx, ny, ncat)`:
-   !! `freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn` and the
-   !! thickness bookkeeping `melttn, meltbn, congeln, snoicen`.  The category
+   !! **Cell producers versus category producers.**  The vertical thermodynamics, shortwave and
+   !! atmosphere kernels run category-parallel (`do concurrent (n, j, i)`), and different `n` must not
+   !! add into one cell (a race; atomics make the sum order non-reproducible).  So the slot ALSO holds
+   !! the per-category outputs `(nx, ny, ncat)`: `freshn, fsaltn, fhocnn, evapn, fsensn, flatn,
+   !! flwoutn, fswabsn` and the thickness bookkeeping `melttn, meltbn, congeln, snoicen`.  The category
    !! kernels WRITE them (set, per category, once per step); the one merge kernel
-   !! `ice_flux_merge_categories` then ADDS `sum_{n=1..ncat} aicen_init*xn` into the
-   !! twelve matching cell fields in the fixed order `n = 1..ncat` (reproducible).
-   !! Cell-coupled producers (lateral melt, new ice, ridging, the cleanup zaps, the
-   !! rain pass-through, and the shortwave aggregate for `fswthru`/`fswthru_vis`,
-   !! which is a sum over per-category values held in the radiation slot) add
-   !! directly into the cell fields.  Which producer writes which field:
+   !! `ice_flux_merge_categories` then ADDS `sum_{n=1..ncat} aicen_init*xn` into the twelve matching
+   !! cell fields in the fixed order `n = 1..ncat` (reproducible).  Cell-coupled producers (lateral
+   !! melt, new ice, ridging, the cleanup zaps, the rain pass-through, and the shortwave aggregate for
+   !! `fswthru`/`fswthru_vis`) add directly into the cell fields.  Which producer writes which field:
    !!
    !! | fields | written by |
    !! |---|---|
@@ -43,37 +32,31 @@ module rdb_ice_flux_state
    !! | `frazil_vol, meltl` | new ice, lateral melt |
    !! | `dardg1dt, dardg2dt, dvirdgdt, opening` | ridging driver (D6.3) |
    !!
-   !! **Lifecycle.**  `init(grid, ncat)` allocates every array at the ghosted
-   !! extent, zeroed.  `enter_data` maps the COMPONENT arrays (never the aggregate
-   !! type) with `copyin`, so the device holds defined zeros from the start;
-   !! `exit_data` deletes them (the fluxes are per-step scratch, not state, and are
-   !! not restart-carried).  `bytes()` counts every array.
+   !! **Lifecycle.**  `init(grid, ncat)` allocates every array at the ghosted extent, zeroed.
+   !! `enter_data` maps the COMPONENT arrays (never the aggregate type) with `copyin`, so the device
+   !! holds defined zeros from the start; `exit_data` deletes them (per-step scratch, not restart
+   !! state).  `bytes()` counts every array.
    !!
-   !! **Shims.**  `ice_flux_zero(flux)` zeroes everything (cell fields,
-   !! per-category outputs, ghosts included) in ONE launch.
-   !! `ice_flux_merge_categories(flux, cice, flw, ierr)` merges over the owned
-   !! cells (`flw(nx,ny)`: incoming longwave, for the `flwout` merge); it first
-   !! checks that both slots agree on `nx, ny, ncat, nghost` and, on a mismatch,
-   !! returns `ICE_FLUX_ERR_SHAPE` without running the kernel.
-   !! `ice_save_init(cice)` snapshots `aicen, vicen, vsnon, Tsfcn, aice` into their
-   !! `*_init` twins (ONE launch, ghosts included).  The `*_init` arrays are
-   !! `copyin`-mapped by `ice_cice_state_t` (host zeros), so before the first
-   !! `ice_save_init` they read as ZERO, never as undefined device memory (a merge
-   !! then adds nothing).  The ice step driver still calls `ice_flux_zero` then
-   !! `ice_save_init` as its first two actions, before any reader (therm1 merge,
-   !! linear ITD, atmosphere BL, EVP).  All three kernels are flat `do concurrent` bodies in the
-   !! ice core (`rdb_ice_flux`); the shims here only unpack the components.
+   !! **Shims.**  `ice_flux_zero(flux)` zeroes everything (cell fields, per-category outputs, ghosts
+   !! included) in ONE launch.  `ice_flux_merge_categories(flux, cice, flw, ierr)` merges over the owned
+   !! cells (`flw(nx,ny)`: incoming longwave, for the `flwout` merge); on a mismatch of `nx, ny, ncat,
+   !! nghost` it returns `ICE_FLUX_ERR_SHAPE` without running the kernel.  `ice_save_init(cice)`
+   !! snapshots `aicen, vicen, vsnon, Tsfcn, aice` into their `*_init` twins (ONE launch, ghosts
+   !! included); those are `copyin`-mapped by `ice_cice_state_t` (host zeros), so before the first
+   !! `ice_save_init` they read as ZERO (a merge then adds nothing).  The ice step calls `ice_flux_zero`
+   !! then `ice_save_init` as its first two actions, before any reader.  All three are flat
+   !! `do concurrent` bodies in the ice core (`rdb_ice_flux`); the shims here only unpack components.
    !!
    !! **Thermodynamic snapshot (history diagnostics).**  `aice_th, vice_th` hold the cell aggregates
-   !! `aice, vice` right AFTER the thermodynamics (taken by `ice_snap_thermo` once the post-thermodynamics
-   !! aggregate is built, before dynamics, transport and ridging); with the start-of-step `aice_init` and
-   !! `sum_n vicen_init` they give CICE's thermodynamic tendencies `dvidtt = (vice_th - vice_init)/dt`,
-   !! `daidtt = (aice_th - aice_init)/dt`, and the dynamic ones (`dvidtd`, `daidtd`) against the end-of-step
-   !! aggregate.  `dt_step` is the ice step of the last snapshot [s] (the divisor of every per-step
-   !! `[m per step]` field above when the history diagnostics turn it into a rate).  Scratch like the rest of the
-   !! slot: written every step, never restart state, owned cells valid (the copy covers the whole extent).
+   !! `aice, vice` right AFTER the thermodynamics (`ice_snap_thermo`, once the post-thermodynamics
+   !! aggregate is built, before dynamics, transport and ridging); with the start-of-step `aice_init`
+   !! and `sum_n vicen_init` they give CICE's thermodynamic tendencies `dvidtt = (vice_th -
+   !! vice_init)/dt`, `daidtt = (aice_th - aice_init)/dt`, and the dynamic ones (`dvidtd`, `daidtd`)
+   !! against the end-of-step aggregate.  `dt_step` is the ice step of the last snapshot [s] (the
+   !! divisor that turns a `[m per step]` field into a rate).  Scratch: written every step, never
+   !! restart state, owned cells valid.
    !!
-   !! **Coexistence.**  The CICE run slot (`ice_cice_run_t`) composes this slot; under the default
+   !! **Coexistence.**  The CICE run slot (`ice_cice_run_t`) composes this slot; under
    !! `scheme = "sis2"` nothing here is allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
@@ -181,41 +164,29 @@ module rdb_ice_flux_state
       real(wp) :: dt_step = 0.0_wp
          !! [s] the ice step of the last `ice_snap_thermo` (0 before the first step).
       real(wp), allocatable :: freshn(:, :, :)
-         !! Per-category twin of `fresh` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `fresh` (nx,ny,ncat), per unit category area; written by the category-parallel kernels, merged by `ice_flux_merge_categories`.
       real(wp), allocatable :: fsaltn(:, :, :)
-         !! Per-category twin of `fsalt` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `fsalt` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: fhocnn(:, :, :)
-         !! Per-category twin of `fhocn` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `fhocn` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: evapn(:, :, :)
-         !! Per-category twin of `evap` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `evap` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: fsensn(:, :, :)
-         !! Per-category twin of `fsens` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `fsens` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: flatn(:, :, :)
-         !! Per-category twin of `flat` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `flat` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: flwoutn(:, :, :)
-         !! Per-category twin of `flwout` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `flwout` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: fswabsn(:, :, :)
-         !! Per-category twin of `fswabs` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `fswabs` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: melttn(:, :, :)
-         !! Per-category twin of `meltt` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `meltt` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: meltbn(:, :, :)
-         !! Per-category twin of `meltb` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `meltb` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: congeln(:, :, :)
-         !! Per-category twin of `congel` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `congel` (nx,ny,ncat), per unit category area; see `freshn`.
       real(wp), allocatable :: snoicen(:, :, :)
-         !! Per-category twin of `snoice` (nx,ny,ncat), per unit category area; written by the
-         !! category-parallel kernels, merged by `ice_flux_merge_categories`.
+         !! Per-category twin of `snoice` (nx,ny,ncat), per unit category area; see `freshn`.
    contains
       procedure, non_overridable :: init => flux_init
       procedure, non_overridable :: destroy => flux_destroy

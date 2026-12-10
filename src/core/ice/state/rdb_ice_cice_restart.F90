@@ -1,40 +1,30 @@
 !! Start-up read path of the CICE-port ice state: v2 read, SIS2 convert, or cold start (roundabout-original).
 module rdb_ice_cice_restart
-   !! The three ways a `scheme = "cice"` run can start, decided from which
-   !! restart variables the file really had (`restart_registry_t%entry_found`),
-   !! never from "which values look non-zero":
+   !! The three ways a `scheme = "cice"` run can start, decided from which restart variables the file
+   !! really had (`restart_registry_t%entry_found`), never from "which values look non-zero":
    !!
-   !!  1. EVERY v2 tag found (`ice_state_version == ICE_STATE_VERSION`, the
-   !!     structure scalars `ice_ncat/nilyr/nslyr` equal to the slot's, and all
-   !!     arrays) -> already read into the slot (`ICE_RESUME_V2`).
-   !!  2. no v2 tag at all and EVERY SIS2 tag found (`ice_part_size`, `ice_m_ice`,
-   !!     `ice_m_snow`, every `ice_enth_ice_k<k>`/`ice_sal_ice_k<k>` for the
-   !!     `legacy` layer count, `ice_enth_snow_k1`, and NO layer beyond that count)
-   !!     -> the SIS2 state read into `ice_legacy_t` is converted ONCE by
-   !!     `ice_restart_convert_sis2` (`ICE_RESUME_CONVERTED`), mass (exact, with
-   !!     the dropped mass) and heat (relative change) logged.  One-way: every
-   !!     later write carries version 2 only (`st%state_version` is reset).
-   !!     Decision M-D1-c: this module is removed one release after the flip.
-   !!  3. no ice tag of either kind -> cold start: the empty-ice seed
-   !!     (`ICE_RESUME_COLD`), logged.
-   !!  4. anything else -- a PARTIAL set of either kind, a version other than
-   !!     `ICE_STATE_VERSION`, a structure mismatch, legacy extents (`nx`, `ny`,
-   !!     `nghost`) different from the slot's -- is REFUSED (`ICE_RESUME_FAILED`,
-   !!     reason logged); a half-read file is never silently accepted.
+   !!  1. EVERY v2 tag found (`ice_state_version == ICE_STATE_VERSION`, the structure scalars
+   !!     `ice_ncat/nilyr/nslyr` equal to the slot's, and all arrays) -> already read into the slot
+   !!     (`ICE_RESUME_V2`).
+   !!  2. no v2 tag at all and EVERY SIS2 tag found (`ice_part_size`, `ice_m_ice`, `ice_m_snow`, every
+   !!     `ice_enth_ice_k<k>`/`ice_sal_ice_k<k>` for the `legacy` layer count, `ice_enth_snow_k1`, and NO
+   !!     layer beyond that count) -> the SIS2 state read into `ice_legacy_t` is converted ONCE by
+   !!     `ice_restart_convert_sis2` (`ICE_RESUME_CONVERTED`), mass (exact, with the dropped mass) and
+   !!     heat (relative change) logged.  One-way: every later write carries version 2 only
+   !!     (`st%state_version` is reset).
+   !!  3. no ice tag of either kind -> cold start: the empty-ice seed (`ICE_RESUME_COLD`), logged.
+   !!  4. anything else -- a PARTIAL set of either kind, a version other than `ICE_STATE_VERSION`, a
+   !!     structure mismatch, legacy extents (`nx`, `ny`, `nghost`) different from the slot's -- is
+   !!     REFUSED (`ICE_RESUME_FAILED`, reason logged); a half-read file is never silently accepted.
    !!
-   !! HOST code on host arrays before `enter_data` (it runs once, before the
-   !! device map; the copyin then carries the result up).  Usage by the engine:
-   !! `legacy%init(...)`; register `st%register_restart(reg)` in the RUN registry
-   !! and `legacy%register_restart(reg_legacy)` in a SEPARATE, short-lived,
-   !! read-only registry; read the file into both; `ice_cice_restart_resume`;
-   !! then `legacy%destroy()` and drop `reg_legacy` (the legacy tags must never
-   !! enter the run registry: their pointers dangle after `destroy` and every
-   !! later checkpoint would carry stale SIS2 tags); `enter_data`; and
-   !! `ice_update_state(.true.)` (the aggregates are not restart state).
-   !!
-   !! Wired into the engine's restart read (`resume_cice_ice`): the SIS2 counts are
-   !! `[ocean.ice] ncat` / `nk_ice` (a SIS2 file must have been written with the
-   !! same ones), and `Tf = -depressT*S_ref` of the EOS reference salinity.
+   !! HOST code on host arrays before `enter_data` (the copyin then carries the result up).  Usage by
+   !! the engine (`resume_cice_ice`): `legacy%init(...)`; register `st%register_restart(reg)` in the RUN
+   !! registry and `legacy%register_restart(reg_legacy)` in a SEPARATE, short-lived, read-only registry;
+   !! read the file into both; `ice_cice_restart_resume`; then `legacy%destroy()` and drop `reg_legacy`
+   !! (the legacy tags must never enter the run registry: their pointers dangle after `destroy`);
+   !! `enter_data`; and `ice_update_state(.true.)` (the aggregates are not restart state).  The SIS2
+   !! counts are `[ocean.ice] ncat` / `nk_ice` (a SIS2 file must have been written with the same ones),
+   !! and `Tf = -depressT*S_ref` of the EOS reference salinity.
    use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string

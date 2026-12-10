@@ -1,11 +1,9 @@
 !! Ocean open-boundary nesting state.
 module rdb_ocean_obc
-   !! Parent-state ingestion + interpolation state for nesting a regional
-   !! ocean run inside a global/basin parent. Distinct from coastal
-   !! `BC_NESTED`: parent state on a coarser mesh (ingest + remap onto our
-   !! vertical grid), tides composed in via `rdb_ocean_tides`, mandatory
-   !! T/S clamp, and a Flow-Relaxation-Scheme (FRS) zone of `nrelax` cells
-   !! rather than a hard clamp. Scaffold (kernels not yet implemented).
+   !! State slot for nesting a regional ocean run inside a global/basin parent: parent state on a
+   !! coarser mesh (to be ingested and remapped onto this vertical grid), tides composed in via
+   !! `rdb_ocean_tides`, a mandatory T/S clamp, and a Flow-Relaxation-Scheme (FRS) zone of `nrelax`
+   !! cells rather than a hard clamp.  Holds the state only: no kernels use it.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use, intrinsic :: iso_fortran_env, only: int64
@@ -27,7 +25,7 @@ module rdb_ocean_obc
 
       ! ---- Master switches ----
       logical :: enabled = .false.
-         !! Master OBC switch.  Falls back to coastal BCs if false.
+         !! Master OBC switch.
       logical :: clamp_tracers = .true.
          !! Apply the FRS clamp to T, S (not just SSH/UV).
 
