@@ -1,12 +1,7 @@
 !! Shared tracer-registry defaults for the ocean dyn-core.
 module rdb_state
    !! Overlay of the scalar `[tracer]` configuration onto the salinity /
-   !! temperature slots of a `tracer_t` registry.
-   !!
-   !! Historically this module also carried the A-grid coastal `state_t`
-   !! god-object; the ocean path composes `ocean_state_t` instead
-   !! (`src/core/ocean/state/rdb_ocean_state.F90`), so all that survives here
-   !! is the registry overlay both the driver and the benches call at setup.
+   !! temperature slots of a `tracer_t` registry (called by the driver and the benches at setup).
    use rdb_config, only: config_t
    use rdb_tracer, only: tracer_t
    implicit none
@@ -54,10 +49,9 @@ contains
       tr_T%eos_ref = cfg%T_ref
 
       ! TEOS-10 convention (`[ocean.eos] ts_convention = "cons_abs"`):
-      ! the same slots now carry Conservative Temperature / Absolute
-      ! Salinity (IOC/SCOR/IAPSO 2010).  Names stay `temperature` /
-      ! `salinity` (registry lookups, diag keys); only the metadata
-      ! changes.
+      ! the same slots carry Conservative Temperature / Absolute Salinity
+      ! (IOC/SCOR/IAPSO 2010).  Names stay `temperature` / `salinity`
+      ! (registry lookups, diag keys); only the metadata changes.
       if (trim(adjustl(cfg%ocean%eos%ts_convention)) == "cons_abs") then
          tr_S%long_name = "absolute salinity"
          tr_S%units = "g kg-1"

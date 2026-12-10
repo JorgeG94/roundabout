@@ -1,51 +1,29 @@
 module rdb_teos10_convert
    !! Pure TEOS-10 conversion primitives (no EOS state, no input knobs).
    !!
-   !! Salinity-scale and temperature-scale converters between the
-   !! "model" variables this tree has used historically (practical
-   !! salinity SP, potential temperature PT) and the TEOS-10 variables
-   !! (Reference/Absolute Salinity SA/SR, Conservative Temperature CT),
-   !! plus the TEOS-10 polynomial freezing point.
+   !! Salinity-scale and temperature-scale converters between the model variables (practical
+   !! salinity SP, potential temperature PT) and the TEOS-10 variables (Reference/Absolute
+   !! Salinity SA/SR, Conservative Temperature CT), plus the TEOS-10 polynomial freezing point.
    !!
-   !! Refs: IOC/SCOR/IAPSO (2010), "The international thermodynamic
-   !! equation of seawater - 2010 (TEOS-10)", IOC Manuals and Guides
-   !! No. 56 (the "TEOS-10 manual"); McDougall & Barker (2011), "Getting
-   !! started with TEOS-10 and the Gibbs Seawater (GSW) Oceanographic
-   !! Toolbox", SCOR/IAPSO WG127 (the "GSW toolbox" paper, which the
-   !! `pt_from_ct` Newton-McDougall iteration and the `ct_from_pt`
-   !! surface polynomial are from).
+   !! Refs: IOC/SCOR/IAPSO (2010), "The international thermodynamic equation of seawater - 2010
+   !! (TEOS-10)", IOC Manuals and Guides No. 56; McDougall & Barker (2011), "Getting started with
+   !! TEOS-10 and the Gibbs Seawater (GSW) Oceanographic Toolbox" (source of the `pt_from_ct`
+   !! Newton-McDougall iteration and the `ct_from_pt` surface polynomial).
    !!
-   !! OM3 parity override (no delta-SA atlas): this tree sets
-   !! SA == SR (Reference Salinity from practical salinity alone, no
-   !! spatial Absolute-Salinity anomaly atlas) -- the same simplification
-   !! the production `EOS_VARIANT_ROQUET_*` branches already make.  Every
-   !! routine below that takes an "sa" argument therefore expects SR
-   !! (or, under the cons_abs convention a later PR adds, the model's SA
-   !! tracer taken as-is); there is no separate `sa_from_sp`.
+   !! OM3 parity: SA == SR (Reference Salinity from practical salinity alone, no delta-SA atlas),
+   !! the same simplification the `EOS_VARIANT_ROQUET_*` branches make.  Every routine taking an
+   !! "sa" argument expects SR (or, under the cons_abs convention, the model's SA tracer as-is);
+   !! there is no separate `sa_from_sp`.
    !!
-   !! All point routines are `pure elemental` and `!$acc routine seq` --
-   !! parameters only, no allocation, fixed iteration counts -- so they
-   !! are device-callable from inside a `do concurrent` kernel in this
-   !! library. The explicit-shape 1-D `*_impl` kernels below wrap them for
-   !! callers outside the library (a test executable's own kernel cannot
-   !! resolve a library `routine seq` symbol at device link).
+   !! All point routines are `pure elemental` and `!$acc routine seq` (parameters only, no
+   !! allocation, fixed iteration counts), so they are device-callable from inside a
+   !! `do concurrent` kernel.  The explicit-shape 1-D `*_impl` kernels below wrap them for callers
+   !! outside the library (a test executable's own kernel cannot resolve a library `routine seq`
+   !! symbol at device link).
    !!
-   !! WIRED into `rdb_eos`: `roquet_spv_point` / `roquet_rho_point` call
-   !! `ct_from_pt_derivs` here for their PT->CT conversion + analytic
-   !! dCT/dPT, dCT/dSA (chain-ruled to the model (PT, SP) at the call
-   !! site) instead of carrying an inline copy of the surface polynomial.
-   !! Both `rdb_eos` branches previously carried their OWN independently
-   !! transcribed copy that MISPLACED two terms (the degree-6/7-in-sqrt(SA)
-   !! coefficients `123.59576582457964` and `-48.5891069025409`, which
-   !! belong in the pure-salinity, y^0 Horner coefficient, landed on the
-   !! y^1/y^2 coefficients instead) -- 8.1e-3 degC of CT error at
-   !! S=35, theta=10 degC, and up to 2.3e-2 degC CT / 4.5e-3 kg/m^3 of
-   !! density over SP 0-42, theta -2..32 degC, p 0-5000 dbar (both
-   !! Roquet variants) -- that the two `rdb_eos` copies agreed with each
-   !! other on because both carried the identical mistake, which is why no
-   !! regression test caught it until checked against the real GSW
-   !! `gsw_ct_from_pt`. Fixed by wiring both branches through this
-   !! verified module.
+   !! `rdb_eos` (`roquet_spv_point` / `roquet_rho_point`) calls `ct_from_pt_derivs` here for the
+   !! PT->CT conversion and the analytic dCT/dPT, dCT/dSA (chain-ruled to the model (PT, SP) at
+   !! the call site); it carries no copy of the surface polynomial.
    use rdb_constants, only: wp
    implicit none
    private
@@ -60,16 +38,12 @@ module rdb_teos10_convert
    public :: pt_freezing_poly
 
    real(wp), parameter, public :: CP0 = 3991.86795711963_wp
-      !! TEOS-10 "Conservative Temperature" heat-capacity constant
-      !! (TEOS-10 manual eq. 3.3.3; McDougall 2003) -- the reference
-      !! value that makes CT a conserved-like quantity: potential
-      !! enthalpy = CP0 * CT.  Also the GSW toolbox's `gsw_cp0`.
+      !! TEOS-10 "Conservative Temperature" heat-capacity constant (TEOS-10 manual eq. 3.3.3;
+      !! McDougall 2003): potential enthalpy = CP0 * CT.  Also the GSW toolbox's `gsw_cp0`.
 
    real(wp), parameter, public :: SR_FACTOR = 35.16504_wp/35.0_wp
-      !! SR = SP * SR_FACTOR, in (g/kg) per unit Practical Salinity
-      !! (Reference Salinity from Practical Salinity; TEOS-10 manual
-      !! eq. 2.4.1 at the global-average composition, no spatial anomaly
-      !! -- see the OM3-parity note above). The single copy:
+      !! SR = SP * SR_FACTOR, in (g/kg) per unit Practical Salinity (TEOS-10 manual eq. 2.4.1 at
+      !! the global-average composition, no spatial anomaly).  The single copy:
       !! `rdb_eos`'s `ROQ_SR_FACTOR` is defined from it.
 
    real(wp), parameter, public :: CT_SFAC = 0.0248826675584615_wp
@@ -138,10 +112,8 @@ module rdb_teos10_convert
 contains
 
    pure elemental function sr_from_sp(sp) result(sr)
-      !! Reference Salinity from Practical Salinity, OM3-parity
-      !! simplification SA == SR (no delta-SA atlas -- see the module
-      !! header note). TEOS-10 manual eq. 2.4.1 at global-mean
-      !! composition.
+      !! Reference Salinity from Practical Salinity, with SA == SR (see the module header);
+      !! TEOS-10 manual eq. 2.4.1 at global-mean composition.
       !$acc routine seq
       real(wp), intent(in) :: sp  !! Practical Salinity (PSU).
       real(wp) :: sr  !! Reference Salinity (g/kg).
@@ -200,26 +172,17 @@ contains
    end function ct_from_pt
 
    pure elemental subroutine ct_from_pt_derivs(sa, pt, ct, dct_dpt, dct_dsa)
-      !! CT (bit-identical to `ct_from_pt`) plus its ANALYTIC derivatives
-      !! `dct_dpt` = dCT/dPT and `dct_dsa` = dCT/dSA, obtained by
-      !! regrouping the SAME surface polynomial `ct_from_pt` evaluates
-      !! (McDougall & Barker 2011; GSW `gsw_ct_from_pt`) into explicit
-      !! coefficients of y = 0.025*PT, `c_k(x)` (x = sqrt(CT_SFAC*SA)),
-      !! each itself a short polynomial in x -- so dCT/dPT is a plain
-      !! Horner-in-y derivative and dCT/dSA follows the chain rule through
-      !! dCT/dx and dx/dSA = CT_SFAC/(2x). Regrouping is exact (no
-      !! re-derivation of the published nesting, just re-association of
-      !! terms already present in it) -- verified against
-      !! `ct_from_pt` to < 5e-11 and against centred finite differences
-      !! of `ct_from_pt` to <= 1e-7 relative (`tests/test_ocean_teos10_convert.F90`).
+      !! CT (bit-identical to `ct_from_pt`) plus its ANALYTIC derivatives `dct_dpt` = dCT/dPT and
+      !! `dct_dsa` = dCT/dSA, from the SAME surface polynomial `ct_from_pt` evaluates (McDougall &
+      !! Barker 2011; GSW `gsw_ct_from_pt`) regrouped into explicit coefficients of y = 0.025*PT,
+      !! `c_k(x)` (x = sqrt(CT_SFAC*SA)).  dCT/dPT is a plain Horner-in-y derivative and dCT/dSA
+      !! follows the chain rule through dCT/dx and dx/dSA = CT_SFAC/(2x).  Checked against
+      !! `ct_from_pt` to < 5e-11 and against centred finite differences to <= 1e-7 relative
+      !! (`tests/test_ocean_teos10_convert.F90`).
       !!
-      !! `sa` is floored at a tiny positive value (not 0) purely for the
-      !! `dct_dsa` chain factor `CT_SFAC/(2x)`, which has a removable 0/0
-      !! singularity at SA=0 (fresh water): `dh_dx` is itself proportional
-      !! to x near x=0 (lowest surviving term `2*B0*x`), so the ratio has
-      !! a finite limit the floor reproduces instead of NaN. `ct` itself
-      !! is computed by calling `ct_from_pt` directly (its own sa>=0
-      !! clamp, no floor), so the returned CT is exactly `ct_from_pt`'s.
+      !! `sa` is floored at a tiny positive value (not 0) only for the `dct_dsa` chain factor
+      !! `CT_SFAC/(2x)`, a removable 0/0 at SA=0 (`dh_dx` is proportional to x near 0, so the ratio
+      !! has a finite limit).  `ct` itself comes from `ct_from_pt` (own sa>=0 clamp, no floor).
       !$acc routine seq
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt  !! Potential temperature, p_ref=0 (degC).
@@ -301,14 +264,12 @@ contains
    end function gibbs_pt0_pt0
 
    pure elemental function pt_from_ct(sa, ct) result(pt)
-      !! Potential temperature (p_ref=0) from Conservative Temperature --
-      !! the modified Newton-Raphson ("Newton-McDougall") method, 1.5
-      !! iterations fixed (McDougall & Barker 2011; GSW `gsw_pt_from_ct`):
-      !! a rational initial guess, one full Newton step with the cheap
-      !! analytic `dpt/dct` from the guess itself, then one more step
-      !! using the expensive-but-exact `dpt/dct = -cp0/((pt+T0)*gibbs_tt)`
-      !! evaluated at the midpoint.  Fixed iteration count, no
-      !! data-dependent loop -- device-callable.
+      !! Potential temperature (p_ref=0) from Conservative Temperature: the modified Newton-Raphson
+      !! ("Newton-McDougall") method, 1.5 iterations fixed (McDougall & Barker 2011; GSW
+      !! `gsw_pt_from_ct`): a rational initial guess, one Newton step with the cheap analytic
+      !! `dpt/dct` from the guess, then one more with the exact
+      !! `dpt/dct = -cp0/((pt+T0)*gibbs_tt)` at the midpoint.  No data-dependent loop,
+      !! so device-callable.
       !$acc routine seq
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: ct  !! Conservative Temperature (degC).
@@ -341,15 +302,11 @@ contains
    end function pt_from_ct
 
    pure elemental function ct_freezing_poly(sa, p, sat_frac) result(ct_f)
-      !! Conservative Temperature at the freezing point of seawater
-      !! (TEOS-10 manual §3.33; McDougall & Barker 2011; GSW
-      !! `gsw_ct_freezing_poly`) -- polynomial fit, not the exact
-      !! Newton-Raphson chemical-potential solve.  `p` is SEA PRESSURE
-      !! IN DBAR (the TEOS-10/GSW convention this routine and its
-      !! coefficients are fit in -- NOT the Pa convention `rdb_eos`'s
-      !! `p_ref` uses; a caller crossing that boundary must convert).
-      !! `sat_frac` is the saturation fraction of dissolved air in
-      !! seawater (0 = no dissolved air, 1 = fully air-saturated).
+      !! Conservative Temperature at the freezing point of seawater (TEOS-10 manual §3.33;
+      !! McDougall & Barker 2011; GSW `gsw_ct_freezing_poly`), a polynomial fit rather than the
+      !! exact chemical-potential solve.  `p` is SEA PRESSURE IN DBAR (the GSW convention; NOT the Pa
+      !! convention of `rdb_eos`'s `p_ref`: a caller crossing that boundary must convert).
+      !! `sat_frac` is the saturation fraction of dissolved air (0 = none, 1 = air-saturated).
       !$acc routine seq
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: p  !! Sea pressure (dbar).
@@ -372,11 +329,9 @@ contains
    end function ct_freezing_poly
 
    pure elemental function pt_freezing_poly(sa, p, sat_frac) result(pt_f)
-      !! Potential-temperature freezing point, by composition:
-      !! `pt_from_ct(sa, ct_freezing_poly(sa, p, sat_frac))` -- there is
-      !! no separate GSW potential-temperature freezing polynomial, the
-      !! toolbox gets it from the CT one the same way.  Same pressure
-      !! convention as `ct_freezing_poly` (sea pressure in DBAR).
+      !! Potential-temperature freezing point:
+      !! `pt_from_ct(sa, ct_freezing_poly(sa, p, sat_frac))` (GSW has no separate polynomial).
+      !! Same pressure convention as `ct_freezing_poly` (sea pressure in DBAR).
       !$acc routine seq
       real(wp), intent(in) :: sa, p, sat_frac
       real(wp) :: pt_f

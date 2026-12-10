@@ -1,26 +1,21 @@
 !! Mesoscale eddy kinetic energy (MEKE) prognostic slot.
 module rdb_ocean_meke
-   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the
-   !! position-independent `rdb_sm_*` library (module-local include), never the
-   !! compiler intrinsic, so a column's result does not depend on its place in a
-   !! vectorised loop or on the tile width.  Quantities constant per step,
-   !! column or configuration are evaluated once, outside the loop that used to
-   !! repeat them.
+   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the position-independent
+   !! `rdb_sm_*` library (module-local include), never the compiler intrinsic, so a column's
+   !! result does not depend on its place in a vectorised loop or on the tile width.  Quantities
+   !! constant per step, column or configuration are evaluated once, outside the loop.
    !!
-   !! Mesoscale eddy kinetic energy parameterization.  Carries a single 2D
-   !! vertically-averaged eddy-energy field `meke(nx,ny)` [m^2/s^2], sourced
-   !! by the GM potential-energy release, damped by an implicit
-   !! (backward-Euler) bottom drag, transported laterally (harmonic-mass
-   !! Laplacian + optional biharmonic + advection), and fed back as a
-   !! thickness/tracer diffusivity `kh = khcoeff·sqrt(2·gamma_t²·E)·Lmix`
-   !! added (geom mean) into VarMix's per-face KhTh before GM's CFL clamp —
-   !! closing the GM↔eddy-energy loop.  Updated via a Strang split each
-   !! thermo step.
+   !! Mesoscale eddy kinetic energy parameterization.  Carries a single 2D vertically-averaged
+   !! eddy-energy field `meke(nx,ny)` [m^2/s^2], sourced by the GM potential-energy release,
+   !! damped by an implicit (backward-Euler) bottom drag, transported laterally (harmonic-mass
+   !! Laplacian + optional biharmonic + advection), and fed back as a thickness/tracer
+   !! diffusivity `kh = khcoeff·sqrt(2·gamma_t²·E)·Lmix` added (geom mean) into VarMix's per-face
+   !! KhTh before GM's CFL clamp, closing the GM↔eddy-energy loop.  Updated via a Strang split
+   !! each thermo step.
    !!
-   !! Clean-room (no source ported).  `meke` is PROGNOSTIC (restart-persistent).
-   !! Default off (`[ocean.meke] enable = false`) ⇒ `meke_step` never
-   !! called ⇒ bit-identical.  Bottom-up convention (k=1 bed, k=nz surface);
-   !! only the column mass sum touches k and it is orientation-independent.
+   !! `meke` is PROGNOSTIC (restart-persistent).  Default off (`[ocean.meke] enable = false`):
+   !! `meke_step` is never called => bit-identical.  Bottom-up convention (k=1 bed, k=nz
+   !! surface); only the column mass sum touches k and it is orientation-independent.
    !!
    !! References: Jansen, Adcroft, Hallberg & Held (2015); Eden & Greatbatch
    !! (2008); Marshall, Maddison & Berloff (2012).
@@ -55,15 +50,12 @@ module rdb_ocean_meke
    real(wp), parameter :: MASS_NEGLECT = 1.0e-30_wp
       !! Floor in the harmonic-mass denominator (MOM6 `mass_neglect`).
    real(wp), parameter :: BACKSCATTER_CFL = 0.8_wp
-      !! Forward-Euler viscous-CFL safety coefficient for the backscatter
-      !! lower bound (MOM6 `BACKSCATTER_UNDERBOUND` analogue).  The NET
-      !! (resolved − Ku) harmonic viscosity is floored at
-      !! `−BACKSCATTER_CFL·0.5/(dt·(idx²+idy²))` so the negative mode's
-      !! growth RATE is bounded — NOT so the operator is stable on its own
-      !! (a negative Laplacian always amplifies; a positive biharmonic
-      !! backstop, mandatory at configure, dissipates the fed grid-scale
-      !! mode).  Matches the `bound_coef = 0.8` convention the resolved
-      !! hvisc CFL limiter uses.
+      !! Forward-Euler viscous-CFL safety coefficient for the backscatter lower bound (MOM6
+      !! `BACKSCATTER_UNDERBOUND` analogue).  The NET (resolved − Ku) harmonic viscosity is floored
+      !! at `−BACKSCATTER_CFL·0.5/(dt·(idx²+idy²))` so the negative mode's growth RATE is bounded;
+      !! the operator is NOT stable on its own (a negative Laplacian always amplifies; a positive
+      !! biharmonic backstop, mandatory at configure, dissipates the fed grid-scale mode).  Matches
+      !! the `bound_coef = 0.8` of the resolved hvisc CFL limiter.
 
    type :: ocean_meke_t
       !! Mesoscale eddy kinetic energy state.  All fields default to the
@@ -123,10 +115,9 @@ module rdb_ocean_meke
          !! `[ocean.bdrag] cdrag_side` at configure if that is > 0,
          !! else this default; enters drag_rate + Lfrict.
       logical :: use_bbl_drag = .false.
-         !! Add the resolved bed-layer eddy velocity `|u_bed|²` to the MEKE
-         !! bottom-drag rate `drag_rate = rho0·i_mass·sqrt(cdrag²·(2·bf2·E +
-         !! |u_bed|² + uscale²))` (MOM6 `drag_rate_visc`).  Default off ⇒ the
-         !! `u_bbl²` workspace stays 0 ⇒ bit-identical to the prior drag.
+         !! Add the resolved bed-layer eddy velocity `|u_bed|²` to the MEKE bottom-drag rate
+         !! `drag_rate = rho0·i_mass·sqrt(cdrag²·(2·bf2·E + |u_bed|² + uscale²))` (MOM6
+         !! `drag_rate_visc`).  Default off => the `u_bbl²` workspace stays 0.
 
       ! ---- Length-scale alpha weights (default all 0 ⇒ Lmix path inert) ----
       real(wp) :: alpha_deform = 0.0_wp
@@ -152,23 +143,17 @@ module rdb_ocean_meke
 
       ! ---- Backscatter (negative-viscosity momentum energy return, v1) ----
       logical :: backscatter = .false.
-         !! Master switch for the MEKE → momentum negative-viscosity
-         !! energy return (capability Gap 2).  Default `.false.` ⇒ the
-         !! `ku` field stays 0 and `meke_backscatter_apply` adds nothing
-         !! ⇒ bit-identical.  When `.true.`, `meke_step` fills `ku` and the
-         !! driver subtracts it from the per-face harmonic viscosity,
-         !! returning eddy energy to the resolved flow.  HARMONIC only in
-         !! v1 (the biharmonic `Au` return + EBT/SQG vertical structure
-         !! `BS_struct` are deferred).  Needs `enable=.true.` (so `meke_step`
-         !! runs and refreshes `ku`) — inert otherwise.
+         !! Master switch for the MEKE → momentum negative-viscosity energy return.  Default
+         !! `.false.` => the `ku` field stays 0 and `meke_backscatter_apply` adds nothing =>
+         !! bit-identical.  When `.true.`, `meke_step` fills `ku` and the driver subtracts it from the
+         !! per-face harmonic viscosity.  HARMONIC only (no biharmonic `Au` return, no EBT/SQG vertical
+         !! structure `BS_struct`).  Needs `enable=.true.` (so `meke_step` refreshes `ku`).
       real(wp) :: visc_coeff_ku = 0.0_wp
-         !! MOM6 `MEKE_VISCOSITY_COEFF_KU` — the nondimensional efficiency
-         !! of the harmonic backscatter viscosity
-         !! `Ku = visc_coeff_ku·sqrt(2·gamma_t²·E)·Lmix` (m²/s).  May be
-         !! negative in MOM6 (negative viscosity); here it is the magnitude
-         !! coefficient and the SIGN of the momentum effect is set by the
-         !! SUBTRACTION in `meke_backscatter_apply` (`A_net = A − Ku`), so a
-         !! positive `visc_coeff_ku` returns energy.  0 (default) ⇒ inert.
+         !! MOM6 `MEKE_VISCOSITY_COEFF_KU`: nondimensional efficiency of the harmonic backscatter
+         !! viscosity `Ku = visc_coeff_ku·sqrt(2·gamma_t²·E)·Lmix` (m²/s).  Here the magnitude
+         !! coefficient; the SIGN of the momentum effect is set by the SUBTRACTION in
+         !! `meke_backscatter_apply` (`A_net = A − Ku`), so a positive value returns energy.  0
+         !! (default) => inert.
 
       ! ---- Cached extents ----
       integer :: nx_total = 0
@@ -221,10 +206,9 @@ module rdb_ocean_meke
          !! Staged copy of `wavespeed%rd_over_dx` (nondim), `(nx,ny)`; zero
          !! when wavespeed absent ⇒ Ldeform→0.
       real(wp), allocatable :: f_centre(:, :)
-         !! |f| at cell centres (1/s), `(nx,ny)`; filled by `set_f_centre`
-         !! from the same beta-plane the Coriolis slot uses (mirrors EPBL /
-         !! kappa-shear).  Drives `beta = |grad f|` for the Rhines length.
-         !! Zero until filled ⇒ Rhines weight inert (alpha_rhines default 0).
+         !! |f| at cell centres (1/s), `(nx,ny)`; filled by `set_f_centre` from the same beta-plane
+         !! the Coriolis slot uses.  Drives `beta = |grad f|` for the Rhines length.  Zero until filled
+         !! => Rhines weight inert.
       real(wp), allocatable :: sn_u_ws(:, :)
          !! Staged copy of `varmix%sn_u` (1/s), `(nx+1,ny)`; zero when VarMix
          !! absent ⇒ Eady scale inert.
@@ -256,10 +240,8 @@ contains
 #include "rdb_safe_math_pow.inc"
 
    subroutine ocean_meke_init(this, grid, nz_ml)
-      !! Allocate the prognostic field, the derived diffusivity, and the
-      !! Strang-stage workspaces.  Always allocates (configure runs after
-      !! init); setup uses plain host allocation (no `do concurrent` before
-      !! enter_data).
+      !! Allocate the prognostic field, the derived diffusivity and the Strang-stage workspaces.
+      !! Always allocates (configure runs after init); host allocation.
       class(ocean_meke_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -375,11 +357,10 @@ contains
    end subroutine ocean_meke_exit_data_impl
 
    subroutine ocean_meke_set_f_centre(this, grid, f_centre)
-      !! Copy a pre-filled cell-centre Coriolis magnitude |f| (1/s) onto the
-      !! MEKE slot, so `beta = |grad f|` for the Rhines length is live.  The
-      !! caller (setup) builds `f_centre` with the same `metrics_fill_coriolis`
-      !! path the Coriolis / VarMix / EPBL slots use (handles beta-plane AND
-      !! spherical).  Host loop — call after `init`, before `enter_data`.
+      !! Copy a pre-filled cell-centre Coriolis magnitude |f| (1/s) onto the MEKE slot, so
+      !! `beta = |grad f|` for the Rhines length is live.  The caller (setup) builds `f_centre` with
+      !! the same `metrics_fill_coriolis` path the Coriolis / VarMix / EPBL slots use (beta-plane
+      !! AND spherical).  Host loop; call after `init`, before `enter_data`.
       class(ocean_meke_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: f_centre(grid%nx_total, grid%ny_total)
@@ -444,12 +425,9 @@ contains
       if (present(varmix)) have_vm = varmix%is_init .and. allocated(varmix%sn_u)
 
       ! ---- 0. stage the optional inputs into device-resident workspaces.
-      ! Copy ON-DEVICE from the slot arrays (which are device-resident) so the
-      ! length-scale kernel reads explicit-shape slot args, never an
-      ! optional-or-host-staged actual.  When the source slot is absent the
-      ! workspace is zeroed (Ldeform->0 / Eady inert).  `f_centre` is the
-      ! slot's own |f| (filled at setup via set_f_centre); when never filled
-      ! it is zero ⇒ beta=0 ⇒ Rhines inert (alpha_rhines default 0).
+      ! Copy ON-DEVICE from the slot arrays so the length-scale kernel reads explicit-shape slot
+      ! args, never an optional-or-host-staged actual.  An absent source slot zeroes the workspace
+      ! (Ldeform->0 / Eady inert).  `f_centre` is zero until `set_f_centre` fills it (Rhines inert).
       if (have_ws) then
          call meke_stage_rd(nx, ny, wavespeed%rd_over_dx, this%rd_ws)
       else
@@ -548,11 +526,9 @@ contains
                            this%barotr_fac2, this%meke, this%le, this%kh_diff)
 
       ! ---- 7b. MEKE -> Ku backscatter coefficient (v1, harmonic only). ----
-      ! ku = visc_coeff_ku*sqrt(2*gamma_t2*E)*Lmix; same eddy-velocity ×
-      ! mixing-length form as kh.  Filled only when `backscatter`; the
-      ! driver subtracts a face-average of `ku` from the resolved harmonic
-      ! viscosity (stability-floored) ⇒ a negative-viscosity energy return.
-      ! Default off ⇒ ku stays 0 ⇒ bit-identical.
+      ! ku = visc_coeff_ku*sqrt(2*gamma_t2*E)*Lmix; same eddy-velocity × mixing-length form as kh.
+      ! Filled only when `backscatter`; the driver subtracts a face-average of `ku` from the
+      ! resolved harmonic viscosity (stability-floored): a negative-viscosity energy return.
       call meke_ku_closure(nx, ny, this%backscatter, this%visc_coeff_ku, &
                            this%meke, this%le, this%ku)
 
@@ -901,10 +877,9 @@ contains
       !!   E <- E/(1 + sdt_damp*damp_rate)
       !! `rho0*i_mass` = rho0/(Sum_k rho_k*h_k) ~= 1/depth_tot [1/m], so
       !! drag_rate ~= cdrag*|U_d|/H -- the MOM6 `GV%H_to_RZ * I_mass` factor.
-      !! Without it drag_rate is m^3/(kg*s), not a
-      !! rate. `i_mass=0` on dry columns still gives `drag_rate=0`.
-      !! `u_bbl2` is the resolved bed-layer speed² (MOM6 `drag_rate_visc`);
-      !! it is 0 unless `use_bbl_drag` is set, so the default is bit-identical.
+      !! Without it drag_rate is m^3/(kg*s), not a rate.  `i_mass=0` on dry columns gives 0.
+      !! `u_bbl2` is the resolved bed-layer speed² (MOM6 `drag_rate_visc`); 0 unless
+      !! `use_bbl_drag` is set.
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: sdt_damp, damping, cdrag, uscale, rho0
       real(wp), intent(in) :: i_mass(nx, ny)
@@ -927,21 +902,15 @@ contains
 
    pure subroutine meke_bbl_speed2(nx, ny, nz, u_face, v_face, h_layer, k_bot_u, k_bot_v, &
                                    zlevel_faces, u_bbl2)
-      !! Resolved bed-layer speed² at cell centres:
-      !! `u_bbl2 = u_c² + v_c²` with `u_c = ½(u_face(i)+u_face(i+1))`,
-      !! `v_c = ½(v_face(j)+v_face(j+1))`, each face read on ITS OWN LIVE
-      !! bed layer `kb_live` (`1` off `z_fixed` ⇒ the historical k=1 read).
-      !! `kb_live` is the first row at/above the static `k_bot_u/v` (filled
-      !! once at configure from the η=0 target) whose face thickness is
-      !! LIVE by the shared `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`
-      !! — the same search `rdb_ocean_vdiff`'s bed-BC placement and
-      !! `rdb_ocean_bottom_drag` run).  #178: without it, a free-surface
-      !! drawdown that vanishes the nominal bed sliver `k_bot_u/v` points at
-      !! (its velocity zeroed by the closed-face mask, or just never
-      !! updated) reports a motionless bed to the MEKE drag law even while
-      !! the live layer above carries the resolved bed eddy velocity (MOM6
-      !! `drag_rate_visc`) — understating the backscatter damping exactly
-      !! where it is needed most.  `kb_live = k_bot_u/v` ⇒ bit-identical.
+      !! Resolved bed-layer speed² at cell centres: `u_bbl2 = u_c² + v_c²` with
+      !! `u_c = ½(u_face(i)+u_face(i+1))`, `v_c = ½(v_face(j)+v_face(j+1))`, each face read on ITS
+      !! OWN LIVE bed layer `kb_live` (`1` off `z_fixed`).  `kb_live` is the first row at/above the
+      !! static `k_bot_u/v` (filled at configure from the η=0 target) whose face thickness is LIVE
+      !! by the shared `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`, the same search the
+      !! vdiff bed-BC placement and `rdb_ocean_bottom_drag` run).  Without it, a free-surface
+      !! drawdown that vanishes the nominal bed sliver would report a motionless bed to the drag law
+      !! (MOM6 `drag_rate_visc`) while the live layer above carries the eddy velocity.
+      !! `kb_live = k_bot_u/v` => bit-identical.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: u_face(nx + 1, ny, nz)
       real(wp), intent(in) :: v_face(nx, ny + 1, nz)
@@ -954,12 +923,10 @@ contains
       integer :: i, j, k, i_lo, i_hi, j_lo, j_hi
       integer :: kb_w, kb_e, kb_s, kb_n, kbl_w, kbl_e, kbl_s, kbl_n
       real(wp) :: u_c, v_c
-      ! Each of the 4 faces bounding cell (i,j) gets its OWN kb_live search
-      ! against ITS OWN two abutting columns, clamped at the domain edge the
-      ! same way `ocean_vcoord_k_bot_from_target` built the static index
-      ! (`ia = max(1, i-1)`, `ib = min(nx, i)`) — `k_bot_u(1,j)`/`k_bot_u(nx+1,j)`
-      ! already read column 1/nx on both sides there, so the clamp here just
-      ! keeps the h_layer probe in bounds at the same faces.
+      ! Each of the 4 faces bounding cell (i,j) gets its OWN kb_live search against ITS OWN two
+      ! abutting columns, clamped at the domain edge as `ocean_vcoord_k_bot_from_target` built the
+      ! static index (`ia = max(1, i-1)`, `ib = min(nx, i)`); the clamp keeps the h_layer probe in
+      ! bounds.
       do concurrent(j=1:ny, i=1:nx) &
          local(k, i_lo, i_hi, j_lo, j_hi, kb_w, kb_e, kb_s, kb_n, kbl_w, kbl_e, kbl_s, kbl_n, u_c, v_c)
          i_lo = max(1, i - 1)
@@ -1028,14 +995,10 @@ contains
 
    pure subroutine meke_ku_closure(nx, ny, backscatter, visc_coeff_ku, &
                                    meke, le, ku)
-      !! Derived harmonic backscatter viscosity
-      !! `ku = visc_coeff_ku*sqrt(2*max(0,E))*Lmix` (m²/s), matching MOM6
-      !! `MEKE%Ku = MEKE_VISCOSITY_COEFF_KU*sqrt(2*MEKE)*Lmix`.  Unlike the
-      !! kh closure (which carries the barotropic-mode factor `gamma_t2`
-      !! inside the eddy velocity), MOM6's Ku uses the PLAIN `sqrt(2*MEKE)` —
-      !! no vertical-structure factor — so `gamma_t2` is deliberately absent
-      !! here (vertical structure `BS_struct = 1`; EBT/SQG deferred).
-      !! Off ⇒ ku left at 0 (bit-identical seam).  Always ≥ 0; the SIGN of
+      !! Derived harmonic backscatter viscosity `ku = visc_coeff_ku*sqrt(2*max(0,E))*Lmix`
+      !! (m²/s), as MOM6 `MEKE%Ku = MEKE_VISCOSITY_COEFF_KU*sqrt(2*MEKE)*Lmix`.  Unlike the kh
+      !! closure, MOM6's Ku uses the PLAIN `sqrt(2*MEKE)` (no `gamma_t2` factor; `BS_struct = 1`),
+      !! so `gamma_t2` is deliberately absent here.  Off => ku left at 0.  Always >= 0; the SIGN of
       !! the momentum effect is set by the subtraction downstream.
       integer, intent(in) :: nx, ny
       logical, intent(in) :: backscatter
@@ -1057,39 +1020,28 @@ contains
    end subroutine meke_ku_closure
 
    pure subroutine meke_backscatter_apply(grid, metrics, this, dt, ah_face_x, ah_face_y)
-      !! Inject the MEKE harmonic backscatter into the per-face resolved
-      !! harmonic viscosity (capability Gap 2, v1).  Subtracts a face-average
-      !! of the cell-centred `ku` field from `ah_face_x`/`ah_face_y` so the
-      !! NET coefficient `A_net = A_resolved − Ku` can go NEGATIVE — that
-      !! negative viscosity is the energy return into the momentum tendency
-      !! (the hvisc Laplacian kernel reads these same face fields).
+      !! Inject the MEKE harmonic backscatter into the per-face resolved harmonic viscosity:
+      !! subtracts a face-average of the cell-centred `ku` from `ah_face_x`/`ah_face_y` so the NET
+      !! coefficient `A_net = A_resolved − Ku` can go NEGATIVE, the energy return into the momentum
+      !! tendency (the hvisc Laplacian kernel reads these same face fields).
       !!
-      !! STABILITY: a negative explicit Laplacian viscosity AMPLIFIES
-      !! grid-scale modes — a pure negative Laplacian is unconditionally
-      !! unstable (`g = 1 + |A|·dt·k² > 1`).  The floor does NOT by itself
-      !! make the operator stable; it bounds the negative mode's GROWTH
-      !! RATE so a co-present POSITIVE biharmonic (Smag_AH / `nu_4` /
-      !! `leith_biharm`) can dissipate the grid-scale mode the backscatter
-      !! feeds.  The net magnitude is floored at the forward-Euler bound
-      !! `|A|·dt·(idx²+idy²) ≤ backscatter_cfl·0.5`, i.e.
-      !! `A_floor = −backscatter_cfl·0.5/(dt·(idx²+idy²))` per face
-      !! (`backscatter_cfl = 0.8` safety; MOM6 `BACKSCATTER_UNDERBOUND`
-      !! analogue).  Result: `ah_face <- max(A_resolved − Ku, A_floor)`.
-      !! A biharmonic backstop is therefore MANDATORY when `backscatter`
-      !! is on — enforced fail-loud at configure (`validate_config`).
+      !! STABILITY: a pure negative explicit Laplacian viscosity is unconditionally unstable
+      !! (`g = 1 + |A|·dt·k² > 1`).  The floor does NOT make the operator stable; it bounds the
+      !! negative mode's GROWTH RATE so a co-present POSITIVE biharmonic (Smag_AH / `nu_4` /
+      !! `leith_biharm`) can dissipate the grid-scale mode.  The net is floored at the forward-Euler
+      !! bound `A_floor = −backscatter_cfl·0.5/(dt·(idx²+idy²))` per face (`backscatter_cfl = 0.8`;
+      !! MOM6 `BACKSCATTER_UNDERBOUND` analogue): `ah_face <- max(A_resolved − Ku, A_floor)`.  A
+      !! biharmonic backstop is therefore MANDATORY when `backscatter` is on (fail-loud at configure,
+      !! `validate_config`).
       !!
-      !! No-op (bit-identical) when `backscatter` is off or the slot is
-      !! uninitialised.  GPU-resident: explicit-shape flat-impl dispatch.
-      !! Run AFTER `ocean_lateral_mix_compute` (which fills `ah_face_*`) and
-      !! BEFORE `ocean_horizontal_viscosity_compute_tendencies` consumes them.
-      !! Uses the PREVIOUS thermo step's `ku` (a one-step lag, like the
-      !! kh→KhTh feedback) — `meke_step` refreshes `ku` once per outer step.
+      !! No-op (bit-identical) when `backscatter` is off or the slot is uninitialised.  GPU-resident
+      !! explicit-shape flat-impl dispatch.  Run AFTER `ocean_lateral_mix_compute` (which fills
+      !! `ah_face_*`) and BEFORE `ocean_horizontal_viscosity_compute_tendencies` consumes them.
+      !! Uses the PREVIOUS thermo step's `ku` (one-step lag, like the kh→KhTh feedback).
       !!
-      !! REQUIRES a flow-aware lateral closure (`[ocean.hvisc]
-      !! lateral_closure` = `leith`/`smag` ⇒ `LMIX_*`): the hvisc Laplacian
-      !! only reads `ah_face_*` when `closure /= LMIX_NONE`.  With the
-      !! default scalar-`nu_h` path the modified faces are never consumed,
-      !! so backscatter has no effect (it is still bit-identical when off).
+      !! REQUIRES a flow-aware lateral closure (`[ocean.hvisc] lateral_closure` = `leith`/`smag`):
+      !! the hvisc Laplacian reads `ah_face_*` only when `closure /= LMIX_NONE`; with the scalar
+      !! `nu_h` path backscatter has no effect.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_meke_t), intent(in) :: this
@@ -1115,11 +1067,9 @@ contains
    pure subroutine meke_backscatter_apply_impl(nx, ny, nz, dt, cfl_safety, ku, &
                                                idxCu, idyCu, idxCv, idyCv, &
                                                ah_face_x, ah_face_y)
-      !! Flat-impl: subtract the face-averaged `ku` from each per-face
-      !! harmonic viscosity and floor the net at the CFL-stable minimum.
-      !! Explicit-shape dummies for NVHPC stdpar (no descriptor walk).
-      !! The backscatter coefficient is z-independent in v1 (`BS_struct=1`),
-      !! so the cell-centred `ku(i,j)` is broadcast to every layer.
+      !! Flat-impl: subtract the face-averaged `ku` from each per-face harmonic viscosity and floor
+      !! the net at the CFL-stable minimum.  Explicit-shape dummies for NVHPC stdpar.  `ku` is
+      !! z-independent (`BS_struct=1`), so the cell-centred `ku(i,j)` is broadcast to every layer.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt, cfl_safety
       real(wp), intent(in) :: ku(nx, ny)

@@ -1,70 +1,55 @@
-!> Redi neutral (along-isopycnal) tracer diffusion.  Continuous
-!! (non-iterative) neutral-surface geometry of the Griffies rotated-diffusion
-!! tensor + the two-phase GPU flux kernel.  Clean-room from Redi (1982),
-!! Griffies et al. (1998), Griffies (2004).
+!> Redi neutral (along-isopycnal) tracer diffusion.  Continuous (non-iterative)
+!! neutral-surface geometry of the Griffies rotated-diffusion tensor + the two-phase GPU flux
+!! kernel (Redi 1982; Griffies et al. 1998; Griffies 2004).
 !!
-!! INDEXING CONVENTION (load-bearing).  The neutral-surface sweep routines are
-!! transcribed TOP-DOWN — k=1 surface interface, k=nk+1 bed.  rdb is
-!! bottom-up (k=1 bed, k=nk surface); the k-flip is confined to the Phase-B
-!! flux scatter (native k = nz+1-Ko).  Do NOT call the sweep routines with
-!! bottom-up arrays without flipping first.
+!! INDEXING CONVENTION (load-bearing).  The neutral-surface sweep routines are TOP-DOWN
+!! (k=1 surface interface, k=nk+1 bed); the model is bottom-up (k=1 bed, k=nk surface).  The
+!! k-flip is confined to the Phase-B flux scatter (native k = nz+1-Ko).  Do NOT call the sweep
+!! routines with bottom-up arrays without flipping first.
 !!
 !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
 !!
-!! Under `z_fixed` a face column is not the whole water column: a layer that
-!! is an inert FILLER on either side (inside the bed, or inside the ice
-!! draft) is a WALL for that layer at that face (`metrics%open_u/open_v ==
-!! 0`).  Neutral diffusion pairs the two columns of a face by sweeping
-!! neutral surfaces through BOTH columns, so without a seam it pairs a layer
-!! that is closed at the face (live on the deep side, below the shallow
-!! side's bed) with live water on the other side — a tracer flux THROUGH
-!! the wall, as large as any open-face flux once the isopycnals tilt by more
-!! than a bed step — plus an `O(h_min)` one into the fillers themselves
-!! (`test_ocean_redi_zfixed`).
+!! Under `z_fixed` a layer that is an inert FILLER on either side of a face (inside the bed or
+!! the ice draft) is a WALL for that layer at that face (`metrics%open_u/open_v == 0`).
+!! Neutral diffusion pairs the two columns of a face by sweeping neutral surfaces through BOTH
+!! columns, so without a seam it pairs a layer closed at the face (live on the deep side,
+!! below the shallow side's bed) with live water on the other side: a tracer flux THROUGH the
+!! wall, plus an `O(h_min)` one into the fillers (`test_ocean_redi_zfixed`).
 !!
-!! With the knob on (`metrics%use_closed_faces`) each face is reduced to its
-!! OPEN WINDOW before anything else is done with it:
+!! With the knob on (`metrics%use_closed_faces`) each face is reduced to its OPEN WINDOW first:
 !!
 !!     ok(k)  = open(k) .and. live(h_W(k)) .and. live(h_E(k))
 !!     kt     = the topmost ok layer
 !!     kb..kt = the contiguous run of ok layers counted down from kt
 !!
-!! (`rdb_vl_is_live`, the one vanished-layer predicate; `ok` is the set
-!! GM's open-column streamfunction uses).  Phase A builds both columns'
-!! interface T/S/P and runs the continuous sweep on the `nk = kt-kb+1`
-!! window layers ONLY, so a neutral surface can neither start nor end in a
-!! filler or a closed face-layer, and the PPM edge reconstruction never
-!! reads a filler (PCM ends at the window edges — the sweep's own
-!! `b_method = 1`).  Phase B rebuilds the tracer columns on the same window
-!! and scatters only into native layers inside it, so the flux on every
-!! closed face-layer and every filler is EXACTLY zero.
+!! (`rdb_vl_is_live`; `ok` is the set GM's open-column streamfunction uses).  Phase A builds
+!! both columns' interface T/S/P and runs the continuous sweep on the `nk = kt-kb+1` window
+!! layers ONLY, so a neutral surface can neither start nor end in a filler or a closed
+!! face-layer, and the PPM edge reconstruction never reads a filler (PCM ends at the window
+!! edges: the sweep's own `b_method = 1`).  Phase B rebuilds the tracer columns on the same
+!! window and scatters only into native layers inside it, so the flux on every closed
+!! face-layer and filler is EXACTLY zero.
 !!
-!!   * **Pairing rules.**  Only window layers are paired, and the window is
-!!     CONTIGUOUS, so no pairing crosses a closed layer either.  The mask is
-!!     the intersection of two contiguous live ranges, so `ok` is contiguous
-!!     by construction; a gap (a layer that thinned to the marker in
-!!     mid-column) would cut the window there — the layers below it take no
-!!     Redi flux at that face — rather than be paired across.
-!!   * **Pressure frame.**  `P` is the surface-relative hydrostatic pressure
-!!     of the FULL column sliced to the window (fillers above it add their
-!!     `h_min`), so an all-open face is the original arithmetic operation
-!!     for operation.
-!!   * **Storage.**  `Ko` stays in the full TOP-DOWN frame (`Ko_win + nz -
-!!     kt`), so the Phase-B scatter `native k = nz+1-Ko` is unchanged; the
-!!     trailing `2*(nz-nk)` surfaces of a short window are inert padding
-!!     (`hEff = 0`, never read).  The window is stored per face (`uKb/uKt`,
-!!     `vKb/vKt`) because Phase B runs at later time levels than Phase A; a
-!!     window layer that is no longer live on both sides when Phase B runs
-!!     skips the whole face — both cells of the face read the same `h`, so
-!!     the skip is symmetric and content is still conserved.
+!!   * **Pairing rules.**  Only window layers are paired, and the window is CONTIGUOUS, so no
+!!     pairing crosses a closed layer.  `ok` is the intersection of two contiguous live
+!!     ranges, so contiguous by construction; a gap (a layer thinned to the marker
+!!     mid-column) cuts the window there, and the layers below it take no Redi flux at that
+!!     face rather than be paired across.
+!!   * **Pressure frame.**  `P` is the surface-relative hydrostatic pressure of the FULL column
+!!     sliced to the window (fillers above it add their `h_min`), so an all-open face is the
+!!     full-column arithmetic operation for operation.
+!!   * **Storage.**  `Ko` stays in the full TOP-DOWN frame (`Ko_win + nz - kt`), so the Phase-B
+!!     scatter `native k = nz+1-Ko` is unchanged; the trailing `2*(nz-nk)` surfaces of a short
+!!     window are inert padding (`hEff = 0`, never read).  The window is stored per face
+!!     (`uKb/uKt`, `vKb/vKt`) because Phase B runs at later time levels than Phase A; a window
+!!     layer no longer live on both sides in Phase B skips the whole face (both cells read the
+!!     same `h`, so the skip is symmetric and content is still conserved).
 !!
-!! Content is conserved exactly as before (each sublayer flux is formed
-!! identically by both cells of the face and enters one with `+`, the other
-!! with `-`), and the down-gradient sign guard is untouched, so the flux is
-!! still down the along-neutral gradient.  Every divisor in the window is a
-!! live thickness (`> H_VANISHED`), so the port opens no new non-finite
-!! path.  Knob OFF ⇒ `kb = 1`, `kt = nz` on every face, the window IS the
-!! column and the arithmetic is the full-column form ⇒ byte-identical.
+!! Content is conserved (each sublayer flux is formed identically by both cells of the face
+!! and enters one with `+`, the other with `-`), and the down-gradient sign guard keeps the flux
+!! down the along-neutral gradient.  Every divisor in the window is a live thickness
+!! (`> H_VANISHED`).  Knob OFF => `kb = 1`, `kt = nz` on every face, the window IS the column
+!! and the arithmetic is the full-column form => byte-identical.
 module rdb_ocean_redi
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, nz_stack_is_sufficient
@@ -115,7 +100,7 @@ module rdb_ocean_redi
    public :: redi_interpolate_position
    public :: redi_neutral_positions_continuous
 
-   ! R2: device flux kernel + slot.
+      ! Device flux kernel + slot.
    public :: ocean_redi_t
    public :: redi_calc_coeffs
    public :: redi_apply_flux
@@ -125,9 +110,7 @@ module rdb_ocean_redi
    public :: redi_cfl_is_usable
    public :: REDI_N_ITT_WARN
 
-   ! =====================================================================
-   ! R2 — neutral-diffusion slot + two-phase GPU flux kernel
-   ! =====================================================================
+      ! Neutral-diffusion slot + two-phase GPU flux kernel
 
    type :: ocean_redi_t
       !! Redi continuous neutral-diffusion state.  Defaults inert
@@ -140,17 +123,15 @@ module rdb_ocean_redi
          !! Master switch.  Off => `redi_calc_coeffs`/`redi_apply_flux`
          !! no-op => bit-identity preserved.
       logical :: continuous = .true.
-         !! Continuous variant (the only one shipped).  Discontinuous
-         !! deferred (R4); a `.false.` value is rejected at configure.
+         !! Continuous variant (the only one shipped); a `.false.` value is rejected at configure.
       real(wp) :: khtr = 0.0_wp
          !! Scalar Redi neutral diffusivity (m^2/s); the FALLBACK used when
          !! VarMix is off (0 => no flux).  When VarMix is enabled its
          !! spatially-varying `khtr_u`/`khtr_v` override this per face.
 
       logical :: check_diffusive_cfl = .false.
-         !! Subcycle Phase B so the explicit-diffusion limit holds (see
-         !! `redi_apply_flux`).  Off + `max_diffusive_cfl <= 0` ⇒ the
-         !! single-pass path, bit-identical to the pre-subcycling kernel.
+         !! Subcycle Phase B so the explicit-diffusion limit holds (see `redi_apply_flux`).  Off +
+         !! `max_diffusive_cfl <= 0` => the single-pass path.
       real(wp) :: max_diffusive_cfl = -1.0_wp
          !! `<= 0` off.  `> 0`: cap each face coefficient at
          !! `(max_diffusive_cfl/8)*min(areaT_L, areaT_R)`; without
@@ -307,7 +288,7 @@ contains
    !> PPM continuous edge reconstruction of a layer scalar to interfaces
    !! (MOM6 `interface_scalar` with i_method=2).  `edge(1)`=surface,
    !! `edge(nk+1)`=bed in the MOM6 top-down sense (see module header on the
-   !! deferred k-flip).
+   !! indexing convention).
    pure subroutine redi_interface_scalar(nk, h, tr, edge, h_neglect)
       !$acc routine seq
       integer, intent(in) :: nk
@@ -558,17 +539,11 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
       if (nz < 1) nz = 1
-      ! Fail loud: the sweep uses NZ_STACK_MAX-sized column-pair locals.
-      !
-      ! This used to demand `2*nz + 2 <= NZ_STACK_MAX`, which is ~2x
-      ! stricter than anything here needs.  The neutral-surface locals
-      ! (`PoLc`/`PoRc`/`KoLc`/`KoRc` at 2*NZ_STACK_MAX+2, `hEc` at
-      ! 2*NZ_STACK_MAX+1) are declared as MULTIPLES of the constant, so
-      ! they already scale with it: nsurf = 2*nz+2 <= 2*NZ_STACK_MAX+2
-      ! whenever nz <= NZ_STACK_MAX.  The binding locals are the
-      ! plain-`NZ_STACK_MAX` column arrays (`hL`/`tcL`/`scL`/...), which
-      ! need `nz`, and the `NZ_STACK_MAX+1` interface arrays, which need
-      ! `nz+1`.  So the requirement is the house-wide `nz_stack_required`.
+      ! Fail loud: the sweep uses NZ_STACK_MAX-sized column-pair locals.  The neutral-surface
+      ! locals (`PoLc`/`PoRc`/`KoLc`/`KoRc`, `hEc`) are declared as MULTIPLES of the constant, so
+      ! nsurf = 2*nz+2 <= 2*NZ_STACK_MAX+2 whenever nz <= NZ_STACK_MAX; the binding locals are the
+      ! plain-`NZ_STACK_MAX` column arrays (need `nz`) and the `NZ_STACK_MAX+1` interface arrays
+      ! (need `nz+1`).  So the requirement is the house-wide `nz_stack_required`.
       if (.not. nz_stack_is_sufficient(nz)) then
          error stop "ocean_redi_init: nz_ml+1 exceeds NZ_STACK_MAX; "// &
             "raise -DRDB_NZ_STACK_MAX or disable Redi"
@@ -691,15 +666,13 @@ contains
       nz = ms%nz_ml
       if (this%nz_ml /= nz) return
 
-      ! z-level closed faces: refresh every face's open window first.  A
-      ! SEPARATE, host-gated pass, so the coefficient kernels below never
-      ! name `open_u`/`open_v` — with the knob off those are the `(1,1,1)`
-      ! placeholders, and NVHPC present-checks an array a kernel indexes
-      ! over the kernel's LOOP range whether or not the branch is taken
-      ! ("partially present" under `mem:separate`).  Knob off ⇒ not called,
-      ! the windows keep their `1..nz` init value.  (`redi_calc_coeffs`
-      ! itself launches no `do concurrent`, so the escaping-array cost of a
-      ! gated call — CLAUDE.md — has nothing here to pessimise.)
+      ! z-level closed faces: refresh every face's open window first, in a SEPARATE host-gated
+      ! pass, so the coefficient kernels below never name `open_u`/`open_v` (with the knob off those
+      ! are `(1,1,1)` placeholders, and NVHPC present-checks an array a kernel indexes over the
+      ! kernel's LOOP range whether or not the branch is taken: "partially present" under
+      ! `mem:separate`).  Knob off => not called, the windows keep their `1..nz` init value.
+      ! (`redi_calc_coeffs` launches no `do concurrent`, so the escaping-array cost of a gated call
+      ! has nothing here to pessimise.)
       if (metrics%use_closed_faces) then
          call redi_open_windows_x(nx, ny, nz, ms%h_layer, metrics%open_u, &
                                   this%uKb, this%uKt)
@@ -821,11 +794,9 @@ contains
       integer :: k, kf, nk
 
       nk = kt - kb + 1
-      ! Layer T/S from the FULL native column (`rdb_vl_column_conc`): a
-      ! vanished layer reads its donor's concentration, so a layer the
-      ! continuity step has taken to (or below) zero cannot put a stale or
-      ! extreme T/S into the face on an OPEN z-like step (closed faces off,
-      ! so the window is the whole column and fillers are paired).
+      ! Layer T/S from the FULL native column (`rdb_vl_column_conc`): a vanished layer reads its
+      ! donor's concentration, so a layer taken to (or below) zero cannot put a stale or extreme T/S
+      ! into the face on an OPEN z-like step (window = whole column, fillers paired).
       do k = 1, nz
          hs(k) = h_col(k)
          qs(k) = thtr_col(k)
@@ -869,15 +840,11 @@ contains
 
    pure subroutine redi_face_coeffs(nz, ns, kb, kt, hL, tL, sL, hR, tR, sR, eos, &
                                     PoLo, PoRo, KoLo, KoRo, hEffo)
-      !! The per-face Phase-A core: build both columns TOP-DOWN on the open
-      !! window `kb..kt` (the whole column off the closed-face path), run the
-      !! sweep on its `nk = kt-kb+1` layers, and store PoL/PoR/KoL/KoR/hEff in
-      !! the FULL top-down frame (`Ko + nz - kt`).  The k-flip is confined to
-      !! the Phase-B scatter; keeping Po/Ko top-down here lets the flux re-use
-      !! the sweep's interface-edge convention with no position arithmetic on
-      !! the flipped frame.  A short window (`nk < nz`) leaves `2*(nz-nk)`
-      !! trailing surfaces, filled as inert padding: the last surface
-      !! repeated and `hEff = 0`, which Phase B skips.
+      !! The per-face Phase-A core: build both columns TOP-DOWN on the open window `kb..kt` (the
+      !! whole column off the closed-face path), run the sweep on its `nk = kt-kb+1` layers, and
+      !! store PoL/PoR/KoL/KoR/hEff in the FULL top-down frame (`Ko + nz - kt`).  The k-flip is
+      !! confined to the Phase-B scatter.  A short window (`nk < nz`) leaves `2*(nz-nk)` trailing
+      !! surfaces as inert padding: the last surface repeated and `hEff = 0`, which Phase B skips.
       !$acc routine seq
       integer, intent(in) :: nz, ns
       integer, intent(in) :: kb, kt
@@ -902,12 +869,9 @@ contains
       call redi_neutral_positions_continuous(nk, Pl, Tli, Sli, dRdTl, dRdSl, &
                                              Pr, Tri, Sri, dRdTr, dRdSr, &
                                              PoLo, PoRo, KoLo, KoRo, hEffo)
-      ! The continuous sweep computes hEff from interface-PRESSURE differences
-      ! (Pa, since the position coordinate is the hydrostatic pressure
-      ! g*rho0*h), but the flux divergence and Coef consume hEff in THICKNESS
-      ! units (m).  Convert Pa -> m by dividing by H_to_pa = g*rho0 (MOM6
-      ! neutral_diffusion lines ~588: uhEff /= H_to_pa).  Po/Ko stay TOP-DOWN;
-      ! the only k-flip is the Phase-B scatter.
+      ! The continuous sweep computes hEff from interface-PRESSURE differences (Pa, the position
+      ! coordinate being g*rho0*h), but the flux divergence and Coef consume hEff in THICKNESS units
+      ! (m): divide by H_to_pa = g*rho0 (MOM6 neutral_diffusion `uhEff /= H_to_pa`).
       pa_to_h = 1.0_wp/(GRAVITY*eos%rho0)
       do ks = 1, nsw - 1
          hEffo(ks) = hEffo(ks)*pa_to_h
@@ -1195,17 +1159,13 @@ contains
       real(wp), intent(in), optional :: khtr_v_ext(:, :)
          !! VarMix per-face KhTr at v-faces `(nx, ny+1)` (m^2/s).
       type(ocean_bc_state_t), intent(in), optional :: bc
-         !! Per-edge OBC tags.  No along-isopycnal flux crosses a
-         !! no-normal-flow (`OBC_WALL`) physical-domain boundary face — else
-         !! Redi bleeds tracer into the ghost halo.  An OPEN (tracer-open)
-         !! edge KEEPS its face flux, read against the OBC-filled ghost column
-         !! — MOM6 `neutral_diffusion` gates its faces on `G%mask2dCu`, which
-         !! `open_boundary_impose_land_mask` leaves at 1 on an open segment's
-         !! normal face (it zeroes only `OBCmaskCu` there), so neutral
-         !! diffusion exchanges tracer with the exterior; that exchange is
-         !! booked in `*_budget_hdiff` below so the closed budget stays
-         !! closed.  An MPI seam (`has_* = .false.`) is never a wall.
-         !! Absent ⇒ all edges WALL.
+         !! Per-edge OBC tags.  No along-isopycnal flux crosses a no-normal-flow (`OBC_WALL`)
+         !! physical-domain boundary face (else Redi bleeds tracer into the ghost halo).  An OPEN
+         !! (tracer-open) edge KEEPS its face flux, read against the OBC-filled ghost column (MOM6
+         !! `neutral_diffusion` gates its faces on `G%mask2dCu`, which stays 1 on an open segment's
+         !! normal face), so neutral diffusion exchanges tracer with the exterior; that exchange is
+         !! booked in `*_budget_hdiff` so the closed budget stays closed.  An MPI seam
+         !! (`has_* = .false.`) is never a wall.  Absent => all edges WALL.
       integer :: nx, ny, nz, it, pass, n_itt
       integer :: nghost, nxp, nyp
       logical :: use_ext, wall_w, wall_e, wall_s, wall_n, use_cap
@@ -1225,13 +1185,11 @@ contains
       nghost = grid%nghost
       nxp = grid%nx_phys
       nyp = grid%ny_phys
-      ! Which physical-domain edges are no-normal-flow walls (default closed).
-      ! The edge tags are GLOBAL: under a domain decomposition a tile edge
-      ! that is not a physical domain edge (`.not. bc%has_*`) is an MPI
-      ! seam, which the neutral flux must cross exactly as an interior face
-      ! does — keyed on the tag alone, a wall-tagged edge would close every
-      ! seam parallel to it (`test_ocean_decomp_bitid_mpi`, 1x2 split).
-      ! Single rank: `has_* = .true.` ⇒ unchanged.
+      ! Which physical-domain edges are no-normal-flow walls (default closed).  The edge tags are
+      ! GLOBAL: under a domain decomposition a tile edge that is not a physical domain edge
+      ! (`.not. bc%has_*`) is an MPI seam, which the neutral flux must cross as an interior face
+      ! does (keyed on the tag alone, a wall-tagged edge would close every seam parallel to it;
+      ! `test_ocean_decomp_bitid_mpi`).  Single rank: `has_* = .true.` => unchanged.
       wall_w = .true.
       wall_e = .true.
       wall_s = .true.
@@ -1314,13 +1272,11 @@ contains
                                       this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
                                       this%uKb, this%uKt, this%vKb, this%vKt, &
                                       metrics%use_closed_faces, use_cap, cfl_cap, n_itt)
-            ! Closed-budget bookkeeping (salt / heat): fold the realised Redi
-            ! change into the same lateral-diffusion accumulator `tracer_hdiff`
-            ! uses.  Interior faces cancel in the interior sum, so what survives
-            ! is exactly the flux through the OPEN physical faces — the term the
-            ! console `out` column must carry.  `c - tr_snap` is the realised
-            ! increment and is exact (Sterbenz: the two are within a factor 2).
-            ! Per pass the increments simply add.
+            ! Closed-budget bookkeeping (salt / heat): fold the realised Redi change into the same
+            ! lateral-diffusion accumulator `tracer_hdiff` uses.  Interior faces cancel in the interior
+            ! sum, leaving the flux through the OPEN physical faces, which the console `out` column must
+            ! carry.  `c - tr_snap` is the realised increment and is exact (Sterbenz); per pass the
+            ! increments add.
             select case (ms%tracers(it)%budget_id)
             case (TRACER_BUDGET_SALT)
                call redi_budget_accumulate(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, this%tr_snap, &
