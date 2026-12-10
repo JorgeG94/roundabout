@@ -1,75 +1,48 @@
-!! Ice-thickness-distribution (ITD) restore: adjust_ice_categories (PR 4a).
+!! Ice-thickness-distribution (ITD) restore: adjust_ice_categories.
 module rdb_ice_itd
-   !! Port of SIS2 `adjust_ice_categories` (`SIS_transport.F90:611-891`,
-   !! Apache-2.0). SIS2's shipped algorithm is NOT the Lipscomb (2001)
-   !! linear-profile remap — that is a `SIS_transport.F90:737` TODO
-   !! comment, never code. What SIS2 actually runs (and what this module
-   !! ports) is the *"for now move all of it"* WHOLE-CATEGORY shift: when
-   !! a category's mean ice mass crosses a bin boundary, its ENTIRE
-   !! area+mass moves to the adjacent category, merged into that
-   !! category's existing area+mass via an area-weighted destination-
-   !! thickness average (mass AND area conserving, SIS2:730-741) with
-   !! upwind mass-weighted tracer mixing (equivalent in effect to SIS2's
-   !! deferred `advect_tracers_thicker`, `SIS_tracer_advect.F90:1791-1850`
-   !! — each category boundary is visited once per pass in a fixed order
-   !! with running masses, so a single closed-form mass-weighted mix at
-   !! the transfer site reproduces the same result; verified by the
-   !! validated Python prototype, `tmp_local_artifacts/proto_itd_adjust.py`).
+   !! Port of SIS2 `adjust_ice_categories` (`SIS_transport.F90:611-891`, Apache-2.0).  SIS2's shipped
+   !! algorithm is NOT the Lipscomb (2001) linear-profile remap (that is a TODO comment at
+   !! `SIS_transport.F90:737`) but the *"for now move all of it"* WHOLE-CATEGORY shift: when a
+   !! category's mean ice mass crosses a bin boundary, its ENTIRE area+mass moves to the adjacent
+   !! category, merged into that category's existing area+mass via an area-weighted destination-thickness
+   !! average (mass AND area conserving, SIS2:730-741) with upwind mass-weighted tracer mixing.  That
+   !! mixing is equivalent to SIS2's `advect_tracers_thicker` (`SIS_tracer_advect.F90:1791-1850`): each
+   !! category boundary is visited once per pass in a fixed order with running masses, so one
+   !! closed-form mass-weighted mix at the transfer site gives the same result.
    !!
-   !! Ported with `ice_cover_discard = -1` (off, SIS2 default),
-   !! `ocean_part_min = 0`, `inconsistent_cover_bug = .false.` (i.e. DO
-   !! the open-water resum).
+   !! Ported with `ice_cover_discard = -1` (off, SIS2 default), `ocean_part_min = 0`,
+   !! `inconsistent_cover_bug = .false.` (i.e. DO the open-water resum).
    !!
-   !! Algorithm per cell (all steps operate on the SAME category array —
-   !! order matters, see the docstrings of each impl step below):
-   !!   1. Massless cleanup (SIS2:664-685): any category with
-   !!      `m_ice <= 0` has its area returned to open water (flagged for
-   !!      the final resum, not applied immediately).
-   !!   2. Upward pass, `c = 1..ncat-1` ascending (SIS2:714-767): a
-   !!      category whose ice mass exceeds ITS OWN upper bin edge
-   !!      (`mh_lim(c+1)`) moves ALL its area+mass into category `c+1`.
-   !!   3. Downward pass, `c = ncat..2` descending (SIS2:786-839): mirror
-   !!      of step 2 — a category whose ice mass falls below its OWN
-   !!      lower bin edge (`mh_lim(c)`) moves ALL its area+mass into
+   !! Algorithm per cell (all steps operate on the SAME category array; order matters):
+   !!   1. Massless cleanup (SIS2:664-685): any category with `m_ice <= 0` has its area returned to
+   !!      open water (flagged for the final resum, not applied immediately).
+   !!   2. Upward pass, `c = 1..ncat-1` ascending (SIS2:714-767): a category whose ice mass exceeds ITS
+   !!      OWN upper bin edge (`mh_lim(c+1)`) moves ALL its area+mass into category `c+1`.
+   !!   3. Downward pass, `c = ncat..2` descending (SIS2:786-839): mirror of step 2 -- a category whose
+   !!      ice mass falls below its OWN lower bin edge (`mh_lim(c)`) moves ALL its area+mass into
    !!      category `c-1`.
-   !!   4. Cat-1 minimum-thickness compress (SIS2:850-864): category 1 has
-   !!      no category below it to demote into (`mh_lim(1) > 0` is the
-   !!      physical floor), so instead of a transfer it AREA-SHRINKS:
-   !!      `part(1) *= m_ice(1)/mh_lim(1)`, pinning `m_ice(1)` at the
-   !!      floor (mass- and per-remaining-area-tracer-conserving; the
-   !!      lost area returns to open water via the resum).
-   !!   5. Open-water resum (SIS2:874-889): only if step 1 or step 4
-   !!      fired (the up/down transfers of steps 2-3 preserve `Σ part`
-   !!      exactly, add/subtract the same `part_trans` on both sides, so
-   !!      they never need a resum) — `part(0) = max(1 - Σ_{c=1..ncat}
+   !!   4. Cat-1 minimum-thickness compress (SIS2:850-864): category 1 has no category below it, so it
+   !!      AREA-SHRINKS, `part(1) *= m_ice(1)/mh_lim(1)`, pinning `m_ice(1)` at the floor `mh_lim(1) > 0`
+   !!      (mass- and per-remaining-area-tracer-conserving; the lost area returns to open water via the
+   !!      resum).
+   !!   5. Open-water resum (SIS2:874-889): only if step 1 or 4 fired (steps 2-3 add and subtract the
+   !!      same `part_trans` on both sides, so `Σ part` is exact) -- `part(0) = max(1 - Σ_{c=1..ncat}
    !!      part(c), 0)`.
    !!
-   !! Deliberately NOT ported (SIS2 features orthogonal to the "for now
-   !! move all of it" shift, or infra this branch does not have yet):
-   !! melt ponds (no pond state on `ocean_sea_ice_t`), `t_surf` category
-   !! remap (`tsurf_out` here is per-thermo-window scratch, recomputed
-   !! from scratch every step — nothing to remap), `ice_cover_discard`
-   !! (SIS2 default off), the FATAL input-consistency checks (a GPU
-   !! `do concurrent` kernel cannot abort mid-loop — negative mass /
-   !! snow-on-no-ice is treated as "massless", the same taxonomy as step
-   !! 1), and SIS2's `do_j` per-row early-exit optimisation (the per-cell
-   !! `if` gate below is the DC-kernel equivalent). Ridging is a SEPARATE,
-   !! still-unported gap — NOT closed by `compress_ice` (PR 4b,
-   !! `rdb_ice_transport`): `compress_ice` is SIS2's own
-   !! `DO_RIDGING=.false.` fallback (area compaction, in-category, zero
-   !! energetic cost), not the participation/redistribution ridging
-   !! scheme SIS2 ships as an Icepack wrapper (`ice_ridge.F90`, default
-   !! off). See `docs/CAPABILITIES_AND_LIMITATIONS.md` "Sea ice" for the
-   !! physical consequence.
+   !! Deliberately NOT ported: melt ponds (no pond state on `ocean_sea_ice_t`), the `t_surf` category
+   !! remap (`tsurf_out` is per-thermo-window scratch), `ice_cover_discard` (SIS2 default off), the
+   !! FATAL input-consistency checks (a GPU `do concurrent` kernel cannot abort mid-loop; negative mass
+   !! or snow-on-no-ice is treated as "massless", as in step 1) and SIS2's `do_j` per-row early exit
+   !! (the per-cell `if` gate is the DC-kernel equivalent).  Ridging is not in this module:
+   !! `compress_ice` (`rdb_ice_transport`) is SIS2's own `DO_RIDGING=.false.` fallback (in-category
+   !! area compaction, zero energetic cost), not the participation/redistribution ridging of SIS2's
+   !! Icepack wrapper (`ice_ridge.F90`, default off).  See `docs/CAPABILITIES_AND_LIMITATIONS.md`
+   !! "Sea ice".
    !!
-   !! **ncat==1 short-circuit (bit-identity contract, module docstring of
-   !! `rdb_ice_state`)**: the outer shim returns immediately when
-   !! `ice%ncat == 1` — the legacy lumped mode never runs any part of this
-   !! module, by construction (not by an exactness argument). SIS2 itself
-   !! would still run the cat-1 compress at nCat=1 (`mh_lim(1) = 1e-10 m`
-   !! makes it physically unreachable in practice), but skipping it
-   !! outright is the simplest statement of "ncat=1 is untouched" and is
-   !! the explicit contract this branch commits to.
+   !! **ncat==1 short-circuit (bit-identity contract, module docstring of `rdb_ice_state`)**: the outer
+   !! shim returns immediately when `ice%ncat == 1`, so the lumped mode never runs any part of this
+   !! module, by construction.  (SIS2 would still run the cat-1 compress there; `mh_lim(1) = 1e-10 m`
+   !! makes it unreachable in practice.)
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -82,11 +55,9 @@ module rdb_ice_itd
 contains
 
    pure subroutine ice_adjust_categories(grid, ms, ice)
-      !! Outer shim (outer-shim + flat-impl pattern). No-op when the ice
-      !! slot is not live (`is_init` gate) or when `ice%ncat == 1` (the
-      !! legacy-mode bit-identity contract — see module docstring). No
-      !! `dt`/`eos` needed: this is a pure area/mass reshuffle, no
-      !! thermodynamics.
+      !! Outer shim (outer-shim + flat-impl pattern).  No-op when the ice slot is not live (`is_init`
+      !! gate) or when `ice%ncat == 1` (bit-identity contract, see module docstring).  A pure area/mass
+      !! reshuffle: no `dt`/`eos`.
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(in) :: ms
          !! READ-ONLY: only `wet_mask` is read (the gate).
@@ -104,17 +75,10 @@ contains
    pure subroutine ice_adjust_categories_impl(wet_mask, part_size, m_ice, m_snow, &
                                               enth_ice, enth_snow, sal_ice, mh_lim, &
                                               nghost, ncat, nk, nx, ny)
-      !! Device kernel: ONE `do concurrent(j, i)` over PHYSICAL cells
-      !! (ghosts excluded), `wet_mask > 0.5` inner gate (never a masked DC
-      !! header), serial `cat` loops inside — each cell touches only its
-      !! own `(i, j, :)` slice, race-free. No per-cell gather into local
-      !! category-sized arrays (avoids register pressure and any
-      !! compile-time `ncat` cap, unlike the `ICE_NK_MAX`-capped
-      !! PER-LAYER arrays elsewhere in the ice model) — scalar
-      !! temporaries only, all declared in `local(...)`.
-      !!
-      !! Decl-order: all integer dims declared before the explicit-shape
-      !! arrays that use them. No locals named after intrinsics.
+      !! Device kernel: ONE `do concurrent(j, i)` over PHYSICAL cells (ghosts excluded), `wet_mask > 0.5`
+      !! inner gate (never a masked DC header), serial `cat` loops inside; each cell touches only its own
+      !! `(i, j, :)` slice.  Scalar temporaries only (no per-cell gather into category-sized arrays:
+      !! register pressure, and no compile-time `ncat` cap).
       integer, intent(in) :: nghost, ncat, nk, nx, ny
          !! Grid + category + layer extents (declared first — decl-order).
       real(wp), intent(in) :: wet_mask(nx, ny)

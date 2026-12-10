@@ -1,11 +1,10 @@
 !! Ocean open-boundary condition types.
 module rdb_ocean_boundary_types
-   !! Type taxonomy + per-edge BC config + the composed slot on `ocean_state_t`.
-   !! Six BC types implemented end-to-end (WALL, OPEN, TIDAL, CLAMPED, SPONGE,
-   !! CHAPMAN); INFLOW/DISCHARGE/NESTED tags are declared for cross-backend
-   !! alignment but `error stop` if encountered. Per-edge granularity: each of
-   !! the four outer edges carries one `ocean_bc_face_tag_t`, read independently
-   !! by the dispatch helpers in `rdb_ocean_boundary`.
+   !! Type taxonomy + per-edge BC config + the composed slot on `ocean_state_t`.  Six BC types are
+   !! implemented end-to-end (WALL, OPEN, TIDAL, CLAMPED, SPONGE, CHAPMAN); INFLOW/DISCHARGE/NESTED
+   !! tags are declared but `error stop` if encountered.  Per-edge granularity: each of the four outer
+   !! edges carries one `ocean_bc_face_tag_t`, read independently by the dispatch helpers in
+   !! `rdb_ocean_boundary`.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_tide_astro, only: TIDE_OMEGA, TIDES_CATALOG_SIZE
@@ -38,8 +37,7 @@ module rdb_ocean_boundary_types
       !! nearest match signals an unknown constituent (fail-loud at setup).
 
    ! ---- BC type tags ----
-   ! Numbered to mirror the coastal taxonomy (rdb_boundary_types.F90) so
-   ! config strings parse to the same integer on either backend.
+   ! One integer tag per BC type; config strings parse to these.
    integer, parameter, public :: OBC_WALL = 1
       !! Closed wall (hard-zero). Default for every edge.
    integer, parameter, public :: OBC_OPEN = 2
@@ -67,8 +65,7 @@ module rdb_ocean_boundary_types
       !! Ghost-wrap periodic boundary: ghost columns/rows hold copies of the
       !! opposite interior so kernels see a seamless domain. Requires
       !! `nghost >= 3` (PPM + biharmonic stencil) and must be paired
-      !! (west ⟺ east; south ⟺ north). Cannot combine with OBC_SPONGE on the
-      !! same edge. Keep tag in sync with coastal rdb_boundary_types.F90.
+      !! same edge.
    integer, parameter, public :: OBC_TRIPOLAR_FOLD = 11
       !! Tripolar north-fold seam (Murray 1996). NORTH edge only. The fold
       !! exchange (`rdb_ocean_fold`) halo-fills the north ghost rows
@@ -76,16 +73,12 @@ module rdb_ocean_boundary_types
       !! projects the on-line v/corner row. Requires `grid_config="tripolar"`
       !! and periodic west/east (fold reads already-wrapped corner columns).
    integer, parameter, public :: OBC_INVALID = -1
-      !! Sentinel returned by `ocean_bc_type_from_string` for an
-      !! unrecognised edge string (PR-6 fail-loud).  A misspelled edge
-      !! must NOT silently close the boundary to a wall — the user asked
-      !! for a specific (often open) boundary and a wall reflects every
-      !! outgoing gravity wave, a materially different model with no
-      !! message.  `validate_config` rejects it before `configure_ocean_bc`
-      !! ever consumes the parse result.
+      !! Sentinel returned by `ocean_bc_type_from_string` for an unrecognised edge string.  A misspelled
+      !! edge must NOT silently close the boundary to a wall (a wall reflects every outgoing gravity wave,
+      !! a materially different model with no message); `validate_config` rejects it before
+      !! `configure_ocean_bc` consumes the parse result.
 
-   ! Multi-constituent tidal forcing — width matches coastal so one
-   ! TPXO/FES table feeds both backends.
+   ! Multi-constituent tidal forcing: one TPXO/FES table feeds every edge.
    integer, parameter, public :: OBC_MAX_TIDAL_CONSTITUENTS = 8
 
    ! ---- Per-edge tag ----
@@ -119,12 +112,10 @@ module rdb_ocean_boundary_types
       integer  :: sponge_width = 0
       real(wp) :: sponge_strength = 0.0_wp
       logical  :: sponge_relax_tracers = .false.
-         !! When .true. the legacy band sponge relaxes tracer `c`
-         !! (concentration held toward `clamped_tracer(:)`, mass `h_layer`
-         !! left untouched) in the edge band. Default .false. is
-         !! bit-identical. `h_layer` relaxation is a separate, map-driven
-         !! capability gated by `[ocean.sponge] relax_h` (PR-23b),
-         !! restricted to `VCOORD_LAGRANGIAN` — see `rdb_ocean_sponge.F90`.
+         !! When .true. the band sponge relaxes tracer `c` (concentration held toward `clamped_tracer(:)`,
+         !! mass `h_layer` left untouched) in the edge band.  Default .false. is bit-identical.  `h_layer`
+         !! relaxation is a separate, map-driven capability gated by `[ocean.sponge] relax_h`, restricted to
+         !! `VCOORD_LAGRANGIAN` (see `rdb_ocean_sponge.F90`).
    end type ocean_bc_face_tag_t
 
    ! ---- Composed slot on ocean_state_t ----
@@ -154,11 +145,9 @@ module rdb_ocean_boundary_types
          !! own tile.  (`ocean_bc_state_set_edges` re-derives it once the
          !! decomposition is known.)  Default .false. is bit-identical.
       logical :: has_west = .true.
-         !! False when the west edge of this subdomain is an MPI seam (a
-         !! neighbouring rank owns the cells beyond it), true when it is a
-         !! physical domain edge.  Set from decomp%has_west at BC configure.
-         !! Default .true. => single-rank / physical-edge behaviour
-         !! (bit-identical to the pre-decomp code).
+         !! False when the west edge of this subdomain is an MPI seam (a neighbouring rank owns the cells
+         !! beyond it), true when it is a physical domain edge.  Set from decomp%has_west at BC configure.
+         !! Default .true. => single-rank / physical-edge behaviour.
       logical :: has_east = .true.
          !! False when the east edge of this subdomain is an MPI seam; true
          !! when it is a physical domain edge.  (analogous to has_west)
@@ -177,10 +166,8 @@ module rdb_ocean_boundary_types
          !! legacy static-phase sum. When .true. the phase convention flips: the
          !! Greenwich phase `tidal_phase` becomes a LAG (subtracted).
 
-      ! Persistent Chapman state — previous-timestep η at the wet side of each
-      ! open edge. Per-cell `eta_old_<edge>(:)` arrays are declared for a
-      ! future per-face adaptive Orlanski; currently unallocated (scalar
-      ! Chapman on edge-mean η is used instead).
+      ! Persistent Chapman state: previous-timestep η at the wet side of each open edge.  The per-cell
+      ! `eta_old_<edge>(:)` arrays are currently unallocated (scalar Chapman on edge-mean η is used).
       real(wp), allocatable :: eta_old_west(:), eta_old_east(:)
       real(wp), allocatable :: eta_old_south(:), eta_old_north(:)
 
@@ -469,12 +456,12 @@ contains
       if (allocated(this%eta_old_east)) deallocate (this%eta_old_east)
       if (allocated(this%eta_old_south)) deallocate (this%eta_old_south)
       if (allocated(this%eta_old_north)) deallocate (this%eta_old_north)
-      ! Reservoir arrays (§1, v2).
+      ! Reservoir arrays.
       if (allocated(this%tres_west)) deallocate (this%tres_west)
       if (allocated(this%tres_east)) deallocate (this%tres_east)
       if (allocated(this%tres_south)) deallocate (this%tres_south)
       if (allocated(this%tres_north)) deallocate (this%tres_north)
-      ! Orlanski radiation arrays (§2, v2).
+      ! Orlanski radiation arrays.
       if (allocated(this%rx_west)) deallocate (this%rx_west)
       if (allocated(this%rx_east)) deallocate (this%rx_east)
       if (allocated(this%rx_south)) deallocate (this%rx_south)
@@ -505,8 +492,8 @@ contains
       !! the component attach.  Reverse applies on exit (components first, parent
       !! last).  Missing the parent copyin causes UVM-page-fault per DC launch.
       !!
-      !! The reservoir arrays (§1) and Orlanski radiation arrays (§2) are mapped;
-      !! the data_* buffers remain host-only (not consumed by device kernels).
+      !! The reservoir and Orlanski radiation arrays are mapped; the data_* buffers remain host-only (not
+      !! consumed by device kernels).
       type(ocean_bc_state_t), intent(inout) :: this
       if (.not. this%is_init) return
       !$acc enter data copyin(this)
@@ -578,7 +565,7 @@ contains
       if (allocated(this%rx_west)) then
          !$acc exit data delete(this%rx_west)
       end if
-      ! Reservoir arrays (§1, v2).
+      ! Reservoir arrays.
       if (allocated(this%tres_north)) then
          !$acc exit data delete(this%tres_north)
       end if
@@ -673,12 +660,10 @@ contains
    end subroutine ocean_bc_state_set_topology
 
    pure function ocean_bc_type_from_string(name) result(bc_type)
-      !! Convert a config-input edge string → integer OBC tag.
-      !! Case-INSENSITIVE (`to_lower`), so "OPEN"/"Open"/"open" all parse
-      !! to `OBC_OPEN`.  An unrecognised name returns `OBC_INVALID`
-      !! (PR-6 fail-loud): a typo must NOT silently close the boundary to
-      !! a wall.  `validate_config` rejects `OBC_INVALID` (naming the
-      !! edge) before `configure_ocean_bc` consumes any parse result, so
+      !! Convert a config-input edge string → integer OBC tag.  Case-INSENSITIVE (`to_lower`), so
+      !! "OPEN"/"Open"/"open" all parse to `OBC_OPEN`.  An unrecognised name returns `OBC_INVALID`: a typo
+      !! must NOT silently close the boundary to a wall.  `validate_config` rejects `OBC_INVALID` (naming
+      !! the edge) before `configure_ocean_bc` consumes any parse result.
       !! no production caller ever sees the sentinel at a live edge.
       character(len=*), intent(in) :: name
       integer :: bc_type

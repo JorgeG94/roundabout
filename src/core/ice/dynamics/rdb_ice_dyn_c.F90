@@ -1,78 +1,56 @@
 module rdb_ice_dyn_c
-   !! Engine driver of the CICE6 C-grid EVP dynamics under the SIS2-derived ice
-   !! state (`[ocean.ice_dyn] dyn_scheme = "cice_c"`, CICE6 port D9.2): the
-   !! coupling kernels that feed `rdb_ice_evp_c` from the ocean state and the
-   !! ice aggregates, the subcycle loop with the face halo, and the hand-off of
-   !! the ice-ocean stress.  The solver is Lemieux et al. (2024) (see
-   !! `rdb_ice_evp_c`); the coupling follows the C-grid design of the port plan
-   !! (sea-surface tilt from the ocean surface height at the faces, ocean
-   !! velocity at the faces, `strocnT` from the face stress per ice area).
-   !!
+   !! Engine driver of the CICE6 C-grid EVP dynamics under the SIS2-derived ice state
+   !! (`[ocean.ice_dyn] dyn_scheme = "cice_c"`, port D9.2): the coupling kernels that feed
+   !! `rdb_ice_evp_c` from the ocean state and the ice aggregates, the subcycle loop with the face
+   !! halo, and the ice-ocean stress.  Solver: Lemieux et al. (2024) (see `rdb_ice_evp_c`).
    !! Roundabout-original (no upstream code).
    !!
-   !! **Index map** (see `rdb_ice_cgrid_metrics`): `E(i,j) = u(i+1,j)` is the
-   !! east face of `T(i,j)`, `N(i,j) = v(i,j+1)` its north face.  The ice
-   !! velocity is `ocean_sea_ice_t%u_ice/v_ice`, the arrays the category
-   !! transport already reads, so the transport follows the new velocities with
-   !! no further wiring.
+   !! **Index map** (see `rdb_ice_cgrid_metrics`): `E(i,j) = u(i+1,j)` is the east face of `T(i,j)`,
+   !! `N(i,j) = v(i,j+1)` its north face.  The ice velocity is `ocean_sea_ice_t%u_ice/v_ice`, the arrays
+   !! the category transport reads.
    !!
-   !! **Ice state seen by the solver.**  The scheme-neutral aggregates of the
-   !! ice slot (`aice`, `vice`, `vsno`, `aice0`, filled by `ice_aggregates_fill`
-   !! after every thermodynamics window; ghosts valid) with the density of the state that
-   !! filled them: the SIS2 column densities (905/330) under `scheme = "sis2"` and the CICE parameter
-   !! densities (`rhoi` 917, `rhos` 330) under `scheme = "cice"`, so the mass the dynamics moves is the mass of the state.  The strength is
-   !! the Hibler (1979) strength of the aggregates (`kstrength = 0`); the start
-   !! of the step concentration is the current one (the dynamics runs on the
-   !! state it finds).
+   !! **Ice state seen by the solver.**  The scheme-neutral aggregates of the ice slot (`aice`, `vice`,
+   !! `vsno`, `aice0`, filled by `ice_aggregates_fill` after every thermodynamics window; ghosts valid)
+   !! with the densities of the state that filled them: the SIS2 column densities (905/330) under
+   !! `scheme = "sis2"`, the CICE parameter densities (`rhoi` 917, `rhos` 330) under `scheme = "cice"`.
+   !! The strength is the Hibler (1979) strength of the aggregates (`kstrength = 0`); the start-of-step
+   !! concentration is the current one.
    !!
    !! **One step** (`ice_dyn_c_step`), all kernels device-resident:
    !!
    !!   1. `ssh = sum_k h_layer - b` at T (one launch);
-   !!   2. the inputs at E and N in ONE launch over the owned cells: Coriolis
-   !!      (mean of the two end-point corner values of the face), sea-surface
-   !!      slope `(ssh(i+1) - ssh(i))/dxCu` (and `dyCv` in y), wind stress on the
-   !!      ice (the snapshot `tau_a` weighted by the face ice concentration, the
-   !!      concentration weighting the drag uses, so the momentum budget of the
-   !!      pair ice + ocean closes at fractional cover), the ocean velocity
-   !!      component along each face from the surface layer of the face and the
-   !!      tangential one as the area-weighted mean of the four surrounding faces
-   !!      (the same weights the solver uses for the ice velocity).  The
-   !!      surface layer of a face is the first LIVE layer at or below
-   !!      `k_top_u/v` of both neighbouring columns;
-   !!   3. `ice_evp_c_prep`, the face halo, `ndte` subcycles of
-   !!      `ice_evp_c_substep` with `ice_halo_faces` after each, the average and
-   !!      `ice_evp_c_finish` (the strain-rate diagnostics, `strocnxE/yN`, the
-   !!      velocity guard);
-   !!   4. the face stress per ice area, the mirrors of the two face masks and
-   !!      `strocnT` (fold-blind: the face stresses are exchanged as centre fields, valid
-   !!      because only the west/south neighbours are read; see the comment at the exchange;
-   !!      per ice area at T: `0.5 (w_E(i-1) A_E(i-1) + w_E(i) A_E(i))
-   !!      / A_T`, `w = strocn/ai` where `ai > puny`; the division by the face
-   !!      area comes BEFORE the average to T);
-   !!   5. one reduction of the error words; a fatal bit (`ICE_ERR_DYN_VEL` for
-   !!      a non-finite or above-cap velocity, the strength guard, ...) aborts
-   !!      through `ice_err_enforce` -- nothing is ever clamped.
+   !!   2. the inputs at E and N in ONE launch over the owned cells: Coriolis (mean of the two end-point
+   !!      corner values), sea-surface slope `(ssh(i+1) - ssh(i))/dxCu` (`dyCv` in y), wind stress on the
+   !!      ice (snapshot `tau_a` weighted by the face ice concentration, so the ice + ocean momentum
+   !!      budget closes at fractional cover), the ocean velocity along each face from the face's
+   !!      surface layer (first LIVE layer at or below `k_top_u/v` of both columns) and the tangential
+   !!      one as the area-weighted mean of the four surrounding faces (the solver's weights);
+   !!   3. `ice_evp_c_prep`, the face halo, `ndte` subcycles of `ice_evp_c_substep` with
+   !!      `ice_halo_faces` after each, the average and `ice_evp_c_finish` (strain-rate diagnostics,
+   !!      `strocnxE/yN`, velocity guard);
+   !!   4. the face stress per ice area, the mirrors of the two face masks and `strocnT`: per ice area
+   !!      at T, `0.5 (w_E(i-1) A_E(i-1) + w_E(i) A_E(i)) / A_T`, `w = strocn/ai` where `ai > puny`;
+   !!      the division by the face area comes BEFORE the average to T.  Fold-blind: the face stresses
+   !!      are exchanged as centre fields, valid because only the west/south neighbours are read;
+   !!   5. one reduction of the error words; a fatal bit (`ICE_ERR_DYN_VEL` for a non-finite or
+   !!      above-cap velocity, the strength guard, ...) aborts through `ice_err_enforce`; nothing is
+   !!      ever clamped.
    !!
-   !! The hand-off of `-strocn` to the ocean surface stress is
-   !! `ice_ocean_stress_flux_c` (`rdb_ice_ocean_coupler`).
+   !! The ice-ocean stress hand-off (`-strocn`) is `ice_ocean_stress_flux_c` (`rdb_ice_ocean_coupler`).
    !!
    !! Any rank count (D9.4: the face pair is exchanged every subcycle, `nghost >= 3`; under
    !! `scheme = "cice"` the whole ice step runs on several ranks too); a tripolar north fold is
-   !! supported (D9.3, `px > 1` too).  The face halo of every
-   !! subcycle is `ice_halo_faces` (`rdb_ice_cgrid_metrics`), which on a periodic
-   !! axis keeps the east/north seam face the solver computes and copies it onto the
-   !! duplicate (the ocean's own wrap goes the other way and would clobber it) and
-   !! then folds the pair across the north seam (vector: negate, the duplicated
-   !! fold-line `v` row projected antisymmetric).  Everything else the solver reads
-   !! beyond the owned cells is recomputed in the ghost ring, or is T state / forcing
-   !! the engine already folds (the aggregates, `h_layer`, `b`, `tau_a`, the ocean
-   !! face velocities; field-by-field table in `rdb_ice_evp_c`).  `ssh` at the north
-   !! ghost row comes from the folded `h_layer` and `b`, so the tilt at the fold-line
-   !! faces is antisymmetric by construction.  Gate: `test_cice_evp_c_fold` (ice only)
-   !! and `tripolar_fold_runs` of `test_cice_dyn_c_engine`.
-   !! For the same reason the blended stress at the west/south seam face is
-   !! copied from the east/north one before the ocean's seam refresh; see
-   !! `ice_ocean_stress_flux_c`.
+   !! supported (D9.3, `px > 1` too).  The face halo of every subcycle is `ice_halo_faces`
+   !! (`rdb_ice_cgrid_metrics`): on a periodic axis it keeps the east/north seam face the solver
+   !! computes and copies it onto the duplicate (the ocean's own wrap goes the other way and would
+   !! clobber it), then folds the pair across the north seam (vector: negate, the duplicated fold-line
+   !! `v` row projected antisymmetric).  Everything else the solver reads beyond the owned cells is
+   !! recomputed in the ghost ring, or is T state / forcing the engine already folds (field-by-field
+   !! table in `rdb_ice_evp_c`).  `ssh` at the north ghost row comes from the folded `h_layer` and `b`,
+   !! so the tilt at the fold-line faces is antisymmetric by construction.  The blended stress at the
+   !! west/south seam face is copied from the east/north one before the ocean's seam refresh (see
+   !! `ice_ocean_stress_flux_c`).  Gates: `test_cice_evp_c_fold`, `tripolar_fold_runs` of
+   !! `test_cice_dyn_c_engine`.
    !!
    !! **Coupling back to the ocean (the 2-dt flip fix).**  The stress handed over by
    !! `ice_ocean_stress_flux_c` is explicit and one step old; on a 1-2 m top layer that
@@ -93,11 +71,9 @@ module rdb_ice_dyn_c
    !! (the corrector spans the full step), an approximation under `ssp_rk2`, the snapshot when
    !! there is no fast loop.  The drag faces are restart state (a file without them: one explicit step).
    !!
-   !! Open ocean boundaries are land for the ice (the dynamics envelope allows
-   !! wall or periodic edges only).  `strocnT_x/y` is restart state with no
-   !! consumer until the basal-heat wiring.  When the ice mass loads the
-   !! surface (`[ocean.psurf] ice_load`) the tilt uses the pressure-loaded surface
-   !! `sum h - b + p_surf/(rho0 g)` (`p_surf`, `inv_rho0_g` of `ice_dyn_c_step`), not `sum h - b`.
+   !! Open ocean boundaries are land for the ice (wall or periodic edges only).  `strocnT_x/y` is
+   !! restart state.  When the ice mass loads the surface (`[ocean.psurf] ice_load`) the tilt uses the
+   !! pressure-loaded surface `sum h - b + p_surf/(rho0 g)` (`p_surf`, `inv_rho0_g` of `ice_dyn_c_step`).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t

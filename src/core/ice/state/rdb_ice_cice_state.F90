@@ -17,60 +17,44 @@ module rdb_ice_cice_state
    !! | `hin_max(0:ncat)` | | m | category bounds |
    !! | `ice_err(nx,ny)` | int32 | | per-cell error word (`rdb_ice_errors`) |
    !!
-   !! **Layer order.**  The ice column is TOP-DOWN (`k = 1` under the surface,
-   !! `k = nilyr` at the ice base): the documented exception to the ocean's
-   !! bottom-up rule (see `rdb_ice_dims` and CLAUDE.md).  `sicen` is stored
-   !! although BL99 never changes it (a prescribed profile), so that every
-   !! tracer routine, the ITD and the restart are index-identical to the
-   !! reference.
+   !! **Layer order.**  The ice column is TOP-DOWN (`k = 1` under the surface, `k = nilyr` at the ice
+   !! base): the documented exception to the ocean's bottom-up rule (see `rdb_ice_dims` and CLAUDE.md).
+   !! `sicen` is stored although BL99 never changes it (a prescribed profile), so every tracer routine,
+   !! the ITD and the restart are index-identical to the reference.
    !!
-   !! **Coexistence with the SIS2 ice.**  The slot is composed into
-   !! `ocean_sea_ice_t%cice` but is never initialised unless
-   !! `scheme = "cice"` is selected, so
-   !! under the default `scheme = "sis2"` nothing here is allocated, mapped or
-   !! registered.
+   !! **Coexistence with the SIS2 ice.**  The slot is composed into `ocean_sea_ice_t%cice` but is never
+   !! initialised unless `scheme = "cice"` is selected; under `scheme = "sis2"` nothing here is
+   !! allocated, mapped or registered.
    !!
-   !! **Device lifecycle** (`mem:separate`): `enter_data` maps the COMPONENT
-   !! arrays (never the aggregate type, whose allocatable descriptors would be
-   !! overwritten by an aggregate update) and the parameter bundle `p` ONCE
-   !! (all scalars).  Kernels reach `p` ONLY by receiving a sub-object as a
-   !! dummy argument (`st%p%c`), never by writing `this%p%c%rhoi` inside a
-   !! `do concurrent` (that would implicitly copy the whole parent, the
-   !! forbidden aggregate pattern); and the parent aggregate must never be
-   !! mapped later (its `p` sub-object is already present: "partially present").
-   !! Persistent state, the aggregates and `ice_err` are `copyin` (host
-   !! initialised or restart-seeded first); the start-of-step copies are
-   !! `copyin` (host zeros until `ice_save_init` writes them).  `exit_data`
-   !! copies the persistent state and aggregates back and deletes the rest.
+   !! **Device lifecycle** (`mem:separate`): `enter_data` maps the COMPONENT arrays (never the aggregate
+   !! type, whose allocatable descriptors an aggregate update would overwrite) and the parameter bundle
+   !! `p` ONCE (all scalars).  Kernels reach `p` ONLY by receiving a sub-object as a dummy argument
+   !! (`st%p%c`), never by writing `this%p%c%rhoi` inside a `do concurrent` (that would implicitly copy
+   !! the whole parent); the parent aggregate must never be mapped later (its `p` sub-object is already
+   !! present: "partially present").  Persistent state, the aggregates and `ice_err` are `copyin` (host
+   !! initialised or restart-seeded first); the start-of-step copies are `copyin` (host zeros until
+   !! `ice_save_init` writes them).  `exit_data` copies the persistent state and aggregates back and
+   !! deletes the rest.
    !!
-   !! **Aggregates and warm starts (for the driver).**  `aice0, aice, vice,
-   !! vsno` are NOT restart state: after a warm-start read they arrive as the
-   !! `init` values (0, 0, 0, `aice0 = 1`), so the driver must call
-   !! `ice_update_state(.true.)` after `enter_data` before anything reads them.
-   !! Outside that, `ice_update_state` is called only at two sites
-   !! per step (after the thermodynamics, and at the close of the step): `aice0` is STATE through transport (D10 writes
-   !! it), so rebuilding it elsewhere would overwrite the transport result.  A
-   !! ghost aggregate holds the aggregate of its own ghost state only when
-   !! `include_ghosts = .true.`; otherwise ghosts need a halo exchange before
-   !! anything reads them.
+   !! **Aggregates and warm starts (for the driver).**  `aice0, aice, vice, vsno` are NOT restart state:
+   !! after a warm-start read they arrive as the `init` values (0, 0, 0, `aice0 = 1`), so the driver
+   !! must call `ice_update_state(.true.)` after `enter_data` before anything reads them.  Otherwise
+   !! `ice_update_state` is called only at two sites per step (after the thermodynamics and at the close
+   !! of the step): `aice0` is STATE through transport, so rebuilding it elsewhere would overwrite the
+   !! transport result.  A ghost aggregate holds the aggregate of its own ghost state only when
+   !! `include_ghosts = .true.`; otherwise ghosts need a halo exchange before anything reads them.
    !!
-   !! **Restart.**  `register_restart` adds the persistent arrays under the v2
-   !! tags (`ice_aicen`, `ice_vicen`, `ice_vsnon`, `ice_Tsfcn`, and the rank-4
-   !! arrays as rank-3 slices `ice_qicen_k<n>`, `ice_sicen_k<n>`,
-   !! `ice_qsnon_k<n>`), all optional, plus the version scalar
-   !! `ice_state_version` (= `ICE_STATE_VERSION`, 2: Icepack layout; the SIS2
-   !! state is version 1 and carries `ice_part_size`).  Full local arrays
-   !! (ghosts included) are written, like every other registry entry.
-   !!
-   !! Every entry is `optional`, so a SIS2 file (no `ice_state_version`) read
-   !! under `scheme = "cice"` would silently cold-start: the PR that makes the
-   !! scheme runnable MUST refuse or convert when `ice_state_version` is not
-   !! found (`reg%entry_found`): `rdb_ice_cice_restart` (`ice_cice_restart_resume`)
-   !! makes that decision (v2 read / SIS2 convert / cold start / refuse), not yet
-   !! called by the engine.  The structure scalars `ice_ncat`, `ice_nilyr`,
-   !! `ice_nslyr` are written with the v2 tags and compared on read.  This slot
-   !! adds 1 + 4 + 2*nilyr + nslyr + 3 entries (23 at nilyr = 7, 25 at the
-   !! maximum nilyr = 8, scalars included) against `MAX_RESTART_ENTRIES = 256` in `rdb_ocean_restart`.
+   !! **Restart.**  `register_restart` adds the persistent arrays under the v2 tags (`ice_aicen`,
+   !! `ice_vicen`, `ice_vsnon`, `ice_Tsfcn`, and the rank-4 arrays as rank-3 slices `ice_qicen_k<n>`,
+   !! `ice_sicen_k<n>`, `ice_qsnon_k<n>`), all optional, plus the version scalar `ice_state_version`
+   !! (= `ICE_STATE_VERSION`, 2: Icepack layout; the SIS2 state is version 1 and carries
+   !! `ice_part_size`).  Full local arrays (ghosts included) are written.  Because every entry is
+   !! `optional`, a SIS2 file read under `scheme = "cice"` would silently cold-start;
+   !! `rdb_ice_cice_restart` (`ice_cice_restart_resume`) decides v2 read / SIS2 convert / cold start /
+   !! refuse from `reg%entry_found`.  The structure scalars `ice_ncat`, `ice_nilyr`, `ice_nslyr` are
+   !! written with the v2 tags and compared on read.  This slot adds 1 + 4 + 2*nilyr + nslyr + 3 entries
+   !! (23 at nilyr = 7, 25 at the maximum nilyr = 8, scalars included) against
+   !! `MAX_RESTART_ENTRIES = 256` in `rdb_ocean_restart`.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t

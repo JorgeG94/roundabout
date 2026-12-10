@@ -1,82 +1,53 @@
-!! Single-column Winton NkIce-layer ice thermodynamics (SIS2 port, PR 3a).
+!! Single-column Winton NkIce-layer ice thermodynamics (SIS2 port).
 module rdb_ice_column
-   !! Port of `ice_temp_SIS2` + `laytemp_SIS2` + `update_lay_enth`
-   !! (SIS2_ice_thm.F90:169-945, Apache-2.0) under the `ICE_CP_BRINE ==
-   !! ICE_CP_ICE` simplification (`rdb_ice_enthalpy` module docstring):
-   !! every per-layer implicit solve and T<->E inversion is a
-   !! closed-form quadratic — no Newton / false-position iteration
-   !! anywhere. Ported line-by-line from the validated stdlib-only
-   !! Python prototype `tmp_local_artifacts/ice_pr3a_prototype/
-   !! sis2_column.py`; when any formula here and SIS2 itself seem to
-   !! disagree, the prototype (which reproduces SIS2's own commented-out
-   !! `col_check` energy-closure diagnostic to ~1e-14 fractional) is
-   !! the tiebreaker.
+   !! Port of `ice_temp_SIS2` + `laytemp_SIS2` + `update_lay_enth` (SIS2_ice_thm.F90:169-945,
+   !! Apache-2.0) under the `ICE_CP_BRINE == ICE_CP_ICE` simplification (`rdb_ice_enthalpy` module
+   !! docstring): every per-layer implicit solve and T<->E inversion is a closed-form quadratic, with
+   !! no Newton / false-position iteration anywhere.  `ICE_CP_BRINE == ICE_CP_ICE` is asserted at slot
+   !! init (`ocean_sea_ice_init`, `rdb_ice_state`), so the unported Newton/false-position branches
+   !! (SIS2_ice_thm.F90:625-692, 837-870, 1876-1933) are unreachable.
    !!
-   !! **Index convention — TRAP #2.** Internal columns are TOP-DOWN,
-   !! identical to SIS2 and the prototype: index `0` = snow, `1..nk` =
-   !! ice, top to bottom. Roundabout's state (`ocean_sea_ice_t`) is
-   !! BOTTOM-UP: `enth_ice(..., 1)` = ice bottom (ocean side),
-   !! `enth_ice(..., nk_ice)` = ice top (atm/snow side). The flip
-   !! happens ONLY at the gather/scatter boundary in `ice_column_step`
-   !! (`local(k) = state(nk+1-k)`, the `kg = nz+1-k` idiom of
-   !! `kappa_shear_column_driver`, rdb_ocean_kappa_shear.F90:366) —
-   !! nothing inside `ice_temp_sis2` / `laytemp_sis2` / `update_lay_enth`
-   !! ever sees the bottom-up convention.
+   !! **Index convention -- TRAP #2.**  Internal columns are TOP-DOWN, as in SIS2: index `0` = snow,
+   !! `1..nk` = ice, top to bottom.  The state (`ocean_sea_ice_t`) is BOTTOM-UP: `enth_ice(..., 1)` =
+   !! ice bottom (ocean side), `enth_ice(..., nk_ice)` = ice top (atm/snow side).  The flip happens ONLY
+   !! at the gather/scatter boundary in `ice_column_step` (`local(k) = state(nk+1-k)`); nothing inside
+   !! `ice_temp_sis2` / `laytemp_sis2` / `update_lay_enth` sees the bottom-up convention.
    !!
-   !! **Ocean-freeze enthalpy — TRAP #1.** The bottom-freeze ocean-side
-   !! enthalpy is the LIQUID formula `ice_enthalpy_liquid(sst, s_surf)`
-   !! (SIS_slow_thermo.F90:981), never the frozen/mushy
-   !! `ice_enth_from_ts(tfw, sice)` — the latter is ~8-9x more negative
-   !! at typical sea-ice salinities, inflating freeze mass per Joule and
-   !! making Stefan growth ~3x too fast. Lands in `ice_column_step`
-   !! step 4 (§3.4).
+   !! **Ocean-freeze enthalpy -- TRAP #1.**  The bottom-freeze ocean-side enthalpy is the LIQUID formula
+   !! `ice_enthalpy_liquid(sst, s_surf)` (SIS_slow_thermo.F90:981), never the frozen/mushy
+   !! `ice_enth_from_ts(tfw, sice)`: the latter is ~8-9x more negative at typical sea-ice salinities,
+   !! inflating freeze mass per Joule and making Stefan growth ~3x too fast.  Used in `ice_column_step`
+   !! step 4.
    !!
-   !! **`fb` is a post-hoc residual, not a matrix BC — TRAP #3.** The
-   !! conduction matrix's bottom row always couples to the freezing
-   !! temperature `tfw` (`cc(nk+1) = 2*kk*dtt`); `fb` (ocean->ice heat
-   !! flux) enters exactly once, AFTER the conservative enthalpy update,
-   !! as `bmelt = bmelt + (dtt*fb - tflux_bot)`. See `ice_temp_sis2`.
+   !! **`fb` is a post-hoc residual, not a matrix BC -- TRAP #3.**  The conduction matrix's bottom row
+   !! always couples to the freezing temperature `tfw` (`cc(nk+1) = 2*kk*dtt`); `fb` (ocean->ice heat
+   !! flux) enters exactly once, AFTER the conservative enthalpy update, as `bmelt = bmelt + (dtt*fb -
+   !! tflux_bot)`.  See `ice_temp_sis2`.
    !!
-   !! **`bb(k)` two-branch live formula — TRAP #4.** Not dead code: see
-   !! `ice_temp_sis2`'s `bb` computation, the `(Cp_brine - Cp_ice)` term
-   !! kept explicit even though it is 0 under the simplification
-   !! (matches the prototype's chosen style, sis2_column.py:214).
+   !! **`bb(k)` two-branch live formula -- TRAP #4.**  Not dead code: the `(Cp_brine - Cp_ice)` term in
+   !! `ice_temp_sis2`'s `bb` is kept explicit even though it is 0 under the simplification.
    !!
-   !! **`nk_ice == 2` quasi-conservative double-pass — TRAP #5.** After
-   !! the up/down tridiagonal estimate, every layer temperature is
-   !! re-solved via `laytemp_sis2` (SIS2_ice_thm.F90:372-388) — this is
-   !! what pulls the Stefan-problem error under 1%; see `ice_temp_sis2`.
-   !! `ICE_CP_BRINE == ICE_CP_ICE` is asserted at slot init
-   !! (`ocean_sea_ice_init`, `rdb_ice_state`) so the unported
-   !! Newton/false-position branches (SIS2_ice_thm.F90:625-692,
-   !! 837-870, 1876-1933) are provably unreachable.
+   !! **`nk_ice == 2` quasi-conservative double-pass -- TRAP #5.**  After the up/down tridiagonal
+   !! estimate, every layer temperature is re-solved via `laytemp_sis2` (SIS2_ice_thm.F90:372-388); this
+   !! pulls the Stefan-problem error under 1%.  See `ice_temp_sis2`.
    !!
-   !! **Snow lands AFTER optics + conduction — TRAP #6 (PR 26).**
-   !! `ice_column_step`'s `snow` argument is added in step 4 (resize,
-   !! via `ice_snow_accumulate`), which runs strictly after step 2
-   !! (optics, `ice_optics_csim4`) and step 3 (conduction,
-   !! `ice_temp_sis2`) already used the PRE-snowfall `m_snow`. This is
-   !! SIS2's fast/slow split (`ice_resize_SIS2` runs after the
-   !! conduction solve, SIS2_ice_thm.F90:1122), NOT an oversight: new
-   !! snow IS meltable in the same window (`ice_top_melt_peel` starts
-   !! at k=0), but its albedo and conduction effect are felt only on
-   !! the NEXT window. Do not move the add earlier chasing "why doesn't
-   !! the albedo respond immediately".
+   !! **Snow lands AFTER optics + conduction -- TRAP #6.**  `ice_column_step`'s `snow` argument is added
+   !! in step 4 (resize, via `ice_snow_accumulate`), strictly after step 2 (optics, `ice_optics_csim4`)
+   !! and step 3 (conduction, `ice_temp_sis2`), which use the PRE-snowfall `m_snow`.  This is SIS2's
+   !! fast/slow split (`ice_resize_SIS2` runs after the conduction solve, SIS2_ice_thm.F90:1122): new
+   !! snow IS meltable in the same window (`ice_top_melt_peel` starts at k=0), but its albedo and
+   !! conduction effect are felt only on the NEXT window.  Do not move the add earlier.
    !!
-   !! **Flood after melt, before rebalance — TRAP #7 (PR 27).** The
-   !! Archimedes freeboard snow-ice flood (`ice_snow_ice_flood`) runs
-   !! AFTER `ice_bottom_melt_peel` (so freshly-converted mass is not
-   !! re-melted this step and `m_i` reflects the post-melt column) and
-   !! BEFORE `ice_rebalance_layers` (else the new mass in layer 1 is
-   !! never redistributed across the `nk` layers) — exactly SIS2's order
-   !! (`ice_resize_SIS2` -> `rebalance_ice_layers`,
-   !! `SIS_slow_thermo.F90:998,1008`). It writes local index 1 (the
-   !! TOP ice layer, TRAP #2) — do not "helpfully" index `nk`.
+   !! **Flood after melt, before rebalance -- TRAP #7.**  The Archimedes freeboard snow-ice flood
+   !! (`ice_snow_ice_flood`) runs AFTER `ice_bottom_melt_peel` (freshly-converted mass is not re-melted
+   !! this step and `m_i` reflects the post-melt column) and BEFORE `ice_rebalance_layers` (else the new
+   !! mass in layer 1 is never redistributed across the `nk` layers), SIS2's order (`ice_resize_SIS2` ->
+   !! `rebalance_ice_layers`, `SIS_slow_thermo.F90:998,1008`).  It writes local index 1 (the TOP ice
+   !! layer, TRAP #2); do not index `nk`.
    !!
-   !! Everything pure; every per-column routine `!$acc routine seq`;
-   !! explicit-shape dummies with integer dims declared before the
-   !! arrays that use them (decl-order); fixed-size locals capped by
-   !! `ICE_NK_MAX` (kappa-shear `NZ_STACK_MAX` precedent) in the driver.
+   !! Everything pure; every per-column routine `!$acc routine seq`; explicit-shape dummies with integer
+   !! dims declared before the arrays that use them (decl-order); fixed-size locals capped by
+   !! `ICE_NK_MAX` in the driver.
    use rdb_constants, only: wp, H_VANISHED
    use rdb_ice_enthalpy, only: ICE_LAT_FUS, ICE_CP_ICE, ICE_CP_WATER, ICE_CP_BRINE, &
                                ICE_DTF_DS, ICE_ENTH_LIQ_0, ICE_LIQ_LIM, ICE_NK_MAX, &
@@ -103,40 +74,28 @@ module rdb_ice_column
    real(wp), parameter :: ICE_RHO_SNOW = 330.0_wp
       !! Nominal snow density (kg/m³).
    real(wp), parameter :: ICE_RHO_OCEAN = 1030.0_wp
-      !! Nominal seawater reference density (kg/m³) — SIS2 `RHO_OCEAN`.
-      !! Consumed by the PR-27 Archimedes freeboard flood
-      !! (`ice_column_step` passes `ICE_RHO_ICE/ICE_RHO_OCEAN` into
-      !! `ice_snow_ice_flood`). Deliberately independent of
-      !! `[ocean.ice] rho_ocean` (the EVP ice-drag reference density,
-      !! `rdb_ice_evp`) — do not unify them, that would silently couple
-      !! the flood threshold to an EVP tuning knob.
+      !! Nominal seawater reference density (kg/m³) -- SIS2 `RHO_OCEAN`.  Used by the Archimedes freeboard
+      !! flood (`ice_column_step` passes `ICE_RHO_ICE/ICE_RHO_OCEAN` into `ice_snow_ice_flood`).
+      !! Independent of `[ocean.ice] rho_ocean` (the EVP ice-drag reference density, `rdb_ice_evp`): do not
+      !! unify them, that would couple the flood threshold to an EVP tuning knob.
    real(wp), parameter :: ICE_H_LO_LIM = 0.0_wp
-      !! `MIN_H_FOR_TEMP_CALC` (m) — floor applied in the effective
-      !! layer-thickness expressions of `ice_temp_sis2`. Kept in the
-      !! algebra at 0 per the prototype (sis2_thermo.py:41).
+      !! `MIN_H_FOR_TEMP_CALC` (m) -- floor applied in the effective layer-thickness expressions of
+      !! `ice_temp_sis2`; kept in the algebra at 0.
    real(wp), parameter :: ICE_TEMP_RANGE_EST = 40.0_wp
-      !! `temp_range_est` default (K) — feeds `heat_flux_err_rat`
-      !! (SIS2_ice_thm.F90:397ff; prototype sis2_column.py:291).
+      !! `temp_range_est` default (K) -- feeds `heat_flux_err_rat` (SIS2_ice_thm.F90:397ff).
    real(wp), parameter :: ICE_BULK_SALINITY = 4.0_wp
-      !! `ICE_BULK_SALINITY` (SIS_slow_thermo.F90:1604) — new-ice
-      !! salinity used by `ice_bottom_freeze`'s `salin_freeze`, AND the
-      !! `sal_ice` state-init value (`rdb_ice_state`). NOT 5 — resolves
-      !! to the prototype/SIS2 default 4.0 (run_validation.py:21
-      !! `sice_val=4.0`).
-   ! ICE_NK_MAX moved to the `rdb_ice_enthalpy` leaf (imported above and
-   ! re-exported via the `public` list) so `rdb_ice_mass` can size its
-   ! fixed device-stack locals by it without a module cycle
-   ! (`rdb_ice_column` USES `rdb_ice_mass`). See the docstring there.
+      !! `ICE_BULK_SALINITY` (SIS_slow_thermo.F90:1604) -- new-ice salinity used by `ice_bottom_freeze`'s
+      !! `salin_freeze` and the `sal_ice` state-init value (`rdb_ice_state`); the SIS2 default 4.0.
+   ! ICE_NK_MAX lives in the `rdb_ice_enthalpy` leaf (imported above, re-exported via the `public`
+   ! list) so `rdb_ice_mass` can size its fixed device-stack locals by it without a module cycle
+   ! (`rdb_ice_column` USES `rdb_ice_mass`).
 
 contains
 
    pure function laytemp_sis2(m, t_fr, qf, bf, tp, dtt) result(new_temp)
-      !! Per-layer implicit heat-budget solve for the new layer
-      !! temperature — SIS2 `laytemp_SIS2` (SIS2_ice_thm.F90:544-700),
-      !! `ICE_CP_BRINE == ICE_CP_ICE` closed-form branches only (the
-      !! Newton/false-position refinement at :625-692 is dead code
-      !! under the simplification and is deliberately NOT ported).
-      !! Port of prototype `sis2_column.py:21-55`.
+      !! Per-layer implicit heat-budget solve for the new layer temperature -- SIS2 `laytemp_SIS2`
+      !! (SIS2_ice_thm.F90:544-700), `ICE_CP_BRINE == ICE_CP_ICE` closed-form branches only (the
+      !! Newton/false-position refinement at :625-692 is not ported).
       !$acc routine seq
       real(wp), intent(in) :: m
          !! Layer mass (kg/m²).
@@ -190,17 +149,13 @@ contains
    pure subroutine update_lay_enth(m_lay, sice, enth, ftop, ht_body, fbot, &
                                    dftop_dt, dfbot_dt, dtt, hf_err_rat, &
                                    extra_heat, new_temp, has_temp_max, temp_max)
-      !! Conservative per-layer implicit enthalpy update — SIS2
-      !! `update_lay_enth` (SIS2_ice_thm.F90:704-945), closed-form
-      !! branches only. Port of prototype `sis2_column.py:58-135`.
-      !! Four solution branches (massless layer; pin-to-max with
-      !! banked `extra_enth`; fresh `sice==0` linear; salty quadratic),
-      !! then the three-way explicit-vs-conservation-inverted flux
-      !! bookkeeping (prototype :117-133, incl. the `denom > 0` guard).
+      !! Conservative per-layer implicit enthalpy update -- SIS2 `update_lay_enth`
+      !! (SIS2_ice_thm.F90:704-945), closed-form branches only.  Four solution branches (massless layer;
+      !! pin-to-max with banked `extra_enth`; fresh `sice==0` linear; salty quadratic), then the three-way
+      !! explicit-vs-conservation-inverted flux bookkeeping (incl. the `denom > 0` guard).
       !!
-      !! `temp_max` is optional in the SIS2 signature; here it is a
-      !! `has_temp_max` logical + `temp_max` value pair (device-routine
-      !! `optional` dummies are avoided — same-module call sites only).
+      !! `temp_max` is optional in the SIS2 signature; here it is a `has_temp_max` logical + `temp_max`
+      !! value pair (device-routine `optional` dummies are avoided).
       !$acc routine seq
       real(wp), intent(in) :: m_lay
          !! Layer mass (kg/m²).
@@ -327,19 +282,13 @@ contains
                                  tsurf, tmelt, bmelt, &
                                  col_enth_in, col_enth_out, sum_sol, &
                                  tflux_sfc, tflux_bot)
-      !! SEB + vertical-conduction column solve — SIS2 `ice_temp_SIS2`
-      !! (SIS2_ice_thm.F90:169-540). Port of prototype
-      !! `sis2_column.py:151-412`. TOP-DOWN column (index 0 = snow,
-      !! 1..nk = ice top->bottom) — see module docstring TRAP #2.
+      !! SEB + vertical-conduction column solve -- SIS2 `ice_temp_SIS2` (SIS2_ice_thm.F90:169-540).
+      !! TOP-DOWN column (index 0 = snow, 1..nk = ice top->bottom), see TRAP #2.
       !!
-      !! The five diag outputs (`col_enth_in`, `col_enth_out`,
-      !! `sum_sol`, `tflux_sfc`, `tflux_bot`) are ALWAYS computed (a
-      !! handful of flops on a small column) and feed the
-      !! `column_energy_closure` test's identity: `col_enth_out -
-      !! col_enth_in == sum_sol + tflux_sfc + tflux_bot` (`tflux_bot`
-      !! ADDED — already the signed contribution, prototype :198-227).
-      !! `col_enth_out` is measured AFTER the conservative update but
-      !! BEFORE the liq-lim clamp (prototype `col_enth2b`) — the clamp
+      !! The five diag outputs (`col_enth_in`, `col_enth_out`, `sum_sol`, `tflux_sfc`, `tflux_bot`) are
+      !! ALWAYS computed and feed the `column_energy_closure` test's identity: `col_enth_out - col_enth_in
+      !! == sum_sol + tflux_sfc + tflux_bot` (`tflux_bot` ADDED: already the signed contribution).
+      !! `col_enth_out` is measured AFTER the conservative update but BEFORE the liq-lim clamp, which
       !! moves energy into tmelt/bmelt, outside this identity.
       !$acc routine seq
       integer, intent(in) :: nk
@@ -629,19 +578,10 @@ contains
                                    snow, tsurf, h2o_ocn_to_ice, h2o_ice_to_ocn, &
                                    heat_to_ocn, sw_thru, snow_to_ice, &
                                    melt_top_ice, melt_bot_ice)
-      !! Per-(cell,category) orchestrator: gather (bottom-up -> top-down
-      !! flip, TRAP #2), optics, conduction (`ice_temp_sis2`), resize
-      !! (snow add, bottom-freeze, top/bottom melt peel, rebalance),
-      !! scatter (flip back).
-      !!
-      !! PR 26 TRAP: `snow` is added inside step 4 (resize), i.e. AFTER
-      !! the optics (step 2) and conduction (step 3) already ran on the
-      !! PRE-snowfall `m_snow`. That is SIS2's fast/slow split
-      !! (`ice_resize_SIS2` runs after the conduction solve,
-      !! SIS2_ice_thm.F90:1122) — new snow IS meltable in this same
-      !! window (`ice_top_melt_peel` starts at k=0), but its albedo and
-      !! conduction effect are felt only on the NEXT window. Do not
-      !! "helpfully" move the add earlier.
+      !! Per-(cell,category) orchestrator: gather (bottom-up -> top-down flip, TRAP #2), optics,
+      !! conduction (`ice_temp_sis2`), resize (snow add, bottom-freeze, top/bottom melt peel, rebalance),
+      !! scatter (flip back).  `snow` is added inside step 4, AFTER optics and conduction ran on the
+      !! PRE-snowfall `m_snow` (TRAP #6).
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
@@ -676,14 +616,10 @@ contains
       real(wp), intent(in) :: dtt
          !! Timestep (s).
       logical, intent(in) :: do_snow_ice
-         !! Archimedes freeboard flood gate (`[ocean.ice] snow_ice`,
-         !! PR 27) — `.false.` (the default) is a bit-identical no-op:
-         !! `snow_to_ice` stays 0 and `ice_snow_ice_flood` is never
-         !! called.
+         !! Archimedes freeboard flood gate (`[ocean.ice] snow_ice`); `.false.` is a no-op: `snow_to_ice`
+         !! stays 0 and `ice_snow_ice_flood` is never called.
       real(wp), intent(in) :: snow
-         !! New snow mass this window (kg/m²), `fprec*dtt` — PR 26 source
-         !! term, `ice_snow_accumulate`'s `snow` argument. 0 (the
-         !! `[ocean.ice] snowfall=0` default) is a bit-identical no-op.
+         !! New snow mass this window (kg/m²), `fprec*dtt`, `ice_snow_accumulate`'s `snow` argument.
       real(wp), intent(out) :: tsurf
          !! Surface skin temperature (degC).
       real(wp), intent(out) :: h2o_ocn_to_ice
@@ -695,9 +631,8 @@ contains
       real(wp), intent(out) :: sw_thru
          !! Shortwave transmitted through the ice to the ocean (W/m²).
       real(wp), intent(out) :: snow_to_ice
-         !! Mass converted from snow to the top ice layer this call
-         !! (kg/m²), >= 0 — snow-to-ice conversion (PR 27). 0 when `do_snow_ice`
-         !! is `.false.` or the column is not flooded.
+         !! Mass converted from snow to the top ice layer this call (kg/m²), >= 0.  0 when `do_snow_ice` is
+         !! `.false.` or the column is not flooded.
       real(wp), intent(out), optional :: melt_top_ice
          !! ICE-only share of the top melt (kg/m², layers k >= 1; the
          !! snow share k = 0 is excluded). Optional: the window-mass
@@ -734,8 +669,7 @@ contains
          ts_opt = ice_temp_from_en_s(enth_loc(0), 0.0_wp)
       else
          ts_opt = ice_temp_from_en_s(enth_loc(1), sal_loc(1))
-         ! TODO(PR-3b): carry a true prognostic Tskin; this reuses the
-         ! top-ice-layer temperature as a skin-temp stand-in.
+         ! Skin temperature is not prognostic: the top-ice-layer temperature stands in for it.
       end if
       call ice_optics_csim4(nk, m_snow/ICE_RHO_SNOW, m_ice_tot/ICE_RHO_ICE, &
                             ts_opt, sal_loc(1), albedo, abs_sfc, abs_snow, &
@@ -771,14 +705,12 @@ contains
       salin(1:nk) = sal_loc(1:nk)
       enthalpy(0:nk) = enth_loc(0:nk)
 
-      ! PR 26: snow source term — SIS2's ice_resize_SIS2 runs this FIRST,
-      ! before the melt peels (SIS2_ice_thm.F90:1122), so new snow is
-      ! meltable in this same window. `enthalpy(0)` is unchanged by the
-      ! add (see ice_snow_accumulate's docstring).
+      ! Snow source term: SIS2's ice_resize_SIS2 runs this FIRST, before the melt peels
+      ! (SIS2_ice_thm.F90:1122), so new snow is meltable in this same window.  `enthalpy(0)` is
+      ! unchanged by the add (see ice_snow_accumulate's docstring).
       call ice_snow_accumulate(nk, m_lay(0:nk), snow)
 
-      ! Negative-top-melt fold (do_pond=false path, SIS2:1159-1163) —
-      ! unreachable in the PR-3a gates but required for SIS2 parity.
+      ! Negative-top-melt fold (do_pond=false path, SIS2:1159-1163), required for SIS2 parity.
       if (tmelt < 0.0_wp) then
          bmelt = bmelt + tmelt
          tmelt = 0.0_wp
@@ -798,12 +730,8 @@ contains
       if (present(melt_top_ice)) melt_top_ice = m_top_ice
       if (present(melt_bot_ice)) melt_bot_ice = m_bot_ice
 
-      ! PR 27: Archimedes freeboard flood — AFTER the melt peels (so the
-      ! freshly-converted mass is not re-melted this step and m_i
-      ! reflects the post-melt column) and BEFORE ice_rebalance_layers
-      ! (so the new mass in layer 1 IS redistributed across the nk
-      ! layers) — SIS2's exact order (TRAP #7). `do_snow_ice=.false.`
-      ! (the default) is a bit-identical no-op by inspection.
+      ! Archimedes freeboard flood: AFTER the melt peels and BEFORE ice_rebalance_layers, SIS2's exact
+      ! order (TRAP #7).  `do_snow_ice=.false.` is a no-op.
       snow_to_ice = 0.0_wp
       if (do_snow_ice) then
          call ice_snow_ice_flood(nk, m_lay(0:nk), enthalpy(0:nk), salin(0:nk), &
@@ -828,21 +756,17 @@ contains
                                       tsurf_out, h2o_ocn_to_ice, h2o_ice_to_ocn, &
                                       heat_to_ocn, sw_thru, snow_to_ice, &
                                       melt_top_ice, melt_bot_ice)
-      !! `do concurrent` cell driver: PHYSICAL cells only, inner `if`
-      !! gate (never a masked DC header), serial `do cat` loop inside.
-      !! Per (i,j,cat): outputs zeroed unconditionally, then gated on
-      !! `wet_mask > 0.5 .and. m_ice > ICE_RHO_ICE*H_VANISHED` (dynamic-
-      !! vanish taxonomy: skip intact, never clamp/divide a vanished
-      !! column). `part_size` is deliberately NOT an argument — thermo
-      !! is per unit ice area.
+      !! `do concurrent` cell driver: PHYSICAL cells only, inner `if` gate (never a masked DC header),
+      !! serial `do cat` loop inside.  Per (i,j,cat): outputs zeroed unconditionally, then gated on
+      !! `wet_mask > 0.5 .and. m_ice > ICE_RHO_ICE*H_VANISHED` (skip a vanished column, never clamp or
+      !! divide it).  `part_size` is NOT an argument: thermo is per unit ice area.
       integer, intent(in) :: nghost, nx, ny, ncat, nk
          !! Grid + category + layer extents (declared first — decl-order).
       real(wp), intent(in) :: dtt
          !! Timestep (s).
       logical, intent(in) :: do_snow_ice
-         !! Archimedes freeboard flood gate (`[ocean.ice] snow_ice`,
-         !! PR 27), captured by value into the DC loop (same treatment
-         !! as `dtt`). `.false.` (the default) is a bit-identical no-op.
+         !! Archimedes freeboard flood gate (`[ocean.ice] snow_ice`), captured by value into the DC loop.
+         !! `.false.` is a no-op.
       real(wp), intent(in) :: wet_mask(nx, ny)
          !! Ocean wet mask (>0.5 = wet).
       real(wp), intent(inout) :: m_ice(nx, ny, ncat)
@@ -862,10 +786,8 @@ contains
       real(wp), intent(in) :: sw_dn(nx, ny)
          !! Downwelling shortwave at the surface (W/m²).
       real(wp), intent(in) :: fprec(nx, ny)
-         !! Frozen-precipitation rate onto the ice top (kg/m²/s), >= 0 —
-         !! PR 26 snowfall seam (`ice%atm_fprec`). Passed to
-         !! `ice_column_step` as `fprec(i,j)*dtt`; 0 (the
-         !! `[ocean.ice] snowfall=0` default) is a bit-identical no-op.
+         !! Frozen-precipitation rate onto the ice top (kg/m²/s), >= 0 (`ice%atm_fprec`); passed to
+         !! `ice_column_step` as `fprec(i,j)*dtt`.
       real(wp), intent(in) :: tfw(nx, ny)
          !! Seawater freezing temperature at the ice base (degC).
       real(wp), intent(in) :: fb(nx, ny)
@@ -885,9 +807,8 @@ contains
       real(wp), intent(inout) :: sw_thru(nx, ny, ncat)
          !! Shortwave transmitted through the ice to the ocean (W/m²).
       real(wp), intent(inout) :: snow_to_ice(nx, ny, ncat)
-         !! Mass converted from snow to the top ice layer this call
-         !! (kg/m²), >= 0 — snow-to-ice conversion (PR 27). Zeroed unconditionally
-         !! every thermo step, same lifecycle as `sw_thru`.
+         !! Mass converted from snow to the top ice layer this call (kg/m²), >= 0.  Zeroed unconditionally
+         !! every thermo step, as `sw_thru`.
       real(wp), intent(inout), optional :: melt_top_ice(nx, ny, ncat)
          !! ICE-only top-melt share per category (kg/m², k >= 1). Optional
          !! (the window-mass diagnostics); zeroed every step when present.

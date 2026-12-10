@@ -1,18 +1,13 @@
-!! Sea-ice shortwave optics (SIS2 port, PR 3a).
+!! Sea-ice shortwave optics (SIS2 port).
 module rdb_ice_optics
    !! **Reproducibility.**  Every exp/cos/atan here is the module-local
    !! `rdb_sm_*` body (`rdb_safe_math_*.inc`), so a cell's value does not depend
    !! on its vector position or tile.
    !!
-   !! CSIM4 (non-delta-Eddington) branch of `ice_optics_SIS2`
-   !! (SIS_optics.F90:371-409, Apache-2.0) — snow/ice albedo + the
-   !! Beer's-law vertical partition of absorbed shortwave into the
-   !! surface, snow, per-layer ice, and transmitted-to-ocean terms.
-   !!
-   !! The delta-Eddington branch (SIS_optics.F90 `do_deltaEdd`, spectral
-   !! direct/diffuse albedo bands) is deliberately NOT ported — CSIM4 is
-   !! SIS2's non-delta-Eddington default and the only branch this PR
-   !! needs.
+   !! CSIM4 (non-delta-Eddington) branch of `ice_optics_SIS2` (SIS_optics.F90:371-409, Apache-2.0):
+   !! snow/ice albedo + the Beer's-law vertical partition of absorbed shortwave into the surface, snow,
+   !! per-layer ice, and transmitted-to-ocean terms.  The delta-Eddington branch (SIS_optics.F90
+   !! `do_deltaEdd`, spectral direct/diffuse albedo bands) is NOT ported.
    !!
    !! Everything pure + `!$acc routine seq`: called from inside the
    !! per-column `do concurrent` driver in `rdb_ice_column`.
@@ -54,11 +49,9 @@ contains
    pure subroutine ice_optics_csim4(nk, hs, hi, ts, sal_ice_top, &
                                     albedo, abs_sfc, abs_snow, abs_ice_lay, &
                                     abs_ocn, abs_int, pen)
-      !! CSIM4 albedo + Beer's-law vertical SW partition
-      !! (SIS_optics.F90:371-409). Exact port; inline literals
-      !! `0.1235`/`0.075` (melt-albedo reductions) and `5.0`/`0.5`
-      !! (thin-ice atan ramp) and `0.06` (thin-ice albedo floor) stay
-      !! inline per SIS2 (SIS_optics.F90:378-384).
+      !! CSIM4 albedo + Beer's-law vertical SW partition (SIS_optics.F90:371-409).  Exact port; inline
+      !! literals `0.1235`/`0.075` (melt-albedo reductions), `5.0`/`0.5` (thin-ice atan ramp) and `0.06`
+      !! (thin-ice albedo floor) stay inline per SIS2 (SIS_optics.F90:378-384).
       !!
       !! Partition identity (up to ~1 `exp` round-off): `abs_sfc +
       !! abs_snow + sum(abs_ice_lay) + abs_ocn == 1`, because

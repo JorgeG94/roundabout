@@ -1,12 +1,10 @@
 !! State-level tripolar north-fold seam application for the ocean dyn-core.
 module rdb_ocean_fold_apply
-   !! Orchestration over the pure seam operators in `rdb_ocean_fold`:
-   !! dereferences the state slots (outer-shim per-tracer loop) and calls
-   !! the explicit-shape fold kernels.
+   !! Orchestration over the pure seam operators in `rdb_ocean_fold`: dereferences the state slots
+   !! (outer-shim per-tracer loop) and calls the explicit-shape fold kernels.
    !!
-   !! Ordering contract: periodic-x is wrapped FIRST, fold SECOND — every
-   !! fold routine is called AFTER the matching periodic wrap so it reads
-   !! the already cyclically-wrapped corner columns.
+   !! Ordering contract: periodic-x is wrapped FIRST, fold SECOND; every fold routine is called AFTER
+   !! the matching periodic wrap so it reads the already cyclically-wrapped corner columns.
    !!
    !! Stagger map:
    !!   * h_layer, η, tracer c  → centre fold (copy, no sign flip)
@@ -270,14 +268,10 @@ contains
    end subroutine ocean_fold_wrap_time_means
 
    subroutine ocean_fold_wrap_stress(grid, bc, tau_x, tau_y, device_resident)
-      !! Fold the surface-stress pair: `tau_x` (u, −) and `tau_y` (v, − +
-      !! fold-row projection) — true vector components.  Call after the
-      !! pair's exchange + periodic wrap.  No-op when not folding.
-      !!
-      !! One-line forwarder onto the general `ocean_fold_wrap_face_pair`
-      !! (A6, #164) — body unchanged, so this stays bit-identical.  Any
-      !! Cu/Cv true-vector pair (wind stress, EVP ice velocity, …) can call
-      !! the general name directly instead of growing a per-field twin.
+      !! Fold the surface-stress pair: `tau_x` (u, −) and `tau_y` (v, − + fold-row projection), true vector
+      !! components.  Call after the pair's exchange + periodic wrap.  No-op when not folding.  A
+      !! one-line forwarder onto the general `ocean_fold_wrap_face_pair`; any Cu/Cv true-vector pair can
+      !! call the general name directly.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: tau_x(grid%nx_total + 1, grid%ny_total)
@@ -291,19 +285,15 @@ contains
    end subroutine ocean_fold_wrap_stress
 
    subroutine ocean_fold_wrap_face_pair(grid, bc, u, v, device_resident, negate)
-      !! Fold a Cu/Cv true-vector pair across the north seam: `u` (x-face,
-      !! −) and `v` (y-face, − + fold-row projection).  Call after the
-      !! pair's exchange + periodic wrap.  No-op when not folding.  General
-      !! name for `ocean_fold_wrap_stress`'s body (A6, #164) — the EVP ice
-      !! velocity (`ui`, `vi`) is the same Cu/Cv stagger as wind stress, so
-      !! it rides the SAME px dispatch (and inherits the px>1 distributed
-      !! path for free, A7/#143) instead of a hand-duplicated twin.
+      !! Fold a Cu/Cv true-vector pair across the north seam: `u` (x-face, −) and `v` (y-face, − + fold-row
+      !! projection).  Call after the pair's exchange + periodic wrap.  No-op when not folding.  The EVP
+      !! ice velocity (`ui`, `vi`) is the same Cu/Cv stagger as wind stress, so it rides the same px
+      !! dispatch (including the px>1 distributed path).
       !!
-      !! `negate=.false.` folds a SCALAR pair carried on the faces (a rate or a
-      !! fraction, not a flux component) instead: the 180-degree fold still
-      !! swaps which side of the seam a ghost value comes from, but the value
-      !! keeps its sign and the duplicated fold-line DOF of `v` is forced equal,
-      !! not opposite.  Default `.true.` (true vector) is bit-identical.
+      !! `negate=.false.` folds a SCALAR pair carried on the faces (a rate or a fraction, not a flux
+      !! component) instead: the 180-degree fold still swaps which side of the seam a ghost value comes
+      !! from, but the value keeps its sign and the duplicated fold-line DOF of `v` is forced equal, not
+      !! opposite.  Default `.true.` (true vector) is bit-identical.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: u(grid%nx_total + 1, grid%ny_total)
@@ -340,20 +330,14 @@ contains
    end subroutine ocean_fold_wrap_face_pair
 
    subroutine ocean_fold_wrap_visc_rem(grid, bc, visc_rem_u, visc_rem_v, device_resident)
-      !! Fold the viscous-remnant pair: `visc_rem_u` (u-face) and
-      !! `visc_rem_v` (v-face) — PR-1's `bt_work%visc_rem_u/v` seam.
-      !! UNLIKE `ocean_fold_wrap_stress` (its vector twin, tau_x/tau_y),
-      !! `visc_rem` is a POSITIVE SCALAR (the fraction of a barotropic
-      !! acceleration a layer still feels after one implicit-friction
-      !! step, MOM6 `vertvisc_remnant`), not a flux/velocity component,
-      !! so both face kernels are called
-      !! with `negate=.false.`: the 180-degree fold still swaps which side
-      !! of the seam the ghost value comes from, but the value itself does
-      !! not change sign, and the v-face fold-line duplicate DOF is forced
-      !! EQUAL (not opposite) across the seam.  Call after the pair's halo
-      !! exchange + periodic wrap (MOM6's `pass_visc_rem` group pass, run
-      !! after every one of the three `vertvisc_remnant` calls).  No-op
-      !! when not folding.
+      !! Fold the viscous-remnant pair: `visc_rem_u` (u-face) and `visc_rem_v` (v-face), the
+      !! `bt_work%visc_rem_u/v` seam.  UNLIKE `ocean_fold_wrap_stress` (its vector twin, tau_x/tau_y),
+      !! `visc_rem` is a POSITIVE SCALAR (the fraction of a barotropic acceleration a layer still feels
+      !! after one implicit-friction step, MOM6 `vertvisc_remnant`), so both face kernels are called with
+      !! `negate=.false.`: the 180-degree fold still swaps which side of the seam the ghost value comes
+      !! from, but the value does not change sign, and the v-face fold-line duplicate DOF is forced EQUAL
+      !! (not opposite) across the seam.  Call after the pair's halo exchange + periodic wrap (MOM6's
+      !! `pass_visc_rem`).  No-op when not folding.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: visc_rem_u(:, :, :)
@@ -391,19 +375,14 @@ contains
    end subroutine ocean_fold_wrap_visc_rem
 
    subroutine ocean_fold_wrap_centre_flat(grid, bc, fld, nxt, nyt, nz, device_resident)
-      !! Fold the north seam of an arbitrary flat cell-centred (T-stagger)
-      !! SCALAR field — copy, no sign flip, exactly `fold_north_centre`'s
-      !! contract.  Exists so a caller holding a sequence-associated flat
-      !! view of a higher-rank array (the sea-ice category state's
-      !! `ice_halo_centre_flat` pattern — `part_size`/`m_ice`/`m_snow`/
-      !! `enth_ice`/`sal_ice`/`enth_snow`/`mca_ice`/`mca_snow`, and the
-      !! per-cell flux diagnostics `salt_flux_diag`/`heat_flux_diag`/
-      !! `sw_thru_diag`) can fold it without going through
-      !! `multilayer_state_t`.  Every one of these is a per-category mass,
-      !! enthalpy, salinity or fractional area — a scalar, not a vector
-      !! component — so `negate` is never offered here.  Call AFTER the
-      !! field's halo exchange (which also performs the single-rank
-      !! periodic wrap).  No-op when `bc%north_fold` is `.false.`.
+      !! Fold the north seam of an arbitrary flat cell-centred (T-stagger) SCALAR field: copy, no sign
+      !! flip, exactly `fold_north_centre`'s contract.  For a caller holding a sequence-associated flat
+      !! view of a higher-rank array (the sea-ice category state's `ice_halo_centre_flat` pattern:
+      !! `part_size`/`m_ice`/`m_snow`/`enth_ice`/`sal_ice`/`enth_snow`/`mca_ice`/`mca_snow`, and the
+      !! per-cell flux diagnostics `salt_flux_diag`/`heat_flux_diag`/`sw_thru_diag`).  Each is a
+      !! per-category mass, enthalpy, salinity or fractional area, a scalar, so `negate` is not offered.
+      !! Call AFTER the field's halo exchange (which also performs the single-rank periodic wrap).  No-op
+      !! when `bc%north_fold` is `.false.`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       integer, intent(in) :: nxt, nyt, nz
@@ -426,12 +405,13 @@ contains
    end subroutine ocean_fold_wrap_centre_flat
 
    subroutine ocean_fold_wrap_centre_vector_pair(grid, bc, fa, fb, device_resident)
-      !! Fold the north seam of a TRUE-VECTOR pair held at cell centres (T stagger): the two components change
-      !! sign across the fold, which is a 180 degree rotation of the cap (Murray 1996).  The ice's T-cell wind
-      !! stress `(strair_x_T, strair_y_T)` is such a pair: its north ghost row is read by the face hand-off.  The
-      !! centre twin of `ocean_fold_wrap_face_pair` (no fold-line row exists at a centre stagger).  Call AFTER
-      !! the pair's halo exchange / periodic wrap.  `px = 1`: the local kernel with `negate`; `px > 1`: one
-      !! owner-routed exchange group.  No-op when `bc%north_fold` is `.false.`.
+      !! Fold the north seam of a TRUE-VECTOR pair held at cell centres (T stagger): the two components
+      !! change sign across the fold, a 180 degree rotation of the cap (Murray 1996).  The ice's T-cell
+      !! wind stress `(strair_x_T, strair_y_T)` is such a pair: its north ghost row is read when it is
+      !! mapped onto the faces.  The centre twin of `ocean_fold_wrap_face_pair` (no fold-line row exists
+      !! at a centre stagger).  Call AFTER the pair's halo exchange / periodic wrap.  `px = 1`: the local
+      !! kernel with `negate`; `px > 1`: one owner-routed exchange group.  No-op when `bc%north_fold` is
+      !! `.false.`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: fa(grid%nx_total, grid%ny_total)

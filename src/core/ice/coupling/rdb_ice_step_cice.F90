@@ -1,17 +1,13 @@
 !! The ice step sequencer of the CICE-port sea ice (`scheme = "cice"`; roundabout-original).
 module rdb_ice_step_cice
-   !! `ice_step_cice` owns the ORDER of one ice step, the cadence switches and the
-   !! error enforcement between stage groups.  It computes nothing: every stage is a
-   !! call to an existing driver, or, for a stage that lives in the coupling layer,
-   !! a PROCEDURE HOOK that defaults to "stage missing".  It lives in the
-   !! MAIN library (not `rdb_ice_core_objs`) because it takes the state slots
-   !! (`ice_cice_state_t` composes the ocean grid and restart registry).  The engine
-   !! calls it once per outer step (`ice_cice_step`, `rdb_ice_cice_hooks`).
+   !! `ice_step_cice` owns the ORDER of one ice step, the cadence switches and the error enforcement
+   !! between stage groups.  It computes nothing: every stage is a call to an existing driver or a
+   !! PROCEDURE HOOK that defaults to "stage missing".  It lives in the main library (not
+   !! `rdb_ice_core_objs`) because it takes the state slots.  The engine calls it once per outer
+   !! step (`ice_cice_step`, `rdb_ice_cice_hooks`).
    !!
-   !! **The stage MANIFEST** (`ice_step_plan_t` lists it as data; the test asserts it
-   !! against a literal list and checks `res%executed` against it; the step itself is
-   !! straight-line code in this order, not a loop over the manifest).  One ice step,
-   !! `dt` = the outer ocean step, `ndtd = 1`, every outer step:
+   !! **The stage MANIFEST** (`ice_step_plan_t` lists it as data; the step itself is straight-line
+   !! code in this order).  One ice step, `dt` = the outer ocean step, `ndtd = 1`, every outer step:
    !!
    !! | # | stage | kind | group |
    !! |---|-------|------|-------|
@@ -33,10 +29,10 @@ module rdb_ice_step_cice
    !! | 16 | `aggregate` | `ice_update_state(.true.)` | close |
    !! | 17 | `ocean_handoff` | hook | out |
    !!
-   !! Stages 6 and 7 are ONE call (`ice_step_sw_therm1`, the single owner of radiation,
-   !! vertical thermodynamics and the through-ice shortwave merge); they stay two manifest
-   !! entries so the radiation placement (on the step-start state, after the snapshot) is
-   !! visible, and its two status values tell which half failed.
+   !! Stages 6 and 7 are ONE call (`ice_step_sw_therm1`, the single owner of radiation, vertical
+   !! thermodynamics and the through-ice shortwave merge); they stay two entries so the radiation
+   !! placement (step-start state, after the snapshot) is visible and the two status values tell
+   !! which half failed.
    !!
    !! **Why this order.**
    !! - *Thermodynamics before dynamics* (the reference model's order within a step).
@@ -103,28 +99,24 @@ module rdb_ice_step_cice
    !! only `ocean_handoff` acts on it (apply the averaged flux), `ocean_import` forms
    !! `frzmlt` every step.
    !!
-   !! **Errors.**  The cell error word is cleared BEFORE the first stage, so a bit raised
-   !! by the import hook survives to the first enforcement point.  The kernels skip a cell
-   !! that carries a bit of the COMPILE-TIME fatal mask (`ICE_ERR_FATAL_MASK`); the driver
-   !! stops the step on `opts%fatal_mask`, which also holds the bits `fatal_on_error`
-   !! promotes (e.g. the ITD boundary-order bit).  Such a promoted bit therefore stops the
-   !! step at the end of the stage group that raised it, not inside the group.  The word
-   !! is reduced (`ice_err_reduce`, one host sync) after therm2, after the dynamics, after
-   !! transport and after the final aggregate.  A fatal bit stops the step before the
-   !! next stage (`ICE_STEP_FATAL`; `res%summary` holds the reduction; the CALLER aborts
-   !! with `ice_err_enforce`).  A hook or driver that returns a non-zero status stops the
-   !! step at that stage (`ICE_STEP_STAGE_FAILED`).
+   !! **Errors.**  The cell error word is cleared BEFORE the first stage, so a bit raised by the
+   !! import hook survives to the first enforcement point.  The kernels skip a cell carrying a bit of
+   !! the COMPILE-TIME fatal mask (`ICE_ERR_FATAL_MASK`); the driver stops the step on
+   !! `opts%fatal_mask`, which also holds the bits `fatal_on_error` promotes, so a promoted bit stops
+   !! the step at the end of the stage group that raised it.  The word is reduced (`ice_err_reduce`,
+   !! one host sync) after therm2, the dynamics, transport and the final aggregate.  A fatal bit stops
+   !! the step before the next stage (`ICE_STEP_FATAL`; `res%summary` holds the reduction; the CALLER
+   !! aborts with `ice_err_enforce`).  A hook or driver returning a non-zero status stops the step at
+   !! that stage (`ICE_STEP_STAGE_FAILED`).
    !!
-   !! **Refusals before anything is written.**  `ice_step_cice` checks the step
-   !! envelope first and returns without writing a single state or flux value: a
-   !! missing REQUIRED stage (named in `res%message`), a test double without
-   !! `opts%allow_test_doubles`, `ndtd /= 1`, a non-positive rank count, `nghost < 3`, an ice
-   !! step different from the outer step, a non-finite or non-positive `dt`, layer or
-   !! category counts outside the compile-time maxima, an unmapped or disagreeing slot,
-   !! an unconfigured radiation slot, a wet mask never set.  The forcing heights
-   !! `zlvl, zlvs` (filled by `atm_prepare`) are checked right after the input hooks,
-   !! still before the first write.  The default hook returns `ICE_HOOK_MISSING`; it is
-   !! never a silent skip.
+   !! **Refusals before anything is written.**  `ice_step_cice` checks the step envelope first and
+   !! returns without writing a state or flux value: a missing REQUIRED stage (named in
+   !! `res%message`), a test double without `opts%allow_test_doubles`, `ndtd /= 1`, a non-positive
+   !! rank count, `nghost < 3`, an ice step different from the outer step, a non-finite or
+   !! non-positive `dt`, layer or category counts above the compile-time maxima, an unmapped or
+   !! disagreeing slot, an unconfigured radiation slot, a wet mask never set.  The forcing heights
+   !! `zlvl, zlvs` (filled by `atm_prepare`) are checked right after the input hooks, still before
+   !! the first write.  The default hook returns `ICE_HOOK_MISSING`; it is never a silent skip.
    !!
    !! **Hook contract (what a hook must satisfy).**  Every hook is
    !! `subroutine(ctx, status)`; `status = 0` is success.  `ctx` carries the slots by

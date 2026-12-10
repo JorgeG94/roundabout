@@ -1,30 +1,24 @@
 !! Tripolar north-fold seam-exchange helpers for the ocean dyn-core.
 module rdb_ocean_fold
-   !! Discrete tripolar north-fold exchange (Murray 1996), LOCAL to the tile
-   !! that holds the whole fold row. Pure seam operators only (state
-   !! orchestration lives in `rdb_ocean_fold_apply`). Free procedures,
-   !! explicit-shape dummies, j-outer / i-inner `do concurrent`.
+   !! Discrete tripolar north-fold exchange (Murray 1996), LOCAL to the tile that holds the whole fold
+   !! row.  Pure seam operators only (state orchestration lives in `rdb_ocean_fold_apply`).  Free
+   !! procedures, explicit-shape dummies, j-outer / i-inner `do concurrent`.
    !!
    !! ## Decomposition
    !!
-   !! Every map below reads the mirror point from the SAME array, so it is
-   !! exact only on a tile that holds the whole fold row: the north-edge
-   !! rank of a north-south split (`px = 1`, any `py`), where `nx_phys`
-   !! is the global `ni` and `ny_phys` counts the tile's rows up to the
-   !! fold line (every map is relative to the tile's own last row, so no
-   !! global j offset enters).  Callers apply it only there — the gate is
-   !! the rank-local `bc%north_fold` (tag `.and.` `has_north`); on the other
-   !! ranks the north ghosts are an MPI seam the halo exchange fills.  An
-   !! east-west split (`px > 1`) needs the mirror of column `i`, column
-   !! `ni+1-i`, from another rank: every fold site routes that case
-   !! through the owner-routed exchange of `rdb_ocean_fold_exchange`
-   !! instead of these kernels — the state-level dispatchers of
-   !! `rdb_ocean_fold_apply`, the barotropic fast loop (two exchanges per
-   !! substep instead of its inline folds, see `barotropic_substep`) and the
-   !! setup-time folds (`engine_setup`, `configure_ocean_land_mask`).  The
-   !! fold also reads the `nghost` rows below the fold line, so the north
-   !! tile must be at least `nghost+1` rows tall, and under `px > 1` every
-   !! tile at least `nghost+1` columns wide (both refused at configure).
+   !! Every map below reads the mirror point from the SAME array, so it is exact only on a tile that
+   !! holds the whole fold row: the north-edge rank of a north-south split (`px = 1`, any `py`), where
+   !! `nx_phys` is the global `ni` and `ny_phys` counts the tile's rows up to the fold line (every map
+   !! is relative to the tile's own last row, so no global j offset enters).  Callers apply it only
+   !! there: the gate is the rank-local `bc%north_fold` (tag `.and.` `has_north`); on the other ranks
+   !! the north ghosts are an MPI seam the halo exchange fills.  An east-west split (`px > 1`) needs the
+   !! mirror of column `i`, column `ni+1-i`, from another rank: every fold site routes that case
+   !! through the owner-routed exchange of `rdb_ocean_fold_exchange` instead of these kernels (the
+   !! state-level dispatchers of `rdb_ocean_fold_apply`, the barotropic fast loop, two exchanges per
+   !! substep instead of its inline folds, see `barotropic_substep`, and the setup-time folds in
+   !! `engine_setup`, `configure_ocean_land_mask`).  The fold also reads the `nghost` rows below the
+   !! fold line, so the north tile must be at least `nghost+1` rows tall, and under `px > 1` every tile
+   !! at least `nghost+1` columns wide (both refused at configure).
    !!
    !! ## Roundabout staggering (the load-bearing input to every map below)
    !!
@@ -55,16 +49,12 @@ module rdb_ocean_fold
    !! | v (Cv)  | i-½   | j-1   | i' = 2ng+ni+1 - i     | j' = 2ng+2nj+2 - j    | ng+nj+1       |
    !! | corner  | i-1   | j-1   | i' = 2ng+ni+2 - i     | j' = 2ng+2nj+2 - j    | ng+nj+1       |
    !!
-   !! T and u points never lie on y = nj, so their exchange is a pure
-   !! halo fill of rows j > ng+nj.  v and corners have a row ON the fold
-   !! line: storage row `ng+nj+1` — the south face of the first ghost row,
-   !! i.e. the NORTH face of the last physical T-row.  (The pre-2026-09
-   !! code used `jsum = 2ng+2nj`, `j_fold = ng+nj`: MOM6's NORTH-face /
-   !! NE-corner rule applied to roundabout's SOUTH-face / SW-corner
-   !! storage.  It antisymmetrised the south face of the last T-row — an
-   !! ordinary interior face — and filled the true fold-line face from
-   !! `-v(i', ng+nj-1)`, so every cell of the last row took an unrelated
-   !! flux through its north face: the global-tripolar B1 mass leak.)
+   !! T and u points never lie on y = nj, so their exchange is a pure halo fill of rows j > ng+nj.  v
+   !! and corners have a row ON the fold line: storage row `ng+nj+1`, the south face of the first ghost
+   !! row, i.e. the NORTH face of the last physical T-row.  (MOM6's NORTH-face / NE-corner rule, one
+   !! row off here, would antisymmetrise the south face of the last T-row, an ordinary interior face,
+   !! and give every cell of the last row an unrelated flux through its north face: a global mass
+   !! leak.)
    !!
    !! Cross-check against MOM6 (symmetric memory, `pass_vector` /
    !! FMS `mpp_update_domains` with a folded north edge, CGRID_NE):

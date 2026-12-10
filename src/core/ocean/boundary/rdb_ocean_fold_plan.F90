@@ -21,7 +21,7 @@ module rdb_ocean_fold_plan
    !! both are north-row tiles of the same height, so the row map needs no
    !! global j offset (`fold_row_map`).
    !!
-   !! ## Owner routing (plan §2.3)
+   !! ## Owner routing
    !!
    !! Every value comes from the tile that OWNS the mirror point, never
    !! from a halo copy, so the fold needs no preceding x exchange:
