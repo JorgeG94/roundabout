@@ -399,8 +399,8 @@ contains
       end if
       entry = CATALOG(idx)
 
-       ! Prerequisite gate. FAIL LOUD, never a silent plane of zeros or missing values: a user who
-       ! asked for `melt` on a run with no melt slot has made a configuration error.
+      ! Prerequisite gate. FAIL LOUD, never a silent plane of zeros or missing values: a user who
+      ! asked for `melt` on a run with no melt slot has made a configuration error.
       select case (entry%requires)
       case (DERIVED_REQ_CAVITY_DYN)
          if (.not. state%metrics%use_cavity) then
@@ -441,12 +441,12 @@ contains
                                                 ocoord /= DIAG_VGRID_DENSITY) .or. &
                                                entry%masks_land))
       else
-          ! Every cavity entry writes the NaN sentinel outside the cover (`cavity_mask_impl`), so
-          ! the NetCDF variable must advertise a `_FillValue` unconditionally, not via
-          ! `diag_mask_vanished_is_on()` (which gates the REMAP path's below-target fill). A
-          ! `masks_land` entry (`vorticity_z`, `fill_vorticity_z_impl`) writes `DIAG_MISSING_VALUE`
-          ! at every land T-cell regardless of `mask_vanished_layers`, so it advertises
-          ! unconditionally too.
+         ! Every cavity entry writes the NaN sentinel outside the cover (`cavity_mask_impl`), so
+         ! the NetCDF variable must advertise a `_FillValue` unconditionally, not via
+         ! `diag_mask_vanished_is_on()` (which gates the REMAP path's below-target fill). A
+         ! `masks_land` entry (`vorticity_z`, `fill_vorticity_z_impl`) writes `DIAG_MISSING_VALUE`
+         ! at every land T-cell regardless of `mask_vanished_layers`, so it advertises
+         ! unconditionally too.
          call state%diag%register(name=trim(entry%name), units=trim(entry%units), &
                                   fill=entry%fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=trim(entry%long_name), &
@@ -807,8 +807,8 @@ contains
       ny = min(size(buf, 2), size(wet_T, 2))
       nz = min(size(buf, 3), nz_ml)
       ns = merge(1.0_wp, 0.0_wp, no_slip)
-       ! Interior cells only (i in [2, nx-1], j in [2, ny-1]): the ±1 corner reach needs i-1/i+1
-       ! and j-1/j+1 in bounds, so the outer rim stays at the zero seed.
+      ! Interior cells only (i in [2, nx-1], j in [2, ny-1]): the ±1 corner reach needs i-1/i+1
+      ! and j-1/j+1 in bounds, so the outer rim stays at the zero seed.
       do concurrent(k=1:nz, j=2:ny - 1, i=2:nx - 1) &
          local(z_sw, z_se, z_nw, z_ne)
          if (wet_T(i, j) > 0.5_wp) then
@@ -1221,25 +1221,25 @@ contains
       end select
    end subroutine fill_ice_v
 
-    ! ---------------------------------------------------------------------
-    ! Ice-shelf cavity
-    ! ---------------------------------------------------------------------
-    !
-    ! Eleven melt-interface fields and two geometry fields. Three rules run through all of them:
-    !
-    !   MISSING OUTSIDE THE CAVITY. Every melt field is IEEE NaN where the column was not solved
-    !   (the sentinel `fill_tracer_impl` writes for a vanished layer), so a domain mean is a mean
-    !   over the CAVITY. The console reduction skips non-finite cells and reports how many, and
-    !   the NetCDF writer tags the variable with `_FillValue` (`has_missing` above). Zero would be
-    !   worse than absent: zero melt is a LEGAL answer.
-    !
-    !   THE MASK IS `cavity_flux%active`, NOT `cover_frac`. `active` is what the kernel was
-    !   actually handed (covered AND wet AND the far-field sample found mass), so a covered column
-    !   that was skipped reads missing rather than the zeros its outputs were left at.
-    !
-    !   NOTHING IS RE-DERIVED. `exch_vel_t`/`exch_vel_s` come off the slot because under
-    !   `hj99`/`yung25` they are implicit functions of the converged interface state;
-    !   `tfreeze_ib` goes through the same `eos_freezing_point` handle the solve used.
+   ! ---------------------------------------------------------------------
+   ! Ice-shelf cavity
+   ! ---------------------------------------------------------------------
+   !
+   ! Eleven melt-interface fields and two geometry fields. Three rules run through all of them:
+   !
+   !   MISSING OUTSIDE THE CAVITY. Every melt field is IEEE NaN where the column was not solved
+   !   (the sentinel `fill_tracer_impl` writes for a vanished layer), so a domain mean is a mean
+   !   over the CAVITY. The console reduction skips non-finite cells and reports how many, and
+   !   the NetCDF writer tags the variable with `_FillValue` (`has_missing` above). Zero would be
+   !   worse than absent: zero melt is a LEGAL answer.
+   !
+   !   THE MASK IS `cavity_flux%active`, NOT `cover_frac`. `active` is what the kernel was
+   !   actually handed (covered AND wet AND the far-field sample found mass), so a covered column
+   !   that was skipped reads missing rather than the zeros its outputs were left at.
+   !
+   !   NOTHING IS RE-DERIVED. `exch_vel_t`/`exch_vel_s` come off the slot because under
+   !   `hj99`/`yung25` they are implicit functions of the converged interface state;
+   !   `tfreeze_ib` goes through the same `eos_freezing_point` handle the solve used.
 
    pure subroutine cavity_mask_impl(src, active, buf)
        !! Copy a 2-D cavity field into the diag buffer, writing IEEE NaN wherever the column was not

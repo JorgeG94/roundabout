@@ -291,18 +291,18 @@ contains
       nyp = grid%ny_phys
       nz = ms%nz_ml
 
-       ! Open-water fraction: only touch the sea-ice state when it is enabled (module docstring);
-       ! `this%open_water` stays at its configure-time 1.0 seed otherwise.
+      ! Open-water fraction: only touch the sea-ice state when it is enabled (module docstring);
+      ! `this%open_water` stays at its configure-time 1.0 seed otherwise.
       if (ice%enable) then
          call bulk_forcing_open_water_impl(nx, ny, ng, nxp, nyp, &
                                            ice%aice0, this%open_water)
       end if
 
-       ! Latent heat of fusion charged for snow on open water, unless the sea-ice model books it:
-       ! `[ocean.ice] snowfall /= 0` (`has_snowfall`) makes `ice_snowfall_ocean_share` deliver the
-       ! same open-water share of `atm_fprec` through `heat_flux_diag` at the full enthalpy
-       ! difference (melt + warming), which includes `L_f`; charging it here too would count it
-       ! twice. Host-side scalar decision, no ice ARRAY is named.
+      ! Latent heat of fusion charged for snow on open water, unless the sea-ice model books it:
+      ! `[ocean.ice] snowfall /= 0` (`has_snowfall`) makes `ice_snowfall_ocean_share` deliver the
+      ! same open-water share of `atm_fprec` through `heat_flux_diag` at the full enthalpy
+      ! difference (melt + warming), which includes `L_f`; charging it here too would count it
+      ! twice. Host-side scalar decision, no ice ARRAY is named.
       lfus = ICE_LAT_FUS
       if (ice%enable) then
          if (ice%has_snowfall) lfus = 0.0_wp
@@ -322,16 +322,16 @@ contains
                                   sf%lprec, sf%fprec, sf%p_surf_atm, &
                                   sf%heat_content_lprec, sf%heat_content_fprec, sf%cp, lfus)
 
-       ! Scalar halo of the cell-centred stress (module docstring): the face average below needs a
-       ! real neighbour-cell value in every ghost cell, including at tile/periodic seams.
+      ! Scalar halo of the cell-centred stress (module docstring): the face average below needs a
+      ! real neighbour-cell value in every ghost cell, including at tile/periodic seams.
       call ocean_halo_centre(this%taux_c)
       call ocean_halo_centre(this%tauy_c)
 
-       ! Tripolar fold of the cell-centred pair as a VECTOR: copy the mirror cells into the north
-       ! ghost rows (the centre-scalar fold, px-aware) and negate them (the fold's 180-degree
-       ! rotation reverses both components). The face average below then forms the fold-line
-       ! `tau_y` face from the cell on each side. (The zonal fold only touches ghost-row
-       ! `taux_c`/`tau_x`, which the seam refresh below rewrites; kept for symmetry.)
+      ! Tripolar fold of the cell-centred pair as a VECTOR: copy the mirror cells into the north
+      ! ghost rows (the centre-scalar fold, px-aware) and negate them (the fold's 180-degree
+      ! rotation reverses both components). The face average below then forms the fold-line
+      ! `tau_y` face from the cell on each side. (The zonal fold only touches ghost-row
+      ! `taux_c`/`tau_x`, which the seam refresh below rewrites; kept for symmetry.)
       if (bc%north_fold) then
          call ocean_fold_wrap_centre_flat(grid, bc, this%taux_c, nx, ny, 1)
          call ocean_fold_wrap_centre_flat(grid, bc, this%tauy_c, nx, ny, 1)

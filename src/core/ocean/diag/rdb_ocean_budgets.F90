@@ -413,8 +413,8 @@ contains
       class(ocean_budgets_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%areaT)
-       ! Region mask: HOST-only (lazily allocated by `init_snapshot` / `evaluate`, never
-       ! `!$acc enter data`'d). Counted so the "every countable component" drift hook holds.
+      ! Region mask: HOST-only (lazily allocated by `init_snapshot` / `evaluate`, never
+      ! `!$acc enter data`'d). Counted so the "every countable component" drift hook holds.
       if (allocated(this%mask)) nbytes = nbytes + this%mask%bytes()
    end function ocean_budgets_bytes
 
