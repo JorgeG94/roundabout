@@ -1,99 +1,60 @@
 !! Sponge relaxation kernel.
 module rdb_ocean_sponge
-   !! **Reproducibility.**  Every exp/cos/atan here is the module-local
-   !! `rdb_sm_*` body (`rdb_safe_math_*.inc`), so a cell's value does not depend
-   !! on its vector position or tile.
+   !! Every exp/cos here is the module-local `rdb_sm_*` body, so a cell's value does not depend on
+   !! its vector position or tile.
    !!
    !! Two sponge implementations share this module.
    !!
-   !! LEGACY BAND PATH (`ocean_sponge_apply` / `ocean_sponge_apply_tracers`,
-   !! `[ocean.bc]`): dissipates outgoing waves in a band of cells next to
-   !! a sponge-tagged edge. Reads `bc%<edge>%bc_type == OBC_SPONGE` +
-   !! per-edge `sponge_width` (cells) and `sponge_strength` (1/s) and
-   !! applies `du/dt += -τ·u`, with `τ` a cosine ramp from 0 at the interior
-   !! to `sponge_strength` at the outer edge, toward **zero** momentum and a
-   !! **scalar** per-edge tracer target. State evolution (`c`, momentum)
-   !! kept byte-identical — this is what `[ocean.sponge] enable=false`
-   !! (the default) still runs. PR-23 additionally mirrors the tracer
-   !! relaxation's salinity/temperature increment into `ms%salt_budget_sponge`
-   !! / `heat_budget_sponge` (a pure side-channel add, new arrays that were
-   !! always zero before — no change to `c` itself) so the console
-   !! salt/heat budget closes with the legacy `sponge_relax_tracers = .true.`
-   !! knob too, not just the map-driven path.
+   !! LEGACY BAND PATH (`ocean_sponge_apply` / `ocean_sponge_apply_tracers`, `[ocean.bc]`):
+   !! dissipates outgoing waves in a band of cells next to an `OBC_SPONGE` edge. Per-edge
+   !! `sponge_width` (cells) and `sponge_strength` (1/s) give `du/dt += -tau*u` with `tau` a cosine
+   !! ramp from 0 at the interior to `sponge_strength` at the outer edge, toward zero momentum and a
+   !! scalar per-edge tracer target. This is what `[ocean.sponge] enable=false` (default) runs. The
+   !! tracer relaxation's S/T increments are mirrored into `ms%salt_budget_sponge` /
+   !! `heat_budget_sponge` (side channel only) so the console budget closes with
+   !! `sponge_relax_tracers = .true.`.
    !!
-   !! MAP-DRIVEN PATH (`ocean_sponge_t` + `ocean_sponge_apply_maps`,
-   !! `[ocean.sponge] enable=true`): a real sponge (MOM6's ALE sponge
-   !! is the model in spirit, not in code — see below).
-   !! A per-cell inverse-damping-time map (`idamp_h`/`idamp_u`/`idamp_v`,
-   !! 1/s; `Idamp = 0` IS the sponge mask, no separate width/extent
-   !! bookkeeping) relaxes momentum toward a 3-D `u_ref`/`v_ref` (not zero)
-   !! and every registered tracer toward a 3-D `ref_tracer(i,j,k,it)`
-   !! concentration field (not a scalar). `damp_source="band"` (the only
-   !! implemented source) fills the maps from a ramp off every
-   !! `OBC_SPONGE`-tagged edge, at the exact cell/u-face/v-face offsets
-   !! the legacy kernel touches, so `enable=.true., damp_source="band",
-   !! ramp="cosine"` is *physically* the same band as today (see
-   !! `sponge_source_is_implemented` /
-   !! `rdb_ocean_setup::configure_ocean_sponge`). `ramp="linear"` swaps the
-   !! cosine for ISOMIP+ Eq. (20)'s linear rise — see `sponge_band_alpha`.
+   !! MAP-DRIVEN PATH (`ocean_sponge_t` + `ocean_sponge_apply_maps`, `[ocean.sponge] enable=true`):
+   !! a per-cell inverse-damping-time map (`idamp_h`/`idamp_u`/`idamp_v`, 1/s; `Idamp = 0` IS the
+   !! sponge mask) relaxes momentum toward 3-D `u_ref`/`v_ref` and every registered tracer toward a
+   !! 3-D `ref_tracer(i,j,k,it)` concentration. `damp_source="band"` (the only implemented source)
+   !! fills the maps from a ramp off every `OBC_SPONGE` edge at the same cell/u-face/v-face offsets
+   !! as the legacy kernel, so `ramp="cosine"` is physically the legacy band (see
+   !! `sponge_source_is_implemented`, `rdb_ocean_setup::configure_ocean_sponge`). `ramp="linear"`
+   !! gives ISOMIP+ Eq. (20)'s linear rise (`sponge_band_alpha`).
    !!
-   !! Two reference states ship:
+   !! Two reference states:
+   !!   * `target_source="ic"` (default) snapshots the seeded initial condition via
+   !!     `ocean_sponge_snapshot_reference` (a parent climatology can be supplied via
+   !!     `[ocean.zinit]`).
+   !!   * `target_source="linear_z"` is an analytic affine geopotential T(z)/S(z) profile,
+   !!     re-evaluated on the live layer geometry once per outer step by
+   !!     `ocean_sponge_refresh_target`; it is independent of the IC (ISOMIP+ Ocean1/Ocean2).
+   !!     Non-S/T tracers and `u_ref`/`v_ref` still come from the IC snapshot.
    !!
-   !!   * `target_source="ic"` (default) snapshots the reference from the
-   !!     seeded initial condition via `ocean_sponge_snapshot_reference` —
-   !!     reachable as a "nudge toward a parent climatology" via
-   !!     `[ocean.zinit]` with no new file reader.
-   !!   * `target_source="linear_z"` builds an ANALYTIC affine
-   !!     geopotential T(z)/S(z) profile, re-evaluated on the LIVE layer
-   !!     geometry once per outer step by `ocean_sponge_refresh_target`.
-   !!     The target is then INDEPENDENT of the initial condition, which
-   !!     is what makes an ISOMIP+ Ocean1/Ocean2 (restore to a different
-   !!     water mass than you start from) expressible at all. Non-S/T
-   !!     tracers and `u_ref`/`v_ref` still come from the IC snapshot.
-   !!
-   !! Divergences from MOM6's ALE-sponge / sponge approach (deliberate,
-   !! documented per CLAUDE.md "cite the paper not other codebases" — this
-   !! list records WHERE we differ, not MOM6's implementation):
-   !!   1. Exponential relaxation `decay = rdb_sm_exp(-Idamp*dt); phi <-
-   !!      decay*phi + (1-decay)*phi_ref` (exact for constant phi_ref over
-   !!      the step, unconditionally stable, monotone) instead of MOM6's
-   !!      backward-Euler `I1pdamp = 1/(1+Idamp*dt)` (physics-equivalent to
-   !!      O(dt), less accurate).
-   !!   2. Dense `(nx,ny)`/`(nx,ny,nz)` maps, not MOM6's compressed-column
-   !!      `Iresttime_col`/`Ref_val%p(k,c)` sparse structure — a
-   !!      gather/scatter indirection is worse than `idamp=0` (one multiply,
+   !! Divergences from MOM6's ALE sponge:
+   !!   1. Exponential relaxation `decay = rdb_sm_exp(-Idamp*dt); phi <- decay*phi +
+   !!      (1-decay)*phi_ref` (exact for constant phi_ref, unconditionally stable, monotone)
+   !!      instead of MOM6's backward Euler `I1pdamp = 1/(1+Idamp*dt)`.
+   !!   2. Dense `(nx,ny)`/`(nx,ny,nz)` maps, not MOM6's compressed-column `Iresttime_col` /
+   !!      `Ref_val%p(k,c)`: a gather/scatter indirection is worse than `idamp=0` (one multiply,
    !!      race-free `do concurrent`) on GPU.
-   !!   3. Under `target_source="ic"` the reference is snapshotted ONCE on
-   !!      model layers at seed time, not held on a source z-grid and
-   !!      remapped to the live column every apply (MOM6's `Ref_dz` +
-   !!      `remapping_core_h`). Valid because Roundabout's ALE remap pins
-   !!      layer depths to the coordinate every thermo step; the residual
-   !!      motion is far below the target's own vertical resolution.
-   !!      It also needs the SEED to be on the coordinate already: the
-   !!      snapshot runs before the first regrid.  `z_fixed` +
-   !!      `[ocean.zinit]` seeds on its target for exactly this reason
-   !!      (`ocean_state_seed_from_cfg`).  Coordinates whose seed is not
-   !!      their target still snapshot on the seed layers.  `z_fixed` with a
-   !!      per-layer-index `[tracer]` IC is one; `zstar_full`, `rho` and
-   !!      `hycom` have not been checked.
-   !!      `target_source="linear_z"` does NOT take that shortcut — it
-   !!      rebuilds the profile on the live geometry every outer step,
-   !!      which is cheaper here than a remap because the source is a
-   !!      closed-form function of depth rather than a table.
-   !!   4. Applied at `dt` (every RK2 stage), not MOM6's diabatic/thermo
-   !!      cadence.
+   !!   3. Under `target_source="ic"` the reference is snapshotted ONCE on model layers at seed
+   !!      time, not held on a source z-grid and remapped every apply (MOM6 `Ref_dz` +
+   !!      `remapping_core_h`). Valid because the ALE remap pins layer depths to the coordinate
+   !!      every thermo step. It needs the SEED to be on the coordinate already, since the
+   !!      snapshot runs before the first regrid: `z_fixed` + `[ocean.zinit]` seeds on its target
+   !!      (`ocean_state_seed_from_cfg`); other seeds snapshot on the seed layers (`z_fixed` with a
+   !!      per-layer-index `[tracer]` IC is one; `zstar_full`, `rho` and `hycom` are unchecked).
+   !!      `linear_z` rebuilds the profile on the live geometry every outer step instead.
+   !!   4. Applied at `dt` (every RK2 stage), not MOM6's diabatic/thermo cadence.
    !!
-   !! Restart contract (mirrors `rdb_ocean_surface_flux`'s docstring): the
-   !! `idamp_*` maps and the `ref_*` fields are NOT registered in the
-   !! restart registry. The maps are a pure function of config + geometry
-   !! (restart-invariant, rebuilt every configure). The reference is
-   !! re-derived from the re-seeded initial condition on every resume via
-   !! `ocean_sponge_snapshot_reference`, called BEFORE the restart read (see
-   !! `rdb_driver.F90`) — this is deliberate: `target_source="ic"` must mean
-   !! the IC, not whatever state a resumed run happens to be in (see
-   !! `docs/plans/PLAN_PR23_real_sponge.md` §13.1 item 4 for the reasoning;
-   !! `test_ocean_sponge::sponge_reference_is_the_ic_not_the_restart` pins
-   !! it).
+   !! Restart contract (mirrors `rdb_ocean_surface_flux`): the `idamp_*` maps and `ref_*` fields are
+   !! NOT in the restart registry. The maps are a pure function of config + geometry; the
+   !! reference is re-derived from the re-seeded IC on every resume via
+   !! `ocean_sponge_snapshot_reference`, called BEFORE the restart read (see `rdb_driver.F90`), so
+   !! `target_source="ic"` means the IC, not the resumed state
+   !! (`test_ocean_sponge::sponge_reference_is_the_ic_not_the_restart`).
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
@@ -125,39 +86,28 @@ module rdb_ocean_sponge
       !! divergences. Value-semantics slot (no `CS` pointer, no
       !! `associated(CS)` guards): a plain handle owned by `ocean_state_t`.
       logical :: is_init = .false.
-         !! True once `init` has run (only called when `enable`, mirroring
-         !! the gated-closure convention — epbl/kshear/... — so a disabled
-         !! sponge never allocates the (potentially large) `ref_tracer`).
+          !! True once `init` has run (called only when `enable`, so a disabled sponge never
+          !! allocates `ref_tracer`).
       logical :: enable = .false.
-         !! Master switch. Default `.false.` ⇒ the legacy band kernels run
-         !! unchanged ⇒ existing nmls + tests are bit-identical.
+          !! Master switch. Default `.false.` runs the legacy band kernels.
       logical :: relax_uv = .true.
-         !! Relax `u_face_x_layer`/`v_face_y_layer` toward `u_ref`/`v_ref`.
-         !! Default `.true.` matches the legacy path (momentum is the one
-         !! thing today's sponge always damps); MOM6's `SPONGE_UV` defaults
-         !! `.false.` — a deliberate divergence to preserve legacy parity.
+          !! Relax `u_face_x_layer`/`v_face_y_layer` toward `u_ref`/`v_ref`. Default `.true.`
+          !! matches the legacy path; MOM6's `SPONGE_UV` defaults `.false.` (divergence).
       logical :: relax_tracers = .true.
          !! Relax every registered tracer's concentration toward
          !! `ref_tracer`.
       logical :: relax_h = .false.
-         !! Interior-interface thickness damping. NOT IMPLEMENTED in PR-23
-         !! v1 (deferred to PR-23b alongside the file-backed targets —
-         !! `docs/plans/PLAN_PR23_real_sponge.md` §14 Q1); `enable=.true.,
-         !! relax_h=.true.` aborts fail-loud at `validate_config`.
+          !! Interior-interface thickness damping. Not implemented: `enable=.true.,
+          !! relax_h=.true.` aborts fail-loud at `validate_config`.
       character(len=16) :: damp_source = "band"
-         !! How `idamp_h`/`idamp_u`/`idamp_v` are filled. `"band"` (only
-         !! value implemented in v1): cosine ramp from every
-         !! `bc%<edge>%bc_type == OBC_SPONGE` edge tag, summed at overlaps
-         !! (§3.2 of the plan). `"file"` recognised but aborts at
-         !! `validate_config` (PR-23b, needs the PR-14 reader).
+          !! How `idamp_h`/`idamp_u`/`idamp_v` are filled. `"band"` (the only implemented value):
+          !! cosine ramp from every `OBC_SPONGE` edge, summed at overlaps. `"file"` aborts at
+          !! `validate_config`.
       character(len=16) :: target_source = "ic"
-         !! Reference-state source. `"ic"`:
-         !! `ocean_sponge_snapshot_reference` copies the seeded initial
-         !! condition. `"linear_z"`: the analytic affine geopotential
-         !! profile below, re-evaluated on the LIVE layer geometry by
-         !! `ocean_sponge_refresh_target` once per outer step — see that
-         !! routine's docstring for why re-evaluated rather than frozen.
-         !! `"file"` recognised but aborts at `validate_config` (PR-23b).
+          !! Reference-state source. `"ic"`: `ocean_sponge_snapshot_reference` copies the seeded
+          !! initial condition. `"linear_z"`: the analytic affine geopotential profile below,
+          !! re-evaluated on the live layer geometry once per outer step by
+          !! `ocean_sponge_refresh_target`. `"file"` aborts at `validate_config`.
       real(wp) :: lin_t_ref = 0.0_wp
          !! `target_source="linear_z"`: T (degC) at the `z = 0` datum.
       real(wp) :: lin_dt_dz = 0.0_wp
@@ -167,19 +117,15 @@ module rdb_ocean_sponge
       real(wp) :: lin_ds_dz = 0.0_wp
          !! `target_source="linear_z"`: dS/dz (PSU/m), z positive UP.
       integer :: idx_t = 0
-         !! Tracer-registry index of temperature, latched at configure so
-         !! the per-step refresh needs no registry walk (and no
-         !! array-of-derived-types device indirection). `0` = not
-         !! registered ⇒ the temperature refresh is skipped.
+          !! Tracer-registry index of temperature, latched at configure so the per-step refresh
+          !! needs no registry walk. `0` = not registered, refresh skipped.
       integer :: idx_s = 0
          !! Tracer-registry index of salinity; see `idx_t`.
       integer :: n_tracers = 0
          !! Registered tracer count — sizes `ref_tracer`'s 4th dimension.
       real(wp), allocatable :: idamp_h(:, :)
-         !! Inverse damping time for tracers + (deferred) thickness, 1/s,
-         !! shape `(nx_total, ny_total)`. Zero outside the sponge and in
-         !! every ghost cell — `Idamp = 0` IS the sponge mask (no separate
-         !! width/extent bookkeeping).
+          !! Inverse damping time for tracers, 1/s, shape `(nx_total, ny_total)`. Zero outside the
+          !! sponge and in every ghost cell: `Idamp = 0` IS the sponge mask.
       real(wp), allocatable :: idamp_u(:, :)
          !! Inverse damping time for `u_face_x_layer`, 1/s, shape
          !! `(nx_total+1, ny_total)` (matches the u-face stagger).
@@ -198,15 +144,10 @@ module rdb_ocean_sponge
          !! Reference y-velocity, shape `(nx_total, ny_total+1, nz)` —
          !! matches `ms%v_face_y_layer`.
       real(wp), allocatable :: z_top(:, :)
-         !! Geopotential DEPTH of the top of the water column (m, positive
-         !! down), shape `(nx_total, ny_total)`. `0` in the open ocean (the
-         !! free-surface datum), `metrics%z_draft(i,j)` under an ice shelf.
-         !! Latched ONCE at configure — the draft is static by design — so
-         !! the per-step `linear_z` refresh is self-contained and the
-         !! sponge slot never has to reach into `ocean_metrics_t`. Same
-         !! role `z_top` plays in `rdb_ocean_z_init::build_z_ctr`; without
-         !! it a geopotential target would land `z_draft` metres too
-         !! shallow on every shelf column and tilt with the ice base.
+          !! Geopotential DEPTH of the column top (m, positive down), shape `(nx_total, ny_total)`:
+          !! 0 in the open ocean, `metrics%z_draft(i,j)` under an ice shelf. Latched once at
+          !! configure (the draft is static); same role as `z_top` in
+          !! `rdb_ocean_z_init::build_z_ctr`.
    contains
       procedure, non_overridable :: init => ocean_sponge_init
       procedure, non_overridable :: destroy => ocean_sponge_destroy
@@ -219,11 +160,9 @@ module rdb_ocean_sponge
    ! factors must not depend on a cell's place in a vector loop or tile.
 #include "rdb_safe_math_consts.inc"
 
-   ! Persistent kernel workspaces (CLAUDE.md "Persistent kernel workspaces"):
-   ! the exp/cos weights depend only on geometry + (strength, dt), so they are
-   ! evaluated once per distinct key / once per call instead of once per
-   ! (cell, layer).  Allocated lazily, device-mapped at allocation, freed by
-   ! `sponge_workspace_cleanup` (called from the slot's `destroy`/`exit_data`).
+    ! Persistent kernel workspaces: the exp/cos weights depend only on geometry + (strength, dt),
+    ! so they are evaluated once per distinct key / once per call. Allocated lazily,
+    ! device-mapped at allocation, freed by `sponge_workspace_cleanup` (from `destroy`/`exit_data`).
    real(wp), allocatable, save :: band_decay(:, :)
       !! Legacy band path: `exp(-strength*alpha(d)*dt)` for band position
       !! `d = 0..band_cap-1`, one column per edge (1 W, 2 E, 3 S, 4 N).
@@ -262,11 +201,9 @@ contains
    end subroutine sponge_workspace_cleanup
 
    subroutine band_decay_ensure(e, band, strength, dt)
-      !! Make `band_decay(0:band-1, e)` hold `rdb_sm_exp(-(strength*alpha)*dt)`
-      !! with `alpha = 0.5*(1 + rdb_sm_cos(pi*d/band))` -- the same two library
-      !! calls the per-cell kernels used, now evaluated once per distinct
-      !! `(band, strength, dt)` instead of once per (cell, layer).  Host fill +
-      !! one `update device` only when the key changes.
+       !! Make `band_decay(0:band-1, e)` hold `rdb_sm_exp(-(strength*alpha)*dt)` with
+       !! `alpha = 0.5*(1 + rdb_sm_cos(pi*d/band))`, once per distinct `(band, strength, dt)`.
+       !! Host fill + one `update device` only when the key changes.
       integer, intent(in) :: e, band
       real(wp), intent(in) :: strength, dt
       real(wp), parameter :: PI = acos(-1.0_wp)
@@ -333,13 +270,8 @@ contains
    end subroutine map_decay_fill_impl
 
    subroutine ocean_sponge_init(this, grid, nz_ml, n_tracers)
-      !! Allocate the maps + reference-state arrays. Call ONLY when
-      !! `this%enable` (the gated-closure convention, mirroring
-      !! epbl/kshear/...) — the caller sets `enable` before calling, and
-      !! `ocean_state_init` only reaches this when `this%enable` is
-      !! `.true.` (see `rdb_ocean_state.F90`). `ref_tracer` is sized at
-      !! `max(n_tracers, 1)` so an as-yet-empty tracer registry never
-      !! trips a zero-extent allocate.
+       !! Allocate the maps + reference-state arrays. Call ONLY when `this%enable`; the caller sets
+       !! `enable` first. `ref_tracer` is sized `max(n_tracers, 1)`.
       class(ocean_sponge_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: nz_ml
@@ -374,10 +306,8 @@ contains
    end subroutine ocean_sponge_destroy
 
    subroutine ocean_sponge_enter_data(this)
-      !! Type-bound wrapper — delegates to the non-polymorphic impl so the
-      !! device-attach map base is the heap object, not a polymorphic stack
-      !! box (AMD libomptarget cross-slot-overlap fix; copied verbatim from
-      !! `rdb_ocean_surface_flux.F90`).
+       !! Type-bound wrapper delegating to the non-polymorphic impl, so the device-attach map base
+       !! is the heap object, not a polymorphic stack box (as `rdb_ocean_surface_flux.F90`).
       class(ocean_sponge_t), intent(inout) :: this
       select type (this)
       type is (ocean_sponge_t)
@@ -423,29 +353,19 @@ contains
    end function ocean_sponge_bytes
 
    subroutine ocean_sponge_snapshot_reference(sp, grid, ms)
-      !! Snapshot the seeded initial condition into `sp%ref_tracer` /
-      !! `sp%u_ref` / `sp%v_ref` (`target_source = "ic"`, the only
-      !! implemented source in v1). HOST-side, plain `do` loops (mirrors
-      !! `seed_ts_from_zfile` — CLAUDE.md gotcha: this runs before
-      !! `ocean_state_enter_data`).
-      !!
-      !! CALL-SITE CONTRACT (load-bearing, see the module docstring +
-      !! `docs/plans/PLAN_PR23_real_sponge.md` §13.1 item 4): must run
-      !! AFTER `ocean_state_seed_from_cfg` and BEFORE
-      !! `ocean_state_restart_read` in `rdb_driver.F90`. Snapshotting any
-      !! later would capture a warm-restarted run's mid-run state instead
-      !! of the IC — a silent, resume-dependent physics change with a
-      !! bit-identical first step and no error.
-      !!
-      !! Tracer concentration is the stored `c` itself, read directly
-      !! with no divide. Under `VCOORD_ZSTAR_FULL` bed-side
-      !! layers can vanish (`h_layer <= H_VANISHED`); those columns fall
-      !! back to the nearest massive layer's concentration (bed-up then
-      !! surface-down fill), mirroring the `k_dep` scan in
-      !! `apply_geothermal_src_impl`. No-op when `.not. sp%enable` (keeps
-      !! the default-off path free of extra work) or `target_source /=
-      !! "ic"` (the `"file"` source is PR-23b; `validate_config` has
-      !! already aborted before this runs if requested in v1).
+       !! Snapshot the seeded initial condition into `sp%ref_tracer` / `sp%u_ref` / `sp%v_ref`
+       !! (`target_source = "ic"`). HOST-side plain `do` loops: runs before
+       !! `ocean_state_enter_data`.
+       !!
+       !! CALL-SITE CONTRACT: must run AFTER `ocean_state_seed_from_cfg` and BEFORE
+       !! `ocean_state_restart_read` in `rdb_driver.F90`; a later snapshot would capture a resumed
+       !! run's mid-run state instead of the IC, silently.
+       !!
+       !! Tracer concentration is the stored `c`, read directly. Where a layer has vanished
+       !! (`h_layer <= H_VANISHED`, e.g. `VCOORD_ZSTAR_FULL` bed side) the column falls back to the
+       !! nearest massive layer's concentration (bed-up then surface-down fill), as the `k_dep`
+       !! scan in `apply_geothermal_src_impl`. No-op when `.not. sp%enable` or `target_source /=
+       !! "ic"`.
       type(ocean_sponge_t), intent(inout) :: sp
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(in) :: ms
@@ -453,12 +373,8 @@ contains
       integer :: i, j, it, nx, ny, nz
 
       if (.not. sp%enable) return
-      ! Runs for `"linear_z"` too, on purpose: the analytic refresh below
-      ! only owns TEMPERATURE and SALINITY, so every other registered
-      ! tracer — and `u_ref`/`v_ref` — still needs the IC snapshot, or a
-      ! passive tracer in the sponge band would be relaxed toward a
-      ! hard zero it was never asked to go to. The refresh then
-      ! overwrites the T/S planes on the first outer step.
+       ! Also runs for `"linear_z"`: the analytic refresh owns only T and S, so every other tracer
+       ! and `u_ref`/`v_ref` still need the IC snapshot. The refresh then overwrites the T/S planes.
       if (trim(sp%target_source) /= "ic" .and. &
           trim(sp%target_source) /= "linear_z") return
       if (.not. sp%is_init) return
@@ -491,12 +407,9 @@ contains
    end subroutine ocean_sponge_snapshot_reference
 
    pure subroutine snapshot_column_concentration(conc, c_col, h_col, nz)
-      !! Fill one water column's reference concentration from `c`,
-      !! falling back to the nearest massive layer (`h > H_VANISHED`) for
-      !! any vanished layer — bed-up pass first, then a surface-down pass
-      !! to backfill any vanished layers below the first massive one.
-      !! Plain host loop (called from a host `do i,j` loop, never `do
-      !! concurrent` — this is configure-time setup, not a per-step kernel).
+       !! Fill one column's reference concentration from `c`, falling back to the nearest massive
+       !! layer (`h > H_VANISHED`) for vanished layers: bed-up pass, then surface-down backfill.
+       !! Plain host loop (configure-time setup, not a per-step kernel).
       integer, intent(in) :: nz
       real(wp), intent(out) :: conc(nz)
       real(wp), intent(in)  :: c_col(nz), h_col(nz)
@@ -529,60 +442,30 @@ contains
    end subroutine snapshot_column_concentration
 
    pure subroutine ocean_sponge_refresh_target(grid, sp, ms)
-      !! Re-evaluate the ANALYTIC `target_source="linear_z"` reference on
-      !! the LIVE layer geometry: for every sponge cell (`idamp_h > 0`)
-      !! and every layer,
-      !!
-      !!     ref_tracer(i,j,k,idx_t) = lin_t_ref - lin_dt_dz*z_ctr(i,j,k)
-      !!     ref_tracer(i,j,k,idx_s) = lin_s_ref - lin_ds_dz*z_ctr(i,j,k)
-      !!
-      !! with `z_ctr` the layer-centre GEOPOTENTIAL DEPTH measured from
-      !! the `z = 0` datum, i.e. `z_top + sum_{k'>k} h(k') + h(k)/2`, and
-      !! `z_top = sp%z_top(i,j)` the depth of the column top (0 in the
-      !! open ocean, the ice draft under a shelf).  `z` in the profile is
-      !! positive UP, hence the minus signs — the `[ocean.zinit]
-      !! source="linear"` convention exactly.
-      !!
-      !! ### Why re-evaluated, not frozen at t = 0
-      !!
-      !! Under sigma / ALE the layer centres MOVE: with the free surface,
-      !! with the remap, and (in a cavity) with whatever the column does
-      !! under the lid.  A target sampled once at t = 0 is a target on the
-      !! t = 0 layer positions, and every later step relaxes the live
-      !! column toward a profile that is no longer the geopotential one
-      !! that was asked for.  For ISOMIP+ Ocean1/Ocean2 the far-field
-      !! restoring IS the entire forcing of the experiment, so a target
-      !! that quietly drifts with the coordinate changes the forcing
-      !! rather than perturbing it.  Re-evaluating costs one column pass
-      !! over the sponge cells per outer step — the same loop extent the
-      !! relaxation itself already walks, on a band that is a few percent
-      !! of the domain — so "cheap and exact" beats "free and wrong".
-      !!
-      !! This is the one place divergence #3 in the module docstring (the
-      !! reference is snapshotted once) does NOT apply.
-      !!
-      !! CADENCE: called once per OUTER step from `ocean_engine_step`,
-      !! beside `ocean_porous_refresh`, before the dyn step — so the
-      !! target is built on the layer geometry the whole step relaxes
-      !! against.  Per-stage would be a half-step more current and buy
-      !! nothing the vertical resolution can see.
-      !!
-      !! NO-OP unless `enable .and. is_init .and. target_source ==
-      !! "linear_z"`, so every other configuration is bit-identical.
-      !!
-      !! THE ARITHMETIC IS DUPLICATED FROM `rdb_ocean_z_init`
-      !! (`build_z_ctr` + `linear_in_z`) rather than imported, for two
-      !! reasons that are not style: (1) `rdb_ocean_z_init` is compiled
-      !! ONLY under `RDB_ENABLE_NETCDF=ON` (it carries the z-level file
-      !! reader) while this module is compiled unconditionally, so a
-      !! `use` would break the NetCDF-off build; (2) `build_z_ctr` writes
-      !! a whole `z_ctr(nz)` column, which inside a device kernel is
-      !! per-thread scratch, whereas the recurrence fuses into the
-      !! surface-down sweep here for free.  The convention is pinned
-      !! ACROSS the two modules by
-      !! `test_ocean_zinit::sponge_linear_z_target_matches_the_zinit_seed`,
-      !! which is a stronger guarantee than a shared symbol: it compares
-      !! the numbers.
+       !! Re-evaluate the analytic `target_source="linear_z"` reference on the live layer geometry:
+       !! for every sponge cell (`idamp_h > 0`) and layer,
+       !!
+       !!     ref_tracer(i,j,k,idx_t) = lin_t_ref - lin_dt_dz*z_ctr(i,j,k)
+       !!     ref_tracer(i,j,k,idx_s) = lin_s_ref - lin_ds_dz*z_ctr(i,j,k)
+       !!
+       !! with `z_ctr = z_top + sum_{k'>k} h(k') + h(k)/2` the layer-centre geopotential depth from
+       !! the `z = 0` datum and `z_top = sp%z_top(i,j)`. `z` in the profile is positive UP, hence
+       !! the minus signs (the `[ocean.zinit] source="linear"` convention).
+       !!
+       !! Re-evaluated, not frozen: under sigma / ALE the layer centres move, so a target sampled
+       !! once would drift off the requested geopotential profile; for ISOMIP+ the far-field
+       !! restoring is the whole forcing. This is the one place divergence 3 of the module
+       !! docstring does not apply.
+       !!
+       !! CADENCE: once per OUTER step from `ocean_engine_step`, beside `ocean_porous_refresh`,
+       !! before the dyn step. No-op unless `enable .and. is_init .and. target_source ==
+       !! "linear_z"`.
+       !!
+       !! The `z_ctr` arithmetic is duplicated from `rdb_ocean_z_init` (`build_z_ctr` +
+       !! `linear_in_z`) rather than imported: that module is compiled only under
+       !! `RDB_ENABLE_NETCDF=ON`, and `build_z_ctr` writes a whole column, which in a device kernel
+       !! is per-thread scratch. `test_ocean_zinit::sponge_linear_z_target_matches_the_zinit_seed`
+       !! pins the two together.
       type(hgrid_t), intent(in) :: grid
       type(ocean_sponge_t), intent(inout) :: sp
       type(multilayer_state_t), intent(in) :: ms
@@ -610,18 +493,12 @@ contains
 
    pure subroutine refresh_linear_z_impl(ref_tracer, h_layer, z_top, idamp_h, &
                                          it, n_tr, v_ref, dv_dz, nx, ny, nz)
-      !! One tracer plane of the `linear_z` target.  Explicit-shape
-      !! dummies, dims declared first (`decl-order` hook).  `ref_tracer`
-      !! is passed WHOLE and indexed by the scalar `it` inside the kernel
-      !! — never sliced by the caller (the descriptor-walk trap the
-      !! `dc-assumed-shape` hook exists to catch), matching
-      !! `relax_map_tracer_impl`.
-      !!
-      !! The `do concurrent` is over CELLS only; `k` runs as an ordinary
-      !! inner DO because the depth recurrence is sequential from the
-      !! surface (`k = nz`) down.  `k` is therefore construct-LOCAL, as
-      !! are the two accumulators — without `local(...)` they would be a
-      !! race.
+       !! One tracer plane of the `linear_z` target. Explicit-shape dummies; `ref_tracer` is passed
+       !! WHOLE and indexed by the scalar `it` inside the kernel, never sliced by the caller
+       !! (`dc-assumed-shape` descriptor-walk trap), as `relax_map_tracer_impl`.
+       !!
+       !! The `do concurrent` is over cells only; `k` is an ordinary inner DO (the depth recurrence
+       !! runs sequentially from the surface), so `k` and the accumulators are construct-LOCAL.
       integer, intent(in) :: it, n_tr, nx, ny, nz
       real(wp), intent(inout) :: ref_tracer(nx, ny, nz, n_tr)
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -646,24 +523,16 @@ contains
    end subroutine refresh_linear_z_impl
 
    pure function sponge_band_alpha(d, band, ramp) result(alpha)
-      !! Shape factor of the `damp_source="band"` ramp at cell offset `d`
-      !! (0 = hard against the sponge-tagged wall) for a band of `band`
-      !! cells.  The per-cell rate is `sponge_strength * alpha`.
-      !!
-      !!   * `SPONGE_RAMP_COSINE` (default): `0.5*(1 + rdb_sm_cos(pi*d/band))` —
-      !!     the legacy band kernel's own ramp, reproduced bit-for-bit
-      !!     (including its `acos(-1)` spelling of pi) so `ramp="cosine"`
-      !!     stays byte-identical to every shipped input.
-      !!   * `SPONGE_RAMP_LINEAR`: `(band - d - 0.5)/band`.  This is the
-      !!     CELL-CENTRE evaluation of ISOMIP+ Eq. (20),
-      !!     `gamma(x) = gamma0*max(0, (x - x_r0)/(x_r1 - x_r0))`
-      !!     (Asay-Davis et al. 2016), when the band exactly spans
-      !!     `[x_r0, x_r1]`: the centre of cell `d` sits at
-      !!     `x = x_r1 - (d + 0.5)*dx`, so
-      !!     `(x - x_r0)/(x_r1 - x_r0) = (band - d - 0.5)/band`.
-      !!     It reaches neither 0 nor 1 exactly — it is a cell average of
-      !!     a ramp that does, which is the right discretisation of a
-      !!     continuous `gamma(x)` and is why the `+0.5` is not a fudge.
+       !! Shape factor of the `damp_source="band"` ramp at cell offset `d` (0 = against the
+       !! sponge-tagged wall) for a band of `band` cells. The per-cell rate is
+       !! `sponge_strength * alpha`.
+       !!
+       !!   * `SPONGE_RAMP_COSINE` (default): `0.5*(1 + rdb_sm_cos(pi*d/band))`, the legacy band
+       !!     kernel's own ramp, bit-for-bit (including its `acos(-1)` spelling of pi).
+       !!   * `SPONGE_RAMP_LINEAR`: `(band - d - 0.5)/band`, the cell-centre evaluation of ISOMIP+
+       !!     Eq. (20), `gamma(x) = gamma0*max(0, (x - x_r0)/(x_r1 - x_r0))` (Asay-Davis et al.
+       !!     2016), when the band spans `[x_r0, x_r1]`: cell `d` centres at
+       !!     `x = x_r1 - (d + 0.5)*dx`. It reaches neither 0 nor 1 exactly (a cell average).
       integer, intent(in) :: d, band, ramp
       real(wp) :: alpha
       real(wp), parameter :: PI_LOCAL = acos(-1.0_wp)
@@ -676,16 +545,13 @@ contains
    end function sponge_band_alpha
 
    subroutine ocean_sponge_apply_maps(grid, sp, ms, dt)
-      !! Map-driven sponge dispatch (`[ocean.sponge] enable=true`).
-      !! Relaxes momentum toward `u_ref`/`v_ref` (when `relax_uv`) and every
-      !! registered tracer toward `ref_tracer` (when `relax_tracers`),
-      !! mirroring the S/T tracer relaxation into `ms%salt_budget_sponge` /
-      !! `ms%heat_budget_sponge` so the console salt/heat budget can close
-      !! with the sponge on (`rdb_ocean_console_stats::ocean_heat_src_sum` /
-      !! `ocean_salt_src_sum`). No-op when `.not. sp%is_init .or. .not.
-      !! sp%enable`. Run from the same slot as the legacy path — see
-      !! `rdb_ocean_dyn::run_stage_split`'s dispatch (exactly one of the
-      !! legacy band / map-driven path runs).
+       !! Map-driven sponge dispatch (`[ocean.sponge] enable=true`). Relaxes momentum toward
+       !! `u_ref`/`v_ref` (when `relax_uv`) and every registered tracer toward `ref_tracer` (when
+       !! `relax_tracers`), mirroring the S/T relaxation into `ms%salt_budget_sponge` /
+       !! `heat_budget_sponge` for the console budget (`rdb_ocean_console_stats::ocean_heat_src_sum`
+       !! / `ocean_salt_src_sum`). No-op when `.not. sp%is_init .or. .not. sp%enable`. Run from the
+       !! same slot as the legacy path (`rdb_ocean_dyn::run_stage_split`); exactly one of the two
+       !! runs.
       type(hgrid_t), intent(in) :: grid
       type(ocean_sponge_t), intent(in) :: sp
       type(multilayer_state_t), intent(inout) :: ms
@@ -710,9 +576,8 @@ contains
 
       if (sp%relax_tracers .and. allocated(ms%tracers)) then
          call map_decay_fill(sp%idamp_h, nx, ny, dt)
-         ! Outer-shim: the per-tracer `it` loop stays outside the `do
-         ! concurrent` kernels (§6.4 of the plan) — `ms%tracers(it)%c` is
-         ! dereferenced here on the host, never inside the device loop.
+          ! Outer shim: the per-tracer `it` loop stays outside the `do concurrent` kernels;
+          ! `ms%tracers(it)%c` is dereferenced on the host only.
          do it = 1, min(size(ms%tracers), sp%n_tracers)
             if (.not. allocated(ms%tracers(it)%c)) cycle
             if (it == ms%idx_salinity) then
@@ -735,13 +600,9 @@ contains
    end subroutine ocean_sponge_apply_maps
 
    pure subroutine relax_map_u_impl(u, u_ref, idamp_u, decay_w, nxw, nyw, nxu, ny, nz)
-      !! Relax `u_face_x_layer` toward `u_ref` at rate `idamp_u`. Explicit-
-      !! shape dummies, dims declared first (decl-order hook). `idamp_u(i,j)
-      !! <= 0` is a bit-exact no-op (Idamp = 0 IS the sponge mask; also
-      !! guarantees `sponge_idamp_zero_is_exact_identity`, since `decay =
-      !! rdb_sm_exp(-0*dt) = 1.0` exactly would already be a no-op algebraically —
-      !! the early `if` skips the arithmetic entirely instead of relying on
-      !! that).
+       !! Relax `u_face_x_layer` toward `u_ref` at rate `idamp_u`. Explicit-shape dummies.
+       !! `idamp_u(i,j) <= 0` is a bit-exact no-op (`Idamp = 0` IS the sponge mask); the early
+       !! `if` skips the arithmetic.
       integer, intent(in)    :: nxw, nyw, nxu, ny, nz
       real(wp), intent(inout) :: u(nxu, ny, nz)
       real(wp), intent(in)    :: u_ref(nxu, ny, nz)
@@ -777,12 +638,10 @@ contains
 
    pure subroutine relax_map_tracer_impl(c, h_layer, ref_tracer, it, n_tr, &
                                          idamp_h, decay_w, nxw, nyw, nx, ny, nz)
-      !! Relax one tracer's `c` toward `ref_tracer(:,:,:,it)` at
-      !! rate `idamp_h`, no budget mirror (every tracer except S/T — see
-      !! `relax_map_tracer_budget_impl`). `ref_tracer` is passed WHOLE +
-      !! indexed by the scalar `it` inside the kernel — never sliced by the
-      !! caller (§6.4: a device array section of a mapped array is the
-      !! descriptor-walk trap the `dc-assumed-shape` hook exists to catch).
+       !! Relax one tracer's `c` toward `ref_tracer(:,:,:,it)` at rate `idamp_h`, no budget mirror
+       !! (every tracer except S/T; see `relax_map_tracer_budget_impl`). `ref_tracer` is passed
+       !! WHOLE and indexed by `it` inside the kernel, never sliced by the caller
+       !! (`dc-assumed-shape` descriptor-walk trap).
       integer, intent(in)    :: it, n_tr, nxw, nyw, nx, ny, nz
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
@@ -802,13 +661,10 @@ contains
 
    pure subroutine relax_map_tracer_budget_impl(c, h_layer, ref_tracer, it, n_tr, &
                                                 idamp_h, decay_w, nxw, nyw, budget, nx, ny, nz)
-      !! `relax_map_tracer_impl` + mirror the per-cell increment into
-      !! `budget` (salt or heat), the S/T budget-instrumented variant —
-      !! mirrors `apply_geothermal_src_impl`'s host-shim + flat-impl +
-      !! budget-mirror shape. `delta` is the ALGEBRAIC increment
-      !! `c_new - c_old = (1-decay)*(tgt-c_old)` (times `h` for the content), written once and
-      !! used for BOTH the state update and the budget mirror so the two
-      !! stay exactly consistent (no independent recomputation to drift).
+       !! `relax_map_tracer_impl` plus a mirror of the per-cell increment into `budget` (salt or
+       !! heat); shape as `apply_geothermal_src_impl`. `delta` is the algebraic increment
+       !! `(1-decay)*(tgt-c_old)` (times `h` for content), used for BOTH the state update and the
+       !! budget mirror so the two stay consistent.
       integer, intent(in)    :: it, n_tr, nxw, nyw, nx, ny, nz
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
@@ -832,13 +688,10 @@ contains
    end subroutine relax_map_tracer_budget_impl
 
    pure real(wp) function relax_toward(cur, tgt, decay) result(res)
-      !! Shared core algebra for BOTH sponge paths: `cur*decay +
-      !! tgt*(1-decay)` — the exact solution of `dphi/dt = -Idamp*(phi -
-      !! phi_ref)` over one step at constant `phi_ref`, for whatever
-      !! `decay = rdb_sm_exp(-rate*dt)` the caller derived (`band_decay_ensure` derives it
-      !! from the legacy edge/band cosine ramp; the map kernels above derive
-      !! it directly from a per-cell `Idamp`). "One home" for the algebra
-      !! per the plan (§3.1 / step 10).
+       !! Shared core algebra of both sponge paths: `cur*decay + tgt*(1-decay)`, the exact solution
+       !! of `dphi/dt = -Idamp*(phi - phi_ref)` over one step at constant `phi_ref`, for the
+       !! `decay = rdb_sm_exp(-rate*dt)` the caller derived (`band_decay_ensure` for the legacy
+       !! band; a per-cell `Idamp` for the map kernels).
       !$acc routine seq
       real(wp), intent(in) :: cur, tgt, decay
       res = cur*decay + tgt*(1.0_wp - decay)
@@ -869,16 +722,14 @@ contains
       nx_v = size(ms%v_face_y_layer, 1)
       ny_v = size(ms%v_face_y_layer, 2)
 
-      ! GPU note: `do concurrent` on the device-resident layer velocities.
-      ! Within one edge block every (d, ., k) tuple writes a distinct
-      ! element, so the DC is race-free; overlapping corner faces between
-      ! edge blocks get both decays applied sequentially.  The per-band-
-      ! position decay is `band_decay(d, edge)`, filled once per distinct
-      ! (band, strength, dt) by `band_decay_ensure` -- cosine ramp: tau peaks
-      ! at d=0 (outer), tapers to 0 at the interior edge of the band.
+       ! GPU note: `do concurrent` on the device-resident layer velocities. Within one edge block
+       ! every (d, ., k) tuple writes a distinct element, so it is race-free; overlapping corner
+       ! faces between edge blocks get both decays applied sequentially. The per-band-position
+       ! decay is `band_decay(d, edge)` from `band_decay_ensure`: tau peaks at d=0 (outer) and
+       ! tapers to 0 at the interior edge.
 
       ! ---- West edge ----
-      ! has_* gate: a subdomain seam never carries a sponge band (O0).
+          ! has_* gate: a subdomain seam never carries a sponge band.
       if (bc%west%bc_type == OBC_SPONGE .and. bc%west%sponge_width > 0 .and. bc%has_west) then
          band = bc%west%sponge_width
          strength = bc%west%sponge_strength
@@ -961,11 +812,9 @@ contains
    end subroutine band_damp_y_impl
 
    subroutine ocean_sponge_apply_tracers(grid, bc, ms, dt)
-      !! Relax tracer concentrations (c) toward per-edge targets in any
-      !! sponge band with `sponge_relax_tracers = .true.`. Same cosine ramp
-      !! and `sponge_strength` as the momentum kernel. No-op otherwise.
-      !! Per-tracer loop outside the inner loops (outer-shim for the
-      !! array-of-derived-types registry).
+       !! Relax tracer concentrations (c) toward per-edge targets in any sponge band with
+       !! `sponge_relax_tracers = .true.`, with the same cosine ramp and `sponge_strength` as the
+       !! momentum kernel. No-op otherwise. Per-tracer loop outside the inner loops (outer shim).
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       type(multilayer_state_t), intent(inout) :: ms
@@ -986,13 +835,11 @@ contains
 
       if (.not. allocated(ms%tracers)) return
 
-      ! Per-tracer `it` loop stays OUTSIDE the `do concurrent` kernels
-      ! (outer-shim): the c slice + h_layer reach the device as top-level
-      ! explicit-shape allocatables in the `_impl` routines, never
-      ! dereferenced as `ms%tracers(it)%c(...)` inside a device loop.
+       ! Per-tracer `it` loop stays outside the `do concurrent` kernels (outer shim): the c slice
+       ! and h_layer reach the device as top-level explicit-shape arrays in the `_impl` routines.
 
       ! ---- West edge ----
-      ! has_* gate: a subdomain seam never carries a sponge band (O0).
+       ! has_* gate: a subdomain seam never carries a sponge band.
       if (bc%west%bc_type == OBC_SPONGE .and. &
           bc%west%sponge_relax_tracers .and. &
           bc%west%sponge_width > 0 .and. &
@@ -1071,11 +918,9 @@ contains
 
    subroutine sponge_relax_band_x_tracer(ms, it, nx_total, ny_total, nz, &
                                          j0, j1, wall_face, band, side, strength, C_bc, dt)
-      !! Host dispatch for one tracer's `relax_band_x_impl` call: routes the
-      !! salinity/temperature budget mirror (PR-23) so the legacy band
-      !! sponge's tracer sink is instrumented exactly like the map-driven
-      !! path, without threading an `if`-branch into every one of the four
-      !! edge blocks in `ocean_sponge_apply_tracers`.
+       !! Host dispatch for one tracer's `relax_band_x_impl` call: routes the S/T budget mirror so
+       !! the legacy band sponge's tracer sink is instrumented like the map-driven path, without an
+       !! `if` in each of the four edge blocks of `ocean_sponge_apply_tracers`.
       type(multilayer_state_t), intent(inout) :: ms
       integer, intent(in) :: it, nx_total, ny_total, nz, j0, j1, wall_face, band, side
       real(wp), intent(in) :: strength, C_bc, dt
@@ -1124,22 +969,15 @@ contains
 
    pure subroutine relax_band_x_impl(c, h_layer, nx_total, ny_total, nz, &
                                      j0, j1, wall_face, band, side, strength, C_bc, bd, ncap, e, budget)
-      !! Cosine-ramp tracer relaxation in a west/east sponge band.
-      !! Explicit-shape dummies (flat-impl + outer-shim — the per-tracer
-      !! slice is passed by the caller, never dereferenced inside the DC).
-      !! `side = +1` for the west edge (cells wall_face .. wall_face+band-1),
-      !! `side = -1` for the east edge (cells wall_face-1 .. wall_face-band).
-      !!
-      !! `budget` (PR-23, optional): when present, mirrors the per-cell
-      !! content increment `h·Δc` into it (salt or heat) so the legacy band sponge's
-      !! tracer relaxation closes the console budget exactly like the
-      !! map-driven path (`relax_map_tracer_budget_impl`) — the caller
-      !! passes it only for the salinity/temperature tracer indices.
-      !! `has_budget` is hoisted to a plain host logical and read (never
-      !! `present()`) INSIDE the single `do concurrent` — splitting on
-      !! `present()` into two separate DC loops is the
-      !! `nvhpc_split_optional_dc_codegen` trap (~25x slower); this is the
-      !! one-loop fix.
+       !! Cosine-ramp tracer relaxation in a west/east sponge band. Explicit-shape dummies; the
+       !! per-tracer slice is passed by the caller. `side = +1` for the west edge (cells wall_face
+       !! .. wall_face+band-1), `side = -1` for the east edge (cells wall_face-1 .. wall_face-band).
+       !!
+       !! Optional `budget`: mirrors the per-cell content increment `h*dc` into it (salt or heat),
+       !! as `relax_map_tracer_budget_impl`; the caller passes it only for the S/T indices.
+       !! `has_budget` is hoisted to a host logical and read INSIDE the single `do concurrent`:
+       !! splitting on `present()` into two loops is the `nvhpc_split_optional_dc_codegen` trap
+       !! (~25x slower).
       integer, intent(in) :: nx_total, ny_total, nz, j0, j1, wall_face, band, side, ncap, e
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
       real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
@@ -1171,8 +1009,7 @@ contains
    pure subroutine relax_band_y_impl(c, h_layer, nx_total, ny_total, nz, &
                                      i0, i1, wall_face, band, side, strength, C_bc, bd, ncap, e, budget)
       !! Cosine-ramp tracer relaxation in a south/north sponge band.
-      !! Mirror of `relax_band_x_impl` for the y-direction; see its
-      !! docstring for the optional `budget` mirror (PR-23).
+      !! Mirror of `relax_band_x_impl` for the y-direction; see its docstring for `budget`.
       integer, intent(in) :: nx_total, ny_total, nz, i0, i1, wall_face, band, side, ncap, e
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
       real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)

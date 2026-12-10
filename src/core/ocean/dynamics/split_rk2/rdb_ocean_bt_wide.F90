@@ -1,35 +1,30 @@
-!! Wide-halo BT march-in state (Phase 3c, D3 v1.1).
+!! Wide-halo BT march-in state.
 module rdb_ocean_bt_wide
-   !! Shadow state for the wide-halo barotropic march-in.
-   !! When `bt_halo > 0`, the BT fast loop runs on WIDE arrays with ghost
-   !! width `ng_wide = nghost + bt_halo`.  Ghost cells outside the valid
-   !! band evolve stale data that creeps INWARD at one cell per substep; one
-   !! PACKED exchange (a single message per neighbour per direction pass for
-   !! eta, ubt, vbt and, with `bebt > 0`, `ubt_prev`/`vbt_prev`) every
-   !! `bt_wide_cycle_len(ng_wide) = ng_wide - 2` substeps (`ng_wide = nghost + W`,
-   !! `W` = `bt_halo` rounded down to even) keeps the owned cells
-   !! exact (proven limit `ng_wide - 1`; one substep of margin).  The per-solve
-   !! entry set (eta, ubt, vbt, rem, force) is one packed exchange too, the
-   !! static `H_ref` is exchanged once, and the normal-width time means,
-   !! end-of-loop snapshots and transports leave in one packed exit exchange.
-   !! The mid-substep u exchange is absorbed.  Proof: owned cells are bitwise
-   !! equal to the one-rank run with every invalidated layer poisoned between
-   !! exchanges (`RDB_BT_INHALO_POISON`, `test_ocean_dyn_mpi`), and the cadence
-   !! one substep past the limit breaks them.
-   !!
-   !! Tripolar north fold (Murray 1996 bipolar cap): the north band is NOT
-   !! an invalid-front edge.  The fast loop folds the whole `nghost + bt_halo`
-   !! row band EVERY substep, at the two points the `bt_halo = 0` loop folds
-   !! (the fold-line `v` row is projected from its mirror each substep, which
-   !! a locally evolved band could not reproduce bitwise): inline at `px = 1`,
-   !! through the owner-routed exchange on the wide plan
-   !! (`FOLD_CTX_WIDE` of `rdb_ocean_fold_exchange`) at `px > 1`.  Static
-   !! fields beyond the fold: the outer `bt_halo` rows are clamped copies that
-   !! are never read (the ring poison covers them); the first `nghost` rows
-   !! beyond the fold are the model's own already-folded ghost rows and ARE
-   !! read, exactly as at `bt_halo = 0` (the `RDB_BT_RING_POISON=132` control
-   !! poisons the static and dynamic fields of the innermost folded ghost row
-   !! and fails, which shows that the ROW is read, not which field).  Every dynamic row beyond the fold is refolded each substep.
+    !! Shadow state for the wide-halo barotropic march-in. When `bt_halo > 0`, the BT fast loop
+    !! runs on WIDE arrays with ghost width `ng_wide = nghost + bt_halo`. Ghost cells outside the
+    !! valid band evolve stale data that creeps INWARD at one cell per substep; one PACKED
+    !! exchange (a single message per neighbour per direction pass for eta, ubt, vbt and, with
+    !! `bebt > 0`, `ubt_prev`/`vbt_prev`) every `bt_wide_cycle_len(ng_wide) = ng_wide - 2` substeps
+    !! (`ng_wide = nghost + W`, `W` = `bt_halo` rounded down to even) keeps the owned cells exact
+    !! (proven limit `ng_wide - 1`; one substep of margin). The per-solve entry set (eta, ubt,
+    !! vbt, rem, force) is one packed exchange too, the static `H_ref` is exchanged once, and the
+    !! normal-width time means, end-of-loop snapshots and transports leave in one packed exit
+    !! exchange. The mid-substep u exchange is absorbed. Proof: owned cells are bitwise equal to
+    !! the one-rank run with every invalidated layer poisoned between exchanges
+    !! (`RDB_BT_INHALO_POISON`, `test_ocean_dyn_mpi`), and a cadence one substep past the limit
+    !! breaks them.
+    !!
+    !! Tripolar north fold (Murray 1996 bipolar cap): the north band is NOT an invalid-front edge.
+    !! The fast loop folds the whole `nghost + bt_halo` row band EVERY substep, at the two points
+    !! the `bt_halo = 0` loop folds (the fold-line `v` row is projected from its mirror each
+    !! substep, which a locally evolved band could not reproduce bitwise): inline at `px = 1`,
+    !! through the owner-routed exchange on the wide plan (`FOLD_CTX_WIDE` of
+    !! `rdb_ocean_fold_exchange`) at `px > 1`. Static fields beyond the fold: the outer `bt_halo`
+    !! rows are clamped copies that are never read (the ring poison covers them); the first
+    !! `nghost` rows beyond the fold are the model's own already-folded ghost rows and ARE read,
+    !! exactly as at `bt_halo = 0` (the `RDB_BT_RING_POISON=132` control poisons the static and
+    !! dynamic fields of the innermost folded ghost row and fails). Every dynamic row beyond the
+    !! fold is refolded each substep.
    !!
    !! Lifecycle:
    !!   1. `init`         — allocate wide arrays; fill the STATIC wide metrics and
@@ -549,20 +544,15 @@ contains
                                    bt_ubt_prev, bt_vbt_prev, &
                                    bt_rem_u, bt_rem_v, &
                                    force_u, force_v, dy_cu_bt, dx_cv_bt)
-      !! Non-polymorphic copy_in body.  Offset = bt_halo:
-      !! w_X(iw, jw) = X(clamp(iw-off), clamp(jw-off)) over the FULL wide
-      !! extent — the inner band is a direct offset copy; the outer bt_halo
-      !! ring is a clamped-index (constant-extrapolation) fill.  The ring
-      !! fill matters: without it the ring carries stale end-of-fast-loop
-      !! values from the previous stage (H_ref = 0, eta from t-1), which at
-      !! a PHYSICAL (non-seam) edge is never refreshed by any exchange and
-      !! free-runs an inconsistent zero-depth integration that blows up in
-      !! O(25) outer steps.  At an MPI seam the ring is immediately
-      !! overwritten with true neighbour data by `entry_exchange`, so the
-      !! clamped fill only governs physical edges — the same sane ghost-band
-      !! construction the v1 normal-width path gets from its own ghosts.
-      !! Scratch / accumulator arrays (w_eta_new, w_ke, w_eta_sum, …) do not
-      !! need copy-in — the substep initialises them.
+       !! Non-polymorphic copy_in body. Offset = bt_halo: w_X(iw, jw) = X(clamp(iw-off),
+       !! clamp(jw-off)) over the FULL wide extent: the inner band is a direct offset copy; the
+       !! outer bt_halo ring is a clamped-index (constant-extrapolation) fill. The ring fill is
+       !! required: without it the ring carries stale end-of-fast-loop values from the previous
+       !! stage (H_ref = 0, eta from t-1), which at a PHYSICAL (non-seam) edge no exchange
+       !! refreshes, and the zero-depth integration free-runs and blows up. At an MPI seam
+       !! `entry_exchange` overwrites the ring with neighbour data, so the clamped fill only
+       !! governs physical edges. Scratch / accumulator arrays (w_eta_new, w_ke, w_eta_sum, ...) do
+       !! not need copy-in; the substep initialises them.
       type(bt_wide_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
          !! Normal-width grid (provides nx_total, ny_total for loop bounds).

@@ -5,14 +5,11 @@ module rdb_ocean_budgets
    !! heat) plus a per-kernel contributor registry, used to check a
    !! kernel's per-cell budget accumulator against the actual state
    !! change (LHS = current_total − values_init vs RHS =
-   !! Σ contributors%total_integrated).  **No production caller by
-   !! design (PR-8):** this module has no `ocean_state_t` slot — a
-   !! consumer constructs a local `type(ocean_budgets_t)` (seven of
-   !! Roundabout's ocean conservation tests already do this; see
-   !! `tests/test_ocean_surface_flux.F90` for the idiom). It is
-   !! single-rank with no MPI reduction; a production run's global
-   !! conservation report is `rdb_ocean_console_stats.F90:
-   !! ocean_console_stats_report`, which does allreduce correctly.
+   !! Σ contributors%total_integrated).  **No production caller by design:** this module has no
+   !! `ocean_state_t` slot; a consumer constructs a local `type(ocean_budgets_t)` (see
+   !! `tests/test_ocean_surface_flux.F90` for the idiom). It is single-rank with no MPI reduction;
+   !! a production run's global conservation report is `rdb_ocean_console_stats.F90:
+   !! ocean_console_stats_report`, which reduces across ranks.
    !! `init_snapshot(state)` captures `values_init`;
    !! `evaluate(state)` recomputes `values`.
    use, intrinsic :: iso_fortran_env, only: int64
@@ -411,16 +408,13 @@ contains
    end function budget_total_ke
 
    pure function ocean_budgets_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the conservation budgets (own accumulator; registry contributors are counted by their owning slot) slot (0 when
-      !! unallocated).
+       !! Counted allocatable footprint of the conservation budgets (own accumulator; registry
+       !! contributors are counted by their owning slot); 0 when unallocated.
       class(ocean_budgets_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%areaT)
-      ! Region mask — HOST-only (lazily allocated by `init_snapshot` /
-      ! `evaluate`, never `!$acc enter data`'d).  Counted anyway now that
-      ! `diag_mask_t` has a `bytes()`: the term is 0 on every shipped
-      ! input (`ocean_budgets_t` has no production consumer) and keeping
-      ! it makes the drift hook's "every countable component" rule hold.
+       ! Region mask: HOST-only (lazily allocated by `init_snapshot` / `evaluate`, never
+       ! `!$acc enter data`'d). Counted so the "every countable component" drift hook holds.
       if (allocated(this%mask)) nbytes = nbytes + this%mask%bytes()
    end function ocean_budgets_bytes
 

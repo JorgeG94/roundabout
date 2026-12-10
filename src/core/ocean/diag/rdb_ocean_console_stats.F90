@@ -1,8 +1,7 @@
 !! MOM6-style console-line statistics for the ocean dynamical core.
 module rdb_ocean_console_stats
-   !! Periodic conservation + stability scalars printed to stdout at the
-   !! driver's `status_interval` cadence (separate from the diag manager's
-   !! NetCDF). Mirrors MOM6's "MOM Day N:" status line:
+   !! Periodic conservation + stability scalars printed to stdout at the driver's `status_interval`
+   !! cadence (separate from the diag manager's NetCDF). Mirrors MOM6's "MOM Day N:" status line:
    !!
    !!   * `Total mass`    — Σ h·areaT·ρ_0                            (kg)
    !!   * `Total KE`      — Σ 0.5·h·(u_c²+v_c²)·areaT·ρ_0            (J)
@@ -10,10 +9,9 @@ module rdb_ocean_console_stats
    !!   * `Mean temp`     — Σ hT·areaT / Σ h·areaT                  (°C)
    !!   * `Max CFL`       — max (|u_c|·dt·idxT + |v_c|·dt·idyT)
    !!
-   !! Reductions run on device. Tracer sums go through a flat-impl helper
-   !! to dodge the registry deep deref (`ms%tracers(idx)%c` — NVHPC
-   !! can't follow inside an inlined reduction kernel). Initial values
-   !! captured on the first call; later calls report relative drift.
+   !! Reductions run on device. Tracer sums go through a flat-impl helper because NVHPC cannot
+   !! follow the registry deref (`ms%tracers(idx)%c`) inside an inlined reduction kernel. Initial
+   !! values are captured on the first call; later calls report relative drift.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, RHO_WATER
@@ -32,69 +30,55 @@ module rdb_ocean_console_stats
    private
 
    public :: console_stats_t
-      !! Re-exported from `rdb_console_stats` so the driver keeps a single
-      !! import for the ocean path; the reference-snapshot state + the line
-      !! format now live in the shared module (coastal uses the same).
+       !! Re-exported from `rdb_console_stats` so the driver keeps a single import; the
+       !! reference-snapshot state and the line format live in the shared module.
    public :: ocean_console_stats_report
    public :: ocean_budget_src, ocean_budget_out, ocean_budget_is_active
    public :: ocean_budget_stage_weight
    public :: ocean_heat_src_sum, ocean_salt_src_sum
    public :: ocean_frazil_heat_src
    public :: efp_decompose_impl, efp_summands_guard
-      !! Production export, not a test hook: `rdb_ocean_dyn` accumulates the
-      !! console mass `out` in EFP bins with it inside a device kernel, so
-      !! it must not sit under `RDB_ENABLE_TESTING`.
+       !! Production export, not a test hook: `rdb_ocean_dyn` accumulates the console mass `out` in
+       !! EFP bins with it inside a device kernel, so it must not sit under `RDB_ENABLE_TESTING`.
 
    real(wp), parameter :: RK2_STAGE_WEIGHT = 0.5_wp
-      !! RK2 stage weight: all per-cell budget accumulators (surface,
-      !! geothermal, hdiff, horiz_adv) store the raw SUM over both RK2
-      !! stages; the outer-step state change from each process is
-      !! 0.5·(that sum) because rk2_average halves.  The reporter and
-      !! the `ocean_budget_*` helpers (and, via them, the unit tests) all
-      !! read this constant, so a mutation here is caught by
-      !! `test_ocean_conservation_salt_heat`.  Note: the per-stage
-      !! accumulate calls in `rdb_solver.F90` and `rdb_ocean_dyn.F90`
-      !! pass the literal `0.5_wp` stage weight directly; those sites are
-      !! consistent by convention rather than by reference to this constant.
+       !! RK2 stage weight: the per-cell budget accumulators (surface, geothermal, hdiff,
+       !! horiz_adv) store the raw SUM over both RK2 stages; the outer-step state change from each
+       !! process is 0.5·(that sum). The reporter and the `ocean_budget_*` helpers read this
+       !! constant (`test_ocean_conservation_salt_heat` catches a mutation). The per-stage
+       !! accumulate calls in `rdb_solver.F90` and `rdb_ocean_dyn.F90` pass the literal `0.5_wp`
+       !! directly, consistent by convention.
 
 #ifdef RDB_ENABLE_TESTING
    public :: compute_max_cfl
    public :: compute_ice_totals
-      !! Public only for the unit-test suite (`test_ocean_ice_diags`), which
-      !! pins this console-side gather copy against the fills' copy.
+       !! Public only for the unit-test suite (`test_ocean_ice_diags`), which pins this
+       !! console-side gather copy against the fills' copy.
    public :: compute_total_h_efp, compute_total_tracer_efp, compute_total_content_efp
    public :: compute_total_ke_efp, compute_ice_totals_efp
    public :: compute_total_h, compute_total_tracer, compute_total_content, compute_total_ke
-      !! Public only for the unit-test suite (PR-32,
-      !! `test_ocean_console_stats_efp`), which pins `efp_decompose_impl`
-      !! (the in-module `!$acc routine seq` duplicate of
-      !! `rdb_efp::efp_decompose`) against the canonical procedure, and
-      !! exercises the EFP reduction kernels on a device-mapped state
-      !! against their FP twins (`compute_total_h`/`_tracer`/`_ke`, also
-      !! exposed here for that comparison).
+       !! Public only for the unit-test suite (`test_ocean_console_stats_efp`), which pins
+       !! `efp_decompose_impl` (the in-module `!$acc routine seq` duplicate of
+       !! `rdb_efp::efp_decompose`) against the canonical procedure and compares the EFP reduction
+       !! kernels with their FP twins (`compute_total_h`/`_tracer`/`_ke`).
 #endif
 
 contains
 
    pure function ocean_budget_src(source_sum, stage_weight) result(src)
-      !! Console `src` term for a conserved tracer: the surface (+ any other
-      !! source, e.g. geothermal) contribution to the outer-step budget.
-      !!
-      !!   src = +RK2_STAGE_WEIGHT · source_sum · RHO_WATER
-      !!
-      !! `source_sum` is the already-area-weighted interior reduction of the
-      !! per-cell source budget array(s) — i.e. `compute_total_tracer`
-      !! output, PRE-weight and PRE-`RHO_WATER`.  Positive = added to the
-      !! ocean by the source.  Sole home of the weight + ρ scaling on the
-      !! source side; both the reporter and the unit test call this, so a
-      !! mutation of either factor fails the test.
+       !! Console `src` term for a conserved tracer: the surface (+ any other source, e.g.
+       !! geothermal) contribution to the outer-step budget.
+       !!
+       !!   src = +RK2_STAGE_WEIGHT · source_sum · RHO_WATER
+       !!
+       !! `source_sum` is the area-weighted interior reduction of the per-cell source budget
+       !! array(s), i.e. `compute_total_tracer` output, PRE-weight and PRE-`RHO_WATER`. Positive =
+       !! added to the ocean. Sole home of the weight + ρ scaling on the source side.
       real(wp), intent(in) :: source_sum
       real(wp), intent(in), optional :: stage_weight
-         !! Per-outer-step weight that converts the accumulator's raw sum
-         !! into the state change it must match.  Absent ⇒ `RK2_STAGE_WEIGHT`
-         !! (0.5), the historical SSP-RK2 value — so every existing caller is
-         !! bit-identical.  Supply `ocean_budget_stage_weight(is_pc)` rather
-         !! than a literal: that function is the sole home of the mapping.
+          !! Per-outer-step weight converting the accumulator's raw sum into the state change it
+          !! must match. Absent ⇒ `RK2_STAGE_WEIGHT` (0.5). Supply
+          !! `ocean_budget_stage_weight(is_pc)` rather than a literal.
       real(wp) :: src
       real(wp) :: w
       w = RK2_STAGE_WEIGHT
@@ -103,17 +87,15 @@ contains
    end function ocean_budget_src
 
    pure function ocean_budget_out(adv_sum, hdiff_sum, stage_weight) result(out)
-      !! Console `out` term for a conserved tracer: the boundary transport
-      !! out of the domain, from the horizontal-advection + horizontal-
-      !! diffusion budgets.
-      !!
-      !!   out = −RK2_STAGE_WEIGHT · (adv_sum + hdiff_sum) · RHO_WATER
-      !!
-      !! `adv_sum` / `hdiff_sum` are the already-area-weighted interior
-      !! reductions of the per-cell budget arrays (PRE-weight, PRE-`RHO_WATER`).
-      !! The leading MINUS converts an interior loss (negative divergence
-      !! integral) into a positive "left the domain" quantity.  Sole home of
-      !! the weight + sign + ρ scaling on the transport side.
+       !! Console `out` term for a conserved tracer: the boundary transport out of the domain, from
+       !! the horizontal-advection + horizontal-diffusion budgets.
+       !!
+       !!   out = −RK2_STAGE_WEIGHT · (adv_sum + hdiff_sum) · RHO_WATER
+       !!
+       !! `adv_sum` / `hdiff_sum` are the area-weighted interior reductions of the per-cell budget
+       !! arrays (PRE-weight, PRE-`RHO_WATER`). The leading MINUS turns an interior loss (negative
+       !! divergence integral) into a positive "left the domain" quantity. Sole home of the weight
+       !! + sign + ρ scaling on the transport side.
       real(wp), intent(in) :: adv_sum, hdiff_sum
       real(wp), intent(in), optional :: stage_weight
          !! See `ocean_budget_src`.  Absent ⇒ `RK2_STAGE_WEIGHT` (0.5).
@@ -125,31 +107,19 @@ contains
    end function ocean_budget_out
 
    pure function ocean_budget_stage_weight(is_pc) result(w)
-      !! The per-outer-step weight that turns the salt/heat budget
-      !! ACCUMULATORS into the state change they must account for.
-      !!
-      !!   ssp_rk2  (is_pc = .false.)  ->  0.5   (= `RK2_STAGE_WEIGHT`)
-      !!   pred_corr  (is_pc = .true. )  ->  1.0
-      !!
-      !! `ms%{salt,heat}_budget_*` are `+=` accumulators filled by the tracer
-      !! chain, zeroed once per OUTER step.  Under `split_scheme="ssp_rk2"`
-      !! the chain runs on BOTH identical stages, so the accumulator holds
-      !! twice the step's contribution and 0.5 converts it.  Under
-      !! `split_scheme="pred_corr"` there is ONE prognostic tracer update — the
-      !! corrector; the predictor runs `TR_MODE_NONE` and contributes
-      !! nothing — so the accumulator already equals the step's contribution
-      !! 1:1 and halving it reports exactly half the true source/transport.
-      !!
-      !! This is the same distinction `ocean_frazil_heat_src` documents for
-      !! the frazil accumulator (filled once per outer step ⇒ full weight).
-      !!
-      !! MEASURED, 2026-09-13: with the 0.5 weight applied to a pred_corr run
-      !! the console `src` came out exactly half its ssp_rk2 value on every
-      !! surface-flux case (`acc_channel` -1.057E+15 -> -5.285E+14;
-      !! `epbl_basin` -4.720E+16 -> -2.360E+16) while the Heat TOTAL matched
-      !! to every printed digit, and the closed-budget residual went from
-      !! ~1e-13 to ~5e-4. Ten shipped inputs failed the stability suite's
-      !! conservation gate on that alone. Sole home of the mapping.
+       !! The per-outer-step weight that turns the salt/heat budget ACCUMULATORS into the state
+       !! change they must account for.
+       !!
+       !!   ssp_rk2  (is_pc = .false.)  ->  0.5   (= `RK2_STAGE_WEIGHT`)
+       !!   pred_corr  (is_pc = .true. )  ->  1.0
+       !!
+       !! `ms%{salt,heat}_budget_*` are `+=` accumulators filled by the tracer chain, zeroed once
+       !! per OUTER step. Under `ssp_rk2` the chain runs on BOTH identical stages, so the
+       !! accumulator holds twice the step's contribution. Under `pred_corr` there is ONE
+       !! prognostic tracer update (the corrector; the predictor runs `TR_MODE_NONE`), so the
+       !! accumulator already equals the step's contribution and halving it would report half the
+       !! true source/transport. Same distinction as `ocean_frazil_heat_src` (filled once per outer
+       !! step, full weight). Sole home of the mapping.
       logical, intent(in) :: is_pc
       real(wp) :: w
       if (is_pc) then
@@ -160,105 +130,65 @@ contains
    end function ocean_budget_stage_weight
 
    pure function ocean_heat_src_sum(surface_sum, geothermal_sum, sponge_sum) result(s)
-      !! Assemble the total HEAT source integral (pre-weight, pre-ρ) that
-      !! feeds `ocean_budget_src`: surface flux + geothermal bottom flux +
-      !! (PR-23) the map-driven sponge's tracer-relaxation source.
-      !!
-      !!   s = surface_sum + geothermal_sum + sponge_sum
-      !!
-      !! Geothermal and the sponge are both unaccounted-for-elsewhere heat
-      !! sources when enabled; folding them in keeps the Heat Error a true
-      !! numerical-leak residual instead of flagging the source as a
-      !! spurious leak (all three terms share the "positive into the ocean"
-      !! sign convention). `sponge_sum` is `ms%heat_budget_sponge`'s
-      !! area-weighted reduction — zero unless `[ocean.sponge]
-      !! enable=.true., relax_tracers=.true.` (the legacy band sponge's
-      !! tracer sink stays un-instrumented; PR-23 replaced that gate with
-      !! this fold, see `ocean_budget_is_active`'s docstring). Sole home of
-      !! the geothermal + sponge FOLD — the reporter and the unit tests
-      !! both call it, so deleting either term fails
-      !! `test_geothermal_folds_into_heat_src` /
-      !! `sponge_source_closes_the_heat_budget`.
+       !! Assemble the total HEAT source integral (pre-weight, pre-ρ) that feeds
+       !! `ocean_budget_src`: surface flux + geothermal bottom flux + the sponge's
+       !! tracer-relaxation source.
+       !!
+       !!   s = surface_sum + geothermal_sum + sponge_sum
+       !!
+       !! Geothermal and the sponge are heat sources not accounted for elsewhere; folding them in
+       !! keeps the Heat Error a true numerical-leak residual (all three terms are positive into
+       !! the ocean). `sponge_sum` is `ms%heat_budget_sponge`'s area-weighted reduction, zero
+       !! unless a sponge relaxes tracers (both the map-driven and the legacy band path book
+       !! into it). Sole home of the geothermal + sponge FOLD
+       !! (`test_geothermal_folds_into_heat_src` / `sponge_source_closes_the_heat_budget`).
       real(wp), intent(in) :: surface_sum, geothermal_sum, sponge_sum
       real(wp) :: s
       s = surface_sum + geothermal_sum + sponge_sum
    end function ocean_heat_src_sum
 
    pure function ocean_salt_src_sum(surface_sum, sponge_sum) result(s)
-      !! Assemble the total SALT source integral (pre-weight, pre-ρ) that
-      !! feeds `ocean_budget_src`: surface flux + (PR-23) the map-driven
-      !! sponge's tracer-relaxation source. Mirror of `ocean_heat_src_sum`
-      !! without the geothermal term (salt has no geothermal analogue).
-      !! `sponge_sum` is `ms%salt_budget_sponge`'s area-weighted reduction —
-      !! zero unless `[ocean.sponge] enable=true, relax_tracers=true`.
+       !! Assemble the total SALT source integral (pre-weight, pre-ρ) that feeds
+       !! `ocean_budget_src`: surface flux + the sponge's tracer-relaxation source. Mirror of
+       !! `ocean_heat_src_sum` without the geothermal term. `sponge_sum` is
+       !! `ms%salt_budget_sponge`'s area-weighted reduction, zero unless a sponge relaxes tracers.
       real(wp), intent(in) :: surface_sum, sponge_sum
       real(wp) :: s
       s = surface_sum + sponge_sum
    end function ocean_salt_src_sum
 
    pure function ocean_frazil_heat_src(frazil_sum) result(src)
-      !! Console `src` term for the sea-ice frazil clamp (PR 1): the heat
-      !! the clamp ADDS to the ocean warming the supercooled surface layer
-      !! up to T_f (the matching deficit is banked on `ice%frazil_heat`).
-      !!
-      !!   src = +frazil_sum · RHO_WATER      (FULL weight — no RK2 half)
-      !!
-      !! Unlike the per-stage accumulators behind `ocean_budget_src`, the
-      !! frazil accumulator is filled ONCE per outer step on the
-      !! post-RK2-average state, so its integral already equals the state
-      !! change 1:1 and must NOT be halved by `RK2_STAGE_WEIGHT`.  Sole
-      !! home of that full-weight scaling — the reporter and the frazil
-      !! unit test both call it.
+       !! Console `src` term for the sea-ice frazil clamp: the heat the clamp ADDS to the ocean,
+       !! warming the supercooled surface layer up to T_f (the matching deficit is banked on
+       !! `ice%frazil_heat`).
+       !!
+       !!   src = +frazil_sum · RHO_WATER      (FULL weight — no RK2 half)
+       !!
+       !! Unlike the per-stage accumulators behind `ocean_budget_src`, the frazil accumulator is
+       !! filled ONCE per outer step on the post-RK2-average state, so its integral already equals
+       !! the state change and must NOT be halved by `RK2_STAGE_WEIGHT`. Sole home of that
+       !! full-weight scaling.
       real(wp), intent(in) :: frazil_sum
       real(wp) :: src
       src = frazil_sum*RHO_WATER
    end function ocean_frazil_heat_src
 
    pure function ocean_budget_is_active(tracer_idx, horiz_adv_budget_valid) result(active)
-      !! Whether a tracer's closed budget (`out`/`src` residual) should be
-      !! reported.  `.true.` iff the tracer is registered (`tracer_idx > 0`)
-      !! AND the horizontal-advection accumulator is complete AND no
-      !! un-instrumented interior source is active.
-      !!
-      !! `horiz_adv_budget_valid = .false.` declares that some horizontal
-      !! tracer transport moved tracer content without being recorded in
-      !! `*_budget_horiz_adv`, so a "closed" residual read off that
-      !! accumulator would be WRONG.
-      !!
-      !! The windowed tracer-advection path (`dt_tracer_advect_ratio > 1`)
-      !! USED to be such a producer — the fused `tracer_advect_*` kernels are
-      !! skipped in `TR_MODE_ACCUMULATE`, so nothing filled the accumulator.
-      !! That fall-back silently reported a live SURFACE HEAT FLUX as a 5e-5
-      !! "leak" (the raw-drift column cannot subtract a source), which is what
-      !! the four `acc_channel` windowed inputs were failing on.  The
-      !! windowed path is now fully instrumented — `continuity_tracer_drain`'s
-      !! sub-cycle and BOTH halves of the concentration hold accumulate into
-      !! the same arrays (see `DRAIN_BUDGET_POST_AVERAGE_WEIGHT` in
-      !! `rdb_continuity`) — so that producer is gone and the driver no longer
-      !! passes this argument.  The dummy is kept for the next
-      !! un-instrumented transport path (and for the fall-back unit test).
-      !!
-      !! Redi + an OPEN boundary USED to be another fall-back
-      !! (`redi_with_open_edge`): the neutral flux through the open face was
-      !! not in the `out` accumulator, so the console printed raw drift — the
-      !! advective boundary exchange itself, ~4e-5 in 24 steps — as the
-      !! "residual".  `redi_apply_flux` now books its realised increment into
-      !! `*_budget_hdiff`, so the gate is gone and the budget closes.
-      !!
-      !! PR-23 (real sponge) note: this gate used to carry a
-      !! `sponge_relax_tracers` fall-back — the legacy band sponge's tracer
-      !! sink was an un-instrumented interior source. Both sponge paths are
-      !! now instrumented (the legacy band's content sink was folded into the
-      !! same accumulators the map-driven path uses — see
-      !! `ms%salt_budget_sponge` / `heat_budget_sponge` and
-      !! `ocean_heat_src_sum` / `ocean_salt_src_sum`), so the gate is dead
-      !! and has been removed; the closed budget stays active with the
-      !! sponge on.
-      !!
-      !! In the remaining fall-back case the console reverts to raw drift —
-      !! `(Q_total − Q0)/Q0` — which is byte-identical to the pre-budget
-      !! behaviour (`active = .false.`).  Sole home of the gate logic — the
-      !! reporter and the fallback unit test both call it.
+       !! Whether a tracer's closed budget (`out`/`src` residual) should be reported. `.true.` iff
+       !! the tracer is registered (`tracer_idx > 0`) AND the horizontal-advection accumulator is
+       !! complete AND no un-instrumented interior source is active.
+       !!
+       !! `horiz_adv_budget_valid = .false.` declares that some horizontal tracer transport moved
+       !! content without being recorded in `*_budget_horiz_adv`, so a "closed" residual read off
+       !! that accumulator would be WRONG. No current transport path sets it: the windowed
+       !! tracer-advection path (`dt_tracer_advect_ratio > 1`) books both halves of its drain and
+       !! concentration hold into the same arrays (`DRAIN_BUDGET_POST_AVERAGE_WEIGHT` in
+       !! `rdb_continuity`), Redi books its realised increment into `*_budget_hdiff`
+       !! (`redi_apply_flux`), and both sponge paths book into `*_budget_sponge`. The dummy is
+       !! kept for a future un-instrumented transport path and for the fall-back unit test.
+       !!
+       !! In the fall-back case the console reverts to raw drift `(Q_total − Q0)/Q0` (`active =
+       !! .false.`). Sole home of the gate logic.
       integer, intent(in) :: tracer_idx
       logical, intent(in) :: horiz_adv_budget_valid
       logical :: active
@@ -271,30 +201,22 @@ contains
                                          ice_aice, ice_vice, &
                                          compute_rank, reproducing_sums, &
                                          budget_stage_weight, budget_out, ice_totals_out)
-      !! Compute current totals + means + max-CFL and emit a MOM6-style
-      !! console block via the shared `console_stats_report` formatter.
-      !!
-      !! COLLECTIVE: must be called by ALL compute ranks.  Per-rank local
-      !! sums are reduced globally (`halo_allreduce_sum` / `_max`) before any
-      !! derived quantity is formed; the shared formatter then prints on rank
-      !! 0 only (`is_root`) while its NaN / CFL panic `error stop` stays
-      !! collective on every rank.  Single-rank allreduce is an identity ⇒
-      !! bit-identical to the serial path.
-      !!
-      !! Reductions run on device; tracer registry indirection is dereferenced
-      !! on the host shim before each flat-impl helper.
-      !!
-      !! Optional `horiz_adv_budget_valid`:
-      !! salt/heat closed-budget fall-back gate (see
-      !! `ocean_budget_is_active`).  Absent ⇒ budget active / gate off.
-      !! (PR-23 removed the `sponge_relax_tracers` fall-back — both sponge
-      !! paths' tracer relaxation are now instrumented into
-      !! `ms%salt_budget_sponge`/`heat_budget_sponge`, folded by
-      !! `ocean_salt_src_sum`/`ocean_heat_src_sum`, so the gate was dead.)
-      !!
-      !! Phase-3 optional `cfl_vanish_tol`: when present (> 0) the LOCAL MaxCFL
-      !! reduction excludes cells with `h_layer <= vanish_tol` before the
-      !! global `allreduce_max`.  Absent ⇒ un-gated (bit-identical).
+       !! Compute current totals + means + max-CFL and emit a MOM6-style console block via the
+       !! shared `console_stats_report` formatter.
+       !!
+       !! COLLECTIVE: must be called by ALL compute ranks. Per-rank local sums are reduced globally
+       !! (`halo_allreduce_sum` / `_max`) before any derived quantity is formed; the shared
+       !! formatter then prints on rank 0 only (`is_root`) while its NaN / CFL panic `error stop`
+       !! stays collective on every rank. Single-rank allreduce is an identity.
+       !!
+       !! Reductions run on device; the tracer registry indirection is dereferenced on the host
+       !! shim before each flat-impl helper.
+       !!
+       !! Optional `horiz_adv_budget_valid`: salt/heat closed-budget fall-back gate (see
+       !! `ocean_budget_is_active`). Absent ⇒ budget active.
+       !!
+       !! Optional `cfl_vanish_tol`: when present (> 0) the LOCAL MaxCFL reduction excludes cells
+       !! with `h_layer <= vanish_tol` before the global `allreduce_max`. Absent ⇒ un-gated.
       type(console_stats_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -302,67 +224,51 @@ contains
       real(wp), intent(in) :: t, dt
       integer, intent(in) :: step
       logical, intent(in), optional :: horiz_adv_budget_valid
-         !! When `.false.` the horizontal-advection accumulator is incomplete
-         !! (windowed path); revert to raw drift for salt/heat.
+          !! When `.false.` the horizontal-advection accumulator is incomplete; revert to raw drift
+          !! for salt/heat.
       real(wp), intent(in), optional :: cfl_vanish_tol
-         !! When present: vanish-gated MaxCFL (Phase 3). Absent ⇒ un-gated.
+          !! When present: vanish-gated MaxCFL. Absent ⇒ un-gated.
       real(wp), intent(in), optional :: heat_budget_frazil(:, :, :)
-         !! Sea-ice frazil heat-budget accumulator (`ocean_sea_ice_t%
-         !! heat_budget_frazil`, K·m per cell) — folded into `heat_src`
-         !! at FULL weight (`ocean_frazil_heat_src`) so the closed heat
-         !! budget still closes with ice on.  Absent (ice off — the
-         !! driver passes the slot's unallocated array, which an optional
-         !! dummy sees as absent) ⇒ bit-identical.
+          !! Sea-ice frazil heat-budget accumulator (`ocean_sea_ice_t%heat_budget_frazil`, K·m per
+          !! cell), folded into `heat_src` at FULL weight (`ocean_frazil_heat_src`) so the closed
+          !! heat budget closes with ice on. Absent (ice off: the driver passes the slot's
+          !! unallocated array) ⇒ no frazil term.
       real(wp), intent(in), optional :: ice_aice(:, :)
-         !! Cell ice concentration aggregate (`ocean_sea_ice_t%aice`,
-         !! scheme-neutral, D1.6).  Absent (ice off -- the driver passes the
-         !! slot's unallocated array, seen as absent) => no ice line =>
-         !! bit-identical.
+          !! Cell ice concentration aggregate (`ocean_sea_ice_t%aice`, scheme-neutral). Absent
+          !! (ice off: the driver passes the slot's unallocated array) ⇒ no ice line.
       real(wp), intent(in), optional :: ice_vice(:, :)
          !! Ice volume per cell area aggregate, m (`ocean_sea_ice_t%vice`).
       integer, intent(in) :: compute_rank
          !! Caller's compute-communicator rank (0 = print, others silent).
       logical, intent(in), optional :: reproducing_sums
-         !! PR-32: `.true.` routes the `total_h`/`raw_ke`/`raw_heat`/
-         !! `raw_salt`/`raw_age`/ice-area reductions and their cross-rank
-         !! combine through the order-invariant EFP path (`rdb_efp` +
-         !! `halo_allreduce_efp_list`, ONE collective) instead of the FP
-         !! `!$acc parallel loop reduction(+:acc)` kernels + SEVEN separate
-         !! `halo_allreduce_sum` calls.  Absent / `.false.` (default) ⇒ the
-         !! FP path below runs VERBATIM — byte-identical console output.
-         !! The salt/heat closed-budget out/src terms (section (d) below)
-         !! take the EFP path too (one extra collective per active budget),
-         !! so every printed number is independent of the rank count; the
-         !! primary totals feeding the `Error` residual also get the
-         !! `efp_real_diff` treatment.  The cumulative `mass_out` is
-         !! accumulated per step in EFP bins too (`mass_out_efp_on`, set
-         !! from this knob); the cavity-only `mass_src` stays an FP running
-         !! sum, booked on one tile (global cell (1,1)) so the cross-rank
-         !! sum is the global source once.
+          !! `.true.` routes the `total_h`/`raw_ke`/`raw_heat`/`raw_salt`/`raw_age`/ice-area
+          !! reductions and their cross-rank combine through the order-invariant EFP path
+          !! (`rdb_efp` + `halo_allreduce_efp_list`, ONE collective) instead of the FP
+          !! `!$acc parallel loop reduction(+:acc)` kernels + seven `halo_allreduce_sum` calls.
+          !! Absent / `.false.` runs the FP path. The salt/heat closed-budget out/src terms
+          !! (section (d)) take the EFP path too (one extra collective per active budget), so every
+          !! printed number is independent of the rank count; the primary totals feeding the
+          !! `Error` residual use `efp_real_diff`. The cumulative `mass_out` is accumulated per
+          !! step in EFP bins too (`mass_out_efp_on`, set from this knob); the cavity-only
+          !! `mass_src` stays an FP running sum, booked on one tile (global cell (1,1)) so the
+          !! cross-rank sum is the global source once.
       real(wp), intent(in), optional :: budget_stage_weight
-         !! Per-outer-step weight for the salt/heat budget accumulators, from
-         !! `ocean_budget_stage_weight(is_pc)`.  Absent ⇒ the historical
-         !! SSP-RK2 0.5 ⇒ bit-identical.  MUST be 1.0 under
-         !! `[ocean.bt] split_scheme="pred_corr"`, whose single prognostic
-         !! tracer update fills the accumulators once per step rather than
-         !! twice; without it the reported `src`/`out` are exactly half and
-         !! the closed-budget residual reads ~5e-4 instead of ~1e-13.
+          !! Per-outer-step weight for the salt/heat budget accumulators, from
+          !! `ocean_budget_stage_weight(is_pc)`. Absent ⇒ 0.5. MUST be 1.0 under
+          !! `[ocean.bt] split_scheme="pred_corr"`, whose single prognostic tracer update fills the
+          !! accumulators once per step; otherwise the reported `src`/`out` are exactly half.
       real(wp), intent(out), optional :: ice_totals_out(3)
-         !! The global ice sums behind the console line, `[wet area, ice-covered area, ice volume]`
-         !! (m2, m2, m3; zero without ice arrays): the test seam that lets a decomposition test compare them
-         !! bitwise with the serial run.
+          !! The global ice sums behind the console line, `[wet area, ice-covered area, ice
+          !! volume]` (m2, m2, m3; zero without ice arrays): the test seam that lets a
+          !! decomposition test compare them bitwise with the serial run.
       type(conservation_budget_t), intent(out), optional :: budget_out
-         !! Hands the computed closed-budget totals (`mass_out`/`salt_out`/
-         !! `heat_out`/`*_src`/`*_active`, section (d) below) back to the
-         !! caller instead of only formatting them into the printed console
-         !! line.  Absent ⇒ inert (no behaviour change; existing callers are
-         !! untouched).  Consumer: `tests/mpi/test_ocean_decomp_bitid_mpi`,
-         !! which asserts these are bit-identical across every `px x py`
-         !! factorisation of each case (`compare_budget`), and, on the
-         !! `periodic_sponge` case, against the serial reference too
-         !! (`check_periodic_sponge_serial_out`) — the EFP `reproducing_sums` path (default on) makes the boundary
-         !! `out` terms order-invariant across rank counts, exactly like the
-         !! totals.
+          !! Hands the computed closed-budget totals (`mass_out`/`salt_out`/`heat_out`/`*_src`/
+          !! `*_active`, section (d)) back to the caller instead of only formatting them into the
+          !! console line. Absent ⇒ inert. Consumer: `tests/mpi/test_ocean_decomp_bitid_mpi`, which
+          !! asserts they are bit-identical across every `px x py` factorisation
+          !! (`compare_budget`) and, on `periodic_sponge`, against the serial reference
+          !! (`check_periodic_sponge_serial_out`); the EFP `reproducing_sums` path makes the
+          !! boundary `out` terms order-invariant across rank counts.
 
       ! (a) per-rank local sums; (b) global after allreduce; (c) derive.
       real(wp) :: total_h, raw_ke, raw_heat, raw_salt, raw_age, max_cfl
@@ -383,9 +289,8 @@ contains
       real(wp) :: g_mass_out, g_mass_src
       type(efp_t) :: src_efp_v
       logical :: src_efp_on
-      ! PR-32 EFP local/global lists — fixed NVAL=9 layout regardless of
-      ! gating (ice-off slots stay zero-valued efp_t) so the collective's
-      ! size never depends on a per-rank branch.
+       ! EFP local/global lists: fixed NVAL=9 layout regardless of gating (ice-off slots stay
+       ! zero-valued efp_t) so the collective's size never depends on a per-rank branch.
       integer, parameter :: NVAL_EFP = 10
       integer, parameter :: IX_H = 1, IX_KE = 2, IX_HEAT = 3, IX_SALT = 4, IX_AGE = 5
       integer, parameter :: IX_WET = 6, IX_CI = 7, IX_HI = 8, IX_MOUT = 9
@@ -401,11 +306,10 @@ contains
       if (present(reproducing_sums)) use_efp = reproducing_sums
 
       ! ---- (a) per-rank local reductions over the subdomain ---------------
-      ! Physical integrals are area-weighted: `compute_total_*` fold areaT so
-      ! `total_h` is Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on seam).
-      ! Phase-3 vanish gate applied to the LOCAL max before allreduce_max —
-      ! MaxCFL is untouched by `reproducing_sums` in EITHER branch (max is
-      ! already exact/order-invariant in FP; SS2.4 of the plan).
+       ! Physical integrals are area-weighted: `compute_total_*` fold areaT so `total_h` is
+       ! Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on a seam). The vanish gate applies to
+       ! the LOCAL max before allreduce_max; MaxCFL is unaffected by `reproducing_sums` (max is
+       ! exact in FP).
       if (present(cfl_vanish_tol)) then
          max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
                                    metrics%idxT, metrics%idyT, dt, grid%nghost, &
@@ -415,22 +319,19 @@ contains
                                    metrics%idxT, metrics%idyT, dt, grid%nghost)
       end if
 
-      ! Sea-ice conc/thickness area sums (PR ice-diags). `ice_on` is uniform
-      ! across ranks (the ice arrays are allocated on every rank iff
-      ! ice%enable) so gating the three extra allreduces below on it is
-      ! collective-safe.  Pre-zero the global accumulators so the ice-off
-      ! path's later `if (ice_on .and. g_wet_area > ...)` read is defined
-      ! even if `.and.` does not short-circuit.
+       ! Sea-ice conc/thickness area sums. `ice_on` is uniform across ranks (the ice arrays are
+       ! allocated on every rank iff ice%enable), so gating the three extra allreduces on it is
+       ! collective-safe. The global accumulators are pre-zeroed so the ice-off read of
+       ! `if (ice_on .and. g_wet_area > ...)` is defined even if `.and.` does not short-circuit.
       g_wet_area = 0.0_wp
       g_ci_area = 0.0_wp
       g_hi_area = 0.0_wp
       ice_on = present(ice_aice) .and. present(ice_vice)
 
       if (use_efp) then
-         ! ---- EFP path: k-slab-blocked fixed-point reductions, ONE combined
-         ! collective (`halo_allreduce_efp_list`) in place of the seven
-         ! `halo_allreduce_sum` calls the FP branch below issues for these
-         ! same quantities.
+          ! ---- EFP path: k-slab-blocked fixed-point reductions, ONE combined collective
+          ! (`halo_allreduce_efp_list`) in place of the seven `halo_allreduce_sum` calls of the FP
+          ! branch.
          efp_local = efp_t()
          efp_local(IX_H) = compute_total_h_efp(ms%h_layer, metrics%areaT, grid%nghost)
          efp_local(IX_KE) = compute_total_ke_efp(ms%h_layer, ms%u_face_x_layer, &
@@ -459,9 +360,8 @@ contains
             efp_local(IX_MOUT) = efp_from_real(real(ms%mass_out, real64))
          end if
          efp_local(IX_MSRC) = efp_from_real(real(ms%mass_src, real64))
-         ! The surface fresh-water mass step books its source per call in EFP bins
-         ! (owned cells, no collective); folded in only when it ran, so every other
-         ! path prints exactly what it printed before.
+          ! The surface fresh-water mass step books its source per call in EFP bins (owned cells,
+          ! no collective); folded in only when it ran.
          if (any(ms%mass_src_efp /= 0_int64) .or. ms%mass_src_efp_poison /= 0_int64) then
             src_efp_v%v = ms%mass_src_efp
             src_efp_v%poison = ms%mass_src_efp_poison
@@ -489,7 +389,7 @@ contains
          tmp = max_cfl
          call halo_allreduce_max(tmp, max_cfl)
       else
-         ! ---- FP path — byte-identical to pre-PR-32 -----------------------
+          ! ---- FP path ---------------------------------------------------
          total_h = compute_total_h(ms%h_layer, metrics%areaT, grid%nghost)
          raw_ke = compute_total_ke(ms%h_layer, ms%u_face_x_layer, &
                                    ms%v_face_y_layer, metrics%areaT, grid%nghost)
@@ -539,10 +439,8 @@ contains
             tmp = l_hi_area
             call halo_allreduce_sum(tmp, g_hi_area)
          end if
-         ! `g_mass_out` is computed in section (d) below on this branch (as
-         ! before PR-32); the EFP branch above computes it in the combined
-         ! list instead, so guard against the section-(d) allreduce running
-         ! twice.
+          ! `g_mass_out` is computed in section (d) on this branch; the EFP branch above computes
+          ! it in the combined list, so guard against the section-(d) allreduce running twice.
       end if
 
       ! ---- (c) derive conserved totals + means from the GLOBAL sums -------
@@ -578,10 +476,9 @@ contains
       mean_ci = 0.0_wp
       mean_hi = 0.0_wp
       if (present(ice_totals_out)) ice_totals_out = [g_wet_area, g_ci_area, g_hi_area]
-      ! `.and.` is not guaranteed to short-circuit in Fortran, so the
-      ! ice-off path could read the g_* accumulators (assigned only inside
-      ! the `if (ice_on)` allreduce block); they are pre-zeroed at the top
-      ! of section (a) to keep this read defined.
+       ! `.and.` is not guaranteed to short-circuit in Fortran, so the ice-off path could read the
+       ! g_* accumulators (assigned only inside `if (ice_on)`); they are pre-zeroed at the top of
+       ! section (a).
       if (ice_on .and. g_wet_area > tiny(0.0_wp)) then
          mean_ci = g_ci_area/g_wet_area
          mean_hi = g_hi_area/g_wet_area
@@ -591,10 +488,9 @@ contains
       hav = .true.
       if (present(horiz_adv_budget_valid)) hav = horiz_adv_budget_valid
 
-      ! Mass out: cumulative open-boundary volume out (scalar accumulator).
-      ! `g_mass_out` is already globally combined above on the EFP branch
-      ! (packed into the same `halo_allreduce_efp_list` call as the totals);
-      ! the FP branch combines it here, as before PR-32.
+       ! Mass out: cumulative open-boundary volume out (scalar accumulator). `g_mass_out` is
+       ! already combined on the EFP branch (packed into the same `halo_allreduce_efp_list` call
+       ! as the totals); the FP branch combines it here.
       if (.not. use_efp) then
          tmp = ms%mass_out
          call halo_allreduce_sum(tmp, g_mass_out)
@@ -608,27 +504,22 @@ contains
          call halo_allreduce_sum(tmp, g_mass_src)
       end if
       bud%mass_out = g_mass_out
-      ! Tracked mass SOURCE — the mass twin of `salt_src`/`heat_src`.
-      ! Zero on every path but the ice-shelf real-freshwater one
-      ! (`[ocean.cavity_melt] freshwater="mass"`) and its
-      ! `volume_compensation` sink, so the printed budget is unchanged
-      ! elsewhere.  Already weighted per RK2 stage at accumulation time,
-      ! exactly like `mass_out`, so no `bud_w` appears here.
+       ! Tracked mass SOURCE, the mass twin of `salt_src`/`heat_src`. Zero except on the ice-shelf
+       ! real-freshwater path (`[ocean.cavity_melt] freshwater="mass"`) and its
+       ! `volume_compensation` sink. Already weighted per RK2 stage at accumulation time, like
+       ! `mass_out`, so no `bud_w` appears here.
       bud%mass_src = g_mass_src
       bud%mass_active = ms%mass_out_tracked
 
-      ! Salt / heat closed budget: local per-cell integrals, allreduced, then
-      ! the weight+sign+ρ scaling via the pure `ocean_budget_*` helpers.
-      ! PR-23: `b_salt_sponge` / `b_heat_sponge` fold in alongside
-      ! `b_heat_geo` — zero unless `[ocean.sponge] enable=true,
-      ! relax_tracers=.true.` OR the legacy `sponge_relax_tracers=.true.`.
+       ! Salt / heat closed budget: local per-cell integrals, allreduced, then the weight+sign+ρ
+       ! scaling via the pure `ocean_budget_*` helpers. `b_salt_sponge` / `b_heat_sponge` fold in
+       ! alongside `b_heat_geo`; zero unless a sponge relaxes tracers.
       bud_w = RK2_STAGE_WEIGHT
       if (present(budget_stage_weight)) bud_w = budget_stage_weight
       if (ocean_budget_is_active(ms%idx_salinity, hav)) then
          if (use_efp) then
-            ! Order-invariant budget terms too, so the `out` / `src` columns
-            ! print the same digits on every rank count (they used to stay
-            ! on the FP path even with `reproducing_sums`).
+             ! Order-invariant budget terms, so `out` / `src` print the same digits on every rank
+             ! count.
             efp_bl = efp_t()
             efp_bl(1) = compute_total_content_efp(ms%salt_budget_surface, metrics%areaT, grid%nghost)
             efp_bl(2) = compute_total_content_efp(ms%salt_budget_sponge, metrics%areaT, grid%nghost)
@@ -659,8 +550,7 @@ contains
          bud%salt_active = .true.
       end if
       if (ocean_budget_is_active(ms%idx_temperature, hav)) then
-         ! Sea-ice frazil source (PR 1) — full weight, see
-         ! `ocean_frazil_heat_src`.  Absent / ice-off ⇒ adds 0.
+          ! Sea-ice frazil source: full weight, see `ocean_frazil_heat_src`. Absent / ice-off ⇒ 0.
          b_heat_frazil = 0.0_wp
          if (use_efp) then
             efp_bl = efp_t()
@@ -712,19 +602,15 @@ contains
 
       if (present(budget_out)) budget_out = bud
 
-      ! ---- (e) hand off to the shared MOM6-style formatter ----------------
-      ! COLLECTIVE: all ranks call it (its NaN/CFL panic error-stops on every
-      ! rank); `is_root` gates the printed lines to rank 0.
-      !
-      ! PR-32 SS2.2 fix: the EFP path builds `mass_efp`/`salt_efp`/`heat_efp`
-      ! from a SINGLE scalar multiply (`total_mass = total_h*RHO_WATER`,
-      ! already formed above) re-decomposed via `efp_from_real` — a lone
-      ! multiplication has no accumulation-order issue, so plain FP is fine
-      ! for this step; only the SUMMATION that produced `total_h` itself
-      ! needed the fixed-point treatment.  `console_stats_report` then
-      ! latches these as the EFP reference and forms the `Error` residual
-      ! via `efp_real_diff` against it — a difference in FIXED POINT, not a
-      ! double subtraction of two already-quantised totals.
+       ! ---- (e) hand off to the shared MOM6-style formatter ----------------
+       ! COLLECTIVE: all ranks call it (its NaN/CFL panic error-stops on every rank); `is_root`
+       ! gates the printed lines to rank 0.
+       !
+       ! The EFP path builds `mass_efp`/`salt_efp`/`heat_efp` from a single scalar multiply
+       ! (`total_mass = total_h*RHO_WATER`, formed above) re-decomposed via `efp_from_real`: a
+       ! lone multiplication has no accumulation-order issue, only the summation that produced
+       ! `total_h` needed fixed point. `console_stats_report` latches these as the EFP reference
+       ! and forms the `Error` residual via `efp_real_diff` (a fixed-point difference).
       if (use_efp) then
          mass_efp_v = efp_from_real(real(total_mass, real64))
          salt_efp_v = efp_from_real(real(total_salt, real64))
@@ -745,9 +631,8 @@ contains
                                    budget=bud, is_root=(compute_rank == 0))
       end if
 
-      ! Sea-ice line — ocean-area-weighted mean conc/thickness (PR ice-diags).
-      ! Absent ice arrays (ice off) ⇒ ice_on = .false. ⇒ no line ⇒
-      ! bit-identical console output.
+       ! Sea-ice line: ocean-area-weighted mean conc/thickness. Absent ice arrays (ice off) ⇒
+       ! ice_on = .false. ⇒ no line.
       if (ice_on .and. compute_rank == 0) then
          write (ice_line, "('    Ice  : conc ',F7.4,'  thick ',F9.4,' m  (ocean-area mean)')") &
             mean_ci, mean_hi
@@ -857,12 +742,9 @@ contains
 
    subroutine compute_ice_totals(wet_T, areaT, aice, vice, nghost, &
                                  wet_area, ci_area, hi_area)
-      !! Σ wet_T·areaT, Σ aice·areaT and Σ vice·areaT over PHYSICAL cells
-      !! (ghosts excluded) on WET cells -- `aice`/`vice` are the
-      !! scheme-neutral cell aggregates (`ice_aggregates_fill`, which owns
-      !! the category gather; `test_ocean_ice_aggregates` pins them equal to
-      !! the inline gather this routine used before).  One pass, three
-      !! `reduction(+:)` accumulators.
+       !! Σ wet_T·areaT, Σ aice·areaT and Σ vice·areaT over PHYSICAL cells (ghosts excluded) on WET
+       !! cells; `aice`/`vice` are the scheme-neutral cell aggregates (`ice_aggregates_fill`, which
+       !! owns the category gather). One pass, three `reduction(+:)` accumulators.
       real(wp), intent(in) :: wet_T(:, :), areaT(:, :)
       real(wp), intent(in) :: aice(:, :), vice(:, :)
       integer, intent(in) :: nghost
@@ -930,42 +812,27 @@ contains
       total = acc
    end function compute_total_ke
 
-   ! -------- PR-32: EFP (order-invariant) reduction twins ------------
-   ! Behind `[ocean.diag] reproducing_sums` (default .false. ⇒ the FP
-   ! kernels above run verbatim, byte-identical).  See `rdb_efp` for the
-   ! fixed-point decomposition + the cross-rank combine
-   ! (`halo_allreduce_efp_list`), and `docs/CAPABILITIES_AND_LIMITATIONS.md`
-   ! for the achievable guarantee.
+    ! -------- EFP (order-invariant) reduction twins ------------
+    ! Behind `[ocean.diag] reproducing_sums`; otherwise the FP kernels above run. See `rdb_efp`
+    ! for the fixed-point decomposition + the cross-rank combine (`halo_allreduce_efp_list`), and
+    ! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the achievable guarantee.
 
    pure subroutine efp_decompose_impl(r, e1, e2, e3, e4, e5, e6, epoison)
-      !! In-module `!$acc routine seq` duplicate of `rdb_efp::efp_decompose`
-      !! -- six SCALAR bin outputs (not an `int64(6)` array) so the call
-      !! sites below can accumulate directly into
-      !! `reduction(+:e1..e6,epoison)` clauses (OpenACC has no portable
-      !! array reduction).  Duplicated rather than called from `rdb_efp`
-      !! because NVHPC's device codegen does not inline a
-      !! `pure !$acc routine seq` helper across a module boundary (CLAUDE.md
-      !! Gotchas); `test_efp_impl_matches_canonical` (`RDB_ENABLE_TESTING`-
-      !! gated) pins this copy bin-for-bit against the canonical procedure
-      !! over the same magnitude table -- `compute_ice_totals`'s docstring
-      !! documents the identical pattern for `ice_cell_concentration_impl`.
-      !!
-      !! `epoison` is the device-reduction twin of `rdb_efp::efp_t%poison`:
-      !! 1 when `r` is NaN, +-Inf, or exceeds bin 1's representable
-      !! ceiling, 0 otherwise -- summed by the caller's OWN
-      !! `reduction(+:epoison)` across the k-slab, and from there folded
-      !! into the running `efp_t%poison` counter (`compute_total_h_efp`
-      !! etc.) so a non-finite console summand (a NaN'd `h_layer` or
-      !! `u_face_x_layer`, the diagnosed vcm_rx0_040_lagrangian failure
-      !! mode) makes the FINAL reduced total read as NaN via
-      !! `efp_to_real`, instead of the zeroed/saturated bins below
-      !! silently reconstructing a plausible finite number -- the
-      !! console's own NaN panic (`rdb_console_stats.F90`'s
-      !! `panic_on_nan`) sees the poisoned value it is supposed to.
-      !! `ieee_is_finite` (not a `>=`/`<` comparison chain) is the guard,
-      !! per CLAUDE.md's NaN-blind-if/else-clamp gotcha: it is the
-      !! dedicated bit-pattern test and is not subject to `-fast`
-      !! reassociation.
+       !! In-module `!$acc routine seq` duplicate of `rdb_efp::efp_decompose`, with six SCALAR bin
+       !! outputs (not an `int64(6)` array) so call sites can accumulate directly into
+       !! `reduction(+:e1..e6,epoison)` clauses (OpenACC has no portable array reduction).
+       !! Duplicated because NVHPC's device codegen does not inline a `pure !$acc routine seq`
+       !! helper across a module boundary; `test_efp_impl_matches_canonical`
+       !! (`RDB_ENABLE_TESTING`) pins this copy bin-for-bin against the canonical procedure.
+       !!
+       !! `epoison` is the device-reduction twin of `rdb_efp::efp_t%poison`: 1 when `r` is NaN,
+       !! +-Inf, or exceeds bin 1's representable ceiling, else 0. The caller sums it with its own
+       !! `reduction(+:epoison)` across the k-slab and folds it into the running `efp_t%poison`
+       !! (`compute_total_h_efp` etc.), so a non-finite summand makes the FINAL total read NaN via
+       !! `efp_to_real`, not a plausible finite number, and the console's NaN panic
+       !! (`rdb_console_stats.F90`'s `panic_on_nan`) sees it. `ieee_is_finite` (not a `>=`/`<`
+       !! chain) is the guard: a dedicated test not subject to `-fast` reassociation (see the
+       !! NaN-blind clamp gotcha in CLAUDE.md).
       !$acc routine seq
       real(real64), intent(in) :: r
       integer(int64), intent(out) :: e1, e2, e3, e4, e5, e6
@@ -995,11 +862,9 @@ contains
       epoison = 0_int64
 
       if (.not. ieee_is_finite(r)) then
-         ! Covers NaN and +-Inf alike: zeroed bins (matching the canonical
-         ! `efp_decompose`'s NaN branch) plus the poison flag -- never an
-         ! `int(NaN, int64)` conversion, which is compiler-undefined and is
-         ! exactly how a NaN summand used to launder into "0.000" on the
-         ! console (see rdb_efp's module docstring / CLAUDE.md Gotchas).
+          ! Covers NaN and +-Inf alike: zeroed bins (as the canonical `efp_decompose`'s NaN branch)
+          ! plus the poison flag; never an `int(NaN, int64)` conversion, which is
+          ! compiler-undefined.
          epoison = 1_int64
          return
       end if
@@ -1030,12 +895,9 @@ contains
    end subroutine efp_decompose_impl
 
    subroutine efp_summands_guard(nx, ny, name)
-      !! Fail-loud (never silent) guard: a k-slab's physical cell count
-      !! must not exceed `EFP_MAX_SUMMANDS`, else a bin could overflow
-      !! `int64` before the next `efp_carry`.  1.34e8 is an 11500^2
-      !! single-rank layer -- unreachable today, but the check costs one
-      !! comparison at status cadence (CLAUDE.md: an unchecked bound "is a
-      !! silent-corruption path exactly like the NZ_STACK_MAX one").
+       !! Fail-loud guard: a k-slab's physical cell count must not exceed `EFP_MAX_SUMMANDS`, else
+       !! a bin could overflow `int64` before the next `efp_carry`. 1.34e8 is an 11500^2
+       !! single-rank layer; the check costs one comparison at status cadence.
       integer, intent(in) :: nx, ny
       character(len=*), intent(in) :: name
       if (int(nx, int64)*int(ny, int64) > EFP_MAX_SUMMANDS) then
@@ -1047,16 +909,12 @@ contains
    end subroutine efp_summands_guard
 
    function compute_total_h_efp(h_layer, areaT, nghost) result(total)
-      !! EFP twin of `compute_total_h`: order-invariant fixed-point
-      !! Sigma h_layer*areaT over PHYSICAL cells.  K-SLAB BLOCKED: a host
-      !! loop over `k`, one device `reduction(+:e1..e6)` per slab, then a
-      !! host-side `efp_carry` combining the slab into the running total
-      !! -- keeps each device reduction block within `EFP_MAX_SUMMANDS`
-      !! (SS3.3/SS6.3 of the plan; MOM6's i/j block-partition arithmetic is
-      !! NOT ported -- the k-slab is simpler and sufficient at
-      !! `EFP_PREC_WIDTH = 36`).  Ghost exclusion + extent clamping copied
-      !! VERBATIM from `compute_total_h` -- a divergence here would
-      !! silently change what is summed between the FP and EFP paths.
+       !! EFP twin of `compute_total_h`: order-invariant fixed-point Sigma h_layer*areaT over
+       !! PHYSICAL cells. K-SLAB BLOCKED: a host loop over `k`, one device `reduction(+:e1..e6)`
+       !! per slab, then a host-side `efp_carry` into the running total, which keeps each device
+       !! reduction within `EFP_MAX_SUMMANDS` (MOM6's i/j block partition is not ported; the
+       !! k-slab suffices at `EFP_PREC_WIDTH = 36`). Ghost exclusion + extent clamping match
+       !! `compute_total_h`; a divergence would change what is summed between the FP and EFP paths.
       real(wp), intent(in) :: h_layer(:, :, :)
       real(wp), intent(in) :: areaT(:, :)
       integer, intent(in) :: nghost
@@ -1111,9 +969,8 @@ contains
    end function compute_total_h_efp
 
    function compute_total_tracer_efp(c, h, areaT, nghost) result(total)
-      !! EFP twin of `compute_total_tracer`.  See `compute_total_h_efp`
-      !! for the k-slab blocking design; ghost exclusion + extent clamping
-      !! copied verbatim from `compute_total_tracer`.
+       !! EFP twin of `compute_total_tracer`; see `compute_total_h_efp` for the k-slab blocking.
+       !! Ghost exclusion + extent clamping match `compute_total_tracer`.
       real(wp), intent(in) :: c(:, :, :)
          !! Tracer concentration `c`.
       real(wp), intent(in) :: h(:, :, :)
@@ -1171,9 +1028,8 @@ contains
    end function compute_total_tracer_efp
 
    function compute_total_content_efp(content, areaT, nghost) result(total)
-      !! EFP twin of `compute_total_tracer`.  See `compute_total_h_efp`
-      !! for the k-slab blocking design; ghost exclusion + extent clamping
-      !! copied verbatim from `compute_total_tracer`.
+       !! EFP twin of `compute_total_content`; see `compute_total_h_efp` for the k-slab blocking.
+       !! Ghost exclusion + extent clamping match `compute_total_content`.
       real(wp), intent(in) :: content(:, :, :)
       real(wp), intent(in) :: areaT(:, :)
       integer, intent(in) :: nghost
@@ -1228,9 +1084,8 @@ contains
    end function compute_total_content_efp
 
    function compute_total_ke_efp(h_layer, u_face, v_face, areaT, nghost) result(total)
-      !! EFP twin of `compute_total_ke`.  See `compute_total_h_efp` for the
-      !! k-slab blocking design; face-averaging + extent clamping copied
-      !! verbatim from `compute_total_ke`.
+       !! EFP twin of `compute_total_ke`; see `compute_total_h_efp` for the k-slab blocking.
+       !! Face averaging + extent clamping match `compute_total_ke`.
       real(wp), intent(in) :: h_layer(:, :, :)
       real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)
       real(wp), intent(in) :: areaT(:, :)
@@ -1291,48 +1146,23 @@ contains
 
    subroutine compute_ice_totals_efp(wet_T, areaT, aice, vice, nghost, &
                                      wet_area_efp, ci_area_efp, hi_area_efp)
-      !! EFP twin of `compute_ice_totals`.  2D-only (no k-slab blocking
-      !! needed -- one "slab" per accumulator), so a single
-      !! `efp_summands_guard` call suffices.  THREE SEPARATE single-pass
-      !! reductions (one per accumulator, 7 reduction scalars each)
-      !! rather than one kernel combining all 21 -- ice diagnostics are a
-      !! status-cadence cold path (SS11.11: "the EFP path costs ~nz times
-      !! more kernel launches... unmeasurable at status cadence"), so the
-      !! extra category-sum pass for `ci`/`hi` is free.
-      !!
-      !! **GPU bug this works around** (reproduced on a V100, NVHPC 25.5,
-      !! `validation_examples/ocean/sea_ice_pack/sea_ice_pack.toml`, the
-      !! default `[ocean.diag] reproducing_sums = true` path): the
-      !! original implementation ran ONE `!$acc parallel loop
-      !! reduction(...)` combining all 21 scalar accumulators
-      !! (`ew*`/`ec*`/`eh*`) with ~17 more private scratch scalars AND an
-      !! un-annotated inner `do c = 1, ncat` category-gather loop ahead of
-      !! the `efp_decompose_impl` call (an `!$acc routine seq` helper with
-      !! SIX `intent(out)` arguments). On device this silently corrupted
-      !! the reductions: `wet_area_efp%poison` came back a nonzero,
-      !! RUN-INVARIANT garbage value on every status line (not a
-      !! data-dependent one) -- `efp_to_real` then returns NaN for a
-      !! poisoned total, the console's `g_wet_area > tiny(0.0_wp)` guard
-      !! is FALSE for NaN (IEEE comparisons with NaN are always false),
-      !! and `mean_ci`/`mean_hi` silently kept their pre-set `0.0_wp`
-      !! default -- the observed "Ice: conc 0.0000 thick 0.0000" on every
-      !! GPU status line, even step 0 off a 100%-covered IC.  Splitting
-      !! into three 7-accumulator passes (matching `compute_total_h_efp`'s
-      !! per-k-slab kernel, which never showed this defect) fixed the
-      !! wet-area pass outright (no inner category loop there), but the
-      !! `ci`/`hi` passes -- which DO have the inner `do c = 1, ncat`
-      !! gather -- stayed poisoned until that loop got an explicit
-      !! `!$acc loop seq` (see below): an un-annotated serial loop nested
-      !! in a `!$acc parallel loop reduction(...)` region, followed by a
-      !! multi-out `!$acc routine seq` call that feeds the reduction, is
-      !! what NVHPC mis-schedules. Both the split AND the explicit `loop
-      !! seq` are required; see `test_ocean_console_stats_efp`'s
-      !! `test_ice_totals_efp_many_accumulators` for the regression gate
-      !! (CPU-portable: the defect is GPU-codegen-specific, but the test
-      !! pins the VALUES, which must match `compute_ice_totals` on every
-      !! backend).  Since D1.6 the category gather is gone from these passes
-      !! (the per-cell `aice`/`vice` aggregates are built once by
-      !! `ice_aggregates_fill`); the three-pass shape is kept as proven.
+       !! EFP twin of `compute_ice_totals`. 2D only (no k-slab blocking), so a single
+       !! `efp_summands_guard` call suffices. THREE SEPARATE single-pass reductions (one per
+       !! accumulator, 7 reduction scalars each) rather than one kernel with all 21: the ice
+       !! diagnostics are a status-cadence cold path, so the extra pass is free.
+       !!
+       !! **GPU defect this avoids** (NVHPC `-acc=gpu`): one `!$acc parallel loop reduction(...)`
+       !! carrying 21 scalar accumulators (`ew*`/`ec*`/`eh*`) plus ~17 private scratch scalars and
+       !! an un-annotated inner category-gather `do` ahead of the multi-`intent(out)`
+       !! `efp_decompose_impl` call silently corrupted the reductions: the `poison` counter came
+       !! back as run-invariant garbage, `efp_to_real` returned NaN, and the console's
+       !! `g_wet_area > tiny(0.0_wp)` guard (false for NaN) left the ice mean at its `0.0_wp`
+       !! default. Both the three-pass split and an explicit `!$acc loop seq` on any inner serial
+       !! loop are required. Gate: `test_ocean_console_stats_efp`
+       !! `test_ice_totals_efp_many_accumulators` (pins the VALUES, which must match
+       !! `compute_ice_totals` on every backend). The category gather itself is no longer in these
+       !! passes (the per-cell `aice`/`vice` aggregates come from `ice_aggregates_fill`); the
+       !! three-pass shape is kept as proven.
       real(wp), intent(in) :: wet_T(:, :), areaT(:, :)
       real(wp), intent(in) :: aice(:, :), vice(:, :)
       integer, intent(in) :: nghost
@@ -1353,8 +1183,7 @@ contains
       j_hi = ny - nghost
       call efp_summands_guard(i_hi - i_lo + 1, j_hi - j_lo + 1, "compute_ice_totals_efp")
 
-      ! ---- Pass 1: wet area -- Sigma wet_T*areaT. Identical in both
-      ! ncat modes (does not touch part_size/m_ice).
+       ! ---- Pass 1: wet area -- Sigma wet_T*areaT (does not touch part_size/m_ice).
       ew1 = 0_int64
       ew2 = 0_int64
       ew3 = 0_int64
@@ -1382,9 +1211,8 @@ contains
       wet_area_efp%poison = ewp
       call efp_carry(wet_area_efp%v)
 
-      ! ---- Pass 2: ice-covered area -- Sigma ci*areaT. `dw1..dwp` reused
-      ! as the per-cell decompose scratch (renamed `dc*` would only add
-      ! more private-list entries for the same purpose).
+       ! ---- Pass 2: ice-covered area -- Sigma ci*areaT. `dw1..dwp` are reused as the per-cell
+       ! decompose scratch.
       ec1 = 0_int64
       ec2 = 0_int64
       ec3 = 0_int64
@@ -1448,12 +1276,10 @@ contains
    end subroutine compute_ice_totals_efp
 
    pure function cfl_cell_value(u_l, u_r, v_l, v_r, idx, idy, dt) result(cfl)
-      !! Per-cell advective CFL from the C-grid face-velocity pairs and metric
-      !! inverses: `cfl = (|u_c|·idx + |v_c|·idy)·dt`, with `u_c`/`v_c` the
-      !! face averages.  `!$acc routine seq` so it inlines into the reduction
-      !! loops below — same module ⇒ NVHPC keeps it inlined (and it's a
-      !! status-cadence cold path regardless).  Sole home of the CFL formula,
-      !! shared by the gated + un-gated `compute_max_cfl` loops.
+       !! Per-cell advective CFL from the C-grid face-velocity pairs and metric inverses:
+       !! `cfl = (|u_c|·idx + |v_c|·idy)·dt`, `u_c`/`v_c` the face averages. `!$acc routine seq`
+       !! so it inlines into the reduction loops below. Sole home of the CFL formula, shared by
+       !! the gated and un-gated `compute_max_cfl` loops.
       !$acc routine seq
       real(wp), intent(in) :: u_l, u_r, v_l, v_r, idx, idy, dt
       real(wp) :: cfl, uc, vc
@@ -1464,18 +1290,15 @@ contains
 
    function compute_max_cfl(u_face, v_face, idxT, idyT, dt, nghost, h_layer, vanish_tol) &
       result(max_cfl)
-      !! max (|u_c|·dt·idxT + |v_c|·dt·idyT) over PHYSICAL cells (ghosts
-      !! excluded). idxT/idyT are metric inverses (= 1/dx,1/dy on uniform).
-      !!
-      !! Phase-3 optional gate: when `h_layer` + `vanish_tol` are BOTH
-      !! present, cells where `h_layer(i,j,k) <= vanish_tol` are skipped.
-      !! A vanished cell carries no real momentum; its face-averaged
-      !! velocity spike should not trigger a CFL panic.  When absent
-      !! (default) ⇒ un-gated path runs verbatim ⇒ bit-identical.
-      !!
-      !! Two-loop form (un-gated / gated dispatched externally before
-      !! calling) preferred over referencing an absent optional inside the
-      !! `!$acc parallel loop` region — keeps the parallel body clean.
+       !! max (|u_c|·dt·idxT + |v_c|·dt·idyT) over PHYSICAL cells (ghosts excluded). idxT/idyT are
+       !! metric inverses (= 1/dx,1/dy on uniform).
+       !!
+       !! Optional gate: when `h_layer` + `vanish_tol` are BOTH present, cells with
+       !! `h_layer(i,j,k) <= vanish_tol` are skipped: a vanished cell carries no real momentum and
+       !! its face-averaged velocity spike should not trigger a CFL panic. Absent ⇒ un-gated.
+       !!
+       !! The gated and un-gated forms are separate loops, dispatched before the
+       !! `!$acc parallel loop`, to keep absent optionals out of the parallel body.
       real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)
       real(wp), intent(in) :: idxT(:, :), idyT(:, :)
       real(wp), intent(in) :: dt
@@ -1520,8 +1343,7 @@ contains
             end do
          end do
       else
-         ! Un-gated path: all layers contribute.  Byte-identical to the
-         ! pre-Phase-3 implementation.
+          ! Un-gated path: all layers contribute.
          acc = 0.0_wp
          ! acc-kept: assumed-shape dummy u_face/v_face/idxT/idyT (dc-assumed-shape)
          !$acc parallel loop collapse(3) reduction(max:acc) &

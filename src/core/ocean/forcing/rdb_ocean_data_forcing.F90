@@ -1,85 +1,58 @@
-!! File-backed surface forcing (PR-15) — the first production consumer
-!! of the shared PR-14 NetCDF reader.
+!! File-backed surface forcing: the production consumer of the shared NetCDF reader.
 module rdb_ocean_data_forcing
-   !! Binds time-varying NetCDF surface fields onto the ocean C-grid
-   !! forcing slots: wind stress (`ocean_surface_stress_t%tau_x/tau_y`)
-   !! and the surface heat / freshwater / salt fluxes
-   !! (`ocean_surface_flux_t`).  Owns the `(file, variable) -> slot`
-   !! mapping that `rdb_ocean_data_input` deliberately does not; owns no
-   !! file handles, no time axis and no buffers of its own — those all
-   !! live in the reader.
-   !!
-   !! **Two-call contract.**  `ocean_data_forcing_configure` runs once in
-   !! the driver's configure phase, BEFORE `ocean_state_enter_data`
-   !! (registration opens each file and allocates the reader's `f0`/`f1`
-   !! bracket buffers, which `enter_data` then maps).
-   !! `ocean_data_forcing_apply` runs once per outer step, immediately
-   !! after the driver's `ocean_data_input_update_all(t_current)` — the
-   !! reader's fail-loud freshness check enforces that ordering rather
-   !! than letting a stale bracket blend silently.
-   !!
-   !! **This slot maps nothing.**  It holds registration `id`s and
-   !! logicals that are read HOST-side only, so it adds no term to
-   !! `ocean_state_enter_data` — stated explicitly because the standing
-   !! rule is that a new ocean slot *does* wire in, and a silent omission
-   !! there is a 150-1500x memcpy bug.  The arrays it writes into are
-   !! mapped by their own owning slots.
-   !!
-   !! **Ghost cells are EXCHANGED, never extrapolated.**  The reader
-   !! fills physical cells only and the consumer owns the halo.  For the
-   !! stress pair that halo is filled by
-   !! `ocean_seam_refresh_surface_stress` — MPI exchange, then periodic
-   !! wrap on any axis the exchange did not own, then the tripolar fold —
-   !! which also re-derives `stress_mag` (read by KPP/EPBL for `u_*`,
-   !! and otherwise stale from the configure-time wind).
-   !!
-   !! An earlier revision zero-gradient-extended the blend into its
-   !! ghosts.  That is wrong under decomposition and worth recording so
-   !! it is not reintroduced: at an MPI seam the ghost belongs to the
-   !! neighbour rank, so copying this rank's edge value there produces a
-   !! decomposition-dependent answer that no single-rank test can see.
-   !! Extrapolating forcing into a halo is a pattern MOM6 does not use
-   !! anywhere; it exchanges the stress pair and relies on masking at
-   !! true domain edges.
-   !!
-   !! The thermodynamic flux tags (`heat`, `salt`, `evap`, `lprec`) are
-   !! applied column-locally, but the boundary-layer schemes read the
-   !! ASSEMBLED `Q_heat`/`Q_salt` in the GHOST columns (their loops span
-   !! the full array) and the momentum vertical viscosity then averages the
-   !! ghost-column `kv` into the first owned face.  So the seam ghosts of the
-   !! flux the schemes read are exchanged: under `use_components` the
-   !! engine does it once per thermo step after the assembler, and with components off, where the
-   !! tags write `Q_heat`/`Q_salt` themselves, this module exchanges them
-   !! right after the write.
-   !!
-   !! **Runoff** (`lrunoff`, `frunoff`; kg m-2 s-1, into the ocean).  The files must already be
-   !! on the model grid with every value on a WET cell (`tools/om_runoff_to_model.f90`
-   !! builds them: conservative remap of a lon-lat product, then land values moved to the
-   !! nearest wet coastal cell, global total preserved; Tsujino et al. 2018 for the
-   !! JRA55-do runoff).  They land in `surface_flux%lrunoff/frunoff`, which the assembler
-   !! folds into `fw_net` (real volume under `freshwater = "mass"`) or into the virtual
-   !! salt flux (`"virtual"`); `"none"` refuses them.  `frunoff` also writes
-   !! `q_fus_rof = -L_f*frunoff` (this routine is its only writer).  Runoff enthalpy follows
-   !! the mass step's layer-temperature rule, so no `heat_content_*` is written.  A non-zero
-   !! value on a land cell is FATAL (`check_runoff_on_land`, rank-uniform; run at the first
-   !! read and whenever a new record has been read).
-   !!
-   !! **The input is the expert-level surface, not the intended one.**
-   !! `[ocean.dataovr]` is a flat, fixed set of tags because that is
-   !! what the strict schema can express; it is not the ergonomic way to
-   !! describe a forcing dataset.  The binding itself is programmatic —
-   !! `register_tag` is a thin wrapper over
-   !! `ocean_data_input_register_2d` returning an opaque id — so a
-   !! future Python/C driver should call the registration path DIRECTLY
-   !! with its own field table rather than synthesising input text.
-   !! Keep `ocean_data_forcing_configure` a pure translation of config
-   !! to registrations, with no logic that a non-input caller would
-   !! have to re-implement.
-   !!
-   !! **Heat/salt destination depends on `use_components`** — see
-   !! `resolve_flux_targets`.  `ocean_surface_flux_assemble` fully
-   !! overwrites `Q_heat`/`Q_salt` from the component set every thermo
-   !! step, so under components the file must feed a component instead.
+    !! Binds time-varying NetCDF surface fields onto the ocean C-grid forcing slots: wind stress
+    !! (`ocean_surface_stress_t%tau_x/tau_y`) and the surface heat / freshwater / salt fluxes
+    !! (`ocean_surface_flux_t`). Owns the `(file, variable) -> slot` mapping that
+    !! `rdb_ocean_data_input` does not; owns no file handles, no time axis and no buffers of its
+    !! own (those live in the reader).
+    !!
+    !! **Two-call contract.** `ocean_data_forcing_configure` runs once in the driver's configure
+    !! phase, BEFORE `ocean_state_enter_data` (registration opens each file and allocates the
+    !! reader's `f0`/`f1` bracket buffers, which `enter_data` then maps).
+    !! `ocean_data_forcing_apply` runs once per outer step, immediately after the driver's
+    !! `ocean_data_input_update_all(t_current)`; the reader's fail-loud freshness check enforces
+    !! that ordering.
+    !!
+    !! **This slot maps nothing.** It holds registration `id`s and logicals read HOST-side only, so
+    !! it adds no term to `ocean_state_enter_data`. The arrays it writes into are mapped by their
+    !! own owning slots.
+    !!
+    !! **Ghost cells are EXCHANGED, never extrapolated.** The reader fills physical cells only and
+    !! the consumer owns the halo. For the stress pair the halo is filled by
+    !! `ocean_seam_refresh_surface_stress` (MPI exchange, then periodic wrap on any axis the
+    !! exchange did not own, then the tripolar fold), which also re-derives `stress_mag` (read by
+    !! KPP/EPBL for `u_*`). Zero-gradient extension of the blend into its ghosts is wrong under
+    !! decomposition: at an MPI seam the ghost belongs to the neighbour rank, so copying this
+    !! rank's edge value there gives a decomposition-dependent answer no single-rank test can see.
+    !!
+    !! The thermodynamic flux tags (`heat`, `salt`, `evap`, `lprec`) are applied column-locally,
+    !! but the boundary-layer schemes read the ASSEMBLED `Q_heat`/`Q_salt` in the GHOST columns
+    !! (their loops span the full array) and the momentum vertical viscosity then averages the
+    !! ghost-column `kv` into the first owned face. So the seam ghosts of the flux the schemes read
+    !! are exchanged: under `use_components` the engine does it once per thermo step after the
+    !! assembler; with components off, where the tags write `Q_heat`/`Q_salt` themselves, this
+    !! module exchanges them right after the write.
+    !!
+    !! **Runoff** (`lrunoff`, `frunoff`; kg m-2 s-1, into the ocean). The files must already be on
+    !! the model grid with every value on a WET cell (`tools/om_runoff_to_model.f90` builds them:
+    !! conservative remap of a lon-lat product, then land values moved to the nearest wet coastal
+    !! cell, global total preserved; Tsujino et al. 2018 for the JRA55-do runoff). They land in
+    !! `surface_flux%lrunoff/frunoff`, which the assembler folds into `fw_net` (real volume under
+    !! `freshwater = "mass"`) or into the virtual salt flux (`"virtual"`); `"none"` refuses them.
+    !! `frunoff` also writes `q_fus_rof = -L_f*frunoff` (this routine is its only writer). Runoff
+    !! enthalpy follows the mass step's layer-temperature rule, so no `heat_content_*` is written.
+    !! A non-zero value on a land cell is FATAL (`check_runoff_on_land`, rank-uniform; run at the
+    !! first read and whenever a new record has been read).
+    !!
+    !! **The input is the expert-level surface.** `[ocean.dataovr]` is a flat, fixed set of tags
+    !! because that is what the strict schema can express. The binding itself is programmatic:
+    !! `register_tag` is a thin wrapper over `ocean_data_input_register_2d` returning an opaque id,
+    !! so a Python/C driver can call the registration path DIRECTLY with its own field table.
+    !! Keep `ocean_data_forcing_configure` a pure translation of config to registrations.
+    !!
+    !! **Heat/salt destination depends on `use_components`** (see `resolve_flux_targets`).
+    !! `ocean_surface_flux_assemble` fully overwrites `Q_heat`/`Q_salt` from the component set
+    !! every thermo step, so under components the file must feed a component instead.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -113,10 +86,9 @@ module rdb_ocean_data_forcing
    public :: runoff_latent_heat_impl
 
    type :: ocean_data_forcing_t
-      !! Registration bookkeeping for the file-driven surface tags.  A
-      !! zero `id_*` means that tag is not file-driven (blank `file` in
-      !! `[ocean.dataovr]`) and its slot keeps whatever the
-      !! configure-time scalar/formula path seeded.
+       !! Registration bookkeeping for the file-driven surface tags. A zero `id_*` means that tag
+       !! is not file-driven (blank `file` in `[ocean.dataovr]`) and its slot keeps whatever the
+       !! configure-time scalar/formula path seeded.
       logical :: active = .false.
          !! `.true.` once at least one tag registered.  `.false.` makes
          !! `ocean_data_forcing_apply` an immediate return.
@@ -192,18 +164,14 @@ contains
       ng = grid%nghost
 
       ! --- wind stress: face-shaped destinations ---
-      ! `tau_x` is (nx_total+1, ny_total) on east faces, `tau_y` is
-      ! (nx_total, ny_total+1) on north faces, landing at (nghost+1,
-      ! nghost+1).
+      ! `tau_x` is (nx_total+1, ny_total) on east faces, `tau_y` is (nx_total, ny_total+1) on
+      ! north faces, landing at (nghost+1, nghost+1).
       !
-      ! The file must supply nx_phys+1 x ny_phys values for `tau_x`
-      ! (ny_phys+1 in y for `tau_y`) — one MORE than the cell count in
-      ! the staggered direction.  An x-face array spans nx_phys+1 faces,
-      ! and the trailing face is owned by THIS rank under the
-      ! west/south-owns-the-seam rule, so no exchange can fill it in.
-      ! Supplying only nx_phys would silently leave that face at zero,
-      ! which halves the cell-centred `stress_mag` in the last column
-      ! and hands a zero to the east neighbour's seam.
+      ! The file must supply nx_phys+1 x ny_phys values for `tau_x` (ny_phys+1 in y for `tau_y`),
+      ! one MORE than the cell count in the staggered direction: the trailing face is owned by
+      ! THIS rank under the west/south-owns-the-seam rule, so no exchange can fill it in.
+      ! Supplying only nx_phys would leave that face at zero, halving the cell-centred
+      ! `stress_mag` in the last column and handing a zero to the east neighbour's seam.
       call register_tag(cfg, cfg%tau_x, "tau_x", reader, grid, oor, &
                         nx + 1, ny, ng + 1, ng + 1, this%id_tau_x, nx_extra=1, ierr=ierr)
       if (present(ierr)) then
@@ -264,18 +232,16 @@ contains
          return
       end if
 
-      ! Latches the consuming kernels gate on.  Set HERE, not per step:
-      ! they are host-side gates on a device-mapped derived type, and a
-      ! host write to a mapped component never reaches the device.
-      ! Registration is for the whole run, so the latch is too.
+       ! Latches the consuming kernels gate on. Set HERE, not per step: they are host-side gates on
+       ! a device-mapped derived type, and a host write to a mapped component never reaches the
+       ! device. Registration is for the whole run, so the latch is too.
       if (this%id_heat > 0) sf%has_heat = .true.
       if (this%id_salt > 0) sf%has_salt = .true.
       if (this%id_evap > 0 .or. this%id_lprec > 0 .or. &
           this%id_lrunoff > 0 .or. this%id_frunoff > 0) sf%has_mass_flux = .true.
-      ! `stress_mag` must be consistent with whatever the first blend
-      ! writes; the first `apply` re-derives it, but configure-time
-      ! consumers that read it before the first step should not see a
-      ! value derived from a wind field that is about to be replaced.
+       ! `stress_mag` must be consistent with whatever the first blend writes; configure-time
+       ! consumers that read it before the first step must not see a value derived from a wind
+       ! field that is about to be replaced.
       if (this%id_tau_x > 0 .or. this%id_tau_y > 0) then
          call ocean_seam_refresh_surface_stress(ss, grid, bc, device_resident=.false.)
       end if
@@ -335,15 +301,12 @@ contains
    end subroutine check_time_mode
 
    subroutine resolve_flux_targets(cfg, sf, this, ierr)
-      !! Pick the heat/salt destination for this run and reject the
-      !! freshwater tags when the component set they need is absent.
-      !!
-      !! `ocean_surface_flux_assemble` rebuilds `Q_heat`/`Q_salt` from
-      !! the components on every thermo step when `use_components` is
-      !! on, so a file write straight into `Q_heat` would be overwritten
-      !! before it was ever read.  With components off there is no
-      !! component to write, so `Q_heat` is both correct and the only
-      !! option.  `evap`/`lprec` exist only in the component set.
+       !! Pick the heat/salt destination for this run and reject the freshwater tags when the
+       !! component set they need is absent. `ocean_surface_flux_assemble` rebuilds
+       !! `Q_heat`/`Q_salt` from the components on every thermo step when `use_components` is on,
+       !! so a file write straight into `Q_heat` would be overwritten before it was read. With
+       !! components off there is no component to write, so `Q_heat` is the only option.
+       !! `evap`/`lprec` exist only in the component set.
       type(ocean_dataovr_config_t), intent(in) :: cfg
       type(ocean_surface_flux_t), intent(in) :: sf
       type(ocean_data_forcing_t), intent(inout) :: this
@@ -411,19 +374,15 @@ contains
    ! ======================================================================
 
    subroutine ocean_data_forcing_apply(this, reader, grid, ss, sf, bc, t, wet_mask)
-      !! Blend every active tag's current bracket into its slot.  `t` must
-      !! be the same model time `ocean_data_input_update_all` was just
-      !! called with — the reader enforces this and aborts otherwise.
-      !!
-      !! Only PHYSICAL cells are written here.  Stress ghosts are filled
-      !! afterwards by `ocean_seam_refresh_surface_stress` (exchange /
-      !! periodic wrap / fold), which also re-derives `stress_mag`.  The
-      !! flux tags' ghosts are refreshed too, because KPP/EPBL read the
-      !! assembled flux in the ghost columns: with components off the
-      !! `Q_heat`/`Q_salt` this routine writes are exchanged right after
-      !! the write; with components on the tags fill components and the
-      !! engine exchanges the ASSEMBLED `Q_heat`/`Q_salt` after the
-      !! assembler (whenever the component set is on).
+       !! Blend every active tag's current bracket into its slot. `t` must be the same model time
+       !! `ocean_data_input_update_all` was just called with; the reader aborts otherwise.
+       !!
+       !! Only PHYSICAL cells are written here. Stress ghosts are filled afterwards by
+       !! `ocean_seam_refresh_surface_stress` (exchange / periodic wrap / fold), which also
+       !! re-derives `stress_mag`. The flux tags' ghosts are refreshed too, because KPP/EPBL read
+       !! the assembled flux in the ghost columns: with components off the `Q_heat`/`Q_salt` this
+       !! routine writes are exchanged right after the write; with components on the tags fill
+       !! components and the engine exchanges the ASSEMBLED `Q_heat`/`Q_salt` after the assembler.
       type(ocean_data_forcing_t), intent(inout) :: this
          !! `inout` only for the runoff land-check read counters.
       type(ocean_data_input_t), intent(in) :: reader
@@ -530,12 +489,12 @@ contains
    end subroutine ocean_data_forcing_apply
 
    subroutine check_runoff_on_land(this, grid, sf, wet_mask)
-      !! Fatal, rank-uniform check, run at the first read and whenever a new record has been read: a runoff value on a LAND cell would vanish
-      !! silently (`fw_net` is wet-masked, so the mass never enters the ocean and the global
-      !! mass budget still "closes" against a source that was never spent).  The offline tool
-      !! `tools/om_runoff_to_model.f90` moves such values to the nearest wet coastal cell;
-      !! a file that skipped it is a setup error, not something to clip silently.  Counts
-      !! over OWNED cells and sums once (int64), so every rank takes the same branch.
+       !! Fatal, rank-uniform check, run at the first read and whenever a new record has been read:
+       !! a runoff value on a LAND cell would vanish silently (`fw_net` is wet-masked, so the mass
+       !! never enters the ocean and the global mass budget still "closes"). The offline tool
+       !! `tools/om_runoff_to_model.f90` moves such values to the nearest wet coastal cell; a file
+       !! that skipped it is a setup error. Counts over OWNED cells and sums once (int64), so every
+       !! rank takes the same branch.
       type(ocean_data_forcing_t), intent(in) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(in) :: sf
