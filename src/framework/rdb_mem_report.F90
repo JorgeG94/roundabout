@@ -1,66 +1,37 @@
 !! Setup-time memory-budget reporting for the device-mapped state.
 module rdb_mem_report
-   !! Free procedures that estimate, log, and verify the device memory
-   !! footprint of the simulation state **before** the OpenACC
-   !! `enter_data` mapping is attempted — so an over-budget run reports
-   !! a readable diagnostic instead of dying opaquely inside the CUDA
-   !! runtime (the motivating failure: a 10M-cell ocean config that
-   !! exhausted device memory at `enter_data` with no setup-time hint).
+   !! Free procedures that estimate, log and verify the device memory footprint of the
+   !! simulation state **before** the OpenACC `enter_data` mapping is attempted, so an
+   !! over-budget run reports a readable diagnostic instead of dying inside the CUDA runtime.
    !!
-   !! Design decision (no hand-maintained per-slot byte counts — those
-   !! rot the moment a slot is added): the ONLY trustworthy figures are
-   !! the OpenACC runtime's own free-memory queries.  The device
-   !! footprint of the state mapping is **measured**, not estimated, as
-   !! the drop in free device memory across `enter_data`
-   !! (`mem_log_state_budget` snapshots free-before;
-   !! `mem_log_device_actuals` reports the delta).  Host RSS growth
-   !! across state init is still logged, but ONLY as an advisory
-   !! host-side figure + a conservative upper bound for the pre-flight
-   !! OOM warning — it includes host-only allocations (NetCDF/HDF5
-   !! library pages, I/O buffers, host mirrors of the device arrays) and
-   !! measured 6-31x larger than the true device map (2026-07 audit), so
-   !! it must never be read as a device estimate.
+   !! No hand-maintained per-slot byte counts: the device footprint of the state mapping is
+   !! **measured** as the drop in free device memory across `enter_data` (`mem_log_state_budget`
+   !! snapshots free-before; `mem_log_device_actuals` reports the delta).  Host RSS growth across
+   !! state init is logged only as an advisory host-side figure and a conservative upper bound
+   !! for the pre-flight OOM warning; it includes host-only allocations (NetCDF/HDF5 pages, I/O
+   !! buffers, host mirrors) and is 6-31x larger than the true device map, so it is never a
+   !! device estimate.
    !!
-   !! Three structural offsets to keep in mind when reconciling these
-   !! figures against `nvidia-smi` (audited 2026-07 on V100):
-   !!   1. **CUDA context + CUBIN load**: ~300-500 MB per process,
-   !!      created at the first OpenACC API call / directive.  It is
-   !!      inside `used = total - free` and inside nvidia-smi's
-   !!      per-process figure, but is NOT state — a tiny config still
-   !!      shows ~300 MB in use.
-   !!   2. **Device-wide accounting + pool granularity**:
-   !!      `used = total - free` counts EVERY process on the device
-   !!      (shared-device activity perturbs it and the measured mapping
-   !!      delta), and the NVHPC pool allocator rounds small maps up by
-   !!      a few MB.
-   !!   3. **One-off CUDA runtime/kernel reservation at first launch**:
-   !!      the first time-loop step grows per-process device usage by
-   !!      GBs (measured: ~3.0 GB coastal, ~8.6 GB ocean on V100) —
-   !!      constant thereafter, independent of step count and of
-   !!      `NV_ACC_MEM_MANAGE`, and NOT proportional to grid size.
-   !!      Consistent with the driver's local-memory/stack backing for
-   !!      stack-heavy kernels (fixed-size `local()` arrays), which
-   !!      scales with the binary's kernels x device SM count.  It is
-   !!      real per-process usage (visible in nvidia-smi) but is not a
-   !!      leak; the growth WARNING therefore measures against the
-   !!      steady post-first-sample baseline, not the post-`enter_data`
-   !!      one.
+   !! Structural offsets when reconciling against `nvidia-smi`:
+   !!   1. **CUDA context + CUBIN load**: ~300-500 MB per process, created at the first OpenACC
+   !!      API call.  It is inside `used = total - free` but is not state.
+   !!   2. **Device-wide accounting + pool granularity**: `used = total - free` counts EVERY
+   !!      process on the device, and the NVHPC pool allocator rounds small maps up by a few MB.
+   !!   3. **One-off CUDA runtime/kernel reservation at first launch**: the first time-loop step
+   !!      grows per-process device usage by GBs (V100: ~8.6 GB ocean); constant thereafter and
+   !!      not proportional to grid size (consistent with local-memory/stack backing for
+   !!      stack-heavy kernels).  It is not a leak; the growth WARNING therefore measures
+   !!      against the steady post-first-sample baseline, not the post-`enter_data` one.
    !!
-   !! Post-setup growth (`mem_log_device_growth`) makes drift
-   !! self-announcing: kernels that lazy-allocate device workspaces on
-   !! first call (the coastal `*_workspace_ensure` pattern — measured at
-   !! ~33% of the coastal device footprint) land AFTER `enter_data`, so
-   !! the periodic status re-checks and the end-of-run summary reports
-   !! the growth, warning above `GROWTH_WARN_FRAC`.
+   !! Post-setup growth (`mem_log_device_growth`): kernels that lazy-allocate device workspaces
+   !! on first call (`*_workspace_ensure`) land AFTER `enter_data`, so the periodic status
+   !! re-checks and the end-of-run summary report the growth, warning above `GROWTH_WARN_FRAC`.
    !!
-   !! Device queries use the OpenACC property API
-   !! (`acc_get_property` with `acc_property_memory` /
-   !! `acc_property_free_memory`).  They are compiled only when the
-   !! OpenACC runtime module is available (`RDB_HAS_OPENACC_RUNTIME`,
-   !! set by `cmake/compiler_flags.cmake` for NVHPC + Cray — covers both
-   !! the `-acc=gpu` and `-mp=gpu` NVHPC backends).  On every other
-   !! toolchain (gfortran, ifx) the device functions return `-1` and the
-   !! loggers degrade to the host-only line.
+   !! Device queries use the OpenACC property API (`acc_get_property` with
+   !! `acc_property_memory` / `acc_property_free_memory`), compiled only when the OpenACC runtime
+   !! module is available (`RDB_HAS_OPENACC_RUNTIME`, set by `cmake/compiler_flags.cmake` for
+   !! NVHPC + Cray).  On other toolchains the device functions return `-1` and the loggers
+   !! degrade to the host-only line.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
@@ -84,46 +55,33 @@ module rdb_mem_report
    public :: mem_set_counted_budget, mem_log_computed_budget, mem_log_computed_line
 
    interface arr_bytes
-      !! Byte footprint of an allocatable array (0 when unallocated), so a
-      !! gated-off slot naturally contributes nothing to a counted total.
-      !! The COUNTED companion to the runtime's MEASURED free-memory
-      !! delta: each `*_state_t` sums its own arrays through this, the
-      !! driver reports the total **before** `enter_data` (works on CPU
-      !! builds too, where there is no device query), and
-      !! `mem_log_device_actuals` reconciles the count against the
-      !! measured mapping — a state array added without a matching
-      !! `bytes()` term makes the measured map exceed the count and
-      !! self-announces the drift (the anti-rot guard for the otherwise
-      !! rot-prone per-slot count).
+      !! Byte footprint of an allocatable array (0 when unallocated), so a gated-off slot
+      !! contributes nothing.  The COUNTED companion to the MEASURED free-memory delta: each
+      !! `*_state_t` sums its own arrays through this, the driver reports the total **before**
+      !! `enter_data` (also on CPU builds), and `mem_log_device_actuals` reconciles the count
+      !! against the measured mapping; a state array added without a `bytes()` term makes the map
+      !! exceed the count and announces the drift.
       module procedure arr_bytes_r1, arr_bytes_r2, arr_bytes_r3, arr_bytes_r4
       module procedure arr_bytes_i1, arr_bytes_i2, arr_bytes_i3
       module procedure arr_bytes_l1, arr_bytes_l2, arr_bytes_l3
    end interface arr_bytes
 
    real(wp), parameter :: COUNT_RECONCILE_FRAC = 0.25_wp
-      !! The measured `enter_data` mapping may exceed the COUNTED state
-      !! footprint by this fraction (NVHPC pool granularity + any
-      !! device-only scratch mapped alongside the state) before the
-      !! reconciliation warns.  Overshoot past it means the device mapped
-      !! significantly more than every `bytes()` term accounts for — a
-      !! state array is almost certainly missing from the count.
+      !! The measured `enter_data` mapping may exceed the COUNTED state footprint by this
+      !! fraction (pool granularity + device-only scratch) before the reconciliation warns; past it
+      !! a state array is probably missing from the count.
 
    integer(int64), parameter :: COUNT_RECONCILE_FLOOR = 64_int64*1024_int64*1024_int64
-      !! Absolute slack (64 MiB) added to the reconciliation tolerance so
-      !! tiny configs — where pool rounding dwarfs the relative margin —
-      !! never trip the drift warning.
+      !! Absolute slack (64 MiB) on the reconciliation tolerance so tiny configs never trip it.
 
    integer(int64), parameter :: BYTES_PER_KIB = 1024_int64
    integer(int64), parameter :: BYTES_PER_MIB = 1024_int64*1024_int64
    integer(int64), parameter :: BYTES_PER_GIB = 1024_int64*1024_int64*1024_int64
 
    real(wp), parameter :: GROWTH_WARN_FRAC = 0.15_wp
-      !! Device-memory growth above this fraction of the STEADY
-      !! post-setup baseline (first post-setup sample — after the
-      !! one-off first-launch reservation and lazy workspaces) triggers
-      !! a one-shot logger warning — progressive growth (a leak)
-      !! becomes self-announcing instead of silently skewing the
-      !! setup-time report.
+      !! Device-memory growth above this fraction of the STEADY post-setup baseline (first
+      !! post-setup sample, after the first-launch reservation and lazy workspaces) triggers a
+      !! one-shot warning: progressive growth (a leak).
 
    ! Snapshots latched by the rank-0 logging path (module state, same
    ! lifetime/ownership model as the profiler's timers).  `-1` = not yet
@@ -136,27 +94,20 @@ module rdb_mem_report
       !! `mem_log_device_actuals`); baseline for the "grew ~X after
       !! setup" attribution line.
    integer(int64) :: used_steady = -1_int64
-      !! Device bytes in use at the FIRST post-setup growth sample
-      !! (first status fire or end of run) — after the one-off
-      !! first-launch runtime reservation and the lazy kernel
-      !! workspaces have landed.  Baseline for the leak WARNING:
-      !! growth past this is progressive, not the expected one-offs.
+      !! Device bytes in use at the FIRST post-setup growth sample (first status fire or end of
+      !! run), after the one-off reservation and lazy workspaces.  Baseline for the leak WARNING.
    logical :: growth_warned = .false.
-      !! One-shot latch so the growth warning doesn't spam every status
-      !! fire once the threshold is crossed.
+      !! One-shot latch so the growth warning does not repeat.
    integer(int64) :: counted_state_bytes = -1_int64
-      !! Counted state-array footprint latched by `mem_log_computed_budget`
-      !! (summed from every `bytes()` term BEFORE `enter_data`); reconciled
-      !! against the measured mapping in `mem_log_device_actuals`.  `-1` =
-      !! not counted this run.
+      !! Counted state-array footprint latched by `mem_log_computed_budget` (summed from every
+      !! `bytes()` term BEFORE `enter_data`); reconciled in `mem_log_device_actuals`.  `-1` = not
+      !! counted this run.
 
 contains
 
    function mem_host_rss_bytes() result(bytes)
-      !! Resident set size of the current process, in bytes, parsed from
-      !! `VmRSS` in `/proc/self/status` (reported in kB → scaled to
-      !! bytes).  Returns `-1` if the file is unreadable or the field is
-      !! absent (non-Linux platforms).  Never aborts.
+      !! Resident set size of the current process in bytes, from `VmRSS` in
+      !! `/proc/self/status`.  Returns `-1` if unavailable.  Never aborts.
       integer(int64) :: bytes
       integer :: unit, ios
       character(len=256) :: line
@@ -231,9 +182,7 @@ contains
    end function mem_device_used_bytes
 
    pure function mem_format_bytes(bytes) result(str)
-      !! Human-readable byte count: two decimals, GB at/above 1 GiB,
-      !! MB below.  Used for every figure in the budget log so the
-      !! units stay consistent.
+      !! Human-readable byte count: two decimals, GB at/above 1 GiB, MB below.
       integer(int64), intent(in) :: bytes
       character(len=:), allocatable :: str
       real(wp) :: gib, mib
@@ -248,9 +197,7 @@ contains
    end function mem_format_bytes
 
    pure function two_dp(x) result(str)
-      !! Format a real to exactly two decimal places without leading
-      !! blanks (`write` with an `f` edit descriptor, then `adjustl` +
-      !! trim).
+      !! Format a real to exactly two decimal places without leading blanks.
       real(wp), intent(in) :: x
       character(len=:), allocatable :: str
       character(len=32) :: buf
@@ -264,10 +211,8 @@ contains
    end function two_dp
 
    ! --- Counted footprint: byte size of an allocatable (0 if unallocated) ---
-   ! One specific per (type, rank).  `size(a, kind=int64)` is only
-   ! referenced inside the `allocated` guard, so an unallocated slot is
-   ! never touched.  The element width comes from a same-kind literal
-   ! (`storage_size` of the array itself would need it allocated).
+   ! One specific per (type, rank).  `size(a, kind=int64)` is referenced only inside the
+   ! `allocated` guard; the element width comes from a same-kind literal.
 
    pure function arr_bytes_r1(a) result(b)
       real(wp), allocatable, intent(in) :: a(:)
@@ -340,39 +285,29 @@ contains
    end function arr_bytes_l3
 
    subroutine mem_set_counted_budget(total_bytes)
-      !! Latch the COUNTED state-array footprint for the `enter_data`
-      !! reconciliation, WITHOUT logging.  Must run before
-      !! `mem_log_device_actuals` (the reconciliation reads this), even
-      !! when the human-readable budget is printed later (e.g. folded into
-      !! the driver's post-setup banner).  `total_bytes` is the sum of
-      !! every state `bytes()` term (0 for gated-off slots).
+      !! Latch the COUNTED state-array footprint for the `enter_data` reconciliation, WITHOUT
+      !! logging.  Must run before `mem_log_device_actuals`, even when the budget is printed later.
+      !! `total_bytes` is the sum of every state `bytes()` term (0 for gated-off slots).
       integer(int64), intent(in) :: total_bytes
       counted_state_bytes = total_bytes
    end subroutine mem_set_counted_budget
 
    subroutine mem_log_computed_budget(label, total_bytes)
-      !! Log the COUNTED state-array footprint.  Unlike the RSS figure
-      !! (host-only I/O buffers + library pages) and the device query
-      !! (needs an OpenACC runtime), this is an exact sum of the state's
-      !! allocatable arrays — available on every toolchain, so a CPU build
-      !! gets a real footprint line too.  Latching for the reconciliation
-      !! is `mem_set_counted_budget` (separate, so the print can move to
-      !! the banner while the latch stays before `enter_data`).
+      !! Log the COUNTED state-array footprint: an exact sum of the state's allocatable arrays,
+      !! available on every toolchain.  Latching for the reconciliation is
+      !! `mem_set_counted_budget` (separate, so the print can move to the banner).
       character(len=*), intent(in) :: label
       integer(int64), intent(in) :: total_bytes
 
-      ! Two-space indent + four-space breakdown so the block nests cleanly
-      ! under the driver's post-setup banner (top-level items at two spaces,
-      ! sub-items at four).
+      ! Two-space indent + four-space breakdown so the block nests under the post-setup banner.
       call logger%info("  Memory:   state arrays counted ~ "// &
                        mem_format_bytes(total_bytes)//" ("//trim(label)// &
                        ", exact allocatable footprint)")
    end subroutine mem_log_computed_budget
 
    subroutine mem_log_computed_line(label, bytes)
-      !! Log one indented breakdown line for a component of the counted
-      !! footprint (barotropic / layers / closures / …).  Skipped when the
-      !! component is empty so gated-off slots don't clutter the report.
+      !! Log one indented breakdown line for a component of the counted footprint; skipped when
+      !! the component is empty.
       character(len=*), intent(in) :: label
       integer(int64), intent(in) :: bytes
 
@@ -381,15 +316,11 @@ contains
    end subroutine mem_log_computed_line
 
    subroutine mem_log_state_budget(label, host_growth_bytes)
-      !! Log the pre-mapping memory budget.  Always logs the host-side
-      !! allocation growth (ADVISORY — includes host-only I/O buffers +
-      !! library pages, NOT a device estimate); when the device queries
-      !! succeed it also logs the device number + free/total and latches
-      !! the free-memory snapshot that `mem_log_device_actuals` turns
-      !! into the measured mapping delta.  Warns when the host growth
-      !! (a conservative upper bound on what `enter_data` can map)
-      !! exceeds 95% of free device memory — the regime where
-      !! `enter_data` is likely to abort.
+      !! Log the pre-mapping memory budget.  Always logs the host-side allocation growth
+      !! (ADVISORY, NOT a device estimate); when the device queries succeed it also logs the device
+      !! number + free/total and latches the free-memory snapshot for `mem_log_device_actuals`.
+      !! Warns when the host growth (a conservative upper bound on what `enter_data` can map)
+      !! exceeds 95% of free device memory.
       character(len=*), intent(in) :: label
       integer(int64), intent(in) :: host_growth_bytes
 
@@ -404,9 +335,8 @@ contains
       total_b = mem_device_total_bytes()
       if (free_b < 0_int64 .or. total_b < 0_int64) return  ! CPU build.
 
-      ! Baseline for the measured mapping delta.  The property query
-      ! above already forced CUDA context creation, so the delta across
-      ! enter_data excludes the ~300-500 MB context cost.
+      ! Baseline for the measured mapping delta.  The property query above already created the
+      ! CUDA context, so the delta excludes its cost.
       free_before_map = free_b
 
       devnum = device_num()
@@ -423,13 +353,10 @@ contains
    end subroutine mem_log_state_budget
 
    subroutine mem_log_device_actuals(label)
-      !! Log actual device memory after `enter_data`: the device-wide
-      !! usage (`used = total - free` — includes the CUDA context and
-      !! any other process on a shared device) plus the MEASURED state
-      !! mapping delta (free-before-mapping minus free-now; accurate to
-      !! NVHPC pool granularity, ~a few MB).  Latches the post-mapping
-      !! usage as the baseline for `mem_log_device_growth`.  Silent
-      !! no-op when device queries are unavailable (CPU build).
+      !! Log device memory after `enter_data`: the device-wide usage (`used = total - free`,
+      !! includes the CUDA context and other processes) plus the MEASURED state mapping delta
+      !! (accurate to pool granularity).  Latches the post-mapping usage as the baseline for
+      !! `mem_log_device_growth`.  Silent no-op without device queries.
       character(len=*), intent(in) :: label
       integer(int64) :: free_b, total_b, used_b
 
@@ -448,12 +375,9 @@ contains
             call logger%info("  state mapped: ~"//mem_format_bytes(mapped_b)// &
                              " (device-measured; shared-device activity can perturb)")
 
-            ! Reconcile the MEASURED mapping against the COUNTED footprint.
-            ! Overshoot past the tolerance means the device mapped more than
-            ! every bytes() term accounts for — a state array is almost
-            ! certainly missing from the count (the drift the counted total
-            ! would otherwise hide).  Under-count from lazy/host-only arrays
-            ! is expected and stays silent.
+            ! Reconcile the MEASURED mapping against the COUNTED footprint.  Overshoot past the
+            ! tolerance means a state array is probably missing from the count; under-count from
+            ! lazy/host-only arrays is expected and silent.
             if (counted_state_bytes > 0_int64) then
                tol_b = counted_state_bytes + &
                        int(COUNT_RECONCILE_FRAC*real(counted_state_bytes, wp), int64) + &
@@ -475,20 +399,12 @@ contains
    end subroutine mem_log_device_actuals
 
    subroutine mem_log_device_growth(label, quiet)
-      !! Report device-memory growth since the post-`enter_data`
-      !! baseline.  Two allocations land AFTER the setup-time report and
-      !! would otherwise stay invisible: the lazy first-call kernel
-      !! workspaces (`*_workspace_ensure`, ~33% of the coastal device
-      !! footprint) and the one-off CUDA runtime/kernel reservation at
-      !! first launch (GBs — module-header offset 3).  Call this in the
-      !! end-of-run summary (prints usage + the "grew ~X after setup"
-      !! attribution, so even a 10-step run shows the true footprint)
-      !! and at the periodic status with `quiet=.true.` (no info lines).
-      !! The one-shot leak WARNING measures PROGRESSIVE growth — past
-      !! `GROWTH_WARN_FRAC` of the steady baseline latched at the first
-      !! post-setup sample — so the expected one-offs never trip it.
-      !! Silent no-op on CPU builds or when the baseline was never
-      !! latched.
+      !! Report device-memory growth since the post-`enter_data` baseline: the lazy first-call
+      !! kernel workspaces (`*_workspace_ensure`) and the one-off first-launch reservation (module
+      !! header offset 3).  Call it in the end-of-run summary (usage + "grew ~X after setup") and at
+      !! the periodic status with `quiet=.true.`.  The one-shot leak WARNING measures PROGRESSIVE
+      !! growth past `GROWTH_WARN_FRAC` of the steady baseline latched at the first post-setup
+      !! sample.  Silent no-op on CPU builds or when no baseline was latched.
       character(len=*), intent(in) :: label
       logical, intent(in), optional :: quiet
 
@@ -514,9 +430,7 @@ contains
       end if
 
       if (used_steady < 0_int64) then
-         ! First post-setup sample: the one-off reservations have landed;
-         ! this is the steady baseline for progressive-growth (leak)
-         ! detection.
+         ! First post-setup sample: the one-offs have landed; this is the steady baseline.
          used_steady = used_b
       else if (.not. growth_warned .and. &
                real(used_b - used_steady, wp) > &
@@ -531,8 +445,7 @@ contains
    end subroutine mem_log_device_growth
 
    function device_num() result(num)
-      !! Active OpenACC device number, or `-1` on CPU builds.  Kept
-      !! private — only the budget logger needs it.
+      !! Active OpenACC device number, or `-1` on CPU builds.  Private.
       integer :: num
 #ifdef RDB_HAS_OPENACC_RUNTIME
       num = acc_get_device_num(acc_get_device_type())

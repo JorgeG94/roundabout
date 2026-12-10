@@ -111,12 +111,8 @@ contains
          state%regions(idx)%total_time = 0.0_dp
          state%regions(idx)%call_count = 0
          state%regions(idx)%active = .false.
-         ! `profiler_init` only zeroes `num_regions`, not the `regions`
-         ! array, so a slot index can be REUSED across an init/reset cycle
-         ! (e.g. a one-time nvtx_only=.true. pre-touch pass before the
-         ! real init) — reset nvtx_only here too, or the new region
-         ! silently inherits the old slot's flag and vanishes from the
-         ! text report despite a nonzero profiler_get_time().
+         ! `profiler_init` zeroes only `num_regions`, so a slot can be reused across an
+         ! init/reset cycle: reset nvtx_only too, or the region inherits the old flag.
          state%regions(idx)%nvtx_only = .false.
       else
          idx = -1
@@ -246,10 +242,8 @@ contains
       do i = 2, n_print
          tmp_idx = sorted_idx(i)
          j = i - 1
-         ! Guard the sorted_idx(j) read with a SEPARATE bounds check: Fortran
-         ! does not short-circuit `.and.`, so a combined
-         ! `do while (j >= 1 .and. ...sorted_idx(j)...)` reads sorted_idx(0)
-         ! when j reaches 0 (OOB — aborts under -fcheck=bounds).
+         ! Separate bounds check: `.and.` does not short-circuit, so a combined
+         ! condition would read sorted_idx(0).
          do
             if (j < 1) exit
             if (state%regions(sorted_idx(j))%total_time >= &

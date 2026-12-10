@@ -1,23 +1,17 @@
-!! Bottom drag for the ocean dynamical core.  Applies a momentum
-!! sink at the bed-adjacent LIVE layer of each face — `ms%k_bot_u/v`,
-!! the first layer live on both sides counting up from the bed (bed at
-!! k=1, surface at k=nz).  `k_bot ≡ 1` on every coordinate without a
-!! static bed filler, so this is the historical `k = 1` row there; under
-!! `z_fixed` the layers below it are inert fillers the vdiff solve cuts
-!! out of the column, and a drag on `k = 1` would never reach water.
-!! Two variants supported via a tag:
+!! Bottom drag for the ocean dynamical core.  Applies a momentum sink at the bed-adjacent LIVE
+!! layer of each face: `ms%k_bot_u/v`, the first layer live on both sides counting up from the
+!! bed (bed at k=1, surface at k=nz).  `k_bot ≡ 1` on every coordinate without a static bed
+!! filler; under `z_fixed` the layers below it are inert fillers the vdiff solve cuts out of
+!! the column, and a drag on `k = 1` would never reach water.  Two variants, selected by a tag:
 !!
-!!   BDRAG_LINEAR    — Rayleigh-style: du/dt = -r * u, where `r`
-!!                     has units of 1/s.
-!!   BDRAG_QUADRATIC — log-layer drag: du/dt = -C_d * |U_bot| *
-!!                     u / h_bot.  Closure for the unresolved
-!!                     bottom-boundary-layer drag.  C_d ~ 2.5e-3
-!!                     is the standard MOM6 / ROMS default.
+!!   BDRAG_LINEAR    — Rayleigh-style: du/dt = -r * u, `r` in 1/s.
+!!   BDRAG_QUADRATIC — log-layer drag: du/dt = -C_d * |U_bot| * u / h_bot, a closure for the
+!!                     unresolved bottom boundary layer; C_d ~ 2.5e-3 is the MOM6 / ROMS default.
 !!
-!! Only the bottom layer feels the drag — the kernel writes into
-!! its own tendency buffer (`du_drag`, `dv_drag`) and the apply
-!! step adds `dt * tendency` to `u_face_x_layer` / `v_face_y_layer`,
-!! matching the additive-tendency pattern of Coriolis, PGF, and hvisc.
+!! Only the bed layer feels the drag (unless `hbbl > 0`): the kernel writes into its own
+!! tendency buffer (`du_drag`, `dv_drag`) and the apply step adds `dt * tendency` to
+!! `u_face_x_layer` / `v_face_y_layer`, the additive-tendency pattern of Coriolis, PGF and
+!! hvisc.
 module rdb_ocean_bottom_drag
    use rdb_constants, only: wp, H_VANISHED, NZ_STACK_MAX
    use rdb_grid, only: hgrid_t
@@ -40,10 +34,8 @@ module rdb_ocean_bottom_drag
    public :: bdrag_variant_is_implemented
 
    real(wp), parameter :: SIDE_H_VANISH = 1.5e-4_wp
-      !! Layer-thickness threshold below which a cross-stream neighbour
-      !! layer counts as "blocked by sloping bathymetry" for the
-      !! channel-drag perimeter fraction (matches the `H_VANISHED`
-      !! dynamic-vanish role used elsewhere in the ocean core).
+      !! Layer-thickness threshold below which a cross-stream neighbour layer counts as "blocked by
+      !! sloping bathymetry" for the channel-drag perimeter fraction (the `H_VANISHED` role).
 
    integer, parameter, public :: BDRAG_LINEAR = 1
       !! Linear Rayleigh drag.  Use for analytic / regression tests
@@ -51,11 +43,9 @@ module rdb_ocean_bottom_drag
    integer, parameter, public :: BDRAG_QUADRATIC = 2
       !! Log-layer / quadratic drag.  Production default.
    integer, parameter, public :: BDRAG_INVALID = -1
-      !! Sentinel returned by `parse_bdrag_variant` for an unrecognised
-      !! string (PR-6 fail-loud).  Linear (`τ = ρ·r·u`) and quadratic
-      !! (`τ = ρ·C_d·|u|·u`) have different coefficient dimensions and
-      !! energy-decay laws, so a typo must abort rather than silently
-      !! pick one.
+      !! Sentinel returned by `parse_bdrag_variant` for an unrecognised string.  Linear
+      !! (`τ = ρ·r·u`) and quadratic (`τ = ρ·C_d·|u|·u`) have different coefficient dimensions and
+      !! energy-decay laws, so a typo must abort rather than silently pick one.
 
    type :: ocean_bottom_drag_t
       logical :: is_init = .false.
@@ -63,71 +53,50 @@ module rdb_ocean_bottom_drag
       integer :: variant = BDRAG_QUADRATIC
          !! Active drag variant.
       real(wp) :: r_linear = 0.0_wp
-         !! Linear Rayleigh coefficient (1/s).  Zero disables the
-         !! linear branch even if the variant tag selects it.
+         !! Linear Rayleigh coefficient (1/s).  Zero disables the linear branch even if the variant
+         !! tag selects it.
       real(wp) :: c_drag = 0.0_wp
-         !! Quadratic-drag coefficient (dimensionless).  Zero
-         !! disables the quadratic branch.  MOM6 / ROMS default
-         !! is 2.5e-3.
+         !! Quadratic-drag coefficient (dimensionless).  Zero disables the quadratic branch.  MOM6 /
+         !! ROMS default is 2.5e-3.
       real(wp) :: h_min = 1.0e-3_wp
-         !! Floor on the bottom-layer thickness inside the
-         !! `u / h_bot` division — keeps the kernel finite when
-         !! the bottom layer pinches out under ZSTAR_FULL.
+         !! Floor on the bottom-layer thickness inside the `u / h_bot` division (the bottom layer can
+         !! pinch out under ZSTAR_FULL).
       real(wp) :: hbbl = 0.0_wp
-         !! Bottom-boundary-layer thickness (m) over which the drag
-         !! is distributed (MOM6 HBBL).  When zero (default), the
-         !! drag is applied to the bed layer only — historical
-         !! behaviour, bit-identical to prior production.  Positive
-         !! values activate the distributed-drag form: the stress
-         !! is spread across the bottom `hbbl` metres so very thin
-         !! bed layers don't see all the damping at once.
+         !! Bottom-boundary-layer thickness (m) over which the drag is distributed (MOM6 HBBL).  Zero
+         !! (default): the drag is applied to the bed layer only.  Positive: the stress is spread
+         !! across the bottom `hbbl` metres so very thin bed layers don't see all the damping.
       real(wp) :: drag_bg_vel = 0.0_wp
-         !! Background velocity floor (m/s) for the quadratic and
-         !! distributed forms (MOM6 DRAG_BG_VEL).  The effective
-         !! bottom speed used in the stress formula is
-         !! `max(drag_bg_vel, |u_bbl|)` so laminar-bottom cells
-         !! still see damping.  MOM6 production default 0.1 m/s.
-         !! Zero (default) disables the floor.
+         !! Background velocity floor (m/s) for the quadratic and distributed forms (MOM6
+         !! DRAG_BG_VEL): the effective bottom speed is `max(drag_bg_vel, |u_bbl|)`.  MOM6 production
+         !! default 0.1 m/s; zero (default) disables the floor.
       real(wp) :: bbl_thick_min = 0.0_wp
-         !! Minimum effective BBL thickness (m) used in the
-         !! `stress / h_bbl` denominator (MOM6 BBL_THICK_MIN).
-         !! Guards against `hbbl - sum(h_bottom_layers)` going to
-         !! zero when the bottom layers themselves are very thin.
-         !! Zero (default) leaves no floor (falls back to `h_min`).
+         !! Minimum effective BBL thickness (m) in the `stress / h_bbl` denominator (MOM6
+         !! BBL_THICK_MIN), guarding `hbbl - sum(h_bottom_layers)` against zero when the bottom layers
+         !! are very thin.  Zero (default): no floor (falls back to `h_min`).
       real(wp) :: bed_factor = 1.0_wp
-         !! Multiplier on the bed-layer (`k = k_bot`) drag tendency only —
-         !! layers above it are unchanged.  Lets the bed get
-         !! `bed_factor · r` while the surface keeps the nominal `r`
-         !! (and via HBBL distribution typically gets none).  Default
-         !! `1.0` keeps the historical drag bit-identical.  Driver
-         !! writes from `cfg%ocean%bdrag%bed_factor` at init.  See
-         !! `compute_distributed_drag` for the kernel-side application.
+         !! Multiplier on the bed-layer (`k = k_bot`) drag tendency only; layers above it are
+         !! unchanged.  Default `1.0`.  Driver writes from `cfg%ocean%bdrag%bed_factor` at init; see
+         !! `compute_distributed_drag`.
       logical :: zlevel_faces = .false.
-         !! `[vcoord] zfixed_closed_faces` — mirrors
-         !! `ocean_vdiff_t%zlevel_faces`, which `diffuse_velocity_columns_impl`
-         !! uses to place its own bed-BC row.  Fed into the shared
-         !! `rdb_blf_is_live` `kb_live` search (#178) so both modules walk a
-         !! vanished static `kb` up to the same first-live row for the same
-         !! face.  Driver writes it alongside `ocean_state%vdiff%zlevel_faces`
-         !! at the point closed faces latch ON (`rdb_ocean_setup.F90`).
-         !! Default `.false.` ⇒ bit-identical.
+         !! `[vcoord] zfixed_closed_faces`; mirrors `ocean_vdiff_t%zlevel_faces`, which
+         !! `diffuse_velocity_columns_impl` uses to place its own bed-BC row.  Feeds the shared
+         !! `rdb_blf_is_live` `kb_live` search so both modules walk a vanished static `kb` up to the
+         !! same first-live row for the same face.  The driver writes it alongside
+         !! `ocean_state%vdiff%zlevel_faces` when closed faces latch ON (`rdb_ocean_setup.F90`).
+         !! Default `.false.`.
       logical :: implicit = .false.
-         !! Backward-Euler (implicit) bottom drag when `.true.`:
-         !! `u^{n+1} = u/(1 + dt·λ)`, unconditionally stable for any
-         !! bottom-layer thickness (matches MOM6's implicit bottom-BC
-         !! drag).  Default `.false.` = explicit forward-Euler tendency,
-         !! bit-identical to the historical path but conditionally
-         !! unstable on thin shelf bottom layers (`dt·λ > 1`).  Driver
-         !! writes from `cfg%ocean%bdrag%implicit` at init.
+         !! Backward-Euler (implicit) bottom drag when `.true.`: `u^{n+1} = u/(1 + dt·λ)`,
+         !! unconditionally stable for any bottom-layer thickness (MOM6's implicit bottom-BC drag).
+         !! Default `.false.`: explicit forward-Euler tendency, conditionally unstable on thin shelf
+         !! bottom layers (`dt·λ > 1`).  Driver writes from `cfg%ocean%bdrag%implicit` at init.
 
       logical :: channel_drag = .false.
-         !! Enable the per-layer lateral side-wall (channel) Rayleigh
-         !! drag (MOM6 CHANNEL_DRAG analogue).  Default `.false.` ⇒ the
-         !! channel-drag kernels are no-ops (bit-identical).  Driver
-         !! writes from `cfg%ocean%bdrag%channel_drag` at init.
+         !! Enable the per-layer lateral side-wall (channel) Rayleigh drag (MOM6 CHANNEL_DRAG
+         !! analogue).  Default `.false.`: the channel-drag kernels are no-ops.  Driver writes from
+         !! `cfg%ocean%bdrag%channel_drag` at init.
       real(wp) :: cdrag_side = 0.0_wp
-         !! Side-wall drag coefficient (dimensionless).  Zero (default)
-         !! ⇒ zero side-drag rate even when `channel_drag = .true.`.
+         !! Side-wall drag coefficient (dimensionless).  Zero (default): zero side-drag rate even when
+         !! `channel_drag = .true.`.
 
       type(scratch_3d_buffer_t) :: du_drag
          !! Drag tendency at east faces, shape (nx+1, ny, nz).
@@ -137,21 +106,17 @@ module rdb_ocean_bottom_drag
          !! Drag tendency at north faces, shape (nx, ny+1, nz).
 
       logical :: implicit_fold = .false.
-         !! When `.true.`, also fill the bed-layer (`k = k_bot`) Rayleigh RATE
-         !! fields `lambda_bot_u/v` (1/s) in `compute_tendencies` so the
-         !! vdiff solver can fold the drag into its tridiagonal diagonal
-         !! (`[ocean.vdiff] implicit_drag`).  The explicit `du_drag`
-         !! tendency is then NOT applied by the driver (gated off) to avoid
-         !! double-counting.  Default `.false.` ⇒ the rate fields stay zero
-         !! and the explicit path is unchanged (bit-identical).  Driver sets
-         !! this from `cfg%ocean%vdiff%implicit_drag` at configure.
+         !! When `.true.`, also fill the bed-layer (`k = k_bot`) Rayleigh RATE fields
+         !! `lambda_bot_u/v` (1/s) in `compute_tendencies` so the vdiff solver can fold the drag into
+         !! its tridiagonal diagonal (`[ocean.vdiff] implicit_drag`).  The explicit `du_drag` tendency
+         !! is then NOT applied by the driver, to avoid double-counting.  Default `.false.`.  Driver
+         !! sets this from `cfg%ocean%vdiff%implicit_drag` at configure.
 
       real(wp), allocatable :: lambda_bot_u(:, :)
-         !! Bed-layer (`k = k_bot_u`) bottom-drag Rayleigh RATE λ (1/s) at
-         !! east faces, shape (nx+1, ny).  `λ = c_d·|U_bbl|/h_kb` (quadratic) or
-         !! `r` (linear), `|U|` frozen at uⁿ.  Consumed by `vdiff_apply_
-         !! momentum` as the `+dt·λ` diagonal add when `implicit_drag`.
-         !! Zero unless `implicit_fold = .true.`.
+         !! Bed-layer (`k = k_bot_u`) bottom-drag Rayleigh RATE λ (1/s) at east faces, `(nx+1, ny)`.
+         !! `λ = c_d·|U_bbl|/h_kb` (quadratic) or `r` (linear), `|U|` frozen at uⁿ.  Consumed by
+         !! `vdiff_apply_momentum` as the `+dt·λ` diagonal add when `implicit_drag`.  Zero unless
+         !! `implicit_fold = .true.`.
       real(wp), allocatable :: lambda_bot_v(:, :)
          !! Bed-layer bottom-drag Rayleigh rate λ (1/s) at north faces,
          !! shape (nx, ny+1).
@@ -240,26 +205,18 @@ contains
    end subroutine ocean_bdrag_exit_data_impl
 
    pure subroutine ocean_bottom_drag_compute_tendencies(grid, this, ms, dt)
-      !! Fill `du_drag` / `dv_drag` with the bottom-layer drag
-      !! acceleration on each face's first LIVE layer `k_bot_u/v`
-      !! (`≡ 1` off `z_fixed`); every other layer gets zero in the
-      !! bed-only mode (default).  When `hbbl > 0` the stress is distributed
-      !! across the bottom-most `hbbl` metres — every layer with
-      !! `cumulative_depth_from_bed_top ≤ hbbl` gets a proportional
-      !! share of the drag tendency.
+      !! Fill `du_drag` / `dv_drag` with the bottom-layer drag acceleration on each face's first
+      !! LIVE layer `k_bot_u/v` (`≡ 1` off `z_fixed`); every other layer gets zero in the bed-only
+      !! mode (default).  When `hbbl > 0` the stress is distributed across the bottom-most `hbbl`
+      !! metres: every layer with `cumulative_depth_from_bed_top ≤ hbbl` gets a proportional share.
       !!
-      !! `implicit=.true.` (knob, default .false.) makes the drag
-      !! BACKWARD-EULER in the dragged velocity: a per-face/-layer rate
-      !! `λ` (= `c_d·|U|/h` etc.) gives `u^{n+1} = u/(1+dt·λ)`, formed by
-      !! the tendency `-λ·u/(1+dt·λ)` so the standalone `u += dt·du_drag`
-      !! apply reproduces it exactly.  Unconditionally stable for ANY h
-      !! (matches MOM6's implicit bottom-BC drag); the explicit form
-      !! (default) is conditionally unstable on thin bottom layers
-      !! (`λ·dt > 1`).  `dt` is unused in the explicit branch.
+      !! `implicit=.true.` makes the drag BACKWARD-EULER in the dragged velocity: a per-face/-layer
+      !! rate `λ` (= `c_d·|U|/h` etc.) gives `u^{n+1} = u/(1+dt·λ)`, formed by the tendency
+      !! `-λ·u/(1+dt·λ)` so the standalone `u += dt·du_drag` apply reproduces it exactly.
+      !! Unconditionally stable for ANY h; the explicit form is conditionally unstable on thin bottom
+      !! layers (`λ·dt > 1`).  `dt` is unused in the explicit branch.
       !!
-      !! Wall faces (i=1, i=nx+1 for u; j=1, j=ny+1 for v) get a
-      !! zero tendency — they don't move under drag because they
-      !! don't move at all under any kernel here.
+      !! Wall faces (i=1, i=nx+1 for u; j=1, j=ny+1 for v) get a zero tendency.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bottom_drag_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -303,13 +260,11 @@ contains
       end do
 
       ! ---- Bed-only implicit-fold rate fields (k = k_bot) ----
-      ! λ is the Rayleigh RATE the vdiff diagonal consumes (`+dt·λ`): r
-      ! (linear) or c_d·|U_bbl|/h_kb (quadratic, |U| frozen at uⁿ), all
-      ! read on the face's first LIVE layer `kb = k_bot_u/v` — the SAME
-      ! row `diffuse_velocity_columns_impl` adds it to.  Filled here from
-      ! the SAME stencil that forms du_drag so there is one drag algebra.
-      ! Configure forbids hbbl>0 + fold, so the bed-only 2D field is
-      ! sufficient.  Zero where the face touches land (mask).
+      ! λ is the Rayleigh RATE the vdiff diagonal consumes (`+dt·λ`): r (linear) or c_d·|U_bbl|/h_kb
+      ! (quadratic, |U| frozen at uⁿ), read on the face's first LIVE layer `kb = k_bot_u/v`, the
+      ! SAME row `diffuse_velocity_columns_impl` adds it to.  Filled from the SAME stencil that
+      ! forms du_drag so there is one drag algebra.  Configure forbids hbbl>0 + fold, so the
+      ! bed-only 2D field suffices.  Zero where the face touches land (mask).
       if (fold) then
          if (this%variant == BDRAG_LINEAR .and. r > 0.0_wp) then
             do concurrent(j=1:ny, i=2:nx)
@@ -319,19 +274,14 @@ contains
                this%lambda_bot_v(i, j) = min(ms%wet_mask(i, j - 1), ms%wet_mask(i, j))*r
             end do
          else if (this%variant == BDRAG_QUADRATIC .and. c_d > 0.0_wp) then
-            ! #178: the static `kb = k_bot_u/v` (filled once at configure
-            ! from the η=0 target) can be a vanished z_fixed bed filler
-            ! once a free-surface drawdown eats the nominal bed sliver on
-            ! the live run — `u_bot`/`v_bot` read there come back ~0, so
-            ! the fold rate `lambda_bot` built from them is ~0 too (no
-            ! drag) regardless of where vdiff applies it.  `kb_live` is
-            ! the first k >= kb whose face thickness is LIVE by the
-            ! shared `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`)
-            ! — the SAME search `diffuse_velocity_columns_impl` runs to
-            ! place its bed-BC row, so the rate sampled here lands on the
-            ! row the solver actually glues the drag to.  Falls back to
-            ! `kb` when every row at/above it is vanished.
-            ! `kb_live = kb` ⇒ bit-identical to the pre-#178 path.
+            ! The static `kb = k_bot_u/v` (filled at configure from the η=0 target) can be a vanished
+            ! z_fixed bed filler once a free-surface drawdown eats the nominal bed sliver, and then
+            ! `u_bot`/`v_bot` read there are ~0 and so is the fold rate `lambda_bot` (no drag).
+            ! `kb_live` is the first k >= kb whose face thickness is LIVE by the shared
+            ! `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`), the SAME search
+            ! `diffuse_velocity_columns_impl` runs to place its bed-BC row, so the rate lands on the row
+            ! the solver glues the drag to.  Falls back to `kb` when every row at/above it is vanished;
+            ! `kb_live = kb` => bit-identical.
             do concurrent(j=1:ny, i=2:nx) local(kb, kb_live, k, u_bot, v_at_u, h_face, speed_at_u)
                kb = ms%k_bot_u(i, j)
                kb_live = kb
@@ -389,13 +339,10 @@ contains
       ! touches land.  All-1.0 mask (analytical tests) is a no-op.
 
       ! ---- Linear branch ----
-      ! Implicit (dt_imp>0): u^{n+1}=u/(1+dt·r) via tendency -r·u/(1+dt·r).
-      ! #178: write/read at `kb_live`, not the static `kb` — see the
-      ! quadratic-fold block above for the shared-criterion rationale.
-      ! This explicit tendency feeds `F_slow` unconditionally (even under
-      ! `bbl_glue`, which replaces only the IMPLICIT fold), so it needs the
-      ! same live-row fix independent of `fold`.  `kb_live = kb` ⇒
-      ! bit-identical to the pre-#178 path.
+      ! Implicit (dt_imp>0): u^{n+1}=u/(1+dt·r) via tendency -r·u/(1+dt·r).  Write/read at
+      ! `kb_live` (see the quadratic-fold block above).  This explicit tendency feeds `F_slow`
+      ! unconditionally (even under `bbl_glue`, which replaces only the IMPLICIT fold), so it needs
+      ! the live-row fix independent of `fold`.
       if (this%variant == BDRAG_LINEAR .and. r > 0.0_wp) then
          do concurrent(j=1:ny, i=2:nx) local(kb, kb_live, k, u_bot)
             kb = ms%k_bot_u(i, j)
@@ -427,8 +374,7 @@ contains
       end if
 
       ! ---- Quadratic branch ----
-      ! #178: same `kb_live` fix as the linear branch above — this is the
-      ! "always-on explicit path" that feeds `F_slow` regardless of `fold`.
+      ! Same `kb_live` fix as the linear branch: the always-on explicit path feeding `F_slow`.
       if (this%variant == BDRAG_QUADRATIC .and. c_d > 0.0_wp) then
          ! du/dt = -C_d * |U| * u / h_bot, where |U| = sqrt(u^2 + v^2)
          ! evaluated at the same face.  For u-faces we average v from
@@ -485,54 +431,42 @@ contains
                                             variant, r, c_d, hbbl, bg_vel, bbl_min, &
                                             bed_factor, dt_imp, zlevel_faces, &
                                             nx_u, ny_u, nx_v, ny_v, nx, ny, nz)
-      !! HBBL-distributed bottom drag.  Mirrors MOM6's LINEAR_DRAG
-      !! and quadratic-with-HBBL formulations: the drag stress is
-      !! spread across the bottom `hbbl` metres rather than dumped
+      !! HBBL-distributed bottom drag.  Mirrors MOM6's LINEAR_DRAG and quadratic-with-HBBL
+      !! formulations: the drag stress is spread across the bottom `hbbl` metres rather than dumped
       !! into the bed-most layer.
       !!
       !! Linear branch (`variant == BDRAG_LINEAR, r > 0`):
       !!   du_k/dt = -r · u_k · (h_in_bbl_k / h_face_k) · f_k
-      !! Each layer that overlaps the BBL band gets a damping rate
-      !! proportional to its fractional BBL coverage.  Integrating
-      !! over k recovers the bulk MOM6 result `r · U_bbl`.
+      !! Each layer overlapping the BBL band gets a damping rate proportional to its fractional BBL
+      !! coverage; integrating over k recovers the bulk MOM6 result `r · U_bbl`.
       !!
       !! Quadratic branch (`variant == BDRAG_QUADRATIC, c_d > 0`):
-      !!   1. First pass per face: compute BBL-mean velocity
+      !!   1. First pass per face: BBL-mean velocity
       !!      `U_bbl = Σ_k u_k · h_in_bbl_k / max(Σ_k h_in_bbl_k, bbl_min)`.
       !!   2. Effective speed `|U_eff| = max(bg_vel, |U_bbl|)`.
       !!   3. Per-layer apply:
       !!      du_k/dt = -c_d · |U_eff| · u_k · (h_in_bbl_k / h_face_k) · f_k /
       !!                 max(h_in_bbl_total, bbl_min)
       !!
-      !! The band walk starts at `kb_live`, the first LIVE layer at/above
-      !! the static bed index `kb = k_bot_u/v` (`≡ 1` off `z_fixed` ⇒ the
-      !! historical `k = 1` walk) — #178: a free-surface drawdown can
-      !! vanish the nominal bed sliver `kb` points at without moving `kb`
-      !! itself, and the pre-fix per-face loop below `exit`s the moment it
-      !! sees `h_face_k <= 0` at `k = kb`, so a vanished `kb` zeroed the
-      !! WHOLE band, not just its own share.  `kb_live` search uses the
-      !! shared `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`), the
-      !! same one `diffuse_velocity_columns_impl` and the bed-only
-      !! branches above use; falls back to `kb` when every row at/above it
-      !! is vanished.  `kb_live = kb` ⇒ bit-identical to the pre-#178 path.
-      !! Under `z_fixed` the inert fillers below `kb_live` neither take a
-      !! share of the drag nor count toward the band thickness.
+      !! The band walk starts at `kb_live`, the first LIVE layer at/above the static bed index
+      !! `kb = k_bot_u/v` (`≡ 1` off `z_fixed`).  A free-surface drawdown can vanish the nominal bed
+      !! sliver `kb` points at, and the per-face loop `exit`s at `h_face_k <= 0` at `k = kb`, which
+      !! would zero the WHOLE band.  The `kb_live` search uses the shared `rdb_blf_is_live`
+      !! criterion (`rdb_bed_live_face.inc`), the same one `diffuse_velocity_columns_impl` and the
+      !! bed-only branches use; it falls back to `kb` when every row at/above it is vanished.
+      !! Under `z_fixed` the inert fillers below `kb_live` neither take a share of the drag nor count
+      !! toward the band thickness.
       !!
-      !! `f_k = bed_factor` for `k = kb_live` and `f_k = 1` otherwise — lets
-      !! the bed layer carry stronger drag than the rest of the BBL
-      !! while preserving HBBL-distribution shape for layers k>=2.
-      !! Default `bed_factor = 1.0` ⇒ `f_k ≡ 1` ⇒ bit-identical to
-      !! the pre-knob path.
+      !! `f_k = bed_factor` for `k = kb_live` and `f_k = 1` otherwise, so the bed layer can carry
+      !! stronger drag than the rest of the BBL.  Default `bed_factor = 1.0` => `f_k ≡ 1`.
       !!
-      !! Flat-impl: explicit-shape dummies, no derived-type derefs in
-      !! the device kernels.
+      !! Flat-impl: explicit-shape dummies, no derived-type derefs in the device kernels.
       integer, intent(in) :: nx_u, ny_u, nx_v, ny_v, nx, ny, nz, variant
       real(wp), intent(in) :: r, c_d, hbbl, bg_vel, bbl_min, bed_factor
       real(wp), intent(in) :: dt_imp
          !! Implicit timestep: dt for backward-Euler drag, 0 for explicit.
       logical, intent(in) :: zlevel_faces
-         !! `[vcoord] zfixed_closed_faces` — fed into the shared
-         !! `rdb_blf_is_live` `kb_live` search (#178).
+         !! `[vcoord] zfixed_closed_faces`; feeds the shared `rdb_blf_is_live` `kb_live` search.
       real(wp), intent(in)    :: u_face(nx_u, ny_u, nz), v_face(nx_v, ny_v, nz)
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: wet_mask(nx, ny)
@@ -932,10 +866,8 @@ contains
    end subroutine ocean_channel_drag_apply_tendencies
 
    pure function parse_bdrag_variant(name) result(code)
-      !! Translate an input string into a `BDRAG_*` code.  An
-      !! unrecognised string returns `BDRAG_INVALID` (PR-6 fail-loud —
-      !! a typo must not silently select the quadratic default over the
-      !! linear form or vice versa; the two obey different physics).
+      !! Translate an input string into a `BDRAG_*` code.  An unrecognised string returns
+      !! `BDRAG_INVALID` (fail-loud: the two variants obey different physics).
       character(len=*), intent(in) :: name
       integer :: code
       select case (trim(adjustl(name)))
@@ -949,9 +881,9 @@ contains
    end function parse_bdrag_variant
 
    pure function bdrag_variant_is_implemented(code) result(ok)
-      !! `.true.` only for a bottom-drag variant with a real kernel
-      !! (`BDRAG_LINEAR` / `BDRAG_QUADRATIC`).  `BDRAG_INVALID` returns
-      !! `.false.`.  The single gate `validate_config` consumes (PR-6).
+      !! `.true.` only for a bottom-drag variant with a real kernel (`BDRAG_LINEAR` /
+      !! `BDRAG_QUADRATIC`); `BDRAG_INVALID` returns `.false.`.  The single gate `validate_config`
+      !! consumes.
       integer, intent(in) :: code
       logical :: ok
       ok = (code == BDRAG_LINEAR) .or. (code == BDRAG_QUADRATIC)

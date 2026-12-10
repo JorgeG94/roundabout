@@ -1,11 +1,9 @@
 !! Spatially-varying GM/Redi lateral-diffusivity coefficients (VarMix).
 module rdb_ocean_varmix
-   !! VarMix capability [4]: produces the spatially-varying thickness- and
-   !! tracer-diffusion coefficient face fields (`khth_u/khth_v`,
-   !! `khtr_u/khtr_v`, m^2/s) that GM (`rdb_ocean_gm`) and the future Redi
-   !! path consume — replacing the constant `khth` they fill from for v1.
-   !!
-   !! Two ingredients, both clean-room from the literature:
+   !! Produces the spatially-varying thickness- and tracer-diffusion coefficient face fields
+   !! (`khth_u/khth_v`, `khtr_u/khtr_v`, m^2/s) that GM (`rdb_ocean_gm`) and Redi
+   !! (`rdb_ocean_redi`) consume in place of their constant `khth`/`khtr`.
+   !! Two ingredients, from the literature:
    !!
    !!   * A **resolution function** `Res_fn in [0,1]` (Hallberg 2013) that
    !!     turns the parameterization OFF where the deformation radius is
@@ -18,13 +16,12 @@ module rdb_ocean_varmix
    !!        Res_fn   = dx_term^(p/2) / (dx_term^(p/2) + (alpha*cg1)^p)
    !!
    !!     where `cg1` is the first baroclinic gravity-wave speed (the
-   !!     `wavespeed` slot), `|grad f|` the FULL discrete 2D Coriolis-
-   !!     gradient magnitude (so the equatorial `f -> 0` limit stays finite
-   !!     via the beta term — no divide-by-zero), `oneOrTwo = 2` under the
-   !!     Gill (1982) equatorial-Ld convention (default).  `f2_dx2` and
-   !!     `beta_dx2` are STATIC (functions of metrics + f only) — precomputed
-   !!     once at init with host loops; only `Res_fn` is rebuilt per thermo
-   !!     step from the (slowly varying) `cg1`.  `eps = VERY_SMALL_FREQUENCY`.
+   !!     where `cg1` is the first baroclinic gravity-wave speed (the `wavespeed` slot),
+   !!     `|grad f|` the FULL discrete 2D Coriolis-gradient magnitude (so the equatorial
+   !!     `f -> 0` limit stays finite via the beta term), `oneOrTwo = 2` under the Gill (1982)
+   !!     equatorial-Ld convention (default).  `f2_dx2` and `beta_dx2` are STATIC (metrics + f
+   !!     only), precomputed once at init with host loops; only `Res_fn` is rebuilt per thermo
+   !!     step from the slowly varying `cg1`.  `eps = VERY_SMALL_FREQUENCY`.
    !!
    !!   * A **Visbeck (1997) / Eady (1949)** baroclinicity scaling
    !!     `KhTh += khth_slope_cff * L2 * SN` where `SN` is the Eady growth
@@ -39,10 +36,10 @@ module rdb_ocean_varmix
    !!     S2     = slope_x(i,k)^2 + (h-weighted avg of the 4 corner slope_y^2)
    !!     N2     = max(0, n2_u(i,k))
    !!     (optional S2 limit S2 = S2*S2max/(S2+S2max) only if visbeck_max_slope>0)
-   !! The orthogonal slope is already folded into S2 (the h-weighted 4-corner
-   !! slope_y^2 term), so SN_u is FINAL after the thickness-weighted sum — no
-   !! separate SN_v combine (MOM6 calc_Visbeck_coeffs_old; the SN_v 4-corner
-   !! combine belongs to the distinct calc_Eady_growth_rate_2D path).
+   !! The orthogonal slope is already folded into S2 (the h-weighted 4-corner slope_y^2 term), so
+   !! SN_u is FINAL after the thickness-weighted sum, with no separate SN_v combine (MOM6
+   !! calc_Visbeck_coeffs_old; the SN_v 4-corner combine belongs to the distinct
+   !! calc_Eady_growth_rate_2D path).
    !!
    !! **Assembly order (Res_fn BEFORE the clamp)** per face:
    !!     Kh  = khth
@@ -57,10 +54,10 @@ module rdb_ocean_varmix
    !! Bottom-up convention (k=1 bed, k=nz surface; interface K=1 bed,
    !! K=nz+1 surface — both carry zero slope from the slopes slot).
    !!
-   !! Deferred (documented): EBT/SQG vertical-structure functions (KhTh stays
-   !! 2D), the MEKE additive term, depth tapering, the
-   !! `calc_Eady_growth_rate_2D` outcrop-cropping filter, and the OBC-aware
-   !! face interpolation (interior straddle-average only for now).
+   !! Not implemented: EBT/SQG vertical-structure functions (KhTh stays 2D), the MEKE additive
+   !! term here (MEKE adds into the base after this), depth tapering, the
+   !! `calc_Eady_growth_rate_2D` outcrop-cropping filter, and OBC-aware face interpolation
+   !! (interior straddle-average only).
    !!
    !! Default off (`[ocean.varmix] enable = false`) ⇒ `varmix_compute`
    !! is never called and GM keeps its constant `khth` ⇒ bit-identical.
@@ -134,7 +131,7 @@ module rdb_ocean_varmix
          !! Background thickness diffusivity KhTh (m^2/s) — the constant the
          !! Visbeck term and Res_fn scale.  Mirrors `[ocean.gm] khth`.
       real(wp) :: khtr = 0.0_wp
-         !! Background tracer diffusivity KhTr (m^2/s) for the future Redi.
+         !! Background tracer diffusivity KhTr (m^2/s) for Redi.
       real(wp) :: khth_slope_cff = 0.0_wp
          !! Visbeck coefficient `alpha_s` for the KhTh chain.
       real(wp) :: khtr_slope_cff = 0.0_wp
@@ -187,8 +184,7 @@ module rdb_ocean_varmix
       real(wp), allocatable :: khth_v(:, :)
          !! Pre-CFL base KhTh at v-faces, `(nx,ny+1)`.
       real(wp), allocatable :: khtr_u(:, :)
-         !! Pre-CFL base tracer diffusivity at u-faces (m^2/s), `(nx+1,ny)`
-         !! — consumed by the future Redi path.
+         !! Pre-CFL base tracer diffusivity at u-faces (m^2/s), `(nx+1,ny)`, consumed by Redi.
       real(wp), allocatable :: khtr_v(:, :)
          !! Pre-CFL base KhTr at v-faces, `(nx,ny+1)`.
    contains
@@ -203,11 +199,10 @@ module rdb_ocean_varmix
 contains
 
    subroutine ocean_varmix_init(this, grid, nz_ml)
-      !! Allocate the static grid terms, the per-step diagnostics, and the
-      !! KhTh/KhTr base face fields.  Always allocates (configure runs after
-      !! init); the static `f2_dx2_*` / `beta_dx2_*` / `l2_*` are filled by
-      !! `build_static` once the metrics + f_centre are known.  Setup uses
-      !! plain host allocation (no `do concurrent` before enter_data).
+      !! Allocate the static grid terms, the per-step diagnostics and the KhTh/KhTr base face
+      !! fields.  Always allocates (configure runs after init); the static `f2_dx2_*` /
+      !! `beta_dx2_*` / `l2_*` are filled by `build_static` once the metrics + f_centre are known.
+      !! Host allocation.
       class(ocean_varmix_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -244,17 +239,13 @@ contains
    end subroutine ocean_varmix_init
 
    subroutine ocean_varmix_build_static(this, metrics, f_centre)
-      !! Fill the static `f2_dx2_*`, `beta_dx2_*`, and `l2_*` face fields
-      !! from the (curvilinear) metrics + the cell-centre Coriolis magnitude
-      !! `f_centre`.  Called ONCE after init + configure + metrics fill (so
-      !! `oneOrTwo`, `visbeck_l_scale`, and the device-resident metrics are
-      !! known), BEFORE the device map.  HOST loops only — these are static
-      !! (functions of geometry + planetary f) and never change with time.
+      !! Fill the static `f2_dx2_*`, `beta_dx2_*` and `l2_*` face fields from the (curvilinear)
+      !! metrics + the cell-centre Coriolis magnitude `f_centre`.  Called ONCE after init +
+      !! configure + metrics fill, BEFORE the device map.  HOST loops only (static).
       !!
-      !! `|grad f|` is the FULL discrete 2D Coriolis-gradient magnitude built
-      !! from `f_centre` (cell-centre) differences interpolated to each face;
-      !! on an f-plane it is identically 0 ⇒ beta_dx2 = 0 (and the resolution
-      !! function reduces to the midlatitude `f^2`-only form).
+      !! `|grad f|` is the FULL discrete 2D Coriolis-gradient magnitude built from `f_centre`
+      !! differences interpolated to each face; on an f-plane it is 0 => beta_dx2 = 0 (the
+      !! resolution function reduces to the midlatitude `f^2`-only form).
       class(ocean_varmix_t), intent(inout) :: this
       type(ocean_metrics_t), intent(in) :: metrics
       real(wp), intent(in) :: f_centre(this%nx_total, this%ny_total)
@@ -449,7 +440,7 @@ contains
       if (this%nz_ml /= nz) return
       if (slopes%nz_ml /= nz) return
 
-      ! Eady SN only when a Visbeck coefficient is on (item 8).
+            ! Eady SN only when a Visbeck coefficient is on.
       do_visbeck = this%use_visbeck .and. &
                    (this%khth_slope_cff > 0.0_wp .or. this%khtr_slope_cff > 0.0_wp)
 
@@ -550,23 +541,17 @@ contains
          end if
       end do
 
-      ! ---- 2. Eady SN (thickness-weighted) at u/v faces.  These store the
-      !         FINAL SN: S^2 = slope_x^2 + (h-weighted 4-corner slope_y^2) at
-      !         u (mirror at v), so the orthogonal slope is already included —
-      !         SN_u/SN_v are complete after the thickness-weighted sum (MOM6
-      !         calc_Visbeck_coeffs_old; no separate SN_v combine). ----
+      ! ---- 2. Eady SN (thickness-weighted) at u/v faces.  These store the FINAL SN:
+      !         S^2 = slope_x^2 + (h-weighted 4-corner slope_y^2) at u (mirror at v), so the
+      !         orthogonal slope is already included (MOM6 calc_Visbeck_coeffs_old). ----
       call varmix_sn_u(nx, ny, nz, do_visbeck, s2max, h_layer, slope_x, &
                        slope_y, n2_u, sn_u)
       call varmix_sn_v(nx, ny, nz, do_visbeck, s2max, h_layer, slope_x, &
                        slope_y, n2_v, sn_v)
 
-      ! ---- 3. Assembly (Visbeck addend, Res_fn scale, clamp) into the pre-CFL
-      !         base KhTh/KhTr face fields, consuming the final SN_u/SN_v.
-      ! Assembly: SN_u/SN_v ALREADY carry the orthogonal slope (h4-weighted
-      ! into S^2 in varmix_sn_*, per MOM6 calc_Visbeck_coeffs_old), so they
-      ! are the FINAL Eady growth rate — NO extra 4-corner SN_v combine (that
-      ! belongs to the separate calc_Eady_growth_rate_2D path and here would
-      ! double-count the orthogonal slope).
+      ! ---- 3. Assembly (Visbeck addend, Res_fn scale, clamp) into the pre-CFL base KhTh/KhTr
+      !         face fields, consuming the final SN_u/SN_v.  No extra 4-corner SN_v combine: it
+      !         would double-count the orthogonal slope. ----
       do concurrent(j=1:ny, i=1:nx + 1)
          khth_u(i, j) = varmix_assemble(khth, khth_cff, l2_u(i, j), sn_u(i, j), &
                                         res_fn_u(i, j), resoln_khth, khth_min, &
@@ -666,12 +651,10 @@ contains
                hdn = sqrt(max(h_layer(iw, j, k)*h_layer(i, j, k), 0.0_wp))
                hup = sqrt(max(h_layer(iw, j, k - 1)*h_layer(i, j, k - 1), 0.0_wp))
                hgeom = sqrt(hdn*hup)
-               ! 4 corner slope_y values around the u-face, weighted by the
-               ! MOM6 h4_v product co-located with each corner's slope_y
-               ! v-point: the 4 thicknesses straddling that v-face (the two
-               ! cell-rows it separates) at the two layers (k, k-1) the
-               ! interface separates.  Under uniform h all four are equal ⇒
-               ! bit-identical to a single-thickness weight.
+               ! 4 corner slope_y values around the u-face, weighted by the MOM6 h4_v product co-located
+               ! with each corner's slope_y v-point: the 4 thicknesses straddling that v-face at the two
+               ! layers (k, k-1) the interface separates.  Uniform h => bit-identical to a single-thickness
+               ! weight.
                wnw = (h_layer(iw, j, k)*h_layer(iw, jp, k)) &
                      *(h_layer(iw, j, k - 1)*h_layer(iw, jp, k - 1))
                wne = (h_layer(i, j, k)*h_layer(i, jp, k)) &
@@ -727,11 +710,9 @@ contains
                hdn = sqrt(max(h_layer(i, js, k)*h_layer(i, j, k), 0.0_wp))
                hup = sqrt(max(h_layer(i, js, k - 1)*h_layer(i, j, k - 1), 0.0_wp))
                hgeom = sqrt(hdn*hup)
-               ! 4 corner slope_x values around the v-face, weighted by the
-               ! MOM6 h4_u product co-located with each corner's slope_x
-               ! u-point: the 4 thicknesses straddling that u-face (the two
-               ! cell-cols it separates) at the two layers (k, k-1) the
-               ! interface separates.  Uniform h ⇒ bit-identical.
+               ! 4 corner slope_x values around the v-face, weighted by the MOM6 h4_u product co-located
+               ! with each corner's slope_x u-point (4 thicknesses straddling that u-face at layers k, k-1).
+               ! Uniform h => bit-identical.
                wse = (h_layer(i, js, k)*h_layer(ip, js, k)) &
                      *(h_layer(i, js, k - 1)*h_layer(ip, js, k - 1))
                wnw = (h_layer(im, j, k)*h_layer(i, j, k)) &

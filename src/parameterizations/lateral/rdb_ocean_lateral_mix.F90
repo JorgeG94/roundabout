@@ -1,13 +1,10 @@
 !! Ocean lateral mixing parameterisation state.
 module rdb_ocean_lateral_mix
-   !! Flow-aware harmonic / biharmonic viscosity for the ocean dyn-core:
-   !! per-face `ah_face_*` (m^2/s) and `nu4_face_*` (m^4/s), recomputed
-   !! each step from the local flow and read by the horizontal-viscosity
-   !! kernel in place of the scalar `nu_h`/`nu_4` (closure `LMIX_NONE`
-   !! ⇒ scalar fallback ⇒ bit-identical).  The coastal path uses
-   !! Smagorinsky in `rdb_ml_horizontal_viscosity`; the ocean path
-   !! defaults to Leith, which scales with vorticity gradient and avoids
-   !! over-damping coherent eddies.  Leith (1968); Smagorinsky (1963);
+   !! Flow-aware harmonic / biharmonic viscosity for the ocean dyn-core: per-face `ah_face_*`
+   !! (m^2/s) and `nu4_face_*` (m^4/s), recomputed each step from the local flow and read by the
+   !! horizontal-viscosity kernel in place of the scalar `nu_h`/`nu_4` (closure `LMIX_NONE` =>
+   !! scalar fallback => bit-identical).  The default is Leith, which scales with vorticity
+   !! gradient and avoids over-damping coherent eddies.  Leith (1968); Smagorinsky (1963);
    !! Fox-Kemper & Menemenlis (2008); Griffies & Hallberg (2000).
    use rdb_safe_math, only: safe_pow, safe_sin
    use rdb_constants, only: wp, PI, DEG2RAD
@@ -372,18 +369,16 @@ contains
       ah_bg_local = this%ah_bg
       ah_max_local = this%ah_max
       c_leith_local = this%c_leith
-      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector (C1)
-      ! Resolution-function scaling active only when the knob is on AND the
-      ! VarMix face fields were supplied (Gap 1, Hallberg 2013); gated INSIDE
-      ! the face loops so the optional is referenced only when present.
+      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector
+      ! Resolution-function scaling (Hallberg 2013) active only when the knob is on AND the
+      ! VarMix face fields were supplied; gated INSIDE the face loops so the optional is
+      ! referenced only when present.
       do_resoln = this%resoln_scaled_visc .and. present(res_fn_u) .and. &
                   present(res_fn_v)
 
-      ! Leith dimensionful prefactor: (C_L · L_grid)^3 with the grid
-      ! scale `L_grid = sqrt(dxT·dyT)` evaluated per cell (design §2;
-      ! = dx on uniform square metrics, so bit-reducing).  |∇ζ| has
-      ! units 1/(m·s); A ~ L³·|∇ζ| is the right order for mesoscale
-      ! closures.  The per-face scale below picks the adjacent T cell.
+      ! Leith dimensionful prefactor: (C_L · L_grid)^3 with the grid scale
+      ! `L_grid = sqrt(dxT·dyT)` evaluated per cell (= dx on uniform square metrics).  |∇ζ| has
+      ! units 1/(m·s).  The per-face scale below picks the adjacent T cell.
 
       ! ---- Pass 1: relative vorticity at SW corners, per layer ----
       ! Circulation/area form (consistent with the Coriolis kernel's
@@ -415,8 +410,8 @@ contains
       !
       ! ∂ζ/∂y at u-face: (ζ(i, j+1) - ζ(i, j))·idyCu  (along the face).
       ! ∂ζ/∂x at u-face: idxCu·[(ζ_E_S + ζ_E_N) - (ζ_W_S + ζ_W_N)]/4
-      ! leith_scale = (C_L·sqrt(dxT·dyT))³ at the adjacent T cell
-      ! (design §2; = (C_L·dx)³ on uniform square metrics).
+      ! leith_scale = (C_L·sqrt(dxT·dyT))³ at the adjacent T cell (= (C_L·dx)³ on uniform square
+      ! metrics).
       do concurrent(k=1:nz, j=1:ny, i=2:nx) &
          local(dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale)
          leith_scale = (c_leith_local*sqrt(metrics%dxT(i, j)*metrics%dyT(i, j)))**3
@@ -427,10 +422,9 @@ contains
                              (this%vort_corner%data(i + 1, j + 1, k) - &
                               this%vort_corner%data(i - 1, j + 1, k)))*metrics%idxCu(i, j)
          grad_mag = sqrt(dzeta_dx*dzeta_dx + dzeta_dy*dzeta_dy)
-         ! Resolution scaling applied BEFORE the clamp, as one assignment to
-         ! the `local()` var `A_raw` per `do_resoln` branch (assigning a
-         ! `local()` var once on each path; a conditional REASSIGN of a
-         ! `do concurrent local()` var miscompiles on gfortran 15.1).
+         ! Resolution scaling applied BEFORE the clamp, as one assignment to the `local()` var
+         ! `A_raw` per `do_resoln` branch (a conditional REASSIGN of a `do concurrent local()` var
+         ! miscompiles on gfortran 15.1).
          if (do_resoln) then
             A_raw = leith_scale*grad_mag*res_fn_u(i, j)
          else
@@ -509,15 +503,14 @@ contains
       ah_bg_local = this%ah_bg
       ah_max_local = this%ah_max
       c_smag_local = this%c_smag
-      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector (C1)
-      ! Resolution-function scaling (Gap 1, Hallberg 2013) — see compute_leith.
+      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector
+      ! Resolution-function scaling (Hallberg 2013): see compute_leith.
       do_resoln = this%resoln_scaled_visc .and. present(res_fn_u) .and. &
                   present(res_fn_v)
 
-      ! Strain components use per-stagger metric inverses (design §2):
-      ! tension ∂u/∂x, ∂v/∂y on cell (idxT/idyT); shear ∂v/∂x, ∂u/∂y
-      ! on the corner (idxBu/idyBu).  smag_scale = (C_S·sqrt(dxT·dyT))²
-      ! per cell (= (C_S·dx)² on uniform square metrics, bit-reducing).
+      ! Strain components use per-stagger metric inverses: tension ∂u/∂x, ∂v/∂y on cell
+      ! (idxT/idyT); shear ∂v/∂x, ∂u/∂y on the corner (idxBu/idyBu).  smag_scale =
+      ! (C_S·sqrt(dxT·dyT))² per cell (= (C_S·dx)² on uniform square metrics).
 
       ! ---- u-face viscosity (i-1/2, j) ----
       ! D_T at the face = mean of the two adjacent cell-centred values:
@@ -530,8 +523,8 @@ contains
       !   dudy = dx_dyBu · (u(i,j)·idxCu(i,j)  - u(i,j-1)·idxCu(i,j-1))
       !   D_S  = dvdx + dudy
       ! On uniform SQUARE metrics dy_dxBu=dx_dyBu=1 and idyCv=idxCu=1/dx,
-      ! so this collapses to the old plain-difference form bit-for-bit.
-      ! (design §2; mirrors MOM6 MOM_hor_visc shear-strain form)
+      ! so this collapses to the plain-difference form bit-for-bit.
+      ! (mirrors MOM6 MOM_hor_visc shear-strain form)
       do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
          local(D_T_W, D_T_E, D_S_S, D_S_N, D_T_face, D_S_face, &
                strain_mag, A_raw, smag_scale)
@@ -542,9 +535,8 @@ contains
          D_T_E = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
                  - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
          D_T_face = 0.5_wp*(D_T_W + D_T_E)
-         ! Corner D_S: ratio-bundle form (design §2).  Bu(i,j) = SW corner
-         ! of T(i,j); v at Cv(i,j) / Cv(i-1,j), u at Cu(i,j) / Cu(i,j-1).
-         ! Corner shear strain sh_xy masked by slip factor (C1): free-slip
+         ! Corner D_S: ratio-bundle form.  Bu(i,j) = SW corner of T(i,j); v at Cv(i,j) / Cv(i-1,j),
+         ! u at Cu(i,j) / Cu(i,j-1).  Corner shear strain sh_xy masked by slip factor: free-slip
          ! ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
          D_S_S = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
                  (metrics%dy_dxBu(i, j)* &
@@ -593,9 +585,8 @@ contains
          D_T_N = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
                  - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
          D_T_face = 0.5_wp*(D_T_S + D_T_N)
-         ! Corner D_S: ratio-bundle form (design §2).  Bu(i,j) = SW corner
-         ! of T(i,j); v at Cv(i,j) / Cv(i-1,j), u at Cu(i,j) / Cu(i,j-1).
-         ! Corner shear strain sh_xy masked by slip factor (C1).
+         ! Corner D_S: ratio-bundle form.  Bu(i,j) = SW corner of T(i,j); v at Cv(i,j) / Cv(i-1,j),
+         ! u at Cu(i,j) / Cu(i,j-1).  Corner shear strain sh_xy masked by slip factor.
          D_S_W = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
                  (metrics%dy_dxBu(i, j)* &
                   (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
@@ -659,17 +650,14 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
-      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector (C1)
-      ! Biharmonic ν₄ is deliberately NOT resolution-scaled: the
-      ! Hallberg (2013) resolution function suppresses only the
-      ! scale-non-selective Laplacian, whereas the ∝k⁴ biharmonic already
-      ! spares the resolved (large) scales and needs no suppression.
+      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector
+      ! Biharmonic ν₄ is deliberately NOT resolution-scaled: the Hallberg (2013) resolution
+      ! function suppresses only the scale-non-selective Laplacian; the ∝k⁴ biharmonic already
+      ! spares the resolved scales.
 
-      ! Per-cell `C_b · (grid_sp_h2)^2` (MOM6 `Biharm_const_xx`), with
-      ! grid_sp_h2 = 2·dx2h·dy2h/(dx2h+dy2h) the harmonic mean of the
-      ! per-cell dxT²/dyT² (design §2; = the uniform value on square
-      ! metrics, bit-reducing).  Strain inverses per stagger as in
-      ! `compute_smag`.
+      ! Per-cell `C_b · (grid_sp_h2)^2` (MOM6 `Biharm_const_xx`), with grid_sp_h2 =
+      ! 2·dx2h·dy2h/(dx2h+dy2h) the harmonic mean of the per-cell dxT²/dyT² (= the uniform value on
+      ! square metrics).  Strain inverses per stagger as in `compute_smag`.
       nu4_bg_local = this%nu4_bg
       nu4_max_local = this%nu4_max
       smag_bi_const_local = this%smag_bi_const
@@ -695,10 +683,8 @@ contains
          D_T_E = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
                  - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
          D_T_face = 0.5_wp*(D_T_W + D_T_E)
-         ! Corner D_S: ratio-bundle form (design §2).  Bu(i,j) = SW corner
-         ! of T(i,j); v at Cv(i,j)/Cv(i-1,j), u at Cu(i,j)/Cu(i,j-1).
-         ! Corner shear strain sh_xy masked by slip factor (C1): free-slip
-         ! ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
+         ! Corner D_S: ratio-bundle form (see compute_smag).  Corner shear strain sh_xy masked by
+         ! slip factor: free-slip ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
          D_S_S = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
                  (metrics%dy_dxBu(i, j)* &
                   (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
@@ -747,9 +733,7 @@ contains
          D_T_N = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
                  - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
          D_T_face = 0.5_wp*(D_T_S + D_T_N)
-         ! Corner D_S: ratio-bundle form (design §2).  Bu(i,j) = SW corner
-         ! of T(i,j); v at Cv(i,j)/Cv(i-1,j), u at Cu(i,j)/Cu(i,j-1).
-         ! Corner shear strain sh_xy masked by slip factor (C1).
+         ! Corner D_S: ratio-bundle form (see compute_smag), masked by the slip factor.
          D_S_W = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
                  (metrics%dy_dxBu(i, j)* &
                   (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
@@ -817,7 +801,7 @@ contains
       nu4_bg_local = this%nu4_bg
       nu4_max_local = this%nu4_max
       c_leith_bi_local = this%c_leith_bi
-      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector (C1)
+      ns = merge(1.0_wp, 0.0_wp, this%no_slip)   ! free-slip(0)/no-slip(1) selector
       inv_pi6 = (1.0_wp/PI)**6
 
       ! ---- Pass 1: relative vorticity at SW corners, per layer ----
@@ -1096,9 +1080,8 @@ contains
    end subroutine ocean_lateral_mix_compute
 
    pure function lateral_closure_is_implemented(code) result(ok)
-      !! `.true.` iff the closure code has a working dispatcher path.
-      !! Drives the configure-time fail-loud guard.  Keep in lock-step
-      !! with the `select case` in `ocean_lateral_mix_compute`.
+      !! `.true.` iff the closure code has a working dispatcher path (drives the configure-time
+      !! fail-loud guard).  Keep in lock-step with the `select case` in `ocean_lateral_mix_compute`.
       integer, intent(in) :: code
       logical :: ok
       select case (code)
@@ -1122,13 +1105,10 @@ contains
    end function lateral_closure_conflicts_smag_ah
 
    pure function leith_biharm_is_inert(code, c_leith_bi) result(inert)
-      !! `.true.` iff the Leith-biharmonic closure is selected but its
-      !! coefficient is <= 0 (PR-6 fail-loud).  ν₄ is linear in
-      !! `c_leith_bi`, so `c_leith_bi <= 0` makes the whole closure a
-      !! provable no-op — the user asked for biharmonic dissipation and
-      !! got none.  Returns `.false.` for any other closure (they do not
-      !! read `c_leith_bi`, so the guard must not fire on them).  Promotes
-      !! the previous configure-time warning to an abort.
+      !! `.true.` iff the Leith-biharmonic closure is selected but its coefficient is <= 0
+      !! (fail-loud).  ν₄ is linear in `c_leith_bi`, so `c_leith_bi <= 0` makes the closure a no-op
+      !! although biharmonic dissipation was requested.  `.false.` for any other closure (they do not
+      !! read `c_leith_bi`).
       integer, intent(in) :: code
       real(wp), intent(in) :: c_leith_bi
       logical :: inert
@@ -1137,28 +1117,21 @@ contains
 
    pure function has_biharmonic_backstop(nu_4, smag_ah, smag_bi_const, code, &
                                          c_leith_bi, nu_4_bg) result(ok)
-      !! `.true.` iff the configured biharmonic dispatch will produce a
-      !! STRICTLY POSITIVE dissipation coefficient somewhere.  Drives the
-      !! configure-time fail-loud guard requiring a biharmonic backstop when
-      !! MEKE backscatter is on — the negative harmonic backscatter feeds a
-      !! grid-scale mode that only a positive biharmonic can dissipate.
+      !! `.true.` iff the configured biharmonic dispatch will produce a STRICTLY POSITIVE
+      !! dissipation coefficient somewhere.  Drives the configure-time fail-loud guard requiring a
+      !! biharmonic backstop when MEKE backscatter is on (the negative harmonic backscatter feeds a
+      !! grid-scale mode that only a positive biharmonic can dissipate).
       !!
-      !! Two failure modes closed here (both silently passed the guard
-      !! before this signature): (1) a flow-aware closure SELECTED with a
-      !! zero coefficient (`c_leith_bi` default 0, `smag_bi_const`
-      !! user-settable to 0) still fills `nu4_face ≡ 0` — not a backstop
-      !! unless the `nu_4_bg` floor clamp is positive; (2) the flow-aware
-      !! face path, when engaged, `return`s before the scalar `nu_4` arm in
-      !! `ocean_horizontal_viscosity_compute_tendencies` (the dispatch at
-      !! `rdb_ocean_horizontal_viscosity.F90:470-497`), so `nu_4 > 0` is
-      !! NOT a backstop whenever the face path is taken — only the scalar
-      !! arm's own `nu_4` counts, and only when the face path is not.
+      !! Two cases it must get right: (1) a flow-aware closure SELECTED with a zero coefficient
+      !! (`c_leith_bi` default 0, `smag_bi_const` settable to 0) fills `nu4_face ≡ 0`, not a
+      !! backstop unless the `nu_4_bg` floor clamp is positive; (2) the flow-aware face path, when
+      !! engaged, `return`s before the scalar `nu_4` arm in
+      !! `ocean_horizontal_viscosity_compute_tendencies`, so `nu_4 > 0` is NOT a backstop whenever
+      !! the face path is taken.
       !!
-      !! **Binding contract — keep in lock-step with the biharmonic
-      !! dispatch** in `ocean_horizontal_viscosity_compute_tendencies`
-      !! (`rdb_ocean_horizontal_viscosity.F90:470-497`): any PR that adds a
-      !! biharmonic arm to that dispatch must extend this predicate in the
-      !! same commit.
+      !! **Binding contract**: keep in lock-step with the biharmonic dispatch in
+      !! `ocean_horizontal_viscosity_compute_tendencies`; a new biharmonic arm there must extend this
+      !! predicate in the same commit.
       real(wp), intent(in) :: nu_4
       logical, intent(in) :: smag_ah
       real(wp), intent(in) :: smag_bi_const
@@ -1169,17 +1142,13 @@ contains
       logical :: face_path
       real(wp) :: coeff
 
-      ! Mirrors the dispatch guard at :470-473: the flow-aware face path
-      ! is taken (and the scalar nu_4 arm below it never runs) whenever
-      ! smag_ah is active or the closure is Leith-biharmonic. These two
-      ! are already mutually exclusive at configure time
-      ! (lateral_closure_conflicts_smag_ah).
+      ! Mirrors the dispatch guard: the flow-aware face path is taken (and the scalar nu_4 arm
+      ! never runs) whenever smag_ah is active or the closure is Leith-biharmonic (mutually
+      ! exclusive at configure: `lateral_closure_conflicts_smag_ah`).
       face_path = smag_ah .or. (code == LMIX_LEITH_BIHARM)
       if (face_path) then
-         ! nu4_face = clamp(coeff * scale * |strain|, nu_4_bg, nu4_max)
-         ! (rdb_ocean_lateral_mix.F90:599/643/743/781) — a positive
-         ! coefficient OR a positive floor clamp both guarantee
-         ! nu4_face > 0 somewhere.
+         ! nu4_face = clamp(coeff * scale * |strain|, nu_4_bg, nu4_max): a positive coefficient OR a
+         ! positive floor clamp both guarantee nu4_face > 0 somewhere.
          coeff = merge(smag_bi_const, c_leith_bi, smag_ah)
          ok = (coeff > 0.0_wp) .or. (nu_4_bg > 0.0_wp)
       else
