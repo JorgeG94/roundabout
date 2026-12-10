@@ -1,14 +1,7 @@
-!! Opaque handle type for the ocean C ABI (Python runtime API plan, P1).
+!! Opaque handle type for the ocean C ABI.
 !!
-!! Transplanted from the pre-coastal-split `feat/api-ocean-write` branch
-!! (`tmp_local_artifacts/python_ffi_scope/recovered/fortran_api_ocean_write/rdb_handle.F90`),
-!! stripped of the unstructured/coastal twin — this tree is ocean-only, so
-!! there is exactly one handle kind and one magic sentinel.
-!!
-!! This module is deliberately mechanical: heap-allocate, sentinel-tag,
-!! resolve, idempotent-destroy. It knows nothing about ocean policy (the
-!! single-live-handle rule lives in `rdb_ocean_api`, which is the only
-!! caller) — "the handle table stays generic" (docs/ocean_python_api_plan.md).
+!! Manages handle allocation, validation, and idempotent destruction.
+!! Ocean-specific policy belongs in `rdb_ocean_api`.
 module rdb_handle
    use, intrinsic :: iso_c_binding, only: c_associated, c_f_pointer, c_loc, &
                                                                              c_null_ptr, c_ptr
@@ -36,24 +29,9 @@ module rdb_handle
    integer, parameter :: HANDLE_ERR_INVALID = 2
 
    type :: ocean_handle_t
-      !! One ocean simulation: config + the P2.4 setup/step/teardown
-      !! engine (god-state + grid + geothermal + bc_source + decomp +
-      !! sea-ice params — `rdb_ocean_engine`). `state`/`grid` below are
-      !! thin views onto `engine%state`/`engine%grid` kept ONLY so the
-      !! P2 accessor bodies (`h%state%...`, `h%grid%...`) did not all
-      !! need touching when this handle was rewired onto the shared
-      !! engine (P2.4): `state` is POINTER-associated to `engine%state`
-      !! right after `engine_enter_data` (stable for the handle's
-      !! lifetime — `engine` is a component of this heap-allocated,
-      !! pointer-accessed handle, never copied/reallocated); `grid` is a
-      !! ONE-TIME VALUE COPY of `engine%grid` right after `engine_setup`
-      !! (safe because grid metadata is read-only after setup — no
-      !! kernel ever mutates `nx_phys`/`dx`/... mid-run). The standalone
-      !! `sf` slot from P1 is gone: `engine_setup` now fully configures
-      !! `engine%state%surface_flux` from the config (P2.4 closes the
-      !! "API surface flux is a separate, minimally-seeded object" gap),
-      !! so `rdb_ocean_get/set_*_flux` read/write `h%state%surface_flux`
-      !! directly, same as the driver.
+      !! One ocean simulation. `engine` owns the configured state;
+      !! `state` points to `engine%state` for the handle lifetime, and
+      !! `grid` is a setup-time copy of read-only metadata.
       integer :: magic = 0
       type(config_t) :: cfg
       type(ocean_engine_t) :: engine
@@ -67,24 +45,14 @@ module rdb_handle
       type(hgrid_t) :: grid
       type(ocean_state_t), pointer :: state => null()
       integer :: n_inner = 0
-         !! Barotropic fast-loop substep count, mirrored from
-         !! `engine%n_inner` once at create — kept as a separate field
-         !! only because the C ABI's OWN stricter "n_inner must resolve
-         !! to >= 1" contract (P1) is enforced here, not inside the
-         !! shared `engine_setup` (which tolerates n_inner < 1 the same
-         !! way `driver_run_ocean` does — see `ocean_engine_t`'s
-         !! docstring).
+         !! Mirrors `engine%n_inner`; the C ABI requires it to resolve to >= 1.
       real(wp) :: t_current = 0.0_wp
       logical :: is_initialised = .false.
          !! True once create() has completed device mapping. `step`/
          !! `get_*` reject a handle that never got this far.
       logical :: is_pending = .false.
-         !! P2.5: true from `rdb_ocean_create_pending` until
-         !! `rdb_ocean_create_finalize` completes (success or failure —
-         !! failure destroys the whole handle, per the F9 rollback
-         !! contract). The `rdb_ocean_stage_*` geometry-injection calls
-         !! require this; `is_initialised` (above) still gates every
-         !! step/getter/setter exactly as before P2.5.
+         !! True between pending creation and finalize. Geometry staging
+         !! requires this state; failed finalize destroys the handle.
       logical :: device_mapped = .false.
          !! True between `ocean_state_enter_data` and `ocean_state_exit_data`
          !! — tells `destroy` whether an exit_data pairing is owed.

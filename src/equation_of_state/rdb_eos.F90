@@ -1,25 +1,15 @@
 !! Ocean equation-of-state state + kernel.
 module rdb_eos
-   !! Holds the EOS variant tag + scalar EOS coefficients (linear
-   !! Boussinesq) and the kernels that convert (T, S) -> ρ on the
-   !! multilayer C-grid.  Coastal uses a sibling linear EOS in
-   !! `rdb_ml_eos`; the ocean path needs a real nonlinear EOS along
-   !! the FV pressure-gradient integration path.  Default is Wright
-   !! (1997) — the same EOS MOM6 uses by default — chosen for cost
-   !! (one rational expression, no LUT) and accuracy in the open
-   !! ocean.  TEOS-10 is a future option.
+   !! Holds EOS variants and kernels that compute density and its
+   !! derivatives from temperature, salinity and pressure. Linear and
+   !! Wright (1997) forms serve validation and production runs; the
+   !! Roquet specific-volume and density polynomials provide TEOS-10
+   !! accuracy. The full TEOS-10 EOS variant remains unimplemented.
    !!
-   !! Phase 5c status: linear branch live; Wright + LUT scratch
-   !! still pending.  The kernel follows the outer-shim + flat-impl
-   !! pattern: an outer shim pulls the registered S, T tracer arrays
-   !! off the owning state and forwards them as bare 3D arrays to the
-   !! inner `_impl` routine.  This avoids the NVHPC stdpar deep-deref
-   !! issue with array-of-derived-types tracer registries (see
-   !! CLAUDE.md feedback_nvhpc_impl_inlining).  This module is
-   !! regime-agnostic — it carries NO ocean-state dependency; the
-   !! ocean C-grid shim `ocean_eos_compute` lives in
-   !! `rdb_ocean_eos_compute` (core/ocean/state/), and the coastal
-   !! shim in `rdb_ml_eos`.
+   !! The kernels use an outer shim to pass registered tracer arrays as
+   !! bare 3D arrays to flat `_impl` routines, avoiding device-side
+   !! dereferences through the tracer registry. This module has no
+   !! ocean-state dependency; model-specific shims own that interface.
    use rdb_constants, only: wp, H_VANISHED, SEAWATER_CP_DEFAULT
    use rdb_grid, only: hgrid_t
    use rdb_teos10_convert, only: SR_FACTOR, CP0, CT_SFAC, ct_from_pt, ct_from_pt_derivs, &
@@ -53,25 +43,19 @@ module rdb_eos
       !! Wright (1997) "An Equation of State for Use in Ocean
       !! Models: Eckart's Formula Revisited" (JAOT 14:735-740).
       !! Rational form: ρ = (P + p_0) / (λ + α_0*(P + p_0)) with
-      !! cubic / linear polynomials in (T, S).  Matches the MOM6
-      !! default EOS.  Phase Tier-1 evaluates at P = `eos%p_ref`
-      !! (0 by default → surface ρ); Phase 5d adds the FV-PGF
-      !! integration path with in-situ pressure.
+      !! cubic / linear polynomials in (T, S). Matches the MOM6
+      !! default EOS. Pointwise calls use `eos%p_ref` (0 by default);
+      !! pressure-force integration evaluates density at in-situ pressure.
    integer, parameter, public :: EOS_VARIANT_TEOS10 = 3
-      !! TEOS-10 (future).
+      !! Reserved for a full TEOS-10 EOS implementation.
    integer, parameter, public :: EOS_VARIANT_ROQUET_SPV = 4
       !! Roquet et al. (2015) "Accurate polynomial expressions for the
       !! density and specific volume of seawater using the TEOS-10
       !! standard." Ocean Modelling 90:29-43 — the specific-volume
       !! (SpV) polynomial variant (NEMO / MOM6 `Roquet_SpV`).  ~75-term
-      !! polynomial in (CT, SA, p) giving TEOS-10-class accuracy as
-      !! self-contained `parameter` arithmetic (no GSW LUT, two sqrt,
-      !! no iteration).  Device-clean.  The coefficient assembly + the
-      !! PT->CT conversion poly were transcribed from the validated
-      !! Python prototype (`local_archive/prototypes/roquet_spv_eos.py`,
-      !! 128/128 identical to the published MOM6 `MOM_EOS_Roquet_SpV`
-      !! transcription); MOM6 is credited as the published-coefficient
-      !! reference.  CONVENTION (pinned 2026-06-16): consumers work in
+      !! polynomial in (CT, SA, p) providing TEOS-10-class accuracy as
+      !! self-contained parameter arithmetic (no LUT or iteration).
+      !! Consumers work in
       !! model (PT, SP); this branch converts SR = SP·(35.16504/35) for
       !! Reference Salinity and CT = ct_from_pt(SR, PT) locally, so it
       !! stays device-callable and returns derivatives w.r.t. the model
@@ -92,9 +76,7 @@ module rdb_eos
       !! Boussinesq-friendly + cheaper per point than the SpV branch.
       !! Same conversion chain as `EOS_VARIANT_ROQUET_SPV`: consumers
       !! work in model (PT, SP); this branch converts SR = SP·(35.16504/
-      !! 35) for Reference Salinity and CT = ct_from_pt(SR, PT) locally
-      !! (copied from `roquet_spv_point`, not shared — a later PR lifts
-      !! both into a common conversion module), so it stays
+      !! 35) for Reference Salinity and CT = ct_from_pt(SR, PT), so it stays
       !! device-callable and returns derivatives w.r.t. the model
       !! (PT, SP) via the analytic chain rule.
 
@@ -223,14 +205,8 @@ module rdb_eos
    !   Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015):
    !   "Accurate polynomial expressions for the density and specific volume
    !    of seawater using the TEOS-10 standard." Ocean Modelling 90:29-43.
-   ! Published-coefficient reference (transcription source): the Roquet
-   !   et al. (2015) TEOS-10 standard SpV coefficient set.
-   !
-   ! Every value below is transcribed verbatim from the VERIFIED Python
-   ! prototype local_archive/prototypes/roquet_spv_eos.py (128/128 identical
-   ! to MOM6).  The I_Ts / Pa2kb scalings are FOLDED INTO the coefficients
-   ! here (exactly as the prototype does), so the point math feeds degC and
-   ! Pa directly with no extra normalisation.
+   ! Published Roquet et al. (2015) SpV coefficients. The I_Ts / Pa2kb
+   ! scalings are folded into them, so evaluation uses degC and Pa directly.
    !
    ! Normalisation constants (g/kg, degC, Pa).
    real(wp), parameter :: ROQ_PA2KB = 1.0e-8_wp
@@ -335,9 +311,8 @@ module rdb_eos
    real(wp), parameter :: ALP012 = 2.0_wp*SPV022
    real(wp), parameter :: ALP003 = SPV013
 
-   ! dSV/dSA coefficient table (BET; folds the 0.5*r1_S0 zs chain factor
-   ! per-coef as the prototype does; the residual 1/zs is applied at the
-   ! call site).
+   ! dSV/dSA coefficient table (BET). Fold the 0.5*r1_S0 zs chain factor
+   ! into each coefficient; apply the residual 1/zs at the call site.
    real(wp), parameter :: BET000 = 0.5_wp*SPV100*ROQ_R1_S0, BET100 = SPV200*ROQ_R1_S0
    real(wp), parameter :: BET200 = 1.5_wp*SPV300*ROQ_R1_S0, BET300 = 2.0_wp*SPV400*ROQ_R1_S0
    real(wp), parameter :: BET400 = 2.5_wp*SPV500*ROQ_R1_S0, BET500 = 3.0_wp*SPV600*ROQ_R1_S0
@@ -1243,18 +1218,9 @@ contains
       !! ~5e-3 relative error against the true total derivative, so we
       !! keep the full chain — this is what the FD regression locks.
       !!
-      !! dCT/dPT and dCT/dSR come from `ct_from_pt_derivs` in
-      !! `rdb_teos10_convert` — the verified GSW surface polynomial,
-      !! regrouped into explicit Horner-in-y coefficients so the
-      !! derivatives are analytic rather than finite-differenced. Prior
-      !! to 2026-10 this routine carried its OWN independently
-      !! transcribed copy of the polynomial that MISPLACED two terms
-      !! (`123.59576582457964`, `-48.5891069025409`, which belong to the
-      !! pure-salinity y^0 Horner coefficient) onto the y^1/y^2
-      !! coefficients instead — see `rdb_teos10_convert`'s docstring.
-      !!
-      !! Transcribed from the verified prototype roquet_spv_eos.py.  One
-      !! sqrt for zs (shared by SV and both derivatives).
+      !! dCT/dPT and dCT/dSR come from the shared analytic conversion
+      !! derivatives in `rdb_teos10_convert`. One sqrt for `zs` is shared
+      !! by specific volume and both derivatives.
       !$acc routine seq
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
@@ -1903,20 +1869,10 @@ contains
       !! function and leaves the linear expression below untouched, so the
       !! default is bit-identical.
       !!
-      !! VARIANT / FORM DISPATCH SEAM.  A further NONLINEAR liquidus — MOM6's
-      !! `TFREEZE_FORM = "MILLERO_78"` (Millero 1978, UNESCO TP28) or a
-      !! TEOS-10 `t_freezing(SA, p)` polynomial — is a different
-      !! FUNCTIONAL FORM, not another coefficient triple, so it does NOT
-      !! belong in `tfreeze_set`.  It slots in HERE, as a leading branch
-      !!
-      !!   if (eos%tfreeze_form == TFREEZE_FORM_MILLERO78) then ... else
-      !!
-      !! mirroring the `eos%variant` dispatch in `eos_density_point` and
-      !! leaving the linear expression below untouched.  Not implemented:
-      !! the Millero (1978) coefficients are UNVERIFIED here (the primary
-      !! document could not be obtained — see the prototype's
-      !! `ice_shelf_melt/CITATIONS.md` §1 "Millero (1978)"), and this
-      !! repository does not ship unverified constants.
+      !! Additional liquidus forms are selected by `tfreeze_form`, not
+      !! `tfreeze_set`, which selects only linear coefficient sets.
+      !! Millero (1978) remains unsupported because its coefficients
+      !! cannot be verified against the primary source.
       !!
       !! BIT-IDENTITY, and why the parentheses are load-bearing.  The
       !! pre-knob expression was `TFR_S_COEFF*S + TFR_P_COEFF*p`, i.e.
@@ -1929,13 +1885,8 @@ contains
       !! sum.  Writing it as `λ2 + λ1·S + λ3·p` would have put the
       !! intercept INSIDE the pair and changed the legacy grouping.
       !!
-      !! **At every production call site the result is bitwise unchanged.**
-      !! All four callers — `ice_frazil_accumulate`,
-      !! `ice_frazil_uptake{,_multicat}_impl`, `ice_compute_basal_flux_impl`
-      !! — pass `p = 0.0_wp`, and there `λ3·p` is a signed zero, so the
-      !! sum is `λ1·S` regardless of whether the toolchain contracts the
-      !! two products into an FMA: `fma(λ1, S, ±0) = round(λ1·S)` is the
-      !! same value as `round(λ1·S) + (±0)` for every nonzero product.
+      !! At `p = 0`, `λ3·p` is a signed zero and the default set matches
+      !! the prior expression for nonzero `λ1·S`, including under FMA.
       !! Adding `λ2 ≡ TFR_0_COEFF ≡ +0.0` is then the IEEE-754 `x + 0.0`
       !! identity — exact for every finite `x` EXCEPT `x = −0.0`.
       !! MEASURED (gfortran 15.1, `-O3 -march=native`): bitwise identical
@@ -1951,9 +1902,8 @@ contains
       !! call site uses `T_f` only inside the difference `T − T_f`, where
       !! the sign of a zero cannot survive.
       !!
-      !! OFF the production envelope (`p /= 0`, which nothing passes yet —
-      !! wiring the cavity pressure in is a later PR) the answer may move
-      !! by **at most 1 ulp** from the pre-knob expression, and only on a
+      !! For `p /= 0`, the answer may move by at most 1 ulp from the
+      !! pre-knob expression, and only on a
       !! toolchain whose FMA contraction is sensitive to whether the
       !! coefficients are compile-time `parameter`s or runtime handle
       !! members.  gfortran 15.1 at `-O3 -march=native` is such a
@@ -1967,13 +1917,11 @@ contains
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle, by value — carries the liquidus
          !! coefficient set (`tfr_s`/`tfr_0`/`tfr_p`) written at configure
-         !! by `eos_apply_tfreeze_set`, plus the variant tag the future
-         !! nonlinear-form branch will read.
+         !! by `eos_apply_tfreeze_set` and the selected liquidus form.
       real(wp), intent(in) :: S
          !! Salinity (PSU / g/kg).
       real(wp), intent(in) :: p
-         !! Pressure (Pa), hydrostatic surface-relative (0 at the
-         !! surface — the frazil kernel's use case).
+         !! Pressure (Pa).
       real(wp) :: T_f
 
       if (eos%tfreeze_form == TFREEZE_FORM_TEOS_POLY) then

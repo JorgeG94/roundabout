@@ -1,6 +1,6 @@
 !! Ocean-grid staggered halo-exchange — MPI backend.
 !!
-!! Implements the phase-O1 ocean halo API for multi-rank builds.
+!! Implements the ocean halo API for multi-rank builds.
 !!
 !! ARCHITECTURE
 !! ============
@@ -82,26 +82,18 @@
 !!
 !! BAROTROPIC FAST LOOP (`bt_halo = 0`)
 !! ====================================
-!! Per substep the loop issues TWO two-pass rounds: one `ocean_halo_packed_wide`
-!! (at the model's own `nghost`) carrying eta, ubt and vbt together, at the
-!! end of the substep, and the mid-substep `ocean_halo_face_x(bt_ubt)` between
-!! the u update and the v update (the v update reads the u it just wrote; it
-!! cannot join the end-of-substep message, and a fold at px > 1 sits between
-!! the two).  The exit freshen of the time means is one more packed round per
-!! solve.  Before this, the end-of-substep exchange was three sequential
-!! two-pass rounds (`ocean_halo_bt_group_2d`), i.e. four rounds per substep.
-!! The packed call fills the same strips from the same sources in the same
-!! two-pass order per array, so every ghost value is unchanged.
+!! Each substep packs eta, ubt, and vbt into one two-pass exchange. A
+!! mid-substep u-face exchange remains necessary between the u and v updates:
+!! v reads the updated u, and a distributed fold may also be applied there.
+!! The exit refresh of time means is another packed exchange. Packing retains
+!! the same strips and two-pass ordering for each field.
 !!
-!! v1: single code path — device-resident under OpenACC with CUDA-aware MPI;
-!!     host-staged otherwise.  O2 staging variant deferred to solver wiring.
+!! GPU builds use device-resident buffers with CUDA-aware MPI; other builds
+!! stage through host buffers.
 !!
-!! O3 (DONE): centre_3d / face_*_3d are now batched — one message per
-!!     direction carrying all nz layers.  Persistent buffers grow on first
-!!     call with nz>1 via ocean_halo_buffers_ensure_nz (exit-delete /
-!!     dealloc / alloc / enter-create pattern; no per-call allocation).
-!!     The 2D primitives use the same buffers unchanged (their 2D capacity
-!!     is always <= any nz>=1 grown capacity).
+!! The 3-D centre and face exchanges batch all nz layers into one message
+!! per direction. Persistent buffers grow on the first call with nz>1;
+!! 2-D exchanges reuse the same buffers.
 #ifdef RDB_DOUBLE_PRECISION
 #define HALO_ISEND_N comm_isend_real_dp_array_n
 #define HALO_IRECV_N comm_irecv_real_dp_array_n
@@ -1771,7 +1763,7 @@ contains
    end subroutine blk_unpack
 
    ! ==================================================================
-   ! Wide halo primitives (Phase 3a)
+   ! Wide-halo primitives
    ! ==================================================================
    !
    ! Each wide routine is a thin wrapper that validates ng_wide, ensures

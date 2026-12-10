@@ -215,7 +215,7 @@ module rdb_ocean_pressure_force
          !! bathymetry and every vcoord.
       logical :: use_eos_along_path = .false.
          !! Convenience flag — re-evaluate density at each integration
-         !! sample rather than at layer centres.  Phase 5d.
+         !! sample rather than at layer centres.
       logical :: scratch_gated = .false.
          !! ALLOCATION GATE for the variant-specific scratch buffers.
          !!
@@ -517,7 +517,7 @@ contains
 
    pure function gprime_nz_is_supported(variant, nz) result(ok)
       !! `.true.` unless `variant == OPGF_VARIANT_GPRIME` with `nz /= 2`
-      !! (PR-6 fail-loud).  The reduced-gravity gprime PGF hard-writes
+      !! (a fail-loud configuration error). The reduced-gravity PGF writes
       !! ONLY k=1 (bottom) and k=2 (top) — with `nz > 2` layers k=3..nz
       !! carry zero pressure gradient AND the "top" branch lands on layer
       !! 2 of nz (the abyss under the bottom-up convention); with `nz < 2`
@@ -538,9 +538,9 @@ contains
       !! ALLOCATION GATE (`this%scratch_gated`, see the type docstring):
       !! when `.true.` only the buffers the active `variant` /
       !! `reconstruct_for_pressure` can actually reach are allocated.  The
-      !! gate defaults `.false.` so a bare `pgf%init(...)` (every direct
-      !! test/benchmark call site) keeps the historical allocate-everything
-      !! behaviour.  Each gate's unreachability proof is stated inline.
+      !! gate defaults `.false.` so direct `pgf%init(...)` callers may set
+      !! the variant afterward. Each gate's unreachability proof is stated
+      !! inline.
       class(ocean_pressure_force_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml

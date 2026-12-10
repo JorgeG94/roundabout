@@ -1,14 +1,10 @@
-!! Ice-shelf basal-melt interface thermodynamics — the three-equation
-!! kernel for an ice-shelf cavity.  **KERNEL ONLY: nothing in this module
-!! is called by the ocean step yet** (no input group, no state slot, no
-!! engine wiring — that is the coupling PR).  What ships here is the
-!! scalar, `pure`, `!$acc routine seq` physics, under unit test against a
-!! 17-significant-digit golden oracle.
+!! Ice-shelf basal-melt interface thermodynamics for the ocean cavity.
+!! Pure scalar solvers are called by `rdb_ocean_cavity_flux` and tested
+!! against a 17-significant-digit reference.
 !!
-!! SCOPE.  One water column at a time: given the far-field (T, S), the
-!! interface pressure and a friction velocity, return the interface state
-!! (T_b, S_b) and the melt MASS flux, plus the heat/salt fluxes that a
-!! future coupling seam will hand to the tracer budgets.
+!! For one water column, given far-field (T, S), interface pressure, and
+!! friction velocity, return interface state (T_b, S_b), melt mass flux,
+!! and heat/salt fluxes for the tracer budgets.
 !!
 !! UNIT AND SIGN CONVENTIONS (the one table that matters — get a sign or a
 !! density wrong here and everything downstream is plausible and wrong):
@@ -82,11 +78,8 @@
 !! guards also silently SKIP a NaN — every one here is paired with the
 !! finite test.
 !!
-!! PROVENANCE.  Transliterated from the Python prototype
-!! `python_prototypes/ice_shelf_melt/melt.py` (which is the golden oracle's
-!! generator), equation by equation, with every `# FORTRAN-GUARD:` marker
-!! in that file realised as an `ieee_is_finite` test here.  House rule: the
-!! citations below are to the PAPERS — no other model's source was opened.
+!! The scalar formulation was checked against a Python reference;
+!! citations below identify the source equations.
 !!
 !!   * Holland, D. M. and Jenkins, A. (1999): "Modeling thermodynamic
 !!     ice-ocean interactions at the base of an ice shelf."  J. Phys.
@@ -104,24 +97,13 @@
 !!     to the ice-ocean boundary layer parameterisation."  The Cryosphere
 !!     19, 5827-5861.
 !!
-!! **No device code in this module may build an `ocean_cavity_exchange_t`
-!! (or any other default-initialised type)** — as a function result, an
-!! `intent(out)` dummy or a local.  nvfortran 23.9-26.5 `fort2` SIGSEGVs
-!! under `-acc=gpu` on such an instantiation inside an `!$acc routine seq`
-!! procedure once `2*len(file stem) + len(module name)` is long enough (the
-!! device default-init template is named
-!! `common._st_<hex(filename)>__<module>_NN`); this file's own name is past
-!! the threshold.  That is why the per-column Coriolis parameter travels as
-!! a scalar through the `*_f` variants (`cavity_exchange_velocities_f`,
-!! `cavity_solve_melt_f`, `cavity_melt_point_gamma_f`) instead of through a
-!! modified copy of the exchange bundle.
+!! Under NVHPC `-acc=gpu`, do not instantiate default-initialised derived
+!! types inside device routines in this long module; `fort2` can crash.
+!! The `*_f` variants pass the per-column Coriolis parameter as a scalar
+!! rather than constructing a modified exchange bundle.
 !!
-!! **Reproducibility.**  Every log/exp/pow/cbrt is the position-independent
-!! `rdb_sm_*` library (module-local include), so the melt solve does not depend
-!! on a column's place in a vectorised loop.  The Holland-Jenkins Prandtl and
-!! Schmidt `2/3` powers are configuration constants: the solve forms them once
-!! and threads them (`pr23`, `sc23`) through the bisection, and the Yung
-!! prefactors `10^A` are compile-time parameters.
+!! **Reproducibility.** Transcendentals use `rdb_sm_*`; configuration
+!! constants are precomputed and passed through the solve.
 module rdb_ocean_cavity_melt
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64

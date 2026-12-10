@@ -23,9 +23,8 @@ module rdb_ocean_metrics
    !! `dx*dy` is dead: on supergrid / tripolar grids `areaT /= dxT*dyT`
    !! (D5), so areas are stored independently.
    !!
-   !! References: MOM6 grid architecture (`MOM_dyn_horgrid` / `MOM_grid`
-   !! metric vocabulary, studied 2026-06-11); Adcroft reciprocal.  This
-   !! is an independent implementation — no source ported.
+   !! References: MOM6 grid architecture (`MOM_dyn_horgrid` / `MOM_grid`)
+   !! and the Adcroft reciprocal.
    use rdb_constants, only: wp
    use rdb_safe_math, only: safe_sin, safe_cos, safe_tan, safe_atan, safe_atan2
    use rdb_grid, only: hgrid_t
@@ -79,7 +78,7 @@ module rdb_ocean_metrics
    integer, parameter :: GRID_CONFIG_SPHERICAL = 1
       !! Spherical lon-lat sector (analytic-derivative form).
    integer, parameter :: GRID_CONFIG_SUPERGRID = 2
-      !! MOM6 supergrid (mosaic) NetCDF reader (v1 stub).
+      !! MOM6 supergrid mosaic read from NetCDF.
    integer, parameter :: GRID_CONFIG_TRIPOLAR = 3
       !! Analytic TRIPOLAR (Murray 1996): lon-lat below `phi_join`,
       !! bipolar Arctic cap above.  See `metrics_fill_tripolar`.
@@ -112,11 +111,11 @@ module rdb_ocean_metrics
       ! ---- Topography-aware face widths (m) ----
       real(wp), allocatable :: dy_cu(:, :)
          !! Open zonal width of the u-face for transport (m), `(nx+1,ny)`.
-         !! v1: filled = `dyCu` but a SEPARATE array, so the transport
-         !! kernels read the right name once porous/partial cells arrive.
+         !! Initially equal to `dyCu`; narrowed for porous barriers.
       real(wp), allocatable :: dx_cv(:, :)
          !! Open meridional width of the v-face for transport (m),
-         !! `(nx,ny+1)`.  v1: filled = `dxCv`, separate array.
+         !! `(nx,ny+1)`. Initially equal to `dxCv`; narrowed for porous
+         !! barriers.
 
       real(wp), allocatable :: dy_cu_bt(:, :)
          !! Open zonal u-face width the BAROTROPIC substep transports on
@@ -1726,9 +1725,8 @@ contains
       !!
       !! Decomposed tile (`nx_phys /= nx_global` or `ny_phys /= ny_global`):
       !! the cap map, the supergrid assembler's edge extrapolation and the
-      !! fold/periodic ghost fill are all functions of the WHOLE grid, so a
-      !! tile cannot be built from its local extents (it used to be — each
-      !! rank then built a complete, wrong globe of its own size).  The
+      !! fold/periodic ghost fill depend on the WHOLE grid, so a tile
+      !! cannot be built from its local extents. The
       !! tile is instead cut out of the undecomposed grid: the whole grid is
       !! assembled into a temporary `ocean_metrics_t` exactly as a single
       !! rank would, and the tile's storage window — ghost rows and columns

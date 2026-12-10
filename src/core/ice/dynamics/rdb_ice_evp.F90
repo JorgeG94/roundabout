@@ -1,212 +1,59 @@
-!! C-grid elastic-viscous-plastic (EVP) sea-ice rheology (SIS2 port, PR 5).
+!! C-grid elastic-viscous-plastic (EVP) sea-ice dynamics.
 module rdb_ice_evp
-   !! **Reproducibility.**  Every exp/cos/atan here is the module-local
-   !! `rdb_sm_*` body (`rdb_safe_math_*.inc`), so a cell's value does not depend
-   !! on its vector position or tile.
+   !! Exponential and trigonometric evaluations use the local
+   !! `rdb_sm_*` helpers so results do not depend on vector position or
+   !! tile layout.
    !!
-   !! Mechanical transliteration of the validated Python prototype
-   !! `tmp_local_artifacts/proto_evp_core.py` (`Channel1D`) +
-   !! `tmp_local_artifacts/proto_evp_validate.py` (`Box2D`), grounded
-   !! against `SIS_dyn_cgrid.F90` (`SIS_C_dynamics` :603-1614,
-   !! `limit_stresses` :1619-1741, `SIS_C_dyn_init` :209-270) per
-   !! `SPEC_ice-pr5-evp.md`.  Field names mirror SIS2 1:1 (`str_d`,
-   !! `str_t`, `str_s`, `sh_Dd`, `sh_Dt`, `sh_Ds`, `zeta`, `del_sh`,
-   !! `mi_ratio_A_q`, `Tdamp`, `EC`, ...).
+   !! Indexing: u-face `(i,j)` is west of cell `(i,j)`; v-face `(i,j)`
+   !! is south of the cell; corner `(i,j)` is southwest. The four cells
+   !! around a corner are `(i-1,j-1)`, `(i,j-1)`, `(i-1,j)`, `(i,j)`.
    !!
-   !! **Index convention** (SPEC §1): rdb u-face `(i,j)` is the WEST
-   !! face of cell `(i,j)` (SIS2 face `I` = east of cell `i`); rdb
-   !! v-face `(i,j)` is the SOUTH face; rdb corner `(i,j)` is the SW
-   !! corner of cell `(i,j)` (SIS2 corner `(I,J)` = NE of cell `(i,j)`).
-   !! The 4 T-cells around rdb corner `(ic,jc)` are `(ic-1,jc-1)
-   !! (ic,jc-1) (ic-1,jc) (ic,jc)` — the `wet_q` convention.
+   !! Ice-free cells remain ordinary wet cells: zero ice mass gives zero
+   !! strength, and stress decays through elastic relaxation. Masks encode
+   !! land and physical-boundary policy, not ice presence. Each denominator
+   !! has its own guard; the massless momentum denominator uses
+   !! `m_neglect`. With `a_face_stress`, the drag term is skipped at zero
+   !! face concentration to avoid nonzero forcing divided by negligible mass.
    !!
-   !! **Ice margins (Lens C, critical — no ice-edge code path anywhere).**
-   !! `mi=0`/`ci=0` cells are ORDINARY wet T-cells: `pres_mice*mice=0 =>
-   !! zeta=0 => str_d` decays geometrically toward 0 via the `I_1pdt_T`
-   !! relaxation — emergent, never a Dirichlet special case.  Masks built
-   !! here (`mask_t_w`/`mask_u_w`/`mask_v_w`/`mask_q_w`) encode LAND +
-   !! non-periodic-boundary policy ONLY; they never test ice presence.
-   !! The momentum-solve denominator's 0/0 guard is `m_neglect`; it is not
-   !! the module's only division guard — `dxharm>0`, `denom/=0`, and the
-   !! Adcroft `i_htot` reciprocal each guard their own quotient.  With PR 62
-   !! `a_face_stress=.true.` the guard alone is NOT sufficient at an
-   !! ice-free face: `drag_eff = a_u*drag_u` is explicitly BRANCHED around
-   !! (`a_fac > 0.0`, not floored) in `evp_u_momentum_impl`/
-   !! `evp_v_momentum_impl`, because `m_neglect` alone against a generally
-   !! nonzero `dt*fxic_now` blows up to `O(1e30)` on the first substep.
+   !! EVP workspaces live in `ice%evp_ws`, are allocated and mapped with
+   !! the sea-ice state, and remain device-resident through the subcycle
+   !! loop. `ice_evp_dynamics` passes their components to the explicit-shape
+   !! implementation.
    !!
-   !! **Persistent workspace** (never local-allocate scratch in a
-   !! per-substep kernel on `-stdpar=gpu`): the EVP scratch lives on the
-   !! `evp_workspace_t` slot (`ice%evp_ws`, in `rdb_ice_state`), eagerly
-   !! allocated in `ocean_sea_ice_t%init` and GPU-mapped via
-   !! `ocean_sea_ice_t%enter_data` (which rides `ocean_state_enter_data`) —
-   !! matching the rest of `src/core/ocean/` (zero module-level `save`
-   !! allocatables).  `ice_evp_dynamics` is a thin shim that unpacks the
-   !! slot's components into the explicit-shape flat-impl args of
-   !! `ice_evp_dynamics_impl`; the whole substep loop is device-resident:
-   !! no H<->D inside `do n = 1, evp_sub_steps`.
+   !! The solve omits the sea-surface-tilt terms `PFu`/`PFv`. Landfast ice,
+   !! drag limits, underflow controls, variable rheology cadence, and
+   !! specialized stress diagnostics are not implemented. `project_ci` and
+   !! the transport-CFL clips are available but default off, unlike SIS2.
+   !! `project_ci` advances concentration each subcycle as
+   !! `ci_proj = ci*exp(-t_cum*sh_dd)`. The final `cfl_trunc` clip uses
+   !! `dt_transport` and donor area divided by the face width; optional
+   !! `cfl_trunc_dyn_its` applies the exact bound at each subcycle. The final
+   !! clip reports affected ice-bearing faces as a warning.
    !!
-   !! **Documented divergences (D-list, SPEC §4.8):**
-   !!   D1  no sea-surface-tilt term (SIS2 `PFu`/`PFv`) — v1 assumes flat
-   !!       eta for the ice; a future PR wires the ocean SSH.
-   !!   D2  CLOSED by PR 36 — `PROJECT_ICE_CONCENTRATION` is ported as
-   !!       `[ocean.ice] project_ci` (SIS2 default `.true.`; Roundabout
-   !!       default `.false.` ⇒ byte-identical, the house bit-identity
-   !!       rule).  When on, `evp_project_ci_impl` projects `ci` (and hence
-   !!       `pres_mice`) forward each subcycle from the CALL's initial
-   !!       concentration and cumulative elapsed time —
-   !!       `ci_proj = ci*exp(-t_cum*sh_dd)`, `t_cum = n*dt`.
-   !!   D3  not ported: landfast (Lemieux/ITD, SIS2 default off),
-   !!       `drag_max`/`MIN_OCN_INTERTIAL_H` (default off),
-   !!       `vel_underflow`/`str_underflow` (default 0), `weak_low_shear`
-   !!       (default off), `DT_RHEOLOGY` (NSTEPS_DYN only), hi-freq/sigI/
-   !!       sigII diagnostics, `drag_bg_vel2` (SIS2 hardwires 0).  CFL
-   !!       truncation's CFL half is CLOSED by PR 36 — `[ocean.ice]
-   !!       cfl_trunc` (SIS2 `CFL_TRUNCATE`, default 0.5 there, `0.0` here
-   !!       ⇒ byte-identical) clips the FINAL transport velocity to
-   !!       `0.95*cfl_trunc*areaT(donor)/(dt_transport*dy_cu)`
-   !!       (`evp_truncate_final_impl`), counting ice-bearing faces
-   !!       touched into a driver-logged warning (NOT an abort — SIS2
-   !!       pairs its counter with `MAXTRUNC=0`, a run-stopper Roundabout does
-   !!       not port; PR-4b transport's conservation/positivity check
-   !!       stays the backstop of last resort).  `cfl_trunc_dyn_its` (SIS2
-   !!       `CFL_TRUNC_DYN_ITS`, default off, matches) additionally clips
-   !!       to the EXACT bound at the bottom of every subcycle.  Four
-   !!       documented divergences from SIS2's port of this feature: (i)
-   !!       the bound uses the dt TRANSPORT will consume
-   !!       (`dt_transport`, an optional argument threaded through
-   !!       `ice_evp_dynamics`/`ice_evp_step`), NOT this call's `dt_slow`
-   !!       — SIS2 assumes the two are the same dt, Roundabout decouples EVP
-   !!       (every outer step) from transport (thermo cadence); (ii)
-   !!       `ci_proj` (D2) is a `local()` scalar, not an array — SIS2
-   !!       materialises it only for sigI/sigII/find_ice_strength
-   !!       diagnostics Roundabout does not have; (iii) the truncation count
-   !!       (`n_trunc`) drives a rank-0 driver WARNING, never an abort —
-   !!       no `MAXTRUNC`; (iv) SIS2 defaults `CFL_TRUNCATE=0.5` /
-   !!       `PROJECT_ICE_CONCENTRATION=.true.`, Roundabout defaults both off
-   !!       (house bit-identity rule) — the shipped
-   !!       `polar_freezeup_dynamics.toml` example carries SIS2's defaults
-   !!       instead.  Landfast/`drag_max`/underflows/`weak_low_shear`/
-   !!       `DT_RHEOLOGY`/diagnostics remain unported.
-   !!   D4  v-momentum reads `u_tmp` (the PRE-update u), per SIS2
-   !!       :1258-1273 — resolved toward SIS2 (the prototype's Box2D used
-   !!       the updated u, a defect with no effect on any analytic gate).
-   !!   D5  `ncat==1` lumped concentration: `ci = 1` where `m_ice > 0`
-   !!       (SIS2 has no lumped mode) — see `ice_cell_concentration_impl`
-   !!       in `rdb_ice_state` (shared with the tau coupler).
-   !!   D6  domain edges wall-or-periodic, OR a single-rank tripolar north
-   !!       fold (A6, #164; no OBC; px>1 ice+fold ships, A7/#143).  `ice_evp_step` flips `land_n` off
-   !!       (`bc%has_north .and. .not. bc%periodic_y .and. .not.
-   !!       bc%north_fold`) so the fold row is no longer walled, and
-   !!       threads `bc` through `ice_evp_dynamics`/`_impl` (an OPTIONAL
-   !!       trailing argument -- absent => `fold_n=.false.`, so every
-   !!       pre-A6 call compiles and runs unchanged).  `ui`/`vi` (Cu/Cv,
-   !!       true-vector) are folded with `ocean_fold_wrap_face_pair`
-   !!       (`rdb_ocean_fold_apply`, the general form of
-   !!       `ocean_fold_wrap_stress`'s body -- same px dispatch, so
-   !!       the px>1 path is the distributed exchange) right after EVERY periodic
-   !!       wrap of the pair: top of every subcycle and once post-loop
-   !!       (transport's donor read is otherwise one subcycle stale across
-   !!       the seam, pre-existing for a periodic run too -- tracked, not
-   !!       fixed here).  The restart-carried stresses (`str_d`/`str_t`,
-   !!       T-stagger, invariant under the fold's 180 deg rotation;
-   !!       `str_s`, SW-corner, a pseudoscalar like vorticity) are folded
-   !!       ONCE before the subcycle loop as one grouped, px-aware fold
-   !!       (`ocean_fold_wrap_evp_stress`, copy, no sign flip) -- hygiene for a stale restart halo; every
-   !!       per-step consumer below is point-local/4-cell-corner in
-   !!       already-folded inputs and recomputes its own ghost
-   !!       redundantly, same as the multi-rank halo story two sentences
-   !!       down.  Requires `nghost >= 2` (`ice_evp_step` fails loud
-   !!       otherwise); every shipped tripolar config already carries
-   !!       `nghost = 3`.
+   !! The v-momentum solve reads the pre-update u velocity. With `ncat==1`,
+   !! concentration is 1 where `m_ice > 0`; multi-category concentration
+   !! comes from the category state.
    !!
-   !!       Multi-rank (`ice_evp_step` with a decomposed `bc`): the ice uses
-   !!       the OCEAN's decomposition and `nghost`.  `ui`/`vi` are
-   !!       halo-exchanged (`ocean_halo_face_x/_y`, D1 seam ownership) at
-   !!       the top of EVERY subcycle and after the final CFL clip; the
-   !!       local periodic wraps run only on an axis the halo does not own
-   !!       (`ocean_halo_is_decomposed_x/_y`); `mask_t` pins a ghost band to
-   !!       land only on a PHYSICAL, non-periodic edge (`bc%has_*`), so an
-   !!       MPI seam ghost follows `wet_T`.  The stresses are NOT exchanged:
-   !!       every stress kernel runs over the full local array and is
-   !!       point-local (or 4-cell around a corner) in exchanged inputs, so
-   !!       the ghost stresses are recomputed redundantly; only the
-   !!       outermost ring (one-sided corner strain) is wrong, and with
-   !!       `nghost >= 3` no physical face reads it.  The category inputs'
-   !!       ghosts (`mis`/`mice`/`ci`) are the caller's: the engine
-   !!       exchanges the category state at the end of every thermo block
-   !!       and at cold start (`ocean_halo_exchange_ice_state`).
-   !!   D7  one atmospheric stress field: the ice feels the FULL wind
-   !!       stress snapshot (`tau_a_x`/`tau_a_y`); no ice-specific bulk
-   !!       drag law (that part is unchanged — a future ice-specific bulk
-   !!       drag law is PR-55/RESUME #8's problem).  PR 62's
-   !!       `[ocean.ice] a_face_stress` (default OFF) weights BOTH this
-   !!       wind stress AND the ice-ocean drag in the momentum balance by
-   !!       the face ice concentration `a_u = 0.5*(ci(i-1,j)+ci(i,j))`
-   !!       (`evp_u_momentum_impl`/`evp_v_momentum_impl`), giving the
-   !!       textbook `m du/dt = grad.sigma + a*(tau_a - tau_w)` (Hibler 1979
-   !!       eq. 1) and an EXACTLY closing ice<->ocean momentum budget at
-   !!       every fractional cover `a`, not just steady free drift.
-   !!       `a_face_stress=.false.` (default, byte-identical) is the legacy
-   !!       form: the ice absorbs the FULL wind and sheds the FULL drag
-   !!       while `ice_ocean_stress_flux` hands the ocean
-   !!       `(1-a)*tau_a + a*fxoc` — leaking `(1-a)*(tau_a-fxoc)` per face
-   !!       per step at fractional cover (zero at `a in {0,1}` and at
-   !!       steady free drift `fxoc==tau_a`, but nonzero in a generic
-   !!       transient — see the F5 caveat in `ice_ocean_stress_flux`'s
-   !!       docstring, `rdb_ice_ocean_coupler`).  DELIBERATE DIVERGENCE FROM
-   !!       SIS2: `SIS_C_dynamics` weights NEITHER term (`fxat`/`drag_u` are
-   !!       bare against a per-TOTAL-area `mis`) and carries the same leak;
-   !!       the nearest SIS2 analogue, `set_wind_stresses_C`'s ice-cover-
-   !!       weighted interpolation, degenerates under Roundabout's single wind
-   !!       field to a pure `a>0` presence gate (kills the ghost-drift
-   !!       artefact below, does not close the budget).  `a_face_stress` is
-   !!       therefore more correct than the reference on Hibler (1979)/CICE
-   !!       conservation grounds — the same call D4 already made toward
-   !!       SIS2.  Weighting the wind ALONE (without the drag) is NOT a
-   !!       valid alternative: it converts today's leak (zero at steady
-   !!       free drift) into a PERMANENT one, `-(1-a)*a*tau_a`, nonzero at
-   !!       steady state forever — do not "simplify" to a single term.
-   !!       `a_face_stress=.true.` also kills the ghost free-drift artefact
-   !!       at ice-free wet faces (today's unweighted form converges a
-   !!       massless slab to the full Nansen free-drift speed
-   !!       `sqrt(tau_a/(rho_o*Cdw))`, regenerated every substep; with the
-   !!       knob on, `a_fac == 0` branches `uio_c` to exactly 0 => `ui==uo`).
-   !!       Formerly PRE-EXISTING (not fixed by PR 62): the EVP's `a_u` is
-   !!       built from `ci_w` (masked + periodic-wrapped); the coupler's
-   !!       `a_u` (`ice_ocean_stress_flux_impl`) from the raw halo
-   !!       (`ice_cell_concentration_impl`), which nothing refreshed, so at
-   !!       the first physical face of a periodic domain the two could
-   !!       differ.  CLOSED by the sea-ice MPI exchanges: the category
-   !!       state's ghosts are exchanged — on one rank, wrapped — at the end
-   !!       of every thermo block and at cold start
-   !!       (`ocean_halo_exchange_ice_state`), so both gathers see the
-   !!       owner's cells there (an answer change on periodic + `dynamics`
-   !!       configurations).
-   !!   D8  tau mediation is one-step-lagged (MEKE/frazil convention); a
-   !!       fresh run's first outer step drives the ocean with pure wind
-   !!       — literally true as of PR 63 (previously the resume fold's
-   !!       reconstruct gave a fresh run with ice at configure
-   !!       `(1-a)*tau_a` on step 1, an artefact of `fxoc` initialising to
-   !!       0, not this claim; see PR 63's F4 note below and its own
-   !!       plan §11.3/§14 Q5).  The ELASTIC stress state
-   !!       (`str_d`/`str_t`/`str_s`) + `u_ice`/`v_ice` + `fxoc`/`fyoc`
-   !!       round-trip bit-exact through the restart; `tau_x`/`tau_y`
-   !!       (the field the ocean actually consumes) round-trips
-   !!       bit-exact too, as of PR 63 — `ocean_sea_ice_t%tau_ocn_x/y`
-   !!       mirror the exact blended value `ice_ocean_stress_flux` last
-   !!       wrote and `ice_ocean_stress_resume_apply`
-   !!       (`rdb_ice_ocean_coupler`) COPIES it back at configure,
-   !!       formula-agnostic.  F4 (now historical): the PRE-PR-63
-   !!       resume fold RECONSTRUCTED `tau_x`/`tau_y` from the
-   !!       checkpoint's POST-thermo `ci`, which differs from the
-   !!       PRE-thermo/pre-transport `ci` the uninterrupted run's blend
-   !!       actually used whenever a checkpoint step's thermo/transport
-   !!       changed `ci` after the blend — closed by carrying the
-   !!       blend's output instead of recomputing it.  `tau_a_x`/`tau_a_y`
-   !!       remain a fresh configure-time snapshot, not restart-carried
-   !!       (D8 is otherwise unchanged: the mediation is still one-step
-   !!       lagged, only the RESUME path changed).
+   !! Boundaries are walls or periodic, with the tripolar north fold
+   !! supported. The single-rank minimum is `nghost >= 2`; decomposed runs
+   !! require `nghost >= 3`. Face velocities are folded and halo-exchanged
+   !! before each subcycle and after the final clip. Masks treat only
+   !! physical, non-periodic edges as land. Stress fields are recomputed in
+   !! ghost cells from exchanged inputs rather than exchanged; category-state
+   !! ghosts are refreshed at cold start and after each thermodynamic block.
+   !!
+   !! The ice receives the full atmospheric stress snapshot; there is no
+   !! ice-specific bulk drag law. `a_face_stress` weights both wind and
+   !! ice-ocean drag by face concentration `a`, giving
+   !! `m du/dt = grad.sigma + a*(tau_a - tau_w)` and closing the momentum
+   !! budget. With the default `.false.`, the ice receives unweighted stress
+   !! and drag while the ocean receives `(1-a)*tau_a + a*fxoc`, leaving a
+   !! transient difference `(1-a)*(tau_a-fxoc)` at fractional cover. Do not
+   !! weight only one term.
+   !!
+   !! Stress mediation is one-step lagged. The exact blended ocean stress
+   !! is restart-carried in `tau_ocn_x/y` and copied back on resume;
+   !! `tau_a_x/y` are refreshed from the wind-stress configuration.
    use rdb_constants, only: wp
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
