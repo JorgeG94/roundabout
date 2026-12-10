@@ -396,7 +396,7 @@ contains
       real(wp) :: kap_dt_x2, h_neglect, h0c
       real(wp) :: ent(NZ_STACK_MAX + 1)
       real(wp) :: c1(NZ_STACK_MAX)
-      real(wp) :: b1, d1, h_tr, h_eff
+      real(wp) :: b1, d1, h_tr
       real(wp) :: t_in(NZ_STACK_MAX), s_in(NZ_STACK_MAX)
 
       kap_dt_x2 = 2.0_wp*kd_smooth*dt
@@ -417,7 +417,7 @@ contains
       ! orientation, so the bottom-up index runs the published sweep with
       ! "k=1" as the first boundary row.
       do concurrent(j=1:ny, i=1:nx) &
-         local(k, ent, c1, b1, d1, h_tr, h_eff, t_in, s_in)
+         local(k, ent, c1, b1, d1, h_tr, t_in, s_in)
          ! T,S are the stored concentrations.
          do k = 1, nz
             t_in(k) = t_htr(i, j, k)

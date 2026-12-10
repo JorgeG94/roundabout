@@ -1478,7 +1478,7 @@ contains
          !! call sites hand over `h_face_right_x` as the inert stand-in.
 
       integer :: i, j, k, nx, ny, nz, iter
-      real(wp) :: u, h_face, sum_flux, sum_h, du, target, w, wk
+      real(wp) :: h_face, sum_flux, sum_h, du, target, w, wk
       real(wp) :: flux0_k, u0_k
       real(wp) :: u_lim, du_hi, du_lo, vr_k, du_k
       real(wp) :: b_lo, b_hi, du_new
@@ -1510,7 +1510,7 @@ contains
       ! is false (periodic) or the edge is an MPI seam (has_* false),
       ! the two physical walls.
       do concurrent(j=1:ny, i=2:nx) &
-         local(k, iter, u, h_face, sum_flux, sum_h, du, target, w, wk, flux0_k, u0_k, &
+         local(k, iter, h_face, sum_flux, sum_h, du, target, w, wk, flux0_k, u0_k, &
                u_lim, du_hi, du_lo, vr_k, du_k, b_lo, b_hi, du_new)
          ! Bypass physical walls when requested (mass_flux already 0 there
          ! for wall BCs; for periodic, real transport is present).
@@ -1959,7 +1959,7 @@ contains
          !! (never the `(1,1,1)` placeholder).
 
       integer :: i, j, k, nx, ny, nz, iter
-      real(wp) :: v, h_face, sum_flux, sum_h, dv, target, w, wk
+      real(wp) :: h_face, sum_flux, sum_h, dv, target, w, wk
       real(wp) :: flux0_k, v0_k
       real(wp) :: v_lim, dv_hi, dv_lo, vr_k, dv_k
       real(wp) :: b_lo, b_hi, dv_new
@@ -1984,7 +1984,7 @@ contains
       if (consistent) maxit = RENORM_MAXIT_CONSISTENT
 
       do concurrent(j=2:ny, i=1:nx) &
-         local(k, iter, v, h_face, sum_flux, sum_h, dv, target, w, wk, flux0_k, v0_k, v_lim, dv_hi, dv_lo, &
+         local(k, iter, h_face, sum_flux, sum_h, dv, target, w, wk, flux0_k, v0_k, v_lim, dv_hi, dv_lo, &
                vr_k, dv_k, b_lo, b_hi, dv_new)
          if (skip_w .and. &
              ((j == grid%nghost + 1 .and. has_s) .or. &

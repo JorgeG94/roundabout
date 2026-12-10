@@ -1,5 +1,5 @@
 !! Balanced layer velocities from the current density field, using the model's own PGF.
-module rdb_ocean_balance
+module rdb_ocean_balance_velocity
    !! `ocean_balance_velocity` sets the layer velocities `u_face_x_layer`,
    !! `v_face_y_layer` in GEOSTROPHIC balance with the density field the state
    !! already carries.  The pressure gradient is not re-derived here: the
@@ -812,4 +812,4 @@ contains
       end do
    end subroutine mass_fluxes_impl
 
-end module rdb_ocean_balance
+end module rdb_ocean_balance_velocity
