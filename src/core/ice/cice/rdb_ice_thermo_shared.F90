@@ -47,14 +47,13 @@ module rdb_ice_thermo_shared
    !! (`ierr`, `rdb_ice_errors` bits) is only ever OR-ed into: a non-finite
    !! input or output sets `ICE_ERR_NONFINITE`; so does a surface temperature at
    !! or below absolute zero and a layer count outside `1..ICE_NILYR_MAX` (the
-   !! registry has no better-fitting bit and this PR adds none).  A non-finite
+   !! registry has no better-fitting bit).  A non-finite
    !! `z1`, `z2`, `qn`, `hn` or `hlyr` leaves the column untouched.
    !!
    !! **Constants.**  `ICE_QQQICE`/`ICE_TTTICE` live here, not in
    !! `ice_constants_t`, because no constant set overrides them.  Upstream's
    !! atmosphere routine evaluates `exp(-TTT/TsfK)` with a divide and also needs
-   !! the OCEAN pair, so the atmosphere-boundary-layer PR (D8) that reuses
-   !! `ice_qsat_surface` differs from upstream by about 4e-15 relative.
+   !! the OCEAN pair, so `ice_qsat_surface` differs from upstream by about 4e-15 relative.
    !! `sfc_kind` is a TEST HOOK only and must never become an input knob.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64

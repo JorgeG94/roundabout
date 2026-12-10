@@ -32,28 +32,27 @@ module rdb_ice_import_ocean
    !! cadence would hand `add_new_ice` the same bank again on every ice step of
    !! the window (the ice formed twice).  The import only copies: it does not
    !! know the cadence, so the call order is the caller's obligation
-   !! (provider -> import -> ice step: the `ocean_import` hook of `rdb_ice_cice_hooks`).  The provider's ghosts are not filled and
-   !! neither are the import's: every field here is valid on OWNED cells only.
+   !! (provider -> import -> ice step: the `ocean_import` hook of `rdb_ice_cice_hooks`).  Ghosts are filled
+   !! by neither: every field here is valid on OWNED cells only.
    !!
-   !! **Melt-potential cap over a thermo window (interim).**  The ice steps every outer
+   !! **Melt-potential cap over a thermo window.**  The ice steps every outer
    !! step but the ocean is debited only at the thermo hand-off, so with N ice steps per
    !! window the same upper-ocean heat would be offered N times (up to N x the available
    !! heat could be drawn).  When the averager's OPEN window is passed (`avg`, `dt`) the
    !! melt side is capped: `MP_eff = max(0, MP + t_acc*min(acc_fhocn, 0))` with
    !! `MP = -frzmlt*dt` the offered potential [J m-2] (`dt` = the provider's step = the
    !! ice step), `t_acc` the seconds already accumulated and `acc_fhocn` the window-mean
-   !! heat flux so far, so heat the ice already took this window is no longer on offer;
+   !! heat flux so far, so heat the ice already took this window is not offered again;
    !! `frzmlt_eff = -MP_eff/dt`.  The freezing side (`frzmlt > 0`, the bank) is never
    !! touched.  At the first step of a window `t_acc = 0`, the cap is skipped and the
-   !! result is BITWISE the copied `frzmlt`.  The reference
-   !! coupled model has the same exposure.  A non-finite `acc_fhocn` poisons the cell.
+   !! result is BITWISE the copied `frzmlt`.  A non-finite `acc_fhocn` poisons the cell.
    !!
    !! **Engine contract (scheme select).**  The engine must `select case` on the scheme:
    !! the SIS2 branch keeps its thermo-cadence provider call and `ice_frazil_uptake`, the
    !! CICE branch calls provider -> import every ice step.  The two branches never run
    !! together (two spenders of the one frazil bank, two providers of `frzmlt`).  The
-   !! frazil half is consistent as built: the bank fills every outer step, the provider
-   !! reads it every ice step with the ice `dt`, and the new-ice driver zeroes it.
+   !! bank fills every outer step, the provider reads it every ice step with the ice `dt`, and the
+   !! new-ice driver zeroes it.
    !!
    !! **Land, dry, vanished.**  A land cell, or a wet cell with no live layer,
    !! gets `sst = sss = sss_ocn = Tf = frzmlt = 0` (no drive: `sst - Tf = 0`).
@@ -71,7 +70,7 @@ module rdb_ice_import_ocean
    !!
    !! **Lifecycle.**  `ice_ocean_in_t%init` allocates (zero); `enter_data` maps the
    !! COMPONENT arrays with `copyin`; nothing here is restart state (recomputed
-   !! at the start of every ice step).  The slot exists only under the new scheme;
+   !! at the start of every ice step).  The slot exists only under the CICE-port scheme;
    !! under `scheme = "sis2"` nothing is allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
