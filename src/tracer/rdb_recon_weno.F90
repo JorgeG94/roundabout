@@ -1,20 +1,17 @@
 !! WENO tracer face-reconstruction ladder for the layered tracer transport.
 !!
-!! Provides a drop-in replacement for PPM tracer advection, offering a
-!! rung-adaptive reconstruction that automatically degrades to lower-order
-!! schemes near boundaries where the full stencil is unavailable.
+!! A drop-in replacement for PPM tracer advection: a rung-adaptive reconstruction that degrades
+!! to lower-order schemes near boundaries where the full stencil is unavailable.
 !!
 !! Schemes (all with Z-weights, Borges et al. 2008):
 !!   WENO5  — Jiang & Shu (1996),  3 quadratic candidates, nghost >= 3
 !!   WENO7  — Balsara & Shu (2000), 4 cubic     candidates, nghost >= 4
 !!   WENO9  — Balsara & Shu (2000), 5 quartic   candidates, nghost >= 5
 !!
-!! Caveat on WENO9 order: this rung uses simplified 3-term smoothness
-!! indicators rather than the full quartic betas, so its effective
-!! convergence is ~order 6 (not the nominal 9), and at a sharp front it
-!! overshoots slightly MORE than WENO7 — WENO7 gives the best front L1.
-!! Do not assume weno9 > weno7. See the function docstring and
-!! docs/REFERENCE.md for the measured comparison.
+!! WENO9 caveat: this rung uses simplified 3-term smoothness indicators rather than the full
+!! quartic betas, so its effective convergence is ~order 6 (not the nominal 9) and at a sharp
+!! front it overshoots slightly MORE than WENO7 (WENO7 gives the best front L1).  Do not assume
+!! weno9 > weno7; see `docs/REFERENCE.md` for the measured comparison.
 !!
 !! At interior cells far from boundaries the requested scheme is used.
 !! As a face approaches the boundary the stencil is automatically degraded:
@@ -36,14 +33,14 @@ module rdb_recon_weno
 
 #ifdef LFORTRAN_PASSING
    integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
+      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value (an imported
+      !! parameter used as an explicit-shape dummy bound inside a PURE call becomes an impure
+      !! getter under LFortran).  Keep in sync (=64).
 #endif
 
    ! ---- Public integer parameters (rung codes) ----
    integer, parameter, public :: TRACER_RECON_PPM = 0
-      !! Use PPM (the default path — does not call this module).
+      !! Use PPM (the default path; does not call this module).
    integer, parameter, public :: TRACER_RECON_WENO5 = 1
       !! WENO5-Z (Jiang-Shu 1996 + Borges 2008 Z-weights), nghost >= 3.
    integer, parameter, public :: TRACER_RECON_WENO7 = 2
@@ -55,13 +52,13 @@ module rdb_recon_weno
    integer, parameter, public :: TRACER_RECON_OK = 0
       !! Config honours the requested tracer_recon code.
    integer, parameter, public :: TRACER_RECON_REJECT_PQM = 1
-      !! "pqm" requested — deferred, not implemented on any config.
+      !! "pqm" requested: not implemented on any config.
    integer, parameter, public :: TRACER_RECON_REJECT_UNKNOWN = 2
       !! Unrecognised tracer_recon string.
    integer, parameter, public :: TRACER_RECON_REJECT_OCEAN = 3
-      !! weno* requested on sim_type='ocean' (coastal-only in wave 1).
+      !! weno* requested on sim_type='ocean'.
    integer, parameter, public :: TRACER_RECON_REJECT_NO_ML = 4
-      !! weno* requested on a coastal run without multilayer tracers.
+      !! weno* requested without multilayer tracers.
 
    ! ---- Public procedures ----
    public :: parse_tracer_recon
@@ -75,10 +72,9 @@ module rdb_recon_weno
    public :: weno7_face_swept
    public :: weno9_face_swept
 
-   ! The per-call concentration snapshot is caller-owned scratch
-   ! (`tracer_scratch_t%weno_tr_snap`), passed in as an `intent(out)` dummy
-   ! so `ml_advect_tracer_weno` stays `pure` — no module state, no per-step
-   ! allocation (mirrors ml_advect_tracer_ppm; see the #315 refactor).
+   ! The per-call concentration snapshot is caller-owned scratch (`tracer_scratch_t%weno_tr_snap`)
+   ! passed as an `intent(out)` dummy, so `ml_advect_tracer_weno` stays `pure` (no module state,
+   ! no per-step allocation; as ml_advect_tracer_ppm).
 
 contains
 
@@ -133,26 +129,23 @@ contains
 
    pure function tracer_recon_support_status(recon_code, is_ocean, &
                                              has_multilayer_tracers) result(status)
-      !! Decide whether a parsed tracer_recon code is honoured on this
-      !! config, independent of the multilayer nghost/use_ppm_tracer
-      !! quality guards (those apply only once this returns OK for a weno
-      !! rung).  Factored out as a pure predicate so the fail-loud
-      !! decision is unit-testable without triggering error stop.
+      !! Decide whether a parsed tracer_recon code is honoured on this config, independent of
+      !! the multilayer nghost/use_ppm_tracer quality guards (those apply only once this returns
+      !! OK for a weno rung).  A pure predicate so the fail-loud decision is unit-testable
+      !! without `error stop`.
       !!
-      !! `recon_code` is the parse_tracer_recon result (may be < 0).
-      !! The coastal multilayer solver is the ONLY consumer, so a weno*
-      !! rung is rejected fail-loud on every other config:
-      !!   * "pqm"        → REJECT_PQM      (deferred on all configs)
-      !!   * unrecognised → REJECT_UNKNOWN
-      !!   * sim_type='ocean' → REJECT_OCEAN  (coastal-only in wave 1)
-      !!   * coastal, not multilayer → REJECT_NO_ML (2D barotropic / NH)
+      !! `recon_code` is the parse_tracer_recon result (may be < 0):
+      !!   * "pqm"        -> REJECT_PQM      (not implemented)
+      !!   * unrecognised -> REJECT_UNKNOWN
+      !!   * sim_type='ocean' -> REJECT_OCEAN
+      !!   * not multilayer -> REJECT_NO_ML
       !! "ppm" is always OK (the default path; bit-identical).
       integer, intent(in) :: recon_code
          !! parse_tracer_recon(cfg%tracer_recon) result.
       logical, intent(in) :: is_ocean
          !! .true. when sim_type == 'ocean'.
       logical, intent(in) :: has_multilayer_tracers
-         !! cfg%use_multilayer — the coastal multilayer tracer registry.
+         !! cfg%use_multilayer: the multilayer tracer registry.
       integer :: status
       if (recon_code == -2) then
          status = TRACER_RECON_REJECT_PQM
@@ -405,10 +398,8 @@ contains
       D3 = (-1.0_wp/6.0_wp)*q0 + (1.0_wp/2.0_wp)*qp1 &
            + (-1.0_wp/2.0_wp)*qp2 + (1.0_wp/6.0_wp)*qp3
 
-      ! Smoothness indicators: the published integer-coefficient quadratic
-      ! forms (Balsara & Shu 2000, eq. 2.17), one per candidate stencil.
-      ! These are the forms validated in the numpy prototype
-      ! (local_archive/prototypes/tracer_weno/) — do not substitute re-derivations.
+      ! Smoothness indicators: the published integer-coefficient quadratic forms (Balsara & Shu
+      ! 2000, eq. 2.17), one per candidate stencil; do not substitute re-derivations.
       beta0 = qm3*(547.0_wp*qm3 - 3882.0_wp*qm2 + 4642.0_wp*qm1 - 1854.0_wp*q0) &
               + qm2*(7043.0_wp*qm2 - 17246.0_wp*qm1 + 7042.0_wp*q0) &
               + qm1*(11003.0_wp*qm1 - 9402.0_wp*q0) &

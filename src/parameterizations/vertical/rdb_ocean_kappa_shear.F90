@@ -1,36 +1,28 @@
 !! Shear-driven interior turbulence (kappa-shear) for the ocean core.
 module rdb_ocean_kappa_shear
-   !! Prognostic interior shear-mixing closure: shear-driven turbulence
-   !! is modelled as a diffusivity field kappa(z) and a TKE field Q(z)
-   !! at layer interfaces, coupled through two steady-state vertical
-   !! diffusion-reaction equations solved per column, iteratively to
-   !! convergence, with internal adaptive time-substepping as the
-   !! column re-stratifies within one model step.  Unlike algebraic
-   !! Richardson-number schemes (PP81, LMD94) the diffusivity diffuses
-   !! in z with a stratification/rotation/boundary-limited decay length,
-   !! so resolved shear layers entrain at the right rate even when the
-   !! Richardson number is marginal; the closure is self-limiting and
-   !! relaxes the column toward Ri >~ Ri_c.
+   !! Prognostic interior shear-mixing closure: shear-driven turbulence is modelled as a
+   !! diffusivity field kappa(z) and a TKE field Q(z) at layer interfaces, coupled through two
+   !! steady-state vertical diffusion-reaction equations solved per column, iteratively to
+   !! convergence, with internal adaptive time-substepping as the column re-stratifies within one
+   !! model step.  Unlike algebraic Richardson-number schemes (PP81, LMD94) the diffusivity
+   !! diffuses in z with a stratification/rotation/boundary-limited decay length, so resolved
+   !! shear layers entrain at the right rate even when Ri is marginal; the closure is
+   !! self-limiting and relaxes the column toward Ri >~ Ri_c.
    !!
-   !! Reference: Jackson, Hallberg & Legg (2008), "A Parameterization
-   !! of Shear-Driven Turbulence for Ocean Climate Models", J. Phys.
-   !! Oceanogr. 38, 1033-1053.  Knob table: `docs/generated_nml_knobs.md`.
+   !! Reference: Jackson, Hallberg & Legg (2008), "A Parameterization of Shear-Driven Turbulence
+   !! for Ocean Climate Models", J. Phys. Oceanogr. 38, 1033-1053.  Knob table:
+   !! `docs/generated_nml_knobs.md`.
    !!
-   !! Place in the stack: an INTERIOR closure.  It coexists with the
-   !! surface boundary-layer schemes (KPP or EPBL) and with
-   !! PP81/background; its kappa is ADDED to the other interior
-   !! diffusivities (`kt += kd_int`) and its viscosity (`prandtl_turb *
-   !! kd_int`) added to `kv`.  Not mutually exclusive with anything.
-   !! Runs at thermo cadence (`kappa_shear_compute`); the merge into
-   !! `vmix%kv` / `vmix%kt` runs every RK2 stage
-   !! (`kappa_shear_merge_into_kv_kt`).
+   !! An INTERIOR closure.  It coexists with the surface boundary-layer schemes (KPP or EPBL) and
+   !! with PP81/background; its kappa is ADDED to the other interior diffusivities
+   !! (`kt += kd_int`) and its viscosity (`prandtl_turb * kd_int`) added to `kv`.  Not mutually
+   !! exclusive with anything.  Runs at thermo cadence (`kappa_shear_compute`); the merge into
+   !! `vmix%kv` / `vmix%kt` runs every RK2 stage (`kappa_shear_merge_into_kv_kt`).
    !!
-   !! Interface convention (same as `rdb_ocean_vmix` / EPBL):
-   !! `kd_int(:,:,K)` lives at the bottom interface of layer K; global
-   !! `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)` the free
-   !! surface, both forced to exactly 0.  Layers are bottom-up: k=1 bed,
-   !! k=nz surface.  The column solver itself runs surface-down (local
-   !! k=1 = surface); the gather/scatter loops carry the index flip
+   !! Interface convention (as `rdb_ocean_vmix` / EPBL): `kd_int(:,:,K)` lives at the bottom
+   !! interface of layer K; `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)` the free surface,
+   !! both exactly 0.  Layers are bottom-up (k=1 bed, k=nz surface).  The column solver itself
+   !! runs surface-down (local k=1 = surface); the gather/scatter loops carry the index flip
    !! (global K = nz+2 - K_local).
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
@@ -50,9 +42,9 @@ module rdb_ocean_kappa_shear
 
 #ifdef LFORTRAN_PASSING
    integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
+      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value (an imported
+      !! parameter used as an explicit-shape dummy bound inside a PURE call becomes an impure
+      !! getter under LFortran).  Keep in sync (=64).
 #endif
 
    public :: ocean_kappa_shear_t
@@ -61,28 +53,25 @@ module rdb_ocean_kappa_shear
    public :: kappa_shear_vertex_scatter
    public :: ks_gather_corner
 
-   ! Local-column array dimensions.  Layers run 1..NZL, interfaces
-   ! 1..NZL+1 (surface-down); arrays are sized to the interface count.
+   ! Local-column array dimensions.  Layers run 1..NZL, interfaces 1..NZL+1 (surface-down);
+   ! arrays are sized to the interface count.
    integer, parameter :: NZL = NZ_STACK_MAX
       !! Maximum number of layers a single column kernel can solve.
    integer, parameter :: NZLI = NZ_STACK_MAX + 1
       !! Interface array dimension (= NZL + 1).
 
-   ! Corner-gather regularisers (vertex form).  Roles mirror MOM6's
-   ! `H_tiny` / `H_subroundoff` / mask-sum `1e-36`:
+   ! Corner-gather regularisers (vertex form).  Roles mirror MOM6's `H_tiny` / `H_subroundoff` /
+   ! mask-sum `1e-36`:
    real(wp), parameter :: H_TINY_CORNER = 0.5_wp*H_DIV_EPS
-      !! Sub-roundoff thickness added to the 2-point thickness-weight
-      !! denominator of the corner u/v average (pure 1/0 armour).
+      !! Sub-roundoff thickness added to the 2-point thickness-weight denominator of the corner
+      !! u/v average (pure 1/0 armour).
    real(wp), parameter :: MASK_SUM_EPS = 1.0e-36_wp
-      !! Armour added to a MASK sum (a nondimensional wet-cell count),
-      !! so an all-land denominator gives 0/1e-36 = 0 rather than 0/0.
+      !! Armour added to a MASK sum (a nondimensional wet-cell count), so an all-land denominator
+      !! gives 0/1e-36 = 0 rather than 0/0.
 
-   ! Gather floor / merge threshold for vanished layers.  D4: this is
-   ! the gather-time enforcement of the dynamic-vanish role, so it now
-   ! uses the constant of record `H_VANISHED` (rdb_constants).  Bitwise
-   ! no-op (1.5e-4 == the old private H_FLOOR).  When `massless_merge`
-   ! is on, the blunt `max(h, H_VANISHED)` clamp is REPLACED by the
-   ! merge (rdb_massless); when off, the clamp path is unchanged.
+   ! Gather floor / merge threshold for vanished layers: the dynamic-vanish constant of record
+   ! `H_VANISHED` (rdb_constants).  When `massless_merge` is on, the `max(h, H_VANISHED)` clamp
+   ! is REPLACED by the merge (rdb_massless); when off, the clamp path is used.
 
    type :: ocean_kappa_shear_t
       logical :: is_init = .false.
@@ -90,9 +79,8 @@ module rdb_ocean_kappa_shear
 
       ! ---- Scheme selection + master switch ----
       logical :: enable = .false.
-         !! Master switch.  Default off — existing inputs and tests
-         !! stay bit-identical.  Requires `vmix%use_closure` +
-         !! thermodynamics (validated at configure).
+         !! Master switch.  Default off.  Requires `vmix%use_closure` + thermodynamics
+         !! (validated at configure).
 
       ! ---- JHL08 knobs (defaults = paper / OM4 production) ----
       real(wp) :: ri_crit = 0.25_wp
@@ -130,47 +118,37 @@ module rdb_ocean_kappa_shear
       real(wp) :: vel_underflow = 0.0_wp
          !! Velocity snap-to-zero magnitude (m/s) in the projection.
       logical :: massless_merge = .false.
-         !! D4: when on, a column carrying vanished (< H_VANISHED) layers
-         !! is merged onto its massive sub-grid (rdb_massless), solved on
-         !! `nzc <= nz` layers, and the kappa/TKE interface fields are
-         !! interpolated back — replacing the blunt `max(h, H_VANISHED)`
-         !! gather floor.  Default off (bit-identical).  A per-column
-         !! `any(h < H_VANISHED)` precheck makes healthy columns bypass
-         !! the merge machinery entirely, so knob-on stays bit-identical
-         !! on healthy envelopes (invariant I1).
+         !! When on, a column carrying vanished (< H_VANISHED) layers is merged onto its massive
+         !! sub-grid (rdb_massless), solved on `nzc <= nz` layers, and the kappa/TKE interface
+         !! fields are interpolated back, replacing the `max(h, H_VANISHED)` gather floor.
+         !! Default off (bit-identical).  A per-column `any(h < H_VANISHED)` precheck makes
+         !! healthy columns bypass the merge machinery entirely, so knob-on stays bit-identical on
+         !! healthy envelopes (identity-column invariant I1, `tests/test_ocean_massless.F90`).
 
       ! ---- Vertex (corner) form — MOM6 VERTEX_SHEAR ----
       logical :: at_vertex = .false.
-         !! Solve the JHL08 columns at C-grid CORNERS (vorticity points)
-         !! instead of tracer points, then average the corner Kd back to
-         !! tracer points (MOM6 `VERTEX_SHEAR`; the OM5-class production
-         !! setting).  The corner column sees the native face velocities
-         !! without the u_h/v_h centre average, so resolved shear is not
-         !! damped before the solve.  Default off — bit-identical.
-         !! Kd: corner solve -> Pass-C average -> `kd_int` at tracer
-         !! points.  Kv: routed corner->face (MOM6 `Kv_shear_Bu`
-         !! consumed in vertvisc) — `kd_corner` feeds
-         !! `vdiff_apply_momentum`'s `kv_corner_source` seam scaled by
-         !! `prandtl_turb`, and the cell-centred kv merge is suppressed
-         !! (no corner->centre->face smoothing, no double-count).
-         !! Corner TKE is not carried (`tke_int` is zeroed in vertex
-         !! mode).
+         !! Solve the JHL08 columns at C-grid CORNERS (vorticity points) instead of tracer points,
+         !! then average the corner Kd back to tracer points (MOM6 `VERTEX_SHEAR`; the OM5-class
+         !! setting).  The corner column sees the native face velocities without the u_h/v_h
+         !! centre average, so resolved shear is not damped before the solve.  Default off.
+         !! Kd: corner solve -> Pass-C average -> `kd_int` at tracer points.  Kv: routed
+         !! corner->face (MOM6 `Kv_shear_Bu` consumed in vertvisc): `kd_corner` feeds
+         !! `vdiff_apply_momentum`'s `kv_corner_source` seam scaled by `prandtl_turb`, and the
+         !! cell-centred kv merge is suppressed (no corner->centre->face smoothing, no
+         !! double-count).  Corner TKE is not carried (`tke_int` is zeroed in vertex mode).
       logical :: vertex_geometric_mean = .false.
-         !! Corner->centre averaging: geometric mean of the 4 corner Kd
-         !! (MOM6 `VERTEX_SHEAR_GEOMETRIC_MEAN`) instead of the plain
-         !! arithmetic mean.  A geometric mean is 0 if ANY corner is 0 —
-         !! pair with `vertex_geomean_kdmin` (see below).
+         !! Corner->centre averaging: geometric mean of the 4 corner Kd (MOM6
+         !! `VERTEX_SHEAR_GEOMETRIC_MEAN`) instead of the arithmetic mean.  A geometric mean is 0
+         !! if ANY corner is 0, so pair with `vertex_geomean_kdmin`.
       real(wp) :: vertex_geomean_kdmin = 0.0_wp
-         !! Floor (m^2/s) applied to each corner Kd BEFORE the geometric
-         !! mean (MOM6 `VERTEX_SHEAR_GEOMETRIC_MEAN_KDMIN`; inert unless
-         !! `vertex_geometric_mean`).  With 0 the geometric mean hard-
-         !! zeros Kd at every shear-zone edge; OM5 configs use 1e-9.
+         !! Floor (m^2/s) applied to each corner Kd BEFORE the geometric mean (MOM6
+         !! `VERTEX_SHEAR_GEOMETRIC_MEAN_KDMIN`; inert unless `vertex_geometric_mean`).  With 0
+         !! the geometric mean hard-zeros Kd at every shear-zone edge; OM5 configs use 1e-9.
 
       ! ---- EOS hookup (shared handle from the eos slot) ----
-      ! Value copy of the flat-POD `eos_t` set at configure
-      ! from `ocean_state%eos` — the buoyancy derivatives use the
-      ! SAME EOS the dyn-core runs.  Maps onto the device with the
-      ! parent for free; one source of truth (no drifting copies).
+      ! Value copy of the flat-POD `eos_t` set at configure from `ocean_state%eos`; the
+      ! buoyancy derivatives use the SAME EOS the dyn-core runs.  Maps onto the device with the
+      ! parent.
       type(eos_t) :: eos
       real(wp) :: rho0 = 1035.0_wp
          !! Boussinesq reference density (kg/m^3).
@@ -182,29 +160,24 @@ module rdb_ocean_kappa_shear
          !! Kappa-shear diffusivity at interfaces (m^2/s), (nx,ny,nz+1),
          !! global bottom-up: zero at bed (K=1) and surface (K=nz+1).
       real(wp), allocatable :: tke_int(:, :, :)
-         !! Time-mean TKE at interfaces (m^2/s^2), same shape/convention
-         !! — diagnostic (currently filled to 0; reserved for the TKE
-         !! budget diag).  Vertex mode zeroes it (corner TKE not carried).
+         !! Time-mean TKE at interfaces (m^2/s^2), same shape/convention.  A diagnostic, currently
+         !! filled to 0.  Vertex mode zeroes it (corner TKE not carried).
 
-      ! ---- Vertex-mode persistent fields (allocated by `init_vertex`,
-      ! only when `at_vertex` — the corner carrier is nz+1 full planes) ----
+      ! ---- Vertex-mode persistent fields (allocated by `init_vertex`, only when `at_vertex`;
+      ! the corner carrier is nz+1 full planes) ----
       real(wp), allocatable :: f_corner(:, :)
-         !! SIGNED Coriolis f at C-grid corners (1/s), `(nx+1,ny+1)`;
-         !! corner (i,j) is the SW corner of cell (i,j).  The kernel
-         !! squares it (MOM6 vertex form takes f^2 straight at the
-         !! corner, no 4-point average).  Filled by `set_f_corner`
-         !! (beta-plane) or `fill_coriolis_corner` at configure.
+         !! SIGNED Coriolis f at C-grid corners (1/s), `(nx+1,ny+1)`; corner (i,j) is the SW
+         !! corner of cell (i,j).  The kernel squares it (MOM6 vertex form takes f^2 straight at
+         !! the corner, no 4-point average).  Filled by `set_f_corner` (beta-plane) or
+         !! `fill_coriolis_corner` at configure.
       real(wp), allocatable :: kd_corner(:, :, :)
-         !! Corner diffusivity at interfaces (m^2/s), `(nx+1,ny+1,nz+1)`,
-         !! global bottom-up.  The Pass-B -> Pass-C carrier (MOM6
-         !! `kappa_vertex`): the corner solve writes it, the scatter
-         !! kernel averages it to tracer points, and the momentum vdiff
-         !! reads it as the corner Kv source (`kv_corner_source`,
-         !! scaled by `prandtl_turb` — the corner->face viscosity seam,
-         !! MOM6 `Kv_shear_Bu`).  A REQUIRED snapshot —
-         !! fusing solve+scatter would be a read-neighbour/write-own
-         !! `do concurrent` race.  Ring corners (ic=1, ic=nx+1, jc=1,
-         !! jc=ny+1) are never solved and stay exactly 0.
+         !! Corner diffusivity at interfaces (m^2/s), `(nx+1,ny+1,nz+1)`, global bottom-up.  The
+         !! Pass-B -> Pass-C carrier (MOM6 `kappa_vertex`): the corner solve writes it, the
+         !! scatter kernel averages it to tracer points, and the momentum vdiff reads it as the
+         !! corner Kv source (`kv_corner_source`, scaled by `prandtl_turb`; MOM6 `Kv_shear_Bu`).
+         !! A REQUIRED snapshot: fusing solve+scatter would be a read-neighbour/write-own
+         !! `do concurrent` race.  Ring corners (ic=1, ic=nx+1, jc=1, jc=ny+1) are never solved
+         !! and stay exactly 0.
    contains
       procedure, non_overridable :: init => ocean_kappa_shear_init
       procedure, non_overridable :: init_vertex => ocean_kappa_shear_init_vertex
@@ -223,9 +196,8 @@ contains
    ! =================================================================
 
    subroutine ocean_kappa_shear_init(this, grid, nz_ml)
-      !! Allocate the persistent fields.  Always allocates (configure
-      !! runs after init, so `enable` is not known yet); the off-cost
-      !! is the f_centre + two interface fields.
+      !! Allocate the persistent fields.  Always allocates (configure runs after init, so
+      !! `enable` is not yet known); the off-cost is the f_centre + two interface fields.
       class(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -244,11 +216,10 @@ contains
    end subroutine ocean_kappa_shear_init
 
    subroutine ocean_kappa_shear_init_vertex(this, grid, nz_ml)
-      !! Allocate the vertex-mode corner fields and set `at_vertex`.
-      !! Called at CONFIGURE time (after `init`, before `enter_data`) —
-      !! deliberately NOT from `init`, so the (nx+1,ny+1,nz+1) corner
-      !! carrier is only ever allocated when the vertex form is actually
-      !! selected (~327 MB at 1000x800x50).
+      !! Allocate the vertex-mode corner fields and set `at_vertex`.  Called at CONFIGURE time
+      !! (after `init`, before `enter_data`), deliberately NOT from `init`, so the
+      !! (nx+1,ny+1,nz+1) corner carrier is only allocated when the vertex form is selected
+      !! (~327 MB at 1000x800x50).
       class(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: nz_ml
@@ -268,9 +239,8 @@ contains
    subroutine ocean_kappa_shear_destroy(this)
       class(ocean_kappa_shear_t), intent(inout) :: this
       this%is_init = .false.
-      ! Reset the vertex arming with the fields it gates — a destroy ->
-      ! re-init resurrection must not leave `at_vertex` pointing at
-      ! deallocated corner fields.
+      ! Reset the vertex arming with the fields it gates: a destroy -> re-init must not leave
+      ! `at_vertex` pointing at deallocated corner fields.
       this%at_vertex = .false.
       if (allocated(this%f_centre)) deallocate (this%f_centre)
       if (allocated(this%kd_int)) deallocate (this%kd_int)
@@ -334,9 +304,9 @@ contains
    end subroutine ocean_kappa_shear_exit_data_impl
 
    subroutine ocean_kappa_shear_set_f_centre(this, grid, f_0, beta, y_ref)
-      !! Fill `f_centre` with the beta-plane Coriolis magnitude at cell
-      !! centres: |f_0 + beta*(y - y_ref)|.  Mirrors EPBL's
-      !! `set_f_centre`.  Call after `init`, before `enter_data`.
+      !! Fill `f_centre` with the beta-plane Coriolis magnitude at cell centres,
+      !! |f_0 + beta*(y - y_ref)|.  Mirrors EPBL's `set_f_centre`.  Call after `init`, before
+      !! `enter_data`.
       class(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: f_0, beta, y_ref
@@ -353,12 +323,11 @@ contains
    end subroutine ocean_kappa_shear_set_f_centre
 
    subroutine ocean_kappa_shear_set_f_corner(this, grid, f_0, beta, y_ref)
-      !! Fill `f_corner` with the SIGNED beta-plane Coriolis at C-grid
-      !! corners: f_0 + beta*(y - y_ref), corner row j at
-      !! y = (j-1-nghost)*dy (half a cell below centre row j — corner
-      !! (i,j) is the SW corner of cell (i,j)).  Bit-identical to
-      !! `metrics_fill_coriolis`'s beta-plane corner fill.  Call after
-      !! `init_vertex`, before `enter_data`.
+      !! Fill `f_corner` with the SIGNED beta-plane Coriolis at C-grid corners,
+      !! f_0 + beta*(y - y_ref), corner row j at y = (j-1-nghost)*dy (half a cell below centre
+      !! row j; corner (i,j) is the SW corner of cell (i,j)).  Bit-identical to
+      !! `metrics_fill_coriolis`'s beta-plane corner fill.  Call after `init_vertex`, before
+      !! `enter_data`.
       class(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: f_0, beta, y_ref
@@ -379,38 +348,30 @@ contains
    ! =================================================================
 
    pure subroutine kappa_shear_merge_into_kv_kt(this, nx, ny, nzp1, kv, kt)
-      !! Fold the kappa-shear diffusivity into the vmix interface
-      !! fields, ADDITIVELY (MOM6 interior-diffusivity semantics).
-      !! Called EVERY stage (the interior closure rewrites kv/kt each
-      !! stage; `kd_int` itself refreshes at thermo cadence).  Interior
-      !! interfaces only — K=1 (bed) and K=nz+1 (surface) stay zero in
-      !! both source and target.
+      !! Fold the kappa-shear diffusivity into the vmix interface fields, ADDITIVELY (MOM6
+      !! interior-diffusivity semantics).  Called EVERY stage (the interior closure rewrites
+      !! kv/kt each stage; `kd_int` itself refreshes at thermo cadence).  Interior interfaces
+      !! only: K=1 (bed) and K=nz+1 (surface) stay zero in both source and target.
       !!
-      !! Vertex mode (`at_vertex`): the CELL-CENTRED kv add is
-      !! suppressed (kv_fac = 0) — the shear viscosity instead reaches
-      !! the momentum solve as the corner field `kd_corner`, routed
-      !! corner→face inside `vdiff_apply_momentum`
-      !! (`kv_corner_source`), never via a tracer point.  Adding it
-      !! here too would double-count (the reference implementation
-      !! zeroes the tracer-point `Kv_shear` when the vertex form is
-      !! selected, for exactly this reason).  `kt` still receives the
-      !! Pass-C tracer-point `kd_int` in both modes.
+      !! Vertex mode (`at_vertex`): the CELL-CENTRED kv add is suppressed (kv_fac = 0); the shear
+      !! viscosity instead reaches the momentum solve as the corner field `kd_corner`, routed
+      !! corner->face inside `vdiff_apply_momentum` (`kv_corner_source`), never via a tracer
+      !! point.  Adding it here too would double-count (MOM6 zeroes the tracer-point `Kv_shear`
+      !! in the vertex form).  `kt` still receives the Pass-C tracer-point `kd_int` in both modes.
       type(ocean_kappa_shear_t), intent(in) :: this
       integer, intent(in) :: nx, ny, nzp1
-         !! Interface-field extents (explicit shape: assumed-shape
-         !! dummies in a `do concurrent` kernel make NVHPC walk the
-         !! descriptor with per-launch memcpys — this runs every stage).
+         !! Interface-field extents (explicit shape: assumed-shape dummies in a `do concurrent`
+         !! kernel make NVHPC walk the descriptor with per-launch memcpys; this runs every stage).
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
-         !! Momentum viscosity at interfaces; gets prandtl_turb*kd
-         !! (column mode) or nothing (vertex mode — see above).
+         !! Momentum viscosity at interfaces; gets prandtl_turb*kd (column mode) or nothing
+         !! (vertex mode, see above).
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
          !! Tracer diffusivity at interfaces; gets kd.
 
       integer :: i, j, k
       real(wp) :: kv_fac
 
-      ! Host-hoisted scalar (bit-identical in column mode: kv_fac IS
-      ! prandtl_turb, same multiply).
+      ! Host-hoisted scalar (bit-identical in column mode: kv_fac IS prandtl_turb).
       kv_fac = this%prandtl_turb
       if (this%at_vertex) kv_fac = 0.0_wp
 
@@ -425,19 +386,16 @@ contains
    ! =================================================================
 
    pure subroutine kappa_shear_compute(grid, this, ms, dt, wet_t, wet_u, wet_v)
-      !! Run kappa-shear over the domain: fill `this%kd_int` (interface
-      !! diffusivity).  Call at thermo cadence with the thermo dt.
-      !! Outer shim: dereferences the tracer-registry c arrays on the
-      !! host (the array-of-DT indirection blocks NVHPC device codegen),
-      !! then forwards to the column kernel.  Velocities reach the
-      !! kernel as the C-grid face arrays, face-averaged to tracer
-      !! points inside (same source as the PP81 interior shear).
+      !! Run kappa-shear over the domain: fill `this%kd_int` (interface diffusivity).  Call at
+      !! thermo cadence with the thermo dt.  Outer shim: dereferences the tracer-registry `c`
+      !! arrays on the host (the array-of-DT indirection blocks NVHPC device codegen), then
+      !! forwards to the column kernel.  Velocities reach the kernel as the C-grid face arrays,
+      !! face-averaged to tracer points inside (same source as the PP81 interior shear).
       !!
-      !! Vertex mode (`at_vertex`): solves the columns at C-grid corners
-      !! from the NATIVE face velocities (no centre average), then
-      !! averages the corner Kd back to tracer points — two kernels with
-      !! `kd_corner` as the required carrier.  Needs the metrics wet
-      !! masks (halo-valid `wet_T` + face masks); fail-loud if absent.
+      !! Vertex mode (`at_vertex`): solves the columns at C-grid corners from the NATIVE face
+      !! velocities (no centre average), then averages the corner Kd back to tracer points: two
+      !! kernels with `kd_corner` as the required carrier.  Needs the metrics wet masks
+      !! (halo-valid `wet_T` + face masks); fail-loud if absent.
       type(hgrid_t), intent(in) :: grid
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -478,24 +436,21 @@ contains
    end subroutine kappa_shear_compute
 
    pure subroutine kappa_shear_column_kernel(grid, this, ms, hT, hS, dt)
-      !! Per-column JHL08 solve.  One `do concurrent (j, i)` over owned
-      !! cells; every column is solved serially in surface-down order.
-      !! Per-thread work is fixed-size `local()` arrays (L1 layout —
-      !! all live in GPU registers, no shared memory); the column solve
-      !! bodies are the same-module pure `!$acc routine seq` helpers below.
+      !! Per-column JHL08 solve.  One `do concurrent (j, i)` over owned cells; every column is
+      !! solved serially in surface-down order.  Per-thread work is fixed-size `local()` arrays
+      !! (all in GPU registers, no shared memory); the column solve bodies are the same-module
+      !! pure `!$acc routine seq` helpers below.
       !!
       !! Pipeline:
-      !!   gather (FLIP global bottom-up -> local surface-down): h
-      !!          (floored), u,v face-averaged to centre, T,S = c (stored concentration).
-      !!   D4 (massless_merge on + column has a vanished layer): build the
-      !!          merge maps, fold vanished layers onto the massive
-      !!          sub-grid (nzc<=nz), solve there, interp kappa/TKE back.
-      !!          Identity columns (none vanished) bypass the merge.
-      !!   precompute: grids, h_Int, boundary length scale, background
-      !!          kappa_0 pre-step tridiagonal, frozen EOS buoyancy
-      !!          derivatives, initial N^2/S^2.
-      !!   outer:  adaptive substepping with predictor-corrector and the
-      !!          Picard inner (kappa,Q) solve.
+      !!   gather (FLIP global bottom-up -> local surface-down): h (floored), u,v face-averaged
+      !!          to centre, T,S = c (stored concentration).
+      !!   massless merge (on + column has a vanished layer): build the merge maps, fold
+      !!          vanished layers onto the massive sub-grid (nzc<=nz), solve there, interpolate
+      !!          kappa/TKE back.  Identity columns (none vanished) bypass the merge.
+      !!   precompute: grids, h_Int, boundary length scale, background kappa_0 pre-step
+      !!          tridiagonal, frozen EOS buoyancy derivatives, initial N^2/S^2.
+      !!   outer:  adaptive substepping with predictor-corrector and the Picard inner
+      !!          (kappa,Q) solve.
       !!   scatter (FLIP back): kappa_avg -> kd_int, 0 at bed/surface.
       type(hgrid_t), intent(in) :: grid
       type(ocean_kappa_shear_t), intent(inout) :: this
@@ -517,9 +472,9 @@ contains
       ! precomputed interface/layer grids
       real(wp) :: idz_s(NZL), idz_int_s(NZLI), hint_s(NZLI), il2_s(NZLI)
       real(wp) :: kappa_avg_sd(NZLI), tke_avg_sd(NZLI)
-      ! D4 massless-merge per-column scratch (+9 arrays: 8 real, 1 int).
-      ! kc/kf are the merge maps; hc/uc/vc/tc/sc the merged column;
-      ! kappa_c/tke_c the merged-grid interface outputs before interp.
+      ! Massless-merge per-column scratch (+9 arrays: 8 real, 1 int).  kc/kf are the merge maps;
+      ! hc/uc/vc/tc/sc the merged column; kappa_c/tke_c the merged-grid interface outputs
+      ! before interpolation.
       real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL)
       real(wp) :: kappa_c(NZLI), tke_c(NZLI), kf(NZL + 1)
       integer :: kc(NZL + 1)
@@ -544,8 +499,8 @@ contains
 
          if (ms%wet_mask(i, j) > 0.0_wp) then
             ! ---- Gather with the index flip (local k=1 = surface) ----
-            ! global layer (kg = nz+1-k) -> local layer k.  Gather RAW
-            ! thickness; the I1 precheck below decides floor vs merge.
+            ! global layer (kg = nz+1-k) -> local layer k.  Gather RAW thickness; the precheck
+            ! below decides floor vs merge.
             do k = 1, nz
                kg = nz + 1 - k
                h_sd(k) = ms%h_layer(i, j, kg)
@@ -555,9 +510,8 @@ contains
                                  ms%v_face_y_layer(i, j + 1, kg))
             end do
 
-            ! ---- I1 precheck (cheap, per column): merge only when the
-            ! knob is on AND the column actually carries a vanished layer.
-            ! Identity columns bypass the merge machinery entirely, so
+            ! ---- Identity precheck (cheap, per column): merge only when the knob is on AND the
+            ! column carries a vanished layer.  Identity columns bypass the merge machinery, so
             ! knob-on is bit-identical to knob-off on healthy envelopes.
             do_merge = .false.
             if (merge_on) then
@@ -572,9 +526,8 @@ contains
             f2_val = this%f_centre(i, j)*this%f_centre(i, j)
 
             if (do_merge) then
-               ! ---- D4 merge path: raw thickness, T/S back-out with the
-               ! div-eps armour (hT = T*h, so hT/h recovers the layer mean
-               ! even for a vanished layer).
+               ! ---- Merge path: raw thickness, T/S back-out with the div-eps armour (hT = T*h,
+               ! so hT/h recovers the layer mean even for a vanished layer).
                do k = 1, nz
                   kg = nz + 1 - k
                   t_sd(k) = hT(i, j, kg)
@@ -602,9 +555,8 @@ contains
                call massless_interp_back(kappa_c, kc, kf, nz, kappa_avg_sd)
                call massless_interp_back(tke_c, kc, kf, nz, tke_avg_sd)
             else
-               ! ---- Existing path (knob off, or knob on + healthy column):
-               ! blunt gather floor at H_VANISHED, solve on nz.  Bitwise
-               ! identical to pre-D4 behaviour.
+               ! ---- Floor path (knob off, or knob on + healthy column): gather floor at
+               ! H_VANISHED, solve on nz.
                do k = 1, nz
                   kg = nz + 1 - k
                   hk = max(h_sd(k), H_VANISHED)
@@ -617,8 +569,8 @@ contains
                call ks_precompute(nz, this%lz_rescale, h_sd, &
                                   idz_s, idz_int_s, hint_s, il2_s)
 
-               ! ---- Adaptive outer solve (background pre-step + EOS
-               !      buoyancy derivatives are done inside) ----
+               ! ---- Adaptive outer solve (background pre-step + EOS buoyancy derivatives are
+               !      done inside) ----
                call ks_solve_column(nz, dt, f2_val, this%rho0, &
                                     this%ri_crit, this%shearmix_rate, &
                                     this%fri_curvature, this%c_n, this%c_s, &
@@ -648,34 +600,26 @@ contains
    end subroutine kappa_shear_column_kernel
 
    ! =================================================================
-   ! Vertex (corner) form — MOM6 VERTEX_SHEAR.
-   ! Corner (ic,jc) is the SW corner of cell (ic,jc): its four cells
-   ! are SW=(ic-1,jc-1), SE=(ic,jc-1), NW=(ic-1,jc), NE=(ic,jc); its
-   ! four faces are u-faces (ic,jc-1)/(ic,jc) and v-faces
-   ! (ic-1,jc)/(ic,jc).  (MOM6's corner (I,J) is the NE corner of cell
-   ! (i,j); the translation is (I,J) -> (ic,jc) = (I+1,J+1).)
+   ! Vertex (corner) form, MOM6 VERTEX_SHEAR.
+   ! Corner (ic,jc) is the SW corner of cell (ic,jc): its four cells are SW=(ic-1,jc-1),
+   ! SE=(ic,jc-1), NW=(ic-1,jc), NE=(ic,jc); its four faces are u-faces (ic,jc-1)/(ic,jc) and
+   ! v-faces (ic-1,jc)/(ic,jc).  (MOM6's corner (I,J) is the NE corner of cell (i,j); the
+   ! translation is (I,J) -> (ic,jc) = (I+1,J+1).)
    ! =================================================================
 
    pure subroutine ks_gather_corner(nx, ny, nz, ic, jc, h_layer, u_face, &
                                     v_face, hT, hS, wet_t, wet_u, wet_v, &
                                     h_sd, u_sd, v_sd, t_sd, s_sd)
-      !! Assemble the surface-down column at corner (ic,jc) from the
-      !! 2x2 cell patch + 4 adjacent faces (JHL08 vertex form; the
-      !! interpolation recipes of the reference implementation):
-      !!   u,v : 2-point THICKNESS-weighted average across the corner,
-      !!         with the face thickness itself a mask-weighted 2-cell
-      !!         average (recomputed inline — deterministic, so the
-      !!         repeated evaluation is bitwise identical to MOM6's
-      !!         precomputed h_at_u/h_at_v Pass A, non-OBC-bug form).
-      !!   T,S : 4-cell mask-AND-thickness-weighted average.  The
-      !!         registry stores the concentration c, so the corner value
-      !!         is sum(wet*h*c)/sum(wet*h).
-      !!   h   : 4-cell mask-weighted average (no thickness weight —
-      !!         it IS the thickness).
-      !! Returns RAW h (no floor) — the caller decides floor vs
-      !! massless-merge exactly as the column path does.  The deliberate
-      !! (SW+NE)+(SE+NW) bracketing is reproducible-sum ordering — do
-      !! not reassociate.
+      !! Assemble the surface-down column at corner (ic,jc) from the 2x2 cell patch + 4 adjacent
+      !! faces (JHL08 vertex form):
+      !!   u,v : 2-point THICKNESS-weighted average across the corner, with the face thickness
+      !!         itself a mask-weighted 2-cell average (recomputed inline; deterministic, so
+      !!         bitwise identical to MOM6's precomputed h_at_u/h_at_v Pass A).
+      !!   T,S : 4-cell mask-AND-thickness-weighted average.  The registry stores the
+      !!         concentration c, so the corner value is sum(wet*h*c)/sum(wet*h).
+      !!   h   : 4-cell mask-weighted average (no thickness weight; it IS the thickness).
+      !! Returns RAW h (no floor); the caller decides floor vs massless-merge as the column path
+      !! does.  The (SW+NE)+(SE+NW) bracketing is reproducible-sum ordering: do not reassociate.
       !$acc routine seq
       integer, intent(in) :: nx, ny, nz, ic, jc
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -734,8 +678,8 @@ contains
          s_sd(k) = (((w_sw*h_sw)*hS(ic - 1, jc - 1, kg) + (w_ne*h_ne)*hS(ic, jc, kg)) + &
                     ((w_se*h_se)*hS(ic, jc - 1, kg) + (w_nw*h_nw)*hS(ic - 1, jc, kg)))*i_hwt
 
-         ! 4-cell mask-weighted thickness (mean of the WET cells only —
-         ! a partially-wet corner is not diluted by land zeros).
+         ! 4-cell mask-weighted thickness (mean of the WET cells only; a partially-wet corner is
+         ! not diluted by land zeros).
          h_sd(k) = hwt/((w_sw + w_ne) + (w_se + w_nw) + MASK_SUM_EPS)
       end do
    end subroutine ks_gather_corner
@@ -743,21 +687,17 @@ contains
    pure subroutine kappa_shear_vertex_kernel(this, nx, ny, nz, dt, h_layer, &
                                              u_face, v_face, hT, hS, &
                                              wet_t, wet_u, wet_v)
-      !! Per-CORNER JHL08 solve (MOM6 vertex form, Pass B).  One
-      !! `do concurrent (jc, ic)` over the interior corners
-      !! [2,nx]x[2,ny] — the set whose full 2x2 cell patch exists
-      !! in-array, which covers every corner any owned tracer cell
-      !! needs (nghost >= 1).  Ring corners stay 0.
+      !! Per-CORNER JHL08 solve (MOM6 vertex form, Pass B).  One `do concurrent (jc, ic)` over
+      !! the interior corners [2,nx]x[2,ny], the set whose full 2x2 cell patch exists in-array
+      !! (covers every corner any owned tracer cell needs, nghost >= 1).  Ring corners stay 0.
       !!
-      !! Per corner: activity test = ANY adjacent velocity face open
-      !! (NOT the 4-cell corner mask — a coastline corner with 1-3 wet
-      !! cells IS solved, from the mask-weighted average of the wet
-      !! cells); gather (`ks_gather_corner`); non-finite guard (an
-      !! unfilled OBC ghost corner must yield kd=0, not a laundered
-      !! clamp value); floor-or-merge exactly as the column path; the
-      !! SAME shared column solve (`ks_precompute` + `ks_solve_column`);
-      !! scatter into `kd_corner` with the surface-down -> bottom-up
-      !! flip.  f^2 is taken straight at the corner (no averaging).
+      !! Per corner: activity test = ANY adjacent velocity face open (NOT the 4-cell corner mask:
+      !! a coastline corner with 1-3 wet cells IS solved, from the mask-weighted average of the
+      !! wet cells); gather (`ks_gather_corner`); non-finite guard (an unfilled OBC ghost corner
+      !! must yield kd=0, not a laundered clamp value); floor-or-merge as the column path; the
+      !! SAME shared column solve (`ks_precompute` + `ks_solve_column`); scatter into
+      !! `kd_corner` with the surface-down -> bottom-up flip.  f^2 is taken straight at the
+      !! corner (no averaging).
       type(ocean_kappa_shear_t), intent(inout) :: this
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt
@@ -806,11 +746,9 @@ contains
                                   v_face, hT, hS, wet_t, wet_u, wet_v, &
                                   h_sd, u_sd, v_sd, t_sd, s_sd)
 
-            ! ---- Non-finite guard (OBC ghost-corner armour).  max()
-            ! and comparisons LAUNDER/skip NaN under relaxed FP, so an
-            ! explicit finite check is the only reliable gate; a corrupt
-            ! gather yields kd=0 for this corner, never a plausible
-            ! laundered value. ----
+            ! ---- Non-finite guard (OBC ghost-corner armour).  max() and comparisons
+            ! LAUNDER/skip NaN under relaxed FP, so an explicit finite check is the only reliable
+            ! gate; a corrupt gather yields kd=0 for this corner. ----
             col_ok = .true.
             do k = 1, nz
                if (.not. (ieee_is_finite(h_sd(k)) .and. &
@@ -821,8 +759,8 @@ contains
             end do
 
             if (col_ok) then
-               ! ---- I1 precheck: merge only when the knob is on AND the
-               ! corner column actually carries a vanished layer.
+               ! ---- Identity precheck: merge only when the knob is on AND the corner column
+               ! carries a vanished layer.
                do_merge = .false.
                if (merge_on) then
                   do k = 1, nz
@@ -833,8 +771,8 @@ contains
                   end do
                end if
 
-               ! f^2 straight at the corner — f is natively a corner
-               ! quantity on the C-grid (signed; square it).
+               ! f^2 straight at the corner (f is natively a corner quantity on the C-grid;
+               ! signed, square it).
                f2_val = this%f_corner(ic, jc)*this%f_corner(ic, jc)
 
                if (do_merge) then
@@ -858,9 +796,8 @@ contains
                   call massless_interp_back(kappa_c, kc, kf, nz, kappa_avg_sd)
                   call massless_interp_back(tke_c, kc, kf, nz, tke_avg_sd)
                else
-                  ! Blunt gather floor at H_VANISHED, solve on nz —
-                  ! mirrors the column path (T,S need no back-out: the
-                  ! gather already returns layer values).
+                  ! Floor at H_VANISHED, solve on nz, as the column path (T,S need no back-out:
+                  ! the gather already returns layer values).
                   do k = 1, nz
                      h_sd(k) = max(h_sd(k), H_VANISHED)
                   end do
@@ -881,9 +818,8 @@ contains
             end if
          end if
 
-         ! ---- Scatter with the flip; force exact 0 at bed + surface.
-         ! No mask multiply here (the non-bug store): land is handled by
-         ! the activity test, and Pass C masks the tracer-point output. ----
+         ! ---- Scatter with the flip; force exact 0 at bed + surface.  No mask multiply here:
+         ! land is handled by the activity test, and Pass C masks the tracer-point output. ----
          do k = 1, nz + 1
             kg = nz + 2 - k
             this%kd_corner(ic, jc, kg) = kappa_avg_sd(k)
@@ -895,23 +831,18 @@ contains
 
    pure subroutine kappa_shear_vertex_scatter(nx, ny, nzp1, geometric, kdmin, &
                                               wet_t, kd_corner, kd_int, tke_int)
-      !! Corner -> tracer-point averaging (MOM6 vertex form, Pass C).
-      !! Cell (i,j) reads its four corners SW=(i,j), SE=(i+1,j),
-      !! NW=(i,j+1), NE=(i+1,j+1) — a read-only corner stencil into an
-      !! own-cell write, safe as its own `do concurrent` but NEVER
-      !! fusable with the corner solve (`kd_corner` is the required
-      !! snapshot).  Two modes:
+      !! Corner -> tracer-point averaging (MOM6 vertex form, Pass C).  Cell (i,j) reads its four
+      !! corners SW=(i,j), SE=(i+1,j), NW=(i,j+1), NE=(i+1,j+1): a read-only corner stencil into
+      !! an own-cell write, safe as its own `do concurrent` but NEVER fusable with the corner
+      !! solve (`kd_corner` is the required snapshot).  Two modes:
       !!   arithmetic (default): 0.25 * ((SW+NE) + (NW+SE))
-      !!   geometric:  4th root of the product of the four corner
-      !!     values, each floored at `kdmin` first — a geometric mean is
-      !!     0 if ANY factor is 0, which would otherwise blank Kd along
-      !!     every shear-zone edge.  The floor applies to the CORNER
-      !!     values only, never the output: a land cell still gets
-      !!     exactly 0 via the wet_t multiply.
-      !! Endpoints (bed K=1, surface K=nzp1) are forced to exactly 0.
-      !! `tke_int` is zeroed — the vertex form does not carry a
-      !! cell-centred TKE (corner TKE deliberately not materialised).
-      !! Bracketing is reproducible-sum ordering; keep literal.
+      !!   geometric:  4th root of the product of the four corner values, each floored at `kdmin`
+      !!     first (a geometric mean is 0 if ANY factor is 0, which would blank Kd along every
+      !!     shear-zone edge).  The floor applies to the CORNER values only, never the output: a
+      !!     land cell still gets exactly 0 via the wet_t multiply.
+      !! Endpoints (bed K=1, surface K=nzp1) are exactly 0.  `tke_int` is zeroed (the vertex
+      !! form does not carry a cell-centred TKE).  Bracketing is reproducible-sum ordering; keep
+      !! literal.
       integer, intent(in) :: nx, ny, nzp1
       logical, intent(in) :: geometric
       real(wp), intent(in) :: kdmin
@@ -970,10 +901,9 @@ contains
 
    pure subroutine ks_precompute(nz, lz_rescale, h_sd, &
                                  idz_o, idz_int_o, hint_o, il2_o)
-      !! Build the thickness-derived interface grids that the iteration
-      !! reuses: 1/h, the interface 1/dz, the harmonic-mean interface FV
-      !! cell thicknesses h_Int (Sum h_Int = Sum h), and the inverse
-      !! boundary length scale squared (design doc section 5.1).
+      !! Build the thickness-derived interface grids that the iteration reuses: 1/h, the
+      !! interface 1/dz, the harmonic-mean interface FV cell thicknesses h_Int (Sum h_Int =
+      !! Sum h), and the inverse boundary length scale squared.
       !$acc routine seq
       integer, intent(in) :: nz
       real(wp), intent(in) :: lz_rescale
@@ -1035,12 +965,10 @@ contains
                                       dbuoy_t, dbuoy_s, h_sd, idz_int_s, &
                                       u0, v0, t0, s0, kappa_ps, &
                                       u_o, v_o, t_o, s_o, c1_o, n2_o, s2_o)
-      !! Mix (u0,v0,T0,S0) implicitly with `kappa_ps` over `dt_now`,
-      !! restricted to the layer band [ks,ke], and recompute N^2/S^2 at
-      !! interfaces (band edges blend mixed inside / original outside).
-      !! Backward-Euler tridiagonal; no-slip for u,v iff the band
-      !! reaches the bed (ke==nz), insulating T,S.  N^2 floored at 0
-      !! (design doc section 5.5).
+      !! Mix (u0,v0,T0,S0) implicitly with `kappa_ps` over `dt_now`, restricted to the layer
+      !! band [ks,ke], and recompute N^2/S^2 at interfaces (band edges blend mixed inside /
+      !! original outside).  Backward-Euler tridiagonal; no-slip for u,v iff the band reaches
+      !! the bed (ke==nz), insulating T,S.  N^2 floored at 0.
       !$acc routine seq
       integer, intent(in) :: nz, ks, ke
       real(wp), intent(in) :: dt_now, vel_underflow
@@ -1179,12 +1107,10 @@ contains
                                      tke_o, kappa_o, &
                                      ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
                                      dk_sc, ck_sc, ild2_sc)
-      !! The inner Picard solve (design doc section 5.4): alternate a TKE
-      !! tridiagonal sweep (Dirichlet surface, e1 tail below the deepest
-      !! active interface) with a kappa tridiagonal sweep (smooth
-      !! truncation ramp + active-range tracking) until the Picard
-      !! increment converges.  Scratch arrays are supplied by the caller
-      !! to avoid double-allocating per-thread stack.
+      !! The inner Picard solve: alternate a TKE tridiagonal sweep (Dirichlet surface, e1 tail
+      !! below the deepest active interface) with a kappa tridiagonal sweep (smooth truncation
+      !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
+      !! supplied by the caller to avoid double-allocating per-thread stack.
       !$acc routine seq
       integer, intent(in) :: nz, max_inner_it
       real(wp), intent(in) :: tke_min, f2_val
@@ -1255,10 +1181,8 @@ contains
       ke_kp = nz
 
       do it = 1, max_inner_it
-         ! (a) TKE tridiagonal sweep.  ke_tke is an INTERFACE index
-         ! (1..nz+1; bed = nz+1), so the clamp is nz+1 and the bed
-         ! Dirichlet branch fires at ke_tke == nz+1 (design doc 5.4a,
-         ! ambiguity #6 — "0-based nz" = the bed interface = local nz+1).
+         ! (a) TKE tridiagonal sweep.  ke_tke is an INTERFACE index (1..nz+1; bed = nz+1), so the
+         ! clamp is nz+1 and the bed Dirichlet branch fires at ke_tke == nz+1.
          ke_tke = min(max(ke_kap, ke_kp) + 1, nz + 1)
          do k = 1, min(ke_tke, nz)
             aq_sc(k) = (0.5_wp*(kappa_o(k) + kappa_o(k + 1)) + kappa_0)*idz_s(k)
@@ -1420,11 +1344,9 @@ contains
                                 kappa_out_s, kappa_src_s, local_src_s, &
                                 local_src_avg_s, ks_kap, ke_kap, &
                                 idz_int_s) result(dt_now_r)
-      !! Largest dt_test <= dt_rem such that, after mixing for
-      !! 0.5*dt_test with `kappa_out_s`, the regenerated source stays
-      !! within the tolerance bands of the accepted-state source
-      !! (design doc section 5.3): a halving pass followed by a 5-step
-      !! refinement pass.
+      !! Largest dt_test <= dt_rem such that, after mixing for 0.5*dt_test with `kappa_out_s`, the
+      !! regenerated source stays within the tolerance bands of the accepted-state source: a
+      !! halving pass followed by a 5-step refinement pass.
       !$acc routine seq
       integer, intent(in) :: nz, itt_outer, max_substep_it, ks_kap, ke_kap
       real(wp), intent(in) :: dt_rem, ri_crit, shearmix_rate, fri_curvature
@@ -1551,12 +1473,10 @@ contains
                                    h_sd, u_sd, v_sd, t_sd, s_sd, &
                                    idz_s, idz_int_s, hint_s, il2_s, &
                                    kappa_avg_sd, tke_avg_sd)
-      !! Full JHL08 column solve in surface-down indices (design doc
-      !! section 5.1-5.2): background kappa_0 pre-step (no-slip bed for
-      !! u,v; insulating T,S), frozen interface buoyancy derivatives,
-      !! e1 tail recursion, then the adaptive predictor-corrector outer
-      !! loop driving the Picard inner solve.  Returns the time-mean
-      !! diffusivity `kappa_avg_sd` and TKE `tke_avg_sd` over dt.
+      !! Full JHL08 column solve in surface-down indices: background kappa_0 pre-step (no-slip
+      !! bed for u,v; insulating T,S), frozen interface buoyancy derivatives, e1 tail recursion,
+      !! then the adaptive predictor-corrector outer loop driving the Picard inner solve.
+      !! Returns the time-mean diffusivity `kappa_avg_sd` and TKE `tke_avg_sd` over dt.
       !$acc routine seq
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
@@ -1650,8 +1570,8 @@ contains
          end do
       end if
 
-      ! ---- Frozen interface buoyancy derivatives (design 5.1) ----
-      ! Pressure accumulates downward (surface-relative, p(1)=0 -> D10);
+      ! ---- Frozen interface buoyancy derivatives ----
+      ! Pressure accumulates downward (surface-relative, p(1)=0);
       ! dbuoy_dX = -(g/rho0) drho_dX = g*rho0*dSV_dX.
       dbuoy_t(1) = 0.0_wp
       dbuoy_s(1) = 0.0_wp
@@ -1771,10 +1691,9 @@ contains
             end do
          end if
 
-         ! local_src for the adaptive-dt bands (design doc 5.4d): the
-         ! K_src term, the kappa_0 background-change term, and the
-         ! kappa diffusive-spreading term (added only when it is
-         ! positive — a net inflow into the interface).
+         ! local_src for the adaptive-dt bands: the K_src term, the kappa_0 background-change
+         ! term, and the kappa diffusive-spreading term (added only when it is positive, a net
+         ! inflow into the interface).
          local_src(1) = 0.0_wp
          local_src(nz + 1) = 0.0_wp
          do kk = 2, nz
@@ -1909,9 +1828,8 @@ contains
    end subroutine ks_solve_column
 
    pure function ocean_kappa_shear_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the kappa-shear slot
-      !! (0 when unallocated). One arr_bytes term per array — add a
-      !! term here when a new allocatable joins the type.
+      !! Counted allocatable footprint of the kappa-shear slot (0 when unallocated).  One
+      !! `arr_bytes` term per array: add a term here when a new allocatable joins the type.
       class(ocean_kappa_shear_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%f_centre) &

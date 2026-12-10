@@ -5,9 +5,9 @@
 
    pure function rdb_sm_erfc(x_sm) result(y_sm)
       !! Complementary error function.  NaN -> NaN, `+Inf` -> 0, `-Inf` -> 2,
-      !! x > 27.3 -> 0 (the true value is below 1e-324); a result below `tiny` is
-      !! exactly 0.  <= 7 ulp (relative
-      !! error <= 1e-15 measured over the range; two Horner chains and a quotient).
+      !! x > 27.3 -> 0 (the true value is below 1e-324); a result below `tiny` is exactly 0.
+      !! <= 7 ulp (relative error <= 1e-15 measured over the range; two Horner chains and a
+      !! quotient).
       !! |x| < 0.5: 1 - x*E(x**2), E a degree-11 fit of erf(sqrt(v))/sqrt(v).
       !! 0.5 <= |x| < 4: exp(-x**2) R(x), R = exp(x**2) erfc(x) a (6,6) rational
       !! fit on [0.5,2] and on [2,4]; |x| >= 4: exp(-x**2)/(|x| sqrt(pi)) (1 + w F(w)),

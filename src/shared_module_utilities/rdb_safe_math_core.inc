@@ -20,8 +20,9 @@
 ! SPECIAL VALUES propagate: NaN in gives NaN out, never a finite sentinel.  Each
 ! procedure tests ieee_is_nan / ieee_is_finite BEFORE any exponent extraction or
 ! integer conversion (exponent() of a non-finite value is garbage on a device).
-! THE FLUSH RULE.  No procedure returns a subnormal result: every result with
-! |r| < tiny(1.0_wp) is returned as exactly zero (the sign of a flushed zero is not guaranteed: ifx returns +0 where gfortran keeps the sign), through rdb_sm_flush below
+! THE FLUSH RULE.  No procedure returns a subnormal result: every result with |r| < tiny(1.0_wp)
+! is returned as exactly zero through rdb_sm_flush below (the sign of a flushed zero is not
+! guaranteed: ifx returns +0 where gfortran keeps the sign).
 ! (exp, pow and erfc flush their own underflow the same way).  Compilers that flush
 ! denormals (nvfortran -fast) and compilers that do not therefore agree bitwise on
 ! results.  ARGUMENTS: a subnormal argument is not specially treated except by log
@@ -38,8 +39,8 @@
 ! (the erfc range split).  Fitted tables: tools/gen_safe_math_coeffs.py.
 
    pure function rdb_sm_flush(r_sm) result(y_sm)
-      !! The flush rule: a result with |r| < `tiny` becomes zero (sign of a flushed zero not guaranteed); NaN and
-      !! non-finite values pass through.
+      !! The flush rule: a result with |r| < `tiny` becomes zero (sign of a flushed zero not
+      !! guaranteed); NaN and non-finite values pass through.
       !$acc routine seq
       real(wp), intent(in) :: r_sm
       real(wp) :: y_sm
@@ -83,8 +84,9 @@
       !! (|c| <= ~2e-5: erfc hands in up to 1.1e-5, pow below one ulp of the
       !! head, so |r| stays within ln2/2 + |c| where the polynomial is accurate; pass
       !! 0 for plain exp).  A result below `tiny` is returned as exactly 0.
-      !! `x` is reduced by k*ln2 (k = nearest integer) with the split ln2, `c` is added to the REDUCED argument, so the
-      !! pair (x, c) carries a double-double exponent through (see `rdb_sm_pow`).
+      !! `x` is reduced by k*ln2 (k = nearest integer) with the split ln2, and `c` is added to
+      !! the REDUCED argument, so the pair (x, c) carries a double-double exponent through (see
+      !! `rdb_sm_pow`).
       !$acc routine seq
       real(wp), intent(in) :: x_sm, c_sm
       real(wp) :: y_sm
@@ -193,12 +195,9 @@
             p_sm = p_sm*u_sm + SM_LOG_C(i_sm)
          end do
          kr_sm = real(k_sm, wp)
-         ! log m = 2f + 2 f u (1/3 + u/5 + ...): the head 2f is exact, the 1% tail
-         ! carries the polynomial rounding; k ln2 joins as head + tail.  Three
-         ! statements on purpose: nvfortran -O3 re-associated the same four terms
-         ! written as ONE expression (-Mnofprelaxed restored it), which moved the
-         ! result by 1 ulp; split like this, the golden table holds at -O3 -fast
-         ! with no extra flag.
+         ! log m = 2f + 2 f u (1/3 + u/5 + ...): the head 2f is exact, the 1% tail carries the
+         ! polynomial rounding; k ln2 joins as head + tail.  Three statements on purpose: written
+         ! as ONE expression nvfortran -O3 re-associated the terms and moved the result 1 ulp.
          s_sm = kr_sm*SM_LN2_HI + 2.0_wp*f_sm
          w_sm = (2.0_wp*f_sm)*u_sm*p_sm + kr_sm*SM_LN2_LO
          y_sm = s_sm + w_sm

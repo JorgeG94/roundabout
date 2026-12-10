@@ -13,14 +13,19 @@
 !!
 !! * `dh > 0` (rain, snow, runoff, ice melt): `h(kt) += dh`, `kt` the first LIVE layer at or
 !!   below `k_top` (`rdb_vl_first_live`).
-!! * `dh < 0` (evaporation, freezing): take `min(left, f*h_k, h_k - 2*H_VANISHED)` from each live layer going DOWN
-!!   from `kt`, `f = fw_evap_cfl_limit` (0.8), until the request is met.  The unmet remainder of a
-!!   thin top layer is thus passed down the column ("the unused mass loss is passed down through
-!!   the column", the usual `EVAP_CFL_LIMIT` rule).  Each layer also keeps at least `2*H_VANISHED` (`fw_mass_take`), so no
-!!   withdrawal empties a layer and strands its dissolved content.  A column whose whole live
-!!   stack cannot supply the request is CLAMPED (every live layer left at `(1-f)*h` or `2*H_VANISHED`), COUNTED, and the count makes the
-!!   step fail loud, rank-uniformly (one int64 reduction), because a clamped withdrawal no longer
-!!   matches the tracked mass source.  A non-finite `dh` is counted the same way.
+!! * `dh < 0` (evaporation, freezing): take `min(left, f*h_k, h_k - 2*H_VANISHED)` from each live
+!!   layer going DOWN from `kt`, `f = fw_evap_cfl_limit` (0.8), until the request is met, so the
+!!   unmet remainder of a thin top layer is passed down the column (the usual `EVAP_CFL_LIMIT`
+!!   rule).  Each layer keeps at least `2*H_VANISHED` (`fw_mass_take`), so no withdrawal empties
+!!   a layer and strands its dissolved content.  A column whose whole live stack cannot supply
+!!   the request is CLAMPED (every live layer left at `(1-f)*h` or `2*H_VANISHED`) and COUNTED;
+!!   any count makes the step fail loud, rank-uniformly (one int64 reduction), because a clamped
+!!   withdrawal no longer matches the tracked mass source.  A non-finite `dh` is counted the same.
+!! * The mass step reads `fw_net`, never the raw components: bulk forcing rewrites `lprec`/`evap`
+!!   at the start of every outer step while the assembly happens at the end of the thermo step,
+!!   so reading the components would spend step n+1's P - E against step n's salt flux and
+!!   enthalpy.  Reading the snapshot (and its seam-exchanged ghosts) also keeps `h` in the ghost
+!!   columns bit-identical to the neighbour's owned ones.
 !! * The mass step reads `fw_net`, never the raw components: bulk forcing rewrites `lprec`/`evap`
 !!   at the start of every outer step while the assembly happens at the end of the thermo step, so
 !!   a kernel reading the components would spend step n+1's P - E against step n's salt flux and
@@ -30,14 +35,11 @@
 !! ## Tracers
 !!
 !! * **Temperature is not touched.**  Every mass flux enters or leaves at the temperature of the
-!!   layer it touches (rain, snow and liquid runoff at the sea-surface temperature, evaporation
-!!   and the pass-down withdrawal at the layer's own `T`), so `T` keeps its exact bits and the
-!!   heat CONTENT `dh_k * T_k` is booked into `ms%heat_budget_surface`.  The assembler drops
+!!   layer it touches (rain, snow and liquid runoff at the SST, evaporation and the pass-down
+!!   withdrawal at the layer's own `T`), so `T` keeps its exact bits and the heat CONTENT
+!!   `dh_k * T_k` is booked into `ms%heat_budget_surface`.  The assembler drops
 !!   `heat_content_massin/massout` from `Q_heat` under mass so the enthalpy is not counted twice;
-!!   the latent heat of fusion (`q_fus`) stays in `Q_heat`.  The sea-surface-temperature reference
-!!   for the enthalpy of a mass flux (`SST*cp`) is the usual default of the large-scale ocean
-!!   models, and the layer-`T` rule avoids the "concentrate T" absurdity of a layer that loses
-!!   80 % of its volume keeping all its heat.
+!!   the latent heat of fusion (`q_fus`) stays in `Q_heat`.
 !! * **Salinity, pseudo-salt, every passive tracer, ideal age** (dissolved tracers stay behind):
 !!   inflow carries zero concentration and withdrawal takes no tracer, so the content `h*c` is
 !!   unchanged and `c <- c*h0/hn` (`rdb_conc_add_source_mass(c, h0, hn, 0)`): rain dilutes,
@@ -217,7 +219,7 @@ contains
 
       c_thin = 0
       c_pd = 0
-      ! Owned cells: the update, plus the two counts.  The loop RANGE selects them (no in-loop index guard).
+      ! Owned cells: the update, plus the two counts.  The loop RANGE selects them.
       do concurrent(j=nghost + 1:ny - nghost, i=nghost + 1:nx - nghost) local(thin, pd) reduce(+:c_thin, c_pd)
          call fw_mass_column_cell(nx, ny, nz, i, j, dt_over_rho0, cfl, fw_net, wet_mask, k_top, h_layer, &
                                   c_T, heat_budget, fw_dh, fw_passdown, fw_dhT, thin, pd)
