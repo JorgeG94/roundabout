@@ -1,28 +1,19 @@
 !! Gent-McWilliams thickness-diffusion (eddy-induced bolus transport) slot.
 module rdb_ocean_gm
-   !! Gent & McWilliams (1990) / Griffies (1998) skew-flux thickness
-   !! diffusion.  The eddy-induced ("bolus") overturning is realized as a
-   !! layer THICKNESS flux (never an explicit velocity), applied as its OWN
-   !! sequential operator on the CURRENT thickness, after the dynamics of
-   !! every outer step (`rdb_continuity :: continuity_gm_apply`, driven by
-   !! `rdb_ocean_dyn :: run_gm_step`) — mirroring how MOM6 applies its
-   !! `thickness_diffuse` step after the split-RK2 dynamics step, updating
-   !! `h` in place.
+   !! Gent & McWilliams (1990) / Griffies (1998) skew-flux thickness diffusion.  The
+   !! eddy-induced ("bolus") overturning is realized as a layer THICKNESS flux (never an explicit
+   !! velocity), applied as its OWN sequential operator on the CURRENT thickness, after the
+   !! dynamics of every outer step (`rdb_continuity :: continuity_gm_apply`, driven by
+   !! `rdb_ocean_dyn :: run_gm_step`), as MOM6 applies `thickness_diffuse`; `h` is updated in
+   !! place.
    !!
    !! ### Why sequential, not folded
    !!
-   !! The per-face availability cap `h_avail = A·(h − H_VANISHED)/(4·dt)`
-   !! bounds four faces' outflow by
-   !! `h − H_VANISHED`, so `h_new >= H_VANISHED` — but ONLY for the `h` it
-   !! was computed from.  Until 2026-10 this slot computed `uhD` from the
-   !! stage-entry `h` and FOLDED it into the resolved continuity sweeps
-   !! (`gm_fold_x/y`), so the cap bounded the stage-entry thickness and the
-   !! resolved outflow came on top: on the 1-degree Southern Ocean (z*,
-   !! open steps) an 8.6 cm partial bed cell with two open faces onto
-   !! fillers was drained by GM at the cap on all four faces and the
-   !! resolved flux took it to −8.2e-4 m.  Computed here from the thickness
-   !! the dynamics LEFT, the cap bounds what is actually there (prototype:
-   !! `python_prototypes/gm_sequential/gm_sequential.py`).
+   !! The per-face availability cap `h_avail = A·(h − H_VANISHED)/(4·dt)` bounds four faces'
+   !! outflow by `h − H_VANISHED`, so `h_new >= H_VANISHED`, but ONLY for the `h` it was computed
+   !! from.  Folding `uhD` from the stage-entry `h` into the resolved continuity sweeps would let
+   !! the resolved outflow come on top of the capped GM outflow and drive a thin partial bed cell
+   !! negative.  Computed from the thickness the dynamics LEFT, the cap bounds what is there.
    !!
    !! At each u/v face the eddy streamfunction is
    !!     Sfn_unlim = -(KhTh * dy_Cu) * Slope
@@ -48,10 +39,9 @@ module rdb_ocean_gm
    !! >= H_VANISHED); (3) per-layer donor cap.  The donor side is keyed on
    !! the SIGN of `uhtot` (column i when uhtot<=0, else i+1).
    !!
-   !! KhTh is a 2D face field, constant-filled from `[ocean.gm] khth`
-   !! (VarMix/MEKE seam populates it later via +=), CFL-clamped per face.
-   !! `gm_src(nx,ny)` carries the GM PE release (>= 0 for a stable tilted
-   !! column) for future MEKE coupling.
+   !! KhTh is a 2D face field, constant-filled from `[ocean.gm] khth` (the VarMix/MEKE seam adds
+   !! to it via +=), CFL-clamped per face.  `gm_src(nx,ny)` carries the GM PE release (>= 0 for
+   !! a stable tilted column).
    !!
    !! Bottom-up convention (k=1 bed, k=nz surface; interface K=1 bed,
    !! K=nz+1 surface); the slopes slot zeroes the slope at both caps so the
@@ -59,46 +49,31 @@ module rdb_ocean_gm
    !!
    !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
    !!
-   !! Under `z_fixed` a face column is not the whole water column: a layer
-   !! that is an inert FILLER on either side (inside the bed or the ice
-   !! draft) is a WALL for that layer at that face (`metrics%open_u/open_v
-   !! == 0`).  Continuity applies that mask to the resolved flux, and GM
-   !! runs on its own (it does not pass through that mask), so GM must
-   !! build its overturning on the OPEN part of each face column itself.  With the knob on, each face
-   !! first marks its open layers,
+   !! Under `z_fixed` a layer that is an inert FILLER on either side of a face (inside the bed or
+   !! the ice draft) is a WALL for that layer at that face (`metrics%open_u/open_v == 0`).
+   !! Continuity applies that mask to the resolved flux; GM does not pass through it, so GM
+   !! builds its overturning on the OPEN part of each face column itself.  With the knob on,
+   !! each face first marks its open layers,
    !!     ok(k) = open(k) .and. live(h_W(k)) .and. live(h_E(k))
-   !! (`rdb_vl_is_live`, the one vanished-layer predicate), and the
-   !! recurrence then:
+   !! (`rdb_vl_is_live`), and the recurrence then:
    !!
-   !!   * gives a not-`ok` layer ZERO transport and zero availability
-   !!     (`h_avail = 0`, so it adds nothing to `rsum`): the streamfunction
-   !!     is carried UNCHANGED across it, so it is 0 at the BOTTOM of the
-   !!     open column (it starts at 0 at the bed, and the bed-side closed /
-   !!     filler layers cannot change it);
-   !!   * closes the column into the TOPMOST open layer `k_top_open`
-   !!     (`uhD(k_top_open) = -uhtot`) instead of `k = nz`, so the
-   !!     streamfunction is also 0 at the TOP of the open column — the free
-   !!     surface, or the ice base with fillers above it.  The full-column
-   !!     closure into `nz` would push the residual through a filler under
-   !!     the ice, or through a face whose top layer is closed.
+   !!   * gives a not-`ok` layer ZERO transport and zero availability (`h_avail = 0`, so it adds
+   !!     nothing to `rsum`): the streamfunction is carried UNCHANGED across it, so it is 0 at
+   !!     the BOTTOM of the open column;
+   !!   * closes the column into the TOPMOST open layer `k_top_open` (`uhD(k_top_open) = -uhtot`)
+   !!     instead of `k = nz`, so the streamfunction is also 0 at the TOP of the open column (the
+   !!     free surface, or the ice base with fillers above it).
    !!
-   !! Hence `uhD == 0` on every closed face-layer and every filler, and
-   !! `Sum_k uhD = 0` at every face (the open-column integral IS the column
-   !! integral).  With nothing closed `ok` is all-true, `k_top_open = nz`
-   !! and the arithmetic is the full-column form operation for operation.
-   !! The slopes slot zeroes slope / N^2 at every interface not strictly
-   !! inside a face's open column on this path, so `gm_src` (the MEKE
-   !! source) sees only the open column as well.  Knob OFF ⇒ `use_open =
-   !! .false.`, `ok` all-true, the masks are never indexed ⇒ byte-identical.
+   !! Hence `uhD == 0` on every closed face-layer and filler, and `Sum_k uhD = 0` at every face.
+   !! With nothing closed `ok` is all-true, `k_top_open = nz` and the arithmetic is the
+   !! full-column form operation for operation.  The slopes slot zeroes slope / N^2 at every
+   !! interface not strictly inside a face's open column on this path, so `gm_src` sees only the
+   !! open column as well.  Knob OFF => `use_open = .false.`, the masks are never indexed =>
+   !! byte-identical.
    !!
-   !! Non-finite guard: the streamfunction limiters are `min`/`max`
-   !! clamps, which nvfortran's relaxed FP lowers NaN-blind (CLAUDE.md) —
-   !! a NaN slope would come out as a plausible `±rsum` transport.  A
-   !! non-finite slope is therefore read as ZERO slope (no GM at that
-   !! interface) before any clamp sees it; finite inputs are untouched.
-   !!
-   !! Default off (`[ocean.gm] enable=false`) => slot allocated but
-   !! `gm_compute_transports` no-ops => bit-identical.
+   !! Non-finite guard: the streamfunction limiters are `min`/`max` clamps, which nvfortran's
+   !! relaxed FP lowers NaN-blind (CLAUDE.md), so a non-finite slope is read as ZERO slope (no GM
+   !! at that interface) before any clamp sees it; finite inputs are untouched.
    !!
    !! ### FGNV streamfunction (`use_fgnv`)
    !!
@@ -231,11 +206,9 @@ module rdb_ocean_gm
 
       ! ---- 2D GM PE-release source (for MEKE) ----
       real(wp), allocatable :: gm_src(:, :)
-         !! Potential-energy release `-1/4 Sum_k rho0 KH Slope^2 N^2 h`
-         !! (W/m^2-ish; >= 0 for a stable tilted column), `(nx,ny)`.
-         !! CARRIED state: filled after the dynamics of step n, read by
-         !! `meke_step` at the top of step n+1, so it is in the restart
-         !! registry (`gm_src`).
+         !! Potential-energy release `-1/4 Sum_k rho0 KH Slope^2 N^2 h` (W/m^2-ish; >= 0 for a
+         !! stable tilted column), `(nx,ny)`.  CARRIED state: filled after the dynamics of step n,
+         !! read by `meke_step` at the top of step n+1, so it is in the restart registry (`gm_src`).
    contains
       procedure, non_overridable :: init => ocean_gm_init
       procedure, non_overridable :: destroy => ocean_gm_destroy
@@ -247,10 +220,8 @@ module rdb_ocean_gm
 contains
 
    subroutine ocean_gm_init(this, grid, nz_ml)
-      !! Allocate the 2D face KhTh fields, per-layer face transports, and
-      !! the `gm_src` PE-release diagnostic.  Always allocates (configure
-      !! runs after init); host allocation (no `do concurrent` before
-      !! enter_data).
+      !! Allocate the 2D face KhTh fields, per-layer face transports and `gm_src`.  Always
+      !! allocates (configure runs after init); host allocation.
       class(ocean_gm_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -292,8 +263,8 @@ contains
    end subroutine ocean_gm_destroy
 
    subroutine ocean_gm_enter_data(this)
-      ! Poly TBP delegating to a `type(...)`-arg `_impl` (AMD-crash rule:
-      ! bare polymorphic `copyin(this)` maps the stack descriptor).
+      ! Poly TBP delegating to a `type(...)`-arg `_impl` (bare polymorphic `copyin(this)` maps
+      ! the stack descriptor, which crashes on AMD).
       class(ocean_gm_t), intent(inout) :: this
       select type (this)
       type is (ocean_gm_t)
@@ -338,10 +309,8 @@ contains
       !! module docstring).  No-op when disabled, uninitialised, or the
       !! slopes slot is absent/disabled.
       !!
-      !! `khth_ext_u/khth_ext_v` (optional): spatially-varying PRE-CFL base
-      !! KhTh face field from VarMix.  When present the per-face CFL clamp
-      !! uses it instead of the scalar `khth`; when absent, falls back to
-      !! the constant `khth` (byte-identical to the pre-VarMix path).
+      !! `khth_ext_u/khth_ext_v` (optional): spatially-varying PRE-CFL base KhTh face field from
+      !! VarMix.  When present the per-face CFL clamp uses it instead of the scalar `khth`.
       !!
       !! `ebt_struct` (with `this%use_ebt_struct`): the vertical shape of
       !! KhTh.  At interior interface `K` of a face the 2-D face KhTh is
@@ -417,21 +386,16 @@ contains
          real(wp), intent(in) :: ebt(nx, ny, nz)
          real(wp), intent(in) :: cgd(nx, ny)
             !! `cg1` when FGNV is on, else an inert `(nx,ny)` stand-in.
-         ! Explicit-shape flat-impl: pass the top-level allocatables so NVHPC
-         ! does not descriptor-walk per launch.  When the external VarMix base
-         ! is absent, pass `this%khth_u/khth_v` as a harmless placeholder for
-         ! the `khth_ext_*` dummy and gate it off with `use_ext`.
+         ! Explicit-shape flat-impl: pass the top-level allocatables so NVHPC does not
+         ! descriptor-walk per launch.  Without the external VarMix base, `this%khth_u/khth_v` is a
+         ! placeholder for the `khth_ext_*` dummy, gated off with `use_ext`.
          !
-         ! The z-level open masks follow the continuity convention (the
-         ! `open_f` dummy of the barotropic renormaliser): with the knob OFF
-         ! they are `(1,1,1)` placeholders, and NVHPC derives an explicit-shape
-         ! dummy's present-check extent from its DECLARED bounds, so handing
-         ! over the placeholder aborts `mem:separate` ("partially present")
-         ! even though `use_open = .false.` never indexes it.  The knob-off
-         ! calls therefore pass the slopes' own read-only `slope_x`/`slope_y`
-         ! as the inert stand-in: `(nx+1,ny,nz+1)`/`(nx,ny+1,nz+1)`, i.e. at
-         ! least the `(..,nz)` the dummy declares, already device-mapped, and
-         ! only ever read here.
+         ! The z-level open masks follow the continuity convention (the `open_f` dummy of the
+         ! barotropic renormaliser): with the knob OFF they are `(1,1,1)` placeholders, and NVHPC takes
+         ! an explicit-shape dummy's present-check extent from its DECLARED bounds, so the placeholder
+         ! aborts `mem:separate` ("partially present") even though `use_open = .false.` never indexes
+         ! it.  The knob-off calls therefore pass the slopes' own read-only `slope_x`/`slope_y`
+         ! (`(nx+1,ny,nz+1)`/`(nx,ny+1,nz+1)`, device-mapped) as the inert stand-in.
          if (use_open) then
             if (use_ext) then
                call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
@@ -519,8 +483,7 @@ contains
       real(wp), intent(in) :: wet_v(nx, ny + 1)
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: bathy(nx, ny)
-         !! Bed depth `D` (m, positive down; `slopes%bathy`): the bed of each
-         !! column is at `z = −D` for the bottom-blocking limiter.
+         !! Bed depth `D` (m, positive down; `slopes%bathy`): the column bed is at `z = −D`.
       real(wp), intent(in) :: slope_x(nx + 1, ny, nz + 1)
       real(wp), intent(in) :: slope_y(nx, ny + 1, nz + 1)
       real(wp), intent(in) :: n2_u(nx + 1, ny, nz + 1)
@@ -674,27 +637,16 @@ contains
       !! open column (see the module docstring).  `use_open = .false.` ⇒
       !! `ok` all-true, `ktop = nz`: the full-column recurrence verbatim.
       !!
-      !! DIVERGENCE (MOM6 nk_linear): MOM6's `thickness_diffuse_full`
-      !! sets `nk_linear = max(GV%nkml, 1)`; in
-      !! ALE mode `GV%nkml = 0`, so MOM6 always runs `nk_linear = 1` and it
-      !! is NOT an input parameter — its top layer always takes a linear
-      !! return-flow closure (comment: "Balance the deeper flow with a
-      !! return flow uniformly distributed though the remaining
-      !! near-surface layers"; MOM6 is top-down, k=1=surface, so
-      !! `k <= nk_linear` selects the SURFACE region).  Roundabout is
-      !! bottom-up (k=1=bed, CLAUDE.md); this column's `kb = k - 1` is the
-      !! layer BELOW the interface (bed side), so `kb <= nk_linear` would
-      !! select the BED-most layers — porting MOM6's `nk_linear=1` as
-      !! written would put its SURFACE return-flow region at the SEABED.
-      !! The dead `nk_linear` field + its `else` branch here were removed
-      !! (PR-8) rather than wired: with the field permanently 0 (the only
-      !! value ever set), `kb > nk_linear` was always true for every valid
-      !! `kb >= 1`, so the limited path below ran unconditionally and the
-      !! deleted branch never executed.  Adding a correct surface linear
-      !! return-flow region is a live, unrecorded physics divergence from
-      !! MOM6's default GM — it changes GM answers and needs its own PR +
-      !! an analytical test (Psi -> 0 through the top layer), not a
-      !! same-PR wire-up.
+      !! DIVERGENCE (MOM6 nk_linear): MOM6's `thickness_diffuse_full` uses `nk_linear =
+      !! max(GV%nkml, 1)`, and in ALE mode `GV%nkml = 0`, so its top layer always takes a linear
+      !! return-flow closure ("Balance the deeper flow with a return flow uniformly distributed
+      !! though the remaining near-surface layers"; MOM6 is top-down, so `k <= nk_linear` is the
+      !! SURFACE region).  Here the layout is bottom-up and this column's `kb = k - 1` is the layer
+      !! BELOW the interface, so porting `nk_linear=1` as written would put the return-flow region
+      !! at the SEABED.  There is no `nk_linear` field: the limited path runs for every `kb >= 1`.
+      !! A correct surface linear return-flow region is a documented physics divergence from MOM6's
+      !! default GM (it would change GM answers and needs an analytical test, Psi -> 0 through the
+      !! top layer).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: i_smax2, i4dt
       real(wp), intent(in) :: dy_cu(nx + 1, ny)

@@ -9,9 +9,8 @@ module rdb_tracer
    !! background diffusivities, and a linear-EOS contribution
    !! `eos_coeff * (Tr - eos_ref)`).
    !!
-   !! Lets the solver iterate `do it = 1, size(state%tracers)` and dispatch
-   !! the generic `ml_*_tracer` kernels per element.  Special-shape physics
-   !! (surface heat/salt flux, sediment) indexes by name instead.
+   !! The solver iterates the registry and dispatches the generic `ml_*_tracer` kernels per
+   !! element; special-shape physics (surface heat/salt flux) indexes by name instead.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -31,9 +30,8 @@ module rdb_tracer
       !! Tracer feeds the OCEAN path's `salt_budget_*` accumulators.
 
    type :: tracer_t
-      ! Identity (used for output/config lookup).  All four strings are
-      ! written verbatim onto the NetCDF variable; output loops over the
-      ! registry, so a new tracer needs no changes to `rdb_output`.
+      ! Identity (output/config lookup).  The strings are written verbatim onto the
+      ! NetCDF variable; output loops over the registry.
       character(len=32) :: name = ""
       character(len=64) :: long_name = ""
       character(len=16) :: units = ""
@@ -68,12 +66,9 @@ module rdb_tracer
 
       integer :: budget_id = TRACER_BUDGET_NONE
          !! Which conservation-budget contributor slot this tracer's
-         !! kernels fill on the OCEAN path: NONE (no budget — passive
-         !! tracers, ideal age, pseudo-salt), HEAT (`heat_budget_*`) or
-         !! SALT (`salt_budget_*`).  Read HOST-side only, at the seven
-         !! budget dispatch blocks; never dereferenced inside a device
-         !! loop.  Unused on the coastal paths (no budget slots there) —
-         !! left at NONE.
+         !! kernels fill: NONE (no budget: passive tracers, ideal age, pseudo-salt), HEAT
+         !! (`heat_budget_*`) or SALT (`salt_budget_*`).  Read HOST-side only, at the budget
+         !! dispatch blocks; never dereferenced inside a device loop.
 
       ! Pipeline opt-outs (skip work for diagnostic/passive tracers)
       logical :: do_horizontal_advection = .true.

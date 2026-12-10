@@ -1,31 +1,22 @@
-!! Constant-coefficient horizontal tracer diffusion for the ocean
-!! multilayer C-grid.  Conservative curvilinear flux-form Laplacian
-!! on the stored concentration `T` (design §2, mirrors continuity):
+!! Constant-coefficient horizontal tracer diffusion for the ocean multilayer C-grid.
+!! Conservative curvilinear flux-form Laplacian on the stored concentration `T` (mirrors
+!! continuity):
 !!
 !!   F_x(i,j,k) = kappa * h_face_x * (T(i,j,k) - T(i-1,j,k)) * idxCu * dy_cu
 !!   c(i,j,k) += dt * [(F_x(i+1)-F_x(i)) + (F_y(j+1)-F_y(j))] * iareaT / h
 !!
-!! The face flux carries the width-weighted transport [tracer·m³/s]
-!! and the divergence is area-normalised by `iareaT`; on uniform
-!! Cartesian this collapses to the `/dx`/`/dy` form to round-off.
-!! `h_face_x = 0.5 * (h(i-1, j, k) + h(i, j, k))` keeps the kernel
-!! conservative under variable thickness — the divergence of an
-!! h-weighted flux integrates to zero over the closed-wall domain.
+!! The face flux carries the width-weighted transport [tracer·m³/s] and the divergence is
+!! area-normalised by `iareaT`; on uniform Cartesian this collapses to the `/dx`/`/dy` form to
+!! round-off.  `h_face_x = 0.5 * (h(i-1, j, k) + h(i, j, k))` keeps the kernel conservative
+!! under variable thickness: the divergence of an h-weighted flux integrates to zero over the
+!! closed-wall domain.
 !!
-!! Wall faces force `F = 0` (closed-wall, no tracer flux across the
-!! boundary).  A face touching a vanished layer (`h <= H_VANISHED`)
-!! is closed, so a filler's retained `c` never exchanges content.
-!!
-!! Phase Tier-1 ships the constant-`kappa_h` variant; Phase 5+ may
-!! drop in a Smagorinsky-style isotropic closure or a Redi-style
-!! isopycnal rotation.
+!! Wall faces force `F = 0`.  A face touching a vanished layer (`h <= H_VANISHED`) is closed,
+!! so a filler's retained `c` never exchanges content.
 module rdb_ocean_hdiff_tracer
-   !! Kernel state for the per-tracer horizontal-diffusion sweep.
-   !! Sits alongside `rdb_ocean_horizontal_viscosity` (which does
-   !! the momentum half of horizontal mixing); this module is the
-   !! tracer-side counterpart.  Same compute-then-apply pattern,
-   !! same scratch-buffer two-pass design for race-free
-   !! `do concurrent` parallelism.
+   !! Kernel state for the per-tracer horizontal-diffusion sweep: the tracer-side counterpart of
+   !! `rdb_ocean_horizontal_viscosity`, with the same compute-then-apply pattern and scratch-buffer
+   !! two-pass design for race-free `do concurrent`.
    use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -47,16 +38,14 @@ module rdb_ocean_hdiff_tracer
       logical :: is_init = .false.
          !! True between `init` and `destroy`.
       real(wp) :: kappa_h = 0.0_wp
-         !! Constant horizontal tracer diffusivity (m^2/s).  Zero
-         !! is a no-op — the kernel short-circuits without
-         !! touching c.  Stability bound (explicit forward-Euler):
+         !! Constant horizontal tracer diffusivity (m^2/s).  Zero is a no-op (the kernel
+         !! short-circuits).  Explicit forward-Euler stability bound:
          !!   kappa_h * dt * (1/dx^2 + 1/dy^2) <= 0.5
 
       type(scratch_3d_buffer_t) :: T_centre
-         !! The concentration at cell centres.  Shape (nx, ny, nz_ml).
-         !! Filled per tracer at the start of each impl call;
-         !! reused across the F_x / F_y face passes so the
-         !! divergence step reads a consistent snapshot.
+         !! The concentration at cell centres, `(nx, ny, nz_ml)`.  Filled per tracer at the start of
+         !! each impl call and reused across the F_x / F_y passes so the divergence reads a consistent
+         !! snapshot.
       type(scratch_3d_buffer_t) :: F_x_face
          !! East-face tracer flux `kappa * h_face * dT/dx`.
          !! Shape (nx+1, ny, nz_ml).
@@ -128,27 +117,18 @@ contains
    end subroutine ocean_hdiff_tracer_exit_data_impl
 
    subroutine tracer_hdiff(grid, metrics, this, ms, dt, active, bc)
-      !! Iterate the tracer registry and apply constant-`kappa_h`
-      !! horizontal Laplacian diffusion to every tracer whose
-      !! `do_horizontal_diffusion` flag is set.  Outer-shim:
-      !! forwards each tracer's c to the flat-impl below.
-      !! Reuses the same scratch buffers across all tracers in one
-      !! call.
+      !! Iterate the tracer registry and apply constant-`kappa_h` horizontal Laplacian diffusion to
+      !! every tracer whose `do_horizontal_diffusion` flag is set.  Outer shim: forwards each
+      !! tracer's c to the flat-impl below, reusing the same scratch buffers.
       !!
-      !! Optional `active` — when present and false the kernel is a
-      !! no-op (used by the dyn step to gate on
+      !! Optional `active`: when present and false the kernel is a no-op (the dyn step gates on
       !! thermodynamics + thermo-substep cadence).
       !!
-      !! Optional `bc` — per-edge OBC tags, resolved to plain host
-      !! logicals before the kernel call (mirrors
-      !! `continuity_zonal_flux`; a derived-type dummy must never
-      !! reach a `do concurrent` kernel — mem:separate).  Absent =>
-      !! WALL on every edge (single-rank default).  A non-WALL edge,
-      !! or an MPI seam (`has_* = .false.`), leaves the physical-edge
-      !! flux computed rather than hard-zeroed — the halo/periodic-wrap
-      !! preamble the split-solver caller runs immediately before this
-      !! call has already filled the ghost band with the correct
-      !! neighbour/periodic value there.
+      !! Optional `bc`: per-edge OBC tags, resolved to plain host logicals before the kernel call
+      !! (as `continuity_zonal_flux`; a derived-type dummy must never reach a `do concurrent`
+      !! kernel under mem:separate).  Absent => WALL on every edge.  A non-WALL edge, or an MPI seam
+      !! (`has_* = .false.`), keeps the computed physical-edge flux: the halo/periodic-wrap preamble
+      !! the split-solver caller runs just before has filled the ghost band there.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_hdiff_tracer_t), intent(inout) :: this
@@ -166,10 +146,8 @@ contains
       if (.not. allocated(ms%tracers)) return
       if (this%kappa_h <= 0.0_wp) return
 
-      ! Resolve the physical-edge wall flags on the host — see
-      ! `continuity_zonal_flux` for the identical pattern.  Default
-      ! .true. => single-rank, all-wall closed boundary (bit-identical
-      ! to a run with no `bc`).
+      ! Resolve the physical-edge wall flags on the host (as `continuity_zonal_flux`); default
+      ! .true. => single-rank, all-wall closed boundary.
       wall_w = .true.
       wall_e = .true.
       wall_s = .true.
@@ -181,12 +159,9 @@ contains
          wall_n = (ocean_bc_outer_face_tag(bc%north%bc_type) == OBC_WALL) .and. bc%has_north
       end if
 
-      ! The mask actuals are chosen ONCE, outside the tracer loop: they are
-      ! passed as ABSENT optionals on the default path (see the `open_u`
-      ! docstring for why an inert stand-in is not available here), and
-      ! an absent optional cannot be selected inside an expression, so
-      ! the select-case is written twice rather than the arguments once.
-      ! Thermo cadence, cold code.
+      ! The mask actuals are chosen ONCE, outside the tracer loop: they are ABSENT optionals on
+      ! the default path (see the `open_u` docstring), and an absent optional cannot be selected
+      ! inside an expression, so the select-case is written twice.  Thermo cadence, cold code.
       if (metrics%use_closed_faces) then
          do it = 1, size(ms%tracers)
             if (.not. ms%tracers(it)%do_horizontal_diffusion) cycle
@@ -280,38 +255,27 @@ contains
                                          h, c, T_centre, F_x_face, F_y_face, &
                                          wall_w, wall_e, wall_s, wall_n, &
                                          open_u, open_v, budget)
-      !! Four-pass flat-impl horizontal-Laplacian tracer diffusion in
-      !! conservative curvilinear form (design §2, mirrors continuity):
+      !! Four-pass flat-impl horizontal-Laplacian tracer diffusion in conservative curvilinear
+      !! form (mirrors continuity):
       !!
       !!   1. T = c at every cell centre (the stored concentration).
       !!   2. East-face TRANSPORT flux [tracer·m³/s]:
-      !!        F_x(i) = kappa · 0.5·(h(i-1)+h(i)) · (T(i)-T(i-1))
-      !!                 · idxCu(i) · dy_cu(i)
-      !!      PHYSICAL wall faces (i = nghost+1, i = nghost+nx_phys+1):
-      !!      zeroed when `wall_w`/`wall_e` (mirrors
-      !!      `continuity_zonal_flux`'s host-resolved has_*/OBC_WALL
-      !!      gate).  ARRAY-bound faces (i = 1, i = nx+1) are always
-      !!      zeroed too — the pass-4 divergence reads F_x_face(1,...)
-      !!      and F_x_face(nx+1,...) at the domain edge cells even
-      !!      when the physical wall sits inside the ghost band, so
-      !!      those two faces must stay initialised.
+      !!        F_x(i) = kappa · 0.5·(h(i-1)+h(i)) · (T(i)-T(i-1)) · idxCu(i) · dy_cu(i)
+      !!      PHYSICAL wall faces (i = nghost+1, i = nghost+nx_phys+1) are zeroed when
+      !!      `wall_w`/`wall_e` (host-resolved has_*/OBC_WALL gate, as `continuity_zonal_flux`).
+      !!      ARRAY-bound faces (i = 1, i = nx+1) are always zeroed too: the pass-4 divergence reads
+      !!      them at the domain-edge cells even when the physical wall sits inside the ghost band.
       !!   3. North-face flux, mirror of pass 2 (idyCv · dx_cv).
       !!   4. Divergence into c:
-      !!        c(i,j,k) += dt · [(F_x(i+1)-F_x(i))
-      !!                            + (F_y(j+1)-F_y(j))] · iareaT(i,j) / h(i,j,k)
+      !!        c(i,j,k) += dt · [(F_x(i+1)-F_x(i)) + (F_y(j+1)-F_y(j))] · iareaT(i,j) / h(i,j,k)
       !!
-      !! On uniform Cartesian `dy_cu=dy`, `idxCu=1/dx`,
-      !! `iareaT=1/(dx·dy)`, so the form collapses to the old
-      !! `Δ(kappa·h·ΔT/dx)/dx` to round-off.  Each pass writes a
-      !! different buffer than it reads, so `do concurrent` is
-      !! race-free.  Constancy: uniform T → zero face fluxes → c
-      !! unchanged (content `h·c` is what is conserved).  Conservation over the PHYSICAL domain: closed
-      !! physical-wall + flux-form divergence over the area-weighted
-      !! cells integrates to zero exactly (see `tracer_hdiff`'s
-      !! host-side wall-flag resolution for the OBC/MPI-seam gate).
+      !! On uniform Cartesian `dy_cu=dy`, `idxCu=1/dx`, `iareaT=1/(dx·dy)`, so the form collapses to
+      !! `Δ(kappa·h·ΔT/dx)/dx` to round-off.  Each pass writes a different buffer than it reads, so
+      !! `do concurrent` is race-free.  Uniform T gives zero face fluxes, so c is unchanged (content
+      !! `h·c` is what is conserved).  Closed physical walls + the flux-form divergence integrate to
+      !! zero over the physical domain.
       !!
-      !! Stability (per cell, explicit forward-Euler):
-      !!   kappa · dt · (idxT² + idyT²) <= 0.5.
+      !! Stability (per cell, explicit forward-Euler): kappa · dt · (idxT² + idyT²) <= 0.5.
       integer, intent(in) :: nx, ny, nz, nghost, nx_phys, ny_phys
       real(wp), intent(in) :: dt, kappa
       real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1)
@@ -324,19 +288,14 @@ contains
       real(wp), intent(inout) :: F_y_face(nx, ny + 1, nz)
       logical, intent(in) :: wall_w, wall_e, wall_s, wall_n
       real(wp), intent(in), optional :: open_u(nx + 1, ny, nz)
-         !! Per-layer 0/1 u-face open mask
-         !! (`[vcoord] zfixed_closed_faces`).  A CLOSED face is a
-         !! z-level WALL for that layer, so it carries no diffusive
-         !! tracer flux either — the same statement continuity makes
-         !! about mass.
+         !! Per-layer 0/1 u-face open mask (`[vcoord] zfixed_closed_faces`).  A CLOSED face is a
+         !! z-level WALL for that layer, so it carries no diffusive tracer flux either (as continuity
+         !! for mass).
          !!
-         !! ABSENT (the default path) ⇒ no masking pass is generated and
-         !! every expression below is byte-identical to the un-masked
-         !! form.  It is OPTIONAL rather than a `use_open` + inert
-         !! stand-in pair precisely because the `(1,1,1)` placeholder
-         !! must never reach an explicit-shape dummy, and this routine
-         !! has no full-size read-only array of its own to lend (the
-         !! `F_*_face` buffers it would otherwise borrow are its own
+         !! ABSENT (the default path) => no masking pass is generated and every expression below is
+         !! byte-identical to the un-masked form.  OPTIONAL rather than a `use_open` + inert stand-in
+         !! pair because the `(1,1,1)` placeholder must never reach an explicit-shape dummy and this
+         !! routine has no full-size read-only array to lend (its `F_*_face` buffers are its own
          !! `intent(inout)` scratch, so lending them would alias).
       real(wp), intent(in), optional :: open_v(nx, ny + 1, nz)
          !! v-face twin.  Present iff `open_u` is.
@@ -367,17 +326,14 @@ contains
             F_x_face(i, j, k) = F_x_face(i, j, k)*open_u(i, j, k)
          end do
       end if
-      ! Array-bound faces: always zeroed (pass-4 divergence at the
-      ! domain-edge cells reads them even when the physical wall is
-      ! elsewhere inside the ghost band).
+      ! Array-bound faces: always zeroed (the pass-4 divergence reads them at the domain-edge
+      ! cells).
       do concurrent(k=1:nz, j=1:ny)
          F_x_face(1, j, k) = 0.0_wp
          F_x_face(nx + 1, j, k) = 0.0_wp
       end do
-      ! Physical wall faces: zero only when the edge is actually a
-      ! closed wall here (single-rank all-wall default; OBC/MPI-seam
-      ! edges keep the computed flux read from a correctly-filled
-      ! ghost column — see `tracer_hdiff`).
+      ! Physical wall faces: zero only when the edge is a closed wall here (OBC/MPI-seam edges keep
+      ! the computed flux read from a filled ghost column; see `tracer_hdiff`).
       do concurrent(k=1:nz, j=1:ny)
          if (wall_w) F_x_face(nghost + 1, j, k) = 0.0_wp
          if (wall_e) F_x_face(nghost + nx_phys + 1, j, k) = 0.0_wp

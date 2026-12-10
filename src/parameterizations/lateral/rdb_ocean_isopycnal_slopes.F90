@@ -1,52 +1,40 @@
 !! Isopycnal (neutral) slope diagnostics for the ocean dynamical core.
 module rdb_ocean_isopycnal_slopes
-   !! Neutral-density slope `S = -∇ρ/∂_zρ` and interface stratification
-   !! `N²` at C-grid layer interfaces (u-faces → `slope_x`/`n2_u`, v-faces
-   !! → `slope_y`/`n2_v`).  Purely diagnostic — consumed by GM/Redi/VarMix/
-   !! MLE; no flux consumer here.  Harmonic-thickness-weighted FD form
-   !! (Griffies 1998).
+   !! Neutral-density slope `S = -∇ρ/∂_zρ` and interface stratification `N²` at C-grid layer
+   !! interfaces (u-faces → `slope_x`/`n2_u`, v-faces → `slope_y`/`n2_v`).  Diagnostic only,
+   !! consumed by GM/Redi/VarMix/MLE.  Harmonic-thickness-weighted FD form (Griffies 1998).
    !!
-   !! Bottom-up convention (k=1 bed, k=nz_ml surface).  Interface `K`
-   !! 1..nz_ml+1; K=1 bed and K=nz_ml+1 surface forced to zero slope.
-   !! Interior `K` straddles layer `k=K` (above, surface side) and `k=K-1`
-   !! (below, bed side).  A vert-fill pre-pass diffuses T/S into massless
-   !! layers so `T=S=0` ghosts don't corrupt gradients.
+   !! Bottom-up convention (k=1 bed, k=nz_ml surface).  Interface `K` 1..nz_ml+1; K=1 bed and
+   !! K=nz_ml+1 surface are forced to zero slope.  Interior `K` straddles layer `k=K` (above,
+   !! surface side) and `k=K-1` (below, bed side).  A vert-fill pre-pass diffuses T/S into
+   !! massless layers so `T=S=0` ghosts don't corrupt gradients.
    !!
    !! ### Geopotential interface heights (the bed datum)
    !!
-   !! The along-layer density gradient is rotated to the horizontal by the
-   !! interface-tilt term `−∂zρ·(e_W − e_E)`, so `e_int` must be the TRUE
-   !! geopotential height of each interface: it is built bed-up from
-   !! `e_int(:,:,1) = −D`, with `D` the slot's own copy of the bathymetry
-   !! (`barotropic%b`, m, positive down below the `z = 0` datum — the
-   !! same datum the FV-MOM6 PGF builds `e_face` from).  The column top is
-   !! then `Σh − D`, i.e. `η` in open ocean and `−z_draft + η` under an
-   !! ice shelf (`Σh = bt_H_ref + η`, `bt_H_ref = b − z_draft`), and a
-   !! horizontally uniform stratification over ANY bathymetry reads zero
-   !! slope on every coordinate.  (The pre-fix zero bed datum differenced
-   !! heights above the LOCAL bed and read a bathymetry step as an
-   !! isopycnal slope `~ΔD/Δx`.)  `set_bathymetry` fills the copy at setup
-   !! from the wrapped + halo-exchanged `b` (ghost-correct at periodic and
-   !! MPI seams), before `enter_data`; an enabled `ocean_slopes_compute`
-   !! fails loud if it was never set.
+   !! The along-layer density gradient is rotated to the horizontal by the interface-tilt term
+   !! `−∂zρ·(e_W − e_E)`, so `e_int` must be the TRUE geopotential height of each interface: it
+   !! is built bed-up from `e_int(:,:,1) = −D`, with `D` the slot's own copy of the bathymetry
+   !! (`barotropic%b`, m, positive down below the `z = 0` datum, the datum the FV-MOM6 PGF builds
+   !! `e_face` from).  The column top is then `Σh − D`, i.e. `η` in open ocean and `−z_draft + η`
+   !! under an ice shelf, and a horizontally uniform stratification over ANY bathymetry reads
+   !! zero slope on every coordinate (a local-bed datum would read a bathymetry step as an
+   !! isopycnal slope `~ΔD/Δx`).  `set_bathymetry` fills the copy at setup from the wrapped +
+   !! halo-exchanged `b` (ghost-correct at periodic and MPI seams), before `enter_data`; an
+   !! enabled `ocean_slopes_compute` fails loud if it was never set.
    !!
    !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
    !!
-   !! The z_fixed target hangs every nominal interface at a fixed depth
-   !! below `z = 0`, so with geopotential `e_int` two columns' common
-   !! interior interface differs in height by `O(η_W − η_E)` only and the
-   !! tilt term is the (small, correct) free-surface tilt of the
-   !! coordinate — the general formula, no special case.  One addition,
-   !! host-gated on `metrics%use_closed_faces` (configure admits it under
-   !! `z_fixed` only), knob off ⇒ not taken:
+   !! The z_fixed target hangs every nominal interface at a fixed depth below `z = 0`, so with
+   !! geopotential `e_int` the tilt term is the (small, correct) free-surface tilt of the
+   !! coordinate: the general formula, no special case.  One addition, host-gated on
+   !! `metrics%use_closed_faces` (configure admits it under `z_fixed` only):
    !!
-   !!   * **Open-column mask.**  slope / N² are zeroed at every interface
-   !!     that is not strictly inside the face's open column
-   !!     (`open(ka) .and. open(kb)`), so no consumer (GM, its `gm_src`,
-   !!     VarMix) reads a gradient formed against a filler.
+   !!   * **Open-column mask.**  slope / N² are zeroed at every interface that is not strictly
+   !!     inside the face's open column (`open(ka) .and. open(kb)`), so no consumer (GM, its
+   !!     `gm_src`, VarMix) reads a gradient formed against a filler.
    !!
-   !! Default off (`[ocean.slopes] enable=false`) ⇒ slot allocated but
-   !! `ocean_slopes_compute` no-ops ⇒ bit-identical.
+   !! Default off (`[ocean.slopes] enable=false`): the slot is allocated but
+   !! `ocean_slopes_compute` no-ops => bit-identical.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
 #else
@@ -118,15 +106,12 @@ module rdb_ocean_isopycnal_slopes
 
       ! ---- Static geometry ----
       real(wp), allocatable :: bathy(:, :)
-         !! Bed depth `D` below the `z = 0` datum (m, positive down),
-         !! `(nx, ny)` INCLUDING ghosts — the slot's own copy of
-         !! `barotropic%b`, taken by `set_bathymetry` after the periodic
-         !! wrap + halo exchange and before `enter_data`.  The bed datum of
-         !! `e_int`; see the module docstring.
+         !! Bed depth `D` below the `z = 0` datum (m, positive down), `(nx, ny)` INCLUDING ghosts: the
+         !! slot's own copy of `barotropic%b`, taken by `set_bathymetry` after the periodic wrap + halo
+         !! exchange and before `enter_data`.  The bed datum of `e_int`.
       logical :: bathy_set = .false.
-         !! True once `set_bathymetry` has filled `bathy`.  An enabled
-         !! `ocean_slopes_compute` fails loud without it: a silent zero
-         !! datum is exactly the bathymetry-as-slope defect.
+         !! True once `set_bathymetry` has filled `bathy`.  An enabled `ocean_slopes_compute` fails
+         !! loud without it (a zero datum would read bathymetry as slope).
    contains
       procedure, non_overridable :: init => ocean_slopes_init
       procedure, non_overridable :: set_bathymetry => ocean_slopes_set_bathymetry
@@ -139,11 +124,9 @@ module rdb_ocean_isopycnal_slopes
 contains
 
    subroutine ocean_slopes_init(this, grid, nz_ml)
-      !! Allocate the slope / N² outputs + the vert-fill T/S scratch +
-      !! the interface-height buffer.  Default `nz_ml = 1` preserves the
-      !! barotropic-only constructor; pass `nz_ml = ms%nz_ml` for the
-      !! multilayer driver.  Setup code uses plain host allocation (no
-      !! `do concurrent` before `enter_data`).
+      !! Allocate the slope / N² outputs, the vert-fill T/S scratch and the interface-height
+      !! buffer.  Default `nz_ml = 1` is the barotropic-only constructor; pass `nz_ml = ms%nz_ml`
+      !! for the multilayer driver.  Host allocation.
       class(ocean_slopes_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -217,9 +200,8 @@ contains
    end subroutine ocean_slopes_destroy
 
    subroutine ocean_slopes_enter_data(this)
-      !! Poly TBP delegating to a `type(...)`-arg `_impl` (AMD-crash rule:
-      !! bare polymorphic `copyin(this)` maps the stack descriptor → AMD
-      !! libomptarget cross-slot overlap crash).
+      !! Poly TBP delegating to a `type(...)`-arg `_impl` (bare polymorphic `copyin(this)` maps
+      !! the stack descriptor: AMD libomptarget cross-slot overlap crash).
       class(ocean_slopes_t), intent(inout) :: this
       select type (this)
       type is (ocean_slopes_t)
@@ -326,18 +308,14 @@ contains
                                metrics%idyCv, metrics%wet_v, &
                                slopes%slope_y, slopes%n2_v)
 
-      ! (5) z-level closed faces: a slope / N² exists only at an interface
-      ! STRICTLY INSIDE the face's open column — both layers it separates
-      ! (`ka = K` above, `kb = K-1` below) open at that face.  Anywhere
-      ! else the four-cell stencil pairs a live cell with a filler (whose
-      ! T/S is the vert-fill's invention, not water) and the value is
-      ! meaningless; zeroing it is what lets GM's open-column recurrence,
-      ! its `gm_src` and VarMix's SN read only real water.  Assigned, not
-      ! multiplied, so no non-finite value can survive behind a 0 mask.
-      ! Host-gated: knob off ⇒ not taken, the `(1,1,1)` mask placeholders
-      ! are never named ⇒ byte-identical.  (This routine launches no
-      ! `do concurrent` of its own, so the escaping-array cost of a gated
-      ! call — CLAUDE.md — has nothing here to pessimise.)
+      ! (5) z-level closed faces: a slope / N² exists only at an interface STRICTLY INSIDE the
+      ! face's open column (layers `ka = K` above and `kb = K-1` below both open there).
+      ! Elsewhere the stencil pairs a live cell with a filler (whose T/S is vert-fill's invention),
+      ! so the value is meaningless; zeroing it lets GM's open-column recurrence, its `gm_src` and
+      ! VarMix's SN read only real water.  Assigned, not multiplied, so no non-finite value survives
+      ! behind a 0 mask.  Host-gated: knob off => not taken, byte-identical.  (This routine
+      ! launches no `do concurrent`, so the escaping-array cost of a gated call has nothing to
+      ! pessimise.)
       if (metrics%use_closed_faces) then
          call ocean_slopes_mask_open_column(nx, ny, nz, metrics%open_u, &
                                             metrics%open_v, slopes%slope_x, &
@@ -348,12 +326,10 @@ contains
 
    pure subroutine ocean_slopes_mask_open_column(nx, ny, nz, open_u, open_v, &
                                                  slope_x, slope_y, n2_u, n2_v)
-      !! Zero slope / N² at every interior interface `K` that is NOT
-      !! strictly inside its face's open column, i.e. unless both layers it
-      !! separates (`K` above, `K-1` below) are open at that face
-      !! (`[vcoord] zfixed_closed_faces`).  Assigned under a test, never
-      !! multiplied by the 0/1 mask, so a non-finite value formed against a
-      !! filler cannot survive as `NaN·0`.
+      !! Zero slope / N² at every interior interface `K` NOT strictly inside its face's open
+      !! column, i.e. unless both layers it separates (`K` above, `K-1` below) are open at that face
+      !! (`[vcoord] zfixed_closed_faces`).  Assigned under a test, never multiplied by the 0/1 mask,
+      !! so a non-finite value formed against a filler cannot survive as `NaN·0`.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: open_u(nx + 1, ny, nz)
       real(wp), intent(in) :: open_v(nx, ny + 1, nz)
@@ -378,13 +354,10 @@ contains
    end subroutine ocean_slopes_mask_open_column
 
    pure subroutine ocean_slopes_build_e(nx, ny, nz, bathy, h_layer, e_int)
-      !! Build GEOPOTENTIAL interface heights bottom-up: `e_int(:,:,1) =
-      !! −bathy` (the bed, below the `z = 0` datum),
-      !! `e_int(:,:,K+1) = e_int(:,:,K) + h_layer(:,:,K)`.  A per-column
-      !! serial cumulative sum (parallel over i,j).  The across-face
-      !! difference `e_W − e_E` feeds the interface-tilt term, so the bed
-      !! datum is NOT irrelevant: it must be the true bed depth, or a
-      !! bathymetry step reads as an isopycnal slope.
+      !! Build GEOPOTENTIAL interface heights bottom-up: `e_int(:,:,1) = −bathy` (the bed, below
+      !! the `z = 0` datum), `e_int(:,:,K+1) = e_int(:,:,K) + h_layer(:,:,K)`.  A per-column serial
+      !! cumulative sum (parallel over i,j).  The across-face difference `e_W − e_E` feeds the
+      !! interface-tilt term, so the bed datum must be the true bed depth.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: bathy(nx, ny)
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -537,12 +510,10 @@ contains
          ka = k          ! layer ABOVE the interface (surface side)
          kb = k - 1      ! layer BELOW the interface (bed side)
 
-         ! Interface pressure: accumulate from the surface (k=nz) down to
-         ! the layer above this interface.  Surface-relative hydrostatic
-         ! pressure at the interface = g·ρ₀·Σ_{above} h.  (The GM-work
-         ! integral `gm_work_face` in rdb_ocean_gm evaluates the same
-         ! pressure at layer midpoints from interface heights; it is kept
-         ! separate so this default-path sum is not re-associated.)
+         ! Interface pressure: accumulate from the surface (k=nz) down to the layer above this
+         ! interface; surface-relative hydrostatic pressure = g·ρ₀·Σ_{above} h.  (`gm_work_face` in
+         ! rdb_ocean_gm evaluates the same pressure at layer midpoints; kept separate so this
+         ! default-path sum is not re-associated.)
          presL = pressure_above_x(nx, ny, nz, h_layer, iw, j, ka, rho0)
          presR = pressure_above_x(nx, ny, nz, h_layer, i, j, ka, rho0)
          pres_u = 0.5_wp*(presL + presR)
@@ -564,9 +535,8 @@ contains
          drdiB = drdt*(t_fill(i, j, kb) - t_fill(iw, j, kb)) + &
                  drds*(s_fill(i, j, kb) - s_fill(iw, j, kb))
 
-         ! Vertical ρ-difference (below - above): drho_dX·(X[kb]-X[ka]).
-         ! For stable stratification (lighter water above) this gives
-         ! drdk>0 ⇒ drdz>0 ⇒ N²>0 (punch-list sign fix #2).
+         ! Vertical ρ-difference (below - above): drho_dX·(X[kb]-X[ka]).  For stable stratification
+         ! (lighter water above) drdk>0 => drdz>0 => N²>0.
          drdkL = drdt*(t_fill(iw, j, kb) - t_fill(iw, j, ka)) + &
                  drds*(s_fill(iw, j, kb) - s_fill(iw, j, ka))
          drdkR = drdt*(t_fill(i, j, kb) - t_fill(i, j, ka)) + &
@@ -611,13 +581,11 @@ contains
    end subroutine ocean_slopes_pass_x
 
    pure function pressure_above_x(nx, ny, nz, h_layer, ic, jc, ka, rho0) result(p)
-      !! Surface-relative hydrostatic pressure at the interface K straddled
-      !! by layer `ka` (above, surface-side) and `ka-1` (below): the
-      !! interface sits at the BOTTOM of layer `ka`, so the water column
-      !! above it is layers `ka..nz` (bottom-up, k=nz the surface).
-      !! p = g·ρ₀·Σ_{k'=ka}^{nz} h(k') — the sum INCLUDES `ka` (the layer
-      !! directly above the interface); omitting it shorts the pressure by
-      !! one layer (~5e5 Pa) and biases pressure-dependent EOS derivatives.
+      !! Surface-relative hydrostatic pressure at the interface K straddled by layer `ka` (above)
+      !! and `ka-1` (below): the interface is the BOTTOM of layer `ka`, so the water column above it
+      !! is layers `ka..nz` (bottom-up, k=nz the surface).
+      !! p = g·ρ₀·Σ_{k'=ka}^{nz} h(k'); the sum INCLUDES `ka` (omitting it shorts the pressure by
+      !! one layer, ~5e5 Pa, and biases pressure-dependent EOS derivatives).
       !$acc routine seq
       integer, intent(in) :: nx, ny, nz, ic, jc, ka
       real(wp), intent(in) :: h_layer(nx, ny, nz)

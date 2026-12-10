@@ -1,7 +1,6 @@
 !! Thin wrapper around netcdf-fortran (nf90_*) with error checking
 module rdb_io_netcdf
-   !! Provides NetCDF read/write primitives and an error-checking helper.
-   !! Used by bathymetry loader and output writer.
+   !! NetCDF read/write primitives and an error-checking helper.
    use, intrinsic :: iso_fortran_env, only: real32
    use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char, c_ptr, c_loc
    use netcdf, only: nf90_noerr, nf90_strerror, nf90_create, nf90_open, &
@@ -65,14 +64,10 @@ module rdb_io_netcdf
 #endif
 
    integer, parameter :: NC_R4 = nf90_float
-      !! Explicit 32-bit NetCDF element type.  Used ONLY by the ocean
-      !! diagnostic stream when `[ocean.diag] output_precision="single"`
-      !! asks for a halved-width output file.  Restarts, gauges, coastal
-      !! output and console/conservation totals stay on `NC_WP` — a lossy
-      !! restart must not be requestable.  The 64-bit counterpart is
-      !! `NC_WP` itself — deliberately NOT given an `NC_R8` alias, so
-      !! "double" has exactly one spelling and cannot drift away from the
-      !! build's working precision.
+      !! Explicit 32-bit NetCDF element type, used ONLY by the ocean diagnostic stream when
+      !! `[ocean.diag] output_precision="single"`.  Restarts, gauges and console/conservation
+      !! totals stay on `NC_WP` (a lossy restart must not be requestable).  There is no `NC_R8`
+      !! alias: `NC_WP` is the 64-bit spelling and tracks the build's working precision.
 
 contains
 
@@ -83,10 +78,8 @@ contains
       character(len=*), intent(in) :: context
          !! Description of what was being attempted
       integer, intent(out), optional :: ierr
-         !! Non-zero (the raw `nf90_*` status) on failure when present;
-         !! absent behaves as today (`error stop`).  The specific reason
-         !! is always logged via `global_logger%error` first, so the
-         !! caller-facing code only needs to say THAT a read/write failed.
+         !! Non-zero (the raw `nf90_*` status) on failure; absent => `error stop`.  The reason
+         !! is always logged via `global_logger%error` first.
 
       if (status /= nf90_noerr) then
          call fail("NetCDF error in "//trim(context)//": "// &
@@ -103,8 +96,7 @@ contains
       character(len=*), intent(in) :: filename
       integer, intent(out) :: ncid
       integer, intent(out), optional :: ierr
-         !! Non-zero (e.g. a missing output directory) when present; absent
-         !! behaves as today (`error stop`).
+         !! Non-zero on failure (e.g. a missing output directory); absent => `error stop`.
 
       call nc_check(nf90_create(trim(filename), &
                                 ior(nf90_clobber, nf90_netcdf4), ncid), &
@@ -117,8 +109,7 @@ contains
       character(len=*), intent(in) :: filename
       integer, intent(out) :: ncid
       integer, intent(out), optional :: ierr
-         !! Non-zero (a missing/unreadable file) when present; absent
-         !! behaves as today (`error stop`).
+         !! Non-zero on a missing/unreadable file; absent => `error stop`.
 
       call nc_check(nf90_open(trim(filename), nf90_nowrite, ncid), &
                     "opening "//trim(filename), ierr)
@@ -130,8 +121,7 @@ contains
       character(len=*), intent(in) :: filename
       integer, intent(out) :: ncid
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_open(trim(filename), nf90_write, ncid), &
                     "opening for write "//trim(filename), ierr)
@@ -142,8 +132,7 @@ contains
       !! Close a NetCDF file
       integer, intent(in) :: ncid
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_close(ncid), "closing file", ierr)
 
@@ -156,8 +145,7 @@ contains
       integer, intent(in) :: length
       integer, intent(out) :: dimid
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_def_dim(ncid, name, length, dimid), &
                     "defining dimension "//trim(name), ierr)
@@ -173,8 +161,7 @@ contains
       integer, intent(in), optional :: deflate_level
          !! Compression level (0=none, 1-9=deflate). Enables shuffle when > 0.
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_def_var(ncid, name, NC_WP, [dimid], varid), &
                     "defining variable "//trim(name), ierr)
@@ -198,8 +185,7 @@ contains
       integer, intent(in) :: varid
       real(wp), intent(in) :: data(:)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data), "writing 1D variable", ierr)
 
@@ -212,8 +198,7 @@ contains
       real(wp), intent(in) :: data(:)
       integer, intent(in) :: time_index
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data, &
                                  start=[1, time_index], &
@@ -231,8 +216,7 @@ contains
       integer, intent(in), optional :: deflate_level
          !! Compression level (0=none, 1-9=deflate). Enables shuffle when > 0.
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_def_var(ncid, name, NC_WP, dimids, varid), &
                     "defining variable "//trim(name), ierr)
@@ -259,14 +243,11 @@ contains
       integer, intent(in), optional :: deflate_level
          !! Compression level (0=none, 1-9=deflate). Enables shuffle when > 0.
       integer, intent(in), optional :: xtype
-         !! NetCDF element type.  Absent => `NC_WP` (working precision), so
-         !! every legacy call site is unchanged.  The ocean diagnostic
-         !! stream passes `NC_R4` when single-precision output is requested;
-         !! the caller is then responsible for handing `nf90_put_var` real32
-         !! data (see `nc_put_var_3d_slice_r4`).
+         !! NetCDF element type.  Absent => `NC_WP`.  The ocean diagnostic stream passes `NC_R4`
+         !! for single-precision output; the caller then hands `nf90_put_var` real32 data (see
+         !! `nc_put_var_3d_slice_r4`).
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
       integer :: xt
 
       xt = NC_WP
@@ -295,8 +276,7 @@ contains
       character(len=*), intent(in) :: name
       character(len=*), intent(in) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_att(ncid, varid, name, value), &
                     "writing attribute "//trim(name), ierr)
@@ -310,8 +290,7 @@ contains
       character(len=*), intent(in) :: name
       real(wp), intent(in) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_att(ncid, varid, name, value), &
                     "writing attribute "//trim(name), ierr)
@@ -319,17 +298,15 @@ contains
    end subroutine nc_put_att_real
 
    subroutine nc_put_att_real_r4(ncid, varid, name, value, ierr)
-      !! Write a 32-bit real attribute to a variable.  NetCDF rejects a
-      !! `_FillValue` whose type differs from the variable's, so a variable
-      !! defined with `NC_R4` must have its `_FillValue` / `missing_value`
-      !! written through here, not through `nc_put_att_real` (real64).
+      !! Write a 32-bit real attribute to a variable.  NetCDF rejects a `_FillValue` whose type
+      !! differs from the variable's, so an `NC_R4` variable needs its `_FillValue` /
+      !! `missing_value` written through here, not `nc_put_att_real` (real64).
       integer, intent(in) :: ncid
       integer, intent(in) :: varid
       character(len=*), intent(in) :: name
       real(real32), intent(in) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_att(ncid, varid, name, value), &
                     "writing real32 attribute "//trim(name), ierr)
@@ -342,8 +319,7 @@ contains
       character(len=*), intent(in) :: name
       character(len=*), intent(in) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_att(ncid, nf90_global, name, value), &
                     "writing global attribute "//trim(name), ierr)
@@ -357,8 +333,7 @@ contains
       character(len=*), intent(in) :: name
       integer, intent(in) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_att(ncid, varid, name, value), &
                     "writing attribute "//trim(name), ierr)
@@ -371,8 +346,7 @@ contains
       character(len=*), intent(in) :: name
       integer, intent(in) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_att(ncid, nf90_global, name, value), &
                     "writing global attribute "//trim(name), ierr)
@@ -385,8 +359,7 @@ contains
       character(len=*), intent(in) :: name
       integer, intent(out) :: value
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_get_att(ncid, nf90_global, name, value), &
                     "reading global attribute "//trim(name), ierr)
@@ -397,8 +370,7 @@ contains
       !! End define mode, switch to data mode
       integer, intent(in) :: ncid
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_enddef(ncid), "ending define mode", ierr)
 
@@ -410,8 +382,7 @@ contains
       integer, intent(in) :: varid
       real(wp), intent(in) :: data(:, :)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data), "writing 2D variable", ierr)
 
@@ -424,8 +395,7 @@ contains
       real(wp), intent(in) :: data(:, :)
       integer, intent(in) :: time_index
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data, &
                                  start=[1, 1, time_index], &
@@ -436,17 +406,15 @@ contains
 
    subroutine nc_put_var_3d_slice_r4(ncid, varid, data, time_index, ierr)
       !! Write a 32-bit 2D slice into a 3D variable at a given time index.
-      !! The real32 twin of `nc_put_var_3d_slice`: handing real64 data to
-      !! an `NF90_FLOAT` variable is legal (netcdf converts) but writes the
-      !! same bytes at twice the host->library traffic, so the diag writer
-      !! stages the conversion itself and calls this.
+      !! The real32 twin of `nc_put_var_3d_slice`: real64 data to an `NF90_FLOAT` variable is
+      !! legal but doubles the host->library traffic, so the diag writer stages the conversion
+      !! itself and calls this.
       integer, intent(in) :: ncid
       integer, intent(in) :: varid
       real(real32), intent(in) :: data(:, :)
       integer, intent(in) :: time_index
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data, &
                                  start=[1, 1, time_index], &
@@ -463,8 +431,7 @@ contains
       real(real32), intent(in) :: data(:, :, :)
       integer, intent(in) :: time_index
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data, &
                                  start=[1, 1, 1, time_index], &
@@ -479,24 +446,21 @@ contains
       integer, intent(in) :: varid
       real(wp), intent(inout) :: data(:, :)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_get_var(ncid, varid, data), "reading 2D variable", ierr)
 
    end subroutine nc_get_var_2d
 
    subroutine nc_get_var_3d(ncid, varid, data, ierr)
-      !! Read a full 3D array.  Mirrors `nc_get_var_2d`; the target's
-      !! shape must match the file variable's Fortran storage order
-      !! (the caller handles any C/Fortran dimension reversal, as
-      !! `rdb_bathymetry` does for 2D).
+      !! Read a full 3D array.  The target's shape must match the file variable's Fortran
+      !! storage order (the caller handles any C/Fortran dimension reversal, as `rdb_bathymetry`
+      !! does for 2D).
       integer, intent(in) :: ncid
       integer, intent(in) :: varid
       real(wp), intent(inout) :: data(:, :, :)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_get_var(ncid, varid, data), "reading 3D variable", ierr)
 
@@ -508,8 +472,7 @@ contains
       integer, intent(in) :: varid
       real(wp), intent(inout) :: data(:)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_get_var(ncid, varid, data), "reading 1D variable", ierr)
 
@@ -521,8 +484,7 @@ contains
       character(len=*), intent(in) :: name
       integer, intent(out) :: length
       integer, intent(out), optional :: ierr
-         !! Non-zero (missing dimension) when present; absent behaves as
-         !! today (`error stop`).
+         !! Non-zero on a missing dimension; absent => `error stop`.
 
       integer :: dimid
 
@@ -545,11 +507,9 @@ contains
       integer, intent(in), optional :: deflate_level
          !! Compression level (0=none, 1-9=deflate). Enables shuffle when > 0.
       integer, intent(in), optional :: xtype
-         !! NetCDF element type.  Absent => `NC_WP` (working precision).
-         !! See `nc_def_var_3d` — same contract, 4D shape.
+         !! NetCDF element type.  Absent => `NC_WP`; see `nc_def_var_3d`.
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
       integer :: xt
 
       xt = NC_WP
@@ -578,8 +538,7 @@ contains
       real(wp), intent(in) :: data(:, :, :)
       integer, intent(in) :: time_index
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_put_var(ncid, varid, data, &
                                  start=[1, 1, 1, time_index], &
@@ -589,23 +548,16 @@ contains
    end subroutine nc_put_var_4d_slice
 
    subroutine nc_get_var_slab_3d(ncid, varid, start, count, data, ierr)
-      !! Strided slab read: `start`/`count` are the NetCDF start/count
-      !! vectors in FORTRAN dimension order, with length matching the
-      !! target variable's rank (3 for a 2D-field-plus-time variable, 4
-      !! for a 3D-field-plus-time variable).  `data` is always a plain
-      !! 3D Fortran array; for the 2D-plus-time case pass a target with
-      !! a trailing singleton extent (`data(:,:,1)`) — the netcdf-fortran
-      !! generic interface dispatches on the array RANK of `data`, not
-      !! the length of `start`/`count`, so one routine covers both
-      !! shapes. This is the first strided (non-full-variable) read in
-      !! the tree — mirrors `nc_put_var_4d_slice` for the start/count
-      !! shape, on the read side.
+      !! Strided slab read: `start`/`count` are the NetCDF start/count vectors in FORTRAN
+      !! dimension order, with length matching the variable's rank (3 for a 2D-field-plus-time
+      !! variable, 4 for a 3D-field-plus-time one).  `data` is always a plain 3D Fortran array;
+      !! for the 2D-plus-time case pass a target with a trailing singleton extent
+      !! (`data(:,:,1)`), since the netcdf-fortran generic dispatches on the RANK of `data`.
       integer, intent(in) :: ncid, varid
       integer, intent(in) :: start(:), count(:)
       real(wp), intent(inout) :: data(:, :, :)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_get_var(ncid, varid, data, start=start, count=count), &
                     "reading NetCDF slab", ierr)
@@ -621,8 +573,7 @@ contains
       integer, intent(in) :: start(2), count(2)
       real(wp), intent(inout) :: data(:, :)
       integer, intent(out), optional :: ierr
-         !! Non-zero on failure when present; absent behaves as today
-         !! (`error stop`).
+         !! Non-zero on failure; absent => `error stop`.
 
       call nc_check(nf90_get_var(ncid, varid, data, start=start, count=count), &
                     "reading NetCDF 2D window", ierr)
@@ -630,17 +581,14 @@ contains
    end subroutine nc_get_var_slab_2d
 
    subroutine nc_get_att_text(ncid, varid, name, value, ok)
-      !! Read a character (text) attribute from a variable — used for the
-      !! CF `units` attribute on a time axis.  Non-fail-loud: `ok` is
-      !! `.false.` (and `value` blank) when the attribute is absent or the
-      !! wrong type, so callers can fall back to a default rather than
-      !! aborting on a missing/optional attribute.
+      !! Read a character attribute from a variable (e.g. the CF `units` of a time axis).
+      !! Not fail-loud: `ok` is `.false.` (and `value` blank) when the attribute is absent or
+      !! the wrong type, so callers can fall back to a default.
       integer, intent(in) :: ncid, varid
       character(len=*), intent(in) :: name
       character(len=:), allocatable, intent(out) :: value
-         !! Deferred-length (not assumed-length `intent(out)`, which risks
-         !! silent truncation — fortitude C072): filled from a fixed local
-         !! buffer sized for a CF `units` string.
+         !! Deferred-length (assumed-length `intent(out)` risks silent truncation, fortitude
+         !! C072); filled from a local buffer sized for a CF `units` string.
       logical, intent(out) :: ok
 
       integer :: status, p0
@@ -650,8 +598,7 @@ contains
       status = nf90_get_att(ncid, varid, name, buf)
       ok = (status == nf90_noerr)
       if (ok) then
-         ! Some builds hand back the C string's terminator inside the buffer
-         ! (a trailing NUL that `trim` does not strip): cut at the first NUL.
+         ! Some builds return a trailing NUL that `trim` does not strip: cut at the first NUL.
          p0 = index(buf, achar(0))
          if (p0 > 0) buf(p0:) = ""
          value = trim(buf)
@@ -667,8 +614,7 @@ contains
       character(len=*), intent(in) :: name
       integer, intent(out) :: varid
       integer, intent(out), optional :: ierr
-         !! Non-zero (no matching variable) when present; absent behaves
-         !! as today (`error stop`).
+         !! Non-zero when no variable matches; absent => `error stop`.
 
       call nc_check(nf90_inq_varid(ncid, name, varid), &
                     "finding variable "//trim(name), ierr)
@@ -691,27 +637,19 @@ contains
    end function output_rank_filename
 
    subroutine ensure_directory_exists(path, ierr)
-      !! Create `path` via libc `mkdir(2)` if it does not already exist
-      !! (single path component — not a recursive `mkdir -p`; a missing
-      !! grandparent still fails, loudly, at the `inquire` re-check
-      !! below). Exists to close the headline P7 crash: `[ocean.diag]`/
-      !! `[output]` default `output_dir = "./output"`
-      !! (`rdb_config_register_core.F90 :: register_output`), so a first-time `create()` against a
-      !! fresh checkout with no `./output/` directory would otherwise
-      !! reach `nc_create_file` -> `nf90_create` -> ENOENT ->
-      !! `error stop`, killing the whole host process.
+      !! Create `path` via libc `mkdir(2)` if it does not already exist (a single path
+      !! component, not `mkdir -p`; a missing grandparent fails at the `inquire` re-check
+      !! below).  The default `output_dir = "./output"` (`register_output`) may not exist in a
+      !! fresh checkout, which would otherwise end in ENOENT at `nf90_create`.
       !!
-      !! Never `error stop`s itself, present `ierr` or not — the caller
-      !! decides how to fail (via its OWN `nc_create_file(..., ierr=)`
-      !! call on the resulting still-missing directory, or by checking
-      !! this routine's `ierr` directly). `ierr` is a plain 0-ok/
-      !! non-zero-failed flag (not an `nf90_*` status), because `mkdir`
-      !! is not a NetCDF call and has no `nc_check` counterpart.
+      !! Never `error stop`s itself, present `ierr` or not: the caller decides how to fail
+      !! (its own `nc_create_file(..., ierr=)` on the still-missing directory, or this
+      !! routine's `ierr`).  `ierr` is a plain 0-ok/non-zero-failed flag, not an `nf90_*`
+      !! status.
       character(len=*), intent(in) :: path
       integer, intent(out), optional :: ierr
-         !! Non-zero iff `path` still does not exist after the `mkdir`
-         !! attempt. Absent is legal — the routine just does its best and
-         !! lets the caller's own I/O call fail loud.
+         !! Non-zero iff `path` still does not exist after the `mkdir` attempt.  Absent is
+         !! legal: the caller's own I/O call then fails loud.
 
       logical :: exists
       integer(c_int) :: rc
@@ -750,11 +688,8 @@ contains
    end subroutine ensure_directory_exists
 
    pure function path_to_c_string(s) result(c)
-      !! Pack a Fortran string into a null-terminated c_char array for
-      !! the `mkdir` binding above. Private duplicate of
-      !! `rdb_ocean_restart_io`'s `string_to_c` (that one is private to
-      !! its own module) — small enough that sharing it is not worth a
-      !! cross-module dependency for a two-line helper.
+      !! Pack a Fortran string into a null-terminated c_char array for the `mkdir` binding.
+      !! Private duplicate of `rdb_ocean_restart_io`'s `string_to_c` (a two-line helper).
       character(len=*), intent(in) :: s
       character(kind=c_char), allocatable :: c(:)
       integer :: i, n

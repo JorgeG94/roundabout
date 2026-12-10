@@ -1,8 +1,7 @@
 !! Bathymetry loading from NetCDF files
 module rdb_bathymetry
-   !! Reads bathymetry (bottom elevation) from a NetCDF file and populates
-   !! the state%barotropic%b array. Expects a 2D variable on a structured grid.
-   !! If no file is configured, falls back to flat bottom.
+   !! Reads bathymetry (bottom elevation) from a NetCDF file into a 2D array on a structured
+   !! grid.  With no file configured the bottom is flat.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, &
@@ -29,8 +28,7 @@ contains
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
       integer, intent(out), optional :: ierr
-         !! Non-zero on a missing/unreadable file or a dimension mismatch
-         !! when present; absent behaves as today (`error stop`).
+         !! Non-zero on a missing/unreadable file or a dimension mismatch; absent => `error stop`.
 
       call load_2d_core(filename, "", "bathymetry", " m", b, grid, ierr)
    end subroutine load_bathymetry_into_array
@@ -40,24 +38,20 @@ contains
       !! target array shaped `(grid%nx_total, grid%ny_total)` (e.g. the
       !! internal-tide `tideamp` and `h2` fields).
       !!
-      !! The variable is a 2-D `(x, y)` field over the WHOLE grid.  A file
-      !! written in C order (Fortran sees `(y, x)`) is detected from the
-      !! name of the variable's first dimension (`y` or `ny`) and
-      !! transposed on read; any other first-dimension name is taken as
-      !! the x axis.  Dimension names are otherwise free (`x`/`y`,
-      !! `nx`/`ny`, ...); only the lengths are validated.
+      !! The variable is a 2-D `(x, y)` field over the WHOLE grid.  A file written in C order
+      !! (Fortran sees `(y, x)`) is detected from the name of the first dimension (`y` or `ny`) and
+      !! transposed on read; any other first-dimension name is taken as the x axis.  Only the
+      !! lengths are validated.
       !!
-      !! Same band, ghost and transposition semantics as the bathymetry
-      !! reader: the interior is the file, ghosts are filled by constant
-      !! extrapolation from the nearest interior cell, and a decomposed
-      !! tile reads only the rows its storage covers.
+      !! Same band, ghost and transposition semantics as the bathymetry reader: the interior is the
+      !! file, ghosts are filled by constant extrapolation from the nearest interior cell, and a
+      !! decomposed tile reads only the rows its storage covers.
       character(len=*), intent(in) :: filename
       character(len=*), intent(in) :: varname
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
       integer, intent(out), optional :: ierr
-         !! Non-zero on a missing file/variable or a dimension mismatch
-         !! when present; absent behaves as `error stop`.
+         !! Non-zero on a missing file/variable or a dimension mismatch; absent => `error stop`.
 
       if (len_trim(varname) == 0) then
          call logger%error("load_static_2d_field: blank variable name")
@@ -74,30 +68,25 @@ contains
       !! Shared reader.  `varname` blank selects the bathymetry lookup
       !! (`b`, `elevation`, `depth`); `label` names the field in the log.
       !!
-      !! Handles NetCDF C/Fortran dimension reversal: files written by
-      !! Python/C store b(x,y) in C order, which Fortran reads as b(y,x).
-      !! The reversed layout is read transposed and copied correctly.
+      !! Handles NetCDF C/Fortran dimension reversal: files written by Python/C store b(x,y) in C
+      !! order, which Fortran reads as b(y,x); the reversed layout is read transposed.
       !!
-      !! Values land in the interior; ghost cells are filled by
-      !! constant extrapolation from the nearest interior cell via
-      !! `fill_bathymetry_ghosts_array`.
+      !! Values land in the interior; ghost cells are filled by constant extrapolation from the
+      !! nearest interior cell via `fill_bathymetry_ghosts_array`.
       !!
-      !! The file holds the WHOLE grid (`grid%nx_global x grid%ny_global`).
-      !! A decomposed tile reads only the full-width band of rows its
-      !! storage covers (physical rows +- nghost, clipped to the grid) with a
-      !! start/count window, extrapolates that band's ghosts exactly as the
-      !! whole grid would (at a GLOBAL edge the band edge is the grid edge;
-      !! elsewhere the band's rows ARE the tile's ghost rows, read from the
-      !! file), and keeps its own columns: every tile is bit-identical to
-      !! its slice of the single-rank array, seam ghosts included.
+      !! The file holds the WHOLE grid (`grid%nx_global x grid%ny_global`).  A decomposed tile reads
+      !! only the full-width band of rows its storage covers (physical rows +- nghost, clipped to
+      !! the grid) with a start/count window, extrapolates that band's ghosts exactly as the whole
+      !! grid would (at a GLOBAL edge the band edge is the grid edge; elsewhere the band's rows ARE
+      !! the tile's ghost rows), and keeps its own columns: every tile is bit-identical to its
+      !! slice of the single-rank array, seam ghosts included.
       character(len=*), intent(in) :: filename, varname, label
       character(len=*), intent(in) :: units
          !! Unit suffix of the range log line (e.g. `" m"`); blank = none.
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
       integer, intent(out), optional :: ierr
-         !! Non-zero on a missing/unreadable file or a dimension mismatch
-         !! when present; absent behaves as today (`error stop`).
+         !! Non-zero on a missing/unreadable file or a dimension mismatch; absent => `error stop`.
 
       integer :: ncid, varid, file_nx, file_ny
       integer :: ng, i, j, ni, nj, jb0, jb1, nb, jo_b
@@ -116,8 +105,7 @@ contains
       if (.not. bathy_io_ok(local_ierr, ierr)) return
 
       if (len_trim(varname) == 0) then
-         ! Bathymetry keeps its historical contract: the file must define
-         ! the logical `x` and `y` dimensions.
+         ! Bathymetry requires the logical `x` and `y` dimensions.
          call nc_get_dim_len(ncid, "x", file_nx, ierr=local_ierr)
          if (.not. bathy_io_ok(local_ierr, ierr, ncid)) return
          call nc_get_dim_len(ncid, "y", file_ny, ierr=local_ierr)
@@ -131,10 +119,8 @@ contains
       end if
       if (.not. bathy_io_ok(local_ierr, ierr, ncid)) return
 
-      ! Query the variable's actual dimension order in the file.
-      ! Files written by Python/C store b(x,y) in C-order. Fortran's
-      ! NetCDF library reverses this, so the variable appears as b(y,x)
-      ! in Fortran. We detect this by checking the first dimension name.
+      ! Query the variable's dimension order.  Files written by Python/C store b(x,y) in C order,
+      ! which the Fortran NetCDF library reverses to b(y,x); detect it from the first dimension name.
       call nc_check(nf90_inquire_variable(ncid, varid, ndims=var_ndims, &
                                           dimids=var_dimids), &
                     "querying "//label//" variable", local_ierr)
@@ -152,11 +138,9 @@ contains
                        to_string(dim1_len)//" x "//trim(dim2_name)//"="// &
                        to_string(dim2_len)//" (Fortran order)")
 
-      ! In Fortran, dim1 is the first array index (varies fastest).
-      ! If dim1 is "x" and matches nx, no transpose needed.
-      ! If dim1 is "y" (C-order file reversed), we need to transpose.
-      ! Bathymetry: first dimension "y" only (historical rule, unchanged).
-      ! Other static fields also accept "ny" (nx/ny-named files).
+      ! dim1 is the first (fastest) array index.  "x" matching nx: no transpose; "y" (C-order
+      ! file reversed): transpose.  Bathymetry accepts first dimension "y" only; other static
+      ! fields also accept "ny".
       needs_transpose = (trim(dim1_name) == "y")
       if (len_trim(varname) > 0) needs_transpose = needs_transpose .or. (trim(dim1_name) == "ny")
 
@@ -231,10 +215,8 @@ contains
       end if
       deallocate (b_interior)
 
-      ! Fill ghost cells by constant extrapolation from nearest interior cell.
-      ! Without this, ghost cells retain b=0 which creates artificial cliffs
-      ! against real bathymetry (e.g. b=-50m interior vs b=0 ghost), generating
-      ! extreme velocities and tiny CFL timesteps.
+      ! Fill ghost cells by constant extrapolation from the nearest interior cell; ghosts left at
+      ! b=0 would make artificial cliffs against real bathymetry.
       call fill_bathymetry_ghosts_array(bband, gband)
 
       ! Cut this tile's storage window (ghosts included) out of the band.
@@ -263,9 +245,8 @@ contains
       integer, intent(in) :: ncid
       integer, intent(out) :: varid
       integer, intent(out), optional :: ierr
-         !! Non-zero when none of the recognised variable names is found,
-         !! when present; absent behaves as today (leaves `varid`
-         !! unset and lets the caller's next NetCDF call fail).
+         !! Non-zero when none of the recognised names is found; absent => `varid` is left unset and
+         !! the caller's next NetCDF call fails.
 
       integer :: status
 
@@ -300,16 +281,11 @@ contains
    end subroutine try_get_bathymetry_var
 
    function bathy_io_ok(local_ierr, ierr, ncid) result(ok)
-      !! Translate a raw `nc_check`-style status (0 = ok) from one of the
-      !! `nc_*` reader calls in `load_bathymetry_into_array` into the
-      !! caller's `ierr` contract: `.true.` on success; on failure,
-      !! `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is
-      !! present (closing `ncid` first, when given, so a mid-read failure
-      !! does not leak the file handle), or `error stop`s with the SAME
-      !! generic text `nc_check` itself would have used had `ierr` never
-      !! been threaded through — keeps the legacy (no `ierr`) behaviour
-      !! byte-identical while unblocking the `ierr`-present return path
-      !! (F1/F2 of the P0.1 review).
+      !! Translate a raw `nc_check`-style status (0 = ok) from an `nc_*` reader call in
+      !! `load_bathymetry_into_array` into the caller's `ierr` contract: `.true.` on success; on
+      !! failure `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing `ncid`
+      !! first, when given, so a mid-read failure does not leak the handle), else `error stop` with
+      !! the generic `nc_check` text.
       integer, intent(in) :: local_ierr
       integer, intent(out), optional :: ierr
       integer, intent(in), optional :: ncid
@@ -330,11 +306,9 @@ contains
    end function bathy_io_ok
 
    subroutine fill_bathymetry_ghosts_array(b, grid)
-      !! Fill ghost cell bathymetry by constant extrapolation from the
-      !! nearest interior cell.  This ensures boundary flux computations
-      !! see a consistent bottom elevation across the ghost-interior
-      !! interface.  Works on a target 2D array directly so both the
-      !! coastal and ocean barotropic slots can reuse it.
+      !! Fill ghost cell bathymetry by constant extrapolation from the nearest interior cell, so
+      !! boundary flux computations see a consistent bottom elevation across the ghost-interior
+      !! interface.  Works on a target 2D array directly.
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
 

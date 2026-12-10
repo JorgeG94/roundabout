@@ -4,9 +4,8 @@ module rdb_nml_schema
    !! validators (range / enum / length / required / cross-check) the TOML
    !! front end (`rdb_toml_read`) applies a parsed document through,
    !! collecting ALL errors (with `path:line:` prefixes and did-you-mean
-   !! suggestions).  The module keeps its historical `nml_*` names; a group
-   !! `ocean_<x>` is the TOML table `[ocean.<x>]`, any other group `<x>` the
-   !! table `[<x>]`.
+   !! suggestions).  A group `ocean_<x>` is the TOML table `[ocean.<x>]`, any other group `<x>`
+   !! the table `[<x>]`.
    !!
    !! Defaults contract (load-bearing): every key constructor captures its
    !! default from the CURRENT target value at registration; the schema
@@ -59,13 +58,9 @@ module rdb_nml_schema
       logical :: found = .false.
          !! Parse-state: set true when the key is seen in the file.
       character(len=:), allocatable :: dead_reason
-         !! Unallocated/empty = live. Non-empty = this knob is registered
-         !! (accepted, type/range-validated) but does NOT reach any
-         !! ocean-path behaviour -- e.g. `[vcoord] zstar_stretching`
-         !! is captured on `cfg` but never copied onto `ocean_state%vcoord`
-         !! (rdb_ocean_vcoord.F90:179,182). Carried into the JSON emitter
-         !! (`render_json`) so a generated caller-side layer can warn on
-         !! assignment instead of presenting a dead knob as live.
+         !! Unallocated/empty = live. Non-empty = the knob is registered (accepted,
+         !! type/range-validated) but does NOT reach any ocean-path behaviour.  Carried into the JSON
+         !! emitter (`render_json`) so a generated caller-side layer can warn on assignment.
    contains
       procedure(parse_tokens_iface), deferred :: parse_tokens
       procedure(value_string_iface), deferred :: value_string
@@ -178,14 +173,10 @@ module rdb_nml_schema
       !! case-insensitively and assigned its canonical spelling.
       character(len=:), allocatable :: allowed(:)
       character(len=:), allocatable :: retired(:)
-         !! Spellings that USED to be legal and no longer are (renamed or
-         !! withdrawn).  An input still carrying one must not fall
-         !! through to the bare "not in allowed set {…}" message — that
-         !! tells the reader the value is wrong but not what replaced it.
-         !! Matching one of these fails loud with `retired_hint` instead.
+         !! Retired (renamed or withdrawn) spellings.  Matching one fails loud with `retired_hint`
+         !! instead of the bare "not in allowed set" message.
       character(len=:), allocatable :: retired_hint
-         !! What to say when a retired spelling is used.  Name the
-         !! replacement; this string IS the migration instruction.
+         !! Message for a retired spelling; names the replacement.
    contains
       procedure :: parse_tokens => enum_parse
    end type nml_enum_key_t
@@ -342,10 +333,8 @@ contains
       !! Construct an enum key restricted to `allowed`, capturing the
       !! current target as default.
       !!
-      !! `retired` lists spellings that were legal in an earlier release.
-      !! They are NOT accepted — they fail loud, quoting `retired_hint`,
-      !! so a stale input is told what the value is called now instead
-      !! of being handed the generic allowed-set message.
+      !! `retired` lists spellings that are no longer accepted; they fail loud, quoting
+      !! `retired_hint`, so a stale input is told what the value is called now.
       character(len=*), intent(in) :: name, doc
       character(len=:), pointer, intent(in) :: tgt
       character(len=*), intent(in) :: allowed(:)
@@ -818,10 +807,7 @@ contains
             return
          end if
       end do
-      ! A spelling that WAS legal gets the migration message, never the
-      ! generic allowed-set one: "not in allowed set" tells the reader the
-      ! value is wrong but not what it is called now, which for a rename is
-      ! the only thing they need.
+      ! A retired spelling gets the migration message, never the generic allowed-set one.
       if (allocated(this%retired)) then
          do i = 1, size(this%retired)
             if (lower(v) == lower(trim(this%retired(i)))) then
@@ -1198,9 +1184,8 @@ contains
 
       open (newunit=u, file=path, status="replace", action="write")
       do ig = 1, size(this%groups)
-         ! Blank separator BETWEEN groups only: a trailing blank line after
-         ! the last group gets re-trimmed by the end-of-file pre-commit hook
-         ! on every regeneration (a recurring commit-abort nuisance).
+         ! Blank separator BETWEEN groups only: a trailing blank line is re-trimmed by the
+         ! end-of-file pre-commit hook.
          if (ig > 1) write (u, "(A)") ""
          write (u, "(A)") "### ["//group_to_table(this%groups(ig)%name)//"]"
          write (u, "(A)") ""
@@ -1243,7 +1228,7 @@ contains
    end function md_cell_escape
 
    ! ------------------------------------------------------------------
-   ! JSON emitter (P4: python/rdb/_config_generated.py generator input).
+   ! JSON emitter (generator input for the Python config layer).
    ! ------------------------------------------------------------------
 
    pure function json_escape(s) result(out)
@@ -1286,18 +1271,10 @@ contains
    end function fmt_json_bool
 
    pure function json_fmt_real(v) result(str)
-      !! Real -> JSON number, robust to extreme magnitude (e.g. `huge(wp)`
-      !! floor/ceiling sentinels like `kv_max`'s default): `fmt_real`'s
-      !! `E18.10` is too narrow for a 3-digit exponent and gfortran drops
-      !! the `E` literal to fit ("0.1797693135+309"), which is not valid
-      !! JSON. `ES.E3` explicitly requests a 3-digit exponent field, which
-      !! forces the `E` to stay, at a width sized for the worst case. 16
-      !! fraction digits (17 significant figures) is real64's round-trip
-      !! guarantee -- one digit short (as an earlier version of this
-      !! function used) rounds `huge(wp)`'s text UP past the true maximum
-      !! finite double, so re-parsing it (e.g. Python's `json.load`)
-      !! overflows to infinity, which is not valid JSON and breaks the
-      !! generator (`tools/gen_python_config.py`) that reads this file.
+      !! Real -> JSON number, robust to extreme magnitude (e.g. `huge(wp)` sentinels):
+      !! `ES.E3` forces a 3-digit exponent field (`E18.10` drops the `E`), and 16 fraction digits
+      !! (17 significant figures) is the real64 round-trip guarantee, so `huge(wp)` re-parses
+      !! finite.
       real(rk), intent(in) :: v
       character(len=:), allocatable :: str
       character(len=40) :: buf
@@ -1395,14 +1372,10 @@ contains
    end subroutine write_key_json
 
    subroutine schema_render_json(this, path)
-      !! Emit the schema as JSON: one object per group, nesting one object
-      !! per key.  This is the ONLY thing `tools/gen_python_config.py`
-      !! reads -- it parses no Fortran source, mirroring the precedent
-      !! `schema_render_markdown` already set for `docs/generated_nml_knobs.md`.
-      !! `[ocean.bc]` is NOT here -- it is registered via
-      !! an external group (see `rdb_config.F90`), so it carries no keys
-      !! on this schema; python/rdb/_config_bc.py is a hand-written
-      !! stub with its own drift test (see docs D5.7).
+      !! Emit the schema as JSON: one object per group, nesting one object per key.  This is the
+      !! ONLY input of `tools/gen_python_config.py` (it parses no Fortran source).  `[ocean.bc]` is
+      !! registered via an external group (see `rdb_config.F90`), so it carries no keys here;
+      !! python/rdb/_config_bc.py is a hand-written stub with its own drift test.
       class(nml_schema_t), intent(in) :: this
       character(len=*), intent(in) :: path
       integer :: u, ig, ik, nk

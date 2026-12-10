@@ -1,67 +1,55 @@
 !! Ocean mixed-layer-eddy (Fox-Kemper) restratification slot.
 module rdb_ocean_mle
-   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the
-   !! position-independent `rdb_sm_*` library (module-local include), never the
-   !! compiler intrinsic, so a column's result does not depend on its place in a
-   !! vectorised loop or on the tile width.  Quantities constant per step,
-   !! column or configuration are evaluated once, outside the loop that used to
-   !! repeat them.
+   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the position-independent
+   !! `rdb_sm_*` library (module-local include), never the compiler intrinsic, so a column's
+   !! result does not depend on its place in a vectorised loop or on the tile width.  Quantities
+   !! constant per step, column or configuration are evaluated once, outside the loop.
    !!
    !! Fox-Kemper, Ferrari & Hallberg (2008) submesoscale mixed-layer-eddy
    !! (MLE) restratification.  Submesoscale eddies slump lateral buoyancy
    !! fronts in the surface mixed layer via an overturning streamfunction
    !!     Psi(z) = Ce * (H_ml^2 / |f|) * (grad b_bar x z_hat) * mu(z)
-   !! injected as extra ML-confined per-layer mass transports `uhml`/`vhml`
-   !! added to `ms%mass_flux_{x,y}_layer` BEFORE the continuity divergence +
-   !! PPM tracer advection — never touching the velocity fields.  The
+   !! injected as extra ML-confined per-layer mass transports `uhml`/`vhml` added to
+   !! `ms%mass_flux_{x,y}_layer` BEFORE the continuity divergence + PPM tracer advection (the
+   !! velocity fields are never touched).
    !! per-layer weights `a(k)` satisfy `sum_k a(k) = mu(0) - mu(-1) = 0`
    !! exactly (a closed overturning cell ⇒ mass/tracer conservative).
    !!
-   !! Vertical convention: k=1 bed, k=nz surface.  The ML band walks from
-   !! the surface down; the FK sigma coordinate is 0 at the surface,
-   !! -1 at the ML base.  `H_ml` is the EPBL `epbl%mld`.  Timescale forms
-   !! (`use_mom_mixrate`): bare `Ce/max(|f|,f_floor)` (default), or FK11
-   !! momentum-mixrate (production-recommended; suppresses restratification
-   !! under vigorous mixing).  Default off ⇒ bit-identical.
+   !! Vertical convention: k=1 bed, k=nz surface.  The ML band walks from the surface down; the
+   !! FK sigma coordinate is 0 at the surface, -1 at the ML base.  `H_ml` is the EPBL `epbl%mld`.
+   !! Timescale forms (`use_mom_mixrate`): bare `Ce/max(|f|,f_floor)` (default), or FK11
+   !! momentum-mixrate (production-recommended; suppresses restratification under vigorous
+   !! mixing).  Default off => bit-identical.
    !!
    !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
    !!
-   !! Under `z_fixed` a face column is not the whole water column: a layer
-   !! that is an inert FILLER on either side (inside the bed or the ice
-   !! draft) is a WALL for that layer at that face (`metrics%open_u/open_v
-   !! == 0`).  Continuity applies that mask to the resolved flux BEFORE
-   !! `mle_fold_x/y` adds `uhml`/`vhml`, so the overturning must be built
-   !! on the OPEN part of each face column here.  With the knob on:
+   !! Under `z_fixed` a layer that is an inert FILLER on either side of a face (inside the bed or
+   !! the ice draft) is a WALL for that layer at that face (`metrics%open_u/open_v == 0`).
+   !! Continuity applies that mask to the resolved flux BEFORE `mle_fold_x/y` adds
+   !! `uhml`/`vhml`, so the overturning is built on the OPEN part of each face column here.  With
+   !! the knob on:
    !!
-   !!   * the ML walk (b_bar, htot) at cell centres SKIPS every non-live
-   !!     layer (`rdb_vl_is_live`), so no ML property is read from a
-   !!     filler and the walk starts at the first live layer from the top
-   !!     (the free surface, or the ice base under a draft);
+   !!   * the ML walk (b_bar, htot) at cell centres SKIPS every non-live layer (`rdb_vl_is_live`),
+   !!     so no ML property is read from a filler and the walk starts at the first live layer
+   !!     from the top (the free surface, or the ice base under a draft);
    !!   * each face marks its open layers
    !!         ok(k) = open(k) .and. live(h_W(k)) .and. live(h_E(k))
-   !!     (the set GM's open column and Redi's open window use) and walks
-   !!     the FK sigma coordinate over the OPEN face thickness only
-   !!     (`hf(k) = 0` off the open set ⇒ sigma is carried unchanged across
-   !!     it ⇒ `a(k) = mu(s) - mu(s) = 0`): sigma = 0 at the TOP of the open
-   !!     column, so a filler above it (ice draft) carries nothing;
-   !!   * `H_vel` is clamped to the open-column thickness `Sum_k hf(k)`.
-   !!     The sigma walk must reach -1 inside the open column for
-   !!     `Sum_k a(k) = mu(0) - mu(-1) = 0`; with the ML deeper than a
-   !!     face's open column (a deep column abutting a shallow step) the
-   !!     unclamped walk stops above -1 and the face transport no longer
-   !!     closes (prototype `python_prototypes/mle_zfixed`: Sum a = -0.93).
-   !!     The clamped `H_vel` also sets the `H_vel^2` amplitude and the
-   !!     timescale's `H_vel`: the cell a face can carry is at most as deep
-   !!     as its open column;
+   !!     (the set GM's open column and Redi's open window use) and walks the FK sigma coordinate
+   !!     over the OPEN face thickness only (`hf(k) = 0` off the open set => sigma is carried
+   !!     unchanged across it => `a(k) = 0`): sigma = 0 at the TOP of the open column, so a
+   !!     filler above it (ice draft) carries nothing;
+   !!   * `H_vel` is clamped to the open-column thickness `Sum_k hf(k)`.  The sigma walk must
+   !!     reach -1 inside the open column for `Sum_k a(k) = mu(0) - mu(-1) = 0`; with the ML
+   !!     deeper than a face's open column (a deep column abutting a shallow step) an unclamped
+   !!     walk stops above -1 and the face transport no longer closes.  The clamped `H_vel` also
+   !!     sets the `H_vel^2` amplitude and the timescale's `H_vel`;
    !!   * `uhml`/`vhml` are written EXACTLY zero off the open set.
    !!
-   !! Hence the FK transport is zero on every closed face-layer and every
-   !! filler, its face streamfunction vanishes at the top of the open
-   !! column and below the ML (at the latest at the open column's bottom),
-   !! and `Sum_k uhml = 0` at every face.  The open face thickness is
-   !! staged in `uhml`/`vhml` themselves by a host-gated pre-pass, so the
-   !! transport kernels never name the `(1,1,1)` mask placeholders with the
-   !! knob off.  Knob OFF ⇒ byte-identical.
+   !! Hence the FK transport is zero on every closed face-layer and filler, its face
+   !! streamfunction vanishes at the top of the open column and below the ML, and
+   !! `Sum_k uhml = 0` at every face.  The open face thickness is staged in `uhml`/`vhml` by a
+   !! host-gated pre-pass, so the transport kernels never name the `(1,1,1)` mask placeholders
+   !! with the knob off.  Knob OFF => byte-identical.
    !!
    !! References: Fox-Kemper, Ferrari & Hallberg (2008); Fox-Kemper et al.
    !! (2011).
@@ -95,12 +83,11 @@ module rdb_ocean_mle
    public :: mle_mu_shape, mle_layer_weights
 
    real(wp), parameter :: H_NEGLECT = 1.0e-30_wp
-      !! Empty-column guard (spec 3.1 / 3.4).
+      !! Empty-column guard.
    real(wp), parameter :: MLE_H_AVAIL_MIN = 1.0e-6_wp
-      !! Floor for the per-layer transport availability cap (m): a donor
-      !! layer may never be drained below this by the FK overturning.
-      !! Matched to the continuity / windowed-drain `h_min` (1e-6 m) so the
-      !! cap and the drain limiter protect the same minimum thickness.
+      !! Floor for the per-layer transport availability cap (m): a donor layer is never drained
+      !! below this by the FK overturning.  Matched to the continuity / windowed-drain `h_min`
+      !! (1e-6 m).
    real(wp), parameter :: VONKAR = 0.41_wp
       !! von Karman constant for the FK11 momentum-mixrate form.
    real(wp), parameter :: PI = 3.14159265358979323846_wp
@@ -119,20 +106,17 @@ module rdb_ocean_mle
       real(wp) :: f_floor = 1.0e-5_wp
          !! |f| regularisation floor (1/s); ~|f| at 4 degN.
       real(wp) :: mld_decay_time = 0.0_wp
-         !! Running-mean MLD filter time-scale (s).  0 ⇒ filter off
-         !! (instantaneous EPBL MLD, bit-identical).  Positive ⇒ the MLD
-         !! resets instantly to a deeper value but decays over this scale
-         !! when the diagnosed MLD retreats, bounding Psi ~ MLD² growth
-         !! under a thinning/oscillating boundary layer.
+         !! Running-mean MLD filter time-scale (s).  0 => filter off (instantaneous EPBL MLD,
+         !! bit-identical).  Positive => the MLD resets instantly to a deeper value but decays over
+         !! this scale when the diagnosed MLD retreats, bounding Psi ~ MLD² growth.
       real(wp) :: tail_dh = 0.0_wp
-         !! mu cubic-tail extension below the ML base.  Default 0 ⇒ exact
-         !! FK08 mu (the tail itself is deferred).
+         !! mu cubic-tail extension below the ML base.  Default 0 => exact FK08 mu.
       logical :: use_mom_mixrate = .false.
          !! Use the FK11 momentum-mixrate timescale instead of the bare
          !! Ce/|f| floor form.  Production-recommended; default off.
       logical :: resolution_taper = .false.
-         !! Resolution-function taper hook.  Hard config error if on
-         !! without the resolution function (deferred).
+         !! Resolution-function taper hook.  Hard config error if on without the resolution
+         !! function.
       logical :: use_bodner = .false.
          !! Bodner et al. (2023) frontogenesis-arrest variant.  When true the
          !! `Ce/|f|` timescale is replaced by `ts_bod = Cr·Δs·|f|·h/w'u'` (a
@@ -158,11 +142,9 @@ module rdb_ocean_mle
       real(wp), allocatable :: htot_ml(:, :)
          !! Accumulated ML thickness on the grid (<= mld) (m), `(nx,ny)`.
       real(wp), allocatable :: mld_filtered(:, :)
-         !! Running-mean filtered MLD (m), `(nx,ny)`; persistent across
-         !! steps.  Only used when `mld_decay_time > 0`.  Lazily seeded
-         !! from the first instantaneous MLD (the `< 0` sentinel marks the
-         !! unseeded state so the running mean starts from the true value
-         !! rather than a spurious zero — MOM6 seeds from a restart field).
+         !! Running-mean filtered MLD (m), `(nx,ny)`; persistent across steps, used only when
+         !! `mld_decay_time > 0`.  Lazily seeded from the first instantaneous MLD (the `< 0` sentinel
+         !! marks the unseeded state).
 
       ! ---- Per-layer FK transports (faces) ----
       ! k=1 bed, k=nz surface.  These are added to the continuity mass
@@ -192,9 +174,8 @@ contains
 #include "rdb_safe_math_pow.inc"
 
    subroutine ocean_mle_init(this, grid, nz_ml)
-      !! Allocate the 2D ML diagnostics + per-layer face transports.
-      !! Always allocates (configure runs after init); the off-state
-      !! footprint is two 2D + two face-shaped 3D arrays.
+      !! Allocate the 2D ML diagnostics + per-layer face transports.  Always allocates (configure
+      !! runs after init).
       class(ocean_mle_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -233,10 +214,9 @@ contains
    end subroutine ocean_mle_destroy
 
    subroutine ocean_mle_enter_data(this)
-      ! select-type wrapper delegating to the non-poly `_impl` — the
-      ! polymorphic dummy's stack descriptor must not be the map root
-      ! (AMD libomptarget cross-slot overlap; see ocean_lateral_mix).
-      ! Slot header + scalar knobs ride the orchestrator's root
+      ! select-type wrapper delegating to the non-poly `_impl` (the polymorphic dummy's stack
+      ! descriptor must not be the map root: AMD libomptarget cross-slot overlap; see
+      ! ocean_lateral_mix).  Slot header + scalar knobs ride the orchestrator's root
       ! copyin(state) in ocean_state_enter_data.
       class(ocean_mle_t), intent(inout) :: this
       select type (this)
@@ -291,7 +271,7 @@ contains
       !$acc routine seq
       !! FK restratification timescale [s].
       !!
-      !! Bare (default, T1 analytic gate):
+      !! Bare (default):
       !!     ts = Ce / max(|f|, f_floor)
       !! reproduces FK08 Psi_max = Ce*H^2*|grad b|/|f| exactly.
       !!
@@ -382,18 +362,12 @@ contains
       type(ocean_epbl_t), intent(in) :: epbl
       type(ocean_surface_stress_t), intent(in), optional :: ss
       real(wp), intent(in), optional :: dt_limit
-         !! Thermo window (s) over which the windowed tracer drain accumulates
-         !! the per-step FK transport (= `dt_therm`); sizes the availability cap.
-         !! When present and > 0, the per-layer availability cap bounds the
-         !! transport so the windowed drain's `hprev` reconstruction stays
-         !! non-negative in thin surface layers.  Absent / ≤ 0 ⇒ no cap.
-         !! PR-8: this cap is UNCONDITIONAL in production — both production
-         !! call sites (`rdb_ocean_dyn.F90`) always pass
-         !! `dt_limit=dyn%therm_dt(dt)` > 0, so `do_limit` is always
-         !! `.true.` on the live path.  The former `[ocean.foxkemper]
-         !! apply_cfl_limit` knob was deleted as dead/incoherent — it could
-         !! only ever be set to a thing the code already always does; do
-         !! not re-add a knob that toggles this cap.
+         !! Thermo window (s) over which the windowed tracer drain accumulates the per-step FK
+         !! transport (= `dt_therm`); sizes the availability cap.  When present and > 0, the per-layer
+         !! availability cap bounds the transport so the windowed drain's `hprev` reconstruction stays
+         !! non-negative in thin surface layers.  Absent / <= 0 => no cap.  Both production call sites
+         !! (`rdb_ocean_dyn.F90`) pass `dt_limit=dyn%therm_dt(dt)` > 0, so the cap is always on there;
+         !! there is no knob to toggle it.
       type(ocean_bc_state_t), intent(in), optional :: bc
          !! Per-edge OBC tags.  Masks the FK transport on closed
          !! (non-periodic) physical wall faces so no MLE overturning crosses
@@ -436,7 +410,7 @@ contains
       nstar_l = this%bodner_nstar
       minw2_l = this%min_wstar2
       ! z-level closed faces (module header): open-column ML walk + face
-      ! overturning.  Host scalar; `.false.` ⇒ the legacy arithmetic.
+      ! overturning.  Host scalar; `.false.` ⇒ the full-column arithmetic.
       use_open = metrics%use_closed_faces
       ! Bodner needs the surface buoyancy flux (epbl%b0); if EPBL didn't
       ! persist it, there is nothing to restratify with -> no-op.
@@ -494,7 +468,7 @@ contains
       ! Walk k=nz (surface) -> bed; partial-weight the layer straddling
       ! the MLD base so htot reaches mld exactly.  b = -(g/rho0)*rho_bar.
       ! `mld_use` is the filtered MLD when the decay-time filter is on,
-      ! else the instantaneous EPBL MLD (bit-identical legacy path).
+      ! else the instantaneous EPBL MLD (bit-identical).
       ! Closed faces (`use_open`): a filler (in the bed or the ice draft)
       ! is not water — it is skipped, so the walk starts at the first live
       ! layer from the top and its EOS-reference rho never enters b_bar.
@@ -576,10 +550,9 @@ contains
          else
             ts = mle_timescale(f_abs, ustar, h_vel, ce_l, f_floor_l, use_mr_l)
          end if
-         ! db is the raw buoyancy DIFFERENCE b_E - b_W; idxCu = 1/dxCu turns
-         ! it into the gradient db/dx, so dy_cu*idxCu = dyCu/dxCu is the
-         ! transport aspect ratio (FK streamfunction * face width). Omitting
-         ! idxCu made uDml ~dxCu too large (the FK over-amplification bug).
+         ! db is the raw buoyancy DIFFERENCE b_E - b_W; idxCu = 1/dxCu turns it into the gradient
+         ! db/dx, so dy_cu*idxCu = dyCu/dxCu is the transport aspect ratio (FK streamfunction * face
+         ! width).
          uDml = ts*metrics%dy_cu(i, j)*metrics%idxCu(i, j)*db*h_vel*h_vel
          call mle_layer_weights(hf_stack, nz, h_vel, a_stack)
          ! Per-layer availability cap (MOM6).  Donor is the WEST cell (i-1)
@@ -684,14 +657,12 @@ contains
       end do
 
       ! ---- Physical closed-wall face mask -------
-      ! No MLE transport may cross a closed (land) boundary.  Array-edge
-      ! zeroing above misses the PHYSICAL wall faces (at i=nghost+1 /
-      ! i=nghost+nx_phys+1, interior to the array); a nonzero uhml/vhml
-      ! there leaks tracer across the wall (worst under the windowed drain).
-      ! Zero the FK transport on every non-periodic physical edge, mirroring
-      ! the continuity wall convention.  Periodic edges are seams, not walls,
-      ! and so is an MPI subdomain edge (`has_* = .false.`): the face there is
-      ! an interior face the neighbour rank computes identically.
+      ! No MLE transport may cross a closed (land) boundary.  Array-edge zeroing above misses the
+      ! PHYSICAL wall faces (i=nghost+1 / i=nghost+nx_phys+1, interior to the array); a nonzero
+      ! uhml/vhml there leaks tracer across the wall (worst under the windowed drain).  Zero the FK
+      ! transport on every non-periodic physical edge.  Periodic edges are seams, not walls, and so
+      ! is an MPI subdomain edge (`has_* = .false.`): the face there is interior and the neighbour
+      ! rank computes it identically.
       if (present(bc)) then
          if (.not. bc%periodic_x) then
             ! host scalars: never deref bc on device
