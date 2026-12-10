@@ -60,16 +60,13 @@ module rdb_ice_basal_heat
    !! It is the PREVIOUS step's field (one-step lag).  Dividing a T-averaged
    !! stress by the T-cell ice area is not equivalent and must not be used.
    !!
-   !! **Errors (`ierr` bits, OR-ed in, never an abort).**  `ICE_ERR_NONFINITE`: a
-   !! non-finite scalar input, friction velocity (e.g. `tau**2` overflow), melt
-   !! energy or lateral flux; `ICE_ERR_AICEN_NEG`: a category area below `-puny`
-   !! (cell entry only).  Both bits are fatal.  On an error bit the outputs are
-   !! UNSPECIFIED (the implementation happens to zero them) and the driver must
-   !! not commit the cell.  Preconditions, owned by the caller (the routine does
-   !! not test them): `floediam > 0`, `floeshape > 0`, `ustar_min >= 0`, and the
-   !! constants (`rhow`, `cp_ocn`, `pi`, `puny`) taken from a validated constants
-   !! set (`p%c`).  `floeshape <= 0` is refused by the configuration on branches
-   !! that carry that refusal; `ustar_min` has no knob and comes from
+   !! **Errors (`ierr` bits, OR-ed in, never an abort).** `ICE_ERR_NONFINITE`: a non-finite scalar
+   !! input, friction velocity (e.g. `tau**2` overflow), melt energy or lateral flux;
+   !! `ICE_ERR_AICEN_NEG`: a category area below `-puny` (cell entry only). Both bits are fatal.
+   !! On an error bit the outputs are UNSPECIFIED and the driver must not commit the cell.
+   !! Preconditions owned by the caller (not tested here): `floediam > 0`, `floeshape > 0`,
+   !! `ustar_min >= 0`, and the constants (`rhow`, `cp_ocn`, `pi`, `puny`) taken from a
+   !! validated constants set (`p%c`). `ustar_min` has no knob and comes from
    !! `p%thermo%ustar_min`.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -168,10 +165,10 @@ contains
                                                   ustar_min, floediam, floeshape, rhow, cp_ocn, pi, puny, &
                                                   aicen, vicen, vsnon, qicen, qsnon, &
                                                   frzmlt, sst, Tf, tau_x, tau_y, fbot, rside, wlat, ierr)
-      !! Cell entry: reads the category state of cell `(i, j)` in place and
-      !! writes `fbot(i,j)`, `rside(i,j)`, `wlat(i,j)` (`Tbot = Tf` is not
-      !! stored).  `tau_x/tau_y` are the ice-ocean stress at the TRACER point per
-      !! ICE area, previous step (see the module header, **Stress contract**).  Call from one `do concurrent (j, i)` over owned cells.
+      !! Cell entry: reads the category state of cell `(i, j)` in place and writes `fbot(i,j)`,
+      !! `rside(i,j)`, `wlat(i,j)` (`Tbot = Tf` is not stored). `tau_x/tau_y` are the ice-ocean
+      !! stress at the TRACER point per ICE area, previous step (module header, **Stress
+      !! contract**). Call from one `do concurrent (j, i)` over owned cells.
       !$acc routine seq
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr

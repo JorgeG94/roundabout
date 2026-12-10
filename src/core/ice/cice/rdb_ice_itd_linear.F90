@@ -74,12 +74,11 @@ module rdb_ice_itd_linear
    !! of the flat `do concurrent` over the owned cells.  The two forms run the
    !! same operations in the same order (bitwise equal on CPU builds).
    !!
-   !! Upstream branches dropped as inert for BL99 (`ktherm = 1`), no ponds
-   !! (`fpond`, `dpnd_melt`), no snow-density tracer (`snwredist`, `rhosmin`),
-   !! no brine height, no strata tracers; and the optional `conserv_check`
-   !! (reproduced as test ledgers).  Deviation: upstream leaves `hbnew(n)`
-   !! undefined when the order check aborts; here it is `hin_max(n)` and the
-   !! remap is abandoned.
+   !! Upstream branches dropped as inert (BL99 `ktherm = 1`, no ponds (`fpond`, `dpnd_melt`), no
+   !! snow-density tracer (`snwredist`, `rhosmin`), no brine height, no strata tracers) and the
+   !! optional `conserv_check` (reproduced as test ledgers). Deviation: upstream leaves
+   !! `hbnew(n)` undefined when the order check aborts; here it is `hin_max(n)` and the remap is
+   !! abandoned.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp

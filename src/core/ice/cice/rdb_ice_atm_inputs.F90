@@ -25,68 +25,56 @@ module rdb_ice_atm_inputs
    !!    prsn`, `frain = prra` (the forcing gives the rain/snow split; nothing is split
    !!    by air temperature).
    !!
-   !! **Ocean and ice see slightly different air, on purpose.**  The ocean bulk forcing
-   !! uses the air temperature `tas` directly with the ocean's own constants
-   !! (`R = 287.04`, `0.6078`) and wind floor; the ice uses the potential temperature
-   !! and the sea-ice constants set above.  The pressure used
-   !! here is the sea-level pressure `psl` of the forcing, where the reference uses
-   !! the lowest-level pressure (equal only if the forcing provides the same field):
-   !! a documented simplification.
+   !! **Ocean and ice see slightly different air, on purpose.** The ocean bulk forcing uses the
+   !! air temperature `tas` directly with the ocean's own constants (`R = 287.04`, `0.6078`) and
+   !! wind floor; the ice uses the potential temperature and the sea-ice constants set above.
+   !! The pressure is the forcing's sea-level pressure `psl`, where the reference uses the
+   !! lowest-level pressure (equal only if the forcing provides the same field): a documented
+   !! simplification.
    !!
-   !! **The grid angle** is static: `ice_atm_grid_rotation` computes `cos` and `sin`
-   !! of it ONCE at setup into two arrays the caller keeps device-resident and passes
-   !! to the builder (no transcendental per cell per step).
+   !! **The grid angle** is static: `ice_atm_grid_rotation` computes `cos` and `sin` of it ONCE
+   !! at setup into two arrays the caller keeps device-resident and passes to the builder.
    !!
-   !! Reference heights: `zlvl = z_wind` (the height of the wind and state data), `zlvs`
-   !! a fixed 10 m (`ice_atm_heights`; interim: the data atmosphere never sends a scalar
-   !! height).
+   !! Reference heights: `zlvl = z_wind` (height of the wind and state data), `zlvs` a fixed
+   !! 10 m (`ice_atm_heights`; the data atmosphere never sends a scalar height).
    !!
-   !! **Units, handled ONCE.**  The state is in kelvin; a source in degC passes
-   !! `tair_offset = 273.15` (added to `tas` before everything else).  Nothing else in
-   !! this module knows about degC.
+   !! **Units, handled ONCE.** The state is in kelvin; a source in degC passes
+   !! `tair_offset = 273.15` (added to `tas` before everything else).
    !!
-   !! **Land and bad cells.**  A cell with `hm <= 0.5` is land: every output is the benign
-   !! defined value (`ICE_ATM_BENIGN_*`: a positive temperature and density, zero wind,
-   !! humidity, longwave and precipitation) and the inputs are never read (a NaN over
-   !! land is harmless).  A wet cell whose inputs are non-finite or whose `tas` or
-   !! `psl` is not positive (after the offset) gets the same benign outputs AND
-   !! `ICE_ERR_NONFINITE` OR-ed into `ice_err(i, j)`: never a silent default.
-   !! Only the owned range `is:ie, js:je` is written; the ring is untouched.
+   !! **Land and bad cells.** A cell with `hm <= 0.5` is land: every output is the benign defined
+   !! value (`ICE_ATM_BENIGN_*`: a positive temperature and density, zero wind, humidity,
+   !! longwave and precipitation) and the inputs are never read. A wet cell whose inputs are
+   !! non-finite or whose `tas` or `psl` is not positive (after the offset) gets the same benign
+   !! outputs AND `ICE_ERR_NONFINITE` OR-ed into `ice_err(i, j)`: never a silent default. Only
+   !! the owned range `is:ie, js:je` is written.
+   !! **High-frequency velocity** (`ice_atm_velocity_T`). `uvelT, vvelT` are the start-of-step ice
+   !! velocity at the T points for the relative-wind stress of `rdb_ice_atmo` with `highfreq`
+   !! (Roberts et al. 2014), in the C-grid reference's form: face velocities are averaged to the
+   !! four CORNERS with the dynamics' own corner average (`evp_wavg2` with the face areas, times
+   !! the corner mask `uvm`: the expressions of `evp_average_impl`), and the corners are averaged
+   !! to T with the corner areas `uarea` as UNMASKED weights. On a uniform grid that is a
+   !! six-face stencil with weights `(1/8)(u(j-1) + 2 u(j) + u(j+1))` on the west and east
+   !! columns. Next to land the masked corners carry zero velocity but keep their weight, so the
+   !! cell mean shrinks toward the coast as upstream's does. Closed faces must carry 0 (the
+   !! dynamics' invariant). Addition to the reference: a cell that is land, or whose
+   !! start-of-step concentration is not above `amin`, gets exactly 0. A non-finite result flags
+   !! the cell. Needs one west and one south neighbour: `is, js >= 2`. Only called when
+   !! `highfreq`; with it off `ice_atm_boundary_ice` ignores the ice velocity bitwise.
    !!
-   !! **High-frequency velocity** (`ice_atm_velocity_T`).  `uvelT, vvelT` are the
-   !! start-of-step ice velocity at the T points for the relative-wind stress of
-   !! `rdb_ice_atmo` with `highfreq` (Roberts et al. 2014), in the form the C-grid
-   !! reference uses: the face velocities are averaged to the four CORNERS of the cell
-   !! with the dynamics' own corner average (`evp_wavg2` with the face areas, times the
-   !! corner mask `uvm`: the expressions of `evp_average_impl`), and the four corners
-   !! are averaged to T with the corner areas `uarea` as UNMASKED weights.  On a
-   !! uniform grid that is a six-face stencil: the faces of the west and east columns
-   !! with weights `(1/8)(u(j-1) + 2 u(j) + u(j+1))`.  Next to land the masked corners
-   !! carry zero velocity but keep their weight, so the cell mean shrinks toward the
-   !! coast exactly as upstream's does.  Closed faces must carry 0 (the dynamics'
-   !! invariant; the face is never masked here).  ADDITION to the reference: a cell
-   !! that is land, or whose start-of-step concentration is not above `amin`, gets
-   !! exactly 0 (the thermodynamics reads the velocity only under ice).  A non-finite
-   !! result flags the cell.  Needs one west and one south neighbour: `is, js >= 2`.
-   !! Only called when `highfreq`; with it off `ice_atm_boundary_ice` ignores the ice
-   !! velocity bitwise.
+   !! **Wind stress to the faces -- the ONE place** (`ice_atm_stress_to_faces`). The EVP
+   !! preparation (`ice_evp_c_prep`) takes the wind stress ON THE FACES (`strairxE`, `strairyN`)
+   !! and averages nothing itself, so this is the single T-to-face average: the flux map
+   !! `S_E(i,j) = (S_T(i,j) A_T(i,j) + S_T(i+1,j) A_T(i+1,j)) / (2 A_E(i,j))` (and the y
+   !! analogue to N), unmasked and area-weighted so the force integrated over the two cells is
+   !! the force integrated over the face cell; zero where the face area is zero (the identity
+   !! `sum_E A_E S_E = sum_i A_i S_i` holds over faces with positive area). A land neighbour has
+   !! zero stress and contributes zero: the face next to land gets half the cell's stress scaled
+   !! by `A_T/A_E`, with no renormalisation. `strair_x_T, strair_y_T` are the merged T-point
+   !! stress of `ice_step_therm1` (zero where there is no ice) and must carry a valid east and
+   !! north neighbour ring (halo exchange before the call).
    !!
-   !! **Wind stress to the faces -- the ONE place** (`ice_atm_stress_to_faces`).  The EVP
-   !! preparation (`ice_evp_c_prep`) takes the wind stress ON THE FACES (`strairxE`,
-   !! `strairyN`) and does not average anything itself, so this is the single T-to-face
-   !! average: the flux map `S_E(i,j) = (S_T(i,j) A_T(i,j) + S_T(i+1,j) A_T(i+1,j)) /
-   !! (2 A_E(i,j))` (and the y analogue to N), unmasked, area-weighted so that the
-   !! force integrated over the two cells is the force integrated over the face
-   !! cell; zero where the face area is zero (those faces drop their force; the identity
-   !! `sum_E A_E S_E = sum_i A_i S_i` holds over the faces with positive area).  A land
-   !! neighbour has zero stress and contributes zero: the face next to land gets half of
-   !! the cell's stress scaled by `A_T/A_E`, with no renormalisation.  `strair_x_T, strair_y_T` are the
-   !! merged T-point stress of `ice_step_therm1` (zero where there is no ice) and must carry a valid
-   !! east and north neighbour ring (halo exchange before the call: the neighbour
-   !! of an owned face is a ghost on a tile edge).
-   !!
-   !! Every kernel is a `do concurrent` over explicit-shape arrays; transcendentals
-   !! are the reproducible `rdb_sm_*` bodies.
+   !! Every kernel is a `do concurrent` over explicit-shape arrays; transcendentals are the
+   !! reproducible `rdb_sm_*` bodies.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp

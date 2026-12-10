@@ -17,17 +17,17 @@ module rdb_ice_errors
    !! (`ICE_ERR_ITD_HBNEW_ORDER`) is COUNTED unless `ice_err_fatal_set` folds it into the fatal mask (a programmatic
    !! switch of tests and benchmarks; there is no configuration knob).
    !!
-   !! Reduction layout.  The grid is reduced in passes no wider than a few
-   !! accumulators each (a reduction kernel carrying many accumulators has been seen
-   !! to corrupt on the GPU build): pass 1 carries two accumulators
-   !! (`ior` mask, `min` first-offender index); the per-bit counters run
-   !! `ICE_ERR_PASS_WIDTH` bits per pass and only for chunks whose bits appear
-   !! in the mask, so a clean grid costs exactly one pass.
+   !! Reduction layout. The grid is reduced in passes no wider than a few accumulators each (a
+   !! reduction kernel carrying many accumulators corrupts on the GPU build): pass 1 carries two
+   !! accumulators (`ior` mask, `min` first-offender index); the per-bit counters run
+   !! `ICE_ERR_PASS_WIDTH` bits per pass and only for chunks whose bits appear in the mask, so a
+   !! clean grid costs exactly one pass.
    !!
-   !! Multi-rank: `ice_err_reduce` ends in `combine_across_ranks`, which calls the collective bound by
-   !! `ice_err_set_combine` (the main library binds it, `rdb_ice_transport_seam_comm`; a no-op on one rank):
-   !! bitwise OR of `mask`, sum of `count`, minimum GLOBAL first-offender index and the word of its owner,
-   !! so every rank holds the same summary.  Every rank must call the reduction the same number of times.
+   !! Multi-rank: `ice_err_reduce` ends in `combine_across_ranks`, which calls the collective
+   !! bound by `ice_err_set_combine` (the main library binds it, `rdb_ice_transport_seam_comm`;
+   !! a no-op on one rank): bitwise OR of `mask`, sum of `count`, minimum GLOBAL first-offender
+   !! index and the word of its owner, so every rank holds the same summary. Every rank must call
+   !! the reduction the same number of times.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use pic_logger, only: global_logger
    implicit none
@@ -142,16 +142,17 @@ module rdb_ice_errors
 contains
 
    subroutine ice_err_set_combine(proc)
-      !! Bind (or, with `null()`, unbind) the cross-rank combination of `ice_err_reduce`.  The ice core library
-      !! cannot use MPI, so the main library supplies the collective (`rdb_ice_transport_seam_comm`).  Call it on
-      !! every rank with the same association before the first reduction of a step.
+      !! Bind (or, with `null()`, unbind) the cross-rank combination of `ice_err_reduce`. The ice
+      !! core library cannot use MPI, so the main library supplies the collective
+      !! (`rdb_ice_transport_seam_comm`). Call it on every rank with the same association before
+      !! the first reduction of a step.
       !!
-      !! The binding is PROCESS-GLOBAL.  The CICE-port step binds it at the top of every step (collective when
-      !! decomposed, null on one rank) and `engine_exit_data` unbinds it, so one engine at a time is safe; two
-      !! engines alive in one process share the binding of whichever stepped last (each step rebinds, so an
-      !! engine that steps always sees its own decomposition), and an engine dropped without `engine_exit_data`
-      !! leaves the last binding in place until the next CICE step rebinds it or `ice_cice_unbind` clears it.
-      !! With nothing bound (or one rank) `ice_err_reduce` is rank-local and calls no collective.
+      !! The binding is PROCESS-GLOBAL. The CICE-port step binds it at the top of every step
+      !! (collective when decomposed, null on one rank) and `engine_exit_data` unbinds it, so one
+      !! engine at a time is safe; two engines in one process share the binding of whichever
+      !! stepped last, and an engine dropped without `engine_exit_data` leaves the last binding
+      !! until the next CICE step rebinds it or `ice_cice_unbind` clears it. With nothing bound
+      !! (or one rank) `ice_err_reduce` is rank-local and calls no collective.
       procedure(ice_err_combine_iface), pointer, intent(in) :: proc
 
       combine_hook => proc

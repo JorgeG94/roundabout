@@ -92,29 +92,25 @@ module rdb_ice_itd_cleanup
    !! a driver that does so passes `do_aggregate = .false.` and the aggregate
    !! outputs are then left untouched.
    !!
-   !! **Two exact shortcuts of the cell form** (bitwise equal to the general path;
-   !! the packed form has none, it is the reference).  (1) A cell whose every
-   !! category area, ice volume and snow volume is exactly 0 (with `limit_aice`) is
-   !! "zapped" in all categories by the general path with zero quantities: no
-   !! flux except `x + 0` (a `-0` flux becomes `+0`), tracers normalised.  The
-   !! shortcut writes each normalised value only where its bit pattern differs,
-   !! and the known aggregates directly.  (2) `itd_rebin_cell` is not called when
-   !! no category is out of its bin by the very predicates the rebin uses (its
-   !! gather and write-back would be an identity).
-   !! `ice_cleanup_itd_step` is the host shim of the one `do concurrent` over the
-   !! owned cells.  Packed and cell forms run the same arithmetic in the same
-   !! order (bitwise equal on CPU builds).
+   !! **Two exact shortcuts of the cell form** (bitwise equal to the general path; the packed
+   !! form has none, it is the reference). (1) A cell whose every category area, ice volume and
+   !! snow volume is exactly 0 (with `limit_aice`) is "zapped" in all categories by the general
+   !! path with zero quantities: no flux except `x + 0` (a `-0` flux becomes `+0`), tracers
+   !! normalised. The shortcut writes each normalised value only where its bit pattern differs,
+   !! and the known aggregates directly. (2) `itd_rebin_cell` is not called when no category is
+   !! out of its bin by the very predicates the rebin uses (its gather and write-back would be
+   !! an identity). `ice_cleanup_itd_step` is the host shim of the one `do concurrent` over the
+   !! owned cells. Packed and cell forms run the same arithmetic in the same order (bitwise
+   !! equal on CPU builds).
    !!
-   !! Upstream branches dropped as inert for BL99 (`ktherm = 1`), no ponds, no
-   !! aerosols, no isotopes, no floe-size distribution, no BGC: the pond water
-   !! flux (`tr_pond_topo`, `fpond`), aerosol and isotope fluxes and zeroing
-   !! (`tr_aero`, `tr_iso`), the skeleton and layer BGC zaps (`skl_bgc`,
-   !! `z_tracers`), `first_ice` (read only by BGC and mushy thermodynamics), the
-   !! brine-height reset (`tr_brine`), the snow-density and snow-grain tracer
-   !! resets (`snwredist`, `snwgrain`), and `saltflux_option = "prognostic"` (the
-   !! configuration refuses it; the salt flux uses the reference salinity).
-   !! Deviation: the optional-argument defaults (`limit_aice`, `dorebin`) are
-   !! explicit logical arguments.
+   !! Upstream branches dropped as inert (BL99 `ktherm = 1`, no ponds, aerosols, isotopes,
+   !! floe-size distribution or BGC): the pond water flux (`tr_pond_topo`, `fpond`), aerosol and
+   !! isotope fluxes and zeroing (`tr_aero`, `tr_iso`), the skeleton and layer BGC zaps
+   !! (`skl_bgc`, `z_tracers`), `first_ice`, the brine-height reset (`tr_brine`), the
+   !! snow-density and snow-grain tracer resets (`snwredist`, `snwgrain`), and
+   !! `saltflux_option = "prognostic"` (refused by the configuration; the salt flux uses the
+   !! reference salinity). Deviation: the optional-argument defaults (`limit_aice`, `dorebin`)
+   !! are explicit logical arguments.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp

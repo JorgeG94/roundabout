@@ -57,12 +57,9 @@ module rdb_halo
       !! Max MPI requests: 4 directions x 2 (send + recv)
 
    type :: halo_async_t
-      !! Persistent state for split begin/end halo exchange
-      !!
-      !! Pre-allocates combined send/recv buffers for all 4 fields
-      !! in each direction, avoiding per-timestep allocate/deallocate.
-      !! Buffers are stored at module level (ha_buf_*) so OpenACC
-      !! can resolve present() lookups without derived-type traversal.
+      !! Persistent state for split begin/end halo exchange. Combined send/recv buffers for all 4
+      !! fields per direction are pre-allocated, and kept at module level (ha_buf_*) so OpenACC
+      !! can resolve present() without derived-type traversal.
       type(request_t) :: reqs(MAX_REQS)
       integer :: nreq = 0
       integer :: strip_ew = 0
@@ -83,27 +80,19 @@ module rdb_halo
    real(wp), allocatable :: ha_buf_send_south(:), ha_buf_recv_south(:)
    real(wp), allocatable :: ha_buf_send_north(:), ha_buf_recv_north(:)
 
-   ! Module-level persistent buffers for the synchronous halo exchange
-   ! (`halo_exchange_2d` and `halo_exchange_2d_device`).  Allocated once
-   ! by `halo_sync_buffers_ensure` (called from `solver_enter_data`) and
-   ! freed by `halo_sync_buffers_cleanup` (from `solver_exit_data`).
-   ! Reusing these across the ~50 halo calls per ML step avoids the
-   ! cudaMalloc/cudaFree storm that otherwise serialises the runtime
-   ! allocator across ranks.  Single-field strips (the async buffers
-   ! pack NFIELDS at once and aren't reusable here).
+   ! Module-level persistent buffers for the synchronous halo exchange (`halo_exchange_2d` and
+   ! `halo_exchange_2d_device`). Allocated by `halo_sync_buffers_ensure` (from
+   ! `solver_enter_data`), freed by `halo_sync_buffers_cleanup` (from `solver_exit_data`);
+   ! reuse avoids a cudaMalloc/cudaFree storm per halo call. Single-field strips.
    real(wp), allocatable :: hs_buf_send_west(:), hs_buf_recv_west(:)
    real(wp), allocatable :: hs_buf_send_east(:), hs_buf_recv_east(:)
    real(wp), allocatable :: hs_buf_send_south(:), hs_buf_recv_south(:)
    real(wp), allocatable :: hs_buf_send_north(:), hs_buf_recv_north(:)
    integer :: hs_nghost = 0, hs_nx_total = 0, hs_ny_total = 0
 
-   ! Module-level persistent buffers for the 3D batched halo exchange
-   ! (`halo_exchange_3d_device`).  Sized for nghost*ny_total*nz_capacity
-   ! (E/W) and nx_total*nghost*nz_capacity (S/N).  Capacity grows on
-   ! demand so a single allocation services both ML (nz_ml) and NH
-   ! (nz_ml+1 for w) without thrashing.  One MPI message per direction
-   ! covering all `nz` layers, in place of the per-layer loop that used
-   ! to go through halo_exchange_2d_device.
+   ! Module-level persistent buffers for the 3D batched halo exchange (`halo_exchange_3d_device`),
+   ! sized nghost*ny_total*nz_capacity (E/W) and nx_total*nghost*nz_capacity (S/N). Capacity
+   ! grows on demand; one MPI message per direction covers all `nz` layers.
    real(wp), allocatable :: hs3_buf_send_west(:), hs3_buf_recv_west(:)
    real(wp), allocatable :: hs3_buf_send_east(:), hs3_buf_recv_east(:)
    real(wp), allocatable :: hs3_buf_send_south(:), hs3_buf_recv_south(:)
@@ -114,12 +103,10 @@ module rdb_halo
 contains
 
    subroutine halo_exchange_2d(fld, decomp, nghost, nx_local, ny_local)
-      !! Exchange ghost-cell halos for a single 2D field
-      !!
-      !! The field has dimensions (nx_local + 2*nghost, ny_local + 2*nghost).
-      !! Physical cells occupy indices (nghost+1 : nghost+nx_local, nghost+1 : nghost+ny_local).
-      !! This routine fills the nghost-wide ghost strips on each side by
-      !! sending/receiving from neighbouring ranks.
+      !! Exchange ghost-cell halos for a single 2D field of dimensions
+      !! (nx_local + 2*nghost, ny_local + 2*nghost). Physical cells occupy
+      !! (nghost+1 : nghost+nx_local, nghost+1 : nghost+ny_local); the nghost-wide ghost strips
+      !! on each side are filled from the neighbouring ranks.
       real(wp), intent(inout) :: fld(:, :)
          !! 2D field with ghost cells
       type(decomp_t), intent(in) :: decomp
@@ -287,18 +274,11 @@ contains
    end subroutine halo_exchange_2d
 
    subroutine halo_exchange_2d_device(fld, decomp, nghost, nx_local, ny_local)
-      !! GPU-direct halo exchange via CUDA-aware MPI
-      !!
-      !! Pack/unpack buffers live on the device. MPI operates on device
-      !! pointers via !$acc host_data use_device, eliminating the
-      !! full-array GPU<->host copies required by the host-staged path.
-      !!
-      !! Uses persistent module-level send/recv buffers
-      !! (`hs_buf_*`) so back-to-back halo calls do not hit the
-      !! cudaMalloc/cudaFree allocator on every call.  Lazy-allocated by
-      !! `halo_sync_buffers_ensure`; the solver normally calls that from
-      !! `solver_enter_data`, but a guard here keeps the routine
-      !! self-contained for callers that haven't been migrated yet.
+      !! GPU-direct halo exchange via CUDA-aware MPI. Pack/unpack buffers live on the device and
+      !! MPI operates on device pointers via !$acc host_data use_device, avoiding full-array
+      !! GPU<->host copies. Uses the persistent module-level `hs_buf_*` buffers (no per-call
+      !! cudaMalloc/cudaFree), lazy-allocated by `halo_sync_buffers_ensure` (normally called from
+      !! `solver_enter_data`; a guard here keeps the routine self-contained).
       real(wp), intent(inout) :: fld(:, :)
          !! 2D field with ghost cells (present on device)
       type(decomp_t), intent(in) :: decomp
@@ -453,16 +433,10 @@ contains
    end subroutine halo_exchange_2d_device
 
    subroutine halo_sync_buffers_ensure(nghost, nx_total, ny_total)
-      !! Lazy-allocate the persistent send/recv buffers used by
-      !! `halo_exchange_2d_device` (and `halo_exchange_2d` via the same
-      !! pool).  Sized to the per-rank subdomain; resizes on grid change.
-      !!
-      !! Allocates conservatively in all four directions even if this
-      !! rank is at a domain edge -- the pack/unpack guards in
-      !! `halo_exchange_2d_device` then skip directions that aren't
-      !! used, but the buffers exist so back-to-back calls don't hit
-      !! cudaMalloc.  At ~strip_ew + strip_sn doubles per direction the
-      !! total residency is negligible compared with the field arrays.
+      !! Lazy-allocate the persistent send/recv buffers used by `halo_exchange_2d_device` (and
+      !! `halo_exchange_2d` via the same pool). Sized to the per-rank subdomain; resizes on grid
+      !! change. Allocates all four directions even at a domain edge (the pack/unpack guards skip
+      !! unused ones) so back-to-back calls never hit cudaMalloc.
       integer, intent(in) :: nghost, nx_total, ny_total
 
       integer :: strip_ew, strip_sn
@@ -592,13 +566,9 @@ contains
    end subroutine halo_async_destroy
 
    subroutine halo_exchange_begin(ha, h, hu, hv, b_fld)
-      !! Pack and post non-blocking MPI sends/recvs for all 4 fields
-      !!
-      !! After this returns, the interior cells (not touching ghost cells)
-      !! can be computed while the exchange is in flight.
-      !!
-      !! Buffers are module-level arrays (ha_buf_*) so that OpenACC can
-      !! resolve present() lookups without derived-type traversal.
+      !! Pack and post non-blocking MPI sends/recvs for all 4 fields. After it returns, interior
+      !! cells (not touching ghosts) can be computed while the exchange is in flight. Buffers are
+      !! module-level (`ha_buf_*`) so OpenACC resolves present() without derived-type traversal.
       type(halo_async_t), intent(inout) :: ha
       real(wp), intent(in) :: h(:, :), hu(:, :), hv(:, :), b_fld(:, :)
 
@@ -711,10 +681,8 @@ contains
    end subroutine halo_exchange_begin
 
    subroutine halo_exchange_end(ha, h, hu, hv, b_fld)
-      !! Wait for MPI to complete and unpack received ghost cells
-      !!
-      !! Buffers are module-level arrays (ha_buf_*) — see
-      !! halo_exchange_begin for explanation.
+      !! Wait for MPI to complete and unpack received ghost cells. Buffers are the module-level
+      !! `ha_buf_*` arrays (see halo_exchange_begin).
       type(halo_async_t), intent(inout) :: ha
       real(wp), intent(inout) :: h(:, :), hu(:, :), hv(:, :), b_fld(:, :)
 
@@ -799,11 +767,7 @@ contains
       type(comm_t) :: comm
 
       comm = comm_env_compute_comm()
-      ! Single rank: the reduction is the identity, so return this rank's
-      ! own contribution without entering a collective.  Not just an
-      ! optimisation -- pic-mpi's serial backend (PIC_ENABLE_MPI=OFF)
-      ! deliberately `error stop`s in `allreduce`, pushing the size()==1
-      ! case onto the caller.  This IS that case.
+      ! Single rank: identity, no collective (pic-mpi's serial backend `error stop`s in `allreduce`).
       if (comm%size() == 1) then
          global_val = local_val
          return
@@ -813,20 +777,15 @@ contains
    end subroutine halo_allreduce_min
 
    subroutine halo_allreduce_max(local_val, global_val)
-      !! MPI_Allreduce with MPI_MAX — max-type reductions are exact in FP,
-      !! so a global max stays layout-reproducible (ocean-MPI plan D5).
-      !! Used for auto_n_inner's global gravity-wave CFL (shared n_inner).
+      !! MPI_Allreduce with MPI_MAX. Max reductions are exact in FP, so a global max stays
+      !! layout-reproducible. Used for auto_n_inner's global gravity-wave CFL (shared n_inner).
       real(wp), intent(in) :: local_val
       real(wp), intent(out) :: global_val
 
       type(comm_t) :: comm
 
       comm = comm_env_compute_comm()
-      ! Single rank: the reduction is the identity, so return this rank's
-      ! own contribution without entering a collective.  Not just an
-      ! optimisation -- pic-mpi's serial backend (PIC_ENABLE_MPI=OFF)
-      ! deliberately `error stop`s in `allreduce`, pushing the size()==1
-      ! case onto the caller.  This IS that case.
+      ! Single rank: identity, no collective (pic-mpi's serial backend `error stop`s in `allreduce`).
       if (comm%size() == 1) then
          global_val = local_val
          return
@@ -850,19 +809,13 @@ contains
    end subroutine halo_exchange_3d
 
    subroutine halo_exchange_3d_device(fld, decomp, nghost, nx_local, ny_local, nz)
-      !! GPU-direct halo exchange for a 3D field, batched across layers.
+      !! GPU-direct halo exchange for a 3D field, batched across layers: all `nz` layers are
+      !! packed into one persistent device buffer per direction, one MPI Isend/Irecv per
+      !! direction, one unpack kernel. (A per-layer loop over `halo_exchange_2d_device` issues
+      !! nz x 4 messages and pays NVHPC's per-call array-section descriptor push per slice.)
       !!
-      !! Packs all `nz` layers into one persistent device buffer per
-      !! direction, fires one MPI Isend/Irecv per direction, and unpacks
-      !! all layers in one kernel.  This replaces the previous
-      !! `do kk = 1, nz; call halo_exchange_2d_device(fld(:,:,kk), ...)`
-      !! loop, which (a) issued nz×4 MPI messages per call and (b)
-      !! tripped NVHPC's per-call array-section descriptor push for each
-      !! 2D slice -- both visible as gaps in the timeline.
-      !!
-      !! `fld` is declared explicit-shape so that NVHPC passes a raw
-      !! pointer + bounds rather than a descriptor that has to be
-      !! re-attached to the device on each call.
+      !! `fld` is explicit-shape so NVHPC passes a raw pointer + bounds rather than a descriptor
+      !! that must be re-attached to the device on each call.
       integer, intent(in) :: nghost, nx_local, ny_local, nz
       real(wp), intent(inout) :: fld(nx_local + 2*nghost, ny_local + 2*nghost, nz)
       type(decomp_t), intent(in) :: decomp
@@ -982,13 +935,10 @@ contains
    end subroutine halo_exchange_3d_device
 
    subroutine halo_sync_buffers_ensure_3d(nghost, nx_total, ny_total, nz)
-      !! Lazy-allocate the persistent 3D send/recv buffers used by
-      !! `halo_exchange_3d_device`.  Sized to the per-rank subdomain
-      !! and the largest `nz` seen so far -- subsequent calls with a
-      !! smaller `nz` reuse the existing buffer (just write fewer
-      !! elements), grow-only on `nz` so an ML run that later does an
-      !! NH `w` halo (nz_ml+1) doesn't free/reallocate.  Resizes in
-      !! full if (nx_total, ny_total, nghost) change.
+      !! Lazy-allocate the persistent 3D send/recv buffers used by `halo_exchange_3d_device`.
+      !! Sized to the per-rank subdomain and the largest `nz` seen (grow-only on `nz`, so a later
+      !! larger-`nz` halo does not free/reallocate); resizes in full if (nx_total, ny_total,
+      !! nghost) change.
       integer, intent(in) :: nghost, nx_total, ny_total, nz
 
       integer :: cap_nz, strip_ew, strip_sn
@@ -1052,11 +1002,7 @@ contains
       type(comm_t) :: comm
 
       comm = comm_env_compute_comm()
-      ! Single rank: the reduction is the identity, so return this rank's
-      ! own contribution without entering a collective.  Not just an
-      ! optimisation -- pic-mpi's serial backend (PIC_ENABLE_MPI=OFF)
-      ! deliberately `error stop`s in `allreduce`, pushing the size()==1
-      ! case onto the caller.  This IS that case.
+      ! Single rank: identity, no collective (pic-mpi's serial backend `error stop`s in `allreduce`).
       if (comm%size() == 1) then
          global_val = local_val
          return
@@ -1066,11 +1012,10 @@ contains
    end subroutine halo_allreduce_sum
 
    subroutine halo_allreduce_sum_vec(local_vals, global_vals, n)
-      !! Element-wise MPI_SUM of `n` reals in ONE collective.  Used to gather
-      !! a line whose entries each have exactly one nonzero contributor
-      !! (every other rank adds +0), so the result is exact and independent
-      !! of the rank count.  COLLECTIVE: every compute rank must call it
-      !! with the same `n`.  Non-in-place.
+      !! Element-wise MPI_SUM of `n` reals in ONE collective. Gathers a line whose entries each
+      !! have exactly one nonzero contributor (every other rank adds +0), so the result is exact
+      !! and independent of the rank count. COLLECTIVE: every compute rank calls it with the
+      !! same `n`. Non-in-place.
       integer, intent(in) :: n
       real(wp), intent(in) :: local_vals(n)
       real(wp), intent(out) :: global_vals(n)
@@ -1078,8 +1023,7 @@ contains
       type(comm_t) :: comm
 
       comm = comm_env_compute_comm()
-      ! Single rank: identity (pic-mpi's serial backend `error stop`s in
-      ! `allreduce`).
+      ! Single rank: identity (pic-mpi's serial backend `error stop`s in `allreduce`).
       if (comm%size() == 1) then
          global_vals = local_vals
          return
@@ -1089,14 +1033,11 @@ contains
    end subroutine halo_allreduce_sum_vec
 
    subroutine halo_allreduce_sum_i8(local_val, global_val)
-      !! Cross-rank int64 sum for the decomposition-invariant chksum
-      !! bitcount (`rdb_ocean_chksum`).  `pic_mpi_lib` exposes no
-      !! `integer(int64)` allreduce overload (MPI_INTEGER8 reaches only
-      !! send/recv), so the value rides the EXACT `real64` allreduce: a
-      !! per-field POPCNT sum is bounded by (#elements x 64), which stays
-      !! FAR below the double-mantissa bound 2**53 for any realistic grid
-      !! (2**53/64 ~ 1.4e14 cells), so both the local->double cast and
-      !! every partial MPI_SUM are exact — the invariant survives.
+      !! Cross-rank int64 sum for the decomposition-invariant chksum bitcount
+      !! (`rdb_ocean_chksum`). `pic_mpi_lib` has no `integer(int64)` allreduce overload, so the
+      !! value rides the exact `real64` allreduce: a per-field POPCNT sum is bounded by
+      !! (#elements x 64), far below 2**53 for any realistic grid (2**53/64 ~ 1.4e14 cells), so
+      !! the cast and every partial MPI_SUM are exact.
       integer(int64), intent(in) :: local_val
       integer(int64), intent(out) :: global_val
 
@@ -1104,11 +1045,7 @@ contains
       real(real64) :: acc_local, acc_global
 
       comm = comm_env_compute_comm()
-      ! Single rank: the reduction is the identity, so return this rank's
-      ! own contribution without entering a collective.  Not just an
-      ! optimisation -- pic-mpi's serial backend (PIC_ENABLE_MPI=OFF)
-      ! deliberately `error stop`s in `allreduce`, pushing the size()==1
-      ! case onto the caller.  This IS that case.
+      ! Single rank: identity, no collective (pic-mpi's serial backend `error stop`s in `allreduce`).
       if (comm%size() == 1) then
          global_val = local_val
          return
@@ -1121,49 +1058,30 @@ contains
    end subroutine halo_allreduce_sum_i8
 
    subroutine halo_allreduce_efp_list(local_list, global_list, nval)
-      !! Order-invariant EXACT cross-rank combine of `nval` EFP values in
-      !! ONE collective (PR-32).  Replaces N separate scalar
-      !! `halo_allreduce_sum` calls with one packed `allreduce`.
+      !! Order-invariant EXACT cross-rank combine of `nval` EFP values in ONE collective (one
+      !! packed `allreduce` in place of N scalar `halo_allreduce_sum` calls).
       !!
-      !! Transport mechanism (see `rdb_efp`'s module docstring for the
-      !! full derivation): `pic_mpi_lib` has NO `integer(int64)` allreduce
-      !! overload (`MPI_INTEGER8` reaches only send/recv, never
-      !! allreduce), so the six int64 bins per value are packed as
-      !! EXACTLY-representable `real64` doubles and combined with a plain
-      !! `MPI_SUM`.  This is exact, not approximate, PROVIDED every
-      !! partial sum MPI could form stays `<= 2**53` (the double mantissa
-      !! bound) — enforced below by two fail-loud guards, never a silent
-      !! fallback:
+      !! Transport (derivation in `rdb_efp`'s module docstring): `pic_mpi_lib` has no
+      !! `integer(int64)` allreduce, so the six int64 bins per value are packed as
+      !! exactly-representable `real64` doubles and combined with a plain `MPI_SUM`. Exact as
+      !! long as every partial sum stays `<= 2**53`, enforced by two fail-loud guards:
       !!
-      !!   1. `num_ranks <= EFP_MAX_RANKS` (2**17 = 131072) — the bound
-      !!      that makes bins 2..6 (each `< 2**P` after a local carry)
-      !!      summable across ranks without exceeding 2**53.
-      !!   2. `efp_bin1_within_transport_bound` on every LOCAL value —
-      !!      bin 1 is NOT bounded by `efp_carry` (see `rdb_efp`), so it
-      !!      needs its own runtime check: `|e(1)| <= 2**53 / num_ranks`.
+      !!   1. `num_ranks <= EFP_MAX_RANKS` (2**17): bins 2..6 (each `< 2**P` after a local
+      !!      carry) stay summable across ranks within 2**53.
+      !!   2. `efp_bin1_within_transport_bound` on every LOCAL value: bin 1 is not bounded by
+      !!      `efp_carry` (see `rdb_efp`), so `|e(1)| <= 2**53 / num_ranks` is checked at run time.
       !!
-      !! COLLECTIVE: every compute rank must call this with the SAME
-      !! `nval`.  Both guards are evaluated on rank-uniform data (the
-      !! rank count, and each rank's own local value) so a violation
-      !! aborts identically on every rank — no rank-dependent branch that
-      !! could hang the collective (CLAUDE.md's collective-panic idiom,
-      !! `rdb_console_stats.F90:255-280`).
+      !! COLLECTIVE: every compute rank must call it with the SAME `nval`. Both guards read
+      !! rank-uniform data, so a violation aborts identically on every rank (no rank-dependent
+      !! branch that could hang the collective; `rdb_console_stats.F90` collective-panic idiom).
+      !! Non-in-place: `local_list` and `global_list` must be distinct actual arguments.
       !!
-      !! Non-in-place — `local_list` and `global_list` must be distinct
-      !! actual arguments, matching `halo_allreduce_sum`'s aliasing
-      !! contract.
-      !!
-      !! Non-finite propagation: `efp_to_transport`/`efp_from_transport`
-      !! carry each value's `poison` counter through the SAME `MPI_SUM` as
-      !! the bins (`EFP_TRANSPORT_WIDTH`, not `EFP_DIGITS`, per value), so
-      !! a NaN/+-Inf/overflow summand on ANY rank makes `global_list(i)`
-      !! read as NaN via `efp_to_real` on EVERY rank -- never a
-      !! rank-dependent result. A NaN-poisoned local value decomposes to
-      !! zeroed bins (`v(1) = 0`), so it sails through guard 2 below and is
-      !! resolved by the poison counter alone; an overflow-poisoned local
-      !! value instead saturates `v(1)` and typically TRIPS guard 2
-      !! itself at >1 rank -- a louder, equally fail-loud outcome, just
-      !! from a different guard.
+      !! Non-finite propagation: `efp_to_transport`/`efp_from_transport` carry each value's
+      !! `poison` counter through the SAME `MPI_SUM` as the bins (`EFP_TRANSPORT_WIDTH` per
+      !! value), so a NaN/+-Inf/overflow summand on ANY rank makes `global_list(i)` NaN on EVERY
+      !! rank. A NaN-poisoned local value decomposes to zeroed bins, passes guard 2 and is
+      !! resolved by the poison counter alone; an overflow-poisoned one saturates `v(1)` and
+      !! typically trips guard 2 at >1 rank.
       type(efp_t), intent(in) :: local_list(:)
       type(efp_t), intent(out) :: global_list(:)
       integer, intent(in) :: nval
@@ -1176,14 +1094,9 @@ contains
       comm = comm_env_compute_comm()
       num_ranks = comm%size()
 
-      ! Single rank: the reduction is the identity, so return this rank's
-      ! own contribution without entering a collective.  Not just an
-      ! optimisation -- pic-mpi's serial backend (PIC_ENABLE_MPI=OFF)
-      ! deliberately `error stop`s in `allreduce`, pushing the size()==1
-      ! case onto the caller.  This IS that case.
-      ! The transport-bound guards below police the cross-rank
-      ! transport only, so there is nothing for them to check here;
-      ! the copy is bit-identical to the serial path by construction.
+      ! Single rank: identity (pic-mpi's serial backend `error stop`s in `allreduce`). The
+      ! transport-bound guards below police the cross-rank transport only; the copy is
+      ! bit-identical to the serial path.
       if (num_ranks == 1) then
          global_list(1:nval) = local_list(1:nval)
          return

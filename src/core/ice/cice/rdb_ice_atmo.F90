@@ -76,20 +76,20 @@ module rdb_ice_atmo
    !! (b) Five passes do not converge stable cases: the stress at `delt = +3 K` is
    !! 4.4e-4 relative from the 50-pass answer (as upstream).
    !! (c) Below `zlvl ~ 7e-3 m` the drag denominator reaches zero (as upstream).
-   !! (d) The input preparation (`rdb_ice_atm_inputs`, the `atm_prepare` hook) supplies: `potT` and `rhoa` by the CICE fallback
-   !! formulas (`potT = Tair*(1e5/p)^0.286`, `rhoa = p/(287.058 (1 + 0.608 Qa) Tair)`);
-   !! `zlvl = z_wind`, `zlvs = 10` fixed; winds rotated to the model axes with
-   !! `wind = hypot(uatm, vatm)`; under `highfreq` (OM3 uses `.true.`) the
-   !! T-averaged start-of-step ice velocity; per-category start-of-step `Tsfc`; the
+   !! (d) The input preparation (`rdb_ice_atm_inputs`, the `atm_prepare` hook) supplies: `potT`
+   !! and `rhoa` by the CICE fallback formulas (`potT = Tair*(1e5/p)^0.286`,
+   !! `rhoa = p/(287.058 (1 + 0.608 Qa) Tair)`); `zlvl = z_wind`, `zlvs = 10` fixed; winds
+   !! rotated to the model axes with `wind = hypot(uatm, vatm)`; under `highfreq` (OM3 uses
+   !! `.true.`) the T-averaged start-of-step ice velocity; per-category start-of-step `Tsfc`; the
    !! `aicen_init > puny` gate; and the stress merged with weight `aicen_init`.
-   !! `ice_config_check` refuses `atmbndy /= similarity`, `formdrag`,
-   !! `calc_strair = .false.`, `natmiter < 0`, `iceruf` outside `(0, zref)` and
-   !! `zlvl`/`zlvs <= iceruf`; `ice_atm_params_finalize` runs after `iceruf` is read.
+   !! `ice_config_check` refuses `atmbndy /= similarity`, `formdrag`, `calc_strair = .false.`,
+   !! `natmiter < 0`, `iceruf` outside `(0, zref)` and `zlvl`/`zlvs <= iceruf`;
+   !! `ice_atm_params_finalize` runs after `iceruf` is read.
    !!
-   !! **Errors.**  A non-finite input, a non-positive `TsfK, potT, rhoa, zlvl,
-   !! zlvs`, an unset `atm%rdn`, or a non-finite output sets `ICE_ERR_NONFINITE` in `ierr` (OR-ed,
-   !! never cleared) and every output is returned as zero (defined, never a
-   !! laundered clamp).  `natmiter <= 0` leaves the neutral coefficients.
+   !! **Errors.** A non-finite input, a non-positive `TsfK, potT, rhoa, zlvl, zlvs`, an unset
+   !! `atm%rdn`, or a non-finite output sets `ICE_ERR_NONFINITE` in `ierr` (OR-ed, never
+   !! cleared) and every output is returned as zero (never a laundered clamp). `natmiter <= 0`
+   !! leaves the neutral coefficients.
    !!
    !! Every procedure is `pure` with `!$acc routine seq`; scalars in, scalars out.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan

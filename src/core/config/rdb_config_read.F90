@@ -10,18 +10,15 @@ contains
 
    module subroutine read_config(filename, cfg, schema, ierr)
       !! Read the simulation configuration from the TOML file `filename`.
-      !! The name must end in `.toml` (case-insensitive): any other name is
-      !! refused with a message naming TOML (and, when the file is a namelist,
-      !! saying so) -- it never falls back to defaults.  The document is
-      !! validated and applied through the strict schema (`rdb_nml_schema`)
-      !! built from `cfg`'s pristine field initialisers, so `error stop` on
-      !! any unknown key / range / enum violation fires for every caller
-      !! (driver, FFI, unit tests), not just the production entry points.
+      !! Read the simulation configuration from the TOML file `filename`. The name must end in
+      !! `.toml` (case-insensitive): any other name is refused with a message naming TOML (and,
+      !! for a namelist, saying so), never falling back to defaults. The document is validated
+      !! and applied through the strict schema (`rdb_nml_schema`) built from `cfg`'s pristine
+      !! field initialisers, so `error stop` on any unknown key / range / enum violation fires
+      !! for every caller (driver, FFI, unit tests).
       !!
-      !! When `schema` is present the built schema is returned for the
-      !! caller's parameter-doc dumps.  Its key pointers alias into
-      !! `cfg`; both entry points keep their `cfg` alive (and `target`),
-      !! so returning it is safe.
+      !! When `schema` is present the built schema is returned for parameter-doc dumps; its key
+      !! pointers alias into `cfg`, which both entry points keep alive (`target`).
       character(len=*), intent(in) :: filename
          !! Path to the TOML input file
       type(config_t), target, intent(out) :: cfg
@@ -33,11 +30,9 @@ contains
          !! range/enum violation) when present; absent behaves as today
          !! (`error stop`).
 
-      ! Dispatch so the schema is built DIRECTLY into the caller's
-      ! variable when requested — never copied.  Intrinsic assignment of
-      ! nml_schema_t deep-copies polymorphic allocatable key boxes, which
-      ! NVHPC miscompiles (heap corruption in the FFI tests); building in
-      ! place sidesteps it and is cheaper anyway.
+      ! Dispatch so the schema is built DIRECTLY into the caller's variable when requested:
+      ! intrinsic assignment of nml_schema_t deep-copies polymorphic allocatable key boxes, which
+      ! NVHPC miscompiles (heap corruption in the FFI tests).
       if (present(schema)) then
          call read_config_impl(filename, cfg, schema, ierr=ierr)
       else
@@ -50,10 +45,9 @@ contains
    end subroutine read_config
 
    module subroutine read_config_impl(filename, cfg, sch, ierr)
-      !! Body of [[read_config]]: build the strict schema (capturing
-      !! defaults from the pristine `cfg` field initialisers), parse the
-      !! file (validate + apply straight into `cfg`), run the post-parse
-      !! time-unit cascade.
+      !! Body of [[read_config]]: build the strict schema (defaults captured from the pristine
+      !! `cfg` field initialisers), parse the file (validate + apply into `cfg`), run the
+      !! post-parse time-unit cascade.
       character(len=*), intent(in) :: filename
          !! Path to the TOML input file
       type(config_t), target, intent(out) :: cfg
@@ -64,25 +58,21 @@ contains
          !! Non-zero on a strict-parse failure or a missing input file when present; absent
          !! behaves as today (`error stop`).
 
-      ! `cfg` arrives at its pristine field-initialiser defaults.  Build the
-      ! strict schema (its key constructors capture those defaults), then parse
-      ! -- which validates AND applies every override straight into `cfg` via
-      ! the schema's key pointers.
+      ! `cfg` arrives at its pristine field-initialiser defaults. Build the strict schema (its
+      ! override straight into `cfg` via the schema's key pointers.
       call build_rdb_schema(cfg, sch)
 
-      ! Only TOML is read.  Refuse any other name up front, whether or not the
-      ! file exists, rather than guessing a format or silently keeping defaults.
+      ! Only TOML is read. Refuse any other name up front, whether or not the file exists.
+      ! Only TOML is read. Refuse any other name up front, whether or not the file exists.
       if (.not. is_toml_name(filename)) then
          call refuse_non_toml(filename, ierr)
          return
       end if
 
-      ! A missing / unopenable input file is an ERROR (never "keep defaults"):
-      ! refused through the parse-failure contract -- `ierr` =
-      ! `OCEAN_STATUS_ERR_CONFIG_PARSE` plus a message naming the path when
-      ! `ierr` is present, `error stop` otherwise.  A caller that wants the
-      ! defaults uses `read_config_from_toml_string("")` (an empty TOML document
-      ! is valid and means "all defaults") or default-constructs `config_t`.
+      ! A missing / unopenable input file is an ERROR (never "keep defaults"): refused through
+      ! the parse-failure contract (`ierr = OCEAN_STATUS_ERR_CONFIG_PARSE` plus a message naming
+      ! the path when present, `error stop` otherwise). A caller that wants defaults uses
+      ! `read_config_from_toml_string("")` or default-constructs `config_t`.
       block
          logical :: file_exists
          character(len=:), allocatable :: msg
@@ -117,9 +107,8 @@ contains
    end subroutine read_config_impl
 
    module subroutine read_config_from_toml_string(text, cfg, schema, ierr)
-      !! In-memory sibling of [[read_config]]: the TOML document is held in
-      !! `text` and nothing touches the filesystem.  Same `ierr` contract and
-      !! post-parse cascades as the file reader.
+      !! In-memory sibling of [[read_config]]: the TOML document is held in `text` and nothing
+      !! touches the filesystem. Same `ierr` contract and post-parse cascades.
       character(len=*), intent(in) :: text
          !! Whole TOML document as one string.
       type(config_t), target, intent(out) :: cfg
@@ -160,10 +149,8 @@ contains
    end subroutine read_config_from_toml_string_impl
 
    subroutine post_parse_cascades(cfg, ierr, failed)
-      !! The two post-parse cascades (time unit, Cartesian sizing).  A refusal is
-      !! routed like a parse failure: `ierr = OCEAN_STATUS_ERR_CONFIG_PARSE` when
-      !! present, `error stop` otherwise -- never a logged error and a run that
-      !! carries on with a half-applied configuration.
+      !! The two post-parse cascades (time unit, Cartesian sizing). A refusal is routed like a
+      !! parse failure (`ierr = OCEAN_STATUS_ERR_CONFIG_PARSE` when present, else `error stop`).
       type(config_t), intent(inout) :: cfg
       integer, intent(out), optional :: ierr
       logical, intent(out) :: failed
@@ -244,14 +231,11 @@ contains
    end function is_toml_name
 
    subroutine parse_into_schema(sch, src, text, ierr, failed)
-      !! Parse + validate + apply `text` (a file path for the `*_FILE` kinds,
-      !! the document for the `*_STRING` kinds) into `sch` through the front
-      !! end `src` selects.  When `ierr` is present a refusal is routed
-      !! through the schema's own non-aborting `status`/`errors` pair: every
-      !! message is logged and pushed to the error ring, `ierr` is set to
-      !! `OCEAN_STATUS_ERR_CONFIG_PARSE` and `failed` is true.  Absent
-      !! `ierr` keeps the bare strict form (log + `error stop`), for every
-      !! existing caller (driver, benchmarks, unit tests).
+      !! Parse + validate + apply `text` (a file path for the `*_FILE` kinds, the document for the
+      !! `*_STRING` kinds) into `sch` through the front end `src` selects. With `ierr` present a
+      !! refusal goes through the schema's non-aborting `status`/`errors` pair: every message is
+      !! logged and pushed to the error ring, `ierr = OCEAN_STATUS_ERR_CONFIG_PARSE`, `failed`
+      !! is true. Absent `ierr` keeps the bare strict form (log + `error stop`).
       type(nml_schema_t), intent(inout) :: sch
       integer, intent(in) :: src
       character(len=*), intent(in) :: text
@@ -288,12 +272,10 @@ contains
    end subroutine parse_into_schema
 
    module subroutine apply_time_unit_cascade(cfg, ok)
-      !! Post-parse time-unit fixup shared by the file + string config
-      !! paths.  `t_end`, `status_interval`, `ocean_diag%dt_out` are given
-      !! in `time_unit` from `[time]`; multiply through to SI seconds.
-      !! `dt_fixed`/`dt_max` stay in seconds; default `time_unit="s"`
-      !! (and it is reset to "s" once the conversion is done)
-      !! gives a 1× factor (bit-identical to before).
+      !! Post-parse time-unit fixup shared by the file + string config paths. `t_end`,
+      !! `status_interval`, `ocean_diag%dt_out` are given in `time_unit` from `[time]`; multiply
+      !! through to SI seconds. `dt_fixed`/`dt_max` stay in seconds; the default `time_unit="s"`
+      !! is a 1x factor. `time_unit` is reset to "s" once converted.
       type(config_t), intent(inout) :: cfg
       logical, intent(out) :: ok
          !! `.false.` for a `time_unit` outside the accepted set (logged; `cfg` untouched).
@@ -322,27 +304,23 @@ contains
       cfg%t_end = cfg%t_end*time_factor
       cfg%status_interval = cfg%status_interval*time_factor
       cfg%ocean%diag%dt_out = cfg%ocean%diag%dt_out*time_factor
-      ! The three quantities are now in seconds, so the resolved configuration
-      ! says so: `time_unit` reads "s".  Otherwise a doc dump (`write_doc_all`,
-      ! `write_doc_short`) that states the converted seconds next to the original
-      ! unit would be scaled a second time when it is read back.  Nothing else
-      ! reads `time_unit`.
+      ! The three quantities are now in seconds, so the resolved configuration says so
+      ! (`time_unit` reads "s"); otherwise a doc dump (`write_doc_all`, `write_doc_short`) would
+      ! state converted seconds next to the original unit and be scaled twice when read back.
       cfg%time_unit = "s"
    end subroutine apply_time_unit_cascade
 
    module subroutine apply_cartesian_degrees(cfg, ok)
-      !! Post-parse Cartesian domain sizing (MOM6 GRID_CONFIG="cartesian" +
-      !! AXIS_UNITS / LENLON / LENLAT).  When `[ocean.grid] len_lon`/`len_lat`
-      !! are set (> 0) on an ocean Cartesian grid, DERIVE the uniform
-      !! `[grid] dx`/`dy` (metres) from the domain extent, the physical cell
-      !! count (`nx`/`ny` = MOM6 NIGLOBAL/NJGLOBAL) and `axis_units`, exactly as
-      !! MOM6's `set_grid_metrics_cartesian`:
+      !! Post-parse Cartesian domain sizing (MOM6 GRID_CONFIG="cartesian" + AXIS_UNITS / LENLON /
+      !! LENLAT). When `[ocean.grid] len_lon`/`len_lat` are set (> 0) on an ocean Cartesian grid,
+      !! DERIVE the uniform `[grid] dx`/`dy` (metres) from the domain extent, the physical cell
+      !! count (`nx`/`ny` = MOM6 NIGLOBAL/NJGLOBAL) and `axis_units`, as MOM6's
+      !! `set_grid_metrics_cartesian`:
       !!   degrees : dx = rad_earth · len_lon · π/180 / nx  (arc length, no cos(lat))
       !!   km      : dx = 1000 · len_lon / nx
       !!   meters  : dx =        len_lon / nx
-      !! and likewise dy from len_lat / ny.  This runs BEFORE grid init, so the
-      !! metrics, barotropic CFL and Coriolis all see the derived metres.
-      !! Default (len_lon <= 0) leaves `dx`/`dy` untouched ⇒ bit-identical.
+      !! and likewise dy from len_lat / ny. Runs BEFORE grid init, so the metrics, barotropic
+      !! CFL and Coriolis see the derived metres. `len_lon <= 0` leaves `dx`/`dy` untouched.
       type(config_t), intent(inout) :: cfg
       logical, intent(out) :: ok
          !! `.false.` when the extent knobs are misused (logged; `dx`/`dy` untouched).
