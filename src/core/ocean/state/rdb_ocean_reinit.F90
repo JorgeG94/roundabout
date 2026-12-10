@@ -27,7 +27,7 @@ module rdb_ocean_reinit
    use rdb_grid, only: hgrid_t
    use rdb_config, only: config_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK
-   use rdb_ocean_balance, only: ocean_balance_velocity
+   use rdb_ocean_balance_velocity, only: ocean_balance_velocity
    use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_land_cells
    use rdb_ocean_ic_inject, only: ocean_ic_fill_state_ghosts
    use rdb_ocean_eos_compute, only: ocean_eos_compute

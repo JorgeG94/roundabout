@@ -20,6 +20,7 @@
 !!     reference, with every array device-mapped (`mem:separate`).
 module test_ocean_ice_melt_potential
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
    use rdb_grid, only: hgrid_t
@@ -500,12 +501,12 @@ contains
       real(wp), allocatable :: hbl(:, :)
       real(wp) :: r, mp, fm, ztop, zbot, dsel, tol, wf, rc, tf, hfr
       integer :: i, j, k, n, nbad, nneg, npos, nzero
-      integer(8) :: seed
+      integer(int64) :: seed
       call setup(grid, ms, eos, ice, NX, NY, NZR)
       allocate (hbl(grid%nx_total, grid%ny_total))
       rc = RHO_WATER*eos%c_p
       hfr = 30.0_wp
-      seed = 123456789_8
+      seed = 123456789_int64
       do j = 1, grid%ny_total
          do i = 1, grid%nx_total
             do k = 1, NZR
@@ -780,9 +781,9 @@ contains
 
    subroutine rnd(seed, r)
       !! Park-Miller minimal-standard generator, uniform in (0,1).
-      integer(8), intent(inout) :: seed
+      integer(int64), intent(inout) :: seed
       real(wp), intent(out) :: r
-      seed = mod(seed*16807_8, 2147483647_8)
+      seed = mod(seed*16807_int64, 2147483647_int64)
       r = real(seed, wp)/2147483647.0_wp
    end subroutine rnd
 

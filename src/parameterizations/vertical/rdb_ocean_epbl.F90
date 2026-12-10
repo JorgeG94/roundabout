@@ -1040,7 +1040,7 @@ contains
       ! prep locals
       integer :: k
       real(wp) :: q_t_kin, q_s_kin
-      real(wp) :: hk, hk_eff, t0k, s0k, dmass, dpres, p_mid, pres
+      real(wp) :: hk, t0k, s0k, dmass, dpres, p_mid, pres
       real(wp) :: dsv_dt_k, dsv_ds_k, dsv_dt_sfc, dsv_ds_sfc, h_sum
       ! forcing / environment locals
       real(wp) :: ustar, absf, idecay, mech_in
@@ -1078,7 +1078,7 @@ contains
       nz = ms%nz_ml
 
       do concurrent(j=1:ny, i=1:nx) &
-         local(k, k_sfc, hk, hk_eff, t0k, s0k, dmass, dpres, p_mid, pres, &
+         local(k, k_sfc, hk, t0k, s0k, dmass, dpres, p_mid, pres, &
                dsv_dt_k, dsv_ds_k, dsv_dt_sfc, dsv_ds_sfc, h_sum, &
                ustar, absf, idecay, mech_in, b0, ctke_sfc, &
                obl_it, n_its, min_mld, max_mld, mld_guess, mld_found, &

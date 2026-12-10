@@ -1,5 +1,6 @@
 !! Unit tests for the PPM_H4 higher-order ALE vertical-remap reconstruction (D3)
 module test_ocean_ppm_h4_remap
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, REMAP_PQM, VCOORD_SIGMA
    use rdb_remap_column, only: remap_column, remap_column_ppm, remap_column_ppm_h4, &
@@ -42,14 +43,14 @@ contains
       real(wp), intent(in) :: amp
       real(wp), intent(out) :: dz(nz)
       integer :: k
-      integer(kind=8) :: state
+      integer(int64) :: state
       real(wp) :: r, tot
-      state = int(seed, 8)
+      state = int(seed, int64)
       tot = 0.0_wp
       do k = 1, nz
-         state = mod(state*6364136223846793005_8 + 1442695040888963407_8, &
-                     9223372036854775783_8)
-         r = real(modulo(state, 1000000_8), wp)/1.0e6_wp
+         state = mod(state*6364136223846793005_int64 + 1442695040888963407_int64, &
+                     9223372036854775783_int64)
+         r = real(modulo(state, 1000000_int64), wp)/1.0e6_wp
          dz(k) = 1.0_wp + amp*r
          tot = tot + dz(k)
       end do

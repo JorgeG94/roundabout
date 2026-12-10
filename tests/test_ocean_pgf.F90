@@ -24,6 +24,7 @@
 !!     baroclinic propagation upward through the column).
 !!   * The `scratch_gated` allocation map, per variant.
 module test_ocean_pgf
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
@@ -228,7 +229,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_pressure_force_t) :: pgf_all, pgf_gated
-      integer(kind=8) :: b_all, b_gated, b_expect
+      integer(int64) :: b_all, b_gated, b_expect
 
       call make_grid(grid, 6, 5, 1.0e3_wp, 1.0e3_wp)
 
@@ -241,9 +242,9 @@ contains
       b_gated = pgf_gated%bytes()
 
       ! GPRIME keeps only b + the two face outputs.
-      b_expect = int(size(pgf_gated%b), 8)*8_8 &
-                 + int(size(pgf_gated%dpdx_face%data), 8)*8_8 &
-                 + int(size(pgf_gated%dpdy_face%data), 8)*8_8
+      b_expect = int(size(pgf_gated%b), int64)*8_int64 &
+                 + int(size(pgf_gated%dpdx_face%data), int64)*8_int64 &
+                 + int(size(pgf_gated%dpdy_face%data), int64)*8_int64
       call check(error, b_gated == b_expect, &
                  "gated bytes() must equal the sum of the buffers it allocated")
       if (.not. allocated(error)) &

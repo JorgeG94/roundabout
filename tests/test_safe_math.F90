@@ -343,7 +343,7 @@ contains
       real(wp), intent(in) :: x, y
       real(wp) :: e
       real(wp) :: got, rd, u
-#if !defined(__NVCOMPILER) && !defined(__flang__)
+#if !defined(__NVCOMPILER) && !defined(__flang__) && !defined(NAGFOR)
       integer, parameter :: qp = selected_real_kind(33, 4931)
       real(qp) :: q, r
       q = real(x, qp)
@@ -403,8 +403,9 @@ contains
       integer :: fid, k
       integer(int64) :: s
       real(wp) :: x, y, e, emax, slack
-#if defined(__NVCOMPILER) || defined(__flang__)
-      ! No 128-bit real on this compiler (this includes the nvfortran GPU build): the
+#if defined(__NVCOMPILER) || defined(__flang__) || defined(NAGFOR)
+      ! No IEEE binary128 real on this compiler (nvfortran incl. the GPU build, flang,
+      ! nagfor -- whose quad kind is double-double, selected_real_kind(33, 4931) = -3): the
       ! reference is the double intrinsic, itself ~1 ulp, so the documented bound cannot
       ! be asserted tightly.  3 ulp of slack makes this a SANITY bound, labelled as such.
       slack = 3.0_wp

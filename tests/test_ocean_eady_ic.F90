@@ -97,10 +97,14 @@ contains
       end do
       dz_layer = cfg%ocean%topo%max_depth/real(NZ, wp)
       computed = (T_k(NZ) - T_k(1))/(real(NZ - 1, wp)*dz_layer)
-      ! Tolerance set 6 orders below the value being verified — covers
-      ! the residual O(1e-8) finite-sample mean of the noise without
-      ! masking real algorithm errors.
-      call check(error, abs(computed - cfg%ocean%ic%eady_dT_dz) < 1.0e-7_wp, &
+      ! The noise is `random_number`, whose sequence for a given
+      ! `random_seed(put=)` is processor-dependent (nagfor's Mersenne Twister
+      ! biases a layer mean by ~8 sigma from the seed this IC puts), so the
+      ! tolerance is the WORST case, not a sampling estimate: each value lies
+      ! in +-pert_amp/2, so the two layer means differ from the profile by at
+      ! most pert_amp in total.  Here 1.1e-6 against a 1e-2 gradient.
+      call check(error, abs(computed - cfg%ocean%ic%eady_dT_dz) &
+                 <= cfg%ocean%ic%eady_pert_amp/(real(NZ - 1, wp)*dz_layer), &
                  "eady IC dT/dz must match cfg%ocean%ic%eady_dT_dz")
       call state%destroy()
    end subroutine test_dT_dz

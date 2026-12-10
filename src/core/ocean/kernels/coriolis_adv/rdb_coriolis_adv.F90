@@ -618,7 +618,7 @@ contains
 
       integer :: i, j, k, nx, ny, nz, pv_scheme
       real(wp) :: v_at_u, u_at_v, zeta_at_u, zeta_at_v
-      real(wp) :: f_at_u, f_at_v, ke_grad_x, ke_grad_y
+      real(wp) :: ke_grad_x, ke_grad_y
       real(wp) :: h_vf_SW, h_vf_NW, h_vf_SE, h_vf_NE
       real(wp) :: h_uf_SW, h_uf_NW, h_uf_SE, h_uf_NE
       real(wp) :: vh_sum, uh_sum, h_eff_sum
@@ -707,7 +707,7 @@ contains
       !       the project wiki (ifx ASSOCIATE / do concurrent).  Spell the
       !       components out until Intel fixes it.
       do concurrent(k=1:nz, j=1:ny, i=2:nx) &
-         local(f_at_u, h_vf_SW, h_vf_NW, h_vf_SE, h_vf_NE, &
+         local(h_vf_SW, h_vf_NW, h_vf_SE, h_vf_NE, &
                vh_sum, h_eff_sum, av_a, av_b, fv1, fv2, fv3, fv4)
          h_vf_SW = 0.5_wp*(h(i - 1, max(1, j - 1), k) + h(i - 1, j, k))
          h_vf_NW = 0.5_wp*(h(i - 1, j, k) + h(i - 1, min(ny, j + 1), k))
@@ -795,7 +795,7 @@ contains
       ! ---- Pass 4a: v-face Coriolis-advection term −(ζ+f)·u_at_v ----
       ! Mirror of Pass 3a.  Writes −(ζ+f)·u_at_v ONLY; ∇KE handled in 4c.
       do concurrent(k=1:nz, j=2:ny, i=1:nx) &
-         local(f_at_v, h_uf_SW, h_uf_NW, h_uf_SE, h_uf_NE, &
+         local(h_uf_SW, h_uf_NW, h_uf_SE, h_uf_NE, &
                uh_sum, h_eff_sum, av_a, av_b, fv1, fv2, fv3, fv4)
          h_uf_SW = 0.5_wp*(h(max(1, i - 1), j - 1, k) + h(i, j - 1, k))
          h_uf_SE = 0.5_wp*(h(i, j - 1, k) + h(min(nx, i + 1), j - 1, k))

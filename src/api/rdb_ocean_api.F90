@@ -73,7 +73,7 @@ module rdb_ocean_api
    ! (P2) are untouched.
    use rdb_ocean_ic_inject, only: staged_tracer_t
    use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
-   use rdb_ocean_balance, only: BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
+   use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
    use pic_strings, only: to_string
    use rdb_ocean_bathymetry_inject, only: fill_bathymetry_ghosts_array => bathymetry_fill_ghosts_array
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
@@ -489,8 +489,10 @@ contains
 
    function rdb_ocean_balance_live(c_handle, mode, ref_level) result(status) &
       bind(c, name="rdb_ocean_balance")
-      !! C symbol `rdb_ocean_balance`; the Fortran name differs because the
-      !! balance module has that name and the two symbols would collide.
+      !! C symbol `rdb_ocean_balance`.  No module may be named
+      !! `rdb_ocean_balance`: a binding label shall differ from every other
+      !! global identifier, case ignored (F2018 19.2p2; nagfor enforces it),
+      !! which is why the balance module is `rdb_ocean_balance_velocity`.
       !!
       !! Balance a live, not-yet-stepped model: set `u`/`v` in geostrophic
       !! balance with the density field the model already carries (the model's
