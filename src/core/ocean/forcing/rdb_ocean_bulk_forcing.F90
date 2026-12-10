@@ -1,128 +1,87 @@
-!! OCEAN consumer of the JRA55-do-style prescribed atmospheric state
-!! (`rdb_atm_state`) -- OM3 forcing wave-3, C2c-3a.
+!! OCEAN consumer of the JRA55-do-style prescribed atmospheric state (`rdb_atm_state`).
 module rdb_ocean_bulk_forcing
-   !! Turns the nine-field `atm_state_t` into the ocean's own surface
-   !! forcing slots (`ocean_surface_stress_t%tau_x/tau_y`,
-   !! `ocean_surface_flux_t`'s component set): rotate the prescribed
-   !! wind onto the model grid axes, form the relative wind against the
-   !! ocean's own surface current, run the Large & Yeager bulk-flux
-   !! column kernel (`rdb_ocean_bulk_flux`) cell by cell, write the
-   !! shortwave / longwave / precipitation / pressure-loading
-   !! components, apply the sea-ice open-water weighting when a
-   !! sea-ice component is configured, and finish by turning the
-   !! cell-centred stress into the C-grid face pair.
-   !!
-   !! **No ice seam here.**  The atmosphere -> sea-ice forcing
-   !! dispatcher (`ice_atm_forcing_from_atm`) is a separate chunk
-   !! (C2c-3b); this module only READS the sea-ice state's already-live
-   !! `aice0` open-water aggregate to scale the ocean's own open-water
-   !! fraction -- it never writes into `ocean_sea_ice_t`.
-   !!
-   !! **Why the bespoke per-cell kernel instead of calling
-   !! `bulk_flux_driver_2d` over the whole `(nx_total, ny_total)`
-   !! tile.**  `atm_state_t`'s own docstring is explicit: every field
-   !! array is ghosted but only the PHYSICAL interior is ever written
-   !! -- "no consumer in this chunk reads a ghost cell" -- so a ghost
-   !! cell's `tas`/`huss`/`psl` sits at its `source=0.0_wp` allocation
-   !! value forever.  Calling the bulk-flux column kernel there would
-   !! divide by `t_air = 0` (`rho_air = slp/(R*t_air*(...))`) and most
-   !! inputs this provider is gated on (`grid_config` must be
-   !! spherical/supergrid/tripolar, and a tripolar cap REQUIRES
-   !! periodic east/west) have genuinely WET ghost cells, so this is
-   !! not a hypothetical edge case.  `bulk_forcing_core_impl` below
-   !! loops the physical interior only (the `ii = nghost + i` offset
-   !! idiom `rdb_atm_state`'s own `atm_state_scatter_impl` uses) and
-   !! calls `bulk_flux_column` -- the same per-column kernel
-   !! `bulk_flux_driver_2d` itself calls -- directly, so every physical
-   !! cell's `q_sens`/`q_lat`/`evap`/stress is bit-for-bit what a direct
-   !! `bulk_flux_column` call produces (what the C2c tests assert).
-   !! Ghost cells of every output are intentionally left UNTOUCHED by
-   !! this kernel, matching `rdb_ocean_data_forcing`'s "ghosts are
-   !! EXCHANGED, never extrapolated" contract; the stress pair's
-   !! ghosts are filled afterwards, see below.
-   !!
-   !! **Stress: cell-centred, then the halo, then the face average, then
-   !! the REAL vector seam refresh.**  `bulk_flux_column` naturally
-   !! produces a CELL-CENTRED stress (same point as `uas`/`vas`).
-   !! Averaging that onto the C-grid `tau_x`/`tau_y` FACES needs the
-   !! neighbour cell on both sides of every face, including the faces at
-   !! the tile edge -- which needs this rank's cell-centred ghost ring to
-   !! hold the NEIGHBOUR's real physical value, not a locally-recomputed
-   !! (zero-atm-input) one.  `ocean_halo_centre` supplies that: an MPI
-   !! exchange (or local periodic wrap) of the plain SCALAR field.  Under
-   !! a tripolar fold the north ghost rows are then filled from the
-   !! mirror cells (`ocean_fold_wrap_centre_flat`, px-aware) and
-   !! NEGATED, because the fold's 180-degree rotation reverses both
-   !! vector components.  The fold-line `tau_y` face (the north face of
-   !! the last physical row) is thereby the two-sided average
-   !! `0.5*(tauy_c(i) - tauy_c(i'))`, antisymmetric by construction;
-   !! without it that face averaged against a zero ghost and the fold
-   !! projection copied the half-magnitude value across.
-   !! `ocean_seam_refresh_surface_stress`, called last, re-does the face
-   !! pair's own vector exchange + periodic wrap + fold and the
-   !! `stress_mag` refresh KPP/EPBL read for u_*.
-   !!
-   !! **Open-water weighting.**  `ocean_sea_ice_t%aice0` (the scheme-neutral
-   !! aggregate, D1.6; under SIS2 a verbatim copy of `part_size(:,:,0)`) IS
-   !! the open-water fraction already (in the lumped `ncat == 1` mode
-   !! `part_size` is not maintained, so `aice0 = 1` even under full cover:
-   !! lumped ice never reduces this weight, as before D1.6) -- the category partition sums
-   !! to 1 by construction (`part_size(:,:,0) = 1 - conc` at the ITD
-   !! seed, `rdb_ice_init`), so `1 - Sum_{c=1}^{ncat} part_size(c)`
-   !! and `part_size(0)` are the same number; this module reads the
-   !! aggregate directly rather than re-summing it. `this%open_water` is
-   !! seeded to 1 at configure and is the array `bulk_forcing_core_impl`
-   !! always multiplies by; it is refreshed from `ice%aice0`
-   !! only when `ice%enable`, so a run with no sea-ice component never
-   !! touches an `ocean_sea_ice_t` array (CLAUDE.md's "a host-gated call
-   !! that hands a state array to an external subroutine still costs" --
-   !! here the guard is at the CALL SITE, so the array is never even
-   !! named when ice is off).
-   !!
-   !! **Unweighted stress under the CICE-port sea ice (`scheme = "cice"`).**  The new
-   !! scheme's ocean-side stress is `tau = (1 - a) tau_wind - strocn` per face with the UNWEIGHTED
-   !! wind stress of the CURRENT step, so a run of that scheme (`this%cice_wind`, latched at
-   !! configure; nothing below exists otherwise) sends `bulk_flux_column`'s stress to the cell
-   !! centres WITHOUT the open-water weight, runs the SAME halo / fold / face-average / seam-refresh
-   !! chain as every other stress (the one T-to-face average), publishes the face pair as `ice%tau_a_x/y`
-   !! (the field the blend `ice_ocean_stress_flux_c` reads), and the blend writes the surface stress.  The
-   !! open-water fraction is therefore applied exactly ONCE, as the `(1 - a)` of the blend, at the
-   !! faces, with the concentration and the ice-ocean stress the ice step left at the end of the
-   !! previous outer step (the one-step lag of every ice coupler).  The turbulent heat, longwave,
-   !! shortwave, evaporation and precipitation keep their `aice0` weight (every flux below).
-   !! Under `scheme = "sis2"` none of this runs or exists: the kernel arguments keep their
-   !! value and the weighted stress is written as before, bit for bit.
-   !!
-   !! **Snow on open water (frozen precipitation).**  `fprec = ow*prsn` is
-   !! the snow that lands on the OPEN-water share `ow` (the ice-covered share
-   !! is the sea-ice model's: it accumulates on the ice as snow mass).  That
-   !! snow has to melt, which costs the ocean `L_f` per kilogram:
-   !! `q_fus = -L_f*fprec` (W/m^2, a cooling), written here as its OWN
-   !! component (`ocean_surface_flux_t%q_fus`) and summed by the assembler.
-   !! `L_f` is `ICE_LAT_FUS`, the value the ice thermodynamics, the frazil
-   !! paths and the bulk sublimation latent heat already use, so ocean and
-   !! ice agree (frozen precipitation in CORE-forced ocean models:
-   !! Large & Yeager 2009; Griffies et al. 2009).  The snow is taken at
-   !! the melting point; the sensible part is the existing mass-enthalpy
-   !! convention (`heat_content_fprec = c_p*SST*fprec`, every precipitation
-   !! arrives "at T_s"), which belongs to the mass-flux treatment and is
-   !! unchanged.  The latent heat is NOT in that term and does not depend on
-   !! what later happens to the snow's mass.  With `[ocean.ice] snowfall
-   !! /= 0` the ice model already delivers the open-water snow share to the
-   !! ocean at the full melt + warming enthalpy (`rdb_ice_snow`), so this
-   !! term is not charged then (`lfus = 0`): no double count.
-   !!
-   !! **Component ownership.**  Every field this module writes is a
-   !! PR-12 component (`q_sens`, `q_lat`, `q_sw`, `q_lw`, `evap`,
-   !! `lprec`, `fprec`, `p_surf_atm`) -- never `Q_heat`/`Q_salt`
-   !! directly (`ocean_surface_flux_assemble` rebuilds those every
-   !! thermo step).  `lprec`/`fprec` are mass-flux components carrying
-   !! enthalpy, so this module also fills their `heat_content_<flux>`
-   !! companions -- isothermal at the ocean's own SST, the convention
-   !! `rdb_ocean_surface_flux`'s own component contract and
-   !! `tests/test_ocean_surface_forcing_type.F90` already use ("rain at
-   !! T_s"). No salt component is written (v1 bulk fluxes carry no
-   !! virtual-salt term), so `has_salt` is left untouched.
+    !! Turns the nine-field `atm_state_t` into the ocean's own surface forcing slots
+    !! (`ocean_surface_stress_t%tau_x/tau_y`, `ocean_surface_flux_t`'s component set): rotate the
+    !! prescribed wind onto the model grid axes, form the relative wind against the ocean's own
+    !! surface current, run the Large & Yeager bulk-flux column kernel (`rdb_ocean_bulk_flux`)
+    !! cell by cell, write the shortwave / longwave / precipitation / pressure-loading components,
+    !! apply the sea-ice open-water weighting when a sea-ice component is configured, and finish by
+    !! turning the cell-centred stress into the C-grid face pair.
+    !!
+    !! **No ice seam here.** The atmosphere -> sea-ice forcing dispatcher
+    !! (`ice_atm_forcing_from_atm`) is separate; this module only READS the sea-ice state's
+    !! `aice0` open-water aggregate to scale the ocean's open-water fraction and never writes into
+    !! `ocean_sea_ice_t`.
+    !!
+    !! **Why a bespoke per-cell kernel instead of `bulk_flux_driver_2d` over the whole
+    !! `(nx_total, ny_total)` tile.** Every `atm_state_t` field array is ghosted but only the
+    !! PHYSICAL interior is written, so a ghost cell's `tas`/`huss`/`psl` stays at its
+    !! `source=0.0_wp` allocation value. The column kernel there would divide by `t_air = 0`
+    !! (`rho_air = slp/(R*t_air*(...))`), and with the grid configs this provider requires
+    !! (spherical/supergrid/tripolar, the last requiring periodic east/west) ghost cells can be
+    !! genuinely WET. `bulk_forcing_core_impl` loops the physical interior only (the
+    !! `ii = nghost + i` offset idiom of `atm_state_scatter_impl`) and calls `bulk_flux_column`
+    !! (the kernel `bulk_flux_driver_2d` itself calls) directly, so every physical cell's
+    !! `q_sens`/`q_lat`/`evap`/stress is bit-for-bit a direct `bulk_flux_column` call. Ghost cells
+    !! of every output are left UNTOUCHED, matching `rdb_ocean_data_forcing`'s "ghosts are
+    !! EXCHANGED, never extrapolated" contract; the stress pair's ghosts are filled afterwards.
+    !!
+    !! **Stress: cell-centred, then the halo, then the face average, then the REAL vector seam
+    !! refresh.** `bulk_flux_column` produces a CELL-CENTRED stress (same point as `uas`/`vas`).
+    !! Averaging it onto the C-grid `tau_x`/`tau_y` FACES needs the neighbour cell on both sides of
+    !! every face, including at the tile edge, so this rank's cell-centred ghost ring must hold the
+    !! NEIGHBOUR's real value. `ocean_halo_centre` supplies that (MPI exchange or local periodic
+    !! wrap of the plain SCALAR field). Under a tripolar fold the north ghost rows are then filled
+    !! from the mirror cells (`ocean_fold_wrap_centre_flat`, px-aware) and NEGATED, because the
+    !! fold's 180-degree rotation reverses both vector components. The fold-line `tau_y` face (the
+    !! north face of the last physical row) is thereby the two-sided average
+    !! `0.5*(tauy_c(i) - tauy_c(i'))`, antisymmetric by construction.
+    !! `ocean_seam_refresh_surface_stress`, called last, re-does the face pair's own vector
+    !! exchange + periodic wrap + fold and the `stress_mag` refresh KPP/EPBL read for u_*.
+    !!
+    !! **Open-water weighting.** `ocean_sea_ice_t%aice0` (the scheme-neutral aggregate; under SIS2
+    !! a copy of `part_size(:,:,0)`) IS the open-water fraction (in the lumped `ncat == 1` mode
+    !! `part_size` is not maintained, so `aice0 = 1` even under full cover: lumped ice never
+    !! reduces this weight). The category partition sums to 1 (`part_size(:,:,0) = 1 - conc` at
+    !! the ITD seed, `rdb_ice_init`), so `1 - Sum_{c=1}^{ncat} part_size(c)` and `part_size(0)`
+    !! are the same number; this module reads the aggregate directly. `this%open_water` is seeded
+    !! to 1 at configure and is the array `bulk_forcing_core_impl` always multiplies by; it is
+    !! refreshed from `ice%aice0` only when `ice%enable`, so a run with no sea-ice component never
+    !! names an `ocean_sea_ice_t` array (CLAUDE.md: a host-gated call that hands a state array to
+    !! an external subroutine still costs; the guard is at the CALL SITE).
+    !!
+    !! **Unweighted stress under the CICE-port sea ice (`scheme = "cice"`).** That scheme's
+    !! ocean-side stress is `tau = (1 - a) tau_wind - strocn` per face with the UNWEIGHTED wind
+    !! stress of the CURRENT step, so a run of that scheme (`this%cice_wind`, latched at configure)
+    !! sends `bulk_flux_column`'s stress to the cell centres WITHOUT the open-water weight, runs
+    !! the SAME halo / fold / face-average / seam-refresh chain as every other stress (the one
+    !! T-to-face average), publishes the face pair as `ice%tau_a_x/y` (the field the blend
+    !! `ice_ocean_stress_flux_c` reads), and the blend writes the surface stress. The open-water
+    !! fraction is therefore applied exactly ONCE, as the `(1 - a)` of the blend, at the faces,
+    !! with the concentration and ice-ocean stress the ice step left at the end of the previous
+    !! outer step (the one-step lag of every ice coupler). The turbulent heat, longwave,
+    !! shortwave, evaporation and precipitation keep their `aice0` weight. Under `scheme = "sis2"`
+    !! none of this runs and the weighted stress is written.
+    !!
+    !! **Snow on open water (frozen precipitation).** `fprec = ow*prsn` is the snow that lands on
+    !! the OPEN-water share `ow` (the ice-covered share is the sea-ice model's). That snow has to
+    !! melt, which costs the ocean `L_f` per kilogram: `q_fus = -L_f*fprec` (W/m^2, a cooling),
+    !! written as its OWN component (`ocean_surface_flux_t%q_fus`) and summed by the assembler.
+    !! `L_f` is `ICE_LAT_FUS`, the value the ice thermodynamics, the frazil paths and the bulk
+    !! sublimation latent heat use (frozen precipitation in CORE-forced ocean models: Large &
+    !! Yeager 2009; Griffies et al. 2009). The snow is taken at the melting point; the sensible
+    !! part is the mass-enthalpy convention (`heat_content_fprec = c_p*SST*fprec`, every
+    !! precipitation arrives "at T_s"). With `[ocean.ice] snowfall /= 0` the ice model already
+    !! delivers the open-water snow share to the ocean at the full melt + warming enthalpy
+    !! (`rdb_ice_snow`), so this term is not charged then (`lfus = 0`): no double count.
+    !!
+    !! **Component ownership.** Every field this module writes is a component (`q_sens`, `q_lat`,
+    !! `q_sw`, `q_lw`, `evap`, `lprec`, `fprec`, `p_surf_atm`), never `Q_heat`/`Q_salt` directly
+    !! (`ocean_surface_flux_assemble` rebuilds those every thermo step). `lprec`/`fprec` are
+    !! mass-flux components carrying enthalpy, so this module also fills their
+    !! `heat_content_<flux>` companions, isothermal at the ocean's own SST ("rain at T_s", as in
+    !! `rdb_ocean_surface_flux`'s component contract). No salt component is written (the bulk
+    !! fluxes carry no virtual-salt term), so `has_salt` is left untouched.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_constants, only: H_VANISHED, NZ_STACK_MAX, wp, H_DIV_EPS
@@ -155,32 +114,23 @@ module rdb_ocean_bulk_forcing
    public :: bulk_forcing_wants_cice_wind
 
    type :: bulk_forcing_t
-      !! Persistent per-step scratch for the ocean bulk-flux consumer.
-      !! `taux_c`/`tauy_c` MUST be module-/state-level (never a local
-      !! automatic array inside `bulk_forcing_apply`): they are written
-      !! by `bulk_forcing_core_impl`, then mutated IN PLACE by the halo
-      !! exchange, then read by the face-average kernel -- three
-      !! separate calls sharing one buffer every step, and a per-step
-      !! local-allocate of a `(nx_total,ny_total)` array stalls the
-      !! device on entry/exit (CLAUDE.md "Persistent kernel
-      !! workspaces").
+       !! Persistent per-step scratch for the ocean bulk-flux consumer. `taux_c`/`tauy_c` MUST be
+       !! module-/state-level (never a local automatic array in `bulk_forcing_apply`): they are
+       !! written by `bulk_forcing_core_impl`, mutated IN PLACE by the halo exchange, then read by
+       !! the face-average kernel, three calls sharing one buffer every step, and a per-step
+       !! local-allocate of a `(nx_total,ny_total)` array stalls the device on entry/exit.
       logical :: enable = .false.
-         !! Mirrors `[ocean.bulk_flux] enable` (`cfg%ocean%bulk_flux
-         !! %enable`). `.false.` (default): every procedure below is an
-         !! immediate no-op -- bit-identical to a pre-C2c-3a build.
+          !! Mirrors `[ocean.bulk_flux] enable` (`cfg%ocean%bulk_flux%enable`). `.false.`
+          !! (default): every procedure below is an immediate no-op.
       logical :: on_device = .false.
       logical :: cons_abs = .false.
-         !! Latched `[ocean.eos] ts_convention == "cons_abs"`: the model
-         !! T/S are CT/SA, so the SST fed to the bulk formulae is
-         !! `pt_from_ct(SA, CT)` of the top layer (IOC/SCOR/IAPSO 2010;
-         !! McDougall & Barker 2011).  `.false.` (default) is the original
-         !! expression, bit-identical.
+          !! Latched `[ocean.eos] ts_convention == "cons_abs"`: the model T/S are CT/SA, so the SST
+          !! fed to the bulk formulae is `pt_from_ct(SA, CT)` of the top layer (IOC/SCOR/IAPSO
+          !! 2010; McDougall & Barker 2011). `.false.` (default) uses T as is.
       integer :: nx_total = 0, ny_total = 0
       type(ocean_atm_forcing_config_t) :: cfg_atm
-         !! Latched copy of `cfg%ocean%atm_forcing` -- `wind_relative`/
-         !! `ocean_albedo` -- so `bulk_forcing_apply` needs no `cfg`
-         !! argument (mirrors `ocean_engine_t%diag_enabled`'s "latch at
-         !! setup" idiom, scoped to this slot instead of the engine).
+          !! Latched copy of `cfg%ocean%atm_forcing` (`wind_relative`/`ocean_albedo`) so
+          !! `bulk_forcing_apply` needs no `cfg` argument.
       type(bulk_flux_config_t) :: cfg_bulk
          !! Latched copy of `cfg%ocean%bulk_flux` -- `n_iter`/`z_wind`/
          !! `z_ta`/`emissivity`.
@@ -188,10 +138,9 @@ module rdb_ocean_bulk_forcing
          !! Cell-centred stress (T point, same shape as `uas`/`vas`),
          !! `(nx_total, ny_total)`.
       real(wp), allocatable :: open_water(:, :)
-         !! Open-water fraction, `(nx_total, ny_total)`. Seeded to 1 at
-         !! configure; refreshed from `ice%aice0` once per
-         !! step only when `ice%enable` -- otherwise stays 1 forever,
-         !! so a run without sea ice never reads an ice array.
+          !! Open-water fraction, `(nx_total, ny_total)`. Seeded to 1 at configure; refreshed from
+          !! `ice%aice0` once per step only when `ice%enable`, so a run without sea ice never reads
+          !! an ice array.
       logical :: cice_wind = .false.
          !! `.true.` only under `[ocean.ice] enable` with `scheme = "cice"`: the stress is
          !! sent to the ice-ocean blend UNWEIGHTED, and exposed each step as `ice%tau_a_x/y`
@@ -262,21 +211,15 @@ contains
    ! ======================================================================
 
    subroutine bulk_forcing_configure(cfg, grid, sf, this)
-      !! A no-op when `[ocean.bulk_flux] enable = false` (the
-      !! default) -- nothing allocates and `bulk_forcing_apply` stays a
-      !! no-op: bit-identical. `validate_config` ties `enable` to
-      !! `[ocean.atm_forcing] enable` (each requires the other), so
-      !! by the time this runs with `enable = .true.` the atm provider
-      !! is configured too.
-      !!
-      !! Sets the host-side component latches
-      !! (`has_heat`/`has_mass_flux`/`has_q_sw`) ONCE here rather than
-      !! every step -- same contract `rdb_ocean_data_forcing`'s own
-      !! configure uses for its tags, and required for
-      !! `ocean_surface_flux_apply_tracers` to ever read the `Q_heat`
-      !! the assembler derives from the components this module fills
-      !! (its own guard is `if (.not. has_heat .and. .not. has_salt)
-      !! return`).
+       !! A no-op when `[ocean.bulk_flux] enable = false` (the default): nothing allocates and
+       !! `bulk_forcing_apply` stays a no-op. `validate_config` ties `enable` to
+       !! `[ocean.atm_forcing] enable` (each requires the other), so the atm provider is
+       !! configured too when this runs with `enable = .true.`.
+       !!
+       !! Sets the host-side component latches (`has_heat`/`has_mass_flux`/`has_q_sw`) ONCE here,
+       !! as `rdb_ocean_data_forcing`'s configure does; `ocean_surface_flux_apply_tracers` only
+       !! reads the `Q_heat` the assembler derives from these components if they are set (its
+       !! guard is `if (.not. has_heat .and. .not. has_salt) return`).
       type(config_t), intent(in) :: cfg
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(inout) :: sf
@@ -305,14 +248,10 @@ contains
    ! ======================================================================
 
    subroutine bulk_forcing_apply(grid, metrics, bc, atm, ms, ice, this, ss, sf, cgrid)
-      !! No-op unless both `this%enable` (the bulk-flux consumer) and
-      !! `atm%enable` (the atmospheric-state provider) hold -- the
-      !! second check is paranoia, since `validate_config` already
-      !! requires one iff the other. Reads `this%cfg_atm`/
-      !! `this%cfg_bulk` (latched at `bulk_forcing_configure`) rather
-      !! than taking a `cfg` argument -- the engine's per-step call
-      !! site has no `cfg` in scope (mirrors `ocean_engine_t
-      !! %diag_enabled`'s "latch at setup" idiom).
+       !! No-op unless both `this%enable` (the bulk-flux consumer) and `atm%enable` (the
+       !! atmospheric-state provider) hold (`validate_config` requires one iff the other). Reads
+       !! `this%cfg_atm`/`this%cfg_bulk` (latched at `bulk_forcing_configure`) rather than taking a
+       !! `cfg` argument; the engine's per-step call site has no `cfg` in scope.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_bc_state_t), intent(in) :: bc
@@ -352,21 +291,18 @@ contains
       nyp = grid%ny_phys
       nz = ms%nz_ml
 
-      ! Open-water fraction: only touch the sea-ice state when it is
-      ! actually enabled (module docstring) -- `this%open_water` stays
-      ! at its configure-time 1.0 seed otherwise.
+       ! Open-water fraction: only touch the sea-ice state when it is enabled (module docstring);
+       ! `this%open_water` stays at its configure-time 1.0 seed otherwise.
       if (ice%enable) then
          call bulk_forcing_open_water_impl(nx, ny, ng, nxp, nyp, &
                                            ice%aice0, this%open_water)
       end if
 
-      ! Latent heat of fusion charged for snow on open water -- unless the
-      ! sea-ice model already books it: `[ocean.ice] snowfall /= 0`
-      ! (`has_snowfall`) makes `ice_snowfall_ocean_share` deliver the same
-      ! open-water share of `atm_fprec` to the ocean through `heat_flux_diag`
-      ! at the full enthalpy difference (melt + warming), which includes
-      ! `L_f`; charging it here too would count it twice.  Host-side scalar
-      ! decision, no ice ARRAY is named.
+       ! Latent heat of fusion charged for snow on open water, unless the sea-ice model books it:
+       ! `[ocean.ice] snowfall /= 0` (`has_snowfall`) makes `ice_snowfall_ocean_share` deliver the
+       ! same open-water share of `atm_fprec` through `heat_flux_diag` at the full enthalpy
+       ! difference (melt + warming), which includes `L_f`; charging it here too would count it
+       ! twice. Host-side scalar decision, no ice ARRAY is named.
       lfus = ICE_LAT_FUS
       if (ice%enable) then
          if (ice%has_snowfall) lfus = 0.0_wp
@@ -386,20 +322,16 @@ contains
                                   sf%lprec, sf%fprec, sf%p_surf_atm, &
                                   sf%heat_content_lprec, sf%heat_content_fprec, sf%cp, lfus)
 
-      ! Scalar halo of the cell-centred stress -- see the module
-      ! docstring for why this (not the vector seam refresh) runs
-      ! first: the face average below needs a real neighbour-cell
-      ! value in every ghost cell, including at tile/periodic seams.
+       ! Scalar halo of the cell-centred stress (module docstring): the face average below needs a
+       ! real neighbour-cell value in every ghost cell, including at tile/periodic seams.
       call ocean_halo_centre(this%taux_c)
       call ocean_halo_centre(this%tauy_c)
 
-      ! Tripolar fold of the cell-centred pair as a VECTOR: copy the
-      ! mirror cells into the north ghost rows (the centre-scalar fold,
-      ! px-aware) and negate them -- the 180-degree rotation of the fold
-      ! reverses both components.  The face average below then forms the
-      ! fold-line `tau_y` face from the cell on each side of the fold.
-      ! (The zonal fold only touches ghost-row `taux_c`/`tau_x`, which the
-      ! seam refresh below rewrites, so it changes no output; kept for symmetry.)
+       ! Tripolar fold of the cell-centred pair as a VECTOR: copy the mirror cells into the north
+       ! ghost rows (the centre-scalar fold, px-aware) and negate them (the fold's 180-degree
+       ! rotation reverses both components). The face average below then forms the fold-line
+       ! `tau_y` face from the cell on each side. (The zonal fold only touches ghost-row
+       ! `taux_c`/`tau_x`, which the seam refresh below rewrites; kept for symmetry.)
       if (bc%north_fold) then
          call ocean_fold_wrap_centre_flat(grid, bc, this%taux_c, nx, ny, 1)
          call ocean_fold_wrap_centre_flat(grid, bc, this%tauy_c, nx, ny, 1)
@@ -444,12 +376,9 @@ contains
    end subroutine bulk_forcing_copy_face_impl
 
    pure subroutine bulk_forcing_open_water_impl(nx, ny, ng, nxp, nyp, aice0, open_water)
-      !! `open_water(i,j) = aice0(i,j)` over the physical interior -- the
-      !! scheme-neutral open-water fraction aggregate (`ocean_sea_ice_t%aice0`;
-      !! category 0 of the SIS2 `part_size`, copied verbatim by
-      !! `ice_aggregates_fill`, so the weight is bit-identical to the former
-      !! direct read; module docstring).  Explicit-shape, integer dims first
-      !! (decl-order).
+       !! `open_water(i,j) = aice0(i,j)` over the physical interior: the scheme-neutral open-water
+       !! fraction aggregate (`ocean_sea_ice_t%aice0`; category 0 of the SIS2 `part_size`, copied
+       !! by `ice_aggregates_fill`). Explicit-shape, integer dims first (decl-order).
       integer, intent(in) :: nx, ny, ng, nxp, nyp
       real(wp), intent(in) :: aice0(nx, ny)
       real(wp), intent(inout) :: open_water(nx, ny)
@@ -604,15 +533,12 @@ contains
    end subroutine bulk_forcing_negate_north_ghosts_impl
 
    pure subroutine bulk_forcing_stress_face_impl(nx, ny, taux_c, tauy_c, tau_x, tau_y)
-      !! Cell-centred stress -> C-grid face average, ALL faces
-      !! (interior and the two tile-edge faces per axis), inverting
-      !! `ocean_surfstress_derived_impl`'s own face -> centre average
-      !! (`rdb_ocean_surface_stress`) so the two are each other's
-      !! round-trip on a uniform field. Edge faces (`i=1`/`nx+1`,
-      !! `j=1`/`ny+1`) are one-sided (only one neighbouring cell exists
-      !! in the array) -- excluded from the interior loop by RANGE, per
-      !! CLAUDE.md's vectoriser-edge-bug rule, never by an in-loop
-      !! `i==1 .or. i==nx+1` guard.
+       !! Cell-centred stress -> C-grid face average, ALL faces (interior and the two tile-edge
+       !! faces per axis), inverting `ocean_surfstress_derived_impl`'s face -> centre average
+       !! (`rdb_ocean_surface_stress`) so the two round-trip on a uniform field. Edge faces
+       !! (`i=1`/`nx+1`, `j=1`/`ny+1`) are one-sided (only one neighbouring cell exists in the
+       !! array) and are excluded from the interior loop by RANGE, never by an in-loop
+       !! `i==1 .or. i==nx+1` guard (vectoriser edge bug).
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: taux_c(nx, ny), tauy_c(nx, ny)
       real(wp), intent(inout) :: tau_x(nx + 1, ny), tau_y(nx, ny + 1)

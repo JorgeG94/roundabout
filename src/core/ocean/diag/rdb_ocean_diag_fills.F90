@@ -1,11 +1,10 @@
 !! Default fill routines for the ocean diagnostics registry.
 module rdb_ocean_diag_fills
-   !! Per-variable fill procedures the diag manager invokes on cadence-fire;
-   !! the bridge between the diag manager and `ocean_state_t`.  Each fill
-   !! `select type`-casts the `class(*)` state handle back to
-   !! `ocean_state_t` and populates a pre-allocated buffer.  Face-staggered
-   !! fields (u_face_x, v_face_y) are averaged to cell centres so every
-   !! default variable is `(nx, ny, nz)`.
+    !! Per-variable fill procedures the diag manager invokes on cadence-fire; the bridge between
+    !! the manager and `ocean_state_t`. Each fill `select type`-casts the `class(*)` state handle
+    !! back to `ocean_state_t` and populates a pre-allocated buffer. Face-staggered fields
+    !! (u_face_x, v_face_y) are averaged to cell centres so every default variable is
+    !! `(nx, ny, nz)`.
    !! Defaults: SSH (m), temperature (°C), salinity (PSU), u/v_centre (m/s),
    !! ke (m²/s²); conditionally ice_conc (1) / ice_thick (m) when
    !! `[ocean.ice] enable`; conditionally the ten `atm_*` prescribed-
@@ -75,31 +74,26 @@ module rdb_ocean_diag_fills
    public :: set_diag_remap_flat, diag_remap_workspace_cleanup
 
    integer, save :: diag_remap_method = REMAP_PPM
-      !! Reconstruction for the conservative diagnostic vertical remap
-      !! (`remap_column`).  Set from `[ocean.diag] diag_remap_scheme` via
-      !! `set_diag_remap_method`; passed by value into the device `_impl`.
-      !! PPM default; all schemes conservative (donor-cell overlap integral).
+       !! Reconstruction for the conservative diagnostic vertical remap (`remap_column`). Set from
+       !! `[ocean.diag] diag_remap_scheme` via `set_diag_remap_method`; passed by value into the
+       !! device `_impl`. PPM default; all schemes conservative (donor-cell overlap integral).
 
    logical, save :: diag_mask_vanished = .false.
-      !! When `.true.`, the conservative remap fills target cells that
-      !! overlap no water (below-bottom / pinched-out in a shallow column)
-      !! with `DIAG_MISSING_VALUE` instead of 0.  Set from
-      !! `[ocean.diag] mask_vanished_layers` at configure
-      !! (`set_diag_mask_vanished`); read host-side and passed BY VALUE into
-      !! the device `_impl`.  Default `.false.` => below-bottom cells read 0
-      !! (bit-identical to the legacy remap).
+       !! When `.true.`, the conservative remap fills target cells that overlap no water
+       !! (below-bottom / pinched-out in a shallow column) with `DIAG_MISSING_VALUE` instead of 0.
+       !! Set from `[ocean.diag] mask_vanished_layers` at configure (`set_diag_mask_vanished`);
+       !! read host-side and passed BY VALUE into the device `_impl`. Default `.false.`: below-bottom
+       !! cells read 0.
 
    logical, save :: diag_remap_flat = .true.
-      !! Route the PCM / PLM / PPM diagnostic remap through the flat,
-      !! thread-per-target-cell kernel (`remap_layer_to_vcoord_flat_impl`).
-      !! `.false.` forces the per-column `remap_column` kernel for every
-      !! scheme — the reference the flat kernel is gated against
-      !! (`set_diag_remap_flat`; test hook, no input knob).
+       !! Route the PCM / PLM / PPM diagnostic remap through the flat, thread-per-target-cell
+       !! kernel (`remap_layer_to_vcoord_flat_impl`). `.false.` forces the per-column
+       !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
+       !! (`set_diag_remap_flat`; test hook, no input knob).
 
-   ! Device-resident scratch of the flat diagnostic remap: lazily sized by
-   ! `diag_remap_workspace_ensure`, released by `diag_remap_workspace_cleanup`
-   ! (engine teardown).  Never local-allocated — a time-MEAN diagnostic on a
-   ! non-layer output grid remaps every step.
+    ! Device-resident scratch of the flat diagnostic remap: lazily sized by
+    ! `diag_remap_workspace_ensure`, released by `diag_remap_workspace_cleanup` (engine teardown).
+    ! Never local-allocated: a time-MEAN diagnostic on a non-layer output grid remaps every step.
    real(wp), allocatable, save :: diag_remap_zo(:, :, :)
       !! Source interface depth below work layer `k` (top-down, `(nx,ny,n)`).
    real(wp), allocatable, save :: diag_remap_zn(:, :, :)
@@ -127,21 +121,17 @@ module rdb_ocean_diag_fills
                                     "flwup_ai", "fsens_ai", "flat_ai", "fhocn_ai", "fresh_ai", &
                                     "fsalt_ai", "evap_ai", "evapi_ai", "evaps_ai", "melts", "fswdn_ai", &
                                     "net_fw", "evap", "lprec", "fprec", "fw_passdown"]
-      !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move.
-      !! The single source of truth for `is_canonical_diag_name` AND the
-      !! P7 discoverability getters (`canonical_diag_catalog_size`/
-      !! `_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`) —
-      !! one array, never a second hand-copied list that could drift.
-      !! NOTE this is the catalog of NAMES `register_default_diags` may
-      !! register, not what IS registered on a given live instance (some
-      !! entries are gated — see `canonical_diag_gate_hint`); the live
-      !! set is `ocean_diag_t%vars(1:nvars)%name` on an actual handle.
+       !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
+       !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
+       !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
+       !! This is the catalog of NAMES `register_default_diags` may register, not what IS
+       !! registered on a live instance (some entries are gated, see `canonical_diag_gate_hint`);
+       !! the live set is `ocean_diag_t%vars(1:nvars)%name`.
 
    real(wp), parameter :: VANISHED_TARGET_FLOOR = 1.0e-10_wp
-      !! Target-cell thickness at/below which the cell is treated as
-      !! overlapping no water (below-bottom / pinched-out).  Tiny absolute
-      !! floor: catches the exactly-zero below-bottom cells (and z*/sigma
-      !! cells in a dry column) without masking genuinely thin overlaps.
+       !! Target-cell thickness at/below which the cell is treated as overlapping no water
+       !! (below-bottom / pinched-out). A tiny absolute floor: catches exactly-zero below-bottom
+       !! cells (and z*/sigma cells in a dry column) without masking genuinely thin overlaps.
 
 contains
 
@@ -184,10 +174,9 @@ contains
       on = diag_mask_vanished
    end function diag_mask_vanished_is_on
 
-   ! Outer-shim + flat-impl: each fill recovers the concrete
-   ! `ocean_state_t` via `select type` host-side, then forwards to a
-   ! flat-impl `do concurrent` device kernel — keeps the `class(*)`
-   ! polymorphic dispatch (blocks NVHPC device codegen) off the device.
+    ! Outer shim + flat impl: each fill recovers the concrete `ocean_state_t` via `select type`
+    ! host-side, then forwards to a flat-impl `do concurrent` device kernel, keeping the `class(*)`
+    ! polymorphic dispatch (which blocks NVHPC device codegen) off the device.
 
    subroutine fill_ssh(state_handle, buf)
       !! SSH = total column thickness minus bathymetry depth, into the k=1
@@ -238,10 +227,9 @@ contains
    end subroutine fill_ssh_bt_impl
 
    subroutine fill_temperature(state_handle, buf)
-      !! Layer temperature = tracers(idx_temperature)%c / h_layer.
-      !! Tracer-registry indirection dereferenced HOST-side before the
-      !! flat-impl kernel (array-of-DT deep deref blocks NVHPC device
-      !! codegen).  Public only for the unit-test suite.
+       !! Layer temperature = tracers(idx_temperature)%c / h_layer. The tracer-registry
+       !! indirection is dereferenced HOST-side before the flat-impl kernel (array-of-DT deep
+       !! deref blocks NVHPC device codegen). Public only for the unit-test suite.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       integer :: it
@@ -336,24 +324,17 @@ contains
    end subroutine fill_pseudo_salt_diff
 
    pure subroutine fill_tracer_impl(h_layer, c, buf)
-      !! Shared flat-impl for any tracer concentration field.
-      !!
-      !! P7 F5 fix: a vanishing layer used to write 0.0, and 0 degC / 0
-      !! PSU are both LEGAL ocean values — a vanished (below-bottom or
-      !! pinched-out) bed layer under ZSTAR_FULL therefore used to read
-      !! back as plausible ice-point freshwater rather than as missing
-      !! data (D3.2 of `06_python_surface_design.md`). Now: the divisor
-      !! guard is `H_VANISHED` (the dynamic-vanish threshold, not the
-      !! pure 1/0 armour `H_DIV_EPS` — see `rdb_constants`' D4 taxonomy),
-      !! and the fill is IEEE NaN, matching the Python concentration
-      !! accessor's own convention (D3.2) so an in-memory read
-      !! (`model.diagnostic(...)`) and the NetCDF stream agree. This is
-      !! independent of `[ocean.diag] mask_vanished_layers`: that knob
-      !! only gates the conservative REMAP path's below-target-cell fill
-      !! (`remap_column` via `register_one_canonical`'s `has_missing`);
-      !! at the default LAYER vgrid there is no remap, so this fill is
-      !! the only thing between "no water here" and a plausible-looking
-      !! number, unconditionally.
+       !! Shared flat-impl for any tracer concentration field.
+       !!
+       !! A vanishing layer (below-bottom or pinched-out bed layer under ZSTAR_FULL) is written as
+       !! IEEE NaN, not 0: 0 degC / 0 PSU are legal ocean values and would read back as plausible
+       !! ice-point freshwater. The divisor guard is `H_VANISHED` (the dynamic-vanish threshold,
+       !! not the pure 1/0 armour `H_DIV_EPS`; see `rdb_constants`). NaN matches the Python
+       !! concentration accessor's convention, so an in-memory read (`model.diagnostic(...)`) and
+       !! the NetCDF stream agree. This is independent of `[ocean.diag] mask_vanished_layers`,
+       !! which only gates the conservative REMAP path's below-target-cell fill
+       !! (`register_one_canonical`'s `has_missing`); at the default LAYER vgrid this fill is the
+       !! only thing between "no water here" and a plausible-looking number.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: c(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -364,16 +345,14 @@ contains
       ny = size(buf, 2)
       nz = size(buf, 3)
       nz_h = size(h_layer, 3)
-      ! Sentinel computed once, host-side, before the do-concurrent body
-      ! (ieee_value is a host intrinsic — see rdb_ocean_ghost_poison's
-      ! qnan for the same pattern): pass a plain IEEE bit pattern into
-      ! the device kernel rather than calling the intrinsic per-cell.
+       ! Sentinel computed once, host-side, before the do-concurrent body (`ieee_value` is a host
+       ! intrinsic; same pattern as rdb_ocean_ghost_poison's qnan): the device kernel gets a plain
+       ! IEEE bit pattern.
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
       do concurrent(k=1:min(nz, nz_h), j=1:ny, i=1:nx)
          h = h_layer(i, j, k)
-         ! a diagnostic substitutes the NaN missing-data
-         ! sentinel on a vanished layer, not the stored c it kept (see
-         ! the consumer table in rdb_vanished_layer.inc).
+          ! a diagnostic substitutes the NaN missing-data sentinel on a vanished layer, not the
+          ! stored c it kept (see the consumer table in rdb_vanished_layer.inc).
          if (rdb_vl_is_live(h)) then
             buf(i, j, k) = c(i, j, k)
          else
@@ -1027,9 +1006,9 @@ contains
    end subroutine fill_atm_cosz
 
    subroutine fill_fw_net(state_handle, buf)
-      !! Net open-ocean fresh-water mass flux the real-mass step spends (`sf%fw_net`, kg m-2 s-1,
-      !! positive INTO the ocean; the assembled snapshot, MOM6 `PRCmE`).  Registered only under
-      !! `[ocean.forcing] freshwater = "mass"`.
+       !! Net open-ocean fresh-water mass flux the real-mass step spends (`sf%fw_net`, kg m-2 s-1,
+       !! positive INTO the ocean; the assembled snapshot, MOM6 `PRCmE`). Registered only under
+       !! `[ocean.forcing] freshwater = "mass"`.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1105,21 +1084,15 @@ contains
    end subroutine fill_atm_field_impl
 
    pure subroutine fill_ice_conc_thick_impl(nx, ny, wet_T, aice, vice, emit_thick, buf)
-      !! Shared conc/thick device kernel: a wet-masked copy of the
-      !! scheme-neutral cell aggregates (`ocean_sea_ice_t%aice` / `%vice`,
-      !! filled by `ice_aggregates_fill` -- the two-mode category gather
-      !! lives there, once).  `emit_thick=.false.` => buf = aice;
-      !! `.true.` => buf = vice (grid-mean thickness, m).  Scalar flag
-      !! branch is constant-folded on the device -- one kernel, no scratch.
-      !!
-      !! Land AND ghost cells (`wet_T <= 0.5`) write the IEEE NaN
-      !! missing-data sentinel, matching `fill_tracer_impl`'s convention --
-      !! this used to write a plain 0.0, which is a LEGAL concentration/
-      !! thickness value, so `diag_field_stats`'s finite-cell mean counted
-      !! the whole ghost ring as "0% ice" ocean and diluted the mean (e.g.
-      !! 1200/1496 = 0.802139 on a 40x30/nghost=2 domain that is 100%
-      !! ice-covered everywhere wet). `test_fill_ice_conc_thick_nan_ghost`
-      !! pins the fix.
+       !! Shared conc/thick device kernel: a wet-masked copy of the scheme-neutral cell aggregates
+       !! (`ocean_sea_ice_t%aice` / `%vice`, filled by `ice_aggregates_fill`, which owns the
+       !! category gather). `emit_thick=.false.` => buf = aice; `.true.` => buf = vice (grid-mean
+       !! thickness, m). The scalar flag branch is constant-folded on the device.
+       !!
+       !! Land AND ghost cells (`wet_T <= 0.5`) write the IEEE NaN missing-data sentinel, as
+       !! `fill_tracer_impl`: a plain 0.0 is a LEGAL value, so `diag_field_stats`'s finite-cell
+       !! mean would count the ghost ring as "0% ice" ocean and dilute the mean
+       !! (`test_fill_ice_conc_thick_nan_ghost`).
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: aice(nx, ny)
@@ -1214,12 +1187,11 @@ contains
    end subroutine fill_ice_hs_impl
 
    pure subroutine fill_ice_tsfc_impl(ncat, nx, ny, wet_T, part_size, m_ice, tsurf, tfw, buf)
-      !! Cell-mean aggregate surface temperature (SIS2 path; NOT the CICE definition, which is the
-      !! ice-area mean): ice-covered categories (the
-      !! column's own entry gate, m_ice > ICE_RHO_ICE*H_VANISHED) weighted
-      !! by their area, plus the open-water share at the seawater freezing
-      !! temperature `tfw`. ncat==1 is the lumped cell (one category, or
-      !! `tfw` when the cell is ice-free). NaN on land/ghost.
+       !! Cell-mean aggregate surface temperature (SIS2 path; NOT the CICE definition, which is
+       !! the ice-area mean): ice-covered categories (the column's own entry gate, m_ice >
+       !! ICE_RHO_ICE*H_VANISHED) weighted by their area, plus the open-water share at the seawater
+       !! freezing temperature `tfw`. ncat==1 is the lumped cell (one category, or `tfw` when the
+       !! cell is ice-free). NaN on land/ghost.
       integer, intent(in) :: ncat, nx, ny
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: part_size(nx, ny, 0:ncat)
@@ -1356,17 +1328,15 @@ contains
    end subroutine fill_ke_impl
 
    subroutine remap_layer_to_z(state_handle, z_out, layer_buf, output_buf, is_extensive)
-      !! Layer→fixed-z vertical remap, CONSERVATIVE (donor-cell overlap via
-      !! `remap_column`, scheme `diag_remap_method`).  `is_extensive=.false.`
-      !! ⇒ INTENSIVE (thickness-weighted average of overlapping source layers);
-      !! `.true.` ⇒ EXTENSIVE (thickness-integrated field — column integral
-      !! redistributed across targets, Σ preserved when the z-grid spans H).
-      !! `z_out(:)` = target INTERFACE depths (m, positive-down, shallow→deep,
-      !! implicit 0 surface); output cell m spans `[z_out(m-1), z_out(m)]`.
-      !! Thicknesses clipped to column total H = Σ h_layer over the LIVE
-      !! layers (exact conservation; a vanished layer carries zero weight —
-      !! see `remap_layer_to_vcoord_impl`); below-seafloor cells read 0.
-      !! k=1 bed, k=nz surface.
+       !! Layer→fixed-z vertical remap, CONSERVATIVE (donor-cell overlap via `remap_column`,
+       !! scheme `diag_remap_method`). `is_extensive=.false.` ⇒ INTENSIVE (thickness-weighted
+       !! average of overlapping source layers); `.true.` ⇒ EXTENSIVE (thickness-integrated field:
+       !! column integral redistributed across targets, Σ preserved when the z-grid spans H).
+       !! `z_out(:)` = target INTERFACE depths (m, positive-down, shallow→deep, implicit 0
+       !! surface); output cell m spans `[z_out(m-1), z_out(m)]`. Thicknesses are clipped to the
+       !! column total H = Σ h_layer over the LIVE layers (exact conservation; a vanished layer
+       !! carries zero weight, see `remap_layer_to_vcoord_impl`); below-seafloor cells read 0.
+       !! k=1 bed, k=nz surface.
       !! Public only for the unit-test suite.
       class(*), intent(in) :: state_handle
       real(wp), intent(in) :: z_out(:)
@@ -1401,14 +1371,12 @@ contains
    end subroutine remap_layer_to_sigma
 
    subroutine remap_layer_to_zstar(state_handle, levels, layer_buf, output_buf, is_extensive)
-      !! Layer→fixed-z* vertical remap (SSH-tracking stretched-depth output
-      !! grid).  `levels(:)` are reference interface depths (m, positive-down,
-      !! shallow→deep); the deepest is the reference total depth H_ref and the
-      !! per-column grid is stretched by `col_h / H_ref`.  Identical to
-      !! `remap_layer_to_sigma` under uniform levels — supply a non-uniform
-      !! (fine-near-surface) reference for it to differ.  Same conservative
-      !! donor-cell overlap; see `remap_layer_to_z` for the intensive/extensive
-      !! contract.
+       !! Layer→fixed-z* vertical remap (SSH-tracking stretched-depth output grid). `levels(:)` are
+       !! reference interface depths (m, positive-down, shallow→deep); the deepest is the reference
+       !! total depth H_ref and the per-column grid is stretched by `col_h / H_ref`. Equal to
+       !! `remap_layer_to_sigma` under uniform levels; a non-uniform (fine-near-surface) reference
+       !! makes them differ. Same conservative donor-cell overlap; see `remap_layer_to_z` for the
+       !! intensive/extensive contract.
       class(*), intent(in) :: state_handle
       real(wp), intent(in) :: levels(:)
       real(wp), intent(in) :: layer_buf(:, :, :)
@@ -1452,13 +1420,10 @@ contains
    end subroutine set_diag_remap_flat
 
    subroutine diag_remap_workspace_ensure(nx, ny, n, nz_out)
-      !! Lazily size + device-map the flat remap's scratch.  GROW-ONLY in the
-      !! vertical: a buffer at least as deep as the request is reused as is
-      !! (the kernel takes explicit shapes, so the spare levels are never
-      !! touched), which keeps a run with time-mean diagnostics on two output
-      !! grids of different depth from re-allocating + re-mapping on every
-      !! call.  A no-op once large enough: the per-step call costs four
-      !! `size` tests.
+       !! Lazily size + device-map the flat remap's scratch. GROW-ONLY in the vertical: a buffer at
+       !! least as deep as the request is reused (the kernel takes explicit shapes, so spare levels
+       !! are never touched), so time-mean diagnostics on output grids of different depth do not
+       !! re-allocate + re-map every call. A no-op once large enough (four `size` tests per call).
       integer, intent(in) :: nx, ny, n, nz_out
       integer :: n_alloc, nz_out_alloc
       n_alloc = n
@@ -1565,37 +1530,29 @@ contains
                                                    levels, layer_buf, output_buf, &
                                                    is_extensive, method, mask_vanished, &
                                                    missing, zo, zn, dzn)
-      !! The remap of `remap_layer_to_vcoord_impl` (same source masking,
-      !! target clipping, padding to `n = max(nz, nz_out)`, intensive /
-      !! extensive and missing-value contract — read that docstring) for
-      !! PCM / PLM / PPM, restructured for the device: ONE THREAD PER TARGET
-      !! CELL over flat scratch, instead of one thread per column carrying
-      !! `NZ_STACK_MAX`-wide private column arrays through `remap_column`.
-      !!
-      !! Why it exists: a time-MEAN diagnostic on a non-layer output grid is
-      !! sampled — hence remapped — EVERY step, and the per-column kernel
-      !! cost 76 ms per field per step on a 1440x378x50 domain (70 % of the
-      !! run, 1/4-degree Southern Ocean, one output level).  Thread-private
-      !! arrays are uncoalesced device memory, and `remap_column` builds all
-      !! `n` source reconstructions whatever the target needs.  Here a
-      !! target cell reconstructs only the source cells it overlaps:
-      !! 0.24 ms for that case, 4.7 ms for 50 output levels (was 113 ms).
-      !!
-      !! Kernel 1 (per column) accumulates the source interfaces `zo` and the
-      !! clipped target interfaces `zn` / thicknesses `dzn`.  Kernel 2 (per
-      !! target cell) bisects for the first overlapping source cell, then
-      !! integrates the reconstruction of each overlapped source cell, built
-      !! in place from its <= 5-cell stencil with the SAME expressions, in
-      !! the same order, as `remap_column_{pcm,plm,ppm}` (default closures:
-      !! no boundary extrapolation, equal-thickness weights).
-      !!
-      !! **Equivalence.**  Identical to the per-column kernel except in a
-      !! target cell CLIPPED at the column bottom: the column total here is
-      !! the last source interface `zo(n)` itself, where the per-column
-      !! kernel sums it separately (and the optimiser is free to reassociate
-      !! that sum), so the clip can land an ulp of `H` apart — a relative
-      !! `ulp(H)/dz` difference in that one cell.  Gate:
-      !! `test_ocean_diag_remap` (flat vs column).
+       !! The remap of `remap_layer_to_vcoord_impl` (same source masking, target clipping, padding
+       !! to `n = max(nz, nz_out)`, intensive / extensive and missing-value contract; read that
+       !! docstring) for PCM / PLM / PPM, restructured for the device: ONE THREAD PER TARGET CELL
+       !! over flat scratch, instead of one thread per column carrying `NZ_STACK_MAX`-wide private
+       !! column arrays through `remap_column`.
+       !!
+       !! Why: a time-MEAN diagnostic on a non-layer output grid is remapped EVERY step, and the
+       !! per-column kernel (uncoalesced thread-private arrays; `remap_column` builds all `n`
+       !! source reconstructions whatever the target needs) cost 76 ms per field per step on a
+       !! 1440x378x50 domain. Here a target cell reconstructs only the source cells it overlaps.
+       !!
+       !! Kernel 1 (per column) accumulates the source interfaces `zo` and the clipped target
+       !! interfaces `zn` / thicknesses `dzn`. Kernel 2 (per target cell) bisects for the first
+       !! overlapping source cell, then integrates the reconstruction of each overlapped source
+       !! cell, built in place from its <= 5-cell stencil with the SAME expressions, in the same
+       !! order, as `remap_column_{pcm,plm,ppm}` (default closures: no boundary extrapolation,
+       !! equal-thickness weights).
+       !!
+       !! **Equivalence.** Identical to the per-column kernel except in a target cell CLIPPED at the
+       !! column bottom: the column total here is the last source interface `zo(n)` itself, where
+       !! the per-column kernel sums it separately (and the optimiser may reassociate that sum), so
+       !! the clip can land an ulp of `H` apart (relative `ulp(H)/dz` in that one cell). Gate:
+       !! `test_ocean_diag_remap` (flat vs column).
       integer, intent(in)    :: coord_type
       integer, intent(in)    :: nx, ny, nz, nz_out, n
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
@@ -1805,32 +1762,26 @@ contains
       !! divides in / multiplies out by thickness so the column integral
       !! redistributes (sum preserved).
       !!
-      !! `coord_type` selects how `levels(m)` maps to a target interface
-      !! depth (a per-column scale hoisted out of the inner loop):
-      !!   * `Z_FIXED`: `levels` are absolute depths (m, positive-down) —
-      !!     scale 1 (the bit-identical legacy fixed-z path).
-      !!   * `SIGMA`:   `levels` are cumulative fractions (0..1) — depth =
-      !!     `levels(m) * col_h` (terrain-following).
-      !!   * `ZSTAR`:   `levels` are reference depths (deepest = H_ref) —
-      !!     depth = `levels(m) * col_h / H_ref` (SSH-tracking: when
-      !!     col_h == H_ref the grid is the reference grid).  Identical to
-      !!     SIGMA under uniform levels; differs only with a non-uniform
-      !!     (e.g. fine-near-surface) reference.
+       !! `coord_type` selects how `levels(m)` maps to a target interface depth (a per-column scale
+       !! hoisted out of the inner loop):
+       !!   * `Z_FIXED`: `levels` are absolute depths (m, positive-down), scale 1.
+       !!   * `SIGMA`:   `levels` are cumulative fractions (0..1), depth = `levels(m) * col_h`
+       !!     (terrain-following).
+       !!   * `ZSTAR`:   `levels` are reference depths (deepest = H_ref), depth =
+       !!     `levels(m) * col_h / H_ref` (SSH-tracking: when col_h == H_ref the grid is the
+       !!     reference grid). Equal to SIGMA under uniform levels.
       !!
-      !! **Vanished source layers carry ZERO WEIGHT, not a value.**  A
-      !! source layer that is not live (`rdb_vl_is_live`) enters the
-      !! overlap integral with `dz = 0` and `q = 0`, and its thickness is
-      !! left out of the column total the targets are clipped to.  Its
-      !! `layer_buf` value is never read: for a concentration it is the
-      !! NaN missing-data sentinel (`fill_tracer_impl`), which the
-      !! donor-cell reconstruction would otherwise smear into every target
-      !! cell of the column.  A column with no vanished layer is
-      !! bit-identical.
+       !! **Vanished source layers carry ZERO WEIGHT, not a value.** A source layer that is not
+       !! live (`rdb_vl_is_live`) enters the overlap integral with `dz = 0` and `q = 0`, and its
+       !! thickness is left out of the column total the targets are clipped to. Its `layer_buf`
+       !! value is never read: for a concentration it is the NaN missing-data sentinel
+       !! (`fill_tracer_impl`), which the donor-cell reconstruction would otherwise smear into
+       !! every target cell of the column.
       !!
       !! Fixed-size `NZ_STACK_MAX` stack locals via `local(...)` — automatic
       !! arrays sized from a dummy crash NVHPC stdpar device codegen.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-      ! size() used to derive loop bounds from the actual buffer dimensions.
+       ! size() derives loop bounds from the actual buffer dimensions.
       integer, intent(in)    :: coord_type
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: levels(:)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1957,24 +1908,20 @@ contains
    pure subroutine remap_layer_to_density_impl(h_layer, hT, hS, eos, rho_ref_p, &
                                                rho_tgt, layer_buf, output_buf, &
                                                is_extensive, method)
-      !! Per-column density-space remap, `do concurrent` over (j, i).
-      !! Source column TOP-DOWN + layer potential density (EOS at
-      !! `rho_ref_p`), invert profile to interface depths
-      !! (`invert_density_targets`), then donor-cell remap.  Cells outside
-      !! the column density range read 0.  Intensive/extensive as the z-remap.
-      !!
-      !! **Vanished source layers** carry zero weight exactly as in
-      !! `remap_layer_to_vcoord_impl` (`dz = 0`, `q = 0`, value never read),
-      !! and take the density of the nearest LIVE layer (the one above,
-      !! else the first one below) rather than an EOS evaluation of the
-      !! filler: the EOS substitutes reference T/S on a vanished layer, and
-      !! the PPM edge between a live layer and a zero-thickness neighbour IS
-      !! that neighbour's density (`invert_density_targets`), so a `rho_0`
-      !! filler would kink the profile the targets are inverted against.
-      !! A column with no vanished layer is bit-identical; a column with no
-      !! live layer keeps the legacy `eos(0, 0)` fill.
+       !! Per-column density-space remap, `do concurrent` over (j, i). Source column TOP-DOWN +
+       !! layer potential density (EOS at `rho_ref_p`), invert the profile to interface depths
+       !! (`invert_density_targets`), then donor-cell remap. Cells outside the column density range
+       !! read 0. Intensive/extensive as the z-remap.
+       !!
+       !! **Vanished source layers** carry zero weight exactly as in `remap_layer_to_vcoord_impl`
+       !! (`dz = 0`, `q = 0`, value never read), and take the density of the nearest LIVE layer
+       !! (the one above, else the first one below) rather than an EOS evaluation of the filler:
+       !! the EOS substitutes reference T/S on a vanished layer, and the PPM edge between a live
+       !! layer and a zero-thickness neighbour IS that neighbour's density
+       !! (`invert_density_targets`), so a `rho_0` filler would kink the profile the targets are
+       !! inverted against. A column with no live layer keeps the `eos(0, 0)` fill.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-      ! size() used to derive loop bounds from the actual buffer dimensions.
+       ! size() derives loop bounds from the actual buffer dimensions.
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: hT(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: hS(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1988,11 +1935,10 @@ contains
       integer :: i, j, k, m, nx, ny, nz, n_bin, n
       real(wp) :: dz_old(NZ_STACK_MAX), dz_new(NZ_STACK_MAX)
       real(wp) :: q_old(NZ_STACK_MAX), q_new(NZ_STACK_MAX)
-      ! z_iface holds n_bin+2 entries (`invert_density_targets` writes
-      ! z_new(1:n_int+2) with n_int = n_bin, and :798 reads z_iface(n_bin+2)),
-      ! so it needs NZ_STACK_MAX+2 — at NZ_STACK_MAX+1 a density diagnostic
-      ! with n_rho_out == NZ_STACK_MAX (which the output-level guard permits)
-      ! wrote and read one element past the end.
+       ! z_iface holds n_bin+2 entries (`invert_density_targets` writes z_new(1:n_int+2) with
+       ! n_int = n_bin and reads z_iface(n_bin+2)), so it needs NZ_STACK_MAX+2: a density
+       ! diagnostic with n_rho_out == NZ_STACK_MAX (which the output-level guard permits) would
+       ! otherwise touch one element past the end.
       real(wp) :: rhoc(NZ_STACK_MAX), z_iface(NZ_STACK_MAX + 2)
       real(wp) :: rho_tgt_c(NZ_STACK_MAX)
       real(wp) :: hh, tt, ss, rho_live
@@ -2165,16 +2111,13 @@ contains
    end subroutine fill_kd_epbl_impl
 
    subroutine register_default_diags(state, dt_out, specs, default_coord)
-      !! Register the canonical ocean diagnostic variable set.  Called once
-      !! from setup (driver init or test) after `state%diag%init`.  When
-      !! `specs` (parsed `[ocean.diag] diags`) is present, each canonical
-      !! diagnostic consults it: a `:off` entry skips registration entirely,
-      !! and `:cadence` / `:op` / `:coord` attributes override the defaults.
-      !! `default_coord` (the global `[ocean.diag] vgrid`, default LAYER)
-      !! sets the output vgrid for layered diagnostics absent a per-diag
-      !! `:coord`.  Absent `specs` + LAYER default => the canonical defaults,
-      !! bit-identical to the legacy behaviour.  The canonical set also
-      !! gains `ice_conc` / `ice_thick` when `[ocean.ice] enable`.
+       !! Register the canonical ocean diagnostic variable set. Called once from setup (driver init
+       !! or test) after `state%diag%init`. When `specs` (parsed `[ocean.diag] diags`) is present,
+       !! each canonical diagnostic consults it: a `:off` entry skips registration entirely, and
+       !! `:cadence` / `:op` / `:coord` attributes override the defaults. `default_coord` (the
+       !! global `[ocean.diag] vgrid`, default LAYER) sets the output vgrid for layered diagnostics
+       !! absent a per-diag `:coord`. The canonical set also gains `ice_conc` / `ice_thick` when
+       !! `[ocean.ice] enable`.
       type(ocean_state_t), intent(inout), target :: state
       real(wp), intent(in), optional :: dt_out
       type(diag_spec_t), intent(in), optional :: specs(:)
@@ -2261,9 +2204,8 @@ contains
                                      "bbl_diffusivity_at_layer_bottom_interface")
       end if
       if (state%ice%enable) then
-         ! CICE-named grid-cell means (CICE history names). `aice`/`hi`
-         ! replace the former default `ice_conc`/`ice_thick` outputs (same
-         ! numbers); the old names stay opt-in aliases (below).
+         ! CICE-named grid-cell means (CICE history names). `ice_conc`/`ice_thick` stay opt-in
+         ! aliases (below).
          call register_one_canonical(state, specs, dcoord, dtout, "aice", "1", &
                                      fill_ice_conc, 1, DIAG_OP_MEAN, &
                                      "sea_ice_area_fraction", "sea_ice_area_fraction")

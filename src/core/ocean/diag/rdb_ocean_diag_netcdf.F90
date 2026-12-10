@@ -1,17 +1,16 @@
 !! Serial NetCDF emit hook for the ocean diagnostics registry.
 module rdb_ocean_diag_netcdf
-   !! Writes the diag manager's per-fire output to a per-rank NetCDF
-   !! file. Serial only (one file per process). Each diag var carries its
-   !! own `time_<name>` unlimited dim + coord var, so vars firing at
-   !! different cadences stay independent. CF-1.8 attributes.
+    !! Writes the diag manager's per-fire output to a per-rank NetCDF file. Serial only (one file
+    !! per process). Each diag var carries its own `time_<name>` unlimited dim + coord var, so vars
+    !! firing at different cadences stay independent. CF-1.8 attributes.
    !!
    !! Usage:
    !!     call open_stream(state%diag, "rdb_diag.nc")
    !!     ! ... step the diag manager as usual ...
    !!     call close_stream(state%diag)
    !!
-   !! After `open_stream`, the diag manager emits a slice on every
-   !! cadence-fire via the `emit_post_fire` pointer bound here.
+    !! After `open_stream`, the diag manager emits a slice on every cadence-fire via the
+    !! `emit_post_fire` pointer bound here.
    use, intrinsic :: iso_fortran_env, only: int32, real32
    use netcdf, only: nf90_put_var, nf90_unlimited, nf90_global, nf90_sync
    use rdb_constants, only: wp
@@ -35,21 +34,17 @@ module rdb_ocean_diag_netcdf
 contains
 
    function diag_xtype_from_name(name) result(xtype)
-      !! Map the `[ocean.diag] output_precision` string onto a NetCDF
-      !! element type for the diagnostic DATA variables.
-      !!
-      !!   * `"double"` (default, or anything empty) => `NC_WP` — the
-      !!     working-precision type, i.e. byte-identical to the writer
-      !!     before this knob existed.
-      !!   * `"single"` => `NC_R4` — halves the bytes written per frame.
-      !!
-      !! The value is validated by the input schema, so an unknown
-      !! string should never reach here; it is warned about and falls back
-      !! to `NC_WP` (never silently downgrades precision).
-      !!
-      !! This governs the diagnostic stream ONLY.  Restart files, gauges,
-      !! coastal output and the console conservation totals do not consult
-      !! it and cannot be made single precision.
+       !! Map the `[ocean.diag] output_precision` string onto a NetCDF element type for the
+       !! diagnostic DATA variables.
+       !!
+       !!   * `"double"` (default, or empty) => `NC_WP`, the working-precision type.
+       !!   * `"single"` => `NC_R4`, halving the bytes written per frame.
+       !!
+       !! The input schema validates the value; an unknown string is warned about and falls back to
+       !! `NC_WP` (never silently downgrades precision).
+       !!
+       !! This governs the diagnostic stream ONLY: restart files, gauges and the console
+       !! conservation totals cannot be made single precision.
       character(len=*), intent(in) :: name
       integer :: xtype
 
@@ -69,31 +64,21 @@ contains
                           px, py, i_start, j_start, &
                           nx_global, ny_global, nx_local, ny_local, nghost, &
                           output_precision, ierr)
-      !! Create the NetCDF file, define dims + vars for every
-      !! currently-registered diag var, and bind the post-fire emit hook.
-      !! Must be called AFTER all `register` calls land — vars registered
-      !! later get no NetCDF binding and are not written.
-      !!
-      !! `deflate_level` (0-9, default 0 = uncompressed, bit-identical)
-      !! enables gzip compression on data vars; level 1 is usually
-      !! optimal (3-5× compression, near-zero CPU).
-      !!
-      !! The optional decomposition attrs (`px`, `py`, `i_start`, `j_start`,
-      !! `nx_global`, `ny_global`, `nx_local`, `ny_local`, `nghost`) are
-      !! written as global integer attributes when present, making the file
-      !! mergeable by `tools/merge_output.py`.  Absent => no attrs written;
-      !! the file is bit-identical to the pre-MPI single-rank output.
-      !!
-      !! `ierr` (P7 F1 fix): every internal `nc_*` call used to `error
-      !! stop` unconditionally — a first-run `create()` against a fresh
-      !! checkout with no `./output/` directory killed the whole host
-      !! process from `nc_create_file`. When `ierr` is present, any
-      !! failure (from `nc_create_file` itself through to the last
-      !! attribute write) closes the partially-created file, logs +
-      !! rings the specific NetCDF reason (via `nc_check`/`fail`), sets
-      !! `ierr = OCEAN_STATUS_ERR_IO`, and returns with `is_open` left
-      !! `.false.` — never `error stop`s. Absent `ierr` preserves the
-      !! legacy abort behaviour byte-for-byte.
+       !! Create the NetCDF file, define dims + vars for every currently-registered diag var, and
+       !! bind the post-fire emit hook. Must be called AFTER all `register` calls: vars registered
+       !! later get no NetCDF binding and are not written.
+       !!
+       !! `deflate_level` (0-9, default 0 = uncompressed) enables gzip compression on data vars;
+       !! level 1 is usually optimal (3-5× compression, near-zero CPU).
+       !!
+       !! The optional decomposition attrs (`px`, `py`, `i_start`, `j_start`, `nx_global`,
+       !! `ny_global`, `nx_local`, `ny_local`, `nghost`) are written as global integer attributes
+       !! when present, making the file mergeable by `tools/merge_output.py`.
+       !!
+       !! `ierr`: when present, any failure (from `nc_create_file` through the last attribute
+       !! write) closes the partially-created file, logs + rings the specific NetCDF reason (via
+       !! `nc_check`/`fail`), sets `ierr = OCEAN_STATUS_ERR_IO`, and returns with `is_open` left
+       !! `.false.`. Absent `ierr` aborts with `error stop`.
       class(ocean_diag_t), intent(inout) :: diag
       character(len=*), intent(in) :: filename
       integer, intent(in), optional :: deflate_level
@@ -116,14 +101,12 @@ contains
       integer, intent(in), optional :: nghost
          !! Number of ghost cells on each side of the local domain.
       character(len=*), intent(in), optional :: output_precision
-         !! `"double"` (default / absent) or `"single"` — element type of
-         !! the DATA variables.  Absent => `NC_WP` => byte-identical to the
-         !! pre-knob writer.  Time coordinate variables stay `NC_WP`
-         !! regardless: they are a handful of values per frame and are
-         !! routinely differenced.
+          !! `"double"` (default / absent) or `"single"`: element type of the DATA variables. Time
+          !! coordinate variables stay `NC_WP` regardless (a handful of values per frame, routinely
+          !! differenced).
       integer, intent(out), optional :: ierr
-         !! Non-zero (`OCEAN_STATUS_ERR_IO`) on any NetCDF failure when
-         !! present; absent behaves as today (`error stop`).
+          !! Non-zero (`OCEAN_STATUS_ERR_IO`) on any NetCDF failure when present; absent ⇒
+          !! `error stop`.
       integer :: i, n1, n2, n3, dl, n3_max
       integer :: local_ierr
 
@@ -150,10 +133,9 @@ contains
                              "Roundabout ocean-path diagnostics", ierr=local_ierr)
       if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
 
-      ! Decomposition window attrs — written only in multi-rank runs so
-      ! single-rank files stay bit-identical.  The merge tool uses these to
-      ! place each rank's physical-cell slice into the global array, trimming
-      ! the `nghost` halo on each side before stitching.
+       ! Decomposition window attrs, written only in multi-rank runs. The merge tool uses these to
+       ! place each rank's physical-cell slice into the global array, trimming the `nghost` halo on
+       ! each side before stitching.
       if (present(px)) then
          call nc_put_att_global_int(diag%nc_stream%ncid, "px", px, ierr=local_ierr)
          if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
@@ -254,15 +236,13 @@ contains
                if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
             end if
             if (v%has_missing) then
-               ! Vanished (no-water) target cells carry the sentinel; advertise
-               ! it both ways so CF-aware (_FillValue) and legacy
-               ! (missing_value) tools mask below-bottom / dry cells.
-               !
-               ! NetCDF REJECTS a `_FillValue` whose type differs from the
-               ! variable's, so the attribute has to follow `xtype`.  The
-               ! real32 branch writes `real(DIAG_MISSING_VALUE, real32)` —
-               ! the exact same value the data conversion produces for a
-               ! sentinel cell, so masking still matches bit-for-bit.
+                ! Vanished (no-water) target cells carry the sentinel; advertise it both ways so
+                ! CF-aware (_FillValue) and legacy (missing_value) tools mask below-bottom / dry
+                ! cells.
+                !
+                ! NetCDF REJECTS a `_FillValue` whose type differs from the variable's, so the
+                ! attribute follows `xtype`. The real32 branch writes `real(DIAG_MISSING_VALUE,
+                ! real32)`, the same value the data conversion produces for a sentinel cell.
                if (diag%nc_stream%xtype == NC_R4) then
                   call nc_put_att_real_r4(diag%nc_stream%ncid, v%nc_varid, &
                                           "_FillValue", real(DIAG_MISSING_VALUE, real32), ierr=local_ierr)
@@ -287,11 +267,9 @@ contains
       call nc_enddef(diag%nc_stream%ncid, ierr=local_ierr)
       if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
 
-      ! Single-precision staging buffer.  One shared scratch covering the
-      ! largest registered `output_buffer`: every var shares (n1, n2), so
-      ! only the vertical extent varies and `n3_max` bounds them all.  This
-      ! is why `open_stream` must run after every `register` — the same
-      ! precondition the per-var NetCDF binding above already imposes.
+       ! Single-precision staging buffer. One shared scratch covering the largest registered
+       ! `output_buffer`: every var shares (n1, n2), so only the vertical extent varies and
+       ! `n3_max` bounds them all. Hence `open_stream` must run after every `register`.
       if (diag%nc_stream%xtype == NC_R4 .and. diag%nvars > 0) then
          n3_max = 1
          do i = 1, diag%nvars
@@ -306,15 +284,12 @@ contains
    end subroutine open_stream
 
    function diag_io_ok(local_ierr, ierr, ncid) result(ok)
-      !! Translate a raw `nc_check`-style status (0 = ok) from one of the
-      !! `nc_*` calls in `open_stream` into the caller's `ierr` contract:
-      !! `.true.` on success; on failure, `.false.` with
-      !! `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing
-      !! `ncid` first, when given, so a mid-create failure does not leak
-      !! the file handle), or `error stop`s with the same generic text
-      !! `nc_check` itself would use had `ierr` never been threaded
-      !! through — byte-identical legacy behaviour when `ierr` is
-      !! omitted. Mirrors `rdb_bathymetry`'s `bathy_io_ok` (P0.1 F1).
+       !! Translate a raw `nc_check`-style status (0 = ok) from one of the `nc_*` calls in
+       !! `open_stream` into the caller's `ierr` contract: `.true.` on success; on failure,
+       !! `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing `ncid` first,
+       !! when given, so a mid-create failure does not leak the file handle), or `error stop` with
+       !! `nc_check`'s generic text when `ierr` is omitted. Mirrors `rdb_bathymetry`'s
+       !! `bathy_io_ok`.
       integer, intent(in) :: local_ierr
       integer, intent(out), optional :: ierr
       integer, intent(in), optional :: ncid
@@ -369,12 +344,10 @@ contains
 
             n3 = size(v%output_buffer, 3)
             if (d%nc_stream%xtype == NC_R4 .and. allocated(d%nc_stream%stage)) then
-               ! Convert fp64 -> fp32 in the shared host staging buffer,
-               ! then hand real32 data to a real32 variable.  Handing the
-               ! fp64 buffer straight to an NF90_FLOAT variable would also
-               ! "work" (netcdf converts internally) but doubles the bytes
-               ! crossing into the library — the whole point of the knob is
-               ! the byte count, so the conversion is ours to do.
+                ! Convert fp64 -> fp32 in the shared host staging buffer, then hand real32 data to
+                ! a real32 variable. Handing the fp64 buffer straight to an NF90_FLOAT variable
+                ! would work (netcdf converts internally) but doubles the bytes crossing into the
+                ! library, which the knob exists to avoid.
                n1 = size(v%output_buffer, 1)
                n2 = size(v%output_buffer, 2)
                d%nc_stream%stage(1:n1, 1:n2, 1:n3) = &
