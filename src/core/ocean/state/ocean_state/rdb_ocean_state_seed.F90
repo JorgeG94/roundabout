@@ -1,8 +1,6 @@
 submodule(rdb_ocean_state) rdb_ocean_state_seed
-   !! R2b split: host-only seed/IC bodies, moved verbatim from
-   !! rdb_ocean_state.F90 (analytical ICs, bathymetry/cavity seed
-   !! dispatch, land-cell seeding; see
-   !! src/core/ocean/state/rdb_ocean_state.F90 for the public interface).
+   !! Host-side initialization of bathymetry, cavity geometry, and
+   !! analytical ocean initial conditions.
    use rdb_safe_math, only: safe_exp, safe_sin, safe_cos, safe_tanh, safe_cosh
    implicit none
 
@@ -10,28 +8,21 @@ contains
 
    module subroutine ocean_state_seed_from_cfg(state, grid, cfg, ierr, injected_b, injected_b_convention, &
                                                periodic_x, periodic_y)
-      !! Populate the ocean prognostic state with an analytical IC
-      !! derived from cfg scalars.  Bathymetry is set per `cfg%ocean%topo%topo_config`
+      !! Seed bathymetry, cavity geometry, layers, tracers, and velocities.
+      !! Bathymetry follows `cfg%ocean%topo%topo_config`
       !! (`"flat"` → uniform `ocean_max_depth`; `"spoon"` → MOM6 spoon
       !! shape) — UNLESS `injected_b` is present, in which case it
-      !! overrides `topo_config` entirely (P2.5 pre-create geometry
-      !! injection).  Water column thickness `h = b` so the free surface
-      !! starts at SSH = 0.  Layers split the local depth evenly
-      !! (`h_layer(i,j,k) = b(i,j) / nz_ml`).  Tracers carry per-layer
-      !! `h * Tr` at the configured initial T/S.  Velocities zeroed.
+      !! overrides `topo_config`. Water-column thickness initially equals
+      !! depth, so SSH starts at zero; layers split the local depth evenly.
+      !! Tracers use the configured initial T/S and velocities start at zero.
       !!
       !! Caller must have run `state%init(grid)` first so every slot's
       !! allocations are in place; this routine only writes into them
       !! on the host.  Run before `ocean_state_enter_data` so the GPU
       !! mapping captures the seeded values.
       !!
-      !! Every position-aware formula fill below reads its global offsets
-      !! and global extents from `grid` (`i_offset_global` /
-      !! `j_offset_global`, `nx_global` / `ny_global`), so each rank seeds
-      !! its own window on ONE global analytical IC.  There is deliberately
-      !! no `decomp` argument and no optional offset quartet: an optional
-      !! that defaults to the LOCAL extents is silently wrong under MPI, and
-      !! forgetting to pass it shipped three separate bugs.
+      !! Position-dependent fills use `grid`'s global offsets and extents,
+      !! so every rank seeds its window from the same global IC.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -39,25 +30,19 @@ contains
          !! Non-zero on an initial-condition configuration/data failure
          !! when present; absent behaves as today (`error stop`).
       real(wp), intent(in), optional :: injected_b(:, :)
-         !! P2.5 pre-create geometry injection: interior-sized
-         !! `(grid%nx_phys, grid%ny_phys)` bathymetry, RAW in the caller's
-         !! own sign convention (see `injected_b_convention`) — REQUIRES
-         !! `injected_b_convention`.  When present, this OVERRIDES
-         !! `cfg%ocean%topo%topo_config` entirely: sign-normalised to
+         !! Optional physical-interior bathymetry, shape
+         !! `(grid%nx_phys, grid%ny_phys)`, in the caller's sign convention.
+         !! Requires `injected_b_convention` and overrides
+         !! `cfg%ocean%topo%topo_config`. It is normalized to
          !! positive-down depth + wet-fraction validated
          !! (`bathymetry_normalise_sign`), written into the interior of
          !! `state%barotropic%b`, and ghost-filled by constant
-         !! extrapolation (`bathymetry_fill_ghosts_array`) — mirroring
-         !! `topo_config='file'` rather than trusting the caller
-         !! (CLAUDE.md formula-bathymetry ghost-fill gotcha).  Everything
-         !! downstream in this routine (h=b, layer split, wet mask, T/S
-         !! seed, IC overlays, the ALE z_ref table) then runs unchanged
-         !! against the injected bathymetry.
+         !! extrapolation (`bathymetry_fill_ghosts_array`). All subsequent
+         !! initialization uses the injected bathymetry.
       integer, intent(in), optional :: injected_b_convention
-         !! REQUIRED alongside `injected_b` — no default (D6.2: sign is
-         !! the single most dangerous argument in the geometry API). One
-         !! of `BATHY_CONVENTION_DEPTH_POSITIVE_DOWN` /
-         !! `_HEIGHT_POSITIVE_UP` (`rdb_ocean_bathymetry_inject`).
+         !! Required with `injected_b`; selects
+         !! `BATHY_CONVENTION_DEPTH_POSITIVE_DOWN` or
+         !! `BATHY_CONVENTION_HEIGHT_POSITIVE_UP`.
       logical, intent(in), optional :: periodic_x
          !! Grid topology the static geometry is wrapped with (see
          !! `seed_wrap_static_2d`).  Absent ⇒ derived from the
@@ -71,7 +56,7 @@ contains
       logical :: per_x, per_y, north_fold
       logical :: geographic
          !! Grid positions are in degrees (spherical/supergrid/tripolar):
-         !! the input to `topo_length_to_grid_units` (#203).
+         !! the input to `topo_length_to_grid_units`.
       real(wp), allocatable :: water(:, :)
          !! Reference water-column thickness the IC seeds work on:
          !! `b − z_draft` under an ice shelf, a byte copy of `b`
@@ -109,8 +94,7 @@ contains
       ! with the grid coordinate (without it, a metres scale against a
       ! degrees position collapses the seamount/spoon to a flat basin).
       if (present(injected_b)) then
-         ! P2.5 pre-create geometry injection — bypasses topo_config
-         ! entirely.  `injected_b_convention` has no default (D6.2).
+         ! Injected geometry takes precedence over topo_config.
          if (.not. present(injected_b_convention)) then
             call fail("ocean_state_seed_from_cfg: injected_b requires "// &
                       "injected_b_convention (no default — sign is the single most "// &
@@ -142,11 +126,10 @@ contains
             call bathymetry_fill_ghosts_array(state%barotropic%b, grid)
          end block
       else
-         ! Inline, NOT `grid_config_is_geographic(cfg%ocean%grid%grid_config)`:
-         ! in this routine nvfortran 26.9 drops the hidden length on the first
-         ! user call that passes this component, and the callee's `trim` then
-         ! segfaults (#203). Intrinsic comparisons pass their lengths
-         ! explicitly. Keep in step with `grid_config_is_geographic`.
+         ! Keep these comparisons inline: nvfortran 26.9 mishandles the
+         ! hidden character length when this component is passed to the
+         ! helper here. Keep this list aligned with
+         ! `grid_config_is_geographic`.
          geographic = cfg%ocean%grid%grid_config == "spherical" .or. &
                       cfg%ocean%grid%grid_config == "supergrid" .or. &
                       cfg%ocean%grid%grid_config == "tripolar"
@@ -1109,10 +1092,9 @@ contains
       !! gradient-wind balance); it fails loud where 1 + 4 G_r/(f^2 r) < 0
       !! (no real root, a too-intense anticyclone).
       !!
-      !! `vortex_balance = "none"` seeds the SAME density and SSH with zero
-      !! velocity: the unbalanced start of the classic geostrophic-adjustment
-      !! problem, used to show that the balanced start is what keeps the
-      !! vortex from radiating.
+      !! `vortex_balance = "none"` seeds the same density and SSH with zero
+      !! velocity, giving the unbalanced initial state of the classic
+      !! geostrophic-adjustment problem.
       !!
       !! The barotropic face velocity is set to the thickness-weighted depth
       !! mean of the layer velocity.  All arrays (incl. ghost rows/columns)
@@ -1943,7 +1925,7 @@ contains
       real(wp) :: per_metre, x0_g, x1_g, y0_g, y1_g, slope_g, amp
       logical :: geographic
          !! Grid positions are in degrees: the input to
-         !! `topo_length_to_grid_units` (#203).
+         !! `topo_length_to_grid_units`.
       real(wp) :: grounded_frac
       integer(int64) :: n_grounded_loc, n_interior_loc, n_grounded_glob, n_interior_glob
       integer(int64) :: n_over_land_loc, n_over_land_glob
@@ -1964,9 +1946,8 @@ contains
 
       draft_code = parse_cavity_draft_config(cfg%ocean%cavity_dyn%draft_config)
       source_code = parse_cavity_draft_source(cfg%ocean%cavity_dyn%draft_source)
-      ! `validate_config` already refuses every spelling outside the v1
-      ! envelope with a full explanation; this is the same gate one level
-      ! down, for direct (test / API) callers that bypass it.
+      ! Repeat the config validation here for direct callers that bypass
+      ! `validate_config`.
       if (draft_code /= CAVITY_DRAFT_NONE .and. draft_code /= CAVITY_DRAFT_FLAT &
           .and. draft_code /= CAVITY_DRAFT_LINEAR .and. draft_code /= CAVITY_DRAFT_FILE) then
          call fail("[ocean.cavity_dyn] draft_config='"// &
@@ -1985,8 +1966,8 @@ contains
       ! GRID units per metre (1 on Cartesian; degrees-per-metre otherwise).
       ! The "no limit" sentinels pass through UNCONVERTED so they stay
       ! sentinels on every grid.
-      ! Inline intrinsic comparisons, not a user call with `grid_config`:
-      ! see the #203 note in `ocean_state_seed_from_cfg`.
+      ! Keep these comparisons inline; see the compiler constraint in
+      ! `ocean_state_seed_from_cfg`.
       geographic = cfg%ocean%grid%grid_config == "spherical" .or. &
                    cfg%ocean%grid%grid_config == "supergrid" .or. &
                    cfg%ocean%grid%grid_config == "tripolar"
@@ -2019,12 +2000,9 @@ contains
                                x0_g, x1_g, y0_g, y1_g)
       case (CAVITY_DRAFT_FILE)
 #ifndef RDB_NO_NETCDF
-         ! Static 2-D NetCDF draft, through the PR-14 reader.  SINGLE
-         ! RANK until a decomposed case exists: the loader applies the
-         ! global offset, but no bit-identity case covers a windowed draft
-         ! read, so `engine_setup` refuses it on more than one rank and
-         ! the restriction is re-asserted here (every rank sees a tile
-         ! smaller than the global grid, so all fail together).
+         ! Static 2-D NetCDF draft. Decomposed reads are unsupported;
+         ! enforce the single-rank restriction here as well as in
+         ! `engine_setup`, so every rank receives the same refusal.
          if (grid%nx_phys /= grid%nx_global .or. grid%ny_phys /= grid%ny_global) then
             call fail("[ocean.cavity_dyn] draft_config='file' is "// &
                       "unproven on a decomposed domain (no multi-rank bit-identity "// &

@@ -1794,15 +1794,11 @@ contains
          !! absent — `kappa_shear_compute` for `at_vertex`, and
          !! `vmix_assemble` for `bkgnd_henyey`.
       real(wp), intent(in), optional :: dt_remnant
-         !! PR-1: when present AND different from the velocity-apply
-         !! `dt` (the `pred_corr` PREDICTOR, where this routine is called
-         !! with `dt_vel = pc_be·dt`), the visc_rem PRODUCER is split out
-         !! of the velocity solve and re-run as its own remnant-only call
-         !! at `dt_remnant` — matching MOM6's `VISC_REM_TIMESTEP_BUG =
-         !! .false.` default (`vertvisc_remnant` always at the outer
-         !! step's `dt`), never at
-         !! `dt_pred`.  Absent ⇒ the historical fused behaviour (remnant
-         !! built from the SAME matrix as the velocity solve, at `dt`).
+         !! When present and different from the velocity-apply `dt`, build
+         !! the viscous remnant in a separate remnant-only call at this
+         !! timestep. The predictor uses `dt_vel = pc_be·dt`, while MOM6
+         !! builds `vertvisc_remnant` at the outer-step `dt`. When absent,
+         !! the remnant is built from the velocity solve's matrix.
          !! See `bt_forcing_visc_rem`'s docstring in
          !! `rdb_barotropic_workstate` for the full call-point mapping.
       type(ocean_bc_state_t), intent(in), optional :: bc
@@ -1825,23 +1821,14 @@ contains
       ! Kv_shear when VERTEX_SHEAR is on — no double-count).
       vertex_kv = .false.
       if (present(kshear)) vertex_kv = kshear_active .and. kshear%at_vertex
-      ! D1 follow-up: the producer must run whenever ANY consumer needs
-      ! visc_rem_u/v fresh, not only the (retired) weighted BT-correction
-      ! fold — read the decoupled `bt_visc_rem_producer` gate (set by
-      ! `configure_ocean_bt` to the OR of forcing/renorm/bt_rem_from and
-      ! the legacy correction flag), not `bt_correction_visc_rem` alone.
+      ! Produce fresh viscous remnants whenever any configured consumer
+      ! needs them; setup resolves this into `bt_visc_rem_producer`.
       do_remnant = .false.
       if (present(bt_work)) do_remnant = bt_work%bt_visc_rem_producer
-      ! PR-1 VISC_REM_TIMESTEP_BUG fix: at the pred_corr PREDICTOR this
-      ! routine is called with `dt_vel = pc_be·dt` (the provisional
-      ! velocity's own apply dt), but MOM6's default (non-buggy) remnant
-      ! is always built at the OUTER step's `dt`.  Since the remnant
-      ! matrix depends only on {dt, h, kv, drag} — never on velocity — it
-      ! cannot be produced correctly by fusing it into a dt_vel-based
-      ! velocity solve; `split_remnant` routes it to a SEPARATE
-      ! remnant-only call at `dt_remnant` instead (`visc_rem_precompute`),
-      ! run AFTER the (remnant-free) velocity solve below.  `request_remnant`
-      ! is what actually reaches `vdiff_apply_momentum` this call.
+      ! The predictor's velocity solve uses pc_be*dt, but the remnant
+      ! uses the outer-step dt. Since its matrix depends on timestep and
+      ! friction coefficients, not velocity, produce it separately after
+      ! the remnant-free velocity solve when those timesteps differ.
       split_remnant = .false.
       if (do_remnant .and. present(dt_remnant)) split_remnant = (dt_remnant /= dt)
       request_remnant = do_remnant .and. .not. split_remnant
@@ -1932,13 +1919,9 @@ contains
          end if
          call profiler_stop("ocean_vdiff_apply")
       end if
-      ! PR-1: the split-dt remnant refresh (predictor stage, see
-      ! `split_remnant` above) runs AFTER the velocity solve above, at
-      ! `dt_remnant` — `visc_rem_precompute` does its own halo/periodic/
-      ! fold refresh at the end, so nothing further is needed here.  The
-      ! FUSED path (every other call site) must still get its own halo
-      ! refresh — MOM6's `pass_visc_rem` group pass runs after EVERY
-      ! `vertvisc_remnant` call, not just the split one.
+      ! The separate remnant solve refreshes its own halos. Refresh the
+      ! fused result here so periodic and fold ghosts also match the
+      ! newly produced viscous remnant.
       if (split_remnant) then
          call visc_rem_precompute(grid, bt_work, vmix, vd, ss, bd, ms, dt_remnant, kshear=kshear, &
                                   lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
@@ -2033,9 +2016,8 @@ contains
          !! Face ice-cover masks, same reason.
       type(ocean_bc_state_t), intent(in), optional :: bc
          !! Forwarded ONLY for the post-production halo/periodic/fold
-         !! refresh of `visc_rem_u/v` (`visc_rem_halo_refresh`, PR-1) —
-         !! MOM6's `pass_visc_rem` group pass, run after every
-         !! `vertvisc_remnant` call.
+         !! refresh of `visc_rem_u/v`, matching the seam refresh after
+         !! each MOM6 `vertvisc_remnant` call.
 
       logical :: vertex_kv
 
@@ -2080,48 +2062,8 @@ contains
                                    remnant_only=.true., &
                                    ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
-      ! PR-2 root cause (replaces the PR-1 consumer-flag gate that used to
-      ! sit here): `is_pc` alone (every pred_corr stage, default knobs)
-      ! already called this routine before PR-1 (MOM6-order parity,
-      ! PGF_BUG.md §9) even though the output went completely unread with
-      ! every consumer off.  PR-1 found that making the new halo refresh
-      ! UNCONDITIONAL broke `rdb_test_ocean_dyn_mpi_4rank`'s hand-derived
-      ! `check_exchange_counts` canary (`tests/mpi/test_ocean_dyn_mpi.F90`)
-      ! -- `face_x_3d`/`face_y_3d` came back exactly DOUBLE the expected
-      ! count, and (at nprocs=2) `msgs` came back exactly
-      ! `+4*N_STEPS` (wall) / `+8*N_STEPS` (periodic, 2 active x-dirs).
-      ! That is the EXACT signature of the new, legitimate
-      ! visc_rem_halo_refresh traffic (one face_x_3d + one face_y_3d per
-      ! pred_corr stage, same `is_pc .and. decomposed` gating as the
-      ! existing u_av/v_av seam fill) -- i.e. the counters were telling
-      ! the truth and the test's hand-derived formula was stale, not
-      ! reporting a defect.  Verified directly: `visc_rem_u/v` starts at
-      ! 1.0 everywhere (`barotropic_workstate_init`) and the exchange is a
-      ! same-shape, blocking, self-contained isend/irecv/waitall pair
-      ! (`ocean_halo_face_x_3d`/`_y_3d`) identical in structure to every
-      ! other 3D face exchange in this module -- there is no unpaired
-      ! request, no tag collision (each call posts and waits inside the
-      ! same subroutine invocation, no module-level async state survives
-      ! past the `waitall`), and no shape mismatch (`visc_rem_u/v` are
-      ! allocated `(nx+1,ny,nz)`/`(nx,ny+1,nz)` off the SAME `nz_ml` as
-      ! every other layered field).  Running this routine's gate removed
-      ! at 1/2/4 ranks for 100 steps on the wall/island/periodic/
-      ! poisoned-wall/poisoned-periodic legs produces IDENTICAL mass/KE/
-      ! salt/heat agreement to round-off (~1e-16) in every leg; the only
-      ! failures were the stale counter formula (fixed in
-      ! `check_exchange_counts`, `tests/mpi/test_ocean_dyn_mpi.F90`). The
-      ! pre-existing `[nan-catch]` BT-correction messages some legs print
-      ! are `apply_bt_correction`'s own defensive non-finite counter
-      ! (unrelated to visc_rem -- it already fires in the GATED baseline,
-      ! just later/rarer); it recovers the finite answer either way and
-      ! is not evidence of poisoning.
-      !
-      ! MOM6 semantics settle it anyway: `pass_visc_rem` runs
-      ! UNCONDITIONALLY after every `vertvisc_remnant` call, with no
-      ! consumer gate -- a face field
-      ! that starts at 1.0 and is only ever READ by an opt-in consumer
-      ! cannot be "poisoned" by being exchanged.  So: drop the gate, keep
-      ! the halo refresh unconditional, exactly like MOM6.
+      ! Match MOM6: refresh visc_rem halos after every production, even
+      ! when no optional consumer is enabled. The field starts at 1.0.
       call visc_rem_halo_refresh(grid, bt_work, bc)
    end subroutine visc_rem_precompute
 
@@ -5366,14 +5308,10 @@ contains
       ! `bt_rem_u/v` at their init value of 1 ⇒ multiplication is a
       ! no-op (bit-identical to pre-knob path).
       !
-      ! PR-2 (bt-rem-from-av-rem): `bt_rem_from_visc_rem` is a THIRD
-      ! resetter, mutually exclusive with `bt_substep_drag` at configure
-      ! (D2 — double-counted bed drag) — so this if/else-if chain still
-      ! dispatches to exactly one resetter per stage, never more than
-      ! one, preserving the multiplicative-accumulator contract (see
-      ! `reset_bt_rem`).  Built from the SAME visc_rem producer
-      ! the BT corrector reads (MOM6's barotropic solver), once
-      ! per barotropic call, BEFORE the substeps below.
+      ! Select exactly one base resetter per stage; `substep_drag` and
+      ! `bt_rem_from_visc_rem` are mutually exclusive to prevent counting
+      ! bed drag twice. Wave drag, when enabled, multiplies into that
+      ! reset value below (see `reset_bt_rem`).
       if (dyn%bt_work%bt_rem_from_visc_rem) then
          call profiler_start("ocean_bt_rem")
          call compute_bt_rem_from_visc_rem(grid, dyn%bt_work, ms, metrics, n_inner)
@@ -5538,11 +5476,9 @@ contains
       ! the freshly-applied u_face/v_face — completes the chain.  This
       ! eliminates the per-launch host sync gap (~half the per-stage apply
       ! cost in nsys).
-      ! accel_visc_rem (MOM6 parity): snapshot the pre-apply velocity so
-      ! the post-apply reweight below can attenuate the whole explicit
-      ! tendency sum by the per-layer viscous remnant.  The `!$acc wait`
-      ! orders the snapshot against any still-in-flight async producer of
-      ! u_face/v_face (the q1 chain convention).
+      ! Legacy test path: snapshot the pre-apply velocity so the
+      ! post-apply reweight can attenuate the explicit tendency sum by
+      ! the per-layer viscous remnant.
       if (dyn%accel_visc_rem) then
          !$acc wait
          call accel_visc_rem_snapshot(grid%nx_total + 1, grid%ny_total, ms%nz_ml, &
@@ -5567,20 +5503,11 @@ contains
                           dyn%chksum_probe, "post_pgf", stage_id, step_id)
       call ocean_horizontal_viscosity_apply_tendencies(hv, ms, dt_vel, no_wait=.true.)
       call chksum_state(grid, ms, dyn%chksum_probe, "post_hvisc", stage_id, step_id)
-      ! Double-count guard (see run_stage): skip the explicit per-layer
-      ! drag/stress apply when it is folded into the implicit vdiff
-      ! tridiagonal.  NOTE (split path): the drag/stress tendency buffers
-      ! still feed F_slow → the barotropic mode above; the implicit fold
-      ! here acts on the post-bt-correction per-layer (baroclinic)
-      ! velocity.  PR-19 supplies the visc_rem QUANTITY (produced by
-      ! vdiff_apply_momentum, consumed by apply_bt_correction's
-      ! visc_rem-weighted fold below); feeding it into F_slow / the
-      ! barotropic substep itself — the actual barotropic-coupling flip
-      ! — is PR-56's territory (changes the barotropic mode, gated on
-      ! the Bleck/Hallberg instability test).  For strict split-path use
-      ! today, keep the explicit / [ocean.bdrag] implicit split-apply.
-      ! Defaults (folds off) ⇒ both applies run ⇒ bit-identical.  The MOM6
-      ! BBL glue's piston is the bed drag too (see `run_stage`).
+      ! Avoid double application when drag or stress is folded into the
+      ! implicit vdiff solve. The tendency buffers still contribute to
+      ! barotropic forcing; the implicit solve acts on velocity after the
+      ! barotropic correction. The viscous-remnant chain separately
+      ! controls remnant weighting in barotropic forcing.
       if (.not. (vd%implicit_drag .or. vd%bbl_glue)) then
          call ocean_bottom_drag_apply_tendencies(bd, ms, dt_vel, no_wait=.true.)
       end if

@@ -1,88 +1,15 @@
-!! Ocean setup / step / teardown engine (P2.4) — the ONE shared lifecycle
-!! path for the ocean dyn-core, called by `driver_run_ocean`
-!! (`src/driver/rdb_driver.F90`), the C ABI (`src/api/rdb_ocean_api.F90`)
-!! and, where it would not distort the benchmark's own measurement,
-!! `benchmarks/bench_ocean.F90`.
+!! Shared setup, step, and teardown for the ocean dynamical core.
 module rdb_ocean_engine
-   !! Before this module, there were THREE copies of the ocean setup
-   !! sequence: `driver_run_ocean` ran 21 `configure_ocean_*`-family
-   !! stages, `rdb_ocean_create_from_string` ran 9, and `bench_ocean`
-   !! ran 9 (mirroring the API). Twelve stages — `configure_ocean_bc`,
-   !! `configure_ocean_diag`, `configure_ocean_hdiff`,
-   !! `configure_ocean_porous`, `configure_ocean_p_surf`,
-   !! `configure_ocean_sponge`, `configure_ocean_tides`,
-   !! `configure_ocean_tracers`, `configure_ocean_wave_drag`,
-   !! `configure_ocean_wetdry`, `ocean_data_forcing_configure`,
-   !! `ocean_halo_init` — were parsed, validated and silently INERT on
-   !! the API path: a Python caller could set a boundary condition, a
-   !! tide, a sponge, wet/dry, porous barriers, tracer hdiff, surface
-   !! pressure, wave drag or file-backed forcing and none of it would
-   !! take effect. `engine_setup` below is `driver_run_ocean`'s exact
-   !! 21-stage sequence, in its exact order — order is load-bearing
-   !! and heavily commented at each site; see the per-stage comments
-   !! carried over from the driver.
+   !! Used by the command-line driver, C API, and benchmark. `engine_setup`
+   !! owns the ordered configuration sequence; preserve its stage order.
    !!
-   !! `ocean_engine_t` owns the god state (`ocean_state_t`) plus the
-   !! setup products that are NOT state slots and used to be driver
-   !! stack locals: `grid`, `geo` (geothermal), `bc_source` (constant
-   !! boundary-data backend), `decomp`, `evp_params` (sea-ice EVP),
-   !! `ic_par` (sea-ice IC), `cfl_vtol` (console-stats CFL-vanish
-   !! tolerance) — exactly the things the API path silently lacked a
-   !! place to put. `n_inner` (resolved barotropic substep count) and
-   !! `diag_enabled` (latched `cfg%ocean%diag%enabled`, so `engine_step`
-   !! does not need `cfg`) are new fields the engine itself needs to
-   !! function; `device_mapped`/`is_setup` are idempotency guards
-   !! mirroring `rdb_handle`'s `ocean_handle_t`.
+   !! `ocean_engine_t` owns the ocean state and setup products needed
+   !! across calls. `engine_step`, `engine_step_ice`, and
+   !! `engine_step_finalize` separate the outer-step work so ice physics
+   !! runs before surface-flux assembly.
    !!
-   !! `engine_step` + `engine_step_finalize` are intentionally more
-   !! than a bare `ocean_dyn_step_split` call: because `engine_setup`
-   !! now reaches `configure_ocean_bc`/`_porous`/`_diag`/
-   !! `ocean_data_forcing_configure` for every caller, the matching
-   !! PER-STEP halves of those stages (`bc_source%update`,
-   !! `ocean_porous_refresh`, the file-forcing `update_all`/`apply`
-   !! pair, `ocean_surface_flux_assemble`, `ocean_diag_t%step`) must
-   !! run too, or those stages would be "configured but not executed"
-   !! for API/bench callers — precisely the class of bug this module
-   !! exists to close. The two calls are split (not one) because the
-   !! driver's own sea-ice block sits, in `driver_run_ocean`'s
-   !! sequence, between the dyn-core advance and
-   !! `ocean_surface_flux_assemble` — see `engine_step`'s docstring.
-   !! What stays OUT of both, by design: `t_current`/`n_steps`
-   !! bookkeeping, status/restart cadence, and `console_stats` (the
-   !! caller latches its own `mass0`/`salt0`/`heat0`/`ke0` reference on
-   !! first call — see `driver_run_ocean`).
-   !!
-   !! **P2.4b closed the sea-ice gap P2.4 left open.** `engine_step_ice`
-   !! below is `driver_run_ocean`'s former inline sea-ice per-step block
-   !! (frazil/EVP/thermo-driver/transport), transcribed verbatim —
-   !! same call order, same gates (`ice%enable`, `ice%dynamics`, the
-   !! thermo cadence via `is_thermo_step()`, `[ocean.ice] transport`),
-   !! same "MANDATED ORDER" contract documented at its own call sites.
-   !! A caller with sea ice enabled calls `engine_step`, then
-   !! `engine_step_ice`, then `engine_step_finalize` — exactly
-   !! `driver_run_ocean`'s sequence (both the driver and the C ABI's
-   !! `rdb_ocean_step` do this now). It is `engine_step_ice`, not
-   !! `engine_step`, precisely because it must run BETWEEN the dyn-core
-   !! advance and `ocean_surface_flux_assemble`: the assembler reads the
-   !! salt/heat components the ice block writes. `engine_step_ice`
-   !! itself is a no-op (returns immediately) when
-   !! `[ocean.ice] enable = false` — bit-identical to before this
-   !! phase for every non-ice caller/config. A caller with sea ice
-   !! enabled via `engine_setup` who never calls `engine_step_ice` is
-   !! back to the P2.4 gap (configured, not advanced) — that is now a
-   !! caller bug, not a library one.
-   !!
-   !! NetCDF is optional (`RDB_ENABLE_NETCDF`/`RDB_NO_NETCDF`).
-   !! This module compiles unconditionally (the API's `core_objs`
-   !! target requires it even in a NetCDF-free configure), so every
-   !! NetCDF-only piece — the diag NetCDF stream, file-backed forcing,
-   !! and restart I/O's *filename resolution* (`output_rank_filename`,
-   !! `rdb_io_netcdf`) — is `#ifndef RDB_NO_NETCDF`-guarded, with an
-   !! `#else` `fail()` if a caller actually asks for one of those
-   !! features in a build that cannot provide it (previously an
-   !! impossible combination: `rdb_driver.F90` itself was excluded from
-   !! the NetCDF-free build, so no code path could reach this
-   !! contradiction; reachable via the API today).
+   !! NetCDF support is optional. NetCDF-only paths are guarded and fail
+   !! explicitly if requested in a build without NetCDF.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
@@ -1859,17 +1786,10 @@ contains
    end function setup_failed
 
    subroutine engine_configure_diag(cfg, state, mpi_rank, decomp, ierr, open_stream_file)
-      !! Register the default diag-manager variable set and open the
-      !! per-rank NetCDF stream. No-op when diagnostics are disabled.
-      !! `open_stream_file = .false.` (the `--validate-only` path) runs the
-      !! level/selection checks but creates neither the output directory
-      !! nor the stream.
-      !! Moved verbatim from `driver_run_ocean`'s private
-      !! `configure_ocean_diag` helper (P2.4) so the API/bench setup
-      !! paths can reach it too; F5 residual — now takes optional
-      !! `ierr` instead of `error stop`ping (see `rdb_ocean_diag`'s
-      !! `set_output_*_levels` for the leaf-level conversions this
-      !! threads through).
+      !! Register diagnostics and optionally open the per-rank NetCDF
+      !! stream. No-op when diagnostics are disabled. With
+      !! `open_stream_file = .false.`, validate selections without
+      !! creating output. Setup errors are returned through optional `ierr`.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: state
       integer, intent(in) :: mpi_rank
@@ -1978,11 +1898,8 @@ contains
    end subroutine engine_configure_diag
 
    pure function diag_vgrid_from_name(name) result(vgrid)
-      !! Map the `[ocean.diag] vgrid` string to a `DIAG_VGRID_*` tag.
-      !! Unrecognised (schema-validated upstream) falls back to LAYER.
-      !! Moved from `rdb_driver` (P2.4) so `engine_configure_diag` can
-      !! use it without a driver dependency; re-exported by
-      !! `rdb_driver` for any existing caller of that name.
+      !! Map `[ocean.diag] vgrid` to a `DIAG_VGRID_*` tag; unknown values
+      !! fall back to LAYER after schema validation.
       character(len=*), intent(in) :: name
       integer :: vgrid
       select case (trim(name))
@@ -2000,9 +1917,8 @@ contains
    end function diag_vgrid_from_name
 
    pure function uniform_diag_levels(nz) result(levels)
-      !! `nz` uniform cumulative fractions (m/nz, m=1..nz) — the auto
-      !! sigma / z* output grid when no explicit levels are configured.
-      !! Moved from `rdb_driver` (P2.4).
+      !! Return `nz` uniform cumulative fractions for an automatic
+      !! sigma / z* output grid.
       integer, intent(in) :: nz
       real(wp) :: levels(max(nz, 1))
       integer :: m, n
@@ -2187,29 +2103,11 @@ contains
    end subroutine engine_refresh_n_inner
 
    subroutine engine_step(engine, dt, t, ierr)
-      !! Advance one outer step at fixed `dt`, starting from simulation
-      !! time `t` (consumed by tide/astro forcing inside
-      !! `ocean_dyn_step_split`; the caller advances its own
-      !! `t_current` by `dt` afterwards — see the module docstring for
-      !! what stays caller-side). Wraps `ocean_dyn_step_split`
-      !! (`rdb_ocean_dyn.F90:1986`) plus the per-step halves of the
-      !! setup stages that must run BEFORE the dyn-core advance:
-      !! file-forcing update/apply, boundary-data refresh, porous-area
-      !! refresh.
-      !!
-      !! Split from `engine_step_finalize` (surface-flux component
-      !! assembly + the diag-manager step) because
-      !! `driver_run_ocean`'s sea-ice block sits, in the driver's own
-      !! per-step sequence, BETWEEN the dyn-core advance and
-      !! `ocean_surface_flux_assemble` — the assembler reads the
-      !! ice-written salt/heat components, so it must run AFTER the ice
-      !! block closes (the driver's own "PR-12 ... MUST sit here"
-      !! comment). Since `engine_step` does not itself run the
-      !! sea-ice per-step physics, a caller calls `engine_step`, then
-      !! `engine_step_ice` (P2.4b — no-op when ice is disabled), THEN
-      !! `engine_step_finalize` — exactly `driver_run_ocean`'s order
-      !! (both `driver_run_ocean` and the C ABI's `rdb_ocean_step`
-      !! do this now).
+      !! Advance one outer step at fixed `dt` and model time `t`.
+      !! Updates file forcing, boundary data, and porous areas before
+      !! the dyn-core advance. Call `engine_step_ice` next, then
+      !! `engine_step_finalize`, which assembles surface fluxes and
+      !! advances diagnostics. The caller advances its own clock.
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
@@ -2424,40 +2322,17 @@ contains
    end subroutine engine_ice_load_start
 
    subroutine engine_step_ice(engine, cfg, dt, t, ierr)
-      !! P2.4b: sea-ice per-step physics — ocean-side frazil
-      !! accumulation, EVP dynamics (every outer step, independent of
-      !! the thermo cadence: the ice's own fast/slow split) plus the
-      !! resulting ice->ocean stress coupling, and, at thermo cadence
-      !! (`engine%state%dyn%is_thermo_step()`), category transport
-      !! followed by the atmospheric-forcing / basal-flux /
-      !! frazil-uptake / column-thermo / snowfall / brine / heat /
-      !! shortwave / ITD chain. Transcribed VERBATIM from
-      !! `driver_run_ocean`'s former inline sea-ice block — the
-      !! internal call order is load-bearing (see the "MANDATED ORDER"
-      !! comment below, itself carried over unchanged) and is NOT
-      !! reordered here. Returns immediately, a no-op, when
-      !! `[ocean.ice] enable = false` — bit-identical to before
-      !! this phase.
-      !!
-      !! Call between `engine_step` and `engine_step_finalize` — the
-      !! surface-flux assembler the finalize call runs reads the
-      !! salt/heat components this routine writes (the driver's own
-      !! "PR-12 ... MUST sit here" comment), so it must run AFTER this
-      !! returns. `cfg` is threaded through (unlike `engine_step`)
-      !! because the thermo-forcing knobs this block reads every
-      !! thermo-cadence step (`air_temp`/`restore_lambda`/`sw_down`/
-      !! `snowfall`/`transport`/`adv_substeps`/`roll_factor`) are read
-      !! straight from `[ocean.ice]` in the driver too, not cached
-      !! at setup (unlike `evp_params`/`ic_par`, which the config
-      !! builds once, up front).
+      !! Run sea-ice physics when enabled. The CICE-port step runs each
+      !! outer step; SIS2 dynamics and stress coupling run per step when
+      !! enabled, with transport and thermodynamics at thermo cadence.
+      !! Call after `engine_step` and before `engine_step_finalize`, which
+      !! assembles the flux components written here. `cfg` supplies
+      !! runtime ice options.
       type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(in) :: cfg
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
-         !! Unused today (the sea-ice block has no direct time
-         !! dependence — only `dt` and the `therm_dt`/thermo-cadence
-         !! machinery derived from it); present for signature symmetry
-         !! with `engine_step`/`engine_step_finalize`.
+         !! Unused; present for signature symmetry.
       integer, intent(out), optional :: ierr
          !! Present for signature symmetry; no failure path in this
          !! routine sets it today — `ice_transport_step`'s

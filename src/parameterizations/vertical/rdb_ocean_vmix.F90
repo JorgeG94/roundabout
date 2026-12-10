@@ -1,93 +1,32 @@
 !! Ocean vertical mixing parameterisation state.
 module rdb_ocean_vmix
-   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc/atan/acosh/sin here is the
-   !! position-independent `rdb_sm_*` library (module-local include), never the
-   !! compiler intrinsic, so a column's result does not depend on its place in a
-   !! vectorised loop or on the tile width.  Quantities constant per step,
-   !! column or configuration are evaluated once, outside the loop that used to
-   !! repeat them.
+   !! Transcendentals use the position-independent `rdb_sm_*` helpers.
+   !! Quantities constant per step or column are hoisted out of cell loops.
    !!
-   !! Holds the closure state for the ocean dynamical core's vertical
-   !! mixing kernel.  Produces 3D `kv`, `kt` (and `ks` once the
-   !! double-diffusion path lands) diffusivity fields at layer
-   !! interfaces; the existing `rdb_ocean_vdiff` Thomas solver
-   !! consumes them directly via the `kv_source` argument.
+   !! Builds the interface diffusivities `kv`, `kt`, and `ks` from the
+   !! interior and boundary-layer contributors. `rdb_ocean_vdiff`
+   !! consumes them in the momentum and tracer solves.
    !!
-   !! Two closure paths planned:
-   !!   * PP81 (Pacanowski-Philander 1981) — Richardson-number
-   !!     stability function; cheap, no boundary-layer detection,
-   !!     reasonable for stratified-interior dynamics.  Live as of
-   !!     this branch.
-   !!   * KPP (Large, McWilliams & Doney 1994) — adds a Ri-bulk
-   !!     boundary-layer detector + shape functions + non-local
-   !!     transport term.  Future work; the BL state slots
-   !!     (`bl_depth`, `gamma_t`, `gamma_s`) live here for that.
+   !! Interface convention: `kv(:, :, k)` is at the bottom of layer k
+   !! (between layers k-1 and k); `k=1` is the bed and `k=nz+1` the
+   !! surface. Boundary interfaces follow the closed-boundary convention
+   !! used by `rdb_ocean_vdiff`.
    !!
-   !! Interface convention: `kv(:, :, k)` lives at the bottom interface
-   !! of layer k (between layers k-1 and k); `kv(:, :, 1)` is the bed
-   !! (forced to zero, closed BC), `kv(:, :, nz+1)` is the surface
-   !! (forced to zero, closed top).  Same convention the
-   !! `rdb_ocean_vdiff` impl assumes.
+   !! Convective adjustment applies where `N^2 < n2_thresh` below the
+   !! active KPP or EPBL boundary-layer depth (zero when neither is active):
+   !! `kt = max(kt, kd_conv)` and `kv = max(kv, prandtl_conv*kd_conv)`.
+   !! Its trigger uses `ms%rho_layer` at the configured reference
+   !! pressure, rather than MOM6's locally referenced density. The
+   !! `max()` floors rely on diffusivities being rebuilt each stage;
+   !! convection runs after the active boundary layer is computed and
+   !! before assembly. `ks` is derived from `kt` immediately before the
+   !! final assembly gate, including salt-specific double-diffusion
+   !! contributions when enabled.
    !!
-   !! **Convective adjustment** (`vmix_apply_convection`) is a Brunt-
-   !! Vaisala-triggered CONTRIBUTOR: where the interior N^2 < n2_thresh
-   !! (dense-over-light), it raises `kt -> max(kt, kd_conv)` and
-   !! `kv -> max(kv, prandtl_conv*kd_conv)`, applied ONLY below the
-   !! active surface boundary-layer depth (KPP `bl_depth` / EPBL `mld`
-   !! own the BL response).  `kd_conv` defaults to 1 m^2/s -- five orders
-   !! of magnitude above PP81's `Ri<0` clip ceiling (~1.01e-2 m^2/s) --
-   !! and is admissible ONLY because `vdiff_apply_tracers` /
-   !! `vdiff_apply_momentum` are backward-Euler (Thomas) tridiagonal
-   !! solves: unconditionally stable, so `kappa*dt/dz^2 >> 1` does not
-   !! blow up.  An explicit vertical diffusion could not use this
-   !! coefficient.  Reference: Brunt-Vaisala convective trigger as
-   !! implemented in CVMix (Griffies et al., `CVMix_convection`), wired
-   !! in MOM6 as `USE_CVMix_CONVECTION` / `KD_CONV` / `PRANDTL_CONV` /
-   !! `BV_SQR_CONV`; the underlying "represent convection as a very
-   !! large diapycnal diffusivity" idea traces to Cox (1984) and
-   !! Marotzke (1991).  Documented divergences from MOM6's
-   !! `MOM_CVMix_conv`:
-   !!   * D1 -- the N^2 trigger differences `ms%rho_layer` (a potential
-   !!     density at the single global `eos%p_ref`, `rdb_eos.F90`
-   !!     `eos_wright_impl`), not a locally-referenced (interface-
-   !!     pressure) density as MOM6 evaluates.  Neglects thermobaricity;
-   !!     identical to what PP81 already assumes for the same
-   !!     expression.
-   !!   * D2 -- uses `max(kt, kd_conv)` / `max(kv, prandtl_conv*kd_conv)`
-   !!     rather than MOM6's additive `Kd = Kd + kd_col`.  The two differ
-   !!     by at most the resolved interior Kd (<=1.01e-2, <=1% of
-   !!     `kd_conv`) -- physically immaterial -- but `max()` is an exact,
-   !!     idempotent floor, which matters because this runs every RK2
-   !!     stage.  SAFE ONLY because `vmix_compute_pp81` ASSIGNS (not
-   !!     accumulates) `kv`/`kt` every stage when `interior_closure ==
-   !!     VMIX_INTERIOR_PP81` (the only reachable tag today): each stage
-   !!     starts clean so `max()` cannot ratchet.  A future interior
-   !!     closure that does not rewrite kv/kt every stage would let this
-   !!     `max()` ratchet monotonically -- document this dependency for
-   !!     whoever wires `VMIX_INTERIOR_LARGE94` / `VMIX_INTERIOR_CVMIX`.
-   !!   * D3 -- MOM6 calls `calculate_CVMix_conv` BEFORE
-   !!     `energetic_PBL_get_MLD` fills `BLD` for that step,
-   !!     so CVMix_conv can mask against a
-   !!     stale/zero BLD under EPBL (MOM6 emits a warning about this).
-   !!     Roundabout does not need the warning: `vmix_apply_in_stage` runs
-   !!     `epbl_compute` -> `epbl_merge_into_kv_kt` -> convection in the
-   !!     SAME stage, so `epbl%mld` is current when convection reads it.
-   !!     An improvement, not a gap.
-   !!   * D4 -- writes `kv` and `kt` ONLY, never `ks`.  Unlike `kv`/`kt`,
-   !!     `ks` is not rewritten by any per-stage contributor today (PP81
-   !!     touches only `kv`/`kt`), so `ks = max(ks, kd_conv)` would
-   !!     ratchet monotonically and never relax.  Salt convects for free
-   !!     once the `ks` <- `kt` split (a separate PR) lands downstream of
-   !!     this call, because that split copies the already-raised `kt`.
-   !!     Until then `ks` stays the constant `pp81_kappa_bg` background
-   !!     and salt genuinely does not convect -- a pre-existing
-   !!     limitation this module does not worsen.
-   !!
-   !! `kd_max` interaction: `vmix_assemble` is the single downstream
-   !! ceiling gate (contract above).  With the default `kd_max = huge`
-   !! the convective 1 m^2/s passes through untouched; a caller who sets
-   !! `kd_max < kd_conv` will silently cap the convective value -- that
-   !! is the gate doing its job, not a convection bug.
+   !! The vertical-diffusion solves are backward-Euler tridiagonal
+   !! systems, so large convective diffusivities are stable. The final
+   !! assembly gate applies `kd_max`; values below `kd_conv` cap the
+   !! convective coefficient.
    use rdb_constants, only: H_DIV_EPS, wp, GRAVITY, PI, H_VANISHED, DEG2RAD, NZ_STACK_MAX
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -1848,29 +1787,12 @@ contains
       end do
    end subroutine vmix_convection_impl
    pure subroutine vmix_split_kd_heat_salt(grid, this, ms)
-      !! Analogue of MOM6's heat/salt diffusivity split.  Derives the
-      !! per-tracer diffusivities from the assembled interior/boundary-
-      !! layer diffusivity:
-      !!     Kd_heat = Kd_int + Kd_extra_T  ->  kt
-      !!     Kd_salt = Kd_int + Kd_extra_S  ->  ks
-      !! `kt` holds Kd_int on entry (every contributor writes it).  No
-      !! double-diffusion contributor exists yet, so Kd_extra_{T,S} = 0
-      !! and the split reduces to `ks := kt` => bit-identical.  PR-33
-      !! extends this to
-      !!     ks = kt + kd_extra_s ;  kt = kt + kd_extra_t
-      !! BOTH computed from the SAME pre-split kt -- read kt into a
-      !! local before writing it, or the kt update poisons the ks
-      !! update.
-      !!
-      !! `vmix_split_kd_heat_salt` is not a contributor -- it is the
-      !! last statement before `vmix_assemble`, always.  Any PR adding
-      !! a kv/kt contributor inserts it ABOVE this split.
-      !!
-      !! Runs over the full k = 1..nz+1 range (not 2..nz): `kt`'s
-      !! boundary interfaces are zeroed every stage by
-      !! `vmix_compute_pp81`, so an all-k copy reproduces `ks`'s
-      !! init-time boundary zeros exactly and keeps the closed-BC
-      !! invariant true by construction.
+      !! Split the assembled heat and salt diffusivities. Without double
+      !! diffusion, `ks` equals `kt`; otherwise each receives its
+      !! tracer-specific contribution computed from the same pre-split
+      !! `kt`. Run after all contributors and immediately before
+      !! `vmix_assemble`; include boundary interfaces to preserve their
+      !! zero values.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms

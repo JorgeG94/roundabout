@@ -1083,66 +1083,27 @@ module rdb_config
          !! stays registered only so the refusal can say why; drag-aware
          !! weighting is `correction_visc_rem`.
       logical :: correction_visc_rem = .false.
-         !! RETIRED (2026-10, D1 follow-up) — setting `.true.` is a
-         !! fail-loud `validate_config` error.  This used to weight the
-         !! BT-corrector fold by `visc_rem(k)/⟨visc_rem⟩_h` instead of
-         !! uniformly, but MOM6's barotropic solver gives every layer the
-         !! SAME `u_accel_bt` via `accel_layer_u` — no `visc_rem` weight —
-         !! folded into `up` BEFORE
-         !! `vertvisc` distributes it via the SAME implicit friction the
-         !! BBL glue uses, so MOM6 never damps it twice.  This fold did,
-         !! and the SECOND, unbounded `visc_rem_k/⟨visc_rem⟩_h` ratio is
-         !! what NaNs the 1-degree Southern Ocean z* open-step case under
-         !! `bbl_glue` at step ~40 (see `validate_config`'s refusal
-         !! message for the measured isolation). `visc_rem_chain` is the
-         !! replacement and uses the UNIFORM fold, matching MOM6. The key
-         !! stays registered only so the refusal can say why; the
-         !! underlying kernel dispatch (`apply_bt_correction`'s
-         !! `use_visc_rem`) and its direct unit tests are untouched.
+         !! Retired; `.true.` is refused because MOM6 applies the
+         !! barotropic correction uniformly across layers, then lets the
+         !! implicit friction distribute it. Remnant-weighting the fold
+         !! applies that friction twice and can produce an unbounded
+         !! correction. Use `visc_rem_chain`, which retains the uniform
+         !! fold.
       logical :: visc_rem_chain = .true.
-         !! PR-3 (visc_rem audit + unification, D1 — revised 2026-10 once
-         !! MOM6 settled the BT-correction fold question): ONE switch for
-         !! exactly MOM6's `vertvisc_remnant`/`av_rem`/`bt_rem` set —
-         !! DEFAULT ON since PR-4 (the flip, 2026-10), TOGETHER with
-         !! `[ocean.vdiff] hvel_mom6`/`bbl_glue` — MOM6 gives the
-         !! barotropic solver the same friction the layered vertical
-         !! solve applies; without it the BBL glue's bed piston never
-         !! reaches the fast mode (NaN at day 253 on the 1-degree
-         !! Southern Ocean closed-face case under glue-only). `.false.`
-         !! restores the pre-PR-4 linear-piston `substep_drag` behaviour
-         !! for `bt_rem` (mutually exclusive with this switch, D2 below) —
-         !! equivalent to switching on the visc_rem PRODUCER (decoupled
-         !! from the retired `correction_visc_rem`, runs whenever any
-         !! consumer below needs it) plus `forcing_visc_rem` (MOM6
-         !! `wt_u`), `renorm_visc_rem` (MOM6 continuity `u_cor = u +
-         !! du*visc_rem`, which IS how MOM6 ties `visc_rem` to a velocity
-         !! correction) and `bt_rem_from_visc_rem` (MOM6's barotropic
-         !! `av_rem`/`bt_rem` viscous-remnant depth mean) all at once.  The
-         !! barotropic-correction fold (`apply_bt_correction`) stays
-         !! UNIFORM under this switch — MOM6's `accel_layer_u` never
-         !! weights it by `visc_rem`, so neither does this chain; see
-         !! `correction_visc_rem`'s docstring for why that fold is
-         !! retired, not folded in here.  Same caveat as before: without
-         !! `[ocean.vdiff] implicit_drag=true` or `bbl_glue=true`,
-         !! `visc_rem` stays ≡ 1 and the whole chain is a legal, warned,
-         !! no-op.  The three `*_visc_rem` consumer knobs
-         !! (`forcing_visc_rem`/`renorm_visc_rem`/`bt_rem_from_visc_rem`)
-         !! stay individually settable (never retired) for the existing
-         !! fine-grained tests, each an equivalent SUBSET of this switch,
-         !! never a superset, and each now SELF-SUFFICIENT (no longer
-         !! "requires" a separate producer knob — the producer runs
-         !! whenever any one of them is on).  `strong_drag`/
-         !! `rescale_strong_drag` stay separate input keys per D1
-         !! (MOM6 has its own `BT_STRONG_DRAG`/`RESCALE_STRONG_DRAG`
-         !! parameters for them) and require this switch (or
-         !! `bt_rem_from_visc_rem`) on, same as before. `accel_visc_rem`
-         !! (`[ocean.vdiff]`) is likewise NOT part of this chain and is
-         !! RETIRED (see its own docstring) — no MOM6 state-update
-         !! equivalent. Default `.false.` ⇒ no answer change (PR-4 is the
-         !! default flip).  D2: mutually exclusive with `substep_drag`
-         !! (checked via `bt_rem_from_visc_rem`'s existing requirement,
-         !! which this switch satisfies identically to setting it
-         !! directly).
+         !! Enables the MOM6-style viscous-remnant chain for barotropic
+         !! forcing, continuity renormalization and drag. Default ON;
+         !! with `[ocean.vdiff] hvel_mom6` and `bbl_glue`, the fast mode
+         !! sees the same friction as the layered solve. The remnant
+         !! producer runs as needed by these consumers, which may also
+         !! be enabled independently as subsets of this chain.
+         !!
+         !! The barotropic correction remains uniform across layers,
+         !! matching MOM6. Without `[ocean.vdiff] implicit_drag` or
+         !! `bbl_glue`, `visc_rem` is 1 and the chain is a no-op.
+         !! `strong_drag` and `rescale_strong_drag` remain separate
+         !! options. This switch is mutually exclusive with
+         !! `substep_drag`; disabling it restores the linear-piston
+         !! `bt_rem` behavior.
       character(len=16) :: split_scheme = "pred_corr"
          !! Outer time-integration scheme for the split-explicit ocean path
          !! (SPEC §4 S3/S4).  Both schemes are supported and both are under
@@ -1235,29 +1196,16 @@ module rdb_config
          !! whenever this is on, decoupled from the retired
          !! `correction_visc_rem`.
       logical :: bt_rem_from_visc_rem = .false.
-         !! PR-2 (bt-rem-from-av-rem): `bt_rem_u/v` built from the SAME
-         !! viscous remnant the layered momentum solve uses, instead of
-         !! the linear-piston `substep_drag` law or the static `1.0`
-         !! no-op. Matches MOM6's barotropic solver:
+         !! Build `bt_rem_u/v` from the viscous remnant used by the
+         !! layered momentum solve, matching MOM6:
          !! `av_rem = Σ_k frhat_k·visc_rem_k` (the visc_rem depth mean,
          !! `frhat_k` the face layer fraction `derive_bt_from_layers`
-         !! already uses), then `bt_rem = mask·av_rem**(1/n_inner)`
-         !! (zero where `mask·av_rem <= 0`), built ONCE per barotropic
-         !! call — after the visc_rem producer, before the inner
-         !! substeps — into the existing `bt_work%bt_rem_u/v` multiplier
-         !! the substep loop already reads.  This is the fix for the
-         !! bbl_glue day-253 instability (the barotropic solver was
-         !! seeing weak explicit drag while the layers were strongly
-         !! glued): the fast mode now feels the SAME friction.  Default
-         !! `.false.` ⇒ no answer change.  Self-sufficient (D1
-         !! follow-up) — the visc_rem producer runs whenever this is on,
-         !! decoupled from the retired `correction_visc_rem`; mutually
-         !! exclusive with
-         !! `substep_drag` (bed drag would be double-counted — once
-         !! inside visc_rem via the glue/implicit_drag fold, once again
-         !! via the linear piston).  Composes with `bt_halo > 0` (the wide
-         !! fast loop reads only the wide-exchanged `bt_rem` and force) and
-         !! with `wave_drag` (multiplied in after).
+         !! already uses), then `bt_rem = mask·av_rem**(1/n_inner)`,
+         !! zero where `mask·av_rem <= 0`. The value is computed once
+         !! per barotropic call and used as the substep multiplier.
+         !! Default `.false.`; the remnant producer runs when needed.
+         !! Mutually exclusive with `substep_drag` to avoid applying
+         !! bed drag twice. Composes with `bt_halo > 0` and `wave_drag`.
       logical :: strong_drag = .false.
          !! MOM6 `BT_STRONG_DRAG` (default `.false.`):
          !! replace the plain power form with the rational approximation
@@ -2236,24 +2184,11 @@ module rdb_config
          !! Fold the surface wind stress into the vdiff surface (k=nz) RHS
          !! row (Neumann top-BC) instead of the explicit pre-solve add.
       logical :: accel_visc_rem = .false.
-         !! RETIRED (PR-3, 2026-10): setting `.true.` is a fail-loud
-         !! `validate_config` error.  This attenuated the slow EXPLICIT
-         !! accelerations by the per-layer viscous remnant —
-         !! `u = u_entry + visc_rem·(u_applied − u_entry)` after the
-         !! CorAdv/PGF/hvisc/drag applies, before the BT correction — but
-         !! PR-3's audit found NO MOM6 state-update equivalent:
-         !! `btstep_layer_accel` and the split-explicit RK2 corrector's
-         !! `up`/`vp` update both apply the depth-mean barotropic acceleration
-         !! `u_accel_bt` UNIFORMLY across every layer, with no `visc_rem`
-         !! weight anywhere in that path.  The real MOM6 mechanisms that
-         !! multiply a velocity correction by `visc_rem` are
-         !! `[ocean.bt] renorm_visc_rem` (continuity `u_cor = u +
-         !! du·visc_rem`) and `rescale_strong_drag`.  The underlying
-         !! kernels (`accel_visc_rem_snapshot`/`accel_visc_rem_reweight`
-         !! in `rdb_ocean_dyn.F90`) and their direct unit tests
-         !! (`tests/test_ocean_accel_visc_rem.F90`) are untouched — only
-         !! the configure-time path to reach them from an input is
-         !! refused.
+         !! Retired; `.true.` is refused because MOM6 applies the
+         !! barotropic acceleration uniformly, without viscous-remnant
+         !! weighting. Use `[ocean.bt] renorm_visc_rem` or
+         !! `rescale_strong_drag` for the supported remnant-weighted
+         !! corrections.
       logical :: implicit_drag = .false.
          !! Fold the bottom drag into the vdiff bed-row diagonal (stress
          !! bottom-BC; the row is the face's first LIVE layer `k_bot_u/v`,
@@ -4817,101 +4752,10 @@ module rdb_config
       real(wp) :: status_interval = 0.0_wp
          !! Print status every N seconds of simulation time (0 = default every 100 steps)
 
-      ! Ocean idealised setup (sim_type='ocean' only).  Drives the
-      ! double-gyre and other analytical configurations.  Defaults
-      ! reproduce a flat-bottom basin with no analytical wind / Coriolis
-      ! pattern so existing tests are unaffected.
-      ! `topo_config`        migrated to `cfg%ocean%topo%topo_config`.
-      ! `ic_config`        migrated to `cfg%ocean%ic%ic_config`.
-      ! `ocean_alpha_T`    migrated to `cfg%ocean%ic%alpha_T`.
-      ! `ocean_rho_0`      migrated to `cfg%ocean%ic%rho_0`.
-      ! `ocean_layer_rho_init` migrated to `cfg%ocean%ic%layer_rho_init`.
-      ! `eady_dT_dy`       migrated to `cfg%ocean%ic%eady_dT_dy`.
-      ! `eady_dT_dz`       migrated to `cfg%ocean%ic%eady_dT_dz`.
-      ! `eady_T_ref`       migrated to `cfg%ocean%ic%eady_T_ref`.
-      ! `eady_pert_amp`    migrated to `cfg%ocean%ic%eady_pert_amp`.
-      ! `eady_pert_seed`   migrated to `cfg%ocean%ic%eady_pert_seed`.
-      ! `ga_eta_amp`       migrated to `cfg%ocean%ic%ga_eta_amp`.
-      ! `ga_length_scale`  migrated to `cfg%ocean%ic%ga_length_scale`.
-      ! `ga_x_center`      migrated to `cfg%ocean%ic%ga_x_center`.
-      ! `ga_y_center`      migrated to `cfg%ocean%ic%ga_y_center`.
-      ! `wind_config`     migrated to `cfg%ocean%topo%wind_config`.
-      ! `ocean_max_depth` migrated to `cfg%ocean%topo%max_depth`.
-      ! `ocean_use_bt_cont_type`     migrated to `cfg%ocean%bt%use_cont_type`.
-      ! `ocean_bt_upstream_h_face`   migrated to `cfg%ocean%bt%upstream_h_face`.
-      ! `ocean_bt_cont_corr_bounds`  migrated to `cfg%ocean%bt%cont_corr_bounds`.
-      ! `ocean_edge_depth`  migrated to `cfg%ocean%topo%edge_depth`.
-      ! `ocean_slope_scale` migrated to `cfg%ocean%topo%slope_scale`.
-      ! `taux_magnitude`    migrated to `cfg%ocean%topo%taux_magnitude`.
-      ! `coriolis_beta`     migrated to `cfg%ocean%topo%coriolis_beta`.
-      ! `coriolis_y_ref`    migrated to `cfg%ocean%topo%coriolis_y_ref`.
-      ! `ocean_coriolis_form` migrated to `cfg%ocean%coriolis%form`
-      ! (PR-B1 first knob-group migration, proof of pattern).
-      ! `ocean_bdrag_form`           migrated to `cfg%ocean%bdrag%form`.
-      ! `ocean_bdrag_cd`             migrated to `cfg%ocean%bdrag%cd`.
-      ! `ocean_bdrag_r`              migrated to `cfg%ocean%bdrag%r`.
-      ! `ocean_bdrag_hbbl`           migrated to `cfg%ocean%bdrag%hbbl`.
-      ! `ocean_bdrag_bg_vel`         migrated to `cfg%ocean%bdrag%bg_vel`.
-      ! `ocean_bdrag_bbl_thick_min`  migrated to `cfg%ocean%bdrag%bbl_thick_min`.
-      ! `ocean_bdrag_bed_factor`     migrated to `cfg%ocean%bdrag%bed_factor`.
-      ! `ocean_continuity_h_min` migrated to `cfg%ocean%continuity%h_min`.
-      ! `ocean_continuity_ppm_limit_pos` migrated to
-      ! `cfg%ocean%continuity%ppm_limit_pos`.
-      ! `ocean_debug_bt_budget`         migrated to `cfg%ocean%debug%budget`.
-      ! `ocean_bt_correction_bc_pgf`    migrated to `cfg%ocean%bt%correction_bc_pgf`.
-      ! `ocean_bt_substep_drag`         migrated to `cfg%ocean%bt%substep_drag`.
-      ! `ocean_bt_correction_visc_rem`  migrated to `cfg%ocean%bt%correction_visc_rem`.
-      ! `ocean_enable_thermodynamics` migrated to
-      ! `cfg%ocean%thermo%enable_thermodynamics`.
-      ! `ocean_enable_ideal_age` migrated to
-      ! `cfg%ocean%tracers%enable_ideal_age`.
-         !! Use for circulation-pathway diagnostics + spurious
-         !! diapycnal-mixing validation against MOM6.
-
-      ! ---- Horizontal viscosity ----
-      ! `ocean_lateral_closure` migrated to `cfg%ocean%hvisc%lateral_closure`.
-      ! `ocean_c_smag`          migrated to `cfg%ocean%hvisc%c_smag`.
-      ! `ocean_c_leith`         migrated to `cfg%ocean%hvisc%c_leith`.
-      ! `ocean_kh_vel_scale`    migrated to `cfg%ocean%hvisc%kh_vel_scale`.
-      ! `ocean_ah_bg`           migrated to `cfg%ocean%hvisc%ah_bg`.
-      ! `ocean_ah_max`          migrated to `cfg%ocean%hvisc%ah_max`.
-      ! `ocean_smag_ah`         migrated to `cfg%ocean%hvisc%smag_ah`.
-      ! `ocean_smag_bi_const`   migrated to `cfg%ocean%hvisc%smag_bi_const`.
-      ! `ocean_nu_4_bg`         migrated to `cfg%ocean%hvisc%nu_4_bg`.
-      ! `ocean_nu_4_max`        migrated to `cfg%ocean%hvisc%nu_4_max`.
-      ! `ocean_direct_stress`  migrated to `cfg%ocean%vmix%direct_stress`.
-      ! `ocean_hmix_stress`    migrated to `cfg%ocean%vmix%hmix_stress`.
-      ! `ocean_kv_ml_invz2`    migrated to `cfg%ocean%vmix%kv_ml_invz2`.
-      ! `ocean_hmix_fixed`     migrated to `cfg%ocean%vmix%hmix_fixed`.
-      ! `ocean_harmonic_visc`  migrated to `cfg%ocean%vmix%harmonic_visc`.
-
-      ! `ocean_dt_therm_ratio` migrated to `cfg%ocean%vmix%dt_therm_ratio`.
-
-      ! `ocean_pgf_form`     migrated to `cfg%ocean%pgf%form`.
-      ! `ocean_gprime_gfs`   migrated to `cfg%ocean%pgf%gprime_gfs`.
-      ! `ocean_gprime_gint`  migrated to `cfg%ocean%pgf%gprime_gint`.
-      ! `ocean_gfs_scale`    migrated to `cfg%ocean%pgf%gfs_scale`.
-      ! `ocean_maxvel`       migrated to `cfg%ocean%pgf%maxvel`.
-      ! `ocean_nu_h` migrated to `cfg%ocean%hvisc%nu_h`.
-      ! `ocean_nu_4` migrated to `cfg%ocean%hvisc%nu_4`.
-      ! `n_inner`         migrated to `cfg%ocean%bt%n_inner`.
-      ! `auto_n_inner`    migrated to `cfg%ocean%bt%auto_n_inner`.
-      ! `cfl_bt_safety`   migrated to `cfg%ocean%bt%cfl_bt_safety`.
-      ! `ocean_bebt`      migrated to `cfg%ocean%bt%bebt`.
-      ! `ocean_bt_correction_h_weighted` migrated to
-      ! `cfg%ocean%bt%correction_h_weighted`.
-      ! `vmix_use_closure` migrated to `cfg%ocean%vmix%use_closure`.
-      ! `vmix_use_kpp`     migrated to `cfg%ocean%vmix%use_kpp`.
-
-      ! Ocean diag manager knobs migrated to `cfg%ocean%diag` —
-      ! `enabled`, `filename`, `dt_out`, `vgrid`, `z_levels`, `n_z_levels`.
+      ! Ocean configuration is grouped by concern below.
 
       type(ocean_config_t) :: ocean
-         !! Nested ocean knobs.  Per-concern sub-types live under here
-         !! (coriolis, thermo, bt, pgf, bdrag, hvisc, vmix, continuity,
-         !! topo, ic, diag).  PR-B1 migrates knobs from this struct's
-         !! flat fields into the nested form one group at a time —
-         !! callers go from `cfg%ocean_X` → `cfg%ocean%group%X`.
+         !! Nested ocean settings grouped by concern.
    end type config_t
 
    interface

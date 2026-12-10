@@ -44,19 +44,15 @@ module rdb_barotropic_substep
    !! η).  Stable on the gravity-wave eigenmode for
    !! `dt_inner · √(g·H) / dx ≤ 1`.
    !!
-   !! Performance footgun (still relevant): the η-update do-concurrent
-   !! uses four distinct `local()` face-thickness variables
-   !! (h_face_E/W/N/S) rather than reusing a single `h_face`.  gfortran
-   !! 15.1 + `-O3 -funroll-loops` was observed to corrupt the flux
-   !! divergence when h_face was reused across `if/else` branches.
-   !! See `feedback_gfortran_local_reassign.md` in claude memory.
+   !! The η-update uses distinct `local()` face-thickness variables for
+   !! east/west/north/south. Reusing one across branches miscompiled the
+   !! flux divergence with gfortran 15.1 at `-O3 -funroll-loops`.
    use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI
    use rdb_safe_math, only: safe_cos
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_bt_cont_type, only: find_uhbt, find_vhbt
-   ! rdb_coriolis_adv removed: cor was demoted to a plain f_corner(:,:) dummy
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_OPEN, OBC_CLAMPED, &
                                        OBC_TIDAL, OBC_CHAPMAN, OBC_PERIODIC, OBC_TRIPOLAR_FOLD
    use rdb_ocean_halo, only: ocean_halo_face_x, ocean_halo_face_y, &
@@ -506,7 +502,7 @@ contains
       !!      `(ζ + f) · v_perp - ∂(g·η + KE)/∂x` on the u-face.
       !!
       !! OBC dispatch: when `bc` is absent (existing callers), every
-      !! physical wall face is hard-zeroed (Phase 3 closure).  When
+      !! physical wall face is hard-zeroed. When
       !! `bc` is present, each edge dispatches on its tag:
       !!   OBC_WALL / default  -> hard zero (closed)
       !!   OBC_OPEN            -> Flather radiation with η_ext = 0
@@ -515,7 +511,7 @@ contains
       !!                          component carries energy out).
       !!
       !! The 21 fast-loop 2D array arguments are passed explicitly so a
-      !! march-in caller (Phase 3c) can supply wider shadow arrays while
+      !! march-in caller can supply wider shadow arrays while
       !! keeping the same arithmetic body unchanged.  At `bt_halo=0` every
       !! caller passes `bt_work%<field>` — same memory, bit-identical.
       type(hgrid_t), intent(in) :: grid
@@ -605,7 +601,7 @@ contains
          !! Barotropic relative vorticity at corners; written in Pass 1, read in Pass 2b/2c.
       real(wp), intent(in) :: f_corner(grid%nx_total + 1, grid%ny_total + 1)
          !! Coriolis parameter at corners (from coriolis_adv_t%f_corner); read-only.
-         !! Passed explicitly so a wide-halo caller (Phase 3c) can supply a
+         !! Passed explicitly so a wide-halo caller can supply a
          !! wide f_corner without touching the arithmetic body.
       type(ocean_bc_state_t), intent(inout), optional :: bc
          !! `intent(inout)` so the routine can update the persistent
@@ -623,11 +619,11 @@ contains
          !! Optional equilibrium-tide elevation (m); when present the PGF
          !! drives grad(eta - eta_forcing).  Absent => bit-identical.
       integer, intent(in), optional :: bt_halo
-         !! Wide-halo march-in width (Phase 3c).  When > 0 the caller has
+         !! Wide-halo march-in width. When > 0 the caller has
          !! supplied wide shadow arrays and `grid` has nghost = nghost + bt_halo.
          !! The mid-substep u exchange is absorbed and the per-substep group
          !! exchange is replaced by one wide exchange every `bt_halo/2` substeps.
-         !! Absent or 0 => v1 per-substep exchange path (bit-identical).
+         !! Absent or 0 => per-substep exchange path (bit-identical).
 
       integer :: i, j, n, nx, ny, gw
       logical :: tide_on
@@ -814,12 +810,8 @@ contains
          end do
       end if
 
-      ! Physical-wall geometry: face indices + the interior column
-      ! adjacent to each wall.  Computed up front so the Chapman BC
-      ! branch below (which reads `bt_eta(i_w_int, …)` etc.) doesn't
-      ! pick up uninitialised values — used to live below the BC
-      ! block and segfaulted on multicore stdpar with even one OBC
-      ! edge set to OBC_CHAPMAN.
+      ! Compute physical-wall face and adjacent interior indices before
+      ! the Chapman branch reads the corresponding `bt_eta` values.
       i_w_face = grid%nghost + 1
       i_e_face = grid%nghost + grid%nx_phys + 1
       j_s_face = grid%nghost + 1
@@ -1708,8 +1700,8 @@ contains
                ! zeroes them.
                bt_ubt(ilo_c, j) = 0.0_wp
                bt_ubt(ihi_c + 1, j) = 0.0_wp
-               ! Physical-wall closure — dispatch on bc tag.  Default
-               ! (OBC_WALL) keeps the Phase 3 hard zero; OBC_OPEN applies
+               ! Physical-wall closure — dispatch on bc tag. Default
+               ! (OBC_WALL) hard-zeroes; OBC_OPEN applies
                ! Flather radiation with η_ext = 0.  Outward-normal sign
                ! convention: west wall outward = -x (so u_wall < 0 for
                ! a west-going wave with η > 0); east wall outward = +x.

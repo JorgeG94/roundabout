@@ -1,18 +1,10 @@
-!! Constant-coefficient Laplacian horizontal viscosity on the ocean
-!! C-grid.  Baseline closure for the dynamical core — gives a flat
-!! `nu_h` momentum diffusion that damps grid-scale gravity-wave noise
-!! and keeps the unsplit driver bounded.  Phase 5a / 5b will plug
-!! Leith and Smagorinsky scaled `nu_h` fields into the same compute
-!! kernel — the apply step is the same forward-Euler accumulation
-!! regardless of closure.
+!! Horizontal momentum viscosity on the ocean C-grid. Supports scalar
+!! and flow-aware Laplacian operators, MOM6-style stress divergence,
+!! anisotropy, and biharmonic composition.
 module rdb_ocean_horizontal_viscosity
-   !! Carries the closure parameters and per-step tendency workspace
-   !! for the Laplacian horizontal-momentum-viscosity kernel.  Sits
-   !! alongside `rdb_ocean_lateral_mix` (which holds the
-   !! variable-coefficient state for Leith/Smag closures): this module
-   !! is the *kernel*, that one is the *closure*.  Phase Tier-1 ships
-   !! the constant-`nu_h` variant; later phases will read coefficients
-   !! out of `ocean_lateral_mix_t%ah_face_*` and replace the scalar.
+   !! Holds the parameters and per-step tendency workspace for horizontal
+   !! momentum viscosity. `rdb_ocean_lateral_mix` provides the optional
+   !! flow-aware face coefficients consumed by this module.
    !!
    !! Each compute pass writes a per-face tendency
    !! (`du_visc`, `dv_visc`); the apply step adds `dt * tendency` onto
@@ -20,13 +12,11 @@ module rdb_ocean_horizontal_viscosity
    !! matches Coriolis and PGF — additive tendency buffers keep the
    !! SSP-RK2 driver simple (order between applies doesn't matter).
    !!
-   !! Wall handling: at the four C-grid wall faces the tendency is
-   !! forced to zero.  Interior faces use the standard 5-point
-   !! Laplacian stencil on the face velocity itself (no thickness
-   !! weighting — Phase 5+ adds the `h * A * grad u` flux-form once
-   !! variable-thickness conservation matters).
+   !! The velocity-Laplacian operator uses a five-point stencil and
+   !! zeroes tendencies on closed wall faces. The stress-divergence
+   !! operator uses thickness-weighted stresses and wet masks.
    !!
-   !! MOM6 stress-divergence path (`stress_tensor = .true.`, spec PR2):
+   !! MOM6 stress-divergence path (`stress_tensor = .true.`):
    !! instead of the velocity Laplacian the kernel assembles a
    !! thickness-weighted stress and takes its divergence:
    !!   tension   `str_xx = A_T·(du/dx − dv/dy)·h_T`   (T-cell)
@@ -85,8 +75,8 @@ module rdb_ocean_horizontal_viscosity
          !! True between `init` and `destroy`.  Tracks GPU device
          !! attachment too — prefer this to `allocated(...)`.
       real(wp) :: nu_h = 0.0_wp
-         !! Constant Laplacian horizontal viscosity (m^2/s).  Phase
-         !! Tier-1 default is zero (kernel becomes a no-op); set
+         !! Constant Laplacian horizontal viscosity (m^2/s). Zero
+         !! disables this contribution; set
          !! positive to enable damping.  Numerical-stability cap:
          !! `nu_h * dt * (1/dx^2 + 1/dy^2) <= 0.5`.
       logical :: bound_thin_layer = .false.
@@ -103,8 +93,8 @@ module rdb_ocean_horizontal_viscosity
          !! thickness-weighted stress-divergence operator
          !! `diffu = (1/(h_u+h_neglect))·∇·(h·A·∇u)` with a per-cell
          !! CFL viscosity limiter and `wet_*` coast-masking instead of
-         !! the velocity Laplacian `A·∇²u`.  Default false ⇒
-         !! bit-identical to the historical kernel.  See the module
+         !! the velocity Laplacian `A·∇²u`. Default false selects
+         !! the velocity-Laplacian operator. See the module
          !! header for the operator form.
       logical :: biharm_stress = .false.
          !! Stress path only.  Fold the biharmonic INTO the stress tensor
@@ -764,10 +754,9 @@ contains
       ! assumed-shape-ok: forwarded straight to explicit-shape impl dummies,
       ! never indexed here (outer-shim source-selection layer, SPEC S3).
       real(wp), intent(in) :: u(:, :, :), v(:, :, :), h(:, :, :)
-         !! Velocity/thickness source arrays — the prognostic components on
-         !! the historical path, the `u_av` time-mean family under
-         !! `split_scheme = "pred_corr"` (MOM6 evaluates horizontal_viscosity
-         !! on `u_av`/`h_av`).
+         !! Prognostic velocity and thickness fields under `ssp_rk2`;
+         !! under `pred_corr`, the driver passes the `u_av`/`v_av`/`h_av`
+         !! step means, matching MOM6.
       type(ocean_lateral_mix_t), intent(in), optional :: lateral_mix
       real(wp), intent(in), optional :: dt
          !! Outer (or RK2-stage) time step.  Required when

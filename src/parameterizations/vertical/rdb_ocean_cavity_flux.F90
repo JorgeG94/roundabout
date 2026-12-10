@@ -80,10 +80,10 @@
 !! the top of the column, which is the whole point.
 !!
 !! **Salt — and why it is not the same construction.**  Melting adds
-!! freshwater MASS the Boussinesq column does not yet carry (that is
-!! Phase 3).  Emulate the dilution with a salt flux and the fixed-mass
-!! equivalent is exact, not approximate.  For a column of mass `M` per
-!! unit area receiving mass `m` at salinity `S_i`:
+!! freshwater MASS the Boussinesq column does not yet carry. Emulate the
+!! dilution with a salt flux; the fixed-mass equivalent is exact. For a
+!! For a column with mass `M` per unit area receiving mass `m` at
+!! salinity `S_i`:
 !!
 !!     d(M*S)/dt = m*S_i ,   dM/dt = m
 !!  => M*dS/dt = m*S_i - S*m = -m*(S - S_i)
@@ -100,24 +100,20 @@
 !! sloppiness: `S_far - s_ice ~ 34 g/kg` is O(1) of the salinity itself,
 !! while `T_w - T_b` is a few hundredths of a degree, so the dropped heat
 !! term is `m/(rho_w*gamma_t) ~ 1e-3` of `q_ocean` — a 0.1 % correction
-!! that belongs with the real-mass PR, whereas the salt term is the
+!! omitted by the virtual formulation, whereas the salt term is the
 !! entire meltwater buoyancy signal and cannot wait for it.
 !!
-!! NOTE the prototype's `column_demo.py` removes `f_turb = rho_w*gamma_s*
-!! (S_w - S_b) = m_mass*(S_b - s_ice)` instead.  That is the salt flux
-!! ACROSS the interface, not the dilution equivalent — it omits the
-!! meltwater that in reality returns to the column carrying `S_b`, and so
-!! under-freshens by `(S_b - s_ice)/(S_far - s_ice)`.  That demo is
-!! explicitly not part of the oracle (its README: "for reading"); the
-!! identity above is what the ocean's fixed-mass salinity equation
-!! requires, and it is what the budget test asserts.
+!! Do not substitute the interfacial turbulent salt flux
+!! `rho_w*gamma_s*(S_w - S_b) = m_mass*(S_b - s_ice)`: it omits the
+!! meltwater returning to the column at `S_b`, under-freshening by
+!! `(S_b - s_ice)/(S_far - s_ice)`. The fixed-mass budget requires the
+!! dilution-equivalent flux above.
 !!
-!! ## Phase 3 — REAL freshwater MASS (`[ocean.cavity_melt] freshwater`)
+!! ## Real freshwater mass (`[ocean.cavity_melt] freshwater`)
 !!
 !! `freshwater = "virtual"` is the default and everything above is what
 !! runs.  `freshwater = "mass"` moves the meltwater as a real Boussinesq
-!! VOLUME instead.  The derivation, in full, because every sign and
-!! every omitted term below is load-bearing.
+!! volume instead.
 !!
 !! ### Which density converts kg to m
 !!
@@ -339,15 +335,11 @@ module rdb_ocean_cavity_flux
       !! Thickness (m) a clamped top-layer WITHDRAWAL is allowed to leave
       !! behind — one full marker ABOVE `H_VANISHED`, not on it.
       !!
-      !! `H_VANISHED` is the D4 skip/merge MARKER, and every gate in the
-      !! tree tests it with a strict `>`: a layer sitting exactly ON the
-      !! marker reads as VANISHED.  So clamping a melt or compensation
-      !! withdrawal to `H_VANISHED` exactly — which is what these kernels
-      !! used to do, with an in-line comment arguing for landing on the
-      !! marker — hands every downstream operator a layer it treats as
-      !! empty: deposits into it are refused and its diffusion faces are
-      !! closed, so it silently drops out of tracer transport.  One ulp
-      !! above the marker it stays live.
+      !! Every live-layer gate uses strict `>`; a layer at `H_VANISHED`
+      !! is therefore treated as vanished. Clamping a withdrawal to that
+      !! value would refuse deposits and close diffusion faces, dropping
+      !! the layer from tracer transport. The written value must stay
+      !! above the marker.
       !! A clamped withdrawal is already a fail-loud condition
       !! (`cavity_mass_thin_is_fatal`), but the abort happens AFTER the
       !! state is written, so the value written has to survive being read.
@@ -889,7 +881,7 @@ contains
    end function cavity_melt_status_is_fatal
 
    ! ======================================================================
-   ! Phase 3 — real freshwater MASS
+   ! Real freshwater mass
    ! ======================================================================
 
    pure subroutine cavity_melt_thickness_pair(h0, dh, hn, thin)
@@ -923,10 +915,8 @@ contains
          ! `min(h0, ...)` takes only what sits ABOVE the floor: a
          ! column already at or below it has its withdrawal REFUSED
          ! (`hn = h0`, `dh = 0`) rather than turned into a deposit.
-         ! Clamping `hn` UP to the floor there would invent mass the
-         ! tracked source does not name — a worse failure than the
-         ! one being prevented, and it is what the unconditional
-         ! `hn = marker` form used to do.
+         ! Setting `hn` to the floor there would invent mass the tracked
+         ! source does not name.
          !
          ! Gated on `dh < 0` for the same reason: a MELTING column
          ! (`dh >= 0`) is adding mass, and a thin result then means
@@ -1706,11 +1696,9 @@ contains
       call cavity_flux_fill_impl(nx, ny, cav%s_ice, cav%active, cav%melt, cav%q_ocean, &
                                  cav%s_far, sf%heat_cavity, sf%salt_cavity)
 
-      ! The filler's own obligations (PR-12 fill contract): latch the
-      ! has_* flags HOST-side, never from a device reduction.  They stay
-      ! latched for the rest of the run — the melt rate can legitimately
-      ! pass through zero, and un-latching there would change the
-      ! apply-path operand count mid-run.
+      ! Latch the has_* flags on the host, never from a device reduction.
+      ! Keep them latched for the run: melt can reach zero, but changing
+      ! the flags would alter the apply-path operand count.
       sf%has_heat = .true.
       sf%has_salt = .true.
 

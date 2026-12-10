@@ -214,19 +214,7 @@ contains
       if (status /= int(OCEAN_STATUS_OK, c_int)) return   ! already destroyed
       g_handle_live = .true.
 
-      ! ---- Setup (P2.4) — driver_run_ocean's exact 21-stage sequence,
-      ! via the shared engine. Single-rank: compute_rank=0, compute_size=1
-      ! (defaults); no restart on the C ABI yet (a future phase's concern,
-      ! not silently dropped — `engine_setup`'s `restart_file` is simply
-      ! not passed here). This is where the API used to run its OWN
-      ! independent 9-stage subset (configure_ocean_metrics/_forcing/
-      ! _drag/_vmix/_lateral/_pgf/_bt/_bt_split/_land_mask only) — every
-      ! other stage (bc/diag/hdiff/porous/p_surf/sponge/tides/tracers/
-      ! wave_drag/wetdry/dataovr/halo_init) is now reachable through here
-      ! too. No geometry staged on this single-call path (P2.5's
-      ! rdb_ocean_create_pending + rdb_ocean_stage_* do that) — so
-      ! engine_setup falls through to its ordinary config-driven path,
-      ! byte-identical to before P2.5. ----
+      ! Initialize the handle through the shared, config-driven engine setup.
       call complete_ocean_create(c_handle, h, status)
       handle_out = c_handle   ! c_null_ptr iff complete_ocean_create failed
    end function rdb_ocean_create_from_string
@@ -871,14 +859,10 @@ contains
 
    function rdb_ocean_step(c_handle, n_steps) result(status) &
       bind(c, name="rdb_ocean_step")
-      !! Advance `n_steps` fixed-`dt` (`cfg%dt_fixed`) outer steps via the
-      !! shared `engine_step` / `engine_step_ice` / `engine_step_finalize`
-      !! sequence (P2.4 + P2.4b) — the SAME calls `driver_run_ocean`'s time
-      !! loop makes: the dyn-core advance, then sea-ice per-step physics
-      !! (`engine_step_ice` — a no-op when `[ocean.ice] enable = .false.`,
-      !! so this is bit-identical to before P2.4b for every non-ice config),
-      !! then surface-flux-component assembly / the diag step. `n_steps <=
-      !! 0` is a successful no-op (mirrors an empty range, not an error).
+      !! Advance `n_steps` fixed-`dt` outer steps. Each step advances the
+      !! dyn-core, runs sea-ice physics, then assembles surface fluxes and
+      !! diagnostics. Sea-ice physics is a no-op when disabled.
+      !! `n_steps <= 0` is a successful no-op.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: n_steps
       integer(c_int) :: status
@@ -1434,14 +1418,7 @@ contains
 
    function rdb_ocean_get_q_heat_ptr(c_handle, ptr, nx, ny, gen) result(status) &
       bind(c, name="rdb_ocean_get_q_heat_ptr")
-      !! Net surface heat flux (W/m^2): `h%state%surface_flux%Q_heat`. P2
-      !! called this the "STANDALONE `sf` slot" (a separate, minimally-
-      !! seeded object from `ocean_state%surface_flux`) because the P1
-      !! step call never ran `ocean_surface_flux_assemble`. P2.4 unifies
-      !! setup+step across all three callers via the shared engine
-      !! (`rdb_ocean_engine`), so `rdb_ocean_step` now DOES run the
-      !! assembler (via `engine_step_finalize`) against this SAME field —
-      !! a write here is live-consumed the same way the driver's is.
+      !! Net surface heat flux (W/m^2): `h%state%surface_flux%Q_heat`.
       !! Shape `(nx_total, ny_total)`.
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
@@ -1463,8 +1440,7 @@ contains
 
    function rdb_ocean_get_q_salt_ptr(c_handle, ptr, nx, ny, gen) result(status) &
       bind(c, name="rdb_ocean_get_q_salt_ptr")
-      !! Net surface salt flux: `h%state%surface_flux%Q_salt` — see
-      !! `rdb_ocean_get_q_heat_ptr` for the P2.4 unification note.
+      !! Net surface salt flux: `h%state%surface_flux%Q_salt`.
       !! Shape `(nx_total, ny_total)`.
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
@@ -1926,9 +1902,8 @@ contains
 
    function rdb_ocean_set_heat_flux(c_handle, q_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_heat_flux")
-      !! Overwrite net surface heat flux `h%state%surface_flux%Q_heat`
-      !! (W/m^2) on the physical interior, narrow-push. See
-      !! `rdb_ocean_get_q_heat_ptr` for the P2.4 unification note.
+      !! Overwrite `h%state%surface_flux%Q_heat` (W/m^2) on the physical
+      !! interior, narrow-push.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: q_data(nx_p, ny_p)
@@ -1960,9 +1935,8 @@ contains
 
    function rdb_ocean_set_salt_flux(c_handle, q_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_salt_flux")
-      !! Overwrite net surface salt flux `h%state%surface_flux%Q_salt` on
-      !! the physical interior, narrow-push. See
-      !! `rdb_ocean_get_q_heat_ptr` for the P2.4 unification note.
+      !! Overwrite `h%state%surface_flux%Q_salt` on the physical interior,
+      !! narrow-push.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: q_data(nx_p, ny_p)

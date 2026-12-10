@@ -1,49 +1,11 @@
 !! Ocean vertical-coordinate + ALE remap state.
 module rdb_ocean_vcoord
-   !! Holds the vertical-coordinate configuration and the per-step
-   !! target grid that the ALE remap step relamps `multilayer.h_layer`
-   !! + every `multilayer.tracers(t)%c` onto.  The coastal path has
-   !! `VCOORD_SIGMA`, `VCOORD_ZSIGMA`, `VCOORD_ZSTAR`, `VCOORD_ZSTAR_SIGMA`,
-   !! `VCOORD_ZSTAR_FULL` plus `rdb_remap_column`; this module is the
-   !! C-grid counterpart for the ocean dynamical core.
-   !!
-   !! Phase 5g build-out status (this commit, Layer 2):
-   !!
-   !!   - `target_h(nx, ny, nz_ml)` is allocated on init + bound to the
-   !!     device via `enter_data` / `exit_data`.
-   !!   - `compute_target_h(this, total_h, eta)` populates `target_h`
-   !!     per the current `coord_type`.  Working bodies:
-   !!       VCOORD_EULERIAN_Z  — H · dsig(k)  (η ignored)
-   !!       VCOORD_SIGMA       — (H + η) · dsig(k)
-   !!       VCOORD_ZSTAR       — MOM6 z*: the z_fixed nominal profile
-   !!                            dilated by (H + η)/H over bed fillers
-   !!       VCOORD_ZSIGMA      — smoothstep blend(sigma, fixed z-levels)
-   !!       VCOORD_ZSTAR_SIGMA — smoothstep blend(sigma, z*-lite)
-   !!       VCOORD_ZSTAR_FULL  — per-column z_ref + vanishing-layer floors
-   !!   - `build_zref_full(this, h_bed)` populates `z_ref(:, :, 0:nz_ml)`
-   !!     per column from local bathymetry.  Call once at init (or any
-   !!     time the bathymetry changes); the per-step `compute_target_h`
-   !!     then walks the cached `z_ref` table.
-   !!   - Driver call site (remap kernel invocation between slow stages
-   !!     in `ocean_dyn_step_split`) is NOT wired yet —
-   !!     simulation state is untouched.  External callers can invoke
-   !!     `compute_target_h` / `build_zref_full` to inspect the target
-   !!     grid without advancing dynamics.
-   !!
-   !! Collaborator hand-off — remaining Phase 5g work (Layer 3):
-   !!   1. Driver wiring in `ocean_dyn_step_split`: call
-   !!      `compute_target_h(total_h_2d, dyn%bt_work%bt_eta)` then invoke the
-   !!      remap kernel on `multilayer.h_layer` + each `tracers(t)%c`
-   !!      + face velocities.  Recompute `bt_eta` from the new sum of
-   !!      `h_layer - bt_H_ref`.
-   !!   2. Face-velocity remap adapter — MOM6 reconstructs u at centres,
-   !!      remaps, then projects back to faces with a divergence-free
-   !!      correction.  Donor-cell on `(h·u)_face` is the simpler
-   !!      fallback.
-   !!   3. `VANISHING_LAYER_TOL`-gated CWC for `VCOORD_ZSTAR_FULL`,
-   !!      lifted from the coastal multilayer kernels.
-   !!
-   !! See `docs/ROADMAP_OCEAN.md` Phase 5g for the full scope.
+   !! Stores vertical-coordinate configuration and target layer
+   !! thicknesses for the ocean ALE remap. Coordinate families share
+   !! the target-grid dispatcher; density-space coordinates also use
+   !! tracer and EOS state. Lagrangian coordinates retain the current
+   !! layer thicknesses, while other targets are built from geometry,
+   !! bathymetry, and free-surface state as required by the family.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &

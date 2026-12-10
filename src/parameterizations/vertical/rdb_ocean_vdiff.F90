@@ -526,8 +526,8 @@ contains
       !! bit-identical no-op.
       !!
       !! `visc_rem_u(nu, nv, nz)` / `visc_rem_v(nu, nv, nz)` — optional
-      !! viscous-remnant γ_k output (the `bt_work%visc_rem_u/v` seam,
-      !! PR-19).  Both present ⇒ the SAME already-factorized tridiagonal
+      !! viscous-remnant γ_k output (`bt_work%visc_rem_u/v`). Both
+      !! present ⇒ the SAME already-factorized tridiagonal
       !! solved a second time with RHS ≡ 1, written into these arrays
       !! (see `diffuse_velocity_columns_impl`).  Absent ⇒ no remnant
       !! work is done and the momentum answer is unperturbed
@@ -598,11 +598,8 @@ contains
          !! is deliberately NO defaulted value: the one rho0 of record is
          !! `[ocean.ic] rho_0` -> `eos%rho0`, which the production call
          !! site hands over as `surface_stress%rho0`
-         !! (`configure_ocean_reference_density`).  Omitting it WITH the
-         !! fold active is a wiring bug and fails loud — it used to fall
-         !! back to a silent literal 1035, which is how a run configured at
-         !! a different rho_0 could fold its wind stress in on the wrong
-         !! one.
+         !! (`configure_ocean_reference_density`). Omitting it with the
+         !! fold active is a wiring error and fails loud.
       real(wp), intent(inout), optional :: visc_rem_u(grid%nx_total + 1, grid%ny_total, ms%nz_ml)
       real(wp), intent(inout), optional :: visc_rem_v(grid%nx_total, grid%ny_total + 1, ms%nz_ml)
          !! Explicit-shape for the reason spelled out on the argument list
@@ -1138,24 +1135,13 @@ contains
       !! `h_layer` is untouched.  Per-tracer
       !! `do_vertical_diffusion` flag gates participation.
       !!
-      !! Diffusivity dispatch — three cases:
-      !!   1. `ks_source` absent -> single-source legacy path: one
-      !!      factorize from `kt_source` (3D, interface-located) if
-      !!      present, else the scalar `K_v_tracer` fallback; ALL
-      !!      tracers use it.  Every existing caller lands here ⇒
-      !!      bit-identical to the pre-PR-20 behaviour.
-      !!   2. `ks_source` present, `kt_source` absent -> programming
-      !!      error, fail loud (a caller that supplies salt but not
-      !!      heat has a bug — MOM6 guards the same pairing).
-      !!   3. Both present -> two passes, same buffers reused: pass 1
-      !!      factorizes `kt_source` and applies it to temperature
-      !!      only; pass 2 factorizes `ks_source` (overwriting the
-      !!      same `a_diag_t`/`b_diag_t`/`c_diag_t` buffers — no new
-      !!      scratch) and applies it to salinity AND every other
-      !!      registered passive tracer.  This is MOM6's `Kd_salt`
-      !!      convention — "the diapycnal diffusivity of salt AND
-      !!      PASSIVE TRACERS" — so passives follow salt,
-      !!      not heat.
+      !! Diffusivity dispatch:
+      !!   * Without `ks_source`, use `kt_source` or the scalar fallback
+      !!     for all tracers.
+      !!   * `ks_source` without `kt_source` is a programming error.
+      !!   * With both, factorize separately for temperature and for
+      !!     salinity plus passive tracers (MOM6 `Kd_salt` convention),
+      !!     reusing the same tridiagonal buffers.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vdiff_t), intent(inout) :: this
       type(multilayer_state_t), intent(inout) :: ms
@@ -1191,10 +1177,9 @@ contains
       ! The tridiagonal is tracer-independent (depends only on kv/h/dt),
       ! so build + Thomas-factorize it ONCE per diffusivity field; every
       ! tracer sharing that field then reuses the factored coefficients.
-      ! Saves rebuilding the matrix (the face_thick-heavy part) per
-      ! tracer — the win grows with the tracer count.  Case 3 pays two
-      ! factorizations (heat, then salt+passives) instead of one; case 1
-      ! is the literal pre-PR-20 single-factorize path, unchanged.
+      ! Reuse avoids rebuilding the face-thickness-dependent matrix for
+      ! each tracer. Case 3 factorizes twice (heat, then salt and
+      ! passives); the single-source path factorizes once.
       if (use_source) then
          call build_factorize_tracer_matrix(nx, ny, nz, this%use_harmonic, dt, &
                                             kt_source, ms%h_layer, &
@@ -1907,8 +1892,8 @@ contains
                ! already zeroes `tau` on every covered face at its source
                ! (`ocean_surface_stress_apply_cover`, face-for-face the same
                ! OR rule as `top_drag_fill_face_cover_impl`) — kept so the
-               ! fold stays correct STANDALONE against a future forcing path
-               ! that writes `tau` after the configure-time mask.
+               ! fold remains correct if a caller supplies `tau` after
+               ! the configure-time mask.
                if (do_stress) then
                   wind_open = 1.0_wp
                   if (do_top) wind_open = 1.0_wp - cover_face(i, j)

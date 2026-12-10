@@ -1,136 +1,31 @@
 !! Sea-ice slot (SIS2-derived scheme and the scheme-neutral aggregates).
 module rdb_ice_state
-   !! Gated `ocean_sea_ice_t` slot for the SIS2-derived sea-ice model
-   !! (`PLAN_SEA_ICE.md`).  PR 0 was plumbing only; PR 1 added the first
-   !! prognostic array — the ocean-side frazil supercooling accumulator
-   !! `frazil_heat` (filled by `rdb_ice_frazil`) plus its heat-budget
-   !! contributor array.  PR 2 added the enthalpy library
-   !! (`rdb_ice_enthalpy`).  PR 3a lands the Winton column prognostics:
-   !! `part_size`, `m_ice`, `m_snow`, `enth_ice`, `enth_snow`, `sal_ice`
-   !! — driven only by the new `rdb_ice_column` test suite (nothing in
-   !! the driver calls the column kernels yet).  A run with
-   !! `[ocean.ice] enable = false` (the default) never calls into
-   !! this module beyond the parent gates, so existing configurations
-   !! stay byte-identical.
+   !! State slot for the SIS2-derived and CICE-port sea-ice schemes.
+   !! `ocean_sea_ice_t` owns the prognostics and interface arrays for
+   !! thermodynamics, atmosphere/ocean coupling, category transport,
+   !! ITD, EVP, and diagnostics; CICE and C-grid EVP have separate
+   !! embedded state slots.
    !!
-   !! PR 3b lands the ocean<->ice coupling seam: `rdb_ice_frazil_uptake`
-   !! spends the frazil bank as new category-1 ice (`m_frozen_diag`) and
-   !! `rdb_ice_ocean_coupler` refreshes the surface `Q_salt` field from
-   !! the resulting brine-rejection rate (`salt_flux_diag`) — both new
-   !! fields below.
+   !! With `[ocean.ice] enable = false` (the default), ice kernels do not
+   !! run and the slot's arrays remain unallocated or at their
+   !! placeholders. Optional transport and dynamics workspaces are
+   !! allocated before device mapping only when their features are on.
    !!
-   !! PR 3c lands the coupleable atmospheric-forcing seam
-   !! (`atm_sf0`/`atm_dsfdt`/`atm_sw_dn`, filled by `rdb_ice_atm_forcing`),
-   !! the ocean->ice basal-flux field (`fb`, filled by
-   !! `rdb_ice_basal_flux`, which also samples the `sst_seam`/`ssurf_seam`/
-   !! `tfw_seam` scratch reused by `rdb_ice_thermo_driver`), the column's
-   !! per-category scratch outputs (`tsurf_out`/`h2o_ocn_to_ice`/
-   !! `h2o_ice_to_ocn`/`heat_to_ocn`/`sw_thru`), and the melt-side
-   !! ocean-coupling diags `heat_flux_diag`/`m_melt_diag` (parallel to
-   !! `salt_flux_diag`/`m_frozen_diag`) that `rdb_ice_ocean_coupler`'s
-   !! `ice_ocean_heat_flux` and the driver's resume fold consume.
+   !! SIS2 supports two category modes. With `ncat = 1`, ice and snow
+   !! masses are per unit cell area and `part_size` is not maintained.
+   !! With `ncat > 1`, `part_size` stores category concentration
+   !! (`sum(part_size) = 1`, with category 0 as open water), and category
+   !! masses are per unit ice-covered area. Enthalpy and salinity remain
+   !! per-mass quantities in both modes.
    !!
-   !! PR 4a lands the multi-category ITD: `h_lim`/`mh_lim` (SIS2 category
-   !! thickness/mass bounds, `ice_itd_category_bounds`, THIS module) and the
-   !! `fb_part_sum` scratch (the `rdb_ice_thermo_driver` fb-cover snapshot).
-   !! Mirrors `ocean_meke_t` (the default-off, gated- allocation,
-   !! restart-persistent precedent). PR-58 adds an optional `hlim_cfg`
-   !! override of the bin edges (`ice_itd_category_bounds`'s `hlim_vals`
-   !! dummy) — see `hlim_cfg` below.
+   !! For SIS2 EVP coupling, `tau_ocn_x/y` carry the exact blended stress
+   !! written to the ocean stress slot. The host-only `tau_ocn_valid`
+   !! flag distinguishes a carried blend from a fresh or older restart,
+   !! so resume copies the saved value instead of rebuilding it from
+   !! concentrations that may have changed.
    !!
-   !! PR 4b lands horizontal category transport (`rdb_ice_transport`):
-   !! `u_ice`/`v_ice` (C-grid face velocities, persistent, allocated
-   !! whenever the ice slot is live — PR 5's EVP dynamics will fill them
-   !! instead of the v1 ocean-surface-velocity sampler) and the
-   !! transport-only scratch workspace (`mca_ice`/`mca_snow`,
-   !! `uh_ice`/`vh_ice`/`uh_snow`/`vh_snow`, `htot_work`/`hl_x_work`/
-   !! `hr_x_work`/`hl_y_work`/`hr_y_work`/`uhtot_work`/`vhtot_work`)
-   !! allocated ONLY when
-   !! `[ocean.ice] transport = true` (the `this%transport` flag,
-   !! set from config before `init`, mirrors `enable`/`ncat`). Later
-   !! rungs: PR 5 C-grid EVP dynamics (replaces the u_ice/v_ice filler).
-   !!
-   !! PR 5 lands C-grid EVP rheology (`rdb_ice_evp`): `dynamics` (master
-   !! flag, set from config before `init` like `transport`) gates the
-   !! driver's `ice_evp_step` call (which now WRITES `u_ice`/`v_ice`
-   !! instead of the transport sampler) and turns on the stress fields
-   !! `str_d`/`str_t` (T-cells) + `str_s` (corners) — the H&D (1997)
-   !! divergence/tension/shear stress tensor components, persistent +
-   !! restart-carried. `tau_a_x`/`tau_a_y` are a configure-time snapshot
-   !! of the wind stress felt by the ice (no ice-specific bulk drag law,
-   !! D7); `fxoc`/`fyoc` are the subcycle-averaged ice->ocean stress that
-   !! `ice_ocean_stress_flux` (`rdb_ice_ocean_coupler`) blends into
-   !! `ocean_surface_stress_t%tau_x/tau_y` by concentration. All seven
-   !! fields are allocated UNCONDITIONALLY whenever the ice slot is live
-   !! (same contract as `u_ice`/`v_ice` — cheap 2-D arrays), zero-init.
-   !!
-   !! PR 63 closes the resume hole PR 5 documented (F4): `fxoc`/`fyoc`
-   !! restart-carry the subcycle-averaged drag, but `ice_ocean_stress_flux`
-   !! blends it against the PRE-thermo `ci` of that same step, and the
-   !! checkpoint only ever sees the POST-thermo `ci` — so reconstructing
-   !! the blend at resume from the checkpointed masses gives a different
-   !! answer whenever thermo/transport changed `ci` after the blend.
-   !! `tau_ocn_x`/`tau_ocn_y` mirror the exact blended value
-   !! `ice_ocean_stress_flux` last wrote into
-   !! `ocean_surface_stress_t%tau_x/tau_y` — restart-carried, so the
-   !! resume path COPIES it instead of recomputing it (formula-agnostic:
-   !! the carry stays exact under any future change to the blend
-   !! formula). `tau_ocn_valid` is the host-only "was a blend ever
-   !! written" flag (0.0 fresh run / pre-PR-63 checkpoint, 1.0 otherwise)
-   !! — SIS2's `query_initialized('stress_mag')` fallback idiom
-   !! (`ice_type.F90:264`, `ice_model.F90:2410`), needed because an
-   !! unconditional copy on a fresh run would hand the ocean a zeroed
-   !! wind stress on step 1. See `ice_ocean_stress_resume_apply`
-   !! (`rdb_ice_ocean_coupler`).
-   !!
-   !! **Two-mode convention (`part_size`/`m_ice`/`m_snow`), load-bearing.**
-   !! `ncat == 1` is the LEGACY LUMPED mode landed by PR 3b/3c:
-   !! `part_size` is never maintained (`part_size(:,:,0)=1` forever,
-   !! category 1 unused), and `m_ice`/`m_snow`/`enth_ice`/`enth_snow`/
-   !! `sal_ice` are per unit CELL area. All existing code paths
-   !! (`ice_frazil_uptake_impl`, the ncat=1 `ice_thermo_driver_reduce_impl`)
-   !! run byte-for-byte unchanged under this mode — bit-identity with PR 3c
-   !! is guaranteed BY CONSTRUCTION (dispatch happens only at the three
-   !! shim points in `rdb_ice_frazil_uptake`/`rdb_ice_thermo_driver`/
-   !! `rdb_ice_itd`, never inside a kernel).  `ncat > 1` is the SIS2 ITD
-   !! mode (PR 4a): `part_size` is LIVE (Σ_cat part_size = 1, category 0 =
-   !! open water), and `m_ice`/`m_snow` become per unit ICE-COVERED-area
-   !! intensive quantities (SIS2 `mH_ice`/`mH_snow`) — the frazil uptake
-   !! annexes open water into an occupied/thinnest category
-   !! (`ice_frazil_uptake_multicat_impl`), the thermo-driver reduce
-   !! part-weights the per-cell diags, and `ice_adjust_categories`
-   !! (`rdb_ice_itd`) restores the ITD (whole-category "move all of it"
-   !! shift, `SIS_transport.F90:611-891`) once per thermo window.
-   !! `enth_ice`/`enth_snow`/`sal_ice` stay per-MASS intensive in BOTH
-   !! modes (unchanged meaning). Restart files written by PR-3c at
-   !! ncat>1 carry the OLD lumped meaning — the feature branch is
-   !! unreleased, so this break is accepted (not carried forward).
-   !!
-   !! PR 26 lands the snowfall source term: `has_snowfall` (host-side
-   !! dispatch gate, latched from `[ocean.ice] snowfall /= 0` before
-   !! `init`, mirrors `transport`/`dynamics`), the fourth atmospheric-seam
-   !! field `atm_fprec` (kg/m^2/s, filled by `rdb_ice_atm_forcing`
-   !! alongside `atm_sw_dn`, consumed by `rdb_ice_column`'s
-   !! `ice_snow_accumulate`), and the ocean-delivery pair
-   !! `snow_part_ocn`/`fprec_ocn_diag` (the PRE-column ice-free-cover
-   !! snapshot and the resulting ocean-bound frozen-precipitation share,
-   !! filled by `rdb_ice_thermo_driver`/`rdb_ice_snow` — same
-   !! PRE-column-snapshot contract as `fb_part_sum`). All three arrays
-   !! are allocated UNCONDITIONALLY whenever the ice slot is live (cheap
-   !! 2-D arrays, same contract as the rest of the `atm_*` seam);
-   !! `has_snowfall` is what makes `snowfall=0` byte-identical by
-   !! construction. `fprec_ocn_diag` is the binding seam PR-16 consumes
-   !! as a `net_massin` source (see `rdb_ice_snow`'s module docstring).
-   !!
-   !! PR 27 lands the Archimedes freeboard snow-ice flood: `snow_ice`
-   !! (host-side gate, latched from `[ocean.ice] snow_ice` BEFORE
-   !! `init`, same convention as `has_snowfall`/`transport`/`dynamics`)
-   !! and `snow_to_ice` (per-category kg/m² output, SIS2 `SN2IC`,
-   !! allocated UNCONDITIONALLY whenever the ice slot is live, same
-   !! contract as `sw_thru` — filled by `ice_thermo_columns`, zeroed
-   !! unconditionally every thermo step, `copyin`/`delete` mapped, NOT
-   !! restart-carried, no downstream consumer yet). `snow_ice=.false.`
-   !! (default) is what makes the flood byte-identical by construction.
+   !! Field documentation below defines allocation, mapping, and restart
+   !! contracts.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
@@ -211,12 +106,11 @@ module rdb_ice_state
       integer :: ncat = 5
          !! Number of ice thickness categories (`[ocean.ice] ncat`).
          !! Category 0 is open water; SIS2 default 5.  Sizes the
-         !! per-category arrays when PR 3+ adds them.
+         !! per-category prognostic and workspace arrays.
       integer :: nk_ice = 2
          !! Vertical ice layers per category (`[ocean.ice] nk_ice`).
-         !! 2 = Winton two-layer (v1).  Bottom-up once arrays land
-         !! (k=1 ice bottom — SIS2's top-down index is flipped at this
-         !! state layer, by design).
+         !! 2 = Winton two-layer. Bottom-up (`k=1` ice bottom); SIS2's
+         !! top-down index is flipped at the state boundary.
       logical :: transport = .false.
          !! Horizontal category transport switch (`[ocean.ice]
          !! transport`), set from config BEFORE `init` (same convention as
@@ -224,8 +118,8 @@ module rdb_ice_state
          !! workspace below (memory: the per-category face fluxes are
          !! ~4·ncat·N reals — do not pay it by default).  `u_ice`/`v_ice`
          !! are unconditional (allocated whenever the slot is live) since
-         !! PR 5's EVP dynamics will need them regardless of whether
-         !! category transport is on.
+         !! EVP dynamics may write them regardless of whether category
+         !! transport is on.
       logical :: melt_potential_enable = .false.
          !! Latched before `init` from `[ocean.ice] hfreeze > 0`: allocate,
          !! map and count `melt_potential` / `frzmlt` only then (knob off =>
@@ -239,7 +133,7 @@ module rdb_ice_state
          !! are unconditional (cheap 2-D arrays), same contract as
          !! `u_ice`/`v_ice`.
       logical :: has_snowfall = .false.
-         !! Host-side dispatch gate for the PR 26 snowfall source term,
+         !! Host-side dispatch gate for the snowfall source term,
          !! latched from `(cfg%ocean%ice%snowfall /= 0.0_wp)` BEFORE `init`
          !! (same convention as `transport`/`dynamics`).  Gates the
          !! pre-column `snow_part_ocn` fill and the `ice_snowfall_ocean_
@@ -249,11 +143,11 @@ module rdb_ice_state
          !! idiom that makes `snowfall=0` byte-identical by construction,
          !! not by IEEE argument.
       real(wp) :: tau_ocn_valid = 0.0_wp
-         !! HOST-ONLY (PR 63). Exactly 0.0 or 1.0. `1.0` iff
+         !! HOST-ONLY. Exactly 0.0 or 1.0. `1.0` iff
          !! `tau_ocn_x`/`tau_ocn_y` hold a blend written by this run's
          !! `ice_ocean_stress_flux` or restored from a checkpoint that
          !! carried one; `0.0` on a fresh run or a resume from a
-         !! pre-PR-63 checkpoint. Set by `ice_ocean_stress_flux`, carried
+         !! checkpoint without a saved blend. Set by `ice_ocean_stress_flux`, carried
          !! by `register_scalar` (which forces `device_mapped=.false.`),
          !! read only by `ice_ocean_stress_resume_apply`. NEVER
          !! device-mapped and NEVER read in a kernel — the SIS2
@@ -270,7 +164,7 @@ module rdb_ice_state
          !! live the SIS2 EVP workspace `evp_ws` below is not allocated.
       logical :: snow_ice = .false.
          !! Archimedes freeboard snow-ice flood master switch
-         !! (`[ocean.ice] snow_ice`, PR 27), latched from config
+         !! (`[ocean.ice] snow_ice`), latched from config
          !! BEFORE `init` (same convention as `transport`/`dynamics`).
          !! Read by `ice_thermo_driver_step` and passed to
          !! `ice_thermo_columns` as `do_snow_ice`; does NOT gate
@@ -280,16 +174,15 @@ module rdb_ice_state
 
       real(wp), allocatable :: u_ice(:, :)
          !! Ice velocity at C-grid u-faces (m/s), shape (nx_total+1,
-         !! ny_total).  v1 INTERIM: sampled from the ocean surface layer
-         !! every transport call (`ice_transport_step` Phase 0); PR 5's
-         !! EVP dynamics will write this field instead of the sampler, same
-         !! faces.  Persistent (unconditional allocation whenever the ice
-         !! slot is live).
+         !! ny_total). EVP dynamics writes this field when enabled;
+         !! otherwise the transport step samples the ocean surface
+         !! velocity. Persistent and allocated whenever the ice slot is
+         !! live.
       real(wp), allocatable :: v_ice(:, :)
          !! Ice velocity at C-grid v-faces (m/s), shape (nx_total,
-         !! ny_total+1).  Same interim/persistent contract as `u_ice`.
+         !! ny_total+1). Same contract as `u_ice`.
 
-      ! ---- PR 5: C-grid EVP ice dynamics ----
+      ! ---- C-grid EVP ice dynamics ----
       real(wp), allocatable :: str_d(:, :)
          !! Divergence stress tensor component [Pa*m], T-cells, shape
          !! (nx_total, ny_total). SIS2 `CS%str_d`. Persistent, restart-
@@ -318,7 +211,7 @@ module rdb_ice_state
          !! Subcycle-averaged ice->ocean stress [Pa], u-faces, shape
          !! (nx_total+1, ny_total). SIS2 `fxoc`. Persistent, restart-
          !! carried (optional): `ice_ocean_stress_flux` blends this into
-         !! `ocean_surface_stress_t%tau_x` every outer step. PR 63:
+         !! `ocean_surface_stress_t%tau_x` every outer step.
          !! this registration is no longer what makes the resume
          !! bit-exact — `tau_ocn_x`/`tau_ocn_y` below carry the blend's
          !! OUTPUT directly, so the resume path never needs to
@@ -330,7 +223,7 @@ module rdb_ice_state
       real(wp), allocatable :: fyoc(:, :)
          !! Ditto, v-faces, shape (nx_total, ny_total+1). SIS2 `fyoc`.
       real(wp), allocatable :: tau_ocn_x(:, :)
-         !! PR 63. Mirror of the exact value `ice_ocean_stress_flux` last
+         !! Mirror of the exact value `ice_ocean_stress_flux` last
          !! wrote into `ocean_surface_stress_t%tau_x` [Pa], u-faces, shape
          !! (nx_total+1, ny_total). PERSISTENT, restart-carried
          !! (optional). Formula-agnostic by construction — it is a COPY
@@ -425,7 +318,7 @@ module rdb_ice_state
          !! (nx_total, ny_total)).  `ice_frazil_accumulate` clamps the
          !! surface layer at the freezing point and deposits the removed
          !! heat deficit `ρ·Cp·h·(T_f − T)⁺` here; the ice thermodynamics
-         !! (PR 3) will SPEND it as new-ice formation.  Persistent state
+         !! Ice thermodynamics spends it as new-ice formation. Persistent state
          !! (accumulates across steps, restart-carried) — distinct from
          !! the drain-and-zero budget accumulator below.
       real(wp), allocatable :: melt_potential(:, :)
@@ -447,14 +340,14 @@ module rdb_ice_state
          !! the surface layer, and the drain integrates over k anyway.
          !! Drained-and-zeroed by `ocean_budgets_drain_contributors`.
 
-      ! ---- PR 3a: Winton column prognostics ----
+      ! ---- Column prognostics ----
       real(wp), allocatable :: part_size(:, :, :)
          !! Fractional ice-category area, shape (nx_total, ny_total,
          !! 0:ncat). Category 0 = OPEN WATER; Σ_cat part_size = 1.
          !! TWO-MODE CONVENTION (module docstring): `ncat==1` — legacy
          !! lumped mode, deliberately UNTOUCHED by every kernel
          !! (`part_size(:,:,0)=1` forever, category 1 unused, thermo runs
-         !! per unit CELL area). `ncat>1` — SIS2 ITD mode (PR 4a), LIVE:
+         !! per unit CELL area). `ncat>1` — SIS2 ITD mode, LIVE:
          !! `ice_frazil_uptake_multicat_impl` annexes open water into an
          !! occupied category, and `ice_adjust_categories` restores the
          !! per-cell partition each thermo window.
@@ -485,7 +378,7 @@ module rdb_ice_state
          !! Ice bulk salinity (PSU), shape (nx_total, ny_total, ncat,
          !! nk_ice), same BOTTOM-UP k convention as `enth_ice`.
 
-      ! ---- PR 3b: frazil->ice uptake + brine-rejection coupling ----
+      ! ---- Frazil uptake and brine-rejection coupling ----
       real(wp), allocatable :: m_frozen_diag(:, :)
          !! New frazil-ice mass formed in the LAST thermo window (kg per
          !! m² of CELL area — v1 category convention, see
@@ -501,30 +394,29 @@ module rdb_ice_state
          !! from this field each thermo step, and the driver's
          !! configure-time resume fold re-applies it so the first
          !! post-resume window sees the same flux the uninterrupted run
-         !! would have. PR 3c: the column driver ADDS its net-melt
+         !! would have. The column driver ADDS its net-melt
          !! contribution here on top of what the frazil uptake (which
          !! runs first each window) wrote — see `rdb_ice_thermo_driver`.
 
-      ! ---- PR 3c: coupleable atmospheric-forcing seam ----
+      ! ---- Atmospheric-forcing seam ----
       real(wp), allocatable :: atm_sf0(:, :)
          !! Net upward surface flux at T_surf=0 (W/m^2), the SEB intercept
          !! `sf_0` fed to ice_thermo_columns. Filled every thermo step by
-         !! ice_atm_forcing_restoring (v1) or the future bulk-flux subsystem.
+         !! `ice_atm_forcing_restoring`.
          !! SCRATCH (recomputed each step) — NOT restart-carried.
       real(wp), allocatable :: atm_dsfdt(:, :)
          !! SEB slope dSF/dT (W/m^2/K) — `dsf_dt`. Same seam contract.
       real(wp), allocatable :: atm_sw_dn(:, :)
          !! Downwelling shortwave into the ice top (W/m^2) — `sw_dn`. Same.
       real(wp), allocatable :: atm_fprec(:, :)
-         !! PR 26: frozen-precipitation rate onto the ice top (kg/m^2/s),
+         !! Frozen-precipitation rate onto the ice top (kg/m^2/s),
          !! >= 0 — the seam `ice_atm_forcing_restoring` fills from
          !! `[ocean.ice] snowfall` exactly like `atm_sw_dn` <- `sw_down`.
          !! Same SCRATCH contract (refilled every thermo step, NOT restart-
-         !! carried). PR 55 fills this from data instead of a uniform
-         !! scalar; the shape/units/lifecycle are fixed by this PR (see
-         !! `rdb_ice_snow`'s module docstring for the binding seam spec).
+         !! carried). Its shape, units, and lifecycle define the forcing
+         !! seam; see `rdb_ice_snow`'s module docstring.
 
-      ! ---- PR 3c: ocean -> ice basal flux + the sample seam it shares
+      ! ---- Ocean-to-ice basal flux and shared sample fields
       !       with the column driver ----
       real(wp), allocatable :: fb(:, :)
          !! Ocean -> ice-base heat flux (W/m^2), filled by
@@ -543,7 +435,7 @@ module rdb_ice_state
          !! Sampled seawater freezing temperature at the surface (degC),
          !! same sharing contract as `sst_seam`. SCRATCH.
 
-      ! ---- PR 3c: column per-category scratch outputs ----
+      ! ---- Per-category column scratch outputs ----
       real(wp), allocatable :: tsurf_out(:, :, :)
          !! Column skin temperature (degC), shape (nx_total, ny_total,
          !! ncat) — diagnostic, recomputed every thermo step. SCRATCH.
@@ -559,20 +451,19 @@ module rdb_ice_state
       real(wp), allocatable :: sw_thru(:, :, :)
          !! Shortwave transmitted through the ice to the ocean (W/m²),
          !! shape (nx_total, ny_total, ncat), >= 0. Per-category column
-         !! output; PR 31 reduces it to the per-cell `sw_thru_diag` below
-         !! (which IS coupled to the ocean surface-flux slot). SCRATCH
+         !! output; the thermo driver reduces it to the per-cell
+         !! `sw_thru_diag` below, which couples to the ocean surface-flux
+         !! slot. SCRATCH
          !! (recomputed every thermo step, `delete`-mapped).
       real(wp), allocatable :: snow_to_ice(:, :, :)
-         !! PR 27: Archimedes freeboard snow-ice conversion this thermo
-         !! window (kg/m² per category), shape (nx_total, ny_total,
+         !! Archimedes freeboard snow-ice conversion this thermo window
+         !! (kg/m² per category), shape (nx_total, ny_total,
          !! ncat), >= 0 — SIS2 `SN2IC`. Filled by `ice_thermo_columns`
          !! (zeroed unconditionally, written only when `snow_ice` is on
-         !! and the column floods). Same lifecycle as `sw_thru`: filled,
-         !! not yet consumed by any diagnostic/coupling seam
-         !! (a future diagnostics PR wires it in — `sw_thru` precedent).
-         !! NOT restart-carried (window scratch).
+         !! and the column floods). The thermo driver reduces it into the
+         !! window `snoice` diagnostic. NOT restart-carried (window scratch).
 
-      ! ---- PR 3c: melt-side ocean coupling diags ----
+      ! ---- Melt-side ocean coupling diagnostics ----
       real(wp), allocatable :: heat_flux_diag(:, :)
          !! Ice -> ocean net surface heat flux from the last thermo window
          !! (W/m^2, POSITIVE DOWN into the ocean — the Q_heat convention),
@@ -581,13 +472,13 @@ module rdb_ice_state
          !! (mirrors salt_flux_diag): `rdb_ice_ocean_coupler` refills
          !! Q_heat from this each thermo step, and the driver resume fold
          !! re-applies it.  This is the NON-shortwave heat share only — the
-         !! penetrating shortwave `sw_thru_diag` below is a SEPARATE field
-         !! (PR 31), never folded in here (that would double-count against
+         !! penetrating shortwave `sw_thru_diag` below is a SEPARATE field,
+         !! never folded in here (that would double-count against
          !! the `q_sw` component / the components-off Q_heat fold — see
          !! `ice_ocean_sw_flux` in `rdb_ice_ocean_coupler`).
       real(wp), allocatable :: sw_thru_diag(:, :)
-         !! PR 31: ice -> ocean shortwave transmitted through the ice to
-         !! the water below, reduced to per unit CELL area from the
+         !! Ice-to-ocean shortwave transmitted through the ice to the
+         !! water below, reduced to per unit CELL area from the
          !! per-category `sw_thru` (W/m^2, >= 0, POSITIVE DOWN), shape
          !! (nx_total, ny_total).  Refilled every thermo step by
          !! `ice_thermo_driver_reduce{,_multicat}_impl` (area-weighted at
@@ -637,17 +528,17 @@ module rdb_ice_state
          !! POSITIVE = net melt). OVERWRITTEN each window. Restart-carried
          !! for post-resume diagnostic continuity (like m_frozen_diag).
       real(wp), allocatable :: fprec_ocn_diag(:, :)
-         !! PR 26: frozen precipitation delivered directly to the ocean
+         !! Frozen precipitation delivered directly to the ocean
          !! (kg/m^2/s, per unit CELL area, >= 0) — the share of
          !! `atm_fprec` that lands where there is no ice
          !! (`snow_part_ocn`-weighted; open water at ncat>1, ice-free cells
          !! at ncat==1). Zero on land and on fully ice-covered cells.
          !! SCRATCH: zeroed + rewritten every thermo window by
-         !! `ice_snowfall_ocean_share`, NOT restart-carried. Binding seam
-         !! spec (consumed by PR-16 as a `net_massin` source): see
+         !! `ice_snowfall_ocean_share`, NOT restart-carried. It is consumed
+         !! as a `net_massin` source; see
          !! `rdb_ice_snow`'s module docstring.
 
-      ! ---- PR 4a: multi-category ITD ----
+      ! ---- Multi-category ITD ----
       real(wp), allocatable :: h_lim(:)
          !! Category lower thickness limits (m), shape (1:ncat+1) — SIS2
          !! `cat_thick_lim` (`SIS_state_initialization.F90:45-78`).
@@ -740,8 +631,8 @@ module rdb_ice_state
 contains
 
    subroutine ocean_sea_ice_init(this, grid)
-      !! Cache the grid extents, allocate the frazil (PR 1) + Winton
-      !! column (PR 3a) prognostics, and mark the slot live.  Allocation
+      !! Cache the grid extents, allocate the ice prognostics, and mark
+      !! the slot live. Allocation
       !! is gated on `enable` at the parent call site (memory Rule 2),
       !! so an ice-off run never carries these arrays.
       class(ocean_sea_ice_t), intent(inout) :: this
