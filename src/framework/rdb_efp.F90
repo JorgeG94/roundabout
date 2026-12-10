@@ -134,8 +134,10 @@ contains
       logical, intent(out) :: is_ovf
       real(real64) :: rs, s
       real(real64), parameter :: MAX_E1 = real(huge(0_int64), real64)
-         !! `huge(1_int64)` widened to real64 (~9.223372036854776e18): the largest magnitude bin 1
-         !! can hold; the overflow ceiling below.
+         !! `huge(0_int64)` widened to real64 rounds UP to exactly 2**63: the overflow ceiling for
+         !! the `>=` test below (every double under it converts exactly).  Not an int64 value, so
+         !! the saturated bin is set from `huge(0_int64)`, never by converting `MAX_E1` (x86 gives
+         !! -2**63 there, the wrong sign for a positive overflow).
 
       is_nan = ieee_is_nan(r)
       is_ovf = .false.
@@ -143,12 +145,13 @@ contains
       if (is_nan) return
 
       if (.not. ieee_is_finite(r)) then
-         ! +-Inf: bin 1's ceiling is exceeded by construction.  `sign(MAX_E1, r)` is defined for
-         ! an infinity.  Callers (`efp_from_real`) fold `is_ovf` into the poison counter, so the
-         ! saturated bin is never read back; it only keeps `efp_carry`/`efp_regularize` off a
-         ! NaN-to-integer conversion.
+         ! +-Inf: bin 1's ceiling is exceeded by construction; `r < 0` picks the saturated sign.
+         ! Callers (`efp_from_real`) fold `is_ovf` into the poison counter, so the saturated bin
+         ! is never read back; it only keeps `efp_carry`/`efp_regularize` off a NaN-to-integer
+         ! conversion.
          is_ovf = .true.
-         e(1) = int(sign(MAX_E1, r), int64)
+         e(1) = huge(0_int64)
+         if (r < 0.0_real64) e(1) = -huge(0_int64)
          return
       end if
 
@@ -161,7 +164,8 @@ contains
 
       if (rs*EFP_IPR1 >= MAX_E1) then
          is_ovf = .true.
-         e(1) = int(sign(MAX_E1, s), int64)
+         e(1) = huge(0_int64)
+         if (s < 0.0_real64) e(1) = -huge(0_int64)
          return
       end if
 

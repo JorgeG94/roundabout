@@ -142,7 +142,7 @@ contains
       integer, intent(out) :: n_nonfinite
          !! Non-finite values over every registry field.
       logical, intent(out) :: ok
-      type(ocean_engine_t) :: engine
+      type(ocean_engine_t), target :: engine  ! target: the restart registry points into it
       type(config_t) :: cfg
       type(restart_registry_t) :: reg
       real(wp) :: t

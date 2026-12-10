@@ -1118,9 +1118,17 @@ contains
                     .and. hl == 0.0_wp .and. hsn == 0.0_wp .and. hsl == 0.0_wp, "vprofile leaves columns untouched, scalars zero")
          if (allocated(error)) return
       end do
-      ! layer count out of range
-      ierr = 0_int32
-      call ice_tridiag_solver(ICE_NMAT_MAX + 1, sb, dg, sp, rh, x, ierr)
+      ! layer count out of range.  The arrays are sized nmat = ICE_NMAT_MAX + 1
+      ! because the dummies are explicit-shape `(nmat)`: passing the
+      ! ICE_NMAT_MAX ones was non-conforming even though the guard returns
+      ! before reading them.
+      block
+         real(wp) :: sbw(ICE_NMAT_MAX + 1), dgw(ICE_NMAT_MAX + 1), spw(ICE_NMAT_MAX + 1), &
+                     rhw(ICE_NMAT_MAX + 1), xw(ICE_NMAT_MAX + 1)
+         sbw = 1.0_wp; dgw = 2.0_wp; spw = 3.0_wp; rhw = 4.0_wp; xw = 0.0_wp
+         ierr = 0_int32
+         call ice_tridiag_solver(ICE_NMAT_MAX + 1, sbw, dgw, spw, rhw, xw, ierr)
+      end block
       call check(error, iand(ierr, ICE_ERR_NONFINITE) /= 0_int32, "nmat out of range flagged")
    end subroutine test_nan
 

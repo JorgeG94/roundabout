@@ -485,7 +485,9 @@ contains
       !! with no renormalisation.
       type(error_type), allocatable, intent(inout) :: error
       integer, parameter :: N = 9
-      real(wp) :: sxT(N + 2, 1), syT(N + 2, 1), ta(N + 2, 1), ea(N + 2, 1), na(N + 2, 1), sE(N + 2, 1), sN(N + 2, 1)
+      ! Two rows: the kernel reads the T stress at je + 1 (its halo), so a
+      ! one-row array was read out of bounds.  Row 2 is that halo row.
+      real(wp) :: sxT(N + 2, 2), syT(N + 2, 2), ta(N + 2, 2), ea(N + 2, 2), na(N + 2, 2), sE(N + 2, 2), sN(N + 2, 2)
       real(wp) :: lhs, rhs
       integer :: i
       integer(int64) :: st
@@ -493,6 +495,9 @@ contains
       st = 31_int64
       syT = 0.0_wp
       na = 1.0_wp
+      sxT = 0.0_wp
+      ta = 1.0_wp
+      ea = 1.0_wp
       do i = 1, N + 2
          ta(i, 1) = 2.0_wp + uni(st)
          ea(i, 1) = 1.0_wp + 3.0_wp*uni(st)
@@ -502,7 +507,7 @@ contains
       sxT(N + 1, 1) = sxT(1, 1)
       ta(N + 1, 1) = ta(1, 1)
       sE = SENT
-      call d_faces(N + 2, 1, 1, N, 1, 1, sxT, syT, ta, ea, na, sE, sN)
+      call d_faces(N + 2, 2, 1, N, 1, 1, sxT, syT, ta, ea, na, sE, sN)
       lhs = sum(ea(1:N, 1)*sE(1:N, 1))
       rhs = sum(ta(1:N, 1)*sxT(1:N, 1))
       if (allocated(error)) return
@@ -512,13 +517,13 @@ contains
       sxT(1, 1) = 0.0_wp
       sxT(N + 2, 1) = 0.0_wp
       sE = SENT
-      call d_faces(N + 2, 1, 1, N + 1, 1, 1, sxT, syT, ta, ea, na, sE, sN)
+      call d_faces(N + 2, 2, 1, N + 1, 1, 1, sxT, syT, ta, ea, na, sE, sN)
       lhs = sum(ea(1:N + 1, 1)*sE(1:N + 1, 1))
       rhs = sum(ta(2:N + 1, 1)*sxT(2:N + 1, 1))
       call check(error, near(lhs, rhs, 1.0e-13_wp, 1.0e-14_wp), "force identity on a closed row")
       if (allocated(error)) return
       ea(1, 1) = ta(2, 1)
-      call d_faces(N + 2, 1, 1, N + 1, 1, 1, sxT, syT, ta, ea, na, sE, sN)
+      call d_faces(N + 2, 2, 1, N + 1, 1, 1, sxT, syT, ta, ea, na, sE, sN)
       call check(error, near(sE(1, 1), 0.5_wp*sxT(2, 1), 1.0e-15_wp, 0.0_wp), "face next to land: half the cell stress")
    end subroutine faces_identity
 
