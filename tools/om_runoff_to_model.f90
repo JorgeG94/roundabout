@@ -278,10 +278,14 @@ contains
       end do
    end subroutine build_index
 
-   function nearest_point(idx, q) result(ibest)
+   function nearest_point(idx, q, dcut) result(ibest)
       !! Index (into the points handed to `build_index`) of the point nearest to unit vector `q`.
+      !! With `dcut` (a chord length), only points within `dcut` are looked for and `0` comes back
+      !! when there is none: the bin shells stop there instead of sweeping the sphere, which is what
+      !! made a query far outside a regional grid cost as much as a scan of every bin.
       type(point_index_t), intent(in) :: idx
       real(dp), intent(in) :: q(3)
+      real(dp), intent(in), optional :: dcut
       integer :: ibest
       integer :: nb, bx, by, bz, r, dx, dy, dz, ix, iy, iz, b, m, k
       real(dp) :: best, d2, binw
@@ -296,6 +300,9 @@ contains
       do r = 0, nb
          if (ibest > 0) then
             if (real(r - 1, dp)*binw > sqrt(best)) exit
+         end if
+         if (present(dcut)) then
+            if (real(r - 1, dp)*binw > dcut) exit
          end if
          do dz = -r, r
             iz = bz + dz
@@ -320,6 +327,9 @@ contains
             end do
          end do
       end do
+      if (present(dcut) .and. ibest > 0) then
+         if (best > dcut**2) ibest = 0
+      end if
    end function nearest_point
 
    function quad_contains(c4, q) result(inside)
@@ -380,24 +390,27 @@ contains
       c4(:, 4) = unit_vec(sg_x(2*i - 1, 2*j + 1), sg_y(2*i - 1, 2*j + 1))
    end subroutine cell_corners
 
-   function locate(idx, sg_x, sg_y, nx, ny, q, periodic) result(cell)
+   function locate(idx, sg_x, sg_y, nx, ny, q, periodic, dcut) result(cell)
       !! Flat index (`i + (j - 1) nx`) of the model T cell holding unit vector `q`: the nearest
       !! centre's quadrilateral, then its eight grid neighbours' (wrapping in i when `periodic`),
       !! else that nearest centre if `q` is within two cell radii of it; `0` (OUTSIDE the domain)
       !! beyond that.  The radius test, not the quadrilateral test, decides "outside", so a point
-      !! the planar quadrilaterals miss near a fold, a pole or a seam is still placed.
+      !! the planar quadrilaterals miss near a fold, a pole or a seam is still placed.  `dcut`
+      !! (chord) bounds the nearest-centre search: no centre within it means outside (see `convert`).
       type(point_index_t), intent(in) :: idx
       integer, intent(in) :: nx, ny
       real(dp), intent(in) :: sg_x(2*nx + 1, 2*ny + 1), sg_y(2*nx + 1, 2*ny + 1)
       real(dp), intent(in) :: q(3)
       logical, intent(in) :: periodic
+      real(dp), intent(in) :: dcut
       integer :: cell
       integer :: k0, i0, j0, di, dj, i, j, k
       real(dp) :: rfar2, d2
       real(dp) :: c4(3, 4), ctr(3)
 
-      k0 = nearest_point(idx, q)
+      k0 = nearest_point(idx, q, dcut)
       cell = k0
+      if (k0 == 0) return
       i0 = mod(k0 - 1, nx) + 1
       j0 = (k0 - 1)/nx + 1
       call cell_corners(sg_x, sg_y, nx, ny, i0, j0, c4)
@@ -493,7 +506,7 @@ contains
       type(spread_t) :: sp
       real(dp), allocatable :: mass2(:), rate(:)
       integer, allocatable :: lev(:)
-      real(dp) :: sp_r, sp_hard, sp_max, rate_b, rate_a, tot_after_spread
+      real(dp) :: sp_r, sp_hard, sp_max, rate_b, rate_a, rate_k, tot_after_spread
       integer :: iter, m, n_b, n_a, k_b, k_a, n_recv_b, n_recv_a, n_over
       logical :: do_spread, changed
       character(len=256) :: tunits, tcal
@@ -502,7 +515,7 @@ contains
       integer :: i, j, k, t, a, b, nwet, ncoast, nmoved_cells, nmiss, n_out_sub
       logical :: periodic, fold
       real(dp) :: before, after, lon0, lat0, dlon, dlat, disc
-      real(dp) :: v(3)
+      real(dp) :: v(3), c4(3, 4), dcut
       real(dp) :: lonw, sins, sinn, w_sub
       integer :: ncid, vid
 
@@ -554,9 +567,29 @@ contains
       periodic = grid_is_periodic(sg_x, sg_y, nxp, nyp)
       fold = grid_has_fold(sg_x, sg_y, nxp, nyp)
 
-      ! the point map: msub x msub equal-area sub-cells of every source cell
+      ! The search radius of the point location.  A point inside a cell's quadrilateral lies within
+      ! the cell's diameter of its centre, and the radius rule places a point at most two cell radii
+      ! from the nearest centre, so a point with no centre within twice the larger of those, over
+      ! every cell, is outside whatever the search finds: cutting the search there changes no
+      ! placement, and keeps a far-outside query (most of the globe, for a regional grid) cheap.
+      dcut = 0.0_dp
+      do j = 1, ny
+         do i = 1, nx
+            call cell_corners(sg_x, sg_y, nx, ny, i, j, c4)
+            do a = 1, 4
+               dcut = max(dcut, 2.0_dp*sqrt(sum((c4(:, a) - cv(:, i + (j - 1)*nx))**2)))
+               do b = a + 1, 4
+                  dcut = max(dcut, sqrt(sum((c4(:, a) - c4(:, b))**2)))
+               end do
+            end do
+         end do
+      end do
+      dcut = 2.0_dp*dcut
+
+      ! the point map: msub x msub equal-area sub-cells of every source cell (independent, so threaded)
       allocate (tidx(msub*msub, nlon, nlat), hit(nx*ny))
       hit = .false.
+      !$omp parallel do schedule(dynamic) default(shared) private(i, a, b, sins, sinn, lonw, lat0, lon0, v)
       do j = 1, nlat
          sins = sin(max(-90.0_dp, slat(j) - 0.5_dp*dlat)*DEG)
          sinn = sin(min(90.0_dp, slat(j) + 0.5_dp*dlat)*DEG)
@@ -567,10 +600,17 @@ contains
                do a = 1, msub
                   lon0 = lonw + (real(a, dp) - 0.5_dp)/real(msub, dp)*dlon
                   v = unit_vec(lon0, lat0)
-                  k = locate(cidx, sg_x, sg_y, nx, ny, v, periodic)
-                  tidx(a + (b - 1)*msub, i, j) = k
-                  if (k > 0) hit(k) = .true.
+                  tidx(a + (b - 1)*msub, i, j) = locate(cidx, sg_x, sg_y, nx, ny, v, periodic, dcut)
                end do
+            end do
+         end do
+      end do
+      !$omp end parallel do
+      do j = 1, nlat
+         do i = 1, nlon
+            do a = 1, msub*msub
+               k = tidx(a, i, j)
+               if (k > 0) hit(k) = .true.
             end do
          end do
       end do
@@ -744,10 +784,9 @@ contains
             k_a = 0
             do k = 1, nx*ny
                if (mass2(k) /= 0.0_dp) then
-                  rate = 0.0_dp
-                  rate(1) = mass2(k)/area_t(mod(k - 1, nx) + 1, (k - 1)/nx + 1)/RHO_FW*86400.0_dp
-                  if (rate(1) > rate_a) then
-                     rate_a = rate(1)
+                  rate_k = mass2(k)/area_t(mod(k - 1, nx) + 1, (k - 1)/nx + 1)/RHO_FW*86400.0_dp
+                  if (rate_k > rate_a) then
+                     rate_a = rate_k
                      k_a = k
                   end if
                end if

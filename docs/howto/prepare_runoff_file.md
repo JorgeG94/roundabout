@@ -7,11 +7,19 @@ from a regular lon-lat product in kg m-2 s-1 (JRA55-do `friver` for liquid,
 `licalvf` for frozen; Tsujino et al., 2018).
 
 ```bash
-nvfortran -O2 $(nf-config --fflags) -o om_runoff_to_model tools/om_runoff_to_model.f90 $(nf-config --flibs)
+nvfortran -O2 -mp $(nf-config --fflags) -o om_runoff_to_model tools/om_runoff_to_model.f90 $(nf-config --flibs)
 ./om_runoff_to_model ocean_hgrid.nc topog.nc friver_year.nc friver runoff_liquid.nc --msub 4
 ./om_runoff_to_model ocean_hgrid.nc topog.nc licalvf_year.nc licalvf runoff_frozen.nc
 ./om_runoff_to_model --selftest        # synthetic mosaic, no data needed
 ```
+
+`-mp` (the compiler's OpenMP flag) threads the point location over the source rows
+(`OMP_NUM_THREADS`); without it the directives are inert and the answer is the
+same, bitwise. Pass the GLOBAL product even for a regional grid: a sub-cell far
+outside the domain is rejected after a short bounded search, so a year of daily
+JRA55-do records onto the 0.25-degree Southern Ocean grid (1440 x 378) takes
+about 12 s on 72 threads (27 s serial); there is no need to cut the source to
+the domain's latitudes first.
 
 What it does: every source cell is turned into a mass rate with its exact
 spherical area and cut into `msub x msub` equal-area sub-cells; each sub-cell
