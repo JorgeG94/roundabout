@@ -42,6 +42,16 @@ module rdb_ice_dyn_c_state
    !! wiring (`ustar` of the next step) lands; it is kept so that wiring needs no
    !! restart change.
    !!
+   !! **Implicit ice-ocean drag.**  When `implicit_ocean_drag` is latched, the four
+   !! face arrays `lam_u/uref_u/lam_v/uref_v` carry the drag rate
+   !! `lambda = a*Cw*cos(w)*|u_ocn - u_ice|` [m/s] of the EVP's last iterate and the ocean
+   !! velocity the ice saw, on the ocean faces (`E(i,j)` is u-face `i+1`, `N(i,j)` is
+   !! v-face `j+1`).  The ocean's vertical friction solve of the NEXT step reads them, so
+   !! they are restart state (optional tags): a file without them resumes with `lambda = 0`,
+   !! that is ONE explicit step.  They are allocated ONLY when the flag is latched, which is
+   !! how every consumer tells "absent" from "zero" (an unallocated actual is an absent
+   !! optional).  The latch (like `enable`) is set by `ocean_state` before `init`.
+   !!
    !! **Notes.**  Open ocean boundaries are land for the ice (the dynamics
    !! envelope allows only wall or periodic edges, as the SIS2 dynamics does).
    !! The tilt force uses the free-surface height `sum_k h_layer - b`; when the
@@ -68,6 +78,8 @@ module rdb_ice_dyn_c_state
       !! The slot.  `enable` is latched from the configuration BEFORE `init`.
       logical :: enable = .false.
          !! `dyn_scheme = "cice_c"` (and `ice%dynamics`).
+      logical :: implicit_ocean_drag = .false.
+         !! `[ocean.ice_dyn] implicit_ocean_drag` AND `enable`; latched before `init`.
       logical :: is_init = .false.
          !! True between `init` and `destroy`.
       integer :: nx = 0
@@ -96,6 +108,12 @@ module rdb_ice_dyn_c_state
          !! Ice-ocean stress on the ice per ICE area at T [N/m2] (restart state).
       real(wp), allocatable :: emask_r(:, :), nmask_r(:, :)
          !! 0/1 mirror of `w%iceEmask`, `w%iceNmask` (restart state).
+      real(wp), allocatable :: lam_u(:, :), uref_u(:, :)
+         !! Implicit ice-ocean drag on the u-faces, shape (nx+1, ny): rate `lambda` [m/s]
+         !! (0 on a dry face) and the reference ocean velocity [m/s].  Allocated iff
+         !! `implicit_ocean_drag`; restart state.
+      real(wp), allocatable :: lam_v(:, :), uref_v(:, :)
+         !! The same on the v-faces, shape (nx, ny+1).
       integer(int32), allocatable :: ice_err(:, :)
          !! Per-cell error words of the step.
    contains
@@ -129,6 +147,10 @@ contains
       allocate (this%strocnT_x(nx, ny), this%strocnT_y(nx, ny), source=0.0_wp)
       allocate (this%emask_r(nx, ny), this%nmask_r(nx, ny), source=0.0_wp)
       allocate (this%ice_err(nx, ny), source=0_int32)
+      if (this%implicit_ocean_drag) then
+         allocate (this%lam_u(nx + 1, ny), this%uref_u(nx + 1, ny), source=0.0_wp)
+         allocate (this%lam_v(nx, ny + 1), this%uref_v(nx, ny + 1), source=0.0_wp)
+      end if
       this%is_init = .true.
    end subroutine dyn_c_init
 
@@ -141,6 +163,7 @@ contains
       deallocate (this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
       deallocate (this%wE, this%wN, this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
       deallocate (this%ice_err)
+      if (allocated(this%lam_u)) deallocate (this%lam_u, this%uref_u, this%lam_v, this%uref_v)
       this%is_init = .false.
    end subroutine dyn_c_destroy
 
@@ -161,6 +184,8 @@ contains
            + arr_bytes(this%wE) + arr_bytes(this%wN) &
            + arr_bytes(this%strocnT_x) + arr_bytes(this%strocnT_y) &
            + arr_bytes(this%emask_r) + arr_bytes(this%nmask_r) &
+           + arr_bytes(this%lam_u) + arr_bytes(this%uref_u) &
+           + arr_bytes(this%lam_v) + arr_bytes(this%uref_v) &
            + int(size(this%ice_err), int64)*int(storage_size(this%ice_err)/8, int64)
    end function dyn_c_bytes
 
@@ -178,6 +203,9 @@ contains
       !$acc enter data copyin(this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
       !$acc enter data copyin(this%wE, this%wN, this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
       !$acc enter data copyin(this%ice_err)
+      if (allocated(this%lam_u)) then
+         !$acc enter data copyin(this%lam_u, this%uref_u, this%lam_v, this%uref_v)
+      end if
    end subroutine dyn_c_enter_data
 
    subroutine dyn_c_exit_data(this)
@@ -190,6 +218,9 @@ contains
       !$acc exit data delete(this%wE, this%wN, this%ice_err)
       !$acc exit data copyout(this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
       !$acc exit data delete(this%p)
+      if (allocated(this%lam_u)) then
+         !$acc exit data copyout(this%lam_u, this%uref_u, this%lam_v, this%uref_v)
+      end if
       !$acc update self(this%w%stresspT, this%w%stressmT, this%w%stress12U)
       call this%w%exit_data()
    end subroutine dyn_c_exit_data

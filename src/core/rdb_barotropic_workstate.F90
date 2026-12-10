@@ -506,6 +506,14 @@ module rdb_barotropic_workstate
       real(wp) :: wd_rewet_depth = 0.10_wp
          !! Hysteresis re-wet threshold (m), > `wd_dry_depth`.  From
          !! `[ocean.wetdry] rewet_depth`.
+      real(wp), allocatable :: bt_tilt_shift(:, :)
+         !! Time-mean minus end-of-step barotropic eta, `bt_eta - bt_eta_end`, shape (nx, ny), captured
+         !! right after the fast loop of every stage of `run_stage_split` (the last stage wins) for the
+         !! ice tilt (`[ocean.ice_dyn] tilt_ssh = "bt_mean"`; Hallberg 1997 for the split time-mean
+         !! eta).  The mean of the step's FINAL barotropic solve: exact for `pred_corr`, whose corrector
+         !! spans the full step, an approximation under `ssp_rk2`.  Allocated ONLY when the ice
+         !! dynamics asks for it AND the split path runs (unallocated == absent downstream).  Per-step
+         !! scratch, not restart state; mapped `copyin` of its zero start.
       real(wp), allocatable :: wd_wet_dyn(:, :)
          !! Dynamic cell wet mask (1 = wet, 0 = dry), shape (nx, ny).
          !! PERSISTENT hysteresis state: updated every BT substep from
@@ -669,6 +677,7 @@ contains
       if (allocated(this%h_face_up_x)) deallocate (this%h_face_up_x)
       if (allocated(this%h_face_up_y)) deallocate (this%h_face_up_y)
       if (allocated(this%wd_wet_dyn)) deallocate (this%wd_wet_dyn)
+      if (allocated(this%bt_tilt_shift)) deallocate (this%bt_tilt_shift)
       if (allocated(this%wd_theta)) deallocate (this%wd_theta)
       if (allocated(this%wd_flux_x)) deallocate (this%wd_flux_x)
       if (allocated(this%wd_flux_y)) deallocate (this%wd_flux_y)
@@ -740,6 +749,9 @@ contains
       ! Wet/dry workspaces — same lazy pattern (allocated only when
       ! `wetdry_enable`); missing this attach = the per-launch memcpy
       ! explosion foot-gun, so every wd_* array is listed.
+      if (allocated(this%bt_tilt_shift)) then
+         !$acc enter data copyin(this%bt_tilt_shift)
+      end if
       if (allocated(this%wd_wet_dyn)) then
          !$acc enter data copyin(this%wd_wet_dyn, this%wd_theta)
          !$acc enter data copyin(this%wd_flux_x, this%wd_flux_y)
@@ -791,6 +803,9 @@ contains
       end if
       if (allocated(this%h_face_up_y)) then
          !$acc exit data delete(this%h_face_up_y)
+      end if
+      if (allocated(this%bt_tilt_shift)) then
+         !$acc exit data delete(this%bt_tilt_shift)
       end if
       if (allocated(this%wd_wet_dyn)) then
          !$acc exit data delete(this%wd_open_u, this%wd_open_v)
@@ -851,6 +866,7 @@ contains
                + arr_bytes(this%lwd_drag_v) &
                + arr_bytes(this%h_face_up_x) &
                + arr_bytes(this%h_face_up_y) &
+               + arr_bytes(this%bt_tilt_shift) &
                + arr_bytes(this%wd_wet_dyn) &
                + arr_bytes(this%wd_theta) &
                + arr_bytes(this%wd_flux_x) &

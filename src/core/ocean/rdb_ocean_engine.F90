@@ -2330,7 +2330,9 @@ contains
                                    tides=engine%state%tides, &
                                    psurf=engine%state%p_surf, &
                                    td=engine%state%tdrag, &
-                                   cav=engine%state%cavity_flux)
+                                   cav=engine%state%cavity_flux, &
+                                   ice_lam_u=engine%state%ice%dync%lam_u, ice_uref_u=engine%state%ice%dync%uref_u, &
+                                   ice_lam_v=engine%state%ice%dync%lam_v, ice_uref_v=engine%state%ice%dync%uref_v)
       else
          call profiler_start("ocean_dyn_step")
          call ocean_dyn_step(engine%grid, engine%state%metrics, engine%state%dyn, engine%state%eos, &
@@ -2346,7 +2348,9 @@ contains
                              slopes=engine%state%slopes, &
                              vmix_tidal=engine%state%vmix_tidal, &
                              bc=engine%state%bc, t=t, td=engine%state%tdrag, &
-                             cav=engine%state%cavity_flux)
+                             cav=engine%state%cavity_flux, &
+                             ice_lam_u=engine%state%ice%dync%lam_u, ice_uref_u=engine%state%ice%dync%uref_u, &
+                             ice_lam_v=engine%state%ice%dync%lam_v, ice_uref_v=engine%state%ice%dync%uref_v)
          call profiler_stop("ocean_dyn_step")
       end if
       ! The step delivered the fresh-water mass the ice handed over (`ocean_surface_fw_mass_step`):
@@ -2536,7 +2540,7 @@ contains
          call ice_dyn_c_step(engine%grid, engine%state%metrics, &
                              engine%state%coriolis_adv%f_corner, engine%state%barotropic%b, &
                              engine%state%ice_cgrid, engine%state%ice, engine%state%multilayer, &
-                             engine%state%bc, dt)
+                             engine%state%bc, dt, eta_shift=engine%state%dyn%bt_work%bt_tilt_shift)
          call ice_ocean_stress_flux_c(engine%state%metrics, engine%state%surface_stress, engine%state%ice, &
                                       engine%grid, engine%state%bc)
          call profiler_stop("ice_evp_c")

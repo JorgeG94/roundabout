@@ -34,6 +34,7 @@ is the bug.
 | CICE-port engine wiring (hook adapters bound to the engine state, run slots, start path, scheme select in `engine_step_ice`) | module headers of `src/core/ice/coupling/rdb_ice_cice_hooks.F90`, `rdb_ice_cice_run.F90` |
 | CICE-port ocean-ice flux hand-off (import, window-mean averager + restart tags, `Q_*` adapters, virtual-salt form, shared `heat_ice`/`sw_ice`/`salt_ice` surface-flux components (one slot set for both ice schemes), stress blend + restart mirror, melt-potential cap) | module headers of `src/core/ice/coupling/rdb_ice_import_ocean.F90`, `rdb_ice_flux_avg.F90`, `rdb_ice_cice_adapters.F90` |
 | CICE-port conservation ledger (stages as named terms, signs, EFP sums and the one cross-rank collective per step, restart scalars (global values), the transport clip record, the zaps, the thin-snow reset, the new-ice energy sign) | module headers of `src/core/ice/coupling/rdb_ice_ledger_terms.F90` (per-stage) (the single-rank whole-step mirror `tests/rdb_ice_ledger.F90` is test support, not a contract module); read [how to read it](../howto/read_ice_ledger.md) |
+| Implicit ice-ocean drag (the `lam`/`u_ref` face arrays of `ice_dyn_c_t`, their seam refresh, the `ice_lam_*`/`ice_uref_*` arguments of `vdiff_apply_momentum` forwarded through `ocean_dyn_step[_split]`, the time-mean tilt shift `bt_tilt_shift`) | module headers of `src/core/ice/state/rdb_ice_dyn_c_state.F90`, `src/core/ice/dynamics/rdb_ice_dyn_c.F90` and the `vdiff_apply_momentum` docstring of `src/parameterizations/vertical/rdb_ocean_vdiff.F90` |
 | Who reads / writes what in each slot | the `!!` docstring of each slot type, composed in `src/core/ocean/state/rdb_ocean_state.F90` |
 
 ## Conventions that apply everywhere
@@ -152,7 +153,7 @@ module header of `src/parameterizations/vertical/rdb_ocean_surface_fw_mass.F90`:
   `ocean_surface_flux_assemble_p_surf`: `(p_surf_seed | p_surf_atm [atm_load]) + p_ice_load [ice_load]`, at the top of
   `engine_step` and again after every load refresh; every part is seam-valid first (`p_surf_atm`, written by the bulk
   forcing on owned cells only, is exchanged under `atm_load`). `ice_load` alone never adds the atmosphere. Restart state
-  `sf_p_ice_load`/`sf_p_ice_valid`. `ice_dyn_c_step` adds `p_surf/(rho0 g)` to the ssh its tilt reads.
+  `sf_p_ice_load`/`sf_p_ice_valid`. `ice_dyn_c_step` adds `p_surf/(rho0 g)` to the ssh its tilt reads (after the time-mean shift `bt_tilt_shift`, `[ocean.ice_dyn] tilt_ssh`).
   `ice_load_balance_ic` (cold start only, `engine_ice_load_start`) thins every layer of a column by the displaced water
   `p_ice_load/(rho0 g)`; the deferred order's first hand-off (`N-1` ice steps) is scaled by `t_acc/therm_dt`
   (`ice_cice_apply_window`, `t_first_window`) so the ocean spends what the ice booked.

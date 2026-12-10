@@ -274,6 +274,7 @@ set(RDB_TESTS
     "test_cice_cgrid_metrics|test_cice_cgrid_metrics|collect_cice_cgrid_metrics_tests|cice_cgrid_metrics|ocean"
     "test_cice_dyn_c_kernels|test_cice_dyn_c_kernels|collect_cice_dyn_c_kernels_tests|cice_dyn_c_kernels|ocean"
     "test_cice_dyn_c_engine|test_cice_dyn_c_engine|collect_cice_dyn_c_engine_tests|cice_dyn_c_engine|ocean"
+    "test_cice_ice_ocean_flip|test_cice_ice_ocean_flip|collect_cice_ice_ocean_flip_tests|cice_ice_ocean_flip|ocean"
     "test_cice_step_plan|test_cice_step_plan|collect_cice_step_plan_tests|cice_step_plan|ocean"
     "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
     "test_cice_engine|test_cice_engine|collect_cice_engine_tests|cice_engine|ocean"

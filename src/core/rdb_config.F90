@@ -777,6 +777,18 @@ module rdb_config
          !! Ice-ocean drag coefficient (upstream `dragio`); >= 0.
       real(wp) :: vel_cap = 10.0_wp
          !! Face speed above which `ICE_ERR_DYN_VEL` is raised [m/s]; > 0.
+      logical :: implicit_ocean_drag = .true.
+         !! Hand the ocean's vertical friction solve the ice-ocean drag as an IMPLICIT term of its
+         !! surface row, `tau = tau_now + rho0*lambda*(u_ref - u_new)` with `lambda = a*Cw*cos(w)*|du|`
+         !! from the EVP's last iterate, instead of the explicit stress of the previous step on a
+         !! 1-2 m top layer (unstable past `|du| ~ 0.5 m/s` at `dt = 900 s`; Hunke and Dukowicz 1997
+         !! for the drag law).  Inert unless the C-grid ice dynamics runs.  Restart state; a restart
+         !! file without it resumes with one explicit step.
+      character(len=8) :: tilt_ssh = "bt_mean"
+         !! Sea-surface height the ice tilt reads: `"bt_mean"` (the time mean of the step's final
+         !! barotropic solve, Hallberg 1997; exact for `pred_corr`, an approximation under
+         !! `ssp_rk2`; falls back to the snapshot without a split barotropic loop) or `"snapshot"`
+         !! (the end-of-step sea-surface height).  Inert unless the C-grid ice dynamics runs.
       character(len=8) :: advection = "remap"
          !! Horizontal transport of the ice state: `"remap"` (incremental
          !! remapping, Lipscomb and Hunke 2004; upstream default; needs three

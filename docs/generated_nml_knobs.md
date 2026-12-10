@@ -755,6 +755,8 @@ CICE-port ice dynamics and transport knobs (upstream CICE code defaults; the EVP
 | `visc_method` | `"avg_zeta"` |  | Corner shear viscosity: avg_zeta (mean of the T viscosities) or avg_strength (rebuilt from the mean strength); other values are refused |
 | `cdn_ocn` | `0.00536` |  | Ice-ocean drag coefficient (upstream dragio); must be >= 0 |
 | `vel_cap` | `10.0` | m/s | Face speed above which the velocity guard raises ICE_ERR_DYN_VEL (never clamps); must be > 0 |
+| `implicit_ocean_drag` | `true` |  | Fold the ice-ocean drag into the surface row of the ocean's implicit vertical friction (lambda from the EVP's last iterate) instead of an explicit one-step-lagged stress; inert without the C-grid ice dynamics |
+| `tilt_ssh` | `"bt_mean"` |  | Sea-surface height the ice tilt reads: bt_mean = time mean of the step's final barotropic solve (default), snapshot = end-of-step height; inert without the C-grid ice dynamics |
 | `advection` | `"remap"` |  | Horizontal transport: remap = incremental remapping (Lipscomb and Hunke 2004; upstream default), upwind = first-order upwind |
 | `transport_check` | `false` |  | Run the transport checks (non-finite entry, negative area, CFL, conservation of area and tracers, monotonicity) |
 | `transport_buffer_mib` | `1024` |  | advection='remap': memory budget [MiB] of the flux and reconstruction buffers of one category batch (bigger = fewer launches); at least one category index per batch whatever the budget; must be >= 1 |

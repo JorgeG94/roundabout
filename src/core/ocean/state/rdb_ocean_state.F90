@@ -819,6 +819,10 @@ contains
                                trim(adjustl(cfg%ocean%ice_dyn%dyn_scheme)) == "cice_c") .or. &
                               ice_scheme_is_cice(cfg))
       if (this%ice%dync%enable) this%ice%dync%p = ice_params_from_config(cfg)
+      ! The implicit ice-ocean drag (`[ocean.ice_dyn] implicit_ocean_drag`) is inert without the
+      ! C-grid dynamics; the latch gates the four face arrays' allocation (before `init`).
+      this%ice%dync%implicit_ocean_drag = this%ice%dync%enable .and. this%ice%dynamics .and. &
+                                          cfg%ocean%ice_dyn%implicit_ocean_drag
       ! PR-23: enable gates the sponge's (potentially large, 4-D
       ! nx*ny*nz*n_tracers) reference-state allocation, so it latches
       ! before init like the closures above (`ocean_sponge_init` is only

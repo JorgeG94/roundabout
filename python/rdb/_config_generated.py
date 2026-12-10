@@ -4347,6 +4347,23 @@ class OceanIceDyn(Group):
         default=10.0,
     )
 
+    implicit_ocean_drag = Bool(
+        'implicit_ocean_drag',
+        doc="Fold the ice-ocean drag into the surface row of the ocean's implicit vertical friction (lambda from the EVP's last iterate) instead of an explicit one-step-lagged stress; inert without the C-grid ice dynamics",
+        units='',
+        required=False,
+        default=True,
+    )
+
+    tilt_ssh = Enum(
+        'tilt_ssh',
+        doc="Sea-surface height the ice tilt reads: bt_mean = time mean of the step's final barotropic solve (default), snapshot = end-of-step height; inert without the C-grid ice dynamics",
+        units='',
+        required=False,
+        default='bt_mean',
+        allowed=('snapshot', 'bt_mean'),
+    )
+
     advection = Enum(
         'advection',
         doc='Horizontal transport: remap = incremental remapping (Lipscomb and Hunke 2004; upstream default), upwind = first-order upwind',
@@ -8256,4 +8273,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 904
+N_KNOBS = 906

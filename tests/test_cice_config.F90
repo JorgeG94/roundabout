@@ -66,6 +66,7 @@ contains
                   new_unittest("transport_defaults_are_upstream", test_transport_defaults), &
                   new_unittest("transport_refusals", test_transport_refusals), &
                   new_unittest("transport_round_trip", test_transport_round_trip), &
+                  new_unittest("ice_ocean_coupling_knobs", test_ice_ocean_coupling_knobs), &
                   new_unittest("dyn_defaults_are_upstream", test_dyn_defaults), &
                   new_unittest("dyn_refusals", test_dyn_refusals), &
                   new_unittest("dyn_all_reasons_reported", test_dyn_all_reasons), &
@@ -1072,6 +1073,33 @@ contains
       call check(error, parse_fails("[ocean.ice_dyn]"//new_line('a')// &
                                     "transport_check = 3"//new_line('a')), "transport_check is a logical")
    end subroutine test_transport_refusals
+
+   subroutine test_ice_ocean_coupling_knobs(error)
+      !! `[ocean.ice_dyn] implicit_ocean_drag` (default on) and `tilt_ssh` (`"bt_mean"` default, `"snapshot"`):
+      !! defaults, a round trip, the enum refusal, and no configure-time refusal for either spelling.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+
+      call check(error, cfg%ocean%ice_dyn%implicit_ocean_drag, .true., "implicit_ocean_drag defaults on")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%ice_dyn%tilt_ssh) == "bt_mean", .true., "tilt_ssh defaults to bt_mean")
+      if (allocated(error)) return
+      call parse("[ocean.ice_dyn]"//new_line('a')// &
+                 "implicit_ocean_drag = false"//new_line('a')// &
+                 'tilt_ssh = "snapshot"'//new_line('a'), cfg, error)
+      if (allocated(error)) return
+      call check(error, cfg%ocean%ice_dyn%implicit_ocean_drag, .false., "implicit_ocean_drag round trip")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%ice_dyn%tilt_ssh) == "snapshot", .true., "tilt_ssh round trip")
+      if (allocated(error)) return
+      call check(error, count_msgs(cfg), 0, "both knobs are inert (never refused) under the default scheme")
+      if (allocated(error)) return
+      call check(error, parse_fails("[ocean.ice_dyn]"//new_line('a')// &
+                                    'tilt_ssh = "mean"'//new_line('a')), "an unknown tilt_ssh spelling is rejected")
+      if (allocated(error)) return
+      call check(error, parse_fails("[ocean.ice_dyn]"//new_line('a')// &
+                                    "implicit_ocean_drag = 3"//new_line('a')), "implicit_ocean_drag is a logical")
+   end subroutine test_ice_ocean_coupling_knobs
 
    subroutine test_transport_round_trip(error)
       type(error_type), allocatable, intent(out) :: error
