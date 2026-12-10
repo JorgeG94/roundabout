@@ -116,6 +116,7 @@ module rdb_ocean_dyn
                                            tracer_advect_vertical
    use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t, &
                                      tracer_hdiff
+   use rdb_ocean_vdiff, only: dbg_store_bt_shift
    use rdb_ocean_vdiff, only: ocean_vdiff_t, &
                               vdiff_apply_momentum, &
                               vdiff_apply_tracers, &
@@ -5367,6 +5368,7 @@ contains
                                                     bc=bc, t=t, eta_forcing=eta_forcing)
       end if
       call profiler_stop("ocean_barotropic_solver")
+      call dbg_store_bt_shift(grid%nx_total, grid%ny_total, dyn%bt_work%bt_eta, dyn%bt_work%bt_eta_end)   ! DEBUG ONLY
       ! Dynamic wet/dry: owned-cell bit-identity does NOT come from this
       ! refresh.  With nghost >= 3 the fast loop keeps the owned cells plus the
       ! innermost ghost layer exact by induction (eta/ubt/vbt are images at every

@@ -66,6 +66,11 @@ module rdb_ocean_vdiff
    public :: vdiff_bbl_configure
    public :: face_thick
    public :: BBL_FORM_LINEAR, BBL_FORM_QUADRATIC
+   ! DEBUG ONLY (never commit): implicit ice-ocean drag, filled by rdb_ice_dyn_c under RDB_DBG_ICE_IMPL=1.
+   ! lam = a*Cw*cosw*|u_ocn - u_ice| (m/s) and the ocean velocity the ice saw, on the ocean faces.
+   real(wp), allocatable, public :: dbg_bt_shift(:, :)   ! DEBUG ONLY: bt time-mean eta - bt end eta, last fast loop
+   public :: dbg_store_bt_shift
+   real(wp), allocatable, public :: dbg_ice_lam_u(:, :), dbg_ice_uref_u(:, :), dbg_ice_lam_v(:, :), dbg_ice_uref_v(:, :)
 
    integer, parameter :: BBL_FORM_LINEAR = 1
       !! `[ocean.bdrag] form = "linear"` under the MOM6 BBL: MOM6
@@ -321,6 +326,21 @@ module rdb_ocean_vdiff
    end type ocean_vdiff_t
 
 contains
+
+   subroutine dbg_store_bt_shift(nx, ny, eta_mean, eta_end)
+      !! DEBUG ONLY (never commit): keep the last fast loop's time-mean minus end eta for RDB_DBG_TILT = "btmean".
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: eta_mean(nx, ny), eta_end(nx, ny)
+      integer :: i, j
+      if (.not. allocated(dbg_bt_shift)) then
+         allocate (dbg_bt_shift(nx, ny), source=0.0_wp)
+         !$acc enter data copyin(dbg_bt_shift)
+      end if
+      do concurrent(j=1:ny, i=1:nx)
+         dbg_bt_shift(i, j) = eta_mean(i, j) - eta_end(i, j)
+      end do
+   end subroutine dbg_store_bt_shift
+
 
 #include "rdb_vanished_layer.inc"
 #include "rdb_tracer_conc.inc"
@@ -659,7 +679,7 @@ contains
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
             this%kv_bbl_u, this%bbl_thick_u, this%kv_bbl_bg, &
             do_corner, corner_prandtl_l, kv_corner_source, &
-            this%zlevel_faces, ms%k_top_u, ms%k_bot_u)
+            this%zlevel_faces, ms%k_top_u, ms%k_bot_u, dbg_ice_lam_u, dbg_ice_uref_u)
          call diffuse_velocity_columns_impl( &
             nx_vface, ny_face, nz, dt, &
             ms%v_face_y_layer, ms%h_layer, kv_source, ms%wet_mask, &
@@ -673,7 +693,7 @@ contains
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
             this%kv_bbl_v, this%bbl_thick_v, this%kv_bbl_bg, &
             do_corner, corner_prandtl_l, kv_corner_source, &
-            this%zlevel_faces, ms%k_top_v, ms%k_bot_v)
+            this%zlevel_faces, ms%k_top_v, ms%k_bot_v, dbg_ice_lam_v, dbg_ice_uref_v)
       else
          ! Pure-vdiff no-op short-circuit ONLY when there is also no
          ! boundary forcing to fold; stress/drag/remnant must still be
@@ -699,7 +719,7 @@ contains
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
             this%kv_bbl_u, this%bbl_thick_u, this%kv_bbl_bg, &
             do_corner, corner_prandtl_l, kv_corner_source, &
-            this%zlevel_faces, ms%k_top_u, ms%k_bot_u)
+            this%zlevel_faces, ms%k_top_u, ms%k_bot_u, dbg_ice_lam_u, dbg_ice_uref_u)
          call diffuse_velocity_columns_impl( &
             nx_vface, ny_face, nz, dt, &
             ms%v_face_y_layer, ms%h_layer, this%kv_scalar_buf%data, ms%wet_mask, &
@@ -713,7 +733,7 @@ contains
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
             this%kv_bbl_v, this%bbl_thick_v, this%kv_bbl_bg, &
             do_corner, corner_prandtl_l, kv_corner_source, &
-            this%zlevel_faces, ms%k_top_v, ms%k_bot_v)
+            this%zlevel_faces, ms%k_top_v, ms%k_bot_v, dbg_ice_lam_v, dbg_ice_uref_v)
       end if
    end subroutine vdiff_apply_momentum
 
@@ -1428,7 +1448,7 @@ contains
                                                  bbl_glue, hvel_upwind, hvel_harmonic, &
                                                  kv_bbl_face, bbl_thick_face, kv_bbl_bg, &
                                                  do_corner, kv_prandtl, kv_corner, &
-                                                 zlevel_faces, k_top_face, k_bot_face)
+                                                 zlevel_faces, k_top_face, k_bot_face, ice_lam, ice_uref)
       !! Build + solve the tridiagonal system per face column.
       !! `u_face` is either `u_face_x_layer` (`x_face = .true.`,
       !! shape (nx+1, ny)) or `v_face_y_layer` (`x_face = .false.`,
@@ -1540,6 +1560,8 @@ contains
          !! surface → γ → 1).  Clamped to `min(γ, 1.0)` at production
          !! (cheap FP insurance on a quantity the maximum principle
          !! already bounds to (0, 1]).  Present iff `do_remnant`.
+      real(wp), intent(in), optional :: ice_lam(nu, nv), ice_uref(nu, nv)
+         !! DEBUG ONLY: implicit ice-ocean drag (see `dbg_ice_lam_u`).
       integer, intent(in) :: k_top_face(nu, nv)
          !! `ms%k_top_u` / `k_top_v` — the index of the first layer that
          !! is LIVE on BOTH sides of this face, `nz` wherever nothing
@@ -1631,7 +1653,8 @@ contains
       ! either row used to form it from.
       real(wp) :: num_b, dz_b, num_t, dz_t, kv_cnr
       logical :: cut_b, cut_t
-      real(wp) :: hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open
+      real(wp) :: hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open, lam_ice
+      logical :: do_ice
       real(wp) :: cp_prev, dp_prev, gp_prev, cp, dp, gp, u_next, g_next
       real(wp) :: inv_rho0
       real(wp), parameter :: EPS_HVEL = 1.0e-30_wp
@@ -1643,6 +1666,7 @@ contains
          !! well-resolved limit.
 
       inv_rho0 = 1.0_wp/rho0
+      do_ice = present(ice_lam) .and. present(ice_uref)
 
       ! ONE upward pass per face column: layer k+1's face thickness, row k's
       ! coefficients and row k's Thomas forward step (momentum c'/d' and the
@@ -1655,7 +1679,7 @@ contains
          local(i_left, i_right, j_below, j_above, i_c2, j_c2, k, ktop, kb, kb_live, &
                zacc, zcol_l, zcol_r, d_min, i_hbbl, kv_bbl, bbl_thick, &
                hv_0, hv_p, zi_0, zi_p, num_b, dz_b, num_t, dz_t, kv_cnr, &
-               cut_b, cut_t, hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open, &
+               cut_b, cut_t, hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open, lam_ice, &
                cp_prev, dp_prev, gp_prev, cp, dp, gp, u_next, g_next)
          ! Neighbour cell indices for averaging h.  (i_c2, j_c2) is the
          ! SECOND end corner of this face for the corner-viscosity
@@ -1854,6 +1878,11 @@ contains
                ! face this row is also the bed row and carries the bottom
                ! drag, the top drag and the wind together.
                if (do_top) b_k = b_k + dt*lambda_top(i, j)
+               if (do_ice) then
+                  lam_ice = ice_lam(i, j)/max(hf_k, STRESS_H_MIN)
+                  b_k = b_k + dt*lam_ice
+                  r_k = r_k + dt*lam_ice*ice_uref(i, j)
+               end if
                ! Surface wind-stress Neumann BC (MIRROR of MOM6 k=1): the
                ! kinematic stress τ/ρ₀ is a RHS source, pre-normalized by
                ! the face thickness, so with no interior coupling it reduces

@@ -96,6 +96,7 @@ module rdb_ice_dyn_c
                                  ice_evp_c_face_fraction
    use rdb_ice_evp_c, only: ice_evp_c_substep, ice_evp_c_average, ice_evp_c_finish, ice_evp_c_copy_faces
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t, ice_halo_faces
+   use rdb_ocean_vdiff, only: dbg_bt_shift, dbg_ice_lam_u, dbg_ice_uref_u, dbg_ice_lam_v, dbg_ice_uref_v
    implicit none
    private
 
@@ -232,6 +233,7 @@ contains
       if (present(p_surf) .and. present(inv_rho0_g)) then
          call dync_ssh_load_impl(nx, ny, metrics%wet_T, p_surf, inv_rho0_g, ice%dync%ssh)
       end if
+      call dbg_tilt_mode(nx, ny, ice%dync%ssh)
       keep_air = .false.
       if (present(cat)) keep_air = cat%wind_on_faces
       call dync_inputs_impl(nx, ny, nz, is, ie, js, je, ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
@@ -291,6 +293,10 @@ contains
                             cm%tarear, ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, &
                             ice%dync%vocnN, ice%dync%ice_err)
 
+      call dbg_ice_impl_fill(nx, ny, is, ie, js, je, k%cw, k%cosw, ice%u_ice, ice%v_ice, ice%dync%w%vvelE, &
+                             ice%dync%w%uvelN, ice%dync%w%aiE, ice%dync%w%aiN, ice%dync%uocnE, ice%dync%vocnE, &
+                             ice%dync%uocnN, ice%dync%vocnN, bc%periodic_x .and. .not. decomposed, &
+                             bc%periodic_y .and. .not. decomposed)
       call dync_post_impl(nx, ny, is, ie, js, je, ice%dync%p%c%puny, ice%dync%w%strocnxE, &
                           ice%dync%w%strocnyN, ice%dync%w%aiE, ice%dync%w%aiN, ice%dync%w%iceEmask, &
                           ice%dync%w%iceNmask, ice%dync%wE, ice%dync%wN, ice%dync%emask_r, ice%dync%nmask_r)
@@ -404,6 +410,89 @@ contains
          if (wet_T(i, j) > 0.5_wp) ssh(i, j) = ssh(i, j) + p_surf(i, j)*inv_rho0_g
       end do
    end subroutine dync_ssh_load_impl
+
+   subroutine dbg_ice_impl_fill(nx, ny, is, ie, js, je, cw, cosw, u, v, vvelE, uvelN, aiE, aiN, uocnE, vocnE, &
+                                uocnN, vocnN, wrap_x, wrap_y)
+      !! DEBUG ONLY (never commit): env RDB_DBG_ICE_IMPL = "1" -> hand the ocean vdiff the linear ice-ocean drag
+      !! rate lam = a*Cw*cosw*|u_ocn - u_ice| and the ocean velocity the ice saw, on the ocean faces
+      !! (E(i,j) = u-face i+1, N(i,j) = v-face j+1), so the ocean takes tau + rho*lam*(u_ref - u_new) implicitly.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      real(wp), intent(in) :: cw, cosw
+      real(wp), intent(in) :: u(nx + 1, ny), v(nx, ny + 1), vvelE(nx, ny), uvelN(nx, ny), aiE(nx, ny), aiN(nx, ny)
+      real(wp), intent(in) :: uocnE(nx, ny), vocnE(nx, ny), uocnN(nx, ny), vocnN(nx, ny)
+      logical, intent(in) :: wrap_x, wrap_y
+      character(len=8), save :: mode = "?"
+      integer :: i, j, ln, st
+      if (mode == "?") then
+         call get_environment_variable("RDB_DBG_ICE_IMPL", mode, ln, st)
+         if (st /= 0 .or. ln == 0) mode = "0"
+      end if
+      if (trim(mode) /= "1") return
+      if (.not. allocated(dbg_ice_lam_u)) then
+         allocate (dbg_ice_lam_u(nx + 1, ny), dbg_ice_uref_u(nx + 1, ny), dbg_ice_lam_v(nx, ny + 1), &
+                   dbg_ice_uref_v(nx, ny + 1), source=0.0_wp)
+         !$acc enter data copyin(dbg_ice_lam_u, dbg_ice_uref_u, dbg_ice_lam_v, dbg_ice_uref_v)
+      end if
+      do concurrent(j=js:je, i=is:ie)
+         dbg_ice_lam_u(i + 1, j) = aiE(i, j)*cw*cosw*sqrt((uocnE(i, j) - u(i + 1, j))**2 + (vocnE(i, j) - vvelE(i, j))**2)
+         dbg_ice_uref_u(i + 1, j) = uocnE(i, j)
+         dbg_ice_lam_v(i, j + 1) = aiN(i, j)*cw*cosw*sqrt((uocnN(i, j) - uvelN(i, j))**2 + (vocnN(i, j) - v(i, j + 1))**2)
+         dbg_ice_uref_v(i, j + 1) = vocnN(i, j)
+      end do
+      ! one-rank periodic seam: the west (south) seam face is the east (north) duplicate the loop filled
+      if (wrap_x) then
+         do concurrent(j=js:je)
+            dbg_ice_lam_u(is, j) = dbg_ice_lam_u(ie + 1, j)
+            dbg_ice_uref_u(is, j) = dbg_ice_uref_u(ie + 1, j)
+         end do
+      end if
+      if (wrap_y) then
+         do concurrent(i=is:ie)
+            dbg_ice_lam_v(i, js) = dbg_ice_lam_v(i, je + 1)
+            dbg_ice_uref_v(i, js) = dbg_ice_uref_v(i, je + 1)
+         end do
+      end if
+   end subroutine dbg_ice_impl_fill
+
+   subroutine dbg_tilt_mode(nx, ny, ssh)
+      !! DEBUG ONLY (never commit): env RDB_DBG_TILT = "avg2" -> the ice tilt reads 0.5*(ssh now + ssh of the
+      !! previous step); "off" -> zero tilt everywhere; unset -> unchanged.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(inout) :: ssh(nx, ny)
+      real(wp), allocatable, save :: prev(:, :)
+      character(len=16), save :: mode = "?"
+      integer :: i, j, ln, st
+      real(wp) :: t
+      if (mode == "?") then
+         call get_environment_variable("RDB_DBG_TILT", mode, ln, st)
+         if (st /= 0 .or. ln == 0) mode = "none"
+      end if
+      select case (trim(mode))
+      case ("off")
+         do concurrent(j=1:ny, i=1:nx)
+            ssh(i, j) = 0.0_wp
+         end do
+      case ("btmean")
+         if (allocated(dbg_bt_shift)) then
+            do concurrent(j=1:ny, i=1:nx)
+               ssh(i, j) = ssh(i, j) + dbg_bt_shift(i, j)
+            end do
+         end if
+      case ("avg2")
+         if (.not. allocated(prev)) then
+            allocate (prev(nx, ny))
+            !$acc enter data create(prev)
+            do concurrent(j=1:ny, i=1:nx)
+               prev(i, j) = ssh(i, j)
+            end do
+         end if
+         do concurrent(j=1:ny, i=1:nx) local(t)
+            t = ssh(i, j)
+            ssh(i, j) = 0.5_wp*(t + prev(i, j))
+            prev(i, j) = t
+         end do
+      end select
+   end subroutine dbg_tilt_mode
 
    subroutine dync_ssh_impl(nx, ny, nz, h_layer, b, wet_T, ssh)
       !! Sea-surface height at T, `ssh = sum_k h_layer - b` on wet cells (the
