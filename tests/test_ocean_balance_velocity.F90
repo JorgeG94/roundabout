@@ -22,7 +22,7 @@ module test_ocean_balance_velocity
                                engine_exit_data, engine_teardown, engine_step, &
                                engine_step_finalize
    use rdb_ocean_balance_velocity, only: ocean_balance_velocity, BALANCE_NONE, &
-                                BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
+                                         BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IC_SEED
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    implicit none
