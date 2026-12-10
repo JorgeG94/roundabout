@@ -1210,8 +1210,8 @@ contains
                dsv_dt_sfc = dsv_dt_k
                dsv_ds_sfc = dsv_ds_k
             end if
-         ! The column (pressure stack, total thickness) is measured from the first live layer;
-         ! for k_sfc == nz this adds every term.
+            ! The column (pressure stack, total thickness) is measured from the first live layer;
+            ! for k_sfc == nz this adds every term.
             if (k <= k_sfc) then
                pres = pres + dpres
                h_sum = h_sum + hk

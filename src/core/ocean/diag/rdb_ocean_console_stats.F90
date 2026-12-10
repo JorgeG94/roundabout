@@ -289,8 +289,8 @@ contains
       real(wp) :: g_mass_out, g_mass_src
       type(efp_t) :: src_efp_v
       logical :: src_efp_on
-       ! EFP local/global lists: fixed NVAL=9 layout regardless of gating (ice-off slots stay
-       ! zero-valued efp_t) so the collective's size never depends on a per-rank branch.
+      ! EFP local/global lists: fixed NVAL=9 layout regardless of gating (ice-off slots stay
+      ! zero-valued efp_t) so the collective's size never depends on a per-rank branch.
       integer, parameter :: NVAL_EFP = 10
       integer, parameter :: IX_H = 1, IX_KE = 2, IX_HEAT = 3, IX_SALT = 4, IX_AGE = 5
       integer, parameter :: IX_WET = 6, IX_CI = 7, IX_HI = 8, IX_MOUT = 9
@@ -306,10 +306,10 @@ contains
       if (present(reproducing_sums)) use_efp = reproducing_sums
 
       ! ---- (a) per-rank local reductions over the subdomain ---------------
-       ! Physical integrals are area-weighted: `compute_total_*` fold areaT so `total_h` is
-       ! Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on a seam). The vanish gate applies to
-       ! the LOCAL max before allreduce_max; MaxCFL is unaffected by `reproducing_sums` (max is
-       ! exact in FP).
+      ! Physical integrals are area-weighted: `compute_total_*` fold areaT so `total_h` is
+      ! Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on a seam). The vanish gate applies to
+      ! the LOCAL max before allreduce_max; MaxCFL is unaffected by `reproducing_sums` (max is
+      ! exact in FP).
       if (present(cfl_vanish_tol)) then
          max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
                                    metrics%idxT, metrics%idyT, dt, grid%nghost, &
@@ -319,19 +319,19 @@ contains
                                    metrics%idxT, metrics%idyT, dt, grid%nghost)
       end if
 
-       ! Sea-ice conc/thickness area sums. `ice_on` is uniform across ranks (the ice arrays are
-       ! allocated on every rank iff ice%enable), so gating the three extra allreduces on it is
-       ! collective-safe. The global accumulators are pre-zeroed so the ice-off read of
-       ! `if (ice_on .and. g_wet_area > ...)` is defined even if `.and.` does not short-circuit.
+      ! Sea-ice conc/thickness area sums. `ice_on` is uniform across ranks (the ice arrays are
+      ! allocated on every rank iff ice%enable), so gating the three extra allreduces on it is
+      ! collective-safe. The global accumulators are pre-zeroed so the ice-off read of
+      ! `if (ice_on .and. g_wet_area > ...)` is defined even if `.and.` does not short-circuit.
       g_wet_area = 0.0_wp
       g_ci_area = 0.0_wp
       g_hi_area = 0.0_wp
       ice_on = present(ice_aice) .and. present(ice_vice)
 
       if (use_efp) then
-          ! ---- EFP path: k-slab-blocked fixed-point reductions, ONE combined collective
-          ! (`halo_allreduce_efp_list`) in place of the seven `halo_allreduce_sum` calls of the FP
-          ! branch.
+         ! ---- EFP path: k-slab-blocked fixed-point reductions, ONE combined collective
+         ! (`halo_allreduce_efp_list`) in place of the seven `halo_allreduce_sum` calls of the FP
+         ! branch.
          efp_local = efp_t()
          efp_local(IX_H) = compute_total_h_efp(ms%h_layer, metrics%areaT, grid%nghost)
          efp_local(IX_KE) = compute_total_ke_efp(ms%h_layer, ms%u_face_x_layer, &
@@ -360,8 +360,8 @@ contains
             efp_local(IX_MOUT) = efp_from_real(real(ms%mass_out, real64))
          end if
          efp_local(IX_MSRC) = efp_from_real(real(ms%mass_src, real64))
-          ! The surface fresh-water mass step books its source per call in EFP bins (owned cells,
-          ! no collective); folded in only when it ran.
+         ! The surface fresh-water mass step books its source per call in EFP bins (owned cells,
+         ! no collective); folded in only when it ran.
          if (any(ms%mass_src_efp /= 0_int64) .or. ms%mass_src_efp_poison /= 0_int64) then
             src_efp_v%v = ms%mass_src_efp
             src_efp_v%poison = ms%mass_src_efp_poison
@@ -389,7 +389,7 @@ contains
          tmp = max_cfl
          call halo_allreduce_max(tmp, max_cfl)
       else
-          ! ---- FP path ---------------------------------------------------
+         ! ---- FP path ---------------------------------------------------
          total_h = compute_total_h(ms%h_layer, metrics%areaT, grid%nghost)
          raw_ke = compute_total_ke(ms%h_layer, ms%u_face_x_layer, &
                                    ms%v_face_y_layer, metrics%areaT, grid%nghost)
@@ -439,8 +439,8 @@ contains
             tmp = l_hi_area
             call halo_allreduce_sum(tmp, g_hi_area)
          end if
-          ! `g_mass_out` is computed in section (d) on this branch; the EFP branch above computes
-          ! it in the combined list, so guard against the section-(d) allreduce running twice.
+         ! `g_mass_out` is computed in section (d) on this branch; the EFP branch above computes
+         ! it in the combined list, so guard against the section-(d) allreduce running twice.
       end if
 
       ! ---- (c) derive conserved totals + means from the GLOBAL sums -------
@@ -476,9 +476,9 @@ contains
       mean_ci = 0.0_wp
       mean_hi = 0.0_wp
       if (present(ice_totals_out)) ice_totals_out = [g_wet_area, g_ci_area, g_hi_area]
-       ! `.and.` is not guaranteed to short-circuit in Fortran, so the ice-off path could read the
-       ! g_* accumulators (assigned only inside `if (ice_on)`); they are pre-zeroed at the top of
-       ! section (a).
+      ! `.and.` is not guaranteed to short-circuit in Fortran, so the ice-off path could read the
+      ! g_* accumulators (assigned only inside `if (ice_on)`); they are pre-zeroed at the top of
+      ! section (a).
       if (ice_on .and. g_wet_area > tiny(0.0_wp)) then
          mean_ci = g_ci_area/g_wet_area
          mean_hi = g_hi_area/g_wet_area
@@ -488,9 +488,9 @@ contains
       hav = .true.
       if (present(horiz_adv_budget_valid)) hav = horiz_adv_budget_valid
 
-       ! Mass out: cumulative open-boundary volume out (scalar accumulator). `g_mass_out` is
-       ! already combined on the EFP branch (packed into the same `halo_allreduce_efp_list` call
-       ! as the totals); the FP branch combines it here.
+      ! Mass out: cumulative open-boundary volume out (scalar accumulator). `g_mass_out` is
+      ! already combined on the EFP branch (packed into the same `halo_allreduce_efp_list` call
+      ! as the totals); the FP branch combines it here.
       if (.not. use_efp) then
          tmp = ms%mass_out
          call halo_allreduce_sum(tmp, g_mass_out)
@@ -504,22 +504,22 @@ contains
          call halo_allreduce_sum(tmp, g_mass_src)
       end if
       bud%mass_out = g_mass_out
-       ! Tracked mass SOURCE, the mass twin of `salt_src`/`heat_src`. Zero except on the ice-shelf
-       ! real-freshwater path (`[ocean.cavity_melt] freshwater="mass"`) and its
-       ! `volume_compensation` sink. Already weighted per RK2 stage at accumulation time, like
-       ! `mass_out`, so no `bud_w` appears here.
+      ! Tracked mass SOURCE, the mass twin of `salt_src`/`heat_src`. Zero except on the ice-shelf
+      ! real-freshwater path (`[ocean.cavity_melt] freshwater="mass"`) and its
+      ! `volume_compensation` sink. Already weighted per RK2 stage at accumulation time, like
+      ! `mass_out`, so no `bud_w` appears here.
       bud%mass_src = g_mass_src
       bud%mass_active = ms%mass_out_tracked
 
-       ! Salt / heat closed budget: local per-cell integrals, allreduced, then the weight+sign+ρ
-       ! scaling via the pure `ocean_budget_*` helpers. `b_salt_sponge` / `b_heat_sponge` fold in
-       ! alongside `b_heat_geo`; zero unless a sponge relaxes tracers.
+      ! Salt / heat closed budget: local per-cell integrals, allreduced, then the weight+sign+ρ
+      ! scaling via the pure `ocean_budget_*` helpers. `b_salt_sponge` / `b_heat_sponge` fold in
+      ! alongside `b_heat_geo`; zero unless a sponge relaxes tracers.
       bud_w = RK2_STAGE_WEIGHT
       if (present(budget_stage_weight)) bud_w = budget_stage_weight
       if (ocean_budget_is_active(ms%idx_salinity, hav)) then
          if (use_efp) then
-             ! Order-invariant budget terms, so `out` / `src` print the same digits on every rank
-             ! count.
+            ! Order-invariant budget terms, so `out` / `src` print the same digits on every rank
+            ! count.
             efp_bl = efp_t()
             efp_bl(1) = compute_total_content_efp(ms%salt_budget_surface, metrics%areaT, grid%nghost)
             efp_bl(2) = compute_total_content_efp(ms%salt_budget_sponge, metrics%areaT, grid%nghost)
@@ -550,7 +550,7 @@ contains
          bud%salt_active = .true.
       end if
       if (ocean_budget_is_active(ms%idx_temperature, hav)) then
-          ! Sea-ice frazil source: full weight, see `ocean_frazil_heat_src`. Absent / ice-off ⇒ 0.
+         ! Sea-ice frazil source: full weight, see `ocean_frazil_heat_src`. Absent / ice-off ⇒ 0.
          b_heat_frazil = 0.0_wp
          if (use_efp) then
             efp_bl = efp_t()
@@ -602,15 +602,15 @@ contains
 
       if (present(budget_out)) budget_out = bud
 
-       ! ---- (e) hand off to the shared MOM6-style formatter ----------------
-       ! COLLECTIVE: all ranks call it (its NaN/CFL panic error-stops on every rank); `is_root`
-       ! gates the printed lines to rank 0.
-       !
-       ! The EFP path builds `mass_efp`/`salt_efp`/`heat_efp` from a single scalar multiply
-       ! (`total_mass = total_h*RHO_WATER`, formed above) re-decomposed via `efp_from_real`: a
-       ! lone multiplication has no accumulation-order issue, only the summation that produced
-       ! `total_h` needed fixed point. `console_stats_report` latches these as the EFP reference
-       ! and forms the `Error` residual via `efp_real_diff` (a fixed-point difference).
+      ! ---- (e) hand off to the shared MOM6-style formatter ----------------
+      ! COLLECTIVE: all ranks call it (its NaN/CFL panic error-stops on every rank); `is_root`
+      ! gates the printed lines to rank 0.
+      !
+      ! The EFP path builds `mass_efp`/`salt_efp`/`heat_efp` from a single scalar multiply
+      ! (`total_mass = total_h*RHO_WATER`, formed above) re-decomposed via `efp_from_real`: a
+      ! lone multiplication has no accumulation-order issue, only the summation that produced
+      ! `total_h` needed fixed point. `console_stats_report` latches these as the EFP reference
+      ! and forms the `Error` residual via `efp_real_diff` (a fixed-point difference).
       if (use_efp) then
          mass_efp_v = efp_from_real(real(total_mass, real64))
          salt_efp_v = efp_from_real(real(total_salt, real64))
@@ -631,8 +631,8 @@ contains
                                    budget=bud, is_root=(compute_rank == 0))
       end if
 
-       ! Sea-ice line: ocean-area-weighted mean conc/thickness. Absent ice arrays (ice off) ⇒
-       ! ice_on = .false. ⇒ no line.
+      ! Sea-ice line: ocean-area-weighted mean conc/thickness. Absent ice arrays (ice off) ⇒
+      ! ice_on = .false. ⇒ no line.
       if (ice_on .and. compute_rank == 0) then
          write (ice_line, "('    Ice  : conc ',F7.4,'  thick ',F9.4,' m  (ocean-area mean)')") &
             mean_ci, mean_hi
@@ -812,10 +812,10 @@ contains
       total = acc
    end function compute_total_ke
 
-    ! -------- EFP (order-invariant) reduction twins ------------
-    ! Behind `[ocean.diag] reproducing_sums`; otherwise the FP kernels above run. See `rdb_efp`
-    ! for the fixed-point decomposition + the cross-rank combine (`halo_allreduce_efp_list`), and
-    ! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the achievable guarantee.
+   ! -------- EFP (order-invariant) reduction twins ------------
+   ! Behind `[ocean.diag] reproducing_sums`; otherwise the FP kernels above run. See `rdb_efp`
+   ! for the fixed-point decomposition + the cross-rank combine (`halo_allreduce_efp_list`), and
+   ! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the achievable guarantee.
 
    pure subroutine efp_decompose_impl(r, e1, e2, e3, e4, e5, e6, epoison)
        !! In-module `!$acc routine seq` duplicate of `rdb_efp::efp_decompose`, with six SCALAR bin
@@ -862,9 +862,9 @@ contains
       epoison = 0_int64
 
       if (.not. ieee_is_finite(r)) then
-          ! Covers NaN and +-Inf alike: zeroed bins (as the canonical `efp_decompose`'s NaN branch)
-          ! plus the poison flag; never an `int(NaN, int64)` conversion, which is
-          ! compiler-undefined.
+         ! Covers NaN and +-Inf alike: zeroed bins (as the canonical `efp_decompose`'s NaN branch)
+         ! plus the poison flag; never an `int(NaN, int64)` conversion, which is
+         ! compiler-undefined.
          epoison = 1_int64
          return
       end if
@@ -1183,7 +1183,7 @@ contains
       j_hi = ny - nghost
       call efp_summands_guard(i_hi - i_lo + 1, j_hi - j_lo + 1, "compute_ice_totals_efp")
 
-       ! ---- Pass 1: wet area -- Sigma wet_T*areaT (does not touch part_size/m_ice).
+      ! ---- Pass 1: wet area -- Sigma wet_T*areaT (does not touch part_size/m_ice).
       ew1 = 0_int64
       ew2 = 0_int64
       ew3 = 0_int64
@@ -1211,8 +1211,8 @@ contains
       wet_area_efp%poison = ewp
       call efp_carry(wet_area_efp%v)
 
-       ! ---- Pass 2: ice-covered area -- Sigma ci*areaT. `dw1..dwp` are reused as the per-cell
-       ! decompose scratch.
+      ! ---- Pass 2: ice-covered area -- Sigma ci*areaT. `dw1..dwp` are reused as the per-cell
+      ! decompose scratch.
       ec1 = 0_int64
       ec2 = 0_int64
       ec3 = 0_int64
@@ -1343,7 +1343,7 @@ contains
             end do
          end do
       else
-          ! Un-gated path: all layers contribute.
+         ! Un-gated path: all layers contribute.
          acc = 0.0_wp
          ! acc-kept: assumed-shape dummy u_face/v_face/idxT/idyT (dc-assumed-shape)
          !$acc parallel loop collapse(3) reduction(max:acc) &

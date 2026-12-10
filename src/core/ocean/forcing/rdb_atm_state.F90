@@ -1077,11 +1077,11 @@ contains
 
       rel = atm_held_rel(this, reader, t_rec)
       if (t_off + wlen <= this%sw_bucket + TOL_S) then
-          ! ---- one bucket ----
-          ! (Report only: the record the reader holds should be this bucket's. It is not when
-          ! `sw_offset_s` / the stamps sit off-centre within the tolerance `atm_sw_check_axis`
-          ! accepts and `t` is on an edge, or in a padded repeat-year file's wrapped bucket; the
-          ! pairing is kept and only logged.)
+         ! ---- one bucket ----
+         ! (Report only: the record the reader holds should be this bucket's. It is not when
+         ! `sw_offset_s` / the stamps sit off-centre within the tolerance `atm_sw_check_axis`
+         ! accepts and `t` is on an edge, or in a padded repeat-year file's wrapped bucket; the
+         ! pairing is kept and only logged.)
          if (rel /= 0 .and. .not. this%held_warned) then
             call logger%warning("atm_sw_coszen_refresh: at t = "//to_string(t)//" s the rsds "// &
                                 "record the reader holds is not the one of the window's "// &
@@ -1119,8 +1119,8 @@ contains
       else if (rel == 1) then
          cur_is_start = .false.
       else
-          ! Held stamp matches neither bucket (padded repeat-year file at the wrap, ...): fall back
-          ! to the clock rule and say so once.
+         ! Held stamp matches neither bucket (padded repeat-year file at the wrap, ...): fall back
+         ! to the clock rule and say so once.
          verify = .false.
          if (.not. this%held_warned) then
             call logger%warning("atm_sw_coszen_refresh: at t = "//to_string(t)//" s the held rsds "// &

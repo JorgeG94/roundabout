@@ -133,9 +133,9 @@ contains
                              "Roundabout ocean-path diagnostics", ierr=local_ierr)
       if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
 
-       ! Decomposition window attrs, written only in multi-rank runs. The merge tool uses these to
-       ! place each rank's physical-cell slice into the global array, trimming the `nghost` halo on
-       ! each side before stitching.
+      ! Decomposition window attrs, written only in multi-rank runs. The merge tool uses these to
+      ! place each rank's physical-cell slice into the global array, trimming the `nghost` halo on
+      ! each side before stitching.
       if (present(px)) then
          call nc_put_att_global_int(diag%nc_stream%ncid, "px", px, ierr=local_ierr)
          if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
@@ -236,13 +236,13 @@ contains
                if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
             end if
             if (v%has_missing) then
-                ! Vanished (no-water) target cells carry the sentinel; advertise it both ways so
-                ! CF-aware (_FillValue) and legacy (missing_value) tools mask below-bottom / dry
-                ! cells.
-                !
-                ! NetCDF REJECTS a `_FillValue` whose type differs from the variable's, so the
-                ! attribute follows `xtype`. The real32 branch writes `real(DIAG_MISSING_VALUE,
-                ! real32)`, the same value the data conversion produces for a sentinel cell.
+               ! Vanished (no-water) target cells carry the sentinel; advertise it both ways so
+               ! CF-aware (_FillValue) and legacy (missing_value) tools mask below-bottom / dry
+               ! cells.
+               !
+               ! NetCDF REJECTS a `_FillValue` whose type differs from the variable's, so the
+               ! attribute follows `xtype`. The real32 branch writes `real(DIAG_MISSING_VALUE,
+               ! real32)`, the same value the data conversion produces for a sentinel cell.
                if (diag%nc_stream%xtype == NC_R4) then
                   call nc_put_att_real_r4(diag%nc_stream%ncid, v%nc_varid, &
                                           "_FillValue", real(DIAG_MISSING_VALUE, real32), ierr=local_ierr)
@@ -267,9 +267,9 @@ contains
       call nc_enddef(diag%nc_stream%ncid, ierr=local_ierr)
       if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
 
-       ! Single-precision staging buffer. One shared scratch covering the largest registered
-       ! `output_buffer`: every var shares (n1, n2), so only the vertical extent varies and
-       ! `n3_max` bounds them all. Hence `open_stream` must run after every `register`.
+      ! Single-precision staging buffer. One shared scratch covering the largest registered
+      ! `output_buffer`: every var shares (n1, n2), so only the vertical extent varies and
+      ! `n3_max` bounds them all. Hence `open_stream` must run after every `register`.
       if (diag%nc_stream%xtype == NC_R4 .and. diag%nvars > 0) then
          n3_max = 1
          do i = 1, diag%nvars
@@ -344,10 +344,10 @@ contains
 
             n3 = size(v%output_buffer, 3)
             if (d%nc_stream%xtype == NC_R4 .and. allocated(d%nc_stream%stage)) then
-                ! Convert fp64 -> fp32 in the shared host staging buffer, then hand real32 data to
-                ! a real32 variable. Handing the fp64 buffer straight to an NF90_FLOAT variable
-                ! would work (netcdf converts internally) but doubles the bytes crossing into the
-                ! library, which the knob exists to avoid.
+               ! Convert fp64 -> fp32 in the shared host staging buffer, then hand real32 data to
+               ! a real32 variable. Handing the fp64 buffer straight to an NF90_FLOAT variable
+               ! would work (netcdf converts internally) but doubles the bytes crossing into the
+               ! library, which the knob exists to avoid.
                n1 = size(v%output_buffer, 1)
                n2 = size(v%output_buffer, 2)
                d%nc_stream%stage(1:n1, 1:n2, 1:n3) = &

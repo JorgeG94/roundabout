@@ -100,7 +100,7 @@ module rdb_ocean_redi
    public :: redi_interpolate_position
    public :: redi_neutral_positions_continuous
 
-      ! Device flux kernel + slot.
+   ! Device flux kernel + slot.
    public :: ocean_redi_t
    public :: redi_calc_coeffs
    public :: redi_apply_flux
@@ -110,7 +110,7 @@ module rdb_ocean_redi
    public :: redi_cfl_is_usable
    public :: REDI_N_ITT_WARN
 
-      ! Neutral-diffusion slot + two-phase GPU flux kernel
+   ! Neutral-diffusion slot + two-phase GPU flux kernel
 
    type :: ocean_redi_t
       !! Redi continuous neutral-diffusion state.  Defaults inert

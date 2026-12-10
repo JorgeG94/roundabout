@@ -440,7 +440,7 @@ contains
       if (this%nz_ml /= nz) return
       if (slopes%nz_ml /= nz) return
 
-            ! Eady SN only when a Visbeck coefficient is on.
+      ! Eady SN only when a Visbeck coefficient is on.
       do_visbeck = this%use_visbeck .and. &
                    (this%khth_slope_cff > 0.0_wp .or. this%khtr_slope_cff > 0.0_wp)
 
