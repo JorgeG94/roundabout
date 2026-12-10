@@ -4,15 +4,13 @@ module rdb_vcoord
    !! Type-bound procedures dispatch via `select case` on an integer enum (no
    !! runtime polymorphism) so the type is GPU-safe.
    !!
-   !! Implemented (`VCOORD_*`):
-   !!   - SIGMA       — pure terrain-following (no remap).
-   !!   - ZSIGMA      — smoothstep blend sigma (shallow) → fixed z-levels (deep);
-   !!                   reduces sigma PGE on steep bathymetry. Conservative remap.
-   !!   - ZSTAR       — z*-lite SSH-tracking: a global `z_ref` stretched per column
-   !!                   by H/z_ref(nz) so sum(dz)=H, relative spacing preserved as
-   !!                   η changes (no sigma distortion at large SSH).
-   !!   - ZSTAR_FULL  — per-column z_ref from local bathymetry (vanishing layers).
-   !!   - ZSTAR_SIGMA — smoothstep blend of sigma (shallow) and z*-lite (deep).
+   !! Families (`VCOORD_*`):
+   !!   - SIGMA       -- pure terrain-following (no remap).
+   !!   - ZSIGMA      -- smoothstep blend sigma (shallow) -> fixed z-levels (deep).
+   !!   - ZSTAR       -- z*-lite: a global `z_ref` stretched per column by H/z_ref(nz) so
+   !!                    sum(dz)=H and relative spacing is preserved as eta changes.
+   !!   - ZSTAR_FULL  -- per-column z_ref from local bathymetry (vanishing layers).
+   !!   - ZSTAR_SIGMA -- smoothstep blend of sigma (shallow) and z*-lite (deep).
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_VANISHED, &
                             nz_stack_required, nz_stack_is_sufficient, &
@@ -59,7 +57,7 @@ module rdb_vcoord
    integer, parameter, public :: ZFIXED_PROFILE_INVALID = -1
       !! Unrecognised `z_fixed_profile` string.
    integer, parameter, public :: ZFIXED_PROFILE_UNIFORM = 0
-      !! `max_depth/nz` everywhere — the historical (and default) layering.
+      !! `max_depth/nz` everywhere (the default layering).
    integer, parameter, public :: ZFIXED_PROFILE_LIST = 1
       !! Explicit nominal thicknesses, `[vcoord] z_fixed_dz`, surface first.
    integer, parameter, public :: ZFIXED_PROFILE_TANH = 2
@@ -632,38 +630,27 @@ contains
    ! ---- `zstar_h_min` contract predicates (D4 thin-layer taxonomy) ----
 
    pure integer function vcoord_h_min_role(coord_type) result(role)
-      !! Which of the TWO contracts `zstar_h_min` carries for `coord_type`.
+      !! Which of the TWO contracts `zstar_h_min` carries for `coord_type` (decided by the
+      !! coordinate family, not by the value):
       !!
-      !! The single knob spells two different things, and which one it means
-      !! is decided by the coordinate family, not by the value:
+      !!  * `VCOORD_HMIN_INERT` -- the GEOMETRIC families (`VCOORD_ZSTAR_FULL`, `VCOORD_Z_FIXED`,
+      !!    `VCOORD_ZSTAR`, whose bed fillers are `z_fixed`'s). `zstar_h_min` is the thickness of
+      !!    filler layers BELOW the local bed (or above the column top). They hold no water; the
+      !!    floor only keeps `target_h` from being exactly zero so h-dividing kernels cannot 1/0
+      !!    (see `ocean_vcoord_build_zref_full`). They must read as vanished downstream, so the
+      !!    floor stays AT OR BELOW the D4 marker `H_VANISHED` (gates are a strict `>`). Above it,
+      !!    a filler becomes dynamically LIVE (EOS density from ghost T/S, PGF, remap-drain
+      !!    concentration, vdiff interface) while the surface-trim branch still treats it as
+      !!    throwaway.
       !!
-      !!  * `VCOORD_HMIN_INERT` — the GEOMETRIC families (`VCOORD_ZSTAR_FULL`,
-      !!    `VCOORD_Z_FIXED`, and `VCOORD_ZSTAR` — MOM6 z*, whose bed fillers
-      !!    are `z_fixed`'s).  Here `zstar_h_min` is the thickness handed to
-      !!    filler layers that lie BELOW the local bed (or above the column
-      !!    top).  They hold no water; the floor exists ONLY so `target_h` is
-      !!    never exactly zero and the h-dividing kernels cannot 1/0 (see
-      !!    `ocean_vcoord_build_zref_full`).  They are MEANT to be classified
-      !!    vanished downstream, so this floor belongs AT OR BELOW the D4
-      !!    skip/merge marker `H_VANISHED` (the gates are a strict `>`, so
-      !!    equality still reads as vanished) — that is the design, not an
-      !!    oversight.  Lift it above `H_VANISHED` and the below-bed filler
-      !!    silently becomes dynamically LIVE (real EOS density from ghost
-      !!    T/S, a PGF column entry, a remap-drain concentration, a vdiff
-      !!    interface) while the coordinate's own surface-trim branch still
-      !!    treats it as throwaway.
+      !!  * `VCOORD_HMIN_KEEPALIVE` -- the DENSITY families (`VCOORD_RHO`, `VCOORD_HYCOM`).
+      !!    Collapsed layers are real layers the density inversion squeezed shut anywhere in the
+      !!    column; they carry tracer mass and must SURVIVE the remap drain, so that path floors
+      !!    at `max(zstar_h_min, 2*H_VANISHED)` (`ocean_vcoord_compute_target_h_rho_impl`).
+      !!    `zstar_h_min` is also the pre-compaction strip threshold there, so a large value is
+      !!    meaningful.
       !!
-      !!  * `VCOORD_HMIN_KEEPALIVE` — the DENSITY families (`VCOORD_RHO`,
-      !!    `VCOORD_HYCOM`).  Here the collapsed layers are real layers the
-      !!    density inversion squeezed shut ANYWHERE in the column; they carry
-      !!    tracer mass and the MOM6 min-thickness inflation debits it from
-      !!    the thickest survivor.  They must SURVIVE the remap drain, so that
-      !!    path floors at `max(zstar_h_min, 2*H_VANISHED)` on purpose
-      !!    (`ocean_vcoord_compute_target_h_rho_impl`).  `zstar_h_min` itself
-      !!    is additionally the pre-compaction strip threshold there, so a
-      !!    large value is meaningful rather than wrong.
-      !!
-      !!  * `VCOORD_HMIN_UNUSED` — every other family never reads the knob.
+      !!  * `VCOORD_HMIN_UNUSED` -- every other family never reads the knob.
       integer, intent(in) :: coord_type
          !! `VCOORD_*` code (from `parse_vcoord_type`).
       select case (coord_type)
@@ -678,31 +665,21 @@ contains
 
    pure logical function vcoord_h_min_is_coherent(coord_type, h_min) result(ok)
       !! Is `zstar_h_min` coherent with the contract `coord_type` gives it?
+      !! Is `zstar_h_min` coherent with the contract `coord_type` gives it? `.false.` for exactly
+      !! two silently-wrong configurations:
       !!
-      !! `.false.` for exactly two configurations, both of which are silently
-      !! wrong rather than loudly broken at runtime:
+      !!  1. `h_min <= 0` (any family): defeats the knob's purpose (never hand a kernel an
+      !!     exactly-zero `target_h`); a negative value gives negative thicknesses.
+      !!     `validate_config` REFUSES this.
+      !!  2. `h_min > H_VANISHED` under an INERT-role family: below-bed fillers stop being vanished
+      !!     and join the physics (see `vcoord_h_min_role`). A genuinely LIVE minimum thickness is
+      !!     the D4 floor knob (`[ocean.isopycnal] angstrom_h`), not this one.
+      !!     `validate_config` only WARNS on this one, so promoting it to a refusal is a
+      !!     one-line change at the call site.
       !!
-      !!  1. `h_min <= 0` — any family.  Defeats the knob's one documented
-      !!     purpose (never hand a kernel an exactly-zero `target_h`) with no
-      !!     diagnostic; a negative value puts negative thicknesses into the
-      !!     target grid.  `validate_config` REFUSES this.
-      !!  2. `h_min > H_VANISHED` under an INERT-role family.  The below-bed
-      !!     filler layers stop being vanished and start participating in the
-      !!     physics — see `vcoord_h_min_role`.  Callers that genuinely want a
-      !!     LIVE minimum layer thickness want the D4 floor knob
-      !!     (`[ocean.isopycnal] angstrom_h`), not this one.
-      !!     `validate_config` only WARNS on this one today: the repo's own
-      !!     Python worked example sits in the band, so refusing it would
-      !!     stop a configuration that runs.  Promoting it to fail-loud is a
-      !!     deliberate, answer-changing follow-up — this predicate already
-      !!     returns `.false.`, so that promotion is a one-line change at the
-      !!     call site, not a re-derivation of the rule.
-      !!
-      !! `h_min == H_VANISHED` is accepted: every downstream vanish gate is a
-      !! strict `> H_VANISHED`, so a layer sitting exactly on the marker still
-      !! reads as vanished.  It is the boundary, though — the shipped
-      !! inputs sit on it, so any gate that ever relaxes to `>=` changes
-      !! their answers.
+      !! `h_min == H_VANISHED` is accepted: every vanish gate is a strict `> H_VANISHED`. It is the
+      !! boundary, though, and shipped inputs sit on it, so a gate relaxed to `>=` changes their
+      !! answers.
       integer, intent(in) :: coord_type
          !! `VCOORD_*` code (from `parse_vcoord_type`).
       real(wp), intent(in) :: h_min
@@ -719,9 +696,8 @@ contains
    ! ---- String-to-enum parsers for input config ----
 
    pure integer function parse_vcoord_type(str, default_code) result(coord_type)
-      !! Convert an input string to a `VCOORD_*` constant (shared by coastal
-      !! and ocean backends). Unrecognised ⇒ `default_code` if given, else
-      !! `VCOORD_SIGMA`. Ocean callers pass `default_code = VCOORD_EULERIAN_Z`.
+      !! Convert an input string to a `VCOORD_*` constant. Unrecognised ⇒ `default_code` if given,
+      !! else `VCOORD_SIGMA`. Ocean callers pass `default_code = VCOORD_EULERIAN_Z`.
       character(len=*), intent(in) :: str
       integer, intent(in), optional :: default_code
       integer :: fallback
@@ -803,31 +779,25 @@ contains
 
    pure subroutine z_fixed_nominal_dz(profile, nz, h_ref, dz_list, dz_top, center, width, &
                                       dz, ierr)
-      !! Nominal layer thicknesses of a `VCOORD_Z_FIXED` column, SURFACE
-      !! FIRST (`dz(1)` is the top layer) — the order MOM6 writes
-      !! `ALE_COORDINATE_CONFIG = "PARAM:..."` lists and `vgrid` files in.
-      !! The caller flips to the bottom-up state convention.
+      !! Nominal layer thicknesses of a `VCOORD_Z_FIXED` column, SURFACE FIRST (`dz(1)` is the top
+      !! layer), the order MOM6 writes `ALE_COORDINATE_CONFIG = "PARAM:..."` lists and `vgrid`
+      !! files in. The caller flips to the bottom-up state convention.
       !!
-      !! * `ZFIXED_PROFILE_UNIFORM` — `dz = h_ref/nz`.
-      !! * `ZFIXED_PROFILE_LIST` — the leading positive entries of
-      !!   `dz_list`, which must number exactly `nz` (entries past them
-      !!   must be unset, i.e. `<= 0`).  The total depth is whatever they
-      !!   sum to; a column deeper than that puts the excess in the bed
-      !!   layer, exactly as the uniform profile does below `h_ref`.
-      !! * `ZFIXED_PROFILE_TANH` — a hyperbolic-tangent ramp in the layer
-      !!   INDEX `n = 1..nz` (surface first), from exactly `dz_top` at the
-      !!   surface to an emergent bottom thickness, scaled so the column
-      !!   sums to `h_ref`:
+      !! * `ZFIXED_PROFILE_UNIFORM` -- `dz = h_ref/nz`.
+      !! * `ZFIXED_PROFILE_LIST` -- the leading positive entries of `dz_list`, which must number
+      !!   exactly `nz` (later entries unset, `<= 0`). The total depth is their sum; a deeper
+      !!   column puts the excess in the bed layer, as the uniform profile does below `h_ref`.
+      !! * `ZFIXED_PROFILE_TANH` -- a tanh ramp in the layer INDEX `n = 1..nz` (surface first),
+      !!   from exactly `dz_top` at the surface to an emergent bottom thickness, scaled so the
+      !!   column sums to `h_ref`:
       !!
       !!       s(n)  = [tanh((n-c)/w) - tanh((1-c)/w)] / [tanh((nz-c)/w) - tanh((1-c)/w)]
       !!       dz(n) = dz_top + A s(n),   A = (h_ref - nz dz_top) / sum_n s(n)
       !!
-      !!   with `c = 1 + center (nz-1)` and `w = width (nz-1)`.  `s(1) = 0`,
-      !!   `s(nz) = 1` and `s` is increasing, so the profile is monotone and
-      !!   `dz(1) = dz_top` exactly.  The same shape as MOM6's OM4 z*
-      !!   grids (thin near the surface, a tanh transition, thick abyssal
-      !!   layers); `h_ref = 6500`, `nz = 50`, `dz_top = 2`, `center = 0.5`,
-      !!   `width = 0.25` gives 2 m at the top and ~250 m at depth.
+      !!   with `c = 1 + center (nz-1)` and `w = width (nz-1)`. `s(1) = 0`, `s(nz) = 1`, `s`
+      !!   increasing, so `dz(1) = dz_top` and the profile is monotone (OM4-like z* grids:
+      !!   `h_ref = 6500`, `nz = 50`, `dz_top = 2`, `center = 0.5`, `width = 0.25` gives 2 m at the
+      !!   top and ~250 m at depth).
       integer, intent(in) :: profile
          !! `ZFIXED_PROFILE_*` code.
       integer, intent(in) :: nz

@@ -1,46 +1,36 @@
 !! Ocean halo-exchange counters — backend-agnostic bookkeeping module.
 !!
-!! Provides deterministic per-category exchange counters that are
-!! incremented at SEMANTIC call sites (NOT deep inside primitives) to
-!! give a load-independent gate for halo-exchange profiling and testing.
+!! Deterministic per-category exchange counters, incremented at SEMANTIC call sites (not inside
+!! primitives): a load-independent gate for halo-exchange profiling and testing. Host-side
+!! integer scalars (never inside a do concurrent / OpenACC region); no MPI dependency, so they
+!! compile in MPI and single-process configs.
 !!
 !! DOUBLE-COUNT PREVENTION
 !! =======================
-!! The 3d wrappers (`centre_3d`, `face_x_3d`, `face_y_3d`) now perform
-!! batched single-message exchanges (no per-layer 2d loop).  The grouped
-!! `bt_group_2d` and `ocean_halo_exchange_ml_state` wrappers call the
-!! primitives internally.
-!! Suppression is NESTING-SAFE via a depth counter (`oh_suppress_depth`):
-!! each call to `oh_count_suppress_on()` increments the depth, and each
-!! `oh_count_suppress_off()` decrements it (floored at 0).  Increment
-!! routines check `oh_suppress_depth > 0` before bumping their counter.
-!! This handles multi-level nesting: ml_state suppress_on → outer depth
-!! still positive, so inner 3d counters stay suppressed inside ml_state.
+!! The 3d wrappers (`centre_3d`, `face_x_3d`, `face_y_3d`) do batched single-message exchanges.
+!! The grouped `bt_group_2d` and `ocean_halo_exchange_ml_state` wrappers call the primitives
+!! internally. Suppression is NESTING-SAFE via a depth counter (`oh_suppress_depth`):
+!! `oh_count_suppress_on()` increments it, `oh_count_suppress_off()` decrements it (floored at
+!! 0), and increment routines check `oh_suppress_depth > 0` before bumping. Inside ml_state the
+!! depth stays positive, so inner 3d counters stay suppressed.
 !!
 !! CATEGORIES (10 semantic counters, disjoint and additive):
-!!   oh_cnt_bt_packed   — packed BT exchange (`ocean_halo_packed_wide`, wide or at the model's
-!!                        own width: the bt_halo = 0 fast loop uses it per substep):
-!!                        ONE X round + ONE Y round for the whole array set
-!!   oh_cnt_bt_group    — ocean_halo_bt_group_2d grouped exchange
-!!   oh_cnt_bt_u_mid    — mid-substep bt_ubt face_x exchange (BT Pass-2b→2c)
-!!   oh_cnt_ml_state    — ocean_halo_exchange_ml_state whole-ML-state exchange
-!!   oh_cnt_centre_2d   — standalone centre_2d primitive
-!!   oh_cnt_centre_3d   — standalone centre_3d primitive (batched)
-!!   oh_cnt_face_x_2d   — standalone face_x_2d primitive
-!!   oh_cnt_face_x_3d   — standalone face_x_3d primitive (batched)
-!!   oh_cnt_face_y_2d   — standalone face_y_2d primitive
-!!   oh_cnt_face_y_3d   — standalone face_y_3d primitive (batched)
+!!   oh_cnt_bt_packed   -- packed BT exchange (`ocean_halo_packed_wide`, wide or at the model's
+!!                         own width; the bt_halo = 0 fast loop uses it per substep): ONE X
+!!                         round + ONE Y round for the whole array set
+!!   oh_cnt_bt_group    -- ocean_halo_bt_group_2d grouped exchange
+!!   oh_cnt_bt_u_mid    -- mid-substep bt_ubt face_x exchange (BT Pass-2b→2c)
+!!   oh_cnt_ml_state    -- ocean_halo_exchange_ml_state whole-ML-state exchange
+!!   oh_cnt_centre_2d   -- standalone centre_2d primitive
+!!   oh_cnt_centre_3d   -- standalone centre_3d primitive (batched)
+!!   oh_cnt_face_x_2d   -- standalone face_x_2d primitive
+!!   oh_cnt_face_x_3d   -- standalone face_x_3d primitive (batched)
+!!   oh_cnt_face_y_2d   -- standalone face_y_2d primitive
+!!   oh_cnt_face_y_3d   -- standalone face_y_3d primitive (batched)
 !!
-!! MESSAGE COUNTER (oh_cnt_msgs):
-!!   Total MPI ISENDs posted by the ocean halo MPI backend.  NOT subject
-!!   to the suppress depth — messages are physical MPI operations regardless
-!!   of semantic grouping, so suppression does not apply.  Incremented in
-!!   `rdb_ocean_halo` on the decomposed axes only; an undecomposed axis posts
-!!   no messages, so this stays zero in non-MPI builds.
-!!
-!! All counters are host-side scalars (never inside a do concurrent /
-!! OpenACC region); they are pure integer bookkeeping.
-!! No MPI dependency — compiled in BOTH MPI and single-process configs.
+!! MESSAGE COUNTER (oh_cnt_msgs): total MPI ISENDs posted by the ocean halo MPI backend. NOT
+!! subject to the suppress depth (physical MPI operations). Incremented in `rdb_ocean_halo` on
+!! the decomposed axes only, so it stays zero in non-MPI builds.
 module rdb_ocean_halo_counters
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_strings, only: to_string
@@ -92,18 +82,13 @@ module rdb_ocean_halo_counters
    integer(int64), save :: oh_cnt_face_y_3d = 0_int64
       !! Standalone face_y_3d primitive calls
    integer(int64), save :: oh_cnt_msgs = 0_int64
-      !! Total MPI ISENDs posted by the ocean halo MPI backend.
-      !! NOT subject to the suppress depth — messages are physical MPI
-      !! operations regardless of semantic grouping, so suppression does
-      !! not apply.  Zero on single-process builds (no messages posted).
+      !! Total MPI ISENDs posted by the ocean halo MPI backend. NOT subject to the suppress depth
+      !! (physical operations). Zero on single-process builds.
 
-   ! ------------------------------------------------------------------
-   ! Suppress depth counter — incremented by oh_count_suppress_on() and
-   ! decremented (floored at 0) by oh_count_suppress_off().  Nesting-safe:
-   ! ml_state wraps 3d wrappers; the outer depth stays positive until the
-   ! outermost suppress_off(), ensuring no inner 3d counter fires while
-   ! inside a grouped wrapper.  oh_cnt_msgs is NOT suppressed.
-   ! ------------------------------------------------------------------
+   ! Suppress depth: incremented by oh_count_suppress_on(), decremented (floored at 0) by
+   ! oh_count_suppress_off(). Nesting-safe: the outer depth stays positive until the outermost
+   ! suppress_off(), so no inner 3d counter fires inside a grouped wrapper. oh_cnt_msgs is NOT
+   ! suppressed.
    integer, save :: oh_suppress_depth = 0
       !! When > 0 all oh_count_* increment calls (except oh_count_msgs) are no-ops.
 
@@ -114,9 +99,7 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine oh_count_suppress_on()
-      !! Increment suppress depth so inner primitive increments are no-ops.
-      !! Nesting-safe: each on/off pair increments/decrements a counter so
-      !! nested suppress pairs (ml_state wrapping 3d wrappers) work correctly.
+      !! Increment suppress depth so inner primitive increments are no-ops (nesting-safe).
       oh_suppress_depth = oh_suppress_depth + 1
    end subroutine oh_count_suppress_on
 
@@ -210,11 +193,8 @@ contains
    end subroutine oh_count_face_y_3d
 
    subroutine oh_count_msgs(n)
-      !! Increment the MPI isend post counter by n.
-      !! NOT subject to the suppress depth: messages are physical MPI
-      !! operations regardless of semantic grouping.  Called in the MPI
-      !! `rdb_ocean_halo` once per exchange after each set of
-      !! HALO_ISEND_N calls; n is the number of ISENDs just posted.
+      !! Increment the MPI isend post counter by n (the number just posted). NOT subject to the
+      !! suppress depth. Called in `rdb_ocean_halo` once per exchange.
       integer, intent(in) :: n
       oh_cnt_msgs = oh_cnt_msgs + int(n, int64)
    end subroutine oh_count_msgs

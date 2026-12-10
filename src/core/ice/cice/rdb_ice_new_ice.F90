@@ -47,29 +47,26 @@ module rdb_ice_new_ice
    !! and the new ice (`qi0new`, the BL99 salinity profile `salinz(k)`).  The
    !! spread step runs FIRST, then the category-1 merge sees the spread volume.
    !!
-   !! **Fluxes** (per unit CELL area and second, every producer ADDS; signs are
-   !! Icepack's).  With `update_ocn_f`: `fresh += -rhoi*V/dt` (< 0),
-   !! `fsalt += ice_ref_salinity*1e-3*(-rhoi*V/dt)` (< 0): the ocean is charged
-   !! the mass and the reference-salinity salt of the ice it lost.  Without it
-   !! both increments are exactly zero.  NOTHING in this model adds the water
-   !! and salt back: with `.false.` the ice gains mass and salt the ocean never
-   !! loses.  That is legal but NOT conservative: the coupling does not
-   !! compensate it (`[ocean.forcing] freshwater = "mass"` refuses it).  The salt is a flux convention, not a closure: the ice stores
-   !! `salinz`, the ocean is charged `ice_ref_salinity`.  `frazil_vol += V`
-   !! (the volume before the partition; closes to the bank to about 1 ulp,
-   !! not bitwise, since the caller forms `frzmlt = bank/dt`; upstream assigns it, equal to `+=` after
-   !! the per-step zero of the flux slot, and ONE call per step is the contract).
+   !! **Fluxes** (per unit CELL area and second, every producer ADDS; signs are Icepack's). With
+   !! `update_ocn_f`: `fresh += -rhoi*V/dt` (< 0), `fsalt += ice_ref_salinity*1e-3*(-rhoi*V/dt)`
+   !! (< 0): the ocean is charged the mass and the reference-salinity salt of the ice it lost.
+   !! Without it both increments are exactly zero. NOTHING in this model adds the water and
+   !! salt back: with `.false.` the ice gains mass and salt the ocean never loses. That is legal
+   !! but NOT conservative: the coupling does not compensate it (`[ocean.forcing] freshwater =
+   !! "mass"` refuses it). The salt is a flux convention, not a closure: the ice stores
+   !! `salinz`, the ocean is charged `ice_ref_salinity`. `frazil_vol += V` (the volume before
+   !! the partition; closes to the bank to about 1 ulp, not bitwise, since the caller forms
+   !! `frzmlt = bank/dt`; upstream assigns it, equal to `+=` after the per-step zero of the flux
+   !! slot, and ONE call per step is the contract).
    !!
-   !! **Dropped upstream branches** (each inert for this port): the mushy
-   !! thermodynamics (`ktherm = 2`: frazil salinity from `sss`, the
-   !! `fresh_ice_correction` of `cpl_frazil`, `update_vertical_tracers`); the
-   !! `cpl_frazil = "external"` bypass and `saltflux_option = "prognostic"`
-   !! (configure refuses both); the floe-size distribution (`fsd_lateral_growth`,
-   !! `fsd_add_new_ice`, new ice into every category); the tracers iage, level
-   !! ice, first-year, aerosols, isotopes and melt ponds; the biogeochemistry
-   !! call; `frz_onset`; the optional `conserv_check` (it becomes the closure
-   !! tests of the suite).  The `ncat = 1` branch (`hi0max = bignum`) is kept but dead: configure
-   !! refuses `ncat < 2`.
+   !! **Dropped upstream branches** (inert for this port): the mushy thermodynamics
+   !! (`ktherm = 2`: frazil salinity from `sss`, `fresh_ice_correction` of `cpl_frazil`,
+   !! `update_vertical_tracers`); the `cpl_frazil = "external"` bypass and
+   !! `saltflux_option = "prognostic"` (configure refuses both); the floe-size distribution
+   !! (`fsd_lateral_growth`, `fsd_add_new_ice`); the tracers iage, level ice, first-year,
+   !! aerosols, isotopes and melt ponds; the biogeochemistry call; `frz_onset`; the optional
+   !! `conserv_check` (it is the closure tests of the suite). The `ncat = 1` branch
+   !! (`hi0max = bignum`) is kept but dead: configure refuses `ncat < 2`.
    !!
    !! **Bank (roundabout addition, not upstream).**  The ocean-side frazil
    !! clamp accumulates its heat in a bank [J m-2 of cell].  `ice_new_ice_step`
@@ -253,10 +250,10 @@ contains
    subroutine ice_new_ice_step(nx, ny, ncat, nilyr, i_lo, i_hi, j_lo, j_hi, dt, p, hin_max, salinz, &
                                wet, frzmlt, bank, Tf, aicen, vicen, Tsfcn, qicen, sicen, aice0, &
                                fresh, fsalt, frazil_vol, ierr)
-      !! Step driver over the owned cells `i_lo:i_hi, j_lo:j_hi`: new ice where
-      !! `wet` and `frzmlt > 0`, then the bank reset described in the module
-      !! header (a cell already carrying a fatal bit is not processed and keeps its bank;
-      !! the reset is gated on the WHOLE error word, so a fatal bit raised now keeps it too).
+      !! Step driver over the owned cells `i_lo:i_hi, j_lo:j_hi`: new ice where `wet` and
+      !! `frzmlt > 0`, then the bank reset described in the module header (a cell already
+      !! carrying a fatal bit is not processed and keeps its bank; the reset is gated on the
+      !! WHOLE error word, so a fatal bit raised by this call keeps it too).
       !! `hin_max` is read on the HOST (static after setup); every other
       !! array, `salinz` and `wet` included, must be device-present on an offload
       !! build.  `p` is read on the host (scalars go into the kernel).

@@ -550,11 +550,9 @@ contains
       g%name = "ocean_pgf"
       g%doc = "Pressure-gradient-force kernel selector + knobs."
       ps => cfg%ocean%pgf%form
-      ! "montgomery" is a long-spelling alias for "mont": `parse_opgf_variant`
-      ! accepts it, so the schema must too or the alias is unreachable through
-      ! the input (the enum gate rejects before the parser is ever called).
-      ! Both canonicalise to OPGF_VARIANT_MONT; the only literal comparison on
-      ! this key anywhere is against "gprime", so the extra spelling is inert.
+      ! "montgomery" is a long-spelling alias for "mont" that `parse_opgf_variant` accepts, so the
+      ! schema must too (the enum gate rejects before the parser is called). Both canonicalise to
+      ! OPGF_VARIANT_MONT.
       call g%add(nml_enum("form", ps, "PGF kernel variant", &
                           allowed=[character(len=10) :: "mont", "montgomery", "fv_lite", &
                                    "fv_wright", "gprime", "fv_mom6"]))
@@ -825,12 +823,9 @@ call g%add(nml_real("bkgnd_prandtl", pr, "Background Prandtl number: kv floor = 
       call g%add(nml_real("bkgnd_henyey_max_lat", pr, &
                           "Latitude poleward of which the Henyey factor floors", &
                           units="degN", min=0.0_wp))
-      ! PP81 interior closure + KPP BL-depth constants — route to the
-      ! OCEAN vmix slot (see rdb_ocean_setup.F90:configure_ocean_lateral).
-      ! Do NOT confuse with the similarly-named [nonhydrostatic]
-      ! kpp_ri_crit/kpp_cs_nonlocal/kpp_c_vt2, which drove the coastal KPP
-      ! and are VESTIGIAL since that path was carved out — nothing reads
-      ! them.  These [ocean.vmix] keys are the live ones.
+      ! PP81 interior closure + KPP BL-depth constants: route to the OCEAN vmix slot (see
+      ! rdb_ocean_setup.F90:configure_ocean_lateral). Not the `[nonhydrostatic]` kpp_ri_crit /
+      ! kpp_cs_nonlocal / kpp_c_vt2, which are vestigial (nothing reads them).
       pr => cfg%ocean%vmix%pp81_nu0
       call g%add(nml_real("pp81_nu0", pr, "PP81 Richardson-dependent viscosity scale", &
                           units="m^2/s", min=0.0_wp))

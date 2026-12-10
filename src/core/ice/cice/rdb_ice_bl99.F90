@@ -54,12 +54,9 @@ module rdb_ice_bl99
    !! (the excess is exactly the coupling moved to the right-hand side), and
    !! `dfsurf_dT` for the cold surface row; the layer rows are strictly
    !! diagonally dominant, so the Thomas solve needs no pivoting.
-   !! The `nslyr > 1` branches (interior snow interfaces and rows) are kept as
-   !! upstream wrote them but cannot run while `ICE_NSLYR_MAX = 1`, so they are
-   !! untested.
-   !!
-   !! The `calc_Tsfc = .false.` (surface temperature known) builder is not
-   !! ported (the configuration refuses it).
+   !! The `nslyr > 1` branches (interior snow interfaces and rows) cannot run while
+   !! `ICE_NSLYR_MAX = 1`, so they are untested. The `calc_Tsfc = .false.` builder is not
+   !! provided (the configuration refuses it).
    !!
    !! **The iteration** (`ice_temperature_changes`, `calc_Tsfc = .true.`).
    !! Conductances are evaluated once from the start-of-step temperatures.
@@ -85,18 +82,14 @@ module rdb_ice_bl99
    !! (`flwoutn += dTsf_prev*dflwout_dT`, likewise sensible and latent).
    !! `sw_redist` first moves shortwave absorbed in a layer beyond `sw_frac`
    !! of what warms it to melting up into `fswsfc` (bounded by `fswint`).
-   !! Not converged after `nitermax` passes sets `ICE_ERR_TSFC_NOCONV` and
-   !! returns the last iterate (it still applies the post-loop flux correction
-   !! that upstream skips by aborting first; NOCONV is fatal, so that is not
-   !! observable).  `zqin`, `zqsn` and the flux outputs are written, never read.
-   !! Non-finite INPUT sets `ICE_ERR_NONFINITE`
-   !! before anything is written; a non-finite intermediate sets it and
-   !! returns with the outputs unspecified (the caller does not commit a
-   !! column with a fatal bit).  The solver works on its in/out arguments in
-   !! place (no buffered copy of the column); constants are validated once at
-   !! configure, not per call.
-   !! Ported scope: `calc_Tsfc = .true.`, `semi_implicit_Tsfc = .false.`;
-   !! the known-`Tsf` builder and its flux-reduction bookkeeping are dropped.
+   !! Not converged after `nitermax` passes sets `ICE_ERR_TSFC_NOCONV` and returns the last
+   !! iterate (with the post-loop flux correction applied; NOCONV is fatal, so that is not
+   !! observable). `zqin`, `zqsn` and the flux outputs are written, never read. Non-finite
+   !! INPUT sets `ICE_ERR_NONFINITE` before anything is written; a non-finite intermediate sets
+   !! it and returns with the outputs unspecified (the caller does not commit a column with a
+   !! fatal bit). The solver works on its in/out arguments in place; constants are validated
+   !! once at configure, not per call. Scope: `calc_Tsfc = .true.`,
+   !! `semi_implicit_Tsfc = .false.`.
    !!
    !! **Kernel contract.**  Every procedure is `pure` with `!$acc routine seq`,
    !! explicit-shape dummies sized by the layer counts (callers pass arrays of

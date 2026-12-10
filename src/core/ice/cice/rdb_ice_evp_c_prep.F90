@@ -88,9 +88,9 @@ module rdb_ice_evp_c_prep
       integer :: ny = 0
       logical :: mapped = .false.
       ! ---- persistent state ----
-      ! Restart (coupling PR): stresspT, stressmT, stress12U and iceEmask/iceNmask are CARRIED state
-      ! (the masks decide the start velocity of newly covered faces, so a bit-exact restart needs
-      ! them).  zetax2T/etax2T are recomputed every step (zeroed in prep): not restart state.  The
+      ! Restart: stresspT, stressmT, stress12U and iceEmask/iceNmask are CARRIED state (the masks
+      ! decide the start velocity of newly covered faces, so a bit-exact restart needs them).
+      ! zetax2T/etax2T are recomputed every step (zeroed in prep): not restart state. The
       ! ghost-ring stresses evolve locally and are never exchanged: after reading a restart they
       ! must be restored from the checkpoint or exchanged once.
       real(wp), allocatable :: stresspT(:, :)   !! sigma11 + sigma22 at T [N/m]
@@ -148,14 +148,12 @@ module rdb_ice_evp_c_prep
 contains
 
    pure function ice_evp_c_ghost_ok(nx, ny, is, ie, js, je) result(ok)
-      !! One-time validity check of the owned window (call at configure or
-      !! driver setup; the kernel path has no check): the solver reaches
-      !! three cells into the ghost rings (`is >= 4`, `ie <= nx - 3`, likewise
-      !! in y).  The width is set by `visc_method = "avg_zeta"` (the corner
-      !! shear viscosity averages the T viscosity of the ghost ring, whose
-      !! Delta needs the shear of the corner two cells out); `avg_strength`
-      !! needs only two in principle, but the kernels run one range for both,
-      !! so 3 is required for either.
+      !! One-time validity check of the owned window (call at configure or driver setup; the
+      !! kernel path has no check): the solver reaches three cells into the ghost rings
+      !! (`is >= 4`, `ie <= nx - 3`, likewise in y). The width is set by `visc_method =
+      !! "avg_zeta"` (the corner shear viscosity averages the T viscosity of the ghost ring,
+      !! whose Delta needs the shear of the corner two cells out); `avg_strength` needs only two,
+      !! but the kernels run one range for both.
       integer, intent(in) :: nx, ny, is, ie, js, je
       logical :: ok
       ok = is >= 4 .and. js >= 4 .and. ie <= nx - 3 .and. je <= ny - 3 .and. ie >= is .and. je >= js
@@ -648,17 +646,15 @@ contains
 
    subroutine prep_corner_impl(nx, ny, is, ie, js, je, amin, mmin, hm, tmass, aice_init, tarea, &
                                iceUmask, stress12U, shearU, deltaU)
-      !! Ice mask at the corners `U(is-2:ie+1, js-2:je+1)` (four-point masked
-      !! area-weighted means of T) and the corner stress reset off the mask.
-      !! The corner is a stress point when AT LEAST TWO of its four T cells are
-      !! wet (`sum(hm) > 1.5`, the reference scheme's C-grid corner mask), not
-      !! all four: at a coastal corner the free-slip-looking extrapolation of
-      !! `evp_strain_u_impl` then gives a no-slip wall (the mirrored tangential
-      !! velocity makes the wall-parallel flow vanish at the wall) and a
-      !! non-zero wall shear stress.  The corner VELOCITIES keep the all-wet
-      !! `uvm` mask (`evp_average_impl`).  Off the mask the corner shear and
-      !! `deltaU` are zeroed here, once per step: the subcycle kernel `K1`
-      !! skips the ice-free corners and leaves exactly these zeros.
+      !! Ice mask at the corners `U(is-2:ie+1, js-2:je+1)` (four-point masked area-weighted means
+      !! of T) and the corner stress reset off the mask. The corner is a stress point when AT
+      !! LEAST TWO of its four T cells are wet (`sum(hm) > 1.5`, the reference scheme's C-grid
+      !! corner mask), not all four: at a coastal corner the extrapolation of `evp_strain_u_impl`
+      !! then gives a no-slip wall (the mirrored tangential velocity makes the wall-parallel flow
+      !! vanish) and a non-zero wall shear stress. The corner VELOCITIES keep the all-wet `uvm`
+      !! mask (`evp_average_impl`). Off the mask the corner shear and `deltaU` are zeroed here,
+      !! once per step: the subcycle kernel `K1` skips the ice-free corners and leaves exactly
+      !! these zeros.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: amin, mmin
       real(wp), intent(in) :: hm(nx, ny), tmass(nx, ny), aice_init(nx, ny), tarea(nx, ny)

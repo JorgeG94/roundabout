@@ -5,7 +5,7 @@ submodule(rdb_config) rdb_config_register_forcing
 contains
 
    module subroutine register_ocean_tides(cfg, schema)
-      !! `[ocean.tides]` (C1 equilibrium astronomical body-force tide).
+      !! `[ocean.tides]` (equilibrium astronomical body-force tide).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -42,8 +42,7 @@ contains
    end subroutine register_ocean_tides
 
    module subroutine register_ocean_psurf(cfg, schema)
-      !! `[ocean.psurf]` (PR-17 atmospheric surface-pressure loading /
-      !! inverse barometer).
+      !! `[ocean.psurf]` (atmospheric surface-pressure loading / inverse barometer).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -90,8 +89,8 @@ contains
    end subroutine register_ocean_psurf
 
    module subroutine register_ocean_cavity_dyn(cfg, schema)
-      !! `[ocean.cavity_dyn]` (P5.1 static ice-shelf cavity geometry: the
-      !! prescribed draft + the barotropic datum that absorbs it).
+      !! `[ocean.cavity_dyn]` (static ice-shelf cavity geometry: the prescribed draft + the
+      !! barotropic datum that absorbs it).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -180,14 +179,11 @@ contains
    end subroutine register_ocean_cavity_dyn
 
    module subroutine register_ocean_cavity_melt(cfg, schema)
-      !! `[ocean.cavity_melt]` (P2b ice-shelf basal-melt thermodynamics:
-      !! the three-equation interface, its exchange law and the
-      !! far-field sampling depth).  The `exchange_law` and
-      !! `ice_conduction` enums MIRROR `parse_cavity_exchange_law` /
-      !! `parse_cavity_ice_mode` in `rdb_ocean_cavity_melt` — the two
-      !! lists move together, and `validate_config` re-checks them
-      !! belt-and-braces so a RESERVED law is refused by name rather
-      !! than silently falling through the kernel's dispatch.
+      !! `[ocean.cavity_melt]` (ice-shelf basal-melt thermodynamics: the three-equation
+      !! interface, its exchange law and the far-field sampling depth). The `exchange_law` and
+      !! `ice_conduction` enums MIRROR `parse_cavity_exchange_law` / `parse_cavity_ice_mode` in
+      !! `rdb_ocean_cavity_melt`; the lists move together, and `validate_config` re-checks them
+      !! so a RESERVED law is refused by name rather than falling through the kernel's dispatch.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -270,10 +266,8 @@ contains
    end subroutine register_ocean_cavity_melt
 
    module subroutine register_ocean_forcing(cfg, schema)
-      !! `[ocean.forcing]`: surface-flux component-set gate (PR-12).
-      !! One knob, deliberately — components are filled by fillers, not
-      !! by scalar input knobs (that would be a knob-per-component,
-      !! all dead in v1).
+      !! `[ocean.forcing]`: surface-flux component-set gate. One knob, deliberately: components
+      !! are filled by fillers, not by scalar input knobs.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -308,9 +302,8 @@ contains
    end subroutine register_ocean_forcing
 
    module subroutine register_ocean_ice(cfg, schema)
-      !! `[ocean.ice]`: sea-ice model switch + category/layer counts
-      !! (SIS2 port scaffold) + the PR-3c v1 restoring atmospheric-forcing
-      !! scalars.  Default off ⇒ byte-identical.
+      !! `[ocean.ice]`: sea-ice model switch + category/layer counts (SIS2 port) + the v1
+      !! restoring atmospheric-forcing scalars. Default off ⇒ byte-identical.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -477,12 +470,11 @@ contains
    end subroutine register_ocean_ice
 
    module subroutine register_ocean_ice_cice(cfg, schema)
-      !! `[ocean.ice_thermo]`, `[ocean.ice_sw]`, `[ocean.ice_ridge]` and
-      !! `[ocean.ice_atm]` and `[ocean.ice_dyn]` (EVP + transport keys): the CICE-port
-      !! thermodynamics / ITD / albedo knobs.  Defaults are the upstream CICE
-      !! code defaults.  Spellings of options the port does not carry are
-      !! accepted by the parser and refused by `validate_config` (so the
-      !! message names the option and the reason).
+      !! `[ocean.ice_thermo]`, `[ocean.ice_sw]`, `[ocean.ice_ridge]`, `[ocean.ice_atm]` and
+      !! `[ocean.ice_dyn]` (EVP + transport keys): the CICE-port thermodynamics / ITD / albedo
+      !! knobs. Defaults are the upstream CICE code defaults. Spellings of options the port does
+      !! not carry are accepted by the parser and refused by `validate_config` (so the message
+      !! names the option and the reason).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g, gs, gr, ga, gd
@@ -776,10 +768,9 @@ contains
    end subroutine register_ocean_ice_cice
 
    module subroutine register_ocean_ice_ic(cfg, schema)
-      !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
-      !! 24). Default `conc_config="zero"` ⇒ byte-identical. `"file"` is
-      !! deliberately NOT in the `allowed=` list — file-backed ICs are
-      !! PR-14 (v1.1), out of scope here.
+      !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path. Default `conc_config="zero"`
+      !! is byte-identical. `"file"` is deliberately NOT in the `allowed=` list (file-backed ICs
+      !! are not supported).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -915,11 +906,9 @@ contains
    end subroutine register_ocean_geothermal
 
    module subroutine register_ocean_sponge(cfg, schema)
-      !! `[ocean.sponge]`: the map-driven sponge (PR-23). Default
-      !! `enable = false` ⇒ the legacy `[ocean.bc]` band kernels run
-      !! unchanged ⇒ bit-identical. No `damp_max` / `idamp_file` / `*_var`
-      !! keys in v1 — those validate and do nothing until PR-23b adds their
-      !! consumer (CLAUDE.md trap class "dead knobs").
+      !! `[ocean.sponge]`: the map-driven sponge. Default `enable = false` runs the `[ocean.bc]`
+      !! band kernels unchanged (bit-identical). No `damp_max` / `idamp_file` / `*_var` keys:
+      !! they would validate and do nothing (the "dead knobs" trap class).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1022,15 +1011,11 @@ contains
    end subroutine register_ocean_tracers
 
    module subroutine register_ocean_bc(cfg, schema)
-      !! `[ocean.bc]`: open-boundary condition config (P4.5 migration
-      !! off the hand-rolled `read_ocean_bc_nml`).  All defaults reproduce
-      !! a closed-wall run (bit-identical to nmls that omit this block).
-      !! The `west`/`east`/`south`/`north` edge-type enum lists every arm
-      !! of `ocean_bc_type_from_string` (rdb_ocean_boundary_types.F90),
-      !! not just the subset named in the config-type docstring — that
-      !! function is what the parsed string is actually fed to, and the
-      !! native reader accepted (and `validate_config` did not reject) any
-      !! of its arms on any edge, so the schema must not narrow that.
+      !! `[ocean.bc]`: open-boundary condition config. All defaults reproduce a closed-wall run.
+      !! The `west`/`east`/`south`/`north` edge-type enum lists every arm of
+      !! `ocean_bc_type_from_string` (rdb_ocean_boundary_types.F90), not just the subset named in
+      !! the config-type docstring: that function is what the parsed string is fed to, so the
+      !! schema must not narrow it.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1040,12 +1025,9 @@ contains
       logical, pointer :: pl
       character(len=:), pointer :: ps
       type(nml_real_array_key_t) :: rr_key
-         !! Local materialisation for every `nml_real_array(...)` result
-         !! before `g%add` — NVHPC 26.5 corrupts unrelated heap state when
-         !! a 4th-or-later real_array function-result temporary is passed
-         !! directly to `g%add(...)` in the same subroutine (bisected in
-         !! `register_ocean_diag`'s comment above; this group registers
-         !! twelve, so every one uses the workaround).
+         !! Local materialisation for every `nml_real_array(...)` result before `g%add`: NVHPC 26.5
+         !! corrupts unrelated heap state when a 4th-or-later real_array function-result temporary
+         !! is passed directly to `g%add(...)` in the same subroutine (see `register_ocean_diag`).
       character(len=*), parameter :: edge_allowed(*) = &
                                      [character(len=13) :: "wall", "open", "tidal", "nested", "inflow", &
                                                            "discharge", "clamped", "sponge", "chapman", "periodic", "tripolar_fold"]
@@ -1233,9 +1215,8 @@ contains
    end subroutine register_ocean_bc
 
    module subroutine register_ocean_atm_forcing(cfg, schema)
-      !! `[ocean.atm_forcing]` (PR-C2c): JRA55-do-style prescribed
-      !! atmospheric state.  See `ocean_atm_forcing_config_t` for the
-      !! per-knob docs.
+      !! `[ocean.atm_forcing]`: JRA55-do-style prescribed atmospheric state. See
+      !! `ocean_atm_forcing_config_t` for the per-knob docs.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1344,9 +1325,8 @@ contains
    end subroutine register_ocean_atm_forcing
 
    module subroutine register_ocean_bulk_flux(cfg, schema)
-      !! `[ocean.bulk_flux]`: Monin-Obukhov bulk-flux kernel knobs
-      !! (`bulk_flux_config_t`, `rdb_ocean_bulk_flux`).  `enable` is
-      !! REQUIRED whenever `[ocean.atm_forcing] enable` is on --
+      !! `[ocean.bulk_flux]`: Monin-Obukhov bulk-flux kernel knobs (`bulk_flux_config_t`,
+      !! `rdb_ocean_bulk_flux`). `enable` is REQUIRED whenever `[ocean.atm_forcing] enable` is on;
       !! `validate_config` refuses atm forcing without it.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema

@@ -21,15 +21,12 @@ module rdb_ice_params
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Maykut and Untersteiner
    ! (1971); Hunke et al. (2015, CICE documentation, constants table).
    !
-   !! **Constants.**  `ice_constants(set)` returns the physical constants of
-   !! record as a plain value type, built once on the host (no default
-   !! initialisers, so it is safe to pass `intent(in)` into device code).
-   !! `ICE_CONSTANTS_ICEPACK` is the upstream code default.
-   !! `ICE_CONSTANTS_CESM` is the set a CESM-coupled build installs through
-   !! the CESM shared constants (ocean heat capacity 3996, `cp_ice` 2117.27,
-   !! `Lfresh` 3.337e5, `zvir` 0.608, `snowpatch` 0.005, `Tocnfrz = -34*0.054`,
-   !! ...).  Which of the two a given OM3 configuration actually runs is an
-   !! open maintainer item: the default is the upstream set (interim choice).
+   !! **Constants.** `ice_constants(set)` returns the physical constants of record as a plain
+   !! value type, built once on the host (no default initialisers, so it is safe to pass
+   !! `intent(in)` into device code). `ICE_CONSTANTS_ICEPACK` is the upstream code default
+   !! and the default set. `ICE_CONSTANTS_CESM` is the set a CESM-coupled build installs
+   !! through the CESM shared constants (ocean heat capacity 3996, `cp_ice` 2117.27, `Lfresh`
+   !! 3.337e5, `zvir` 0.608, `snowpatch` 0.005, `Tocnfrz = -34*0.054`, ...).
    !!
    !! **Kernels take constants from `p%c`** (the params bundle), never from
    !! `ice_constants(set)`: configuration writes `ksno` and `snowpatch` into
@@ -253,7 +250,6 @@ module rdb_ice_params
 
    type :: ice_params_t
       !! All sea-ice parameters: scalars only, no allocatables, no strings.
-      !! Later PRs add their own sub-types in their own files.
       logical :: bad                  !! .true. when the structure or `constants_set` was refused
       integer :: constants_set        !! ICE_CONSTANTS_*
       integer :: ncat                 !! categories
@@ -316,9 +312,7 @@ contains
       c%bad = constants_set /= ICE_CONSTANTS_ICEPACK .and. constants_set /= ICE_CONSTANTS_CESM
 
       if (constants_set == ICE_CONSTANTS_CESM) then
-         ! CESM shared constants (shr_const): the overrides a CESM-coupled
-         ! build installs.  Transcribed values; to be confirmed against an
-         ! OM3 run log (interim choice).
+         ! CESM shared constants (shr_const): the overrides a CESM-coupled build installs.
          c%cp_air = 1004.64_wp
          c%cp_ice = 2117.27_wp
          c%cp_ocn = 3996.0_wp

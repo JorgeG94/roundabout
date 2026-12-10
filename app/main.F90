@@ -1,17 +1,9 @@
 !! Roundabout — GPU-native shallow-water / multilayer / regional ocean solver.
 program rdb
-   !! Thin entry-point wrapper.  Owns:
-   !!   * MPI lifecycle (init / role assignment / finalize),
-   !!   * command-line argument parsing + config load (and the
-   !!     `--validate-only` configure-check-and-exit mode),
-   !!   * output-directory bootstrap,
-   !!   * dispatch between I/O-server and compute-rank paths.
-   !!
-   !! All compute-side logic lives in `rdb_driver%driver_run` so the
-   !! same lifecycle is exercised from both `app/main.F90` and from
-   !! unit tests (`tests/unit/test_driver_smoke.F90`).  This catches
-   !! integration-level bugs (OpenACC partial-presence, init ordering,
-   !! missing attaches) that per-kernel unit tests miss.
+   !! Thin entry point. Owns the MPI lifecycle (init, role assignment, finalize), command-line
+   !! parsing + config load (including `--validate-only`), and output-directory bootstrap.
+   !! All compute-side logic lives in `rdb_driver%driver_run`, so unit tests exercise the same
+   !! lifecycle (`tests/unit/test_driver_smoke.F90`).
    use rdb_config, only: config_t, read_config, validate_config
    use rdb_nml_schema, only: nml_schema_t
    use rdb_driver, only: driver_run, driver_validate, configure_log_level
@@ -29,23 +21,18 @@ program rdb
    integer :: mpi_rank, validate_ierr
    logical :: input_exists, validate_only
 
-   ! Phase 1: Basic MPI init (rank/size only, no GPU binding yet)
+   ! MPI init (rank/size only, no GPU binding yet).
    call comm_env_init()
    mpi_rank = comm_env_rank()
 
-   ! Read input file from command line (all ranks read independently).
-   ! Running without an input used to fall back to a hard-coded default
-   ! state, which then SIGBUS'd downstream once any output path was hit.
-   ! Fail loudly here instead so the user gets a clear "no nml" message
-   ! rather than a stale-default crash several seconds in.
+   ! Read the input file from the command line (all ranks read independently). A missing input
+   ! is a loud failure, not a default state.
    !
-   ! `--validate-only` (anywhere on the line) stops after the configure
-   ! checks: parse + validate_config + the engine_setup configure stages,
-   ! exit 0 if the configuration is accepted, 3 with every refusal reason
-   ! logged if not (a stage that still `error stop`s instead of returning
-   ! a status exits non-zero with its own message).  No device mapping, no
-   ! stepping, no output files.  Run it with `[logging] log_level =
-   ! "error"` and stdout carries exactly the refusal reasons.
+   ! `--validate-only` (anywhere on the line) stops after the configure checks (parse,
+   ! validate_config, the engine_setup configure stages): exit 0 if accepted, 3 with every
+   ! refusal reason logged if not (a stage that `error stop`s exits non-zero with its own
+   ! message). No device mapping, stepping or output. With `[logging] log_level = "error"`
+   ! stdout carries exactly the refusal reasons.
    validate_only = .false.
    n_files = 0
    input_file = ""
@@ -153,9 +140,7 @@ program rdb
       call schema%write_doc_short(doc_dir//"rdb_parameter_doc.short")
    end if
 
-   ! Phase 2: Assign roles, bind GPU.  The dedicated I/O-server rank was a
-   ! coastal-path feature; the ocean core writes its own per-rank diag/restart
-   ! streams, so every rank is a compute rank.
+   ! Assign roles, bind GPU. Every rank is a compute rank (each writes its own per-rank streams).
    call comm_env_setup_roles(.false.)
 
    ! Guard: a GPU build hands device buffers to MPI, so a multi-rank run

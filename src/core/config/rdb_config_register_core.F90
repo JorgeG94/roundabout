@@ -5,12 +5,9 @@ submodule(rdb_config) rdb_config_register_core
 contains
 
    ! ==================================================================
-   ! Strict-schema construction (rdb_nml_schema).  Lives here (not in
-   ! rdb_config_schema) because read_config builds + parses the schema
-   ! itself — a module-level `use rdb_config_schema` from rdb_config
-   ! would be a circular dependency.  rdb_config_schema re-exports
-   ! build_rdb_schema so the production entry points keep their
-   ! original import.
+   ! Strict-schema construction (rdb_nml_schema). Lives here, not in rdb_config_schema, because
+   ! read_config builds + parses the schema itself and a module-level `use rdb_config_schema`
+   ! from rdb_config would be circular. rdb_config_schema re-exports build_rdb_schema.
    ! ==================================================================
 
    module subroutine build_rdb_schema(cfg, schema)
@@ -946,11 +943,9 @@ contains
    end subroutine register_ocean_zinit
 
    module subroutine register_ocean_data(cfg, schema)
-      !! `[ocean.data]`: the shared time-varying NetCDF input reader
-      !! (PR-14).  Two knobs, no per-field entries — see
-      !! `ocean_data_config_t`.  Registration of individual (file,
-      !! variable, destination) triples is programmatic, via each
-      !! consumer's own input group calling
+      !! `[ocean.data]`: the shared time-varying NetCDF input reader. Two knobs, no per-field
+      !! entries (see `ocean_data_config_t`); (file, variable, destination) triples are
+      !! registered programmatically by each consumer's input group via
       !! `ocean_data_input_register_2d/_3d` at setup.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
@@ -970,13 +965,10 @@ contains
    end subroutine register_ocean_data
 
    module subroutine register_ocean_dataovr(cfg, schema)
-      !! `[ocean.dataovr]`: file-backed surface forcing (PR-15).  Flat
-      !! per-tag knobs (`<tag>_file`, `<tag>_var`, `<tag>_scale`,
-      !! `<tag>_add`) rather than a MOM6-style parallel-array data table
-      !! — the schema engine has no string-array key type, and the set of
-      !! recognised tags is fixed by the slots they feed, so a flat
-      !! layout is both expressible today and self-documenting in
-      !! `docs/generated_nml_knobs.md`.
+      !! `[ocean.dataovr]`: file-backed surface forcing. Flat per-tag knobs (`<tag>_file`,
+      !! `<tag>_var`, `<tag>_scale`, `<tag>_add`) rather than a MOM6-style parallel-array data
+      !! table: the schema engine has no string-array key type, and the recognised tags are fixed
+      !! by the slots they feed (see `docs/generated_nml_knobs.md`).
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1025,12 +1017,9 @@ contains
    end subroutine register_ocean_dataovr
 
    module subroutine add_dataovr_entry(g, e, tag, what, units)
-      !! Register the four flat knobs of one `[ocean.dataovr]` tag.
-      !! `e` is `target, intent(in)` for the same reason `cfg` is in every
-      !! `register_ocean_*` above: the schema stores a pointer to the
-      !! target and assigns through it at parse time, and the actual
-      !! argument is always a component of the `target` `cfg`, so the
-      !! association outlives this call.
+      !! Register the four flat knobs of one `[ocean.dataovr]` tag. `e` is `target, intent(in)`
+      !! as `cfg` is in every `register_ocean_*`: the schema stores a pointer to it and assigns
+      !! through it at parse time; the actual argument is a component of the `target` `cfg`.
       type(nml_group_t), intent(inout) :: g
       type(dataovr_entry_config_t), target, intent(in) :: e
       character(len=*), intent(in) :: tag, what, units
@@ -1091,17 +1080,12 @@ contains
                                 units="m"))
       pi => cfg%ocean%diag%n_zstar_levels
       call g%add(nml_int("n_zstar_levels", pi, "Number of zstar_levels entries used (0 = auto)", min=0))
-      ! NVHPC 26.5 codegen workaround (verified by bisection, see PR-9 report):
-      ! passing a 4th `nml_real_array(...)` function-result temporary
-      ! directly to `g%add(...)` inside THIS subroutine corrupts unrelated
-      ! heap state (manifests as a SIGSEGV deep in an unrelated later
-      ! input read, e.g. the old hand-rolled `read_ocean_bc_nml`, since
-      ! removed by the P4.5 schema migration — `register_ocean_bc` uses
-      ! the same workaround for its twelve real_array knobs).  z_levels/sigma_levels/
-      ! zstar_levels (the first 3 real_array calls here) are unaffected;
-      ! materialising the result into an explicit local variable before
-      ! `g%add` avoids the miscompile.  Do not "simplify" this back to the
-      ! one-line call-expression form.
+      ! NVHPC 26.5 codegen workaround: passing a 4th `nml_real_array(...)` function-result
+      ! temporary directly to `g%add(...)` in THIS subroutine corrupts unrelated heap state
+      ! (SIGSEGV in a later, unrelated input read). z_levels/sigma_levels/zstar_levels (the first
+      ! 3 real_array calls) are unaffected; materialise the result into an explicit local before
+      ! `g%add`. Do not "simplify" this back to the one-line call-expression form
+      ! (`register_ocean_bc` uses the same workaround for its twelve real_array knobs).
       block
          type(nml_real_array_key_t) :: rho_key
          pra => cfg%ocean%diag%rho_levels
