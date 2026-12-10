@@ -448,7 +448,10 @@ contains
       !! so the ocean receives exactly the stress the ice gave up and the wind
       !! stress the ice did not intercept: `sum(area * tau_from_ice) =
       !! -sum(area * strocn)` and, with the ice weighting its wind by the same
-      !! `ai`, the momentum of the pair is conserved at every fractional cover.
+      !! `ai`, the momentum of the pair is conserved at every fractional cover AT THE HAND-OFF.  Under
+      !! `[ocean.ice_dyn] implicit_ocean_drag` (default) the ocean then adds `rho0 lam (u_ref - u_new)`
+      !! implicitly to this stress in its surface row (see `ice_dyn_c_step`), so the pair's momentum is
+      !! conserved only up to that term within a step.
       !! Faces outside the owned range carry `ai = 0` and take the pure wind;
       !! the blended stress is then multiplied by the face wet mask (`wet_u`,
       !! `wet_v`), so a closed face (wall, land) carries none: without it the

@@ -683,6 +683,21 @@ contains
             ocean_state%dyn%bt_work%bt_H_ref = ocean_state%barotropic%b
          end if
       end if
+
+      ! The time-mean sea-surface height the ice tilt reads (`[ocean.ice_dyn] tilt_ssh = "bt_mean"`):
+      ! the shift `bt_eta - bt_eta_end` of the step's final fast loop, so it exists only where
+      ! there IS a fast loop.  The unsplit step (`n_inner < 1`) has none and the tilt falls back to
+      ! the end-of-step snapshot, said once here.
+      if (ocean_state%ice%dynamics .and. ocean_state%ice%dync%enable .and. &
+          trim(adjustl(cfg%ocean%ice_dyn%tilt_ssh)) == "bt_mean") then
+         if (cfg%ocean%bt%n_inner >= 1) then
+            allocate (ocean_state%dyn%bt_work%bt_tilt_shift(size(ocean_state%dyn%bt_work%bt_eta, 1), &
+                                                            size(ocean_state%dyn%bt_work%bt_eta, 2)), source=0.0_wp)
+         else if (compute_rank == 0) then
+            call logger%info("[ocean.ice_dyn] tilt_ssh = 'bt_mean': no split barotropic loop (n_inner < 1), "// &
+                             "the ice tilt reads the end-of-step snapshot")
+         end if
+      end if
    end subroutine configure_ocean_bt_split
 
 end submodule rdb_ocean_setup_bt

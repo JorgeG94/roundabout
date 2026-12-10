@@ -967,7 +967,9 @@ contains
       dyn%outer_step_count = dyn%outer_step_count + 1
    end subroutine ocean_dyn_step_barotropic
 
-   subroutine ocean_dyn_step(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, bc, t, td, cav)
+   subroutine ocean_dyn_step(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, bc, t, td, &
+                             cav, &
+                             ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! Multilayer extension of `ocean_dyn_step_barotropic`.  One
       !! SSP-RK2 outer step that orchestrates the full per-layer
       !! dynamical core:
@@ -995,6 +997,15 @@ contains
       !! `ocean_state_t` to avoid a circular module dependency
       !! (rdb_ocean_state already `use`s rdb_ocean_dyn).
       type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+         !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
+         !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
+         !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
+         !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
+         !! `vdiff_apply_momentum`.
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics — forwarded to the PGF (and,
          !! in slice 2, the other geometry-aware kernels).
@@ -1087,13 +1098,15 @@ contains
       call run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, &
                      vd, vmix, ms, dt, 1, sf=sf, geo=geo, lateral_mix=lateral_mix, &
                      epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, td=td, &
-                     cav=cav)
+                     cav=cav, &
+                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
 
       ! ---- Stage 2: tendencies at u^(1), FE step -> u^(1) + dt*L(u^(1)) ----
       call run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, &
                      vd, vmix, ms, dt, 2, sf=sf, geo=geo, lateral_mix=lateral_mix, &
                      epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, td=td, &
-                     cav=cav)
+                     cav=cav, &
+                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
 
       ! ---- RK2 average: u^(n+1) = 0.5 * (u^n + stage2 result) ----
       ! Tracers are averaged BEFORE `h_layer`: the tracer average is
@@ -1156,7 +1169,8 @@ contains
       dyn%outer_step_count = dyn%outer_step_count + 1
    end subroutine ocean_dyn_step
 
-   subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav)
+   subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav, &
+                        ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! One FE stage of the multilayer step.  Order of operations:
       !!
       !!   1. EOS: rho_layer <- linear(T, S)
@@ -1179,6 +1193,15 @@ contains
       !!   8. Surface tracer fluxes (heat, salt).
       !!   9. Vertical mixing closure + vdiff.
       type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+         !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
+         !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
+         !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
+         !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
+         !! `vdiff_apply_momentum`.
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics — forwarded to the PGF.
       type(ocean_dyn_t), intent(in) :: dyn
@@ -1421,10 +1444,12 @@ contains
          call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, kshear=kshear, &
                                   vmix_tidal=vmix_tidal, metrics=metrics, &
                                   lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
-                                  cover_u=td%cover_u, cover_v=td%cover_v)
+                                  cover_u=td%cover_u, cover_v=td%cover_v, &
+                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       else
          call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, kshear=kshear, &
-                                  vmix_tidal=vmix_tidal, metrics=metrics)
+                                  vmix_tidal=vmix_tidal, metrics=metrics, &
+                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
    end subroutine run_stage
 
@@ -1643,7 +1668,8 @@ contains
 
    subroutine vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl, kshear, vmix_tidal, bt_work, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
-                                  apply_tracers, metrics, dt_remnant, bc)
+                                  apply_tracers, metrics, dt_remnant, bc, &
+                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! Bundle the per-stage vmix closure / KPP overlay / KV_ML_INVZ2 /
       !! assembly gate / vdiff dispatch into one routine so the run_stage
       !! drivers can call `vmix_apply_in_stage(grid, dyn, vmix, vd, ss,
@@ -1674,6 +1700,15 @@ contains
       !! run_stage path had no profiler regions around vmix; the
       !! split path did — now both share the same labels).
       type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+         !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
+         !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
+         !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
+         !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
+         !! `vdiff_apply_momentum`.
       type(ocean_dyn_t), intent(in) :: dyn
       type(ocean_vmix_t), intent(inout) :: vmix
       type(ocean_vdiff_t), intent(inout) :: vd
@@ -1833,7 +1868,8 @@ contains
                                          cover_u=cover_u, cover_v=cover_v, &
                                          visc_rem_u=bt_work%visc_rem_u, visc_rem_v=bt_work%visc_rem_v, &
                                          kv_corner_source=kshear%kd_corner, &
-                                         kv_corner_prandtl=kshear%prandtl_turb)
+                                         kv_corner_prandtl=kshear%prandtl_turb, &
+                                         ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
             else
                call vdiff_apply_momentum(grid, vd, ms, dt, kv_source=vmix%kv, &
                                          tau_u=ss%tau_x, tau_v=ss%tau_y, &
@@ -1842,7 +1878,8 @@ contains
                                          lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
                                          cover_u=cover_u, cover_v=cover_v, &
                                          kv_corner_source=kshear%kd_corner, &
-                                         kv_corner_prandtl=kshear%prandtl_turb)
+                                         kv_corner_prandtl=kshear%prandtl_turb, &
+                                         ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
             end if
          else if (request_remnant) then
             call vdiff_apply_momentum(grid, vd, ms, dt, kv_source=vmix%kv, &
@@ -1851,14 +1888,16 @@ contains
                                       lambda_bot_v=bd%lambda_bot_v, rho0=ss%rho0, &
                                       lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
                                       cover_u=cover_u, cover_v=cover_v, &
-                                      visc_rem_u=bt_work%visc_rem_u, visc_rem_v=bt_work%visc_rem_v)
+                                      visc_rem_u=bt_work%visc_rem_u, visc_rem_v=bt_work%visc_rem_v, &
+                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vdiff_apply_momentum(grid, vd, ms, dt, kv_source=vmix%kv, &
                                       tau_u=ss%tau_x, tau_v=ss%tau_y, &
                                       lambda_bot_u=bd%lambda_bot_u, &
                                       lambda_bot_v=bd%lambda_bot_v, rho0=ss%rho0, &
                                       lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
-                                      cover_u=cover_u, cover_v=cover_v)
+                                      cover_u=cover_u, cover_v=cover_v, &
+                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
          if (do_tracers .and. dyn%enable_thermodynamics .and. dyn%is_thermo_step()) then
             call vdiff_apply_tracers(grid, vd, ms, dyn%therm_dt(dt), &
@@ -1877,14 +1916,16 @@ contains
                                       lambda_bot_v=bd%lambda_bot_v, rho0=ss%rho0, &
                                       lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
                                       cover_u=cover_u, cover_v=cover_v, &
-                                      visc_rem_u=bt_work%visc_rem_u, visc_rem_v=bt_work%visc_rem_v)
+                                      visc_rem_u=bt_work%visc_rem_u, visc_rem_v=bt_work%visc_rem_v, &
+                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vdiff_apply_momentum(grid, vd, ms, dt, &
                                       tau_u=ss%tau_x, tau_v=ss%tau_y, &
                                       lambda_bot_u=bd%lambda_bot_u, &
                                       lambda_bot_v=bd%lambda_bot_v, rho0=ss%rho0, &
                                       lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
-                                      cover_u=cover_u, cover_v=cover_v)
+                                      cover_u=cover_u, cover_v=cover_v, &
+                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
          if (do_tracers .and. dyn%enable_thermodynamics .and. dyn%is_thermo_step()) then
             call vdiff_apply_tracers(grid, vd, ms, dyn%therm_dt(dt))
@@ -1901,7 +1942,8 @@ contains
       if (split_remnant) then
          call visc_rem_precompute(grid, bt_work, vmix, vd, ss, bd, ms, dt_remnant, kshear=kshear, &
                                   lambda_top_u=lambda_top_u, lambda_top_v=lambda_top_v, &
-                                  cover_u=cover_u, cover_v=cover_v, bc=bc)
+                                  cover_u=cover_u, cover_v=cover_v, bc=bc, &
+                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       else if (request_remnant) then
          call visc_rem_halo_refresh(grid, bt_work, bc)
       end if
@@ -1940,7 +1982,8 @@ contains
    end subroutine kshear_stage_merge
 
    subroutine visc_rem_precompute(grid, bt_work, vmix, vd, ss, bd, ms, dt, kshear, &
-                                  lambda_top_u, lambda_top_v, cover_u, cover_v, bc)
+                                  lambda_top_u, lambda_top_v, cover_u, cover_v, bc, &
+                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! Refresh `bt_work%visc_rem_u/v` from the CURRENT stage state
       !! BEFORE the barotropic forcing assembly (PGF_BUG.md §9) — the
       !! MOM6-order parity (`vertvisc_coef` runs before `btstep` every
@@ -1958,6 +2001,15 @@ contains
       !! weight the BT corrector with a different friction operator
       !! than the one actually applied).
       type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+         !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
+         !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
+         !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
+         !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
+         !! `vdiff_apply_momentum`.
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(ocean_vmix_t), intent(in) :: vmix
       type(ocean_vdiff_t), intent(inout) :: vd
@@ -2002,7 +2054,8 @@ contains
                                       visc_rem_v=bt_work%visc_rem_v, &
                                       remnant_only=.true., &
                                       kv_corner_source=kshear%kd_corner, &
-                                      kv_corner_prandtl=kshear%prandtl_turb)
+                                      kv_corner_prandtl=kshear%prandtl_turb, &
+                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vdiff_apply_momentum(grid, vd, ms, dt, kv_source=vmix%kv, &
                                       tau_u=ss%tau_x, tau_v=ss%tau_y, &
@@ -2012,7 +2065,8 @@ contains
                                       cover_u=cover_u, cover_v=cover_v, &
                                       visc_rem_u=bt_work%visc_rem_u, &
                                       visc_rem_v=bt_work%visc_rem_v, &
-                                      remnant_only=.true.)
+                                      remnant_only=.true., &
+                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
       else
          call vdiff_apply_momentum(grid, vd, ms, dt, &
@@ -2023,7 +2077,8 @@ contains
                                    cover_u=cover_u, cover_v=cover_v, &
                                    visc_rem_u=bt_work%visc_rem_u, &
                                    visc_rem_v=bt_work%visc_rem_v, &
-                                   remnant_only=.true.)
+                                   remnant_only=.true., &
+                                   ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
       ! PR-2 root cause (replaces the PR-1 consumer-flag gate that used to
       ! sit here): `is_pc` alone (every pred_corr stage, default knobs)
@@ -2971,7 +3026,8 @@ contains
    subroutine ocean_dyn_step_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                                    va, hd, vd, vmix, ms, dt, n_inner, sf, geo, vcoord, bc, sp, t, &
                                    lateral_mix, epbl, kshear, mle, slopes, gm, varmix, wavespeed, &
-                                   redi, meke, vmix_tidal, tides, psurf, td, cav)
+                                   redi, meke, vmix_tidal, tides, psurf, td, cav, &
+                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! Split-explicit SSP-RK2 outer step on the multilayer state.
       !! Parallel to `ocean_dyn_step` (the unsplit driver
       !! still ships for tests + reference).  Phase 4b-MVP scope:
@@ -3009,6 +3065,15 @@ contains
       !! initial multilayer state; for Eulerian-z with a flat
       !! bathymetry it's just the total column depth).
       type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+         !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
+         !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
+         !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
+         !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
+         !! `vdiff_apply_momentum`.
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics — forwarded to the PGF (and,
          !! in slice 2, the other geometry-aware kernels).
@@ -3502,7 +3567,8 @@ contains
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
                                  eta_forcing=psurf%eta_seam, td=td, cav=cav, &
-                                 eta_pf_seam=psurf%eta_ib)
+                                 eta_pf_seam=psurf%eta_ib, &
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else if (psurf_on) then
             ! `eta_seam` already includes the tide when it is on (folded in
             ! p_surf_update_seam above), so this single branch subsumes the
@@ -3512,21 +3578,24 @@ contains
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
-                                 eta_forcing=psurf%eta_seam, td=td, cav=cav)
+                                 eta_forcing=psurf%eta_seam, td=td, cav=cav, &
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else if (tide_on) then
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                                  va, hd, vd, vmix, ms, dt, n_inner, &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
-                                 eta_forcing=tides%eta_forcing, td=td, cav=cav)
+                                 eta_forcing=tides%eta_forcing, td=td, cav=cav, &
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                                  va, hd, vd, vmix, ms, dt, n_inner, &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, td=td, &
-                                 cav=cav)
+                                 cav=cav, &
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
          ! pred_corr between-stage reset (SPEC §2): the predictor's
          ! provisional up/vp/hp are discarded — only u_av/v_av/h_av carry
@@ -4663,10 +4732,20 @@ contains
    subroutine run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                               va, hd, vd, vmix, ms, dt, n_inner, sf, geo, stage, vcoord, bc, sp, t, &
                               lateral_mix, epbl, kshear, mle, redi, varmix, vmix_tidal, meke, &
-                              eta_forcing, td, cav, eta_pf_seam)
+                              eta_forcing, td, cav, eta_pf_seam, &
+                              ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! One FE stage of the split-explicit step.  See the
       !! `ocean_dyn_step_split` header for the design.
       type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+         !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
+         !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
+         !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
+         !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
+         !! `vdiff_apply_momentum`.
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics — forwarded to the PGF (and,
          !! in slice 2, the other geometry-aware kernels).
@@ -4800,6 +4879,7 @@ contains
          !! `.true.` when the ice-shelf top-drag slot is live and its
          !! `stress_top` is therefore full-sized and freshly written.
       integer :: i_ss, j_ss, nx_ss, ny_ss
+      integer :: i_ts, j_ts, nx_ts, ny_ts
          !! Loop/extent locals for the inline `stress_shelf` publish.
       real(wp) :: dt_inner, therm_dt
       real(wp) :: h_min_floor
@@ -5151,9 +5231,11 @@ contains
          if (fold_top) then
             call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt, kshear=kshear, &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
-                                     cover_u=td%cover_u, cover_v=td%cover_v, bc=bc)
+                                     cover_u=td%cover_u, cover_v=td%cover_v, bc=bc, &
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
-            call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt, kshear=kshear, bc=bc)
+            call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt, kshear=kshear, bc=bc, &
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
       end if
       call sum_slow_tendencies_into_F_slow(dyn%bt_work, pgf, cor, hv, bd, ss, ms)
@@ -5367,6 +5449,19 @@ contains
                                                     bc=bc, t=t, eta_forcing=eta_forcing)
       end if
       call profiler_stop("ocean_barotropic_solver")
+      ! The ice tilt's time-mean surface height (`[ocean.ice_dyn] tilt_ssh = "bt_mean"`): `bt_eta` is
+      ! the time mean of the fast loop here, `bt_eta_end` its end-of-loop value (the snapshot `sum h - b`
+      ! rebuilt later).  Written INLINE and gated on the allocation, never as a call that hands a state
+      ! array to an external routine (that pessimises every `do concurrent` in this routine).  Every
+      ! stage writes it, the LAST stage's value is the one the ice reads: the mean of the step's final
+      ! barotropic solve (exact for `pred_corr`, whose corrector spans the full step).
+      if (allocated(dyn%bt_work%bt_tilt_shift)) then
+         nx_ts = size(dyn%bt_work%bt_tilt_shift, 1)
+         ny_ts = size(dyn%bt_work%bt_tilt_shift, 2)
+         do concurrent(j_ts=1:ny_ts, i_ts=1:nx_ts)
+            dyn%bt_work%bt_tilt_shift(i_ts, j_ts) = dyn%bt_work%bt_eta(i_ts, j_ts) - dyn%bt_work%bt_eta_end(i_ts, j_ts)
+         end do
+      end if
       ! Dynamic wet/dry: owned-cell bit-identity does NOT come from this
       ! refresh.  With nghost >= 3 the fast loop keeps the owned cells plus the
       ! innermost ghost layer exact by induction (eta/ubt/vbt are images at every
@@ -5721,12 +5816,14 @@ contains
                                      apply_tracers=.false., metrics=metrics, &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                      cover_u=td%cover_u, cover_v=td%cover_v, &
-                                     dt_remnant=dt, bc=bc)
+                                     dt_remnant=dt, bc=bc, &
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
                                      kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
                                      apply_tracers=.false., metrics=metrics, &
-                                     dt_remnant=dt, bc=bc)
+                                     dt_remnant=dt, bc=bc, &
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
       else
          if (fold_top) then
@@ -5734,11 +5831,13 @@ contains
                                      kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
                                      metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
-                                     cover_u=td%cover_u, cover_v=td%cover_v, bc=bc)
+                                     cover_u=td%cover_u, cover_v=td%cover_v, bc=bc, &
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, &
                                      kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
-                                     metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), bc=bc)
+                                     metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), bc=bc, &
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
       end if
       ! KE attribution: implicit vertical friction (+ folded drag/stress

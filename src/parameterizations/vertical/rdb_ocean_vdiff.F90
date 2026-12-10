@@ -456,7 +456,8 @@ contains
                                    tau_u, tau_v, lambda_bot_u, lambda_bot_v, rho0, &
                                    visc_rem_u, visc_rem_v, remnant_only, &
                                    kv_corner_source, kv_corner_prandtl, &
-                                   lambda_top_u, lambda_top_v, cover_u, cover_v)
+                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
+                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! Backward-Euler vertical viscosity applied to
       !! `ms%u_face_x_layer` and `ms%v_face_y_layer`.  Per-face
       !! `h_face` averaged from the two abutting cell columns.
@@ -502,6 +503,27 @@ contains
       !!     AND all four are supplied.
       !! All optional + device-resident; absent ⇒ the matrix is built
       !! exactly as before (bit-identical).
+      !!
+      !! `ice_lam_u/_v`, `ice_uref_u/_v` — optional, ALL FOUR or none: the implicit
+      !! ice-ocean drag (`[ocean.ice_dyn] implicit_ocean_drag`, rate `lambda` [m/s] and
+      !! the ocean velocity the ice saw, on the faces; `ocean_sea_ice_t%dync%lam_u` ...).
+      !! They fold the drag into the SURFACE row (`k_top`) of the backward-Euler solve,
+      !! `u_new = u + dt (tau_rest + lambda (u_ref - u_new)) / h`, i.e. `dt lambda / h` on
+      !! the diagonal and `dt lambda u_ref / h` on the right-hand side, where `tau_rest`
+      !! is whatever the stress array carries (Hunke and Dukowicz 1997 for the law
+      !! `lambda = a Cw cos(w) |u_ocn - u_ice|` the EVP linearises about its last
+      !! iterate).  Consequences, all by design:
+      !!   * the fold acts on EVERY call: the full solve at `dt`, the predictor at
+      !!     `pc_be*dt` and the `remnant_only` solves (so `visc_rem` carries the drag);
+      !!   * only the `cos(w)` part is implicit, a `sin(w)` turning-angle part stays
+      !!     explicit in the stress;
+      !!   * ice + ocean momentum is not exactly conserved within a step: the
+      !!     difference is `rho0 lambda (u_ref - u_new)` per unit area;
+      !!   * the ice-shelf top drag (`lambda_top`) and `lambda` can share the surface
+      !!     row (they add; a face is not both under an ice shelf and sea ice today);
+      !!   * a K_v = 0 column still takes the fold (the no-op short-circuit below is off).
+      !! Absent (the default, and every run without the C-grid ice dynamics) is a
+      !! bit-identical no-op.
       !!
       !! `visc_rem_u(nu, nv, nz)` / `visc_rem_v(nu, nv, nz)` — optional
       !! viscous-remnant γ_k output (the `bt_work%visc_rem_u/v` seam,
@@ -565,6 +587,10 @@ contains
       real(wp), intent(in), optional :: lambda_top_v(grid%nx_total, grid%ny_total + 1)
       real(wp), intent(in), optional :: cover_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: cover_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
+      real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
       real(wp), intent(in), optional :: rho0
          !! Boussinesq reference density for the implicit surface-stress
          !! fold, `dt*(tau/rho0)/h_nz`.  READ ONLY when that fold is active
@@ -598,7 +624,7 @@ contains
          !! kappa-shear `prandtl_turb`).  Default 1.
 
       integer :: nx, ny, nx_face, ny_uface, nx_vface, ny_face, nz
-      logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top
+      logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top, do_ice
       real(wp) :: rho0_l, corner_prandtl_l
 
       nx = grid%nx_total
@@ -615,6 +641,7 @@ contains
       do_drag = this%implicit_drag .and. present(lambda_bot_u) .and. present(lambda_bot_v)
       do_top = this%implicit_top_drag .and. present(lambda_top_u) .and. &
                present(lambda_top_v) .and. present(cover_u) .and. present(cover_v)
+      do_ice = present(ice_lam_u) .and. present(ice_uref_u) .and. present(ice_lam_v) .and. present(ice_uref_v)
       do_remnant = present(visc_rem_u) .and. present(visc_rem_v)
       solve_mom = .true.
       if (present(remnant_only)) solve_mom = .not. remnant_only
@@ -653,7 +680,7 @@ contains
             this%a_diag_u%data, this%b_diag_u%data, &
             this%c_diag_u%data, this%rhs_u%data, &
             do_stress, do_drag, rho0_l, tau_u, lambda_bot_u, &
-            do_top, lambda_top_u, cover_u, &
+            do_top, lambda_top_u, cover_u, do_ice, ice_lam_u, ice_uref_u, &
             solve_mom, do_remnant, visc_rem_u, &
             this%hvel_mom6, this%hbbl_visc, &
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
@@ -667,7 +694,7 @@ contains
             this%a_diag_v%data, this%b_diag_v%data, &
             this%c_diag_v%data, this%rhs_v%data, &
             do_stress, do_drag, rho0_l, tau_v, lambda_bot_v, &
-            do_top, lambda_top_v, cover_v, &
+            do_top, lambda_top_v, cover_v, do_ice, ice_lam_v, ice_uref_v, &
             solve_mom, do_remnant, visc_rem_v, &
             this%hvel_mom6, this%hbbl_visc, &
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
@@ -682,7 +709,7 @@ contains
          ! K_v=0 config would otherwise silently leave visc_rem stale).
          ! A corner viscosity source likewise keeps the solve alive.
          if (this%K_v_momentum <= 0.0_wp .and. .not. do_stress .and. .not. do_drag &
-             .and. .not. do_top .and. .not. do_remnant .and. .not. do_corner &
+             .and. .not. do_top .and. .not. do_ice .and. .not. do_remnant .and. .not. do_corner &
              .and. .not. this%bbl_glue) return
          call fill_kv_scalar_buf(this%kv_scalar_buf%data, &
                                  this%K_v_momentum, nx, ny, nz)
@@ -693,7 +720,7 @@ contains
             this%a_diag_u%data, this%b_diag_u%data, &
             this%c_diag_u%data, this%rhs_u%data, &
             do_stress, do_drag, rho0_l, tau_u, lambda_bot_u, &
-            do_top, lambda_top_u, cover_u, &
+            do_top, lambda_top_u, cover_u, do_ice, ice_lam_u, ice_uref_u, &
             solve_mom, do_remnant, visc_rem_u, &
             this%hvel_mom6, this%hbbl_visc, &
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
@@ -707,7 +734,7 @@ contains
             this%a_diag_v%data, this%b_diag_v%data, &
             this%c_diag_v%data, this%rhs_v%data, &
             do_stress, do_drag, rho0_l, tau_v, lambda_bot_v, &
-            do_top, lambda_top_v, cover_v, &
+            do_top, lambda_top_v, cover_v, do_ice, ice_lam_v, ice_uref_v, &
             solve_mom, do_remnant, visc_rem_v, &
             this%hvel_mom6, this%hbbl_visc, &
             this%bbl_glue, this%hvel_upwind, this%hvel_harmonic, &
@@ -1422,6 +1449,7 @@ contains
                                                  do_stress, do_drag, rho0, &
                                                  tau_face, lambda_bot, &
                                                  do_top, lambda_top, cover_face, &
+                                                 do_ice, ice_lam, ice_uref, &
                                                  solve_momentum, &
                                                  do_remnant, visc_rem_out, &
                                                  hvel_mom6, hbbl_visc, &
@@ -1488,6 +1516,14 @@ contains
       real(wp), intent(in), optional :: cover_face(nu, nv)
          !! Face ice-cover mask (0 open, 1 under ice), the OR of the two
          !! abutting cells (`rdb_ocean_top_drag`).  Present iff `do_top`.
+      logical, intent(in) :: do_ice
+         !! Fold the implicit ice-ocean drag into the `k = k_top_face` row (see
+         !! `vdiff_apply_momentum`).
+      real(wp), intent(in), optional :: ice_lam(nu, nv)
+         !! Ice-ocean drag rate lambda [m/s] on this face (wet-masked at its source).
+         !! Present iff `do_ice`.
+      real(wp), intent(in), optional :: ice_uref(nu, nv)
+         !! The ocean velocity component the ice saw [m/s].  Present iff `do_ice`.
       logical, intent(in) :: hvel_mom6
          !! MOM6 HARMONIC_VISC parity for `h_u` + `h_shear` (see the slot-type
          !! docstring).  `.false.` => the historical arithmetic-`h_u` /
@@ -1631,7 +1667,7 @@ contains
       ! either row used to form it from.
       real(wp) :: num_b, dz_b, num_t, dz_t, kv_cnr
       logical :: cut_b, cut_t
-      real(wp) :: hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open
+      real(wp) :: hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open, lam_ice
       real(wp) :: cp_prev, dp_prev, gp_prev, cp, dp, gp, u_next, g_next
       real(wp) :: inv_rho0
       real(wp), parameter :: EPS_HVEL = 1.0e-30_wp
@@ -1655,7 +1691,7 @@ contains
          local(i_left, i_right, j_below, j_above, i_c2, j_c2, k, ktop, kb, kb_live, &
                zacc, zcol_l, zcol_r, d_min, i_hbbl, kv_bbl, bbl_thick, &
                hv_0, hv_p, zi_0, zi_p, num_b, dz_b, num_t, dz_t, kv_cnr, &
-               cut_b, cut_t, hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open, &
+               cut_b, cut_t, hf_k, alpha, beta, a_k, b_k, c_k, r_k, denom, wind_open, lam_ice, &
                cp_prev, dp_prev, gp_prev, cp, dp, gp, u_next, g_next)
          ! Neighbour cell indices for averaging h.  (i_c2, j_c2) is the
          ! SECOND end corner of this face for the corner-viscosity
@@ -1854,6 +1890,13 @@ contains
                ! face this row is also the bed row and carries the bottom
                ! drag, the top drag and the wind together.
                if (do_top) b_k = b_k + dt*lambda_top(i, j)
+               ! Implicit ice-ocean drag: `tau += rho0*lambda*(u_ref - u_new)` on this row,
+               ! `dt*lambda/h` on the diagonal and `dt*lambda*u_ref/h` on the right-hand side.
+               if (do_ice) then
+                  lam_ice = ice_lam(i, j)/max(hf_k, STRESS_H_MIN)
+                  b_k = b_k + dt*lam_ice
+                  r_k = r_k + dt*lam_ice*ice_uref(i, j)
+               end if
                ! Surface wind-stress Neumann BC (MIRROR of MOM6 k=1): the
                ! kinematic stress τ/ρ₀ is a RHS source, pre-normalized by
                ! the face thickness, so with no interior coupling it reduces

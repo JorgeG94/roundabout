@@ -13,7 +13,7 @@
 !!   * `default_slot_absent`    `dyn_scheme = "sis2_c"` (the default): the C-grid slot
 !!                              is not initialised, counts 0 bytes, registers no
 !!                              restart tag and the SIS2 workspace is there.
-!!   * `cice_c_slot_present`    `"cice_c"`: slot, metrics and restart tags exist,
+!!   * `cice_c_slot_present`    `"cice_c"`: slot, metrics, the implicit-drag faces, the tilt shift and the 11 restart tags exist,
 !!                              the SIS2 EVP workspace does not.
 !!   * `refusals`               every refusal of `ice_config_check` names its cause.
 !!   * `free_drift_tilt`        uniform ice, no wind, no Coriolis, the rheology off, a
@@ -440,7 +440,14 @@ contains
       do e = 1, reg%n
          if (index(reg%entries(e)%tag, "ice_dync") == 1) n_dync = n_dync + 1
       end do
-      call check(error, n_dync == 7, "seven C-grid restart tags (3 stresses, 2 masks, strocnT x/y)")
+      call check(error, n_dync == 11, "eleven C-grid restart tags (3 stresses, 2 masks, strocnT x/y, lam/u_ref on u and v)")
+      if (allocated(error)) return
+      ! The implicit ice-ocean drag faces ride the restart (allocated by default) and are the slot's own arrays.
+      call check(error, allocated(engine%state%ice%dync%lam_u) .and. allocated(engine%state%ice%dync%uref_v), &
+                 "the implicit-drag face arrays are allocated by default under the C-grid dynamics")
+      if (allocated(error)) return
+      call check(error, allocated(engine%state%dyn%bt_work%bt_tilt_shift), &
+                 "the bt_mean tilt shift is allocated by default on the split path")
       call finish_engine(engine)
    end subroutine test_slot_present
 
@@ -882,7 +889,7 @@ contains
          call finish_engine(eb)
          return
       end if
-      call check(error, n_dync == 7, "the seven C-grid tags are part of the comparison")
+      call check(error, n_dync == 11, "the eleven C-grid tags (incl. the implicit-drag faces) are part of the comparison")
       if (allocated(error)) return
       call advance(eb, cfg_b, t_b, na, ok)
       call check(error, ok, "engine B failed after the restart")

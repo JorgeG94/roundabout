@@ -710,7 +710,8 @@ contains
       !     per ice area at T (read one step late by the basal heat).  The ice
       !     velocity itself is `ice_u_ice`/`ice_v_ice` above.  Optional: a
       !     checkpoint from a run without the C-grid core resumes with the
-      !     zero state.  Never registered under the default "sis2_c". ---
+      !     zero state (so does one without the implicit-drag fields: one
+      !     explicit step).  Never registered under the default "sis2_c". ---
       if (state%ice%dync%is_init) then
          call reg%register_scalar("ice_dyn_scheme_id", state%ice%dync%scheme_id, optional=.true.)
          call reg%register_2d("ice_dync_stresspT", state%ice%dync%w%stresspT, 0, &
@@ -728,6 +729,19 @@ contains
          call reg%register_2d("ice_dync_nmask", state%ice%dync%nmask_r, 0, &
                               size(state%ice%dync%nmask_r, 1), &
                               size(state%ice%dync%nmask_r, 2), optional=.true.)
+         ! The implicit ice-ocean drag (allocated iff `implicit_ocean_drag`): lambda and the ocean
+         ! velocity the ice saw, read by the NEXT step's vertical friction.  Whole arrays (ghost faces
+         ! included).  Optional: a file without them resumes with lambda = 0, i.e. one explicit step.
+         if (allocated(state%ice%dync%lam_u)) then
+            call reg%register_2d("ice_dync_lam_u", state%ice%dync%lam_u, 0, &
+                                 size(state%ice%dync%lam_u, 1), size(state%ice%dync%lam_u, 2), optional=.true.)
+            call reg%register_2d("ice_dync_uref_u", state%ice%dync%uref_u, 0, &
+                                 size(state%ice%dync%uref_u, 1), size(state%ice%dync%uref_u, 2), optional=.true.)
+            call reg%register_2d("ice_dync_lam_v", state%ice%dync%lam_v, 0, &
+                                 size(state%ice%dync%lam_v, 1), size(state%ice%dync%lam_v, 2), optional=.true.)
+            call reg%register_2d("ice_dync_uref_v", state%ice%dync%uref_v, 0, &
+                                 size(state%ice%dync%uref_v, 1), size(state%ice%dync%uref_v, 2), optional=.true.)
+         end if
          ! Under `scheme = "cice"` the centre stress is owned by the step work slot
          ! (`ice_strocnTx/y`); the dynamics slot's copy is a per-step scratch.
          if (.not. state%ice%cice%is_init) then

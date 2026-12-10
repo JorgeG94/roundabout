@@ -17,6 +17,10 @@
 !!       zero-coupling / small-dt·λ limit.  Match to tolerance.
 !!   (c) DEFAULT-OFF BIT-IDENTITY — knobs off ⇒ the momentum solve is
 !!       bit-for-bit identical whether or not the fold args are supplied.
+!!   (e) IMPLICIT ICE-OCEAN DRAG (`ice_lam_*`/`ice_uref_*`) -- the surface-row fold
+!!       against its closed form `u_new = (u + a u_ref)/(1 + a)`, `a = dt lambda/h`,
+!!       exactly, at K_v = 0 (which also pins that the no-op short-circuit is off
+!!       when the fold is supplied); absent => untouched.
 !!   (d) STRESS PLACEMENT + SIGN — eastward τ_x with implicit_stress lands
 !!       the momentum at the SURFACE (k=nz), not the bed, with the right
 !!       sign, and (with interior K_v) diffuses downward.
@@ -50,7 +54,9 @@ contains
                   new_unittest("vdiff_implicit_stress_placement_and_sign", &
                                test_stress_placement_and_sign), &
                   new_unittest("vdiff_implicit_stress_land_masked", &
-                               test_stress_land_masked) &
+                               test_stress_land_masked), &
+                  new_unittest("vdiff_ice_drag_fold_matches_analytic", &
+                               test_ice_drag_fold_analytic) &
                   ]
    end subroutine collect_ocean_vdiff_implicit_stress_drag_tests
 
@@ -387,6 +393,83 @@ contains
       call vd%destroy()
       call ms%destroy()
    end subroutine test_stress_placement_and_sign
+
+   subroutine test_ice_drag_fold_analytic(error)
+      !! The implicit ice-ocean drag on the surface row, no interior viscosity (K_v = 0, no
+      !! `kv_source`): the matrix is the identity plus `dt lambda/h` on the `k = nz` diagonal, so
+      !! the solve is EXACTLY `u_new = (u + a u_ref)/(1 + a)`, `a = dt lambda/h`, on every face of
+      !! both staggers; the layers below are untouched.  With the four arrays absent the same call is
+      !! a no-op (the K_v = 0 short-circuit).  `a = 3` sits past the explicit bound (`a < 2`).
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vdiff_t) :: vd
+      real(wp), parameter :: H0 = 10.0_wp, DT = 600.0_wp, U0 = 0.3_wp, V0 = -0.2_wp
+      real(wp), parameter :: RATE_U = 0.05_wp, RATE_V = 0.02_wp, VREF_U = 0.1_wp, VREF_V = 0.4_wp
+      real(wp), allocatable :: lam_u(:, :), uref_u(:, :), lam_v(:, :), uref_v(:, :)
+      real(wp) :: a_u, a_v, eu, ev
+      integer :: nu, nv_u, nx_v, nv, ig, jg
+      checks: block
+
+         call make_grid(grid, 4, 4)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call vd%init(grid, nz_ml=NZ)
+         vd%K_v_momentum = 0.0_wp
+         nu = size(ms%u_face_x_layer, 1)
+         nv_u = size(ms%u_face_x_layer, 2)
+         nx_v = size(ms%v_face_y_layer, 1)
+         nv = size(ms%v_face_y_layer, 2)
+         ig = 1 + grid%nghost
+         jg = 1 + grid%nghost
+         ms%h_layer = H0
+         ms%u_face_x_layer = U0
+         ms%v_face_y_layer = V0
+         allocate (lam_u(nu, nv_u), source=RATE_U)
+         allocate (uref_u(nu, nv_u), source=VREF_U)
+         allocate (lam_v(nx_v, nv), source=RATE_V)
+         allocate (uref_v(nx_v, nv), source=VREF_V)
+
+         ! Absent: nothing moves.
+         call map_in(ms, vd)
+         call vdiff_apply_momentum(grid, vd, ms, DT)
+         !$acc update self(ms%u_face_x_layer, ms%v_face_y_layer)
+         call check(error, all(ms%u_face_x_layer == U0) .and. all(ms%v_face_y_layer == V0), &
+                    "ice drag fold absent: the K_v = 0 solve must be a no-op")
+         if (allocated(error)) then
+            call map_out(ms, vd)
+            exit checks
+         end if
+
+         ! Present: the closed form, bitwise to round-off of one division.
+         !$acc enter data copyin(lam_u, uref_u, lam_v, uref_v)
+         call vdiff_apply_momentum(grid, vd, ms, DT, ice_lam_u=lam_u, ice_uref_u=uref_u, &
+                                   ice_lam_v=lam_v, ice_uref_v=uref_v)
+         !$acc exit data delete(lam_u, uref_u, lam_v, uref_v)
+         !$acc update self(ms%u_face_x_layer, ms%v_face_y_layer)
+         call map_out(ms, vd)
+
+         a_u = DT*RATE_U/H0
+         a_v = DT*RATE_V/H0
+         eu = (U0 + a_u*VREF_U)/(1.0_wp + a_u)
+         ev = (V0 + a_v*VREF_V)/(1.0_wp + a_v)
+         call check(error, abs(ms%u_face_x_layer(ig, jg, NZ) - eu) <= 4.0e-16_wp*abs(eu), &
+                    "ice drag fold: u surface row is not (u + a u_ref)/(1 + a)")
+         if (allocated(error)) exit checks
+         call check(error, abs(ms%v_face_y_layer(ig, jg, NZ) - ev) <= 4.0e-16_wp*abs(ev), &
+                    "ice drag fold: v surface row is not (v + a v_ref)/(1 + a)")
+         if (allocated(error)) exit checks
+         call check(error, all(ms%u_face_x_layer(:, :, 1:NZ - 1) == U0) .and. &
+                    all(ms%v_face_y_layer(:, :, 1:NZ - 1) == V0), &
+                    "ice drag fold moved a layer below the surface row")
+         if (allocated(error)) exit checks
+         call check(error, a_u > 2.0_wp, "the fold case must sit beyond the explicit bound")
+
+      end block checks
+      if (allocated(lam_u)) deallocate (lam_u, uref_u, lam_v, uref_v)
+      call vd%destroy()
+      call ms%destroy()
+   end subroutine test_ice_drag_fold_analytic
 
    subroutine test_stress_land_masked(error)
       !! No-normal-flow land fidelity: the implicit wind-stress fold must

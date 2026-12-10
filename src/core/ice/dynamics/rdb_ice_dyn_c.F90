@@ -74,6 +74,25 @@ module rdb_ice_dyn_c
    !! copied from the east/north one before the ocean's seam refresh; see
    !! `ice_ocean_stress_flux_c`.
    !!
+   !! **Coupling back to the ocean (the 2-dt flip fix).**  The stress handed over by
+   !! `ice_ocean_stress_flux_c` is explicit and one step old; on a 1-2 m top layer that
+   !! drag is unstable past `|du| ~ 0.5 m/s` at `dt = 900 s`, and the tilt read from the
+   !! end-of-step height is a one-step-lagged gravity-wave term outside the barotropic fast
+   !! loop; together they grow a grid-scale, period-2-dt oscillation of the height.  Two
+   !! knobs remove it.  `implicit_ocean_drag` (default on): after the final iterate the
+   !! step stores `lam = a Cw cos(w) |u_ocn - u_ice|` [m/s] (Hunke and Dukowicz 1997) and
+   !! `u_ref`, the ocean velocity the ice saw, on the ocean faces (`dync%lam_u/uref_u/lam_v/uref_v`,
+   !! refreshed through `ice_halo_faces`: `u_ref` as a vector, `lam` as a scalar); the next
+   !! ocean vertical friction solve takes `tau = tau_now + rho0 lam (u_ref - u_new)` implicitly
+   !! in its surface row (`vdiff_apply_momentum`).  Only the `cos(w)` part is implicit; ice + ocean
+   !! momentum is not exactly conserved within a step (`rho0 lam (u_ref - u_new)`); the fold acts on
+   !! every friction solve (predictor, remnant-only); an ice-shelf top drag and `lam` share the row.
+   !! `tilt_ssh = "bt_mean"` (default): `eta_shift` (`bt_work%bt_tilt_shift`, the time-mean minus
+   !! end-of-step barotropic height of the final fast loop; Hallberg 1997) is added to the snapshot,
+   !! so the tilt reads the time mean of the step's final barotropic solve: exact for `pred_corr`
+   !! (the corrector spans the full step), an approximation under `ssp_rk2`, the snapshot when
+   !! there is no fast loop.  The drag faces are restart state (a file without them: one explicit step).
+   !!
    !! Open ocean boundaries are land for the ice (the dynamics envelope allows
    !! wall or periodic edges only).  `strocnT_x/y` is restart state with no
    !! consumer until the basal-heat wiring.  When the ice mass loads the
@@ -86,6 +105,7 @@ module rdb_ice_dyn_c
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed, ocean_halo_global_extent
    use rdb_halo, only: halo_allreduce_sum_i8
    use rdb_ice_column, only: ICE_RHO_ICE, ICE_RHO_SNOW
@@ -100,7 +120,7 @@ module rdb_ice_dyn_c
    private
 
    public :: ice_dyn_c_metrics_build, ice_dyn_c_step, ice_dyn_c_cat_t, ice_dyn_c_face_fraction
-   public :: dync_ssh_impl, dync_inputs_impl, dync_post_impl, dync_strocnt_impl
+   public :: dync_ssh_impl, dync_inputs_impl, dync_post_impl, dync_strocnt_impl, dync_impl_drag_impl, dync_ssh_shift_impl
 
    type :: ice_dyn_c_cat_t
       !! Category-state hand-over of `ice_dyn_c_step` under `scheme = "cice"` (pointers to
@@ -108,6 +128,9 @@ module rdb_ice_dyn_c
       integer :: ncat = 1
       logical :: wind_on_faces = .false.
          !! `dync%strairxE/yN` already hold the wind stress on the faces.
+      logical :: skip_impl_halo = .false.
+         !! TEST SEAM (decomposition negative control): skip the seam refresh of the implicit-drag
+         !! faces.  `.false.` in every run.
       real(wp), pointer, contiguous :: aice_init(:, :) => null()
       real(wp), pointer, contiguous :: aicen(:, :, :) => null()
       real(wp), pointer, contiguous :: vicen(:, :, :) => null()
@@ -157,7 +180,7 @@ contains
       call cm%init(grid, metrics, bc, ierr)
    end subroutine ice_dyn_c_metrics_build
 
-   subroutine ice_dyn_c_step(grid, metrics, f_corner, b, cm, ice, ms, bc, dt, err_summary, cat, p_surf, inv_rho0_g)
+   subroutine ice_dyn_c_step(grid, metrics, f_corner, b, cm, ice, ms, bc, dt, err_summary, cat, p_surf, inv_rho0_g, eta_shift)
       !! One outer dynamics step (see the module note).  Aborts on a fatal
       !! error bit.
       type(hgrid_t), intent(in) :: grid
@@ -186,6 +209,13 @@ contains
          !! it.  Without this the ice slides off its own dent.  Absent: `ssh = sum h - b` unchanged.
       real(wp), intent(in), optional :: inv_rho0_g
          !! `1/(rho0 g_bt)` of the surface-pressure seam; required with `p_surf`.
+      real(wp), intent(inout), optional :: eta_shift(:, :)
+         !! `[ocean.ice_dyn] tilt_ssh = "bt_mean"`: the barotropic time-mean minus end-of-step height
+         !! (`bt_work%bt_tilt_shift`), added to the snapshot `ssh` on wet cells so the tilt reads the
+         !! time mean of the step's final barotropic solve.  Its ghost ring is refreshed here (centre
+         !! exchange or periodic wrap, then the tripolar fold) because the fast loop's exit freshen
+         !! does not cover it on every `bt_halo` path.  Absent (or an unallocated actual): the
+         !! snapshot, bit-identical.
          !! The category-state hand-over of `scheme = "cice"` (additive; absent =
          !! the SIS2-derived state, bitwise the previous behaviour): the category areas
          !! and volumes the strength is computed from (`ice_compute_strength`, per
@@ -198,7 +228,7 @@ contains
       integer :: nx, ny, nz, ng, is, ie, js, je, ksub
       integer :: gi0, gj0, gnx, gny
       integer(int64) :: n_fatal_loc, n_fatal_glob
-      logical :: odd, keep_air, decomposed
+      logical :: odd, keep_air, decomposed, skip_halo
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -229,6 +259,16 @@ contains
 
       call ice_err_clear(ice%dync%ice_err, nx, ny)
       call dync_ssh_impl(nx, ny, nz, ms%h_layer, b, metrics%wet_T, ice%dync%ssh)
+      if (present(eta_shift)) then
+         if (decomposed) then
+            call ocean_halo_centre(eta_shift)
+         else
+            call ocean_periodic_wrap_centre_2d(eta_shift, nx, ny, grid%nx_phys, grid%ny_phys, ng, &
+                                               bc%periodic_x, bc%periodic_y)
+         end if
+         call ocean_fold_wrap_eta_2d(grid, bc, eta_shift)
+         call dync_ssh_shift_impl(nx, ny, metrics%wet_T, eta_shift, ice%dync%ssh)
+      end if
       if (present(p_surf) .and. present(inv_rho0_g)) then
          call dync_ssh_load_impl(nx, ny, metrics%wet_T, p_surf, inv_rho0_g, ice%dync%ssh)
       end if
@@ -291,6 +331,20 @@ contains
                             cm%tarear, ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, &
                             ice%dync%vocnN, ice%dync%ice_err)
 
+      if (ice%dync%implicit_ocean_drag) then
+         ! The implicit ice-ocean drag the NEXT ocean friction solve reads: rate and reference velocity on the faces,
+         ! then the seam refresh (u_ref a vector, lambda a scalar: the fold copies instead of flipping).
+         call dync_impl_drag_impl(nx, ny, is, ie, js, je, k%cw, k%cosw, ice%u_ice, ice%v_ice, ice%dync%w%vvelE, &
+                                  ice%dync%w%uvelN, ice%dync%w%aiE, ice%dync%w%aiN, ice%dync%uocnE, ice%dync%vocnE, &
+                                  ice%dync%uocnN, ice%dync%vocnN, metrics%wet_u, metrics%wet_v, ice%dync%lam_u, &
+                                  ice%dync%uref_u, ice%dync%lam_v, ice%dync%uref_v)
+         skip_halo = .false.
+         if (present(cat)) skip_halo = cat%skip_impl_halo
+         if (.not. skip_halo) then
+            call ice_halo_faces(grid, bc, ice%dync%uref_u, ice%dync%uref_v)
+            call ice_halo_faces(grid, bc, ice%dync%lam_u, ice%dync%lam_v, negate=.false.)
+         end if
+      end if
       call dync_post_impl(nx, ny, is, ie, js, je, ice%dync%p%c%puny, ice%dync%w%strocnxE, &
                           ice%dync%w%strocnyN, ice%dync%w%aiE, ice%dync%w%aiN, ice%dync%w%iceEmask, &
                           ice%dync%w%iceNmask, ice%dync%wE, ice%dync%wN, ice%dync%emask_r, ice%dync%nmask_r)
@@ -404,6 +458,44 @@ contains
          if (wet_T(i, j) > 0.5_wp) ssh(i, j) = ssh(i, j) + p_surf(i, j)*inv_rho0_g
       end do
    end subroutine dync_ssh_load_impl
+
+   pure subroutine dync_ssh_shift_impl(nx, ny, wet_T, shift, ssh)
+      !! `ssh += shift` on wet cells: the barotropic time-mean minus end-of-step height, so the tilt the ice
+      !! feels is that of the time-mean surface of the step's final fast loop.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: wet_T(nx, ny), shift(nx, ny)
+      real(wp), intent(inout) :: ssh(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         if (wet_T(i, j) > 0.5_wp) ssh(i, j) = ssh(i, j) + shift(i, j)
+      end do
+   end subroutine dync_ssh_shift_impl
+
+   pure subroutine dync_impl_drag_impl(nx, ny, is, ie, js, je, cw, cosw, u, v, vvelE, uvelN, aiE, aiN, uocnE, vocnE, &
+                                       uocnN, vocnN, wet_u, wet_v, lam_u, uref_u, lam_v, uref_v)
+      !! The linear ice-ocean drag rate the ocean's implicit friction takes over, `lam = a Cw cos(w) |u_ocn - u_ice|`
+      !! [m/s] (the EVP's last iterate; `a` the face concentration, `cos(w)` the in-phase part of the turning angle
+      !! -- a `sin(w)` part stays explicit in the stress), and the ocean velocity the ice saw, on the ocean faces:
+      !! `E(i,j)` is u-face `i+1`, `N(i,j)` is v-face `j+1` (the faces `is+1:ie+1`, `js+1:je+1`; the duplicate and
+      !! ghost faces are the seam refresh's).  `lam` is zero on a dry (land) face.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      real(wp), intent(in) :: cw, cosw
+      real(wp), intent(in) :: u(nx + 1, ny), v(nx, ny + 1), vvelE(nx, ny), uvelN(nx, ny), aiE(nx, ny), aiN(nx, ny)
+      real(wp), intent(in) :: uocnE(nx, ny), vocnE(nx, ny), uocnN(nx, ny), vocnN(nx, ny)
+      real(wp), intent(in) :: wet_u(nx + 1, ny), wet_v(nx, ny + 1)
+      real(wp), intent(inout) :: lam_u(nx + 1, ny), uref_u(nx + 1, ny), lam_v(nx, ny + 1), uref_v(nx, ny + 1)
+      integer :: i, j
+
+      do concurrent(j=js:je, i=is:ie)
+         lam_u(i + 1, j) = wet_u(i + 1, j)*aiE(i, j)*cw*cosw* &
+                           sqrt((uocnE(i, j) - u(i + 1, j))**2 + (vocnE(i, j) - vvelE(i, j))**2)
+         uref_u(i + 1, j) = uocnE(i, j)
+         lam_v(i, j + 1) = wet_v(i, j + 1)*aiN(i, j)*cw*cosw* &
+                           sqrt((uocnN(i, j) - uvelN(i, j))**2 + (vocnN(i, j) - v(i, j + 1))**2)
+         uref_v(i, j + 1) = vocnN(i, j)
+      end do
+   end subroutine dync_impl_drag_impl
 
    subroutine dync_ssh_impl(nx, ny, nz, h_layer, b, wet_T, ssh)
       !! Sea-surface height at T, `ssh = sum_k h_layer - b` on wet cells (the

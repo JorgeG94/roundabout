@@ -118,10 +118,12 @@ module rdb_ice_cice_hooks
    integer, save, public :: ice_mr_test_skip = 0
       !! TEST SEAM of the decomposition tests' negative controls, `0` in every run: bit 1 skips the exchange of the
       !! T-cell wind stress, bit 4 the category-state halo, bit 8 folds that stress pair as a SCALAR (the wrong sign), bit 16
-      !! skips its fold, bit 32 switches the transport's fold-row flux pairing off.  A
+      !! skips its fold, bit 32 switches the transport's fold-row flux pairing off, bit 64 skips the seam
+      !! refresh of the implicit ice-ocean drag faces (`lam`, `u_ref`).  A
       !! decomposed run with one bit set must differ from the serial one (the test proves each exchange is needed).
    integer, parameter, public :: ICE_SKIP_STRESS_HALO = 1, ICE_SKIP_STATE_HALO = 4, &
-                                 ICE_SKIP_FOLD_SIGN = 8, ICE_SKIP_FOLD_PAIR = 16, ICE_SKIP_FOLD_FLUX = 32
+                                 ICE_SKIP_FOLD_SIGN = 8, ICE_SKIP_FOLD_PAIR = 16, ICE_SKIP_FOLD_FLUX = 32, &
+                                 ICE_SKIP_IMPL_HALO = 64
 
    type(ocean_state_t), pointer, save :: S => null()
    type(hgrid_t), pointer, save :: G => null()
@@ -519,14 +521,16 @@ contains
       cat%aice_init => ctx%cice%aice_init
       cat%aicen => ctx%cice%aicen
       cat%vicen => ctx%cice%vicen
+      cat%skip_impl_halo = iand(ice_mr_test_skip, ICE_SKIP_IMPL_HALO) /= 0
       if (S%surface_flux%ice_load) then
          ! the ice's weight is on the surface pressure: its tilt is that of the pressure-loaded surface
          call ice_dyn_c_step(G, S%metrics, S%coriolis_adv%f_corner, S%barotropic%b, S%ice_cgrid, S%ice, &
                              S%multilayer, S%bc, ctx%dt, cat=cat, p_surf=S%surface_flux%p_surf, &
-                             inv_rho0_g=1.0_wp/(S%eos%rho0*S%dyn%bt_work%g_bt))
+                             inv_rho0_g=1.0_wp/(S%eos%rho0*S%dyn%bt_work%g_bt), &
+                             eta_shift=S%dyn%bt_work%bt_tilt_shift)
       else
          call ice_dyn_c_step(G, S%metrics, S%coriolis_adv%f_corner, S%barotropic%b, S%ice_cgrid, S%ice, &
-                             S%multilayer, S%bc, ctx%dt, cat=cat)
+                             S%multilayer, S%bc, ctx%dt, cat=cat, eta_shift=S%dyn%bt_work%bt_tilt_shift)
       end if
       call copy2_impl(nx, ny, S%ice%dync%strocnT_x, ctx%work%tau_x)
       call copy2_impl(nx, ny, S%ice%dync%strocnT_y, ctx%work%tau_y)

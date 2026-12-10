@@ -308,7 +308,7 @@ program test_ocean_decomp_bitid_mpi
                                       FOLD_CTX_WIDE
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step_result, ice_mr_test_skip, &
                                  ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO, &
-                                 ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX
+                                 ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_IMPL_HALO
    use rdb_ice_step_cice, only: ice_step_result_t, ICE_STEP_OK, ICE_STEP_FATAL, ICE_STEP_STAGE_FAILED, &
                                 ICE_STAGE_OCEAN_IMPORT
    use rdb_ice_transport_seam_comm, only: ice_err_combine_collective, ice_transport_seam_bind_reductions
@@ -498,7 +498,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(214) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(215) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -520,7 +520,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "bulk_flux_bl_sw", "bulk_flux_bl_fold", "bulk_flux_bl_ratio2", &
                                                  "manizza", "dtbt_reset", "dtbt_reset_period", "sea_ice_cdyn", &
                                                  "sea_ice_cdyn_rev", "sea_ice_cdyn_island", "sea_ice_cdyn_fold", &
-                                                 "sea_ice_cdyn_edge", "cice_ice", "cice_ice_wall", "cice_ice_island", &
+                                             "sea_ice_cdyn_edge", "cice_ice", "cice_ice_expl", "cice_ice_wall", "cice_ice_island", &
                                                  "cice_ice_bulk", "cice_ice_bulk_sw", "cice_ice_sph", "cice_ice_lat", &
                                                  "cice_ice_upwind", "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", &
                                                  "cice_ice_led", "cice_ice_island_led", "cice_ice_r1_led", &
@@ -3482,6 +3482,12 @@ contains
             bc// &
             "[output]"//NL// &
             "output_to_file = false"//NL
+      if (lbl == "cice_ice_expl") then
+         ! the pre-fix explicit ice-ocean coupling (implicit drag and time-mean tilt both off): the OFF side of the
+         ! two defaults, bit-identical across decompositions like every other path
+         call replace_once(nml, 'advection = "remap"'//NL, 'advection = "remap"'//NL//"implicit_ocean_drag = false"//NL// &
+                           'tilt_ssh = "snapshot"'//NL)
+      end if
       if (lbl == "cice_ice_r1") call replace_once(nml, "dt_therm_ratio = 2", "dt_therm_ratio = 1")
       if (lbl == "cice_ice_epbl") then
          ! EPBL instead of KPP (its boundary-layer reads the same surface-flux ghosts)
@@ -4423,18 +4429,20 @@ contains
       !! and by `cice_ice_bulk`, which fails without it).
       type(snap_t), intent(in) :: ref
       character(len=*), intent(in) :: label, scheme
-      integer :: skips(4), nskip, is, nbad, nfin, bit
+      integer :: skips(5), nskip, is, nbad, nfin, bit
       integer :: tot(2)
       type(snap_t) :: dec
       logical :: ok
       character(len=96) :: tag
 
-      skips = [ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO, 0, 0]
-      nskip = 2
+      ! the seam refresh of the implicit ice-ocean drag faces (lambda, u_ref) is needed too
+      skips = [ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO, ICE_SKIP_IMPL_HALO, 0, 0]
+      nskip = 3
       if (label == "cice_ice_fold") then
-         ! the fold: the stress pair's sign, its fold exchange, the fold-row flux pairing of the transport, the state halo
-         skips = [ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_STATE_HALO]
-         nskip = 4
+         ! the fold: the stress pair's sign, its fold exchange, the fold-row flux pairing of the transport, the state halo,
+         ! the implicit-drag faces' refresh
+         skips = [ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_STATE_HALO, ICE_SKIP_IMPL_HALO]
+         nskip = 5
       end if
       do is = 1, nskip + 1
          ! the last control of `cice_ice` repeats the stress skip under a y-only split (1 x nprocs)

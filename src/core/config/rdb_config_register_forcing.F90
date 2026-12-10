@@ -745,6 +745,16 @@ contains
       call gd%add(nml_real("vel_cap", pr, "Face speed above which the velocity guard "// &
                            "raises ICE_ERR_DYN_VEL (never clamps); must be > 0", &
                            units="m/s"))
+      pl => cfg%ocean%ice_dyn%implicit_ocean_drag
+      call gd%add(nml_logical("implicit_ocean_drag", pl, "Fold the ice-ocean drag into the surface "// &
+                              "row of the ocean's implicit vertical friction (lambda from the EVP's "// &
+                              "last iterate) instead of an explicit one-step-lagged stress; "// &
+                              "inert without the C-grid ice dynamics"))
+      ps => cfg%ocean%ice_dyn%tilt_ssh
+      call gd%add(nml_enum("tilt_ssh", ps, "Sea-surface height the ice tilt reads: bt_mean = time "// &
+                           "mean of the step's final barotropic solve (default), snapshot = "// &
+                           "end-of-step height; inert without the C-grid ice dynamics", &
+                           allowed=[character(len=8) :: "snapshot", "bt_mean"]))
       ps => cfg%ocean%ice_dyn%advection
       call gd%add(nml_enum("advection", ps, "Horizontal transport: remap = incremental "// &
                            "remapping (Lipscomb and Hunke 2004; upstream default), "// &
