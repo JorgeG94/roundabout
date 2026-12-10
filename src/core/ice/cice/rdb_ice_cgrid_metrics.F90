@@ -379,7 +379,7 @@ contains
       this%mapped = .false.
    end subroutine ice_cgrid_metrics_exit_data
 
-   subroutine ice_halo_faces(grid, bc, u, v, device_resident)
+   subroutine ice_halo_faces(grid, bc, u, v, device_resident, negate)
       !! One seam refresh of the ice face velocity pair `(u, v)` =
       !! `(u_ice, v_ice)`: duplicate -> periodic wrap -> tripolar fold (true
       !! vector).  The ocean's own sequence (exchange -> wrap -> fold) is
@@ -409,6 +409,11 @@ contains
       !! of the fold).  Order on every path: duplicate -> exchange -> wrap -> fold.
       !! Persistent buffers, device-resident (CUDA-aware path when the build selects
       !! it, host-staged otherwise, as for every ocean halo); no allocation per call.
+      !!
+      !! **Scalar pairs.**  `negate=.false.` refreshes a SCALAR carried on the faces
+      !! (the ice-ocean drag rate `lam`) instead of a vector: identical in every
+      !! step except the north fold, which then copies rather than flips (see
+      !! `ocean_fold_wrap_face_pair`).  Default `.true.` is the vector contract.
       !! The tile must hold the faces the exchange sends (`nghost + 1` columns/rows).
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
@@ -418,6 +423,8 @@ contains
          !! y-face field.
       logical, intent(in), optional :: device_resident
          !! `.false.` for host-side calls (default: device-resident).
+      logical, intent(in), optional :: negate
+         !! `.true.` (default) = vector pair; `.false.` = scalar pair (fold copies).
 
       logical :: halo_x, halo_y, wrap_x, wrap_y
       integer :: nx, ny, i, j, is, ie, js, je
@@ -454,7 +461,7 @@ contains
          call ocean_periodic_wrap_face_y_2d(v, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
                                             grid%nghost, wrap_x, wrap_y)
       end if
-      call ocean_fold_wrap_face_pair(grid, bc, u, v, device_resident)
+      call ocean_fold_wrap_face_pair(grid, bc, u, v, device_resident, negate)
    end subroutine ice_halo_faces
 
 end module rdb_ice_cgrid_metrics

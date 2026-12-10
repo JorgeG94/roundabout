@@ -290,7 +290,7 @@ contains
       call ocean_fold_wrap_face_pair(grid, bc, tau_x, tau_y, device_resident)
    end subroutine ocean_fold_wrap_stress
 
-   subroutine ocean_fold_wrap_face_pair(grid, bc, u, v, device_resident)
+   subroutine ocean_fold_wrap_face_pair(grid, bc, u, v, device_resident, negate)
       !! Fold a Cu/Cv true-vector pair across the north seam: `u` (x-face,
       !! −) and `v` (y-face, − + fold-row projection).  Call after the
       !! pair's exchange + periodic wrap.  No-op when not folding.  General
@@ -298,6 +298,12 @@ contains
       !! velocity (`ui`, `vi`) is the same Cu/Cv stagger as wind stress, so
       !! it rides the SAME px dispatch (and inherits the px>1 distributed
       !! path for free, A7/#143) instead of a hand-duplicated twin.
+      !!
+      !! `negate=.false.` folds a SCALAR pair carried on the faces (a rate or a
+      !! fraction, not a flux component) instead: the 180-degree fold still
+      !! swaps which side of the seam a ghost value comes from, but the value
+      !! keeps its sign and the duplicated fold-line DOF of `v` is forced equal,
+      !! not opposite.  Default `.true.` (true vector) is bit-identical.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: u(grid%nx_total + 1, grid%ny_total)
@@ -306,26 +312,31 @@ contains
          !! y-face field (nx_total, ny_total+1).
       logical, intent(in), optional :: device_resident
          !! px > 1 only: `.false.` for host-side calls.
+      logical, intent(in), optional :: negate
+         !! `.true.` (default) = true-vector pair; `.false.` = scalar pair.
 
       integer :: nxt, nyt
+      logical :: neg
 
       if (.not. bc%north_fold) return
       nxt = grid%nx_total
       nyt = grid%ny_total
+      neg = .true.
+      if (present(negate)) neg = negate
 
       if (ocean_fold_is_distributed()) then
          call ocean_fold_begin(2*(grid%nghost + 1))
          call ocean_fold_pack(u, nxt + 1, nyt, FOLD_STAG_U, device_resident)
          call ocean_fold_pack(v, nxt, nyt + 1, FOLD_STAG_V, device_resident)
          call ocean_fold_exchange(device_resident)
-         call ocean_fold_unpack(u, nxt + 1, nyt, FOLD_STAG_U, .true., device_resident)
-         call ocean_fold_unpack(v, nxt, nyt + 1, FOLD_STAG_V, .true., device_resident)
+         call ocean_fold_unpack(u, nxt + 1, nyt, FOLD_STAG_U, neg, device_resident)
+         call ocean_fold_unpack(v, nxt, nyt + 1, FOLD_STAG_V, neg, device_resident)
          call ocean_fold_end()
          return
       end if
 
-      call fold_north_u_face(u, nxt + 1, nyt, grid%nx_phys, grid%ny_phys, grid%nghost)
-      call fold_north_v_face(v, nxt, nyt + 1, grid%nx_phys, grid%ny_phys, grid%nghost)
+      call fold_north_u_face(u, nxt + 1, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
+      call fold_north_v_face(v, nxt, nyt + 1, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
    end subroutine ocean_fold_wrap_face_pair
 
    subroutine ocean_fold_wrap_visc_rem(grid, bc, visc_rem_u, visc_rem_v, device_resident)
