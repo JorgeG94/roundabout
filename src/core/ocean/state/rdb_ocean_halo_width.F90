@@ -1,29 +1,18 @@
-!! One `required_halo` query folding every scattered minimum-`nghost` rule
-!! (Python runtime API plan, P2.5).
+!! One `required_halo` query folding every scattered minimum-`nghost` rule.
 module rdb_ocean_halo_width
-   !! Roundabout has (at the time of writing) six independent minimum-`nghost`
-   !! rules spread across five files, each enforced at its own call site in
-   !! `rdb_config.F90`/`rdb_ocean_boundary_types.F90`/`rdb_ocean_halo.F90`/
-   !! `rdb_ocean_setup.F90`. A Python caller building a grid in memory
-   !! (`docs/ocean_python_api_plan.md` S5b) needs to be able to ask "how
-   !! wide must my halo be" WITHOUT reproducing that scatter — the model
-   !! Oceananigans uses is a per-scheme trait folded by `max()` over every
-   !! tendency term (`inflate_halo_size`, `automatic_halo_sizing.jl:73-81`;
-   !! `06_python_surface_design.md` B2.4). `required_halo` below is that
-   !! fold, reusing the EXISTING per-rule functions (`pv_adv_required_nghost`,
-   !! `tracer_recon_required_nghost`) rather than re-deriving their numbers,
-   !! so this module and the enforcement sites it does not replace can never
-   !! silently disagree.
+   !! Six independent minimum-`nghost` rules are enforced at their own call sites in
+   !! `rdb_config.F90`/`rdb_ocean_boundary_types.F90`/`rdb_ocean_halo.F90`/`rdb_ocean_setup.F90`.
+   !! A caller building a grid in memory needs to ask "how wide must my halo be" WITHOUT
+   !! reproducing that scatter.  `required_halo` folds them by `max()` (a per-scheme trait folded
+   !! over every tendency term, as Oceananigans' `inflate_halo_size` does), reusing the EXISTING
+   !! per-rule functions (`pv_adv_required_nghost`, `tracer_recon_required_nghost`) rather than
+   !! re-deriving their numbers, so this module and the enforcement sites can never silently
+   !! disagree.
    !!
-   !! Two deliberate departures from Oceananigans, both already Roundabout's
-   !! existing policy and kept here on purpose (`06_python_surface_design.md`
-   !! B2.4): fail loud, never silently inflate the halo or downgrade a
-   !! scheme's order to fit a small grid — `required_halo` only ADVISES the
-   !! minimum; the fail-loud enforcement stays exactly where it already is
-   !! (`rdb_config.F90`'s `validate_config`, `ocean_bc_validate_periodic`,
-   !! `ocean_bc_validate_fold`, `ocean_halo_init`, `configure_ocean_kappa_shear`
-   !! or equivalent) — this module does not remove or duplicate any of that
-   !! enforcement.
+   !! Unlike Oceananigans, it fails loud and never silently inflates the halo or downgrades a
+   !! scheme's order to fit a small grid: `required_halo` only ADVISES the minimum; the fail-loud
+   !! enforcement stays where it is (`validate_config`, `ocean_bc_validate_periodic`,
+   !! `ocean_bc_validate_fold`, `ocean_halo_init`, `configure_ocean_kappa_shear`).
    !!
    !! The six rules folded here:
    !!   1. global floor                        1   (`rdb_config.F90` nghost >= 1)

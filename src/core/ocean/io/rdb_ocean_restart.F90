@@ -1,30 +1,25 @@
 !! Ocean restart / checkpoint manager + per-slot field registry.
 module rdb_ocean_restart
-   !! Restart cadence + per-slot checkpoint registry for the ocean
-   !! dyn-core.  Each prognostic-owning slot registers its arrays at
-   !! birth; the manager walks the registry to do the I/O, so new
-   !! state-carrying slots join by registering rather than editing here.
+   !! Restart cadence + per-slot checkpoint registry for the ocean dyn-core.  Each
+   !! prognostic-owning slot registers its arrays at birth; the manager walks the registry to do
+   !! the I/O, so new state-carrying slots join by registering rather than editing here.
    !!
    !! Contract (MPI-native):
-   !!   1. FULL local arrays — every registered array is written/read at
-   !!      its TOTAL local extent (interior + ghosts).  Physical wall
-   !!      ghosts are genuine owned boundary state (nothing rebuilds them),
-   !!      so an interior-only write breaks the bit-exact gate; periodic/
-   !!      fold/halo seam ghosts are redundant but harmless to save.
-   !!   2. Decomposition + grid metadata (px, py, dims, i/j_start, nz,
-   !!      nghost, vcoord, tracer set) live in the file; resume requires
-   !!      the SAME decomposition and error-stops on mismatch.  Cross-rank
-   !!      redistribution is an offline tool, never in-Fortran.
+   !!   1. FULL local arrays: every registered array is written/read at its TOTAL local extent
+   !!      (interior + ghosts).  Physical wall ghosts are genuine owned boundary state (nothing
+   !!      rebuilds them), so an interior-only write breaks the bit-exact gate; periodic/fold/halo
+   !!      seam ghosts are redundant but harmless to save.
+   !!   2. Decomposition + grid metadata (px, py, dims, i/j_start, nz, nghost, vcoord, tracer set)
+   !!      live in the file; resume requires the SAME decomposition and error-stops on mismatch.
+   !!      Cross-rank redistribution is an offline tool, never in-Fortran.
    !!   3. Global scalars (time, step, outer_step_count) are rank-0's.
-   !!   4. A registered field is REQUIRED by default (missing on read is
-   !!      FATAL); mark genuinely optional entries `optional=.true.`.
+   !!   4. A registered field is REQUIRED by default (missing on read is FATAL); mark genuinely
+   !!      optional entries `optional=.true.`.
    !!
-   !! Device sync: `device_mapped` arrays (default) are pulled with
-   !! `!$acc update self` before the host NetCDF write; host-only state
-   !! (`device_mapped=.false.`) is skipped so `update self` is never
-   !! issued on an unmapped array.  The read path runs BEFORE
-   !! `ocean_state_enter_data`, writing the host interior so the
-   !! subsequent enter_data carries values up to the device.
+   !! Device sync: `device_mapped` arrays (default) are pulled with `!$acc update self` before the
+   !! host NetCDF write; host-only state (`device_mapped=.false.`) is skipped so `update self` is
+   !! never issued on an unmapped array.  The read path runs BEFORE `ocean_state_enter_data`,
+   !! writing the host interior so the subsequent enter_data carries values up to the device.
    use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
@@ -37,17 +32,16 @@ module rdb_ocean_restart
    public :: RESTART_SCHEMA_VERSION
 
    integer, parameter :: RESTART_SCHEMA_VERSION = 1
-      !! Bumped on any non-back-compatible on-disk field-set/layout
-      !! change.  Written as a global attribute, validated on read.
+      !! Bumped on any non-back-compatible on-disk field-set/layout change; written as a global
+      !! attribute, validated on read.
 
    integer, parameter :: MAX_RESTART_ENTRIES = 256
       !! Fixed cap on registered fields; bump if a slot family exceeds it.
 
    type :: restart_entry_t
-      !! One registered checkpoint field.  Holds a pointer to the slot's
-      !! host array (or host scalar) plus the interior extents needed to
-      !! slice owned cells.  Exactly one of `p0 / p2 / p3` is associated
-      !! (per `rank`: 0 = host scalar, 2/3 = array).
+      !! One registered checkpoint field: a pointer to the slot's host array (or host scalar) plus
+      !! the interior extents needed to slice owned cells.  Exactly one of `p0 / p2 / p3` is
+      !! associated (per `rank`: 0 = host scalar, 2/3 = array).
       character(len=64) :: tag = ""
          !! NetCDF variable name (unique within the file).
       integer :: rank = 0
@@ -69,31 +63,24 @@ module rdb_ocean_restart
          !! .true. => read path warns-and-seeds if absent.  Default
          !! .false. => a missing field is FATAL.
       logical :: device_mapped = .true.
-         !! .true. => write path pulls host-ward via `!$acc update self`
-         !! first.  Host-only state sets .false. so `update self` is never
-         !! issued on an unmapped array (crashes on GPU).
+         !! .true. => write path pulls host-ward via `!$acc update self` first.  Host-only state
+         !! sets .false. so `update self` is never issued on an unmapped array (crashes on GPU).
       logical :: legacy_content = .false.
-         !! Set by the read path when a `tracer_c_<n>` entry was satisfied from
-         !! the legacy `tracer_hTr_<n>` variable (a pre-concentration restart
-         !! holding CONTENT `h*c`).  The caller converts it to `c` once, after
-         !! `h_layer` is read.  Never set on a write.
+         !! Set by the read path when a `tracer_c_<n>` entry was satisfied from the legacy
+         !! `tracer_hTr_<n>` variable (a restart holding CONTENT `h*c`).  The caller converts it
+         !! to `c` once, after `h_layer` is read.  Never set on a write.
       logical :: found = .false.
-         !! PR-2 (bt-rem-from-av-rem review): set by `ocean_restart_read_local`
-         !! when THIS entry's variable was actually present in the file
-         !! being read (always `.false.` before a read, and on a WRITE
-         !! path registry this field is simply never consulted). Lets a
-         !! caller distinguish "optional field restored from the
-         !! checkpoint" from "optional field missing, left at its seeded
-         !! value" for an entry whose downstream setup behaviour must
-         !! differ between the two (see `registry_entry_found`,
-         !! `ocean_vmix_t%kv_from_restart`) — `optional` alone only says
-         !! whether a MISSING entry is fatal, not whether THIS read found
-         !! it.
+         !! Set by `ocean_restart_read_local` when THIS entry's variable was present in the file
+         !! being read (`.false.` before a read; never consulted on a write).  Lets a caller tell
+         !! "optional field restored" from "optional field missing, left at its seeded value" for
+         !! an entry whose setup must differ between the two (see `registry_entry_found`,
+         !! `ocean_vmix_t%kv_from_restart`); `optional` alone only says whether a MISSING entry is
+         !! fatal.
    end type restart_entry_t
 
    type :: restart_registry_t
-      !! Append-only registry of checkpoint fields.  Slots call
-      !! `register_2d` / `register_3d` from their (or the state's) init.
+      !! Append-only registry of checkpoint fields.  Slots call `register_2d` / `register_3d`
+      !! from their (or the state's) init.
       integer :: n = 0
       type(restart_entry_t) :: entries(MAX_RESTART_ENTRIES)
    contains
@@ -105,10 +92,9 @@ module rdb_ocean_restart
    end type restart_registry_t
 
    type :: ocean_restart_t
-      !! Restart-manager lifecycle marker.  The registry is built per-run
-      !! by `ocean_state_build_restart_registry` (it holds live pointers
-      !! into the freshly allocated slots), not stored here.  Cadence is
-      !! driven by the driver off `cfg%restart_interval`/`cfg%output_dir`.
+      !! Restart-manager lifecycle marker.  The registry is built per run by
+      !! `ocean_state_build_restart_registry` (it holds live pointers into the freshly allocated
+      !! slots).  Cadence is driven by the driver off `cfg%restart_interval`/`cfg%output_dir`.
       logical :: is_init = .false.
          !! True between `init` and `destroy`.
    contains
@@ -145,13 +131,11 @@ contains
    end subroutine registry_clear
 
    pure function registry_entry_found(this, tag) result(found)
-      !! Was `tag` actually present in the file the last time this
-      !! registry was passed to `ocean_restart_read_local`? `.false.`
-      !! before any read, and `.false.` for an unknown tag (a caller
-      !! typo is a silent cold-seed, not a crash — callers that care
-      !! should assert the tag exists via a successful `register_*`
-      !! first). See `restart_entry_t%found`'s docstring for why this is
-      !! not the same question as `optional`.
+      !! Was `tag` present in the file the last time this registry was passed to
+      !! `ocean_restart_read_local`?  `.false.` before any read and for an unknown tag (a caller
+      !! typo is a silent cold-seed, not a crash; assert the tag exists via a successful
+      !! `register_*` if that matters).  See `restart_entry_t%found` for why this differs from
+      !! `optional`.
       class(restart_registry_t), intent(in) :: this
       character(len=*), intent(in) :: tag
       logical :: found
@@ -167,10 +151,9 @@ contains
    end function registry_entry_found
 
    subroutine registry_register_scalar(this, tag, scal, optional)
-      !! Register a host scalar (scalar persistent state, e.g. the Chapman
-      !! `eta_old_chapman_*` edge means, global and identical on every
-      !! rank).  Host-only — never device-mapped, so the write path skips
-      !! `update self` for it.
+      !! Register a host scalar (scalar persistent state, e.g. the Chapman `eta_old_chapman_*` edge
+      !! means, global and identical on every rank).  Host-only, never device-mapped, so the write
+      !! path skips `update self` for it.
       class(restart_registry_t), intent(inout) :: this
       character(len=*), intent(in) :: tag
       real(wp), target, intent(in) :: scal
@@ -190,8 +173,8 @@ contains
    end subroutine registry_register_scalar
 
    subroutine registry_register_2d(this, tag, arr, ng, nx_phys, ny_phys, optional, device_mapped)
-      !! Register a rank-2 owned field.  `arr` is the full (ghosted)
-      !! host array; the owned slice is `(ng+1:ng+nx_phys, ng+1:ng+ny_phys)`.
+      !! Register a rank-2 owned field.  `arr` is the full (ghosted) host array; the owned slice is
+      !! `(ng+1:ng+nx_phys, ng+1:ng+ny_phys)`.
       class(restart_registry_t), intent(inout) :: this
       character(len=*), intent(in) :: tag
       real(wp), target, intent(in) :: arr(:, :)
@@ -216,8 +199,8 @@ contains
    end subroutine registry_register_2d
 
    subroutine registry_register_3d(this, tag, arr, ng, nx_phys, ny_phys, optional, device_mapped)
-      !! Register a rank-3 owned field.  The vertical extent is taken
-      !! from `size(arr,3)` (layers or interfaces — both fully owned).
+      !! Register a rank-3 owned field.  The vertical extent is `size(arr,3)` (layers or
+      !! interfaces, both fully owned).
       class(restart_registry_t), intent(inout) :: this
       character(len=*), intent(in) :: tag
       real(wp), target, intent(in) :: arr(:, :, :)

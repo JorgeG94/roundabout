@@ -1,15 +1,12 @@
 !! NetCDF read/write of the ocean restart registry.
 module rdb_ocean_restart_io
-   !! Walks a `restart_registry_t` and writes/reads each registered field
-   !! as a FULL local array (interior + ghosts) to/from a per-rank NetCDF
-   !! file, alongside the scalar checkpoint metadata (time, step
-   !! counters), the decomposition attributes that gate a same-decomp
-   !! resume, and the grid/vcoord/tracer metadata that gates a same-schema
-   !! resume.
+   !! Walks a `restart_registry_t` and writes/reads each registered field as a FULL local array
+   !! (interior + ghosts) to/from a per-rank NetCDF file, alongside the scalar checkpoint metadata
+   !! (time, step counters), the decomposition attributes that gate a same-decomp resume, and the
+   !! grid/vcoord/tracer metadata that gates a same-schema resume.
    !!
-   !! Durability: the write goes to `<filename>.tmp`, then a POSIX
-   !! `rename(2)` atomically swaps it into place — a crash mid-write
-   !! leaves the previous checkpoint intact.
+   !! Durability: the write goes to `<filename>.tmp`, then a POSIX `rename(2)` atomically swaps it
+   !! into place, so a crash mid-write leaves the previous checkpoint intact.
    use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char, c_ptr, c_loc
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t
@@ -33,10 +30,9 @@ module rdb_ocean_restart_io
    public :: ocean_restart_metadata_t
 
    type :: ocean_restart_metadata_t
-      !! Grid/coordinate/tracer fingerprint validated on read.  Distinct
-      !! from the decomposition metadata (px/py/dims) so a file built with
-      !! a different vertical resolution, ghost width, vcoord, or tracer
-      !! set is rejected loudly rather than silently mis-mapped.
+      !! Grid/coordinate/tracer fingerprint validated on read, distinct from the decomposition
+      !! metadata (px/py/dims): a file with a different vertical resolution, ghost width, vcoord or
+      !! tracer set is rejected loudly rather than mis-mapped.
       integer :: nz_ml = 0
          !! Multilayer layer count.
       integer :: nghost = 0
@@ -57,18 +53,13 @@ contains
 
    subroutine ocean_restart_write_local(filename, reg, decomp, meta, t, step, &
                                         outer_step_count, ierr)
-      !! Write a per-rank ocean restart file from the registry durably
-      !! (to `<filename>.tmp` then POSIX-rename).  Device sync
-      !! (`!$acc update self`) on the device-mapped arrays must already
-      !! have been done by the caller — this is pure host NetCDF I/O.
+      !! Write a per-rank ocean restart file from the registry durably (to `<filename>.tmp` then
+      !! POSIX-rename).  Device sync (`!$acc update self`) on the device-mapped arrays must already
+      !! have been done by the caller; this is pure host NetCDF I/O.
       !!
-      !! `ierr` (P7, same treatment as `rdb_ocean_diag_netcdf`'s
-      !! `open_stream`): every internal `nc_*` call, plus the final
-      !! atomic rename, used to `error stop` unconditionally. When
-      !! `ierr` is present, any failure closes/discards the partial
-      !! `.tmp` file, sets `ierr = OCEAN_STATUS_ERR_IO`, and returns
-      !! rather than aborting. Absent `ierr` preserves the legacy abort
-      !! behaviour byte-for-byte.
+      !! `ierr`: when present, any internal `nc_*` failure or a failed final rename closes/discards
+      !! the partial `.tmp` file, sets `ierr = OCEAN_STATUS_ERR_IO` and returns; absent, the
+      !! failure is an `error stop`.
       character(len=*), intent(in) :: filename
       type(restart_registry_t), intent(in) :: reg
       type(decomp_t), intent(in) :: decomp
@@ -77,8 +68,8 @@ contains
       integer, intent(in) :: step
       integer, intent(in) :: outer_step_count
       integer, intent(out), optional :: ierr
-         !! Non-zero (`OCEAN_STATUS_ERR_IO`) on any NetCDF or rename
-         !! failure when present; absent behaves as today (`error stop`).
+         !! Non-zero (`OCEAN_STATUS_ERR_IO`) on any NetCDF or rename failure when present; absent
+         !! => `error stop`.
 
       character(len=:), allocatable :: tmpname
       integer :: ncid, e
@@ -100,9 +91,8 @@ contains
       if (.not. restart_io_ok(local_ierr, ierr)) return
       allocate (varids(reg%n))
 
-      ! One x/y/z dim trio per entry index.  The registry mixes layer
-      ! (nk=nz) and interface (nk=nz+1) fields; per-entry dims are simple
-      ! and the file is tiny so the duplication costs nothing.
+      ! One x/y/z dim trio per entry index: the registry mixes layer (nk=nz) and interface
+      ! (nk=nz+1) fields, and the file is tiny so the duplication costs nothing.
       do e = 1, reg%n
          if (reg%entries(e)%rank == 0) cycle  ! host scalars: no dims
          write (dimname_x, "(A,I0)") "x", e
@@ -169,7 +159,7 @@ contains
       call nc_put_att_global_int(ncid, "ny_local", decomp%ny_local, ierr=local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
 
-      ! Grid / vcoord / tracer metadata (validated on read — review #7).
+      ! Grid / vcoord / tracer metadata (validated on read).
       call nc_put_att_global_int(ncid, "nz_ml", meta%nz_ml, ierr=local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
       call nc_put_att_global_int(ncid, "nghost", meta%nghost, ierr=local_ierr)
@@ -220,8 +210,8 @@ contains
       if (.not. restart_io_ok(local_ierr, ierr)) return
       deallocate (varids)
 
-      ! Atomic swap: rename the complete tmp file over the target.  A
-      ! crash before this point leaves the previous checkpoint untouched.
+      ! Atomic swap: rename the complete tmp file over the target.  A crash before this point
+      ! leaves the previous checkpoint untouched.
       rc = posix_rename(tmpname, trim(filename))
       if (rc /= 0) then
          msg = "Failed to rename restart "//trim(tmpname)//" -> "// &
@@ -238,14 +228,11 @@ contains
    end subroutine ocean_restart_write_local
 
    function restart_io_ok(local_ierr, ierr, ncid) result(ok)
-      !! Translate a raw `nc_check`-style status (0 = ok) from one of the
-      !! `nc_*` calls in `ocean_restart_write_local` into the caller's
-      !! `ierr` contract. Mirrors `rdb_bathymetry`'s `bathy_io_ok` /
-      !! `rdb_ocean_diag_netcdf`'s `diag_io_ok` (P0.1 F1 / P7 F1): closes
-      !! `ncid` (when given) on failure so a mid-write error does not
-      !! leak the file handle, sets `ierr = OCEAN_STATUS_ERR_IO` when
-      !! present, or `error stop`s with the generic `nc_check` text when
-      !! `ierr` is absent (byte-identical legacy behaviour).
+      !! Translate a raw `nc_check`-style status (0 = ok) from an `nc_*` call in
+      !! `ocean_restart_write_local` into the caller's `ierr` contract.  Mirrors `rdb_bathymetry`'s
+      !! `bathy_io_ok` / `rdb_ocean_diag_netcdf`'s `diag_io_ok`: on failure closes `ncid` (when
+      !! given) so no file handle leaks, sets `ierr = OCEAN_STATUS_ERR_IO` when present, else
+      !! `error stop`s with the generic `nc_check` text.
       integer, intent(in) :: local_ierr
       integer, intent(out), optional :: ierr
       integer, intent(in), optional :: ncid
@@ -269,9 +256,8 @@ contains
       !! Atomically rename `oldpath` -> `newpath` via libc `rename(2)`.
       !! Returns 0 on success, -1 on error.
       character(len=*), intent(in) :: oldpath, newpath
-      ! Null-terminated C strings as `target` locals so `c_loc` can hand
-      ! libc `rename` a pointer to each (c_ptr by value sidesteps
-      ! assumed-size dummies).
+      ! Null-terminated C strings as `target` locals so `c_loc` can hand libc `rename` a pointer
+      ! to each (c_ptr by value sidesteps assumed-size dummies).
       character(kind=c_char), allocatable, target :: c_old(:), c_new(:)
       interface
          function c_rename(old, new) bind(C, name="rename") result(r)
@@ -393,13 +379,11 @@ contains
 
    subroutine ocean_restart_read_local(filename, reg, decomp, meta, t, step, &
                                        outer_step_count, ierr)
-      !! Read a per-rank ocean restart into the registry's host arrays
-      !! (FULL local extent) + return the scalar metadata.  Validates
-      !! decomp + grid/vcoord/tracer metadata first and error-stops on
-      !! mismatch unless `ierr` is present.  A REQUIRED field absent from
-      !! the file is FATAL; only `optional` entries warn-and-seed.  Must
-      !! run BEFORE `ocean_state_enter_data` so the H->D copy carries the
-      !! restored values up.
+      !! Read a per-rank ocean restart into the registry's host arrays (FULL local extent) and
+      !! return the scalar metadata.  Validates decomp + grid/vcoord/tracer metadata first and
+      !! error-stops on mismatch unless `ierr` is present.  A REQUIRED field absent from the file
+      !! is FATAL; only `optional` entries warn-and-seed.  Must run BEFORE `ocean_state_enter_data`
+      !! so the H->D copy carries the restored values up.
       character(len=*), intent(in) :: filename
       type(restart_registry_t), intent(inout) :: reg
       type(decomp_t), intent(in) :: decomp

@@ -1,64 +1,45 @@
-!! The shared time-varying NetCDF input reader (PR-14).
+!! The shared time-varying NetCDF input reader.
 module rdb_ocean_data_input
-   !! Generic, decomposition-aware, device-resident reader for
-   !! time-varying NetCDF fields `field(x, y[, z], t)`.  Owns the file
-   !! handles, the time axis, the bracket bookkeeping, the H->D motion
-   !! (only when the bracket advances), and the per-step linear-in-time
-   !! blend kernel.  Owns NO field names and NO state-slot mapping: a
-   !! consumer registers its own `(file, variable, destination)` triple
-   !! via `ocean_data_input_register_2d/_3d` (or the edge-segment
-   !! variants for OBC files) and gets back an opaque `id`.
+   !! Generic, decomposition-aware, device-resident reader for time-varying NetCDF fields
+   !! `field(x, y[, z], t)`.  Owns the file handles, the time axis, the bracket bookkeeping, the
+   !! H->D motion (only when the bracket advances) and the per-step linear-in-time blend kernel.
+   !! Owns NO field names and NO state-slot mapping: a consumer registers its own
+   !! `(file, variable, destination)` triple via `ocean_data_input_register_2d/_3d` (or the
+   !! edge-segment variants for OBC files) and gets back an opaque `id`.
    !!
-   !! **The binding seam (see `PLAN_PR14_netcdf_input_reader.md` §13):**
+   !! **The binding seam:**
    !!
-   !!   * The reader never touches state.  It blends on-device into the
-   !!     caller's own, caller-MAPPED, explicit-shape, WHOLE (never a
-   !!     section) array, at a registration-time offset
-   !!     `(dest_i0, dest_j0)`.  Passing a section into an explicit-shape
-   !!     dummy would trigger a host copy-in/out and silently detach
-   !!     from the device map — never do that.
-   !!   * The consumer owns the halo exchange (physical cells only are
-   !!     filled) and the vertical (k) orientation — a source file's z
-   !!     axis is read AS STORED; nothing here flips it.  A 3-D field
-   !!     read from a surface-first source file is handed back
-   !!     bottom-last; if that's wrong for your consumer, flip it there.
-   !!   * `[ocean.data]` carries no per-field entries — only
-   !!     `max_fields`/`verbose`.  Each consumer defines its own file/
-   !!     variable keys in its own input group.
-   !!   * Out-of-range time is an ABORT by default (`DATA_OOR_ERROR`);
-   !!     `DATA_OOR_CLAMP` is opt-in per field.
-   !!   * No in-core horizontal interpolation (files are pre-regridded
-   !!     to the model's global horizontal extent), no vertical
-   !!     remapping of a source z axis, no calendar.  Time interpolation
-   !!     is linear between the two bracketing records; `DATA_TIME_CYCLIC`
-   !!     wraps a climatology through an explicit period; `DATA_TIME_STATIC`
-   !!     reads record 1 once and never touches the file again.
-   !!   * Time interpolation is a PURE function of `t` — no reader-side
-   !!     restart state.  A resumed run reproduces every field
-   !!     bit-for-bit from `t_current` alone.
-   !!   * `ocean_data_input_update_all(this, t)` refreshes every
-   !!     registered field's bracket (+ pushes any new slab to the
-   !!     device) and is the driver's one-line per-step hook — a no-op
-   !!     when `nfields == 0` (every shipped input today).  It does
-   !!     NOT write into any consumer array (the reader stores the
-   !!     registration-time `dest` shape as metadata only, never a
-   !!     pointer).  Each consumer then calls `update_2d/_3d` with its
-   !!     OWN array at its own point in the step, and that call is
-   !!     checked against the `t` `update_all` most recently refreshed
-   !!     with — calling `update_2d/_3d` before `update_all` has run
-   !!     this step's `t` is a fail-loud ordering bug, not a silent
-   !!     stale read.
-   !!   * `ocean_data_input_fill_static_host` is a one-shot HOST-side
-   !!     fill for `DATA_TIME_STATIC` fields, legal at SETUP time before
-   !!     the destination is device-mapped (PR-24 ice IC, PR-30 tidal
-   !!     maps).  Touches no device memory; fails loud on a non-static
-   !!     field.
+   !!   * The reader never touches state.  It blends on-device into the caller's own,
+   !!     caller-MAPPED, explicit-shape, WHOLE (never a section) array, at a registration-time
+   !!     offset `(dest_i0, dest_j0)`.  Passing a section into an explicit-shape dummy would
+   !!     trigger a host copy-in/out and silently detach from the device map.
+   !!   * The consumer owns the halo exchange (physical cells only are filled) and the vertical
+   !!     (k) orientation: a source file's z axis is read AS STORED, so a 3-D field from a
+   !!     surface-first file arrives bottom-last; flip it in the consumer if needed.
+   !!   * `[ocean.data]` carries no per-field entries, only `max_fields`/`verbose`.  Each consumer
+   !!     defines its own file/variable keys in its own input group.
+   !!   * Out-of-range time is an ABORT by default (`DATA_OOR_ERROR`); `DATA_OOR_CLAMP` is opt-in
+   !!     per field.
+   !!   * No in-core horizontal interpolation (files are pre-regridded to the model's global
+   !!     horizontal extent), no vertical remapping of a source z axis, no calendar.  Time
+   !!     interpolation is linear between the two bracketing records; `DATA_TIME_CYCLIC` wraps a
+   !!     climatology through an explicit period; `DATA_TIME_STATIC` reads record 1 once and never
+   !!     touches the file again.
+   !!   * Time interpolation is a PURE function of `t`, with no reader-side restart state: a
+   !!     resumed run reproduces every field bit-for-bit from `t_current` alone.
+   !!   * `ocean_data_input_update_all(this, t)` refreshes every registered field's bracket (and
+   !!     pushes any new slab to the device); it is the driver's one-line per-step hook and a
+   !!     no-op when `nfields == 0`.  It writes into NO consumer array (the reader keeps the
+   !!     registration-time `dest` shape as metadata only, never a pointer).  Each consumer then
+   !!     calls `update_2d/_3d` with its OWN array at its own point in the step; that call is
+   !!     checked against the `t` `update_all` most recently refreshed with, so calling it before
+   !!     `update_all` has run this step's `t` is a fail-loud ordering bug, not a stale read.
+   !!   * `ocean_data_input_fill_static_host` is a one-shot HOST-side fill for `DATA_TIME_STATIC`
+   !!     fields, legal at SETUP time before the destination is device-mapped.  Touches no device
+   !!     memory; fails loud on a non-static field.
    !!
-   !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)` —
-   !! v1 detects a horizontal-dimension mismatch and aborts rather than
-   !! silently transposing (a transposed field is exactly the class of
-   !! bug the analytical tests are built to catch); regrid/reorder the
-   !! file if this trips.
+   !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)`.  A horizontal-dimension
+   !! mismatch aborts rather than silently transposing; regrid/reorder the file if this trips.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -120,12 +101,10 @@ module rdb_ocean_data_input
    integer, parameter :: DATA_EDGE_NORTH = 4
 
    type :: data_input_field_t
-      !! One registered `(file, variable, destination-shape)` triple.
-      !! Array-of-derived-type element — NEVER dereference this from
-      !! inside a `do concurrent`/device-kernel body (outer-shim +
-      !! flat-impl rule); every place this type is touched below is a
-      !! host-side registry walk that hands plain explicit-shape arrays
-      !! to a `pure` flat-impl kernel.
+      !! One registered `(file, variable, destination-shape)` triple.  Array-of-derived-type
+      !! element: NEVER dereference it inside a `do concurrent`/device-kernel body (outer-shim +
+      !! flat-impl rule); every use below is a host-side registry walk that hands plain
+      !! explicit-shape arrays to a `pure` flat-impl kernel.
       logical :: active = .false.
       integer :: ncid = -1
       integer :: varid = -1
@@ -151,60 +130,47 @@ module rdb_ocean_data_input
       real(wp) :: cycle_period = 0.0_wp
 
       logical :: hold = .false.
-         !! When `.true.`, `data_input_refresh_brackets` forces `w = 0`
-         !! right after the bracket search -- piecewise-constant hold at
-         !! record `n0` (the record whose interval contains `t`), rather
-         !! than the ordinary linear blend toward `n1`.  Set only by
-         !! `register_2d_filelist`'s `hold` argument (the held-interval
-         !! shortwave path, paired with a separate diurnal coszen
-         !! factor applied by the consumer).
+         !! When `.true.`, `data_input_refresh_brackets` forces `w = 0` right after the bracket
+         !! search: piecewise-constant hold at record `n0` (the record whose interval contains
+         !! `t`) instead of the linear blend toward `n1`.  Set only by `register_2d_filelist`'s
+         !! `hold` argument (held-interval shortwave, paired with a diurnal coszen factor applied
+         !! by the consumer).
 
       integer :: nt = 0
       real(wp), allocatable :: t_axis(:)
-         !! File time axis, converted to seconds (scale + t_offset NOT
-         !! applied here — t_offset is applied to the QUERY time, not
-         !! the axis; see `data_input_refresh_brackets`).
+         !! File time axis, converted to seconds (scale + t_offset NOT applied here; t_offset is
+         !! applied to the QUERY time, see `data_input_refresh_brackets`).
 
       real(wp), allocatable :: f0(:, :, :), f1(:, :, :)
-         !! Bracketing records, shape `(nx, ny, nz)`.  Device-mapped by
-         !! `ocean_data_input_t%enter_data`.
+         !! Bracketing records, shape `(nx, ny, nz)`.  Device-mapped by `ocean_data_input_t%enter_data`.
       integer :: rec0 = -1, rec1 = -1
-         !! Currently-loaded record indices (1-based file record
-         !! numbers); -1 = nothing loaded yet.
+         !! Currently-loaded file record indices (1-based); -1 = nothing loaded yet.
       real(wp) :: w = 0.0_wp
          !! Current blend weight: `f = (1-w)*f0 + w*f1`.
       real(wp) :: t_last = -huge(1.0_wp)
-         !! Model time `update_all` most recently refreshed this field
-         !! at.  `update_2d/_3d` asserts the caller's `t` matches (fail
-         !! loud on an ordering bug — see module docstring).  Ignored
-         !! for `DATA_TIME_STATIC` (never refreshed after registration).
+         !! Model time `update_all` most recently refreshed this field at; `update_2d/_3d` asserts
+         !! the caller's `t` matches.  Ignored for `DATA_TIME_STATIC`.
       integer :: nreads = 0
-         !! Slab-read counter (test hook — T4 asserts exactly one read
-         !! for a STATIC field's whole run).
+         !! Slab-read counter (test hook: a STATIC field is read exactly once per run).
 
-      ! --- multi-file absolute-date time axis (OM3 PR-C2a) ---
+      ! --- multi-file absolute-date time axis ---
       logical :: multifile = .false.
-         !! `.true.` for a field registered via `register_2d_filelist`:
-         !! `t_axis` is absolute seconds since that call's `start_date`,
-         !! concatenated across `nfiles` files, and reads route through
-         !! `file_ncid(:)`/`file_varid(:)` (picked per record by
-         !! `file_rec_start(:)`/`file_nrec(:)`) instead of the single
-         !! `ncid`/`varid` above.
+         !! `.true.` for a field registered via `register_2d_filelist`: `t_axis` is absolute
+         !! seconds since that call's `start_date`, concatenated across `nfiles` files, and reads
+         !! route through `file_ncid(:)`/`file_varid(:)` (picked per record by
+         !! `file_rec_start(:)`/`file_nrec(:)`) instead of the single `ncid`/`varid` above.
       integer :: nfiles = 0
       integer, allocatable :: file_ncid(:), file_varid(:)
       integer, allocatable :: file_nrec(:)
          !! Record count owned by each file.
       integer, allocatable :: file_rec_start(:)
-         !! 1-based global-record index of each file's first record
-         !! (i.e. its offset into the concatenated `t_axis`).
+         !! 1-based global-record index of each file's first record (its offset into `t_axis`).
       logical :: ryf_enabled = .false.
          !! Repeat-year forcing: the query time is folded into
-         !! `[ryf_start_t, ryf_start_t + cycle_period)` by
-         !! `calendar_ryf_wrap_time` before the (then ordinary) CYCLIC
-         !! bracket search — `time_mode`/`cycle_period` are set to
-         !! `DATA_TIME_CYCLIC`/the RYF period by the registration call,
-         !! so the seam between the window's last and first record
-         !! interpolates through the SAME machinery T3 already tests.
+         !! `[ryf_start_t, ryf_start_t + cycle_period)` by `calendar_ryf_wrap_time` before the
+         !! (then ordinary) CYCLIC bracket search; `time_mode`/`cycle_period` are set to
+         !! `DATA_TIME_CYCLIC`/the RYF period at registration, so the window's wrap seam
+         !! interpolates through the same machinery as a plain climatology.
       real(wp) :: ryf_start_t = 0.0_wp
    end type data_input_field_t
 
@@ -222,11 +188,8 @@ module rdb_ocean_data_input
       procedure, non_overridable :: bytes => ocean_data_input_bytes
    end type ocean_data_input_t
 
-   ! Module-level host read-scratch (registration-time-only allocation
-   ! per CLAUDE.md rule 5 — no per-step allocate on `-stdpar=gpu`; this
-   ! buffer never touches the device, so it carries no `!$acc` directives
-   ! at all).  Copy of the `remap_workspace_ensure` idiom
-   ! (`rdb_ml_dynamics.F90`).
+   ! Module-level host read-scratch, allocated at registration time only (no per-step allocate
+   ! on `-stdpar=gpu`); it never touches the device, so it carries no `!$acc` directives.
    real(wp), allocatable :: data_input_ws(:, :, :)
 
 contains
@@ -236,9 +199,8 @@ contains
    ! ======================================================================
 
    pure subroutine data_input_locate(t_axis, nt, mode, cycle_period, t, n0, n1, w, out_of_range)
-      !! Bracket search + blend weight for a query time `t` (already in
-      !! file-time units/offset — the caller applies `t_offset`/`t_scale`
-      !! before calling).  `nt == 1` is degenerate: always returns
+      !! Bracket search + blend weight for a query time `t` (already in file-time units/offset;
+      !! the caller applies `t_offset`/`t_scale`).  `nt == 1` is degenerate: always returns
       !! `n0 = n1 = 1`, `w = 0`, never out of range.
       integer, intent(in) :: nt, mode
       real(wp), intent(in) :: t_axis(nt)
@@ -262,9 +224,8 @@ contains
       if (mode == DATA_TIME_CYCLIC) then
          t_eff = t_axis(1) + modulo(t - t_axis(1), cycle_period)
          if (t_eff >= t_axis(nt)) then
-            ! The seam bracket (nt, 1). Gap is NOT the mean record
-            ! spacing — it is the wrap distance from the last record to
-            ! the first record of the NEXT cycle.
+            ! The seam bracket (nt, 1).  Gap is NOT the mean record spacing but the wrap distance
+            ! from the last record to the first record of the NEXT cycle.
             n0 = nt
             n1 = 1
             gap = (t_axis(1) + cycle_period) - t_axis(nt)
@@ -285,8 +246,7 @@ contains
             w = (t_eff - t_axis(n0))/(t_axis(n1) - t_axis(n0))
          end if
       else
-         ! DATA_TIME_LINEAR (STATIC never reaches here — the caller
-         ! returns before calling this for a static field).
+         ! DATA_TIME_LINEAR (STATIC never reaches here: the caller returns first).
          if (t < t_axis(1)) then
             n0 = 1
             n1 = 1
@@ -316,11 +276,10 @@ contains
    end subroutine data_input_locate
 
    pure subroutine data_input_time_scale_from_units(units, scale, ok)
-      !! CF `units` attribute ("seconds since ...", "hours since ...", ...)
-      !! -> a multiplier converting the raw file time axis to seconds.
-      !! Only the leading unit word matters (no calendar, no reference
-      !! date — see module docstring).  `ok = .false.` for an
-      !! unrecognised leading word; caller decides the fallback.
+      !! CF `units` attribute ("seconds since ...", "hours since ...", ...) -> a multiplier
+      !! converting the raw file time axis to seconds.  Only the leading unit word matters (no
+      !! calendar, no reference date).  `ok = .false.` for an unrecognised leading word; the
+      !! caller decides the fallback.
       character(len=*), intent(in) :: units
       real(wp), intent(out) :: scale
       logical, intent(out) :: ok
@@ -344,9 +303,9 @@ contains
    end subroutine data_input_time_scale_from_units
 
    pure logical function data_input_time_mode_is_implemented(tag) result(ok)
-      !! `.true.` iff `tag` (case-insensitive) names a shipped time mode.
-      !! Drives the fail-loud dispatch in `data_input_time_mode_from_string`
-      !! — house idiom, see `lateral_closure_is_implemented`.
+      !! `.true.` iff `tag` (case-insensitive) names a shipped time mode; drives the fail-loud
+      !! dispatch in `data_input_time_mode_from_string` (house idiom, see
+      !! `lateral_closure_is_implemented`).
       character(len=*), intent(in) :: tag
       select case (to_lower(trim(tag)))
       case ("linear", "cyclic", "static")
@@ -357,10 +316,9 @@ contains
    end function data_input_time_mode_is_implemented
 
    function data_input_time_mode_from_string(tag) result(mode)
-      !! Translate an input/registration-time string into a
-      !! `DATA_TIME_*` code.  Fail-loud on anything not covered by
-      !! `data_input_time_mode_is_implemented` — an unrecognised tag
-      !! must never silently fall back to a default mode.
+      !! Translate an input/registration-time string into a `DATA_TIME_*` code.  Fail-loud on
+      !! anything not covered by `data_input_time_mode_is_implemented`: an unrecognised tag never
+      !! falls back to a default mode.
       character(len=*), intent(in) :: tag
       integer :: mode
       select case (to_lower(trim(tag)))
@@ -378,14 +336,10 @@ contains
    end function data_input_time_mode_from_string
 
    pure subroutine data_input_oor_from_iaf(tag, oor, ok)
-      !! IAF out-of-range taxonomy (OM3 taxmode naming, "limit"/"extend")
-      !! mapped onto the existing `DATA_OOR_*` codes — no new
-      !! out-of-range machinery for the multi-file path. `"limit"`
-      !! aborts outside the concatenated axis (taxmode LIMIT, the
-      !! interannual states' policy); `"extend"` clamps at either end
-      !! (taxmode EXTEND, the interannual fluxes' policy).
-      !! `ok = .false.` on anything else; `oor` then defaults to
-      !! `DATA_OOR_ERROR` (fail loud is the safer fallback).
+      !! IAF out-of-range taxonomy (OM3 taxmode naming) mapped onto the `DATA_OOR_*` codes:
+      !! `"limit"` aborts outside the concatenated axis (taxmode LIMIT, the interannual states'
+      !! policy); `"extend"` clamps at either end (taxmode EXTEND, the interannual fluxes'
+      !! policy).  `ok = .false.` on anything else; `oor` then defaults to `DATA_OOR_ERROR`.
       character(len=*), intent(in) :: tag
       integer, intent(out) :: oor
       logical, intent(out) :: ok
@@ -402,10 +356,8 @@ contains
    end subroutine data_input_oor_from_iaf
 
    pure subroutine data_input_axis_append(axis, n, new_vals, nnew)
-      !! Grow the concatenated multi-file time axis by one file's worth
-      !! of (already absolute-seconds-since-start_date) records.
-      !! Automatic-reallocation-on-assignment (F2003) — no `move_alloc`
-      !! needed, and legal in a `pure` procedure.
+      !! Grow the concatenated multi-file time axis by one file's records (already absolute
+      !! seconds since `start_date`).  Uses automatic reallocation on assignment, legal in `pure`.
       real(wp), allocatable, intent(inout) :: axis(:)
       integer, intent(inout) :: n
       integer, intent(in) :: nnew
@@ -419,10 +371,8 @@ contains
    end subroutine data_input_axis_append
 
    pure subroutine data_input_locate_file(fld, global_rec, ifile, local_rec)
-      !! Which file (and which record within it) owns global record
-      !! index `global_rec` of a `multifile` field's concatenated axis.
-      !! `nfiles` is always small (one per forcing variable per
-      !! decade-ish chunking) so a linear scan is simplest and cheap.
+      !! Which file (and which record within it) owns global record index `global_rec` of a
+      !! `multifile` field's concatenated axis.  `nfiles` is small, so a linear scan is enough.
       type(data_input_field_t), intent(in) :: fld
       integer, intent(in) :: global_rec
       integer, intent(out) :: ifile, local_rec
@@ -439,24 +389,19 @@ contains
 
    pure logical function dims_geometry_ok(nd, expect_nd, d_horiz1, d_horiz2, &
                                           expect1, expect2) result(ok)
-      !! Low-level geometry check used inline by `register_common`:
-      !! `.true.` iff the variable has the expected rank and its two
-      !! validated-length dims are each at least as long as required
-      !! (decomposition-safe: a subdomain slab only needs `offset+extent`
-      !! to fit, not to equal the file's global length).  Never aborts.
+      !! Low-level geometry check used inline by `register_common`: `.true.` iff the variable has
+      !! the expected rank and its two validated-length dims are each at least as long as required
+      !! (decomposition-safe: a subdomain slab only needs `offset+extent` to fit).  Never aborts.
       integer, intent(in) :: nd, expect_nd, d_horiz1, d_horiz2, expect1, expect2
       ok = (nd == expect_nd) .and. (d_horiz1 >= expect1) .and. (d_horiz2 >= expect2)
    end function dims_geometry_ok
 
    function data_input_dims_ok(filename, var, nx_phys, ny_phys, is_3d, nz_src) result(ok)
-      !! Self-contained, non-erroring dimension validator — the
-      !! single-rank (`i_offset_global = j_offset_global = 0`) testable
-      !! twin of `register_common`'s inline checks; mirrors
-      !! `zinit_dims_ok`.  Opens `filename`, inspects `var`'s rank and
-      !! lengths, and returns `.false.` on any mismatch, missing
-      !! variable, or I/O error — NEVER aborts, so test code can probe
-      !! the false branch without a subprocess/death-test harness (the
-      !! house convention — see `zinit_dims_ok`).
+      !! Self-contained, non-erroring dimension validator: the single-rank
+      !! (`i_offset_global = j_offset_global = 0`) testable twin of `register_common`'s inline
+      !! checks; mirrors `zinit_dims_ok`.  Opens `filename`, inspects `var`'s rank and lengths, and
+      !! returns `.false.` on any mismatch, missing variable or I/O error; NEVER aborts, so tests
+      !! can probe the false branch.
       use netcdf, only: nf90_open, nf90_close, nf90_nowrite
       character(len=*), intent(in) :: filename, var
       integer, intent(in) :: nx_phys, ny_phys
@@ -494,10 +439,9 @@ contains
    end function data_input_dims_ok
 
    ! ======================================================================
-   ! Blend kernels — pure, explicit-shape, integer dims declared first
-   ! (decl-order), a single `do concurrent` each.  Called ONLY from the
-   ! outer-shim `update_2d/_3d` below with plain arrays pulled out of the
-   ! registry — never pass `this%fields(id)%f0` etc. into a kernel body.
+   ! Blend kernels: pure, explicit-shape, integer dims declared first (decl-order), one
+   ! `do concurrent` each.  Called ONLY from the outer-shim `update_2d/_3d` with plain arrays
+   ! pulled out of the registry; never pass `this%fields(id)%f0` etc. into a kernel body.
    ! ======================================================================
 
    pure subroutine data_input_blend_2d_impl(nxs, nys, dn1, dn2, i0, j0, f0, f1, w, dest)
@@ -527,11 +471,9 @@ contains
    ! ======================================================================
 
    subroutine ocean_data_input_init(this, cfg)
-      !! Allocate the field registry.  `cfg` optional so `ocean_state_init`
-      !! (which many tests call directly with no `config_t` in hand) can
-      !! construct a default-sized (16 slots, quiet) reader identically to
-      !! the scaffold it replaces; `ocean_state_init_from_config` re-calls
-      !! this with the real `cfg%ocean%data` once `cfg` is available —
+      !! Allocate the field registry.  `cfg` is optional so `ocean_state_init` (called by many
+      !! tests with no `config_t`) builds a default-sized (16 slots, quiet) reader;
+      !! `ocean_state_init_from_config` re-calls this with the real `cfg%ocean%data`, which is
       !! safe because nothing is registered between the two calls.
       class(ocean_data_input_t), intent(inout) :: this
       type(ocean_data_config_t), intent(in), optional :: cfg
@@ -571,9 +513,8 @@ contains
    end subroutine ocean_data_input_destroy
 
    subroutine ocean_data_input_enter_data(this)
-      !! Type-bound wrapper — delegates to the non-polymorphic impl (the
-      !! AMD libomptarget cross-slot-overlap fix; see
-      !! `rdb_ocean_surface_stress.F90`).
+      !! Type-bound wrapper; delegates to the non-polymorphic impl (AMD libomptarget
+      !! cross-slot-overlap fix, see `rdb_ocean_surface_stress.F90`).
       class(ocean_data_input_t), intent(inout) :: this
       select type (this)
       type is (ocean_data_input_t)
@@ -588,8 +529,7 @@ contains
       do i = 1, this%nfields
          if (.not. allocated(this%fields(i)%f0)) cycle
          !$acc enter data copyin(this%fields(i)%f0, this%fields(i)%f1)
-         ! Rule (2): create-mapped arrays do NOT carry the host values
-         ! read at registration time — push them explicitly.
+         ! Create-mapped arrays do NOT carry the host values read at registration: push them.
          !$acc update device(this%fields(i)%f0, this%fields(i)%f1)
       end do
    end subroutine ocean_data_input_enter_data_impl
@@ -613,10 +553,8 @@ contains
    end subroutine ocean_data_input_exit_data_impl
 
    pure function ocean_data_input_bytes(this) result(nbytes)
-      !! Counted allocatable footprint (0 when unallocated).  Summed over
-      !! every registered field's `f0`/`f1` — the `t_axis` is small
-      !! (`nt` reals) and intentionally excluded, matching the house
-      !! convention of counting device-resident footprint only.
+      !! Counted allocatable footprint (0 when unallocated): every registered field's `f0`/`f1`
+      !! (`t_axis` is small and excluded; device-resident footprint only).
       class(ocean_data_input_t), intent(in) :: this
       integer(int64) :: nbytes
       integer :: i
@@ -635,16 +573,13 @@ contains
                                            dest_i0, dest_j0, id, time_mode, cycle_period, &
                                            t_offset, t_scale, scale, add_offset, oor, &
                                            nx_extra, ny_extra, ierr)
-      !! Register a 2-D time-varying field `f(x, y, t)`.  Opens the file
-      !! now and keeps the handle for the run.  See the module docstring
-      !! for the destination-offset contract.
+      !! Register a 2-D time-varying field `f(x, y, t)`.  Opens the file now and keeps the handle
+      !! for the run.  See the module docstring for the destination-offset contract.
       !!
-      !! `nx_extra`/`ny_extra` (default 0) widen this rank's slab by that
-      !! many values in x/y.  They exist for C-grid FACE fields: an
-      !! x-face array spans `nx_phys + 1` faces, not `nx_phys`, and the
-      !! trailing face is OWNED by this rank (the west/south-owns-the-seam
-      !! rule), so no exchange can supply it — it has to come from the
-      !! file.  A cell-centred field leaves both at 0.
+      !! `nx_extra`/`ny_extra` (default 0) widen this rank's slab by that many values in x/y.
+      !! They serve C-grid FACE fields: an x-face array spans `nx_phys + 1` faces and the trailing
+      !! face is OWNED by this rank (west/south-owns-the-seam), so no exchange can supply it and it
+      !! must come from the file.  A cell-centred field leaves both at 0.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
@@ -655,9 +590,8 @@ contains
       integer, intent(in), optional :: oor
       integer, intent(in), optional :: nx_extra, ny_extra
       integer, intent(out), optional :: ierr
-         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a
-         !! registry/file/dimension failure when present; absent behaves
-         !! as today (`error stop`).
+         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
+         !! failure when present; absent => `error stop`.
 
       integer :: nxe, nye
 
@@ -678,10 +612,9 @@ contains
                                            dest_n3, dest_i0, dest_j0, id, time_mode, &
                                            cycle_period, t_offset, t_scale, scale, add_offset, oor, &
                                            ierr)
-      !! Register a 3-D time-varying field `f(x, y, z, t)`.  `nz_src` is
-      !! the source z-level count (the consumer's own concern — the
-      !! reader validates it against the file's z dim and does NOT flip
-      !! or remap k; see the module docstring).
+      !! Register a 3-D time-varying field `f(x, y, z, t)`.  `nz_src` is the source z-level count
+      !! (the consumer's concern: the reader validates it against the file's z dim and does NOT
+      !! flip or remap k).
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
@@ -704,12 +637,10 @@ contains
                                                    dest_n1, dest_n2, id, time_mode, &
                                                    cycle_period, t_offset, t_scale, &
                                                    scale, add_offset, oor, ierr)
-      !! Register a 2-D OBC-segment field.  The degenerate horizontal
-      !! axis (x for west/east, y for south/north) reads as `start=1,
-      !! count=1`; the along-edge axis slices from the global index
-      !! range exactly as `register_2d` does.  `dest_i0`/`dest_j0` are
-      !! implied by `edge` (degenerate axis -> index 1; along-edge axis
-      !! -> `grid%nghost + 1`) — not arguments (see module docstring).
+      !! Register a 2-D OBC-segment field.  The degenerate horizontal axis (x for west/east, y for
+      !! south/north) reads as `start=1, count=1`; the along-edge axis slices from the global
+      !! index range as `register_2d` does.  `dest_i0`/`dest_j0` are implied by `edge`
+      !! (degenerate axis -> 1; along-edge axis -> `grid%nghost + 1`), not arguments.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
@@ -736,7 +667,7 @@ contains
                                                    dest_n1, dest_n2, dest_n3, id, time_mode, &
                                                    cycle_period, t_offset, t_scale, &
                                                    scale, add_offset, oor, ierr)
-      !! 3-D twin of `register_segment_2d` (PR-22 OBC segment files).
+      !! 3-D twin of `register_segment_2d`.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
@@ -765,60 +696,40 @@ contains
                                                     ryf_period_days, scale, add_offset, &
                                                     t_offset, win_i0, win_j0, win_nx, win_ny, &
                                                     hold, quiet_clamp, ierr)
-      !! Register a 2-D time-varying field backed by an ORDERED LIST of
-      !! files sharing one variable name — the JRA55-do-style "one file
-      !! per variable per year" layout a glob-free Fortran reader needs
-      !! a precomputed list for (`tools/jra_filelist.py` writes one).
-      !! Builds ONE absolute time axis across every file by converting
-      !! each file's own CF `units` reference date through `rdb_calendar`
-      !! into seconds-since-`start_date` — files are free to carry
-      !! different (but all Gregorian) reference dates; every file's
-      !! `units` attribute is REQUIRED (there is no seconds-default
-      !! fallback here, unlike `register_2d` — an absolute-date axis
-      !! with no reference date is a contradiction).
+      !! Register a 2-D time-varying field backed by an ORDERED LIST of files sharing one variable
+      !! name (the JRA55-do "one file per variable per year" layout; `tools/jra_filelist.py`
+      !! writes the list).  Builds ONE absolute time axis across every file by converting each
+      !! file's own CF `units` reference date through `rdb_calendar` into seconds since
+      !! `start_date`; files may carry different (Gregorian) reference dates.  Every file's
+      !! `units` attribute is REQUIRED (an absolute-date axis needs a reference date).
       !!
-      !! `oor_mode` (`"limit"`/`"extend"`, default `"limit"`) is the IAF
-      !! out-of-range taxonomy, mapped onto `DATA_OOR_ERROR`/`_CLAMP` by
-      !! `data_input_oor_from_iaf` — no new out-of-range machinery.
+      !! `oor_mode` (`"limit"`/`"extend"`, default `"limit"`) is the IAF out-of-range taxonomy,
+      !! mapped onto `DATA_OOR_ERROR`/`_CLAMP` by `data_input_oor_from_iaf`.
       !!
-      !! `time_mode="repeat_year"` (RYF; default `"interannual"`) wraps
-      !! the query time into `[ryf_start_date, ryf_start_date +
-      !! ryf_period_days)` by DATE arithmetic
-      !! (`rdb_calendar::calendar_ryf_wrap_time`) before the bracket
-      !! search, and reuses the EXISTING `DATA_TIME_CYCLIC` machinery
-      !! (already covered by T3 in `test_ocean_data_input`) for the
-      !! wrap-seam interpolation between the window's last and first
-      !! record — `ryf_start_date` must then land exactly on the first
-      !! file's first record (the registration does not re-slice a
-      !! bigger interannual axis down to the window; that composition
-      !! is left to the C2c atmospheric-forcing provider PR).
+      !! `time_mode="repeat_year"` (RYF; default `"interannual"`) wraps the query time into
+      !! `[ryf_start_date, ryf_start_date + ryf_period_days)` by DATE arithmetic
+      !! (`rdb_calendar::calendar_ryf_wrap_time`) before the bracket search and reuses
+      !! `DATA_TIME_CYCLIC` for the wrap-seam interpolation.  `ryf_start_date` must land exactly on
+      !! the first file's first record: registration does not re-slice a bigger interannual axis
+      !! down to the window.
       !!
-      !! `win_i0`/`win_j0`/`win_nx`/`win_ny` (all four, or none) override
-      !! the file-side read hyperslab: absent, it stays hard-wired to
-      !! THIS rank's own model tile (`grid%i_offset_global+1`,
-      !! `grid%j_offset_global+1`, `grid%nx_phys`, `grid%ny_phys` — the
-      !! unchanged behaviour); present, the slab is whatever
-      !! `(win_i0, win_j0, win_nx, win_ny)` names (1-based file-index
-      !! start/count), independent of the rank's tile -- e.g. a full
-      !! longitude circle by a latitude band for an atmospheric-state
-      !! regrid window that is shared by every column the rank owns.
-      !! The caller's `dest_n1`/`dest_n2`/`dest_i0`/`dest_j0` are
-      !! unaffected: they place THIS slab inside the caller's own
-      !! destination array exactly as before.
+      !! `win_i0`/`win_j0`/`win_nx`/`win_ny` (all four, or none) override the file-side read
+      !! hyperslab.  Absent, it is THIS rank's own tile (`grid%i_offset_global+1`,
+      !! `grid%j_offset_global+1`, `grid%nx_phys`, `grid%ny_phys`); present, it is the 1-based
+      !! file-index start/count named, independent of the tile (e.g. a full longitude circle by a
+      !! latitude band for an atmospheric regrid window shared by every column the rank owns).
+      !! `dest_n1`/`dest_n2`/`dest_i0`/`dest_j0` place that slab inside the caller's destination
+      !! array as usual.
       !!
-      !! `hold` (default `.false.`) makes `data_input_refresh_brackets`
-      !! force the blend weight to 0 after every bracket search, so the
-      !! field reads as piecewise-constant at record `n0` (the record
-      !! whose interval contains the query time) instead of linearly
-      !! blending toward `n1` -- the held-interval-mean shortwave path,
-      !! paired with a diurnal coszen factor the consumer applies on top.
+      !! `hold` (default `.false.`) makes `data_input_refresh_brackets` force the blend weight to
+      !! 0 after every bracket search, so the field is piecewise-constant at record `n0` instead
+      !! of blending toward `n1` (the held-interval-mean shortwave path, paired with a diurnal
+      !! coszen factor applied by the consumer).
       !!
-      !! `quiet_clamp` (default `.false.`) suppresses the one-time "clamped at
-      !! the time-axis boundary" warning of a `"extend"` field.  For a field
-      !! that is registered as a NEIGHBOUR view of another one (the coszen
-      !! previous/next-bucket `rsds`), whose query runs a whole bucket off the
-      !! axis at the first/last step by construction and whose value is not
-      !! read there.
+      !! `quiet_clamp` (default `.false.`) suppresses the one-time "clamped at the time-axis
+      !! boundary" warning of an `"extend"` field.  It is for a NEIGHBOUR view of another field
+      !! (the coszen previous/next-bucket `rsds`), whose query runs a whole bucket off the axis at
+      !! the first/last step by construction and whose value is not read there.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: files(:)
       character(len=*), intent(in) :: var
@@ -1090,11 +1001,10 @@ contains
    end subroutine ocean_data_input_register_2d_filelist
 
    subroutine filelist_close_partial(fld, n_opened)
-      !! Undo a `register_2d_filelist` that aborted after claiming its
-      !! slot's storage: close the first `n_opened` NetCDF handles and
-      !! release the slot's per-file arrays and time axis.  The registry
-      !! count was never incremented, so the slot is reused by the next
-      !! registration — which must not find these arrays still allocated.
+      !! Undo a `register_2d_filelist` that aborted after claiming its slot's storage: close the
+      !! first `n_opened` NetCDF handles and release the slot's per-file arrays and time axis.
+      !! The registry count was never incremented, so the next registration reuses the slot and
+      !! must not find these arrays still allocated.
       type(data_input_field_t), intent(inout) :: fld
       integer, intent(in) :: n_opened
       integer :: k, discard_ierr
@@ -1114,16 +1024,15 @@ contains
    end subroutine filelist_close_partial
 
    subroutine segment_geometry(grid, edge, i0, j0, nx, ny, dest_i0, dest_j0, ierr)
-      !! Degenerate-axis + along-edge slab geometry for an OBC-segment
-      !! registration.  `i0`/`j0`/`nx`/`ny` are FILE-side (start, count);
-      !! `dest_i0`/`dest_j0` are where the slab lands in the consumer's
-      !! staging array.
+      !! Degenerate-axis + along-edge slab geometry for an OBC-segment registration.
+      !! `i0`/`j0`/`nx`/`ny` are FILE-side (start, count); `dest_i0`/`dest_j0` are where the slab
+      !! lands in the consumer's staging array.
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: edge
       integer, intent(out) :: i0, j0, nx, ny, dest_i0, dest_j0
       integer, intent(out), optional :: ierr
-         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`) on an unrecognised `edge`
-         !! tag when present; absent behaves as today (`error stop`).
+         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`) on an unrecognised `edge` tag when present; absent
+         !! => `error stop`.
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       select case (edge)
@@ -1153,9 +1062,8 @@ contains
                               time_mode, cycle_period, t_offset, t_scale, scale, add_offset, &
                               oor, id, edge, ierr)
       !! Shared registration body for register_2d/_3d/_segment_2d/_segment_3d.
-      !! `(i0, j0, nx, ny, nz)` are FILE-side start/count (already resolved
-      !! by the caller — plain global-offset slicing for the base
-      !! variants, degenerate-axis geometry for the segment variants).
+      !! `(i0, j0, nx, ny, nz)` are FILE-side start/count (already resolved by the caller: global
+      !! offset slicing for the base variants, degenerate-axis geometry for the segment variants).
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
       logical, intent(in) :: is_3d
@@ -1167,9 +1075,8 @@ contains
       integer, intent(out) :: id
       integer, intent(in), optional :: edge
       integer, intent(out), optional :: ierr
-         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a
-         !! registry/file/dimension failure when present; absent behaves
-         !! as today (`error stop`).
+         !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
+         !! failure when present; absent => `error stop`.
 
       integer :: ncid, varid, tvarid, tdimid, status
       integer :: var_ndims
@@ -1231,9 +1138,8 @@ contains
       end if
 
       if (present(edge)) then
-         ! Degenerate-axis fail-loud check (§5.7.1): the horizontal
-         ! extent this registration claims is 1 (a segment file) must
-         ! actually BE 1 in the file.
+         ! Degenerate-axis fail-loud check: a registration that claims horizontal extent 1 (a
+         ! segment file) must find extent 1 in the file.
          if (nx == 1 .and. d1 /= 1) then
             call nc_close(ncid)
             call fail("ocean_data_input: segment '"//trim(var)//"' edge "// &
@@ -1274,8 +1180,8 @@ contains
          return
       end if
 
-      ! Time axis: the time DIMENSION and its coordinate VARIABLE share
-      ! the CF name by convention; try that, then fall back to "time".
+      ! Time axis: the time DIMENSION and its coordinate VARIABLE share the CF name by convention;
+      ! try that, then fall back to "time".
       tdimid = var_dimids(expect_nd)
       call resolve_time_var(ncid, tdimid, tvarid, status)
       if (status /= nf90_noerr) then
@@ -1337,9 +1243,8 @@ contains
             if (units_ok) then
                call data_input_time_scale_from_units(trim(units_str), t_scale_eff, units_ok)
             end if
-            ! units_ok = .false. (absent/unrecognised attribute) silently
-            ! keeps the seconds-default — the common case for a
-            ! model-native file with no CF units attribute.
+            ! units_ok = .false. (absent/unrecognised attribute) keeps the seconds-default, the
+            ! common case for a model-native file with no CF units attribute.
          end if
          fld%t_axis = fld%t_axis*t_scale_eff
 
@@ -1366,16 +1271,12 @@ contains
    end subroutine register_common
 
    function reg_io_ok(local_ierr, ierr, ncid) result(ok)
-      !! Translate a raw `nc_check`-style status (0 = ok) from one of the
-      !! `nc_*` reader calls in `register_common` into the caller's `ierr`
-      !! contract: `.true.` on success; on failure, `.false.` with
-      !! `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing
-      !! `ncid` first, when given, so a mid-registration failure does not
-      !! leak the file handle), or `error stop`s with a generic message
-      !! when `ierr` is absent — the SPECIFIC reason was already logged by
-      !! `nc_check`/`fail` before this returns, so the legacy (no `ierr`)
-      !! log output is unchanged; only the raw `error stop` text is
-      !! generic (same idiom as `rdb_bathymetry::bathy_io_ok`, P0.1 F1/F2).
+      !! Translate a raw `nc_check`-style status (0 = ok) from an `nc_*` reader call in
+      !! `register_common` into the caller's `ierr` contract: `.true.` on success; on failure
+      !! `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing `ncid` first,
+      !! when given, so no file handle leaks), or `error stop` with a generic message when absent
+      !! (the specific reason was already logged by `nc_check`/`fail`; same idiom as
+      !! `rdb_bathymetry::bathy_io_ok`).
       integer, intent(in) :: local_ierr
       integer, intent(out), optional :: ierr
       integer, intent(in), optional :: ncid
@@ -1396,9 +1297,8 @@ contains
    end function reg_io_ok
 
    subroutine resolve_time_var(ncid, tdimid, tvarid, status)
-      !! Look up the time coordinate variable by the CF convention (dim
-      !! name == var name); fall back to a variable literally named
-      !! "time". `status` is `nf90_noerr` iff found.
+      !! Look up the time coordinate variable by the CF convention (dim name == var name), else a
+      !! variable literally named "time".  `status` is `nf90_noerr` iff found.
       integer, intent(in) :: ncid, tdimid
       integer, intent(out) :: tvarid, status
       character(len=64) :: dname
@@ -1413,12 +1313,9 @@ contains
    ! ======================================================================
 
    subroutine ocean_data_input_update_all(this, t)
-      !! Driver hook: refresh every registered field's bracket for model
-      !! time `t` (reading + pushing a new slab to the device only when
-      !! the bracket actually advances).  No-op when `nfields == 0` —
-      !! every shipped input today.  Does NOT write into any
-      !! consumer array (see module docstring) — call `update_2d/_3d`
-      !! afterwards for that.
+      !! Driver hook: refresh every registered field's bracket for model time `t` (reading + pushing
+      !! a new slab to the device only when the bracket advances).  No-op when `nfields == 0`.
+      !! Writes into NO consumer array (see module docstring); call `update_2d/_3d` for that.
       class(ocean_data_input_t), intent(inout) :: this
       real(wp), intent(in) :: t
       integer :: i
@@ -1446,13 +1343,10 @@ contains
          t_query = t + fld%t_offset
          t_eff = t_query
          if (fld%ryf_enabled) then
-            ! RYF date arithmetic: fold the absolute query time into the
-            ! window `[ryf_start_t, ryf_start_t + cycle_period)` BEFORE
-            ! the ordinary bracket search — `time_mode` was set to
-            ! `DATA_TIME_CYCLIC` at registration, so the already-wrapped
-            ! `t_eff` lands inside `data_input_locate`'s normal range and
-            ! its (nt, 1) seam branch handles the wrap-seam interpolation
-            ! (same machinery T3 covers for a plain climatology).
+            ! RYF date arithmetic: fold the absolute query time into the window
+            ! `[ryf_start_t, ryf_start_t + cycle_period)` BEFORE the ordinary bracket search;
+            ! `time_mode` is `DATA_TIME_CYCLIC`, so the wrapped `t_eff` lands in
+            ! `data_input_locate`'s normal range and its (nt, 1) seam branch interpolates the wrap.
             call calendar_ryf_wrap_time(t_query, fld%ryf_start_t, fld%cycle_period, t_eff)
          end if
          call data_input_locate(fld%t_axis, fld%nt, fld%time_mode, fld%cycle_period, &
@@ -1476,13 +1370,11 @@ contains
             end if
          end if
 
-         ! `!$acc update device(...)` is only correct HERE (the runtime
-         ! per-step path, always called after `ocean_state_enter_data`
-         ! has mapped `fld%f0`/`fld%f1`) — never inside
-         ! `data_input_read_slab_impl` itself, which is also called from
-         ! `register_common` at SETUP time for a DATA_TIME_STATIC field,
-         ! before anything is device-mapped (CLAUDE.md gotcha: an
-         ! `update device` on an unmapped array is undefined).
+         ! `!$acc update device(...)` is only correct HERE (the per-step path, always after
+         ! `ocean_state_enter_data` has mapped `fld%f0`/`fld%f1`), never inside
+         ! `data_input_read_slab_impl`, which `register_common` also calls at SETUP time for a
+         ! STATIC field before anything is device-mapped (`update device` on an unmapped array is
+         ! undefined).
          if (n0 /= fld%rec0) then
             if (fld%multifile) then
                call data_input_read_slab_multifile_impl(fld, n0, into_f1=.false.)
@@ -1519,14 +1411,11 @@ contains
    end subroutine data_input_refresh_brackets
 
    subroutine data_input_read_slab_impl(fld, rec, into_f1)
-      !! Host-ONLY NetCDF slab read for file record `rec` -> `fld%f0`
-      !! (default) or `fld%f1` (`into_f1 = .true.`), applying
-      !! `scale`/`add_offset` once at read.  Uses the module-level host
-      !! workspace (registration/bracket-advance-time only — never a
-      !! per-step allocation).  Deliberately carries NO `!$acc` directive:
-      !! called both before `enter_data` (STATIC field, at registration)
-      !! and after it (LINEAR/CYCLIC bracket advance) — the caller pushes
-      !! to the device itself, only when that is actually correct
+      !! Host-ONLY NetCDF slab read for file record `rec` -> `fld%f0` (default) or `fld%f1`
+      !! (`into_f1 = .true.`), applying `scale`/`add_offset` once.  Uses the module-level host
+      !! workspace (registration/bracket-advance time only).  Deliberately carries NO `!$acc`
+      !! directive: it runs before `enter_data` (STATIC field at registration) and after it
+      !! (bracket advance), so the caller pushes to the device itself where that is correct
       !! (`data_input_refresh_brackets`).
       type(data_input_field_t), intent(inout) :: fld
       integer, intent(in) :: rec
@@ -1560,11 +1449,9 @@ contains
    end subroutine data_input_read_slab_impl
 
    subroutine data_input_read_slab_multifile_impl(fld, global_rec, into_f1)
-      !! `multifile` twin of `data_input_read_slab_impl`: `global_rec`
-      !! indexes the field's CONCATENATED axis — translate to
-      !! (owning file, local record) via `data_input_locate_file`, then
-      !! read from THAT file's handle. 2-D only (`register_2d_filelist`
-      !! is 2-D only; see its docstring).
+      !! `multifile` twin of `data_input_read_slab_impl`: `global_rec` indexes the CONCATENATED
+      !! axis; translate to (owning file, local record) via `data_input_locate_file` and read from
+      !! THAT file's handle.  2-D only, like `register_2d_filelist`.
       type(data_input_field_t), intent(inout) :: fld
       integer, intent(in) :: global_rec
       logical, intent(in), optional :: into_f1
@@ -1612,13 +1499,11 @@ contains
    end subroutine data_input_workspace_cleanup
 
    subroutine ocean_data_input_update_2d(this, id, t, n1, n2, dest)
-      !! Blend field `id`'s current bracket into the caller's WHOLE,
-      !! device-mapped `dest(n1, n2)` array at the registration-time
-      !! offset.  `t` must equal the value `update_all` most recently
-      !! refreshed this field with (fail-loud ordering check — a
-      !! consumer calling this before `update_all` has run for the
-      !! current step is a real bug, not a silent stale read).  Exempt
-      !! for `DATA_TIME_STATIC` fields, whose bracket never changes.
+      !! Blend field `id`'s current bracket into the caller's WHOLE, device-mapped `dest(n1, n2)`
+      !! array at the registration-time offset.  `t` must equal the value `update_all` most
+      !! recently refreshed this field with (fail-loud ordering check: calling this before
+      !! `update_all` has run for the current step is a bug, not a stale read).  Exempt for
+      !! `DATA_TIME_STATIC` fields.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id, n1, n2
       real(wp), intent(in) :: t
@@ -1649,15 +1534,11 @@ contains
    end subroutine ocean_data_input_update_3d
 
    subroutine ocean_data_input_fill_static_host(this, id, n1, n2, dest)
-      !! One-shot HOST-side fill of a `DATA_TIME_STATIC` field.  Copies
-      !! the already-read record-1 slab into `dest` at the
-      !! registration-time offsets.  Touches NO device memory —
-      !! callable at setup, before `dest` is mapped.  Plain host `do`
-      !! loops (NOT `do concurrent` — on `-stdpar=gpu` a bare `do
-      !! concurrent` is unconditionally offloaded regardless of whether
-      !! `dest` is mapped, which is exactly the silent-stale-write bug
-      !! this routine exists to avoid).  Fails loud for any non-static
-      !! field.
+      !! One-shot HOST-side fill of a `DATA_TIME_STATIC` field: copies the already-read record-1
+      !! slab into `dest` at the registration-time offsets.  Touches NO device memory, so it is
+      !! callable at setup before `dest` is mapped.  Plain host `do` loops, NOT `do concurrent`:
+      !! on `-stdpar=gpu` a bare `do concurrent` is offloaded regardless of whether `dest` is
+      !! mapped, a silent stale write.  Fails loud for any non-static field.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id, n1, n2
       real(wp), intent(inout) :: dest(n1, n2)
@@ -1679,28 +1560,21 @@ contains
 
    subroutine ocean_data_input_load_static_2d(file, var, grid, n1, n2, dest_i0, dest_j0, &
                                               dest, ierr)
-      !! One-shot STATIC 2-D read: register, fill, close.  The setup-time
-      !! convenience wrapper over `register_2d(time_mode="static")` +
-      !! `fill_static_host` for a field that is read ONCE and never
-      !! updated — a prescribed, time-constant geometry rather than a
-      !! forcing.  `[ocean.cavity_dyn] draft_config="file"` is the
-      !! first consumer.
+      !! One-shot STATIC 2-D read: register, fill, close.  Setup-time wrapper over
+      !! `register_2d(time_mode="static")` + `fill_static_host` for a field read ONCE and never
+      !! updated (prescribed time-constant geometry, not a forcing); consumer:
+      !! `[ocean.cavity_dyn] draft_config="file"`.
       !!
-      !! The reader is LOCAL and destroyed on the way out: nothing is left
-      !! on `ocean_state_t%data_input`, which exists for the per-step
-      !! forcing tags and whose registry would otherwise be permanently
-      !! one slot smaller for a field never read again.  It also keeps the
-      !! static geometry out of `enter_data` — the destination array is
-      !! the state's own, and IT is what gets mapped.
+      !! The reader is LOCAL and destroyed on the way out: nothing is left on
+      !! `ocean_state_t%data_input` (which exists for per-step forcing tags), and the static
+      !! geometry stays out of `enter_data` (the destination array is the state's own, and IT
+      !! is what gets mapped).
       !!
-      !! FILE CONTRACT (inherited from `register_common`, not weakened
-      !! here): `var` must be rank 3 in FORTRAN storage order `(x, y, t)`
-      !! — i.e. `(nTime, ny, nx)` as a C/Python writer or `ncdump` spells
-      !! it — with a time COORDINATE VARIABLE, and its horizontal extents
-      !! must cover this rank's slab.  Record 1 is read.  There is NO
-      !! horizontal interpolation: the file must already be on the model
-      !! grid, exactly as `bathymetry_file` and `[ocean.zinit] file`
-      !! require.
+      !! FILE CONTRACT (inherited from `register_common`): `var` must be rank 3 in FORTRAN storage
+      !! order `(x, y, t)` (`(nTime, ny, nx)` as a C/Python writer or `ncdump` spells it) with a
+      !! time COORDINATE VARIABLE, and its horizontal extents must cover this rank's slab.  Record
+      !! 1 is read.  NO horizontal interpolation: the file must already be on the model grid, as
+      !! `bathymetry_file` and `[ocean.zinit] file` require.
       !!
       !! HOST-ONLY: runs at setup, before `dest` is device-mapped.
       character(len=*), intent(in) :: file, var
@@ -1711,9 +1585,7 @@ contains
          !! Destination index of the first PHYSICAL cell (`nghost + 1`).
       real(wp), intent(inout) :: dest(n1, n2)
       integer, intent(out), optional :: ierr
-         !! Non-zero on a registry / file / dimension failure when
-         !! present; absent behaves as the rest of the reader
-         !! (`error stop`).
+         !! Non-zero on a registry / file / dimension failure when present; absent => `error stop`.
 
       type(ocean_data_input_t) :: reader
       integer :: id, local_ierr
@@ -1766,9 +1638,8 @@ contains
    end subroutine ocean_data_input_fill_static_host_3d
 
    subroutine check_registered(this, id, is_3d, n1, n2, n3)
-      !! Fail-loud guard shared by every per-step/fill accessor: `id`
-      !! must name an active field of the right rank, and the caller's
-      !! `dest` shape must match what was declared at registration.
+      !! Fail-loud guard shared by every per-step/fill accessor: `id` must name an active field of
+      !! the right rank, and the caller's `dest` shape must match the registration.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id, n1, n2
       logical, intent(in) :: is_3d
@@ -1805,12 +1676,10 @@ contains
    end subroutine check_registered
 
    subroutine check_fresh(this, id, t)
-      !! Ordering guard: `update_2d/_3d` must be called with the same
-      !! `t` `update_all` most recently refreshed this field's bracket
-      !! with (skipped for STATIC — its bracket never changes, so
-      !! "freshness" is meaningless).  Catches a consumer calling
-      !! `update_2d/_3d` before `update_all` has run this step, which
-      !! would otherwise silently blend a stale bracket.
+      !! Ordering guard: `update_2d/_3d` must be called with the same `t` `update_all` most
+      !! recently refreshed this field's bracket with (skipped for STATIC, whose bracket never
+      !! changes).  Catches a consumer calling `update_2d/_3d` before `update_all` this step, which
+      !! would silently blend a stale bracket.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id
       real(wp), intent(in) :: t
