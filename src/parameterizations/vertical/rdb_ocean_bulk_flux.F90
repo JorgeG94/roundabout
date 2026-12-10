@@ -1,98 +1,53 @@
-!! Large & Yeager bulk air-sea flux formulae — the CORE/OMIP algorithm
-!! (Large & Yeager 2004, NCAR Tech Note TN-460; Large & Yeager 2009,
-!! Climate Dynamics 33, "The global climatology of an interannually
-!! varying air-sea flux data set") used by ACCESS-OM3's JRA55-do
-!! forcing path.  C3 of the OM3 forcing plan: a GPU-safe, `pure`
-!! column kernel plus a thin `do concurrent` driver over the 2D
-!! model grid.
+!! Large & Yeager bulk air-sea flux formulae, the CORE/OMIP algorithm (Large & Yeager 2004, NCAR
+!! TN-460; Large & Yeager 2009, Climate Dynamics 33) used by ACCESS-OM3's JRA55-do forcing path:
+!! a GPU-safe `pure` column kernel plus a thin `do concurrent` driver over the 2D model grid.
 !!
-!! **Scope of this module (C3).**  This ships the PHYSICS KERNEL only.
-!! It does NOT read JRA55-do files, does NOT regrid, and does NOT
-!! define the `atm_state_t` atmospheric-state provider — those are
-!! C2b/C2c of the same plan.  `bulk_flux_driver_2d` is written against
-!! plain explicit-shape `(nx,ny)` arrays named after the fields
-!! `atm_state_t` will eventually carry (`tas`, `huss`, `uas`, `vas`,
-!! `psl`), so that once C2c lands, the driver call site is a pointer
-!! substitution, not a rewrite.  See the module-level "Seam for C2c"
-!! note at the end of this file.
+!! The module is the physics only: it reads no files and holds no atmospheric state.  The
+!! driver takes plain explicit-shape `(nx,ny)` arrays (`tas`, `huss`, `uas`, `vas`, `psl`
+!! equivalents); `rdb_ocean_bulk_forcing` supplies them.
 !!
 !! ## Algorithm
 !!
-!! Inputs: 10 m wind (relative to the surface current), air
-!! temperature + specific humidity at a (possibly different) reference
-!! height — JRA55-do co-locates both at 2 m — sea-level pressure, and
-!! SST.  The column kernel:
+!! Inputs: 10 m wind (relative to the surface current), air temperature and specific humidity
+!! at a (possibly different) reference height, sea-level pressure, and SST.  The column kernel:
 !!
 !!   1. builds the saturation specific humidity over seawater at SST
-!!      (`bulk_flux_qsat_seawater`, the 0.98-reduced Large & Pond 1982
-!!      formula used throughout CORE/OMIP);
-!!   2. forms a first-guess neutral-at-10m drag coefficient
-!!      (`bulk_flux_cdn10_neutral`, Large & Yeager 2009 eq. 11, with the
-!!      2009 high-wind correction term and a constant cap above 33 m/s)
-!!      and the companion neutral Stanton/Dalton numbers;
-!!   3. iterates `n_iter` times (OM3: `flux_max_iteration = 5`) over the
-!!      Monin-Obukhov similarity correction: friction/temperature/
-!!      humidity turbulent scales, the buoyancy parameter, the stability
-!!      parameter `zeta` at each of the wind and temperature/humidity
-!!      reference heights, the Businger-Dyer `psi_m`/`psi_h` stability
-!!      functions, the 10 m-equivalent wind speed, the reference-height-
-!!      adjusted air temperature/humidity, and refreshed transfer
+!!      (`bulk_flux_qsat_seawater`, the 0.98-reduced Large & Pond 1982 formula);
+!!   2. forms a first-guess neutral 10 m drag coefficient (`bulk_flux_cdn10_neutral`, Large &
+!!      Yeager 2009 eq. 11, constant above 33 m/s) and the neutral Stanton/Dalton numbers;
+!!   3. iterates `n_iter` times (OM3: `flux_max_iteration = 5`) over the Monin-Obukhov
+!!      correction: turbulent scales, buoyancy parameter, stability parameter `zeta` at the
+!!      wind and temperature/humidity heights, Businger-Dyer `psi_m`/`psi_h`, the 10 m
+!!      equivalent wind, the height-adjusted air temperature/humidity, and refreshed transfer
 !!      coefficients;
-!!   4. forms the final stress, sensible, latent and evaporative fluxes
-!!      from the converged coefficients.
+!!   4. forms the stress, sensible, latent and evaporative fluxes from the converged
+!!      coefficients.
 !!
-!! The iteration count is FIXED (no early-exit convergence test): a
-!! data-dependent iteration count is GPU-hostile (divergent warps) and
-!! the project convention is an input-exposed iteration count, not an
-!! adaptive tolerance.
+!! The iteration count is fixed (no convergence test): a data-dependent count is GPU-hostile
+!! (divergent warps).
 !!
-!! ## Sign conventions — READ BEFORE WIRING A CONSUMER
+!! ## Sign conventions
 !!
-!! This kernel follows the meteorological/CORE convention: `sensible`
-!! and `latent` are POSITIVE when they warm the ocean (down into the
-!! water, matching `rdb_ocean_surface_flux`'s `q_sens`/`q_lat`
-!! component fields — no sign flip needed there).  `evap` is POSITIVE
-!! for net evaporation (mass leaving the ocean upward) — this is the
-!! OPPOSITE of the `ocean_surface_flux_t%evap` component's MOM6
-!! convention (`<= 0` = mass leaving); a caller writing into that
-!! field MUST negate it (`sf%evap(i,j) = -evap`).  `taux`/`tauy` are
-!! positive in the direction of the wind-minus-current vector, matching
-!! `ocean_surface_stress_t%tau_x/tau_y`'s sign convention directly.
+!! `sensible` and `latent` are POSITIVE when they warm the ocean (matching
+!! `ocean_surface_flux_t%q_sens`/`q_lat`).  `evap` is POSITIVE for net evaporation, the OPPOSITE
+!! of the `ocean_surface_flux_t%evap` MOM6 convention (`<= 0` = mass leaving); a caller writing
+!! into that field must negate it.  `taux`/`tauy` are positive along the wind-minus-current
+!! vector, matching `ocean_surface_stress_t%tau_x/tau_y`.
 !!
 !! ## GPU
 !!
-!! Every procedure is `pure` with an `!$acc routine seq` directive so it
-!! can be called from inside a `do concurrent` on the device build;
-!! `bulk_flux_driver_2d` takes explicit-shape `(nx,ny)` dummies (no
-!! assumed-shape) per the project's `do concurrent` convention.
+!! Every procedure is `pure` with `!$acc routine seq`, callable from a `do concurrent` on the
+!! device; `bulk_flux_driver_2d` takes explicit-shape dummies.
 !!
-!! ## Seam for C2c
+!! ## Driver outputs
 !!
-!! `bulk_flux_driver_2d` produces CELL-CENTRED `taux_cell`/`tauy_cell`
-!! (T-point, like `uas`/`vas`), plus `q_sens`/`q_lat`/`evap_massflux`
-!! already in `ocean_surface_flux_t`'s sign convention.  Wiring this
-!! into the live component set needs, at minimum: (a) the `atm_state_t`
-!! provider (C2c) to supply `tas`/`huss`/`uas`/`vas`/`psl` on the model
-!! grid; (b) averaging `taux_cell`/`tauy_cell` onto the C-grid
-!! `tau_x`/`tau_y` FACES (`ocean_surface_stress_t`, east/north faces,
-!! `(nx+1,ny)`/`(nx,ny+1)`) the same way `ocean_surfstress_derived_impl`
-!! goes the OTHER direction (face -> centre) — a two-line face-average
-!! kernel, not written here because there is no live face-shaped
-!! consumer to test it against yet; (c) a real `[ocean.bulk_flux]`
-!! input group threaded through `rdb_config.F90`/`validate_config`
-!! (today `bulk_flux_config_t` below is a free-standing config type,
-!! default `enable = .false.`, NOT registered on `cfg%ocean` — adding
-!! that registration is a `rdb_config.F90`-sized seam in its own right,
-!! out of scope per the C3 work-package note "if wiring needs more than
-!! a small seam, stop at the kernel + driver"); (d) an engine call site
-!! (`rdb_ocean_engine.F90`) that calls the driver once per atmospheric
-!! bracket and writes `evap_massflux` into `sf%evap` with the sign
-!! FLIPPED (see the sign-convention note above) and `q_sens`/`q_lat`
-!! straight through, then re-runs `ocean_surface_flux_assemble`.
+!! `bulk_flux_driver_2d` produces CELL-CENTRED `taux_cell`/`tauy_cell` (T-point, like
+!! `uas`/`vas`); averaging onto the C-grid stress faces is the caller's job.  `q_sens`/`q_lat`/
+!! `evap_massflux` are already in `ocean_surface_flux_t`'s sign convention.
 module rdb_ocean_bulk_flux
-   !! **Reproducibility.**  In this module saturation humidity `exp` and the stability-function
-   !! `log`/`atan` are the module-local `rdb_sm_*` library bodies (`rdb_safe_math`), so a
-   !! column's fluxes do not depend on its place in a vectorised loop or on the tile width.
+   !! **Reproducibility.**  Saturation humidity `exp` and the stability-function `log`/`atan` are
+   !! the module-local `rdb_sm_*` library bodies (`rdb_safe_math`), so a column's fluxes do not
+   !! depend on its place in a vectorised loop or on the tile width.
    !!
    use rdb_constants, only: wp, GRAVITY
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
@@ -204,18 +159,11 @@ module rdb_ocean_bulk_flux
       !! coefficient on the UNSTABLE branch (`dtemp > 0`).
 
    type :: bulk_flux_config_t
-      !! Free-standing configuration bundle for the bulk-flux kernel.
-      !! NOT currently registered on `cfg%ocean` (see the module's "Seam
-      !! for C2c" note) — a standalone type so a future `[ocean.bulk_flux]` reader has an obvious target, and so a caller that
-      !! does wire it up today (e.g. a test or a bench) has one place to
-      !! hold the knobs rather than a scatter of bare arguments.
+      !! Configuration bundle for the bulk-flux kernel (`cfg%ocean%bulk_flux`, `[ocean.bulk_flux]`).
       logical :: enable = .false.
-         !! Master switch.  `.false.` (default): nothing in this module
-         !! is reachable from the engine — bit-identical to a pre-C3
-         !! build by construction (no call site exists yet).
+         !! Master switch.  `.false.` (default): the engine never calls this module.
       integer :: n_iter = 5
-         !! Monin-Obukhov iteration count.  OM3's CMEPS/CDEPS coupler
-         !! configuration value is `flux_max_iteration = 5`.
+         !! Monin-Obukhov iteration count (OM3 `flux_max_iteration = 5`); must be `>= 1`.
       real(wp) :: z_wind = 10.0_wp
          !! Wind reference height (m).  JRA55-do: 10 m.
       real(wp) :: z_ta = 2.0_wp
@@ -233,26 +181,17 @@ module rdb_ocean_bulk_flux
 contains
 
    pure function bulk_flux_config_n_iter_ok(cfg) result(ok)
-      !! Validates `bulk_flux_config_t%n_iter`: the Monin-Obukhov
-      !! iteration count must be `>= 1` (`bulk_flux_column`'s
-      !! unchecked precondition -- it runs the fixed-point loop at
-      !! least once).  No `[ocean.bulk_flux]` reader / `validate_
-      !! config` call site exists yet (see the module's "Seam for
-      !! C2c" note); this is the check that wiring must call, fail
-      !! loud on `.false.`, before ever passing `cfg%n_iter` into
-      !! `bulk_flux_column` / `bulk_flux_driver_2d`.  A caller that
-      !! builds `cfg` directly (a test or a bench) should call this
-      !! too rather than relying on the type's `n_iter = 5` default.
+      !! Validates `bulk_flux_config_t%n_iter`: the iteration count must be `>= 1`
+      !! (`bulk_flux_column` runs the fixed-point loop at least once and does not check).
+      !! `validate_config` calls this; a caller that builds `cfg` directly should too.
       type(bulk_flux_config_t), intent(in) :: cfg
       logical :: ok
       ok = (cfg%n_iter >= 1)
    end function bulk_flux_config_n_iter_ok
 
    pure function bulk_flux_qsat_seawater(sst_k, rho_air) result(qsat)
-      !! Saturation specific humidity over seawater (kg/kg) — the
-      !! Large & Pond (1982) / CORE-OMIP formula, with the 0.98 factor
-      !! that reduces the fresh-water saturation value for the salinity
-      !! depression of vapour pressure over seawater.
+      !! Saturation specific humidity over seawater (kg/kg), Large & Pond (1982) / CORE-OMIP, with
+      !! the 0.98 factor for the salinity depression of vapour pressure.
       !$acc routine seq
       real(wp), intent(in) :: sst_k
          !! SST in Kelvin.
@@ -263,11 +202,8 @@ contains
    end function bulk_flux_qsat_seawater
 
    pure function bulk_flux_qsat_ice(t_k, rho_air) result(qsat)
-      !! Saturation specific humidity over ICE/snow (kg/kg) — the Large &
-      !! Yeager (2004) sublimation-vapour-pressure fit, the same
-      !! Clausius-Clapeyron-like form as `bulk_flux_qsat_seawater` with
-      !! ice-specific coefficients (no 0.98 salinity-depression factor —
-      !! that correction is a liquid-seawater effect only).
+      !! Saturation specific humidity over ice/snow (kg/kg), the Large & Yeager (2004) sublimation
+      !! fit: the form of `bulk_flux_qsat_seawater` with ice coefficients and no 0.98 factor.
       !$acc routine seq
       real(wp), intent(in) :: t_k
          !! Ice/snow surface temperature, Kelvin.
@@ -407,10 +343,8 @@ contains
       dv = v_wind - v_cur
       wv = max(sqrt(du*du + dv*dv), BULK_WIND_MIN)
 
-      ! Ambient-level air density + the (fixed) saturation humidity at
-      ! SST — both evaluated once, upstream of the height-adjustment
-      ! iteration (Large & Yeager hold `qs` fixed through the loop; only
-      ! the AMBIENT temperature/humidity get shifted to the wind height).
+      ! Air density and the saturation humidity at SST, evaluated once before the iteration
+      ! (`qs` stays fixed; only the ambient temperature/humidity are height-adjusted).
       rho_air = slp/(BULK_GAS_CONST_AIR*t_air*(1.0_wp + BULK_TVQ_AIR*q_air))
       qs = bulk_flux_qsat_seawater(sst_k, rho_air)
 
@@ -427,12 +361,9 @@ contains
       lg_ta = rdb_sm_log(z_ta/z_wind)
 
       wv10n = wv
-      ! `stab` selects the Stanton-number branch from the SIGN of
-      ! `dtemp` alone -- never `sign()` of a value that can be a signed
-      ! zero (see the git history for the cross-compiler hazard this
-      ! replaced).  `merge` puts exact neutrality (`dtemp == 0`, as at
-      ! `SST == T_air`) on the STABLE (18e-3) branch, identically on
-      ! every compiler.
+      ! `stab` selects the Stanton-number branch from the sign of `dtemp` alone, never `sign()`
+      ! of a possible signed zero (compiler-dependent).  Exact neutrality (`dtemp == 0`) takes the
+      ! STABLE (18e-3) branch.
       stab = merge(0.0_wp, 1.0_wp, dtemp > 0.0_wp)
       cdn10 = bulk_flux_cdn10_neutral(wv10n)
       cdn10_rt = sqrt(cdn10)
@@ -453,9 +384,7 @@ contains
          call bulk_flux_psi(zetau, psi_mu, psi_hu)
          zetat = BULK_VON_KARMAN*bstar*z_ta/(ustar*ustar)
          call bulk_flux_psi(zetat, psi_mt, psi_ht)
-         ! Humidity reference height assumed == z_ta (JRA55-do
-         ! co-locates tas/huss at 2 m), so psi_h at the humidity height
-         ! is the same psi_ht just computed -- no third stability branch.
+         ! Humidity height == z_ta (JRA55-do co-locates tas/huss), so `psi_ht` serves both.
 
          wv10n = wv/(1.0_wp + cdn10_rt*(lg_wind - psi_mu)/BULK_VON_KARMAN)
          wv10n = max(wv10n, BULK_WIND_MIN)
@@ -467,10 +396,7 @@ contains
          cdn10 = bulk_flux_cdn10_neutral(wv10n)
          cdn10_rt = sqrt(cdn10)
          cen10 = BULK_CEN10_COEF*cdn10_rt
-         ! Same signed-zero hazard as the pre-loop `stab` above, this
-         ! time keyed on the stability parameter `zetau` (MO convention:
-         ! `zeta >= 0` <=> stable); `>=` keeps exact neutrality
-         ! (`zetau == 0`, e.g. `bstar == 0`) on the STABLE branch too.
+         ! Same branch rule keyed on `zetau` (`zeta >= 0` is stable); `zetau == 0` is STABLE.
          stab = merge(1.0_wp, 0.0_wp, zetau >= 0.0_wp)
          ctn10 = (BULK_CTN10_STABLE_COEF*stab + BULK_CTN10_UNSTABLE_COEF*(1.0_wp - stab))*cdn10_rt
 
@@ -504,30 +430,14 @@ contains
                                        z_wind, z_ta, n_iter, &
                                        taux_cell, tauy_cell, q_sens, q_lat, &
                                        evap_massflux, cd_out, ch_out, ce_out)
-      !! Thin `do concurrent` driver — one `bulk_flux_column` call per
-      !! CELL-CENTRED grid point.  Explicit-shape dummies throughout
-      !! (the project's `do concurrent` convention), no `associate` over
-      !! derived-type components, no input/engine coupling: a caller
-      !! supplies plain model-grid arrays and reads plain outputs.
+      !! Thin `do concurrent` driver: one `bulk_flux_column` call per cell-centred grid point.
+      !! Outputs are in `ocean_surface_flux_t`'s sign convention for `q_sens`/`q_lat` (positive
+      !! down) and `evap_massflux` (negated here to the MOM6 `evap <= 0` convention).
+      !! `taux_cell`/`tauy_cell` are T-point; averaging onto the stress faces is the caller's job.
       !!
-      !! Outputs are ALREADY in `ocean_surface_flux_t`'s sign convention
-      !! for `q_sens`/`q_lat` (positive down) and for `evap_massflux`
-      !! (negated here to the MOM6 `evap <= 0` convention -- see the
-      !! module's sign-convention note).  `taux_cell`/`tauy_cell` are
-      !! CELL-CENTRED (T-point, like the `uas`/`vas` inputs); averaging
-      !! onto the C-grid stress FACES is the caller's job (see the
-      !! module's "Seam for C2c" note) -- deliberately not done here, so
-      !! this driver has no dependency on `ocean_surface_stress_t`'s
-      !! face-shaped arrays.
-      !!
-      !! `wet_mask` gates every output over land (`wet_mask(i,j) <= 0`):
-      !! ALL EIGHT outputs are written as explicit zero on a land cell,
-      !! and `bulk_flux_column` is never called there -- land `t_air`/
-      !! `q_air`/`slp`/`sst_degc`/`u_wind`/`v_wind` may legitimately be
-      !! fill values (including NaN), and MULTIPLYING a column result
-      !! by a zero mask does not scrub a NaN (`NaN*0.0 == NaN`), so the
-      !! branch must skip the call outright rather than mask its
-      !! result.
+      !! `wet_mask` gates every output over land (`wet_mask(i,j) <= 0`): all eight outputs are
+      !! written as zero and `bulk_flux_column` is not called, because land inputs may be fill
+      !! values (including NaN) and `NaN*0.0 == NaN`, so masking the result would not scrub them.
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: u_wind(nx, ny), v_wind(nx, ny)
       real(wp), intent(in) :: u_cur(nx, ny), v_cur(nx, ny)

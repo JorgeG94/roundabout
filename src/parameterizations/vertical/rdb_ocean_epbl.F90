@@ -1,58 +1,47 @@
 !! Energetics-based planetary boundary layer (EPBL) for the ocean core.
 module rdb_ocean_epbl
-   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the
-   !! position-independent `rdb_sm_*` library (module-local include), never the
-   !! compiler intrinsic, so a column's result does not depend on its place in a
-   !! vectorised loop or on the tile width.  Quantities constant per step,
-   !! column or configuration are evaluated once, outside the loop that used to
-   !! repeat them.
+   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the position-independent
+   !! `rdb_sm_*` library (module-local include), never the compiler intrinsic, so a column's
+   !! result does not depend on its place in a vectorised loop or on the tile width.  Quantities
+   !! constant per step, column or configuration are evaluated once, outside the loop.
    !!
-   !! Prognostic-energy surface boundary layer: each thermo step the
-   !! wind supplies mechanical TKE (mstar·rho0·u*^3·dt) and surface
-   !! buoyancy loss supplies convective PE (nstar-weighted); the
-   !! scheme spends that energy interface by interface — the
-   !! diffusivity at each interface is the largest value whose
-   !! implicit-diffusion PE cost the remaining TKE can pay.  Mixing
-   !! stops where the energy runs out, which IS the mixed-layer
-   !! depth.  Energetically closed by construction; unconditionally
-   !! stable (the sweep performs the forward elimination of the
+   !! Prognostic-energy surface boundary layer: each thermo step the wind supplies mechanical
+   !! TKE (mstar·rho0·u*^3·dt) and surface buoyancy loss supplies convective PE (nstar-weighted);
+   !! the scheme spends that energy interface by interface: the diffusivity at each interface is
+   !! the largest value whose implicit-diffusion PE cost the remaining TKE can pay.  Mixing stops
+   !! where the energy runs out, which IS the mixed-layer depth.  Energetically closed by
+   !! construction; unconditionally stable (the sweep performs the forward elimination of the
    !! backward-Euler vertical-diffusion solve it feeds).
    !!
-   !! References: Reichl & Hallberg (2018), Ocean Modelling 132
-   !! ("ePBL"); the gravity-wave column-height correction follows the
-   !! same paper's available-PE bookkeeping.  Knob table:
+   !! References: Reichl & Hallberg (2018), Ocean Modelling 132 ("ePBL"); the gravity-wave
+   !! column-height correction follows the same paper's available-PE bookkeeping.  Knob table:
    !! `docs/generated_nml_knobs.md`.
    !!
-   !! **River mixing** (`[ocean.epbl] rivermix_depth` = D, MOM6 `DO_RIVERMIX` /
-   !! `RIVERMIX_DEPTH`; default 0 = off, bit-identical).  An EXTERNAL energy source standing
-   !! in for unresolved estuarine mixing: `E_river = max(0, 0.5 D g beta_S S_sfc R dt)`
-   !! (J/m^2, `epbl_rivermix_energy`), sized as the potential energy of mixing the fresh
-   !! runoff over depth D, is injected into the surface convective channel -- added to
-   !! `ctke_sfc` BEFORE its sign test, so it is weighted by `nstar` and also feeds the
-   !! convective velocity scale -- with `R = sf%runoff` (= `lrunoff + frunoff`, assembled and
+   !! **River mixing** (`[ocean.epbl] rivermix_depth` = D, MOM6 `DO_RIVERMIX` / `RIVERMIX_DEPTH`;
+   !! default 0 = off, bit-identical).  An EXTERNAL energy source standing in for unresolved
+   !! estuarine mixing: `E_river = max(0, 0.5 D g beta_S S_sfc R dt)` (J/m^2,
+   !! `epbl_rivermix_energy`), the potential energy of mixing the fresh runoff over depth D, is
+   !! added to `ctke_sfc` BEFORE its sign test (so it is weighted by `nstar` and also feeds the
+   !! convective velocity scale), with `R = sf%runoff` (= `lrunoff + frunoff`, assembled and
    !! halo-exchanged by `ocean_data_forcing_apply`) and `beta_S = -rho0 dSV/dS` at the surface
    !! layer.  It is an energy only: there is no cap of the mixing at D.  Ordering: the
    !! surface-flux deposit and, under `freshwater = "mass"`, the fresh-water mass step run
-   !! BEFORE the vertical-mixing stage, so EPBL sees the POST-dilution surface salinity
-   !! `S_sfc` (the state its skin buoyancy term already uses).  That matters only at
-   !! point-source river mouths (a very large river in one cell can lower E by tens of
-   !! percent) and is negligible once the runoff is spread over several cells.
+   !! BEFORE the vertical-mixing stage, so EPBL sees the POST-dilution surface salinity `S_sfc`
+   !! (the state its skin buoyancy term already uses).  That matters only at point-source river
+   !! mouths (a very large river in one cell can lower E by tens of percent).
    !!
-   !! Scope (PR 1): surface boundary layer only — no bottom-boundary
-   !! ePBL, no mean-KE→TKE conversion (so the closed-form direct
-   !! energy solve applies; no inner Newton loop), no Langmuir
-   !! enhancement (PR 2).  Boussinesq SI.
+   !! Scope: surface boundary layer only (no bottom-boundary ePBL, no mean-KE->TKE conversion, so
+   !! the closed-form direct energy solve applies and there is no inner Newton loop).  Langmuir
+   !! enhancement is the LF17 wind-only path.  Boussinesq SI.
    !!
-   !! Interface convention (same as `rdb_ocean_vmix`): `kd_int(:,:,k)`
-   !! lives at the bottom interface of layer k; `kd_int(:,:,1)` is the
-   !! bed and `kd_int(:,:,nz+1)` the free surface, both forced to 0.
+   !! Interface convention (as `rdb_ocean_vmix`): `kd_int(:,:,k)` lives at the bottom interface
+   !! of layer k; `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)` the free surface, both 0.
    !! Layers are bottom-up: k=1 bed, k=nz surface.
    !!
-   !! EPBL replaces the KPP overlay (mutually exclusive); the PP81
-   !! interior closure + background diffusivity continue to run
-   !! underneath, and `epbl_merge_into_kv_kt` folds `kd_int` into
-   !! `vmix%kv` / `vmix%kt` additively (MOM6 EPBL_IS_ADDITIVE) or by
-   !! max, every stage; `epbl_compute` itself runs at thermo cadence.
+   !! EPBL replaces the KPP overlay (mutually exclusive); the PP81 interior closure + background
+   !! diffusivity run underneath, and `epbl_merge_into_kv_kt` folds `kd_int` into `vmix%kv` /
+   !! `vmix%kt` additively (MOM6 EPBL_IS_ADDITIVE) or by max, every stage; `epbl_compute` itself
+   !! runs at thermo cadence.
    use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED, NZ_STACK_MAX
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -119,18 +108,14 @@ module rdb_ocean_epbl
    integer, parameter, public :: EPBL_LT_ADDITIVE = 2
       !! mstar += coef * La^exp
 
-   ! Thickness regulariser added to every layer thickness used inside
-   ! the energy solve (MOM6 H_subroundoff role): keeps the pivot
-   ! products bdt1 = hp_a*hp_b representable when a layer vanishes.
-   ! Division-safety only (D4 role 2): aliases the constant of record
-   ! `H_DIV_EPS` from rdb_constants — the local name is kept so the many
-   ! use sites below read unchanged (bitwise no-op: 1e-20 == 1e-20).
+   ! Thickness regulariser added to every layer thickness used inside the energy solve (MOM6
+   ! H_subroundoff role): keeps the pivot products bdt1 = hp_a*hp_b representable when a layer
+   ! vanishes.  Division safety only: aliases the constant of record `H_DIV_EPS`.
    real(wp), parameter :: H_NEGLECT = H_DIV_EPS
 
    ! ---- LF17 / COARE 3.5 empirical constants ----
-   ! Parts of the cited formulas, NOT input knobs.  Li & Fox-Kemper
-   ! (2017) statistical wave state; Edson et al. (2013) COARE 3.5
-   ! drag; Webb & Fox-Kemper (2015) / Breivik et al. (2016)
+   ! Parts of the cited formulas, NOT input knobs.  Li & Fox-Kemper (2017) statistical wave
+   ! state; Edson et al. (2013) COARE 3.5 drag; Webb & Fox-Kemper (2015) / Breivik et al. (2016)
    ! surface-layer-averaged Stokes drift over a Phillips spectrum.
    real(wp), parameter :: LT_VONKAR_WAVES = 0.40_wp
       !! von Karman constant used by the COARE u*->U10 inversion.
@@ -157,10 +142,9 @@ module rdb_ocean_epbl
    real(wp), parameter :: LT_PI = 4.0_wp*atan(1.0_wp)
       !! Compile-time constant expression (folded), not a runtime `atan`.
 
-   ! Position-independent exp/log/pow/cbrt/erfc (`rdb_sm_*`): the EPBL
-   ! energetics must not depend on a column's place in a vectorised loop, or a
-   ! decomposed run rounds it differently from one rank.  Constants once here,
-   ! bodies in `contains`.
+   ! Position-independent exp/log/pow/cbrt/erfc (`rdb_sm_*`): the EPBL energetics must not
+   ! depend on a column's place in a vectorised loop, or a decomposed run rounds it differently
+   ! from one rank.  Constants once here, bodies in `contains`.
 #include "rdb_safe_math_consts.inc"
 
    type :: ocean_epbl_t
@@ -169,9 +153,8 @@ module rdb_ocean_epbl
 
       ! ---- Scheme selection + master switch ----
       logical :: enable = .false.
-         !! Master switch.  Default off — all existing inputs and
-         !! tests stay bit-identical.  Requires `vmix%use_closure`;
-         !! disables the KPP overlay (configure logs the override).
+         !! Master switch.  Default off.  Requires `vmix%use_closure`; disables the KPP overlay
+         !! (configure logs the override).
       integer :: mstar_scheme = EPBL_MSTAR_OM4
       integer :: vstar_scheme = EPBL_VSTAR_CUBE_ROOT
       integer :: combine_mode = EPBL_COMBINE_ADD
@@ -200,10 +183,9 @@ module rdb_ocean_epbl
          !! Fraction of convectively released PE that becomes
          !! entrainment-driving TKE (MOM6 NSTAR).
       real(wp) :: rivermix_depth = 0.0_wp
-         !! River-mixing depth D (m; `[ocean.epbl] rivermix_depth`, MOM6
-         !! `RIVERMIX_DEPTH` with `DO_RIVERMIX`).  `0` (default) = off, bit-identical.
-         !! `> 0` adds `epbl_rivermix_energy` to the surface forcing energy
-         !! `ctke_sfc` where runoff enters.
+         !! River-mixing depth D (m; `[ocean.epbl] rivermix_depth`, MOM6 `RIVERMIX_DEPTH` with
+         !! `DO_RIVERMIX`).  `0` (default) = off, bit-identical.  `> 0` adds
+         !! `epbl_rivermix_energy` to the surface forcing energy `ctke_sfc` where runoff enters.
       real(wp) :: tke_decay = 2.5_wp
          !! Ratio of the natural Ekman depth to the mechanical-TKE
          !! decay scale (MOM6 TKE_DECAY).
@@ -251,41 +233,32 @@ module rdb_ocean_epbl
       real(wp) :: prandtl = 1.0_wp
          !! Kv = prandtl * Kd into the momentum solve.
       logical :: in_eos = .false.
-         !! `[ocean.psurf] in_eos` (E3): start this scheme's column
-         !! pressure stack at `multilayer_state_t%p_top` (the ice-shelf
-         !! load + surface pressure, Pa) instead of at 0 Pa.
+         !! `[ocean.psurf] in_eos`: start this scheme's column pressure stack at
+         !! `multilayer_state_t%p_top` (the ice-shelf load + surface pressure, Pa) instead of at
+         !! 0 Pa.
          !!
-         !! The stack has TWO consumers here and the knob moves BOTH,
-         !! deliberately: the IN-SITU pressure argument of
-         !! `eos_specvol_derivs`, and the PE weight
-         !! `dpe_* = dmass*p_mid*dsv_*`.  They are the same pressure --
-         !! the weight is the hydrostatic load the layer's centre of mass
-         !! has to lift, and under a floating shelf the ice is part of
-         !! that load.  Splitting them would put two pressure conventions
-         !! in one column, which is the failure the `p_top` seam contract
-         !! exists to prevent.
+         !! The stack has TWO consumers and the knob moves BOTH, deliberately: the IN-SITU
+         !! pressure argument of `eos_specvol_derivs`, and the PE weight
+         !! `dpe_* = dmass*p_mid*dsv_*`.  They are the same pressure (the hydrostatic load the
+         !! layer's centre of mass has to lift, ice included); splitting them would put two
+         !! pressure conventions in one column, which the `p_top` seam contract exists to prevent.
          !!
-         !! Host scalar, assigned by `configure_ocean_epbl` BEFORE
-         !! `enter_data`, and passed BY VALUE into the column kernel --
-         !! never read through the device-mapped handle.
+         !! Host scalar, assigned by `configure_ocean_epbl` BEFORE `enter_data` and passed BY
+         !! VALUE into the column kernel, never read through the device-mapped handle.
          !!
-         !! `.false.` (default) ⇒ the stack starts at 0 Pa, character for
-         !! character the pre-E3 arithmetic.  It is NOT enough that
-         !! `p_top` be the zero array: under a cavity `p_top` is the ice
-         !! load whether or not `in_eos` is set, so this gate is what
-         !! keeps an existing cavity + EPBL run bit-identical.
+         !! `.false.` (default): the stack starts at 0 Pa.  It is not enough that `p_top` be the
+         !! zero array: under a cavity `p_top` is the ice load whether or not `in_eos` is set, so
+         !! this gate is what keeps an existing cavity + EPBL run bit-identical.
       logical :: tke_diags = .false.
-         !! Compute + store the per-column TKE budget terms (W/m^2).
-         !! The column ledger closes to round-off — see the design
-         !! doc §7; `test_ocean_epbl` asserts it.
+         !! Compute + store the per-column TKE budget terms (W/m^2).  The column ledger closes to
+         !! round-off; `test_ocean_epbl` asserts it.
 
       ! ---- Langmuir turbulence (LF17 wind-only path) ----
-      ! One scalar La per column per MLD iteration, computed from u*
-      ! and the current MLD guess (Li & Fox-Kemper 2017 statistical
-      ! waves; no wave model, no Stokes arrays).  Enhancement applies
-      ! to mstar only (Reichl & Li 2019).  NOTE: the LF17 branch uses
-      ! NEITHER MOM6's MIN_LANGMUIR nor LA_DEPTH_MIN floors — those
-      ! belong to the profile-averaging wave paths only.
+      ! One scalar La per column per MLD iteration, computed from u* and the current MLD guess
+      ! (Li & Fox-Kemper 2017 statistical waves; no wave model, no Stokes arrays).  The
+      ! enhancement applies to mstar only (Reichl & Li 2019).  The LF17 branch uses NEITHER
+      ! MOM6's MIN_LANGMUIR nor LA_DEPTH_MIN floors; those belong to the profile-averaging wave
+      ! paths only.
       logical :: use_lt = .false.
          !! Master Langmuir switch (default off — bit-identity).
       integer :: lt_scheme = EPBL_LT_RESCALE
@@ -309,27 +282,22 @@ module rdb_ocean_epbl
          !! Ekman/Obukhov stable, unstable).  All-zero => La_mod = La.
 
       ! ---- EOS hookup (shared handle from the eos slot) ----
-      ! The energy weights use the SAME EOS the dyn-core runs.  We
-      ! carry a value copy of the flat-POD `eos_t` (no
-      ! allocatable) set once at configure from `ocean_state%eos`;
-      ! it maps onto the device with the parent `this` for free and
-      ! the per-column `eos_specvol_derivs(this%eos, ...)` call reads
-      ! it from registers.  One source of truth — no private scalar
-      ! copies that can drift from the dyn-core EOS.
+      ! The energy weights use the SAME EOS the dyn-core runs: a value copy of the flat-POD
+      ! `eos_t` (no allocatable) set once at configure from `ocean_state%eos`, mapped onto the
+      ! device with the parent `this`, read from registers by the per-column
+      ! `eos_specvol_derivs(this%eos, ...)` call.
       type(eos_t) :: eos
 
       ! ---- Persistent fields ----
       real(wp), allocatable :: f_centre(:, :)
          !! |f| at cell centres (1/s); filled by `set_f_centre`.
       real(wp), allocatable :: mld(:, :)
-         !! Converged active-mixing-layer depth (m) from the last
-         !! call — the next step's first guess (when
-         !! `mld_use_prev_guess`) and the primary diagnostic.
+         !! Converged active-mixing-layer depth (m) from the last call: the next step's first
+         !! guess (when `mld_use_prev_guess`) and the primary diagnostic.
       real(wp), allocatable :: b0(:, :)
-         !! Surface buoyancy flux (m^2/s^3, > 0 stabilizing) from the last
-         !! solve — the same `B0 = g·rho0·(dSV/dT·q_T + dSV/dS·q_S)` the
-         !! mstar scaling uses, persisted so the Bodner (2023) MLE
-         !! restratification can form its convective velocity scale
+         !! Surface buoyancy flux (m^2/s^3, > 0 stabilizing) from the last solve: the same
+         !! `B0 = g·rho0·(dSV/dT·q_T + dSV/dS·q_S)` the mstar scaling uses, persisted so the
+         !! Bodner (2023) MLE restratification can form its convective velocity scale
          !! `w*^3 = max(0,-b0)·mld`.  Zero until the first EPBL step.
       real(wp), allocatable :: kd_int(:, :, :)
          !! EPBL diapycnal diffusivity at interfaces (m^2/s),
@@ -339,9 +307,8 @@ module rdb_ocean_epbl
          !! 0 where `use_lt` is off or the column is dry).
 
       ! ---- Per-step TKE budget diagnostics (W/m^2) ----
-      ! Overwritten each `epbl_compute` (final MLD iteration).  The
-      ! ledger: wind + conv + forcing - mixing - mech_decay -
-      ! conv_decay = 0 exactly (forcing <= 0, all others >= 0).
+      ! Overwritten each `epbl_compute` (final MLD iteration).  The ledger: wind + conv +
+      ! forcing - mixing - mech_decay - conv_decay = 0 exactly (forcing <= 0, all others >= 0).
       real(wp), allocatable :: tke_wind(:, :)
       real(wp), allocatable :: tke_conv(:, :)
       real(wp), allocatable :: tke_forcing(:, :)
@@ -350,10 +317,9 @@ module rdb_ocean_epbl
       real(wp), allocatable :: tke_conv_decay(:, :)
 
       ! ---- Iteration-invariant column workspaces ----
-      ! Filled once per call by the column prep sweep; read by every
-      ! MLD iteration.  All (nx, ny, nz).  Everything else the sweep
-      ! needs is carried as scalars (see the design doc D6) — no
-      ! per-column work arrays, no NZ_STACK_MAX locals.
+      ! Filled once per call by the column prep sweep; read by every MLD iteration.  All
+      ! (nx, ny, nz).  Everything else the sweep needs is carried as scalars: no per-column work
+      ! arrays, no NZ_STACK_MAX locals.
       type(scratch_3d_buffer_t) :: t0
          !! Pre-mixing layer temperature (degC).
       type(scratch_3d_buffer_t) :: s0
@@ -368,18 +334,15 @@ module rdb_ocean_epbl
       type(scratch_3d_buffer_t) :: dcolht_s
          !! d(column height)/d(S_k) (m/PSU).
       type(scratch_3d_buffer_t) :: ctke_sw
-         !! (PR-21) Per-layer TKE cost (J/m^2, <= 0 for solar heating) of
-         !! homogenising the penetrating shortwave absorbed IN that layer.
-         !! Filled once per call by the prep sweep from the shared two-band
-         !! transmission + the in-layer PE-cost shape `Phi(h/zeta)`; the
-         !! surface layer's share folds into `ctke_sfc`, the sub-surface
-         !! layers drain the sweep's TKE reservoirs.  Zero (never filled)
-         !! unless `epbl_sw_ctke .and. sf%has_sw`.  Same shape / lifetime /
-         !! device contract as `dcolht_s`.
+         !! Per-layer TKE cost (J/m^2, <= 0 for solar heating) of homogenising the penetrating
+         !! shortwave absorbed IN that layer.  Filled once per call by the prep sweep from the
+         !! shared two-band transmission + the in-layer PE-cost shape `Phi(h/zeta)`; the surface
+         !! layer's share folds into `ctke_sfc`, the sub-surface layers drain the sweep's TKE
+         !! reservoirs.  Zero (never filled) unless `epbl_sw_ctke .and. sf%has_sw`.  Same shape /
+         !! lifetime / device contract as `dcolht_s`.
       logical :: epbl_sw_ctke = .true.
-         !! (PR-21) Charge the EPBL TKE ledger for penetrating shortwave
-         !! (`[ocean.thermo] epbl_sw_ctke`).  Default `.true.`; inert at
-         !! `sw_pen_frac = 0` (⇒ `sf%has_sw = .false.`) ⇒ bit-identical.
+         !! Charge the EPBL TKE ledger for penetrating shortwave (`[ocean.thermo]
+         !! epbl_sw_ctke`).  Default `.true.`; inert at `sw_pen_frac = 0` (`sf%has_sw = .false.`).
    contains
       procedure, non_overridable :: init => ocean_epbl_init
       procedure, non_overridable :: destroy => ocean_epbl_destroy
@@ -401,10 +364,9 @@ contains
    ! =================================================================
 
    subroutine ocean_epbl_init(this, grid, nz_ml)
-      !! Allocate the persistent fields + column workspaces.  Always
-      !! allocates (configure runs after init, so `enable` isn't
-      !! known yet); the memory cost when off is the same 7-field
-      !! footprint the vmix slot already pays.
+      !! Allocate the persistent fields + column workspaces.  Always allocates (configure runs
+      !! after init, so `enable` is not yet known); the off-cost is the 7-field footprint the
+      !! vmix slot already pays.
       class(ocean_epbl_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -565,10 +527,9 @@ contains
    end subroutine ocean_epbl_exit_data_impl
 
    subroutine ocean_epbl_set_f_centre(this, grid, f_0, beta, y_ref)
-      !! Fill `f_centre` with the beta-plane Coriolis magnitude at
-      !! cell centres: |f_0 + beta*(y - y_ref)|.  Mirror of
-      !! `coriolis_adv_set_beta_plane` (which fills corners).  Call
-      !! after `init`, before `enter_data`.
+      !! Fill `f_centre` with the beta-plane Coriolis magnitude at cell centres,
+      !! |f_0 + beta*(y - y_ref)|.  Mirror of `coriolis_adv_set_beta_plane` (which fills
+      !! corners).  Call after `init`, before `enter_data`.
       class(ocean_epbl_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: f_0, beta, y_ref
@@ -913,18 +874,14 @@ contains
    ! =================================================================
 
    pure subroutine epbl_compute(grid, this, ms, ss, dt, sf)
-      !! Run EPBL over the domain: fill `this%kd_int` (interface
-      !! diffusivity) and `this%mld`.  Call at thermo cadence with
-      !! the thermo dt.  Outer shim: dereferences the tracer-registry
-      !! c arrays + the 2D Q_heat/Q_salt forcing fields on the host
-      !! (array-of-DT and allocatable indirection blocks NVHPC device
-      !! codegen), then forwards to the column kernel which reads
-      !! q_T_kin(i,j) / q_S_kin(i,j) per column inside the DC.
+      !! Run EPBL over the domain: fill `this%kd_int` (interface diffusivity) and `this%mld`.
+      !! Call at thermo cadence with the thermo dt.  Outer shim: dereferences the
+      !! tracer-registry `c` arrays + the 2D Q_heat/Q_salt forcing fields on the host
+      !! (array-of-DT and allocatable indirection blocks NVHPC device codegen), then forwards
+      !! to the column kernel, which reads q_T_kin(i,j) / q_S_kin(i,j) per column.
       !!
-      !! `sf` (surface-flux slot) is REQUIRED — EPBL computes B_0 from
-      !! the per-column kinematic fluxes.  The dispatch in
-      !! `vmix_apply_in_stage` already errors before reaching here when
-      !! `sf` is absent and EPBL is active.
+      !! `sf` (surface-flux slot) is REQUIRED: EPBL computes B_0 from the per-column kinematic
+      !! fluxes.  `vmix_apply_in_stage` already errors when `sf` is absent and EPBL is active.
       type(hgrid_t), intent(in) :: grid
       type(ocean_epbl_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -943,21 +900,17 @@ contains
       ! Kinematic scale factors (column-invariant multipliers):
       !   q_T_kin(i,j) = Q_heat(i,j) / (rho0 · cp)  [degC·m/s]
       !   q_S_kin(i,j) = Q_salt(i,j) / rho0           [PSU·m/s]
-      ! The column kernel reads these at (i,j) inside the DC so that
-      ! spatially-varying forcing (Area-A3/A4) is handled correctly.
+      ! The column kernel reads these at (i,j) so spatially-varying forcing is handled.
       !
-      ! (PR-21) Penetrating-SW TKE ledger: active only when the ledger is
-      ! enabled AND penetrating SW is on.  The irradiance source is
-      ! selected HOST-SIDE (`sf%sw_from_qsw`); the conditionally-allocated
-      ! `q_sw` is passed only on the guarded branch (validate_config
-      ! forces enable_components when sw_source="q_sw", making it total).
-      ! When inactive, the source array is irrelevant (kernel never reads
-      ! it), so the legacy `Q_heat` argument is passed on both branches.
+      ! Penetrating-SW TKE ledger: active only when the ledger is enabled AND penetrating SW is
+      ! on.  The irradiance source is selected HOST-SIDE (`sf%sw_from_qsw`); the
+      ! conditionally-allocated `q_sw` is passed only on the guarded branch (validate_config
+      ! forces enable_components when sw_source="q_sw").  When inactive the kernel never reads
+      ! the source array, so `Q_heat` is passed on both branches.
       sw_ctke_active = this%epbl_sw_ctke .and. sf%has_sw
       ! River mixing reads the assembled, halo-exchanged `sf%runoff` (built by
-      ! `ocean_data_forcing_apply`; `configure_ocean_epbl` refuses `rivermix_depth > 0`
-      ! without a runoff source).  Off, the kernel is handed `Q_salt` in its place and never
-      ! reads it.
+      ! `ocean_data_forcing_apply`; `configure_ocean_epbl` refuses `rivermix_depth > 0` without
+      ! a runoff source).  Off, the kernel is handed `Q_salt` in its place and never reads it.
       river_active = this%rivermix_depth > 0.0_wp
       if (river_active) then
          call epbl_compute_runoff(grid, this, ms, ss, dt, sf, sw_ctke_active, river_active, &
@@ -1015,30 +968,25 @@ contains
                                       sw_R, sw_zeta1, sw_zeta2, &
                                       sw_chl, sw_nb, sw_frac, sw_kappa, wet_mask_field, &
                                       p_top_in_eos, river_active, runoff_field, nx_arg, ny_arg)
-      !! Per-column EPBL solve.  One `do concurrent (j, i)` with the
-      !! serial work in k inside (j -> i -> k ordering); ALL sweep
-      !! state is carried in scalars (design doc D6) — the only
-      !! column arrays are the six iteration-invariant workspaces
-      !! filled by the prep sweep.
+      !! Per-column EPBL solve.  One `do concurrent (j, i)` with the serial work in k inside
+      !! (j -> i -> k ordering); ALL sweep state is carried in scalars: the only column arrays
+      !! are the iteration-invariant workspaces filled by the prep sweep.
       !!
-      !! Kinematic surface fluxes are read per-column inside the DC:
+      !! Kinematic surface fluxes are read per column inside the loop:
       !!   q_t_kin = Q_heat_field(i,j) / (rho0 · cp)  [degC·m/s]
       !!   q_s_kin = Q_salt_field(i,j) / rho0           [PSU·m/s]
-      !! For the constant-fill default both fields are uniform, giving
-      !! arithmetic identical to the former scalar-broadcast path.
       !!
       !! Algorithm:
-      !!   prep:  T0, S0 and the pressure-weighted PE / steric
-      !!          sensitivities per layer (downward pressure sum).
-      !!   outer: MLD root-find (false position / bisection) —
-      !!          mstar and the mixing-length shape depend on MLD.
-      !!   sweep: interfaces Ki = k_sfc..2 downward (k_sfc = first live layer, nz when live).  Decay mech TKE
-      !!          across the layer above; rotation-reduce the
-      !!          convective reservoir; closed-form energy solve for
-      !!          the largest affordable Kd (the gravity-wave
-      !!          column-height correction folds into PEc_core);
-      !!          advance the embedded tridiagonal forward
-      !!          elimination (hp_a / dX_to_dPE_a / Th_a recursions).
+      !!   prep:  T0, S0 and the pressure-weighted PE / steric sensitivities per layer
+      !!          (downward pressure sum).
+      !!   outer: MLD root-find (false position / bisection); mstar and the mixing-length shape
+      !!          depend on MLD.
+      !!   sweep: interfaces Ki = k_sfc..2 downward (k_sfc = first live layer, nz when live).
+      !!          Decay mech TKE across the layer above; rotation-reduce the convective
+      !!          reservoir; closed-form energy solve for the largest affordable Kd (the
+      !!          gravity-wave column-height correction folds into PEc_core); advance the
+      !!          embedded tridiagonal forward elimination (hp_a / dX_to_dPE_a / Th_a
+      !!          recursions).
       type(hgrid_t), intent(in) :: grid
       type(ocean_epbl_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1060,16 +1008,13 @@ contains
       real(wp), intent(in) :: inv_rho0
          !! Precomputed 1/rho0 multiplier.
       real(wp), intent(in) :: sw_src_field(:, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence
-         !! (PR-21) 2D irradiance source (W/m², >= 0 on the q_sw path),
-         !! host-selected from sf%Q_heat or sf%q_sw.  Read only when
-         !! `sw_ctke_active`; otherwise the legacy sf%Q_heat is passed and
-         !! ignored.
+         !! 2D irradiance source (W/m², >= 0 on the q_sw path), host-selected from sf%Q_heat or
+         !! sf%q_sw.  Read only when `sw_ctke_active`; otherwise `sf%Q_heat` is passed and ignored.
       logical, intent(in) :: sw_ctke_active
-         !! (PR-21) Charge the TKE ledger for penetrating SW (host-side
-         !! `epbl_sw_ctke .and. sf%has_sw`).  False ⇒ the surface
-         !! energetics + sweep run the unmodified legacy lines.
+         !! Charge the TKE ledger for penetrating SW (host-side `epbl_sw_ctke .and.
+         !! sf%has_sw`).  False: the surface energetics + sweep run the unmodified lines.
       real(wp), intent(in) :: sw_pen_frac, sw_R, sw_zeta1, sw_zeta2
-         !! (PR-21) Two-band SW parameters (from sf), by value.
+         !! Two-band SW parameters (from sf), by value.
       logical, intent(in) :: sw_chl
          !! Chlorophyll N-band scheme gate (`sf%sw_chl`): the ledger then
          !! uses `sw_frac`/`sw_kappa` (Manizza et al. 2005) instead of the
@@ -1078,12 +1023,11 @@ contains
       real(wp), intent(in) :: sw_frac(:)   ! assumed-shape-ok: outer-shim pass; thermo cadence
       real(wp), intent(in) :: sw_kappa(:, :, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence
       real(wp), intent(in) :: wet_mask_field(:, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence
-         !! (PR-21) Wet mask — mirrors the deposition kernel's I0 gate so
-         !! the ledger and the tracer field account the same heat.
+         !! Wet mask, mirroring the deposition kernel's I0 gate so the ledger and the tracer field
+         !! account the same heat.
       logical, intent(in) :: p_top_in_eos
-         !! (E3) Seed the column pressure stack at `ms%p_top(i,j)` rather
-         !! than at 0 Pa — `[ocean.psurf] in_eos`, by value.  `.false.`
-         !! ⇒ the pre-E3 arithmetic, character for character.
+         !! Seed the column pressure stack at `ms%p_top(i,j)` rather than at 0 Pa
+         !! (`[ocean.psurf] in_eos`), by value.
       logical, intent(in) :: river_active
          !! `rivermix_depth > 0`.
       real(wp), intent(in) :: runoff_field(:, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence
@@ -1123,7 +1067,7 @@ contains
       real(wp) :: lt_u10, lt_ustokes, lt_kphil, la_val
       ! TKE budget ledger (final iteration's values survive)
       real(wp) :: d_wind, d_conv, d_forcing, d_mixing, d_mdecay, d_cdecay
-      ! (PR-21) penetrating-SW TKE ledger locals
+      ! penetrating-SW TKE ledger locals
       real(wp) :: i0_col, d_top_sw, d_bot_sw, heat_sw1, heat_sw2, q_nonpen_kin
       real(wp) :: ctke_sw_kb, r_sw, heat_nb, phi_sum, ea, eb
       real(wp) :: e1_top, e2_top, e1_bot, e2_bot
@@ -1158,20 +1102,15 @@ contains
                e1_top, e2_top, e1_bot, e2_bot)
 
          ! ---- Column prep: T0/S0 + PE/steric weights (downward) ----
-         ! (E3) The top of this column.  0 Pa at a free surface; the
-         ! ice-shelf load + surface pressure `ms%p_top(i,j)` under a lid,
-         ! when `[ocean.psurf] in_eos` is set.  Everything below
-         ! accumulates `g*rho_0*h` downward from here, so `p_mid` is a
-         ! true per-layer hydrostatic pressure either way — which is the
-         ! test the `p_top` seam contract applies to a joining builder.
-         ! It reaches BOTH consumers of the stack (the in-situ EOS
-         ! argument and the PE weight `dmass*p_mid*dsv`), because they
-         ! are the same pressure: the load a layer's centre of mass has
-         ! to lift, ice included.
-         ! The surface layer is the first LIVE layer at or below `nz`: a
-         ! collapsed top layer (h <= H_VANISHED) holds no water, so the
-         ! surface forcing, the buoyancy flux, the TKE budget and the
-         ! mixing sweep all start on the first live layer.  `k_sfc == nz`
+         ! The top of this column: 0 Pa at a free surface; the ice-shelf load + surface pressure
+         ! `ms%p_top(i,j)` under a lid when `[ocean.psurf] in_eos` is set.  Everything below
+         ! accumulates `g*rho_0*h` downward from here, so `p_mid` is a true per-layer hydrostatic
+         ! pressure either way (the test the `p_top` seam contract applies to a joining builder).
+         ! It reaches BOTH consumers of the stack (the in-situ EOS argument and the PE weight
+         ! `dmass*p_mid*dsv`), which are the same pressure.
+         ! The surface layer is the first LIVE layer at or below `nz`: a collapsed top layer
+         ! (h <= H_VANISHED) holds no water, so the surface forcing, the buoyancy flux, the TKE
+         ! budget and the mixing sweep all start on the first live layer.  `k_sfc == nz`
          ! whenever the top layer is live (bit-identical).
          k_sfc = rdb_vl_first_live(nx, ny, nz, ms%h_layer, i, j, nz)
          pres = 0.0_wp
@@ -1179,10 +1118,9 @@ contains
          h_sum = 0.0_wp
          dsv_dt_sfc = 0.0_wp
          dsv_ds_sfc = 0.0_wp
-         ! (PR-21) penetrating-SW column irradiance + running depth of the
-         ! layer TOP below the free surface (0 at k=nz, grows downward to
-         ! the opaque bed at k=1).  `i0_col` mirrors the deposition
-         ! kernel's `I0 = sw_pen_frac·sw_src·wet_mask` exactly.
+         ! Penetrating-SW column irradiance + running depth of the layer TOP below the free
+         ! surface (0 at k=nz, growing downward to the opaque bed at k=1).  `i0_col` mirrors the
+         ! deposition kernel's `I0 = sw_pen_frac·sw_src·wet_mask` exactly.
          if (sw_ctke_active) then
             i0_col = sw_pen_frac*sw_src_field(i, j)*wet_mask_field(i, j)
          else
@@ -1210,25 +1148,22 @@ contains
             this%dpe_s%data(i, j, k) = dmass*p_mid*dsv_ds_k
             this%dcolht_t%data(i, j, k) = dmass*dsv_dt_k
             this%dcolht_s%data(i, j, k) = dmass*dsv_ds_k
-            ! (PR-21) Per-layer penetrating-SW TKE cost.  Absorbed heat
-            ! per band (degC·m) is the two-band difference form with an
-            ! opaque bed at k = k_bot — the first LIVE layer counting up,
-            ! `1` off z_fixed; the inert bed fillers below it absorb (and
-            ! cost) nothing — (identical to the deposition kernel, so
-            ! Σ_k Σ_n heat = I0·dt/(rho0·cp) exactly).  The in-layer PE
-            ! cost of homogenising that exponentially-distributed heating
-            ! is `Phi(h/zeta) <= 1` of the skin cost; the skin identity
-            ! `rho0²·h·dsv_dt ≡ rho0·dcolht_t` makes this division-free.
-            ! Dead layers above the first live one hold no water: they carry
-            ! no SW cost and do not advance the irradiance depth, so the SW
-            ! ledger starts at the live surface layer's top.
+            ! Per-layer penetrating-SW TKE cost.  Absorbed heat per band (degC·m) is the two-band
+            ! difference form with an opaque bed at k = k_bot (the first LIVE layer counting up,
+            ! `1` off z_fixed; the inert bed fillers below it absorb and cost nothing), identical
+            ! to the deposition kernel, so Σ_k Σ_n heat = I0·dt/(rho0·cp) exactly.  The in-layer
+            ! PE cost of homogenising that exponentially-distributed heating is
+            ! `Phi(h/zeta) <= 1` of the skin cost; the skin identity
+            ! `rho0²·h·dsv_dt ≡ rho0·dcolht_t` makes this division-free.  Dead layers above the
+            ! first live one hold no water: they carry no SW cost and do not advance the
+            ! irradiance depth.
             if (k > k_sfc) then
                if (sw_ctke_active) this%ctke_sw%data(i, j, k) = 0.0_wp
             else
                if (sw_ctke_active .and. sw_chl) then
-                  ! Chlorophyll N-band ledger: per-band absorbed heat (same
-                  ! difference form + opaque bed as the deposition kernel) and
-                  ! the in-layer PE-cost shape at that band's optical depth.
+                  ! Chlorophyll N-band ledger: per-band absorbed heat (same difference form +
+                  ! opaque bed as the deposition kernel) and the in-layer PE-cost shape at that
+                  ! band's optical depth.
                   d_bot_sw = d_top_sw + hk
                   phi_sum = 0.0_wp
                   do nb_i = 1, sw_nb
@@ -1248,8 +1183,8 @@ contains
                else if (sw_ctke_active) then
                   d_bot_sw = d_top_sw + hk
                   if (k > ms%k_bot(i, j)) then
-                     ! The layer-top transmissions are the previous layer's
-                     ! bottom ones (carried), so each interface is evaluated once.
+                     ! The layer-top transmissions are the previous layer's bottom ones
+                     ! (carried), so each interface is evaluated once.
                      e1_bot = rdb_sm_exp(-d_bot_sw/sw_zeta1)
                      e2_bot = rdb_sm_exp(-d_bot_sw/sw_zeta2)
                      heat_sw1 = i0_col*sw_R*inv_rho0_cp*dt*(e1_top - e1_bot)
@@ -1265,8 +1200,8 @@ contains
                      -0.5_wp*GRAVITY*this%rho0*this%dcolht_t%data(i, j, k)* &
                      (heat_sw1*sw_pe_cost_shape(hk/sw_zeta1) + &
                       heat_sw2*sw_pe_cost_shape(hk/sw_zeta2))
-                  ! Below the opaque bed row: nothing arrives.  `k_bot ≡ 1`
-                  ! off z_fixed, so this never fires there (bit-identical).
+                  ! Below the opaque bed row: nothing arrives.  `k_bot ≡ 1` off z_fixed, so this
+                  ! never fires there (bit-identical).
                   if (k < ms%k_bot(i, j)) this%ctke_sw%data(i, j, k) = 0.0_wp
                   d_top_sw = d_bot_sw
                end if
@@ -1275,8 +1210,8 @@ contains
                dsv_dt_sfc = dsv_dt_k
                dsv_ds_sfc = dsv_ds_k
             end if
-            ! The column (pressure stack, total thickness) is measured from
-            ! the first live layer; for k_sfc == nz this adds every term.
+         ! The column (pressure stack, total thickness) is measured from the first live layer;
+         ! for k_sfc == nz this adds every term.
             if (k <= k_sfc) then
                pres = pres + dpres
                h_sum = h_sum + hk
@@ -1290,21 +1225,16 @@ contains
          !   q_S_kin = Q_salt(i,j) / rho0         [PSU·m/s]
          q_t_kin = inv_rho0_cp*Q_heat_field(i, j)
          q_s_kin = inv_rho0*Q_salt_field(i, j)
-         ! B0 = g rho0 (dSV_dT q_T + dSV_dS q_S); > 0 stabilizing.
-         ! B0 drives mstar / Langmuir (surface-buoyancy scaling); it uses
-         ! the FULL net heat flux, unchanged by this PR (MOM6 does the
-         ! same — penetrating SW enters ONLY through the per-layer TKE
-         ! ledger, not the mstar buoyancy scale).
+         ! B0 = g rho0 (dSV_dT q_T + dSV_dS q_S); > 0 stabilizing.  B0 drives mstar / Langmuir
+         ! (surface-buoyancy scaling) and uses the FULL net heat flux (as MOM6): penetrating SW
+         ! enters ONLY through the per-layer TKE ledger, not the mstar buoyancy scale.
          b0 = GRAVITY*this%rho0*(dsv_dt_sfc*q_t_kin + dsv_ds_sfc*q_s_kin)
          this%b0(i, j) = b0   ! persist for the Bodner MLE convective velocity scale
-         ! cTKE_sfc: PE released (> 0) / required (< 0) to homogenize
-         ! the freshly applied SKIN fluxes through the surface layer.
-         ! (PR-21) When penetrating SW is charged to the ledger, the skin
-         ! carries only the NON-penetrating heat `q_nonpen = q_heat - I0`;
-         ! the SW absorbed within the surface layer is the separately
-         ! computed `ctke_sw(k_sfc)` (Phi-weighted, <= the all-skin charge).
-         ! I0 = 0 ⇒ q_nonpen = q_heat and ctke_sw(k_sfc) = 0 ⇒ the else
-         ! branch is character-for-character the legacy line.
+         ! cTKE_sfc: PE released (> 0) / required (< 0) to homogenize the freshly applied SKIN
+         ! fluxes through the surface layer.  When penetrating SW is charged to the ledger, the
+         ! skin carries only the NON-penetrating heat `q_nonpen = q_heat - I0`; the SW absorbed
+         ! within the surface layer is the separately computed `ctke_sw(k_sfc)` (Phi-weighted,
+         ! <= the all-skin charge).  I0 = 0 gives q_nonpen = q_heat and ctke_sw(k_sfc) = 0.
          if (sw_ctke_active) then
             q_nonpen_kin = inv_rho0_cp*(Q_heat_field(i, j) - i0_col)
             ctke_sfc = -0.5_wp*GRAVITY*this%rho0**2*ms%h_layer(i, j, k_sfc)* &
@@ -1323,15 +1253,11 @@ contains
                                                        runoff_field(i, j), dt)
          end if
 
-         ! PR-12 dedup: |tau| at cell centres is a shared field
-         ! (ocean_surface_stress_set_derived) — the inner sqrt(tau_xc^2 +
-         ! tau_yc^2) below IS stress_mag, computed with the identical FP
-         ! op order, so this substitution is bit-identical (§7.5).
-         ! Phase 4b: `stress_shelf` adds the ICE-SHELF base stress, which
-         ! is not in `tau` (the cover mask zeroes the wind there).  The
-         ! supports are disjoint, the field is always allocated, and it
-         ! is the zero array without a cavity — `x + 0.0` is `x`.  See
-         ! the contract in `rdb_ocean_surface_stress`.
+         ! |tau| at cell centres is the shared `stress_mag` field (ocean_surface_stress_set_
+         ! derived), same FP op order as the inline expression it replaced.  `stress_shelf` adds
+         ! the ICE-SHELF base stress, which is not in `tau` (the cover mask zeroes the wind
+         ! there).  The supports are disjoint, the field is always allocated, and it is the zero
+         ! array without a cavity (`x + 0.0` is `x`).  See `rdb_ocean_surface_stress`.
          ustar = max(sqrt((ss%stress_mag(i, j) + ss%stress_shelf(i, j))/ &
                           this%rho0), this%ustar_min)
          absf = sqrt((1.0_wp - this%omega_frac)*this%f_centre(i, j)**2 + &
@@ -1458,17 +1384,13 @@ contains
                   d_mdecay = d_mdecay + (1.0_wp - exp_kh)*mech_tke
                   mech_tke = mech_tke*exp_kh
 
-                  ! (2) per-layer convective forcing accrual (PR-21).
-                  !     The surface layer's cTKE seeds the reservoirs in
-                  !     (B); here the sub-surface layer `kb` accrues its
-                  !     penetrating-SW cost.  A POSITIVE ctke_sw(kb) (SW
-                  !     cooling: only reachable on the legacy net-heat
-                  !     path at night) releases convective PE — into
-                  !     conv_perel, posted to the convective ledger like
-                  !     the surface seed.  A NEGATIVE ctke_sw(kb) (solar
-                  !     heating: the physical case) is a TKE SINK and
-                  !     drains the reservoirs in (3b), after tot_tke is
-                  !     formed.
+                  ! (2) per-layer convective forcing accrual.  The surface layer's cTKE seeds the
+                  !     reservoirs in (B); here the sub-surface layer `kb` accrues its
+                  !     penetrating-SW cost.  A POSITIVE ctke_sw(kb) (SW cooling: only reachable
+                  !     on the net-heat path at night) releases convective PE into conv_perel,
+                  !     posted to the convective ledger like the surface seed.  A NEGATIVE
+                  !     ctke_sw(kb) (solar heating: the physical case) is a TKE SINK and drains
+                  !     the reservoirs in (3b), after tot_tke is formed.
                   if (sw_ctke_active) then
                      ctke_sw_kb = this%ctke_sw%data(i, j, kb)
                      if (ctke_sw_kb > 0.0_wp) then
@@ -1488,19 +1410,15 @@ contains
                   end if
                   tot_tke = mech_tke + nstar_fc*conv_perel
 
-                  ! (3b) penetrating-SW TKE drain (PR-21).  A negative
-                  !      ctke_sw(kb) (solar heating stratifies below the
-                  !      interface) must be paid before any mixing here —
-                  !      discard that TKE to homogenise the SW through the
-                  !      next denser cell.  Mechanical + convective
-                  !      reservoirs drain PROPORTIONATELY (Reichl &
-                  !      Hallberg 2018).  The consumed energy is booked to
-                  !      d_mixing (the PE-raising work the SW stratification
-                  !      demands), and the nstar-vs-nstar_fc slop of the
-                  !      drained convective reservoir to d_cdecay — mirroring
-                  !      the proven (8b) closed-form drain below, so the
-                  !      column TKE budget still closes to round-off.  (Note:
-                  !      posting to d_mixing OR d_forcing balances the ledger;
+                  ! (3b) penetrating-SW TKE drain.  A negative ctke_sw(kb) (solar heating
+                  !      stratifies below the interface) must be paid before any mixing here:
+                  !      discard that TKE to homogenise the SW through the next denser cell.
+                  !      Mechanical + convective reservoirs drain PROPORTIONATELY (Reichl &
+                  !      Hallberg 2018).  The consumed energy is booked to d_mixing (the
+                  !      PE-raising work the SW stratification demands), and the nstar-vs-
+                  !      nstar_fc slop of the drained convective reservoir to d_cdecay,
+                  !      mirroring the closed-form drain (8b), so the column TKE budget closes
+                  !      to round-off.  (Posting to d_mixing OR d_forcing balances the ledger;
                   !      posting to BOTH double-counts.)
                   if (sw_ctke_active) then
                      if (ctke_sw_kb < 0.0_wp) then
@@ -1752,16 +1670,14 @@ contains
    end subroutine epbl_column_kernel
 
    pure subroutine epbl_merge_into_kv_kt(this, nx, ny, nzp1, kv, kt)
-      !! Fold the EPBL diffusivity into the vmix interface fields.
-      !! Called EVERY stage (the interior closure rewrites kv/kt each
-      !! stage; `kd_int` itself refreshes at thermo cadence).
-      !! Interior interfaces only — k=1 (bed) and k=nz+1 (surface)
-      !! stay at the closed-boundary zero in both source and target.
+      !! Fold the EPBL diffusivity into the vmix interface fields.  Called EVERY stage (the
+      !! interior closure rewrites kv/kt each stage; `kd_int` itself refreshes at thermo
+      !! cadence).  Interior interfaces only: k=1 (bed) and k=nz+1 (surface) stay at the
+      !! closed-boundary zero in both source and target.
       type(ocean_epbl_t), intent(in) :: this
       integer, intent(in) :: nx, ny, nzp1
-         !! Interface-field extents (explicit shape: assumed-shape
-         !! dummies in a `do concurrent` kernel make NVHPC walk the
-         !! descriptor with per-launch memcpys — this runs every stage).
+         !! Interface-field extents (explicit shape: assumed-shape dummies in a `do concurrent`
+         !! kernel make NVHPC walk the descriptor with per-launch memcpys; this runs every stage).
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
          !! Momentum viscosity at interfaces; gets prandtl*kd.
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
@@ -1781,18 +1697,16 @@ contains
    end subroutine epbl_merge_into_kv_kt
 
    pure subroutine epbl_merge_max_shear(this, nx, ny, nzp1, kv, kt, kd_shear, kv_fac)
-      !! `combine = "max_shear"` merge.  `kv`/`kt` ALREADY hold the
-      !! background plus the kappa-shear contribution (kappa-shear is merged
-      !! first, additively, on this branch); this adds only the part of the
+      !! `combine = "max_shear"` merge.  `kv`/`kt` ALREADY hold the background plus the
+      !! kappa-shear contribution (merged first, additively); this adds only the part of the
       !! ePBL diffusivity that exceeds it:
       !!
       !!   kt += max(kd_epbl - kd_shear, 0)           => bg + max(shear, epbl)
       !!   kv += max(prandtl*kd_epbl - kv_fac*kd_shear, 0)
       !!
-      !! `kd_shear` is the persistent `kappa_shear%kd_int` (no copy) and
-      !! `kv_fac` the factor the kappa-shear merge applied to it for kv
-      !! (`prandtl_turb`, or 0 in the vertex form, whose shear viscosity
-      !! reaches momentum through the corner field instead, so there the kv
+      !! `kd_shear` is the persistent `kappa_shear%kd_int` (no copy) and `kv_fac` the factor the
+      !! kappa-shear merge applied to it for kv (`prandtl_turb`, or 0 in the vertex form, whose
+      !! shear viscosity reaches momentum through the corner field instead, so there the kv
       !! combine is additive).  Interior interfaces only.
       type(ocean_epbl_t), intent(in) :: this
       integer, intent(in) :: nx, ny, nzp1
@@ -1811,9 +1725,8 @@ contains
    end subroutine epbl_merge_max_shear
 
    pure function ocean_epbl_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the EPBL slot
-      !! (0 when unallocated). One arr_bytes term per array — add a
-      !! term here when a new allocatable joins the type.
+      !! Counted allocatable footprint of the EPBL slot (0 when unallocated).  One `arr_bytes`
+      !! term per array: add a term here when a new allocatable joins the type.
       class(ocean_epbl_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%f_centre) &
