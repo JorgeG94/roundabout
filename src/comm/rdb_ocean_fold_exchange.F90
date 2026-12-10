@@ -2,63 +2,53 @@
 !!
 !! ROUTING
 !! =======
-!! The routing is the pure plan of `rdb_ocean_fold_plan` (read its header
-!! first): every north-ghost / fold-line value comes from the tile that OWNS
-!! the mirror point, never from a halo copy, so the fold needs no preceding
-!! x exchange and is correct even where no halo precedes it.  Only the north
-!! rank row takes part (`decomp%has_north` and a folded north edge); every
-!! rank of that row reaches the same call sites, so each call is collective
-!! over exactly that row.  Other ranks never enter.
+!! The routing is the pure plan of `rdb_ocean_fold_plan` (read its header first): every
+!! north-ghost / fold-line value comes from the tile that OWNS the mirror point, never from a
+!! halo copy, so the fold needs no preceding x exchange. Only the north rank row takes part
+!! (`decomp%has_north` and a folded north edge); every rank of that row reaches the same call
+!! sites, so each call is collective over exactly that row. Other ranks never enter.
 !!
 !! MESSAGES
 !! ========
-!! One message per ordered (sender, receiver) pair per call; the self pair
-!! is a local copy through the same buffers (no MPI).  A call may carry a
-!! GROUP of fields: `ocean_fold_begin` → `ocean_fold_pack` per field →
-!! `ocean_fold_exchange` → `ocean_fold_unpack` per field, in the SAME
-!! order → `ocean_fold_end`.  Per-peer layout (field-major, then layer,
-!! then row, then entry — the halo's layer-outer convention):
+!! One message per ordered (sender, receiver) pair per call; the self pair is a local copy
+!! through the same buffers (no MPI). A call may carry a GROUP of fields: `ocean_fold_begin` →
+!! `ocean_fold_pack` per field → `ocean_fold_exchange` → `ocean_fold_unpack` per field, in the
+!! SAME order → `ocean_fold_end`. Per-peer layout (field-major, then layer, then row, then
+!! entry; the halo's layer-outer convention):
 !!
 !!   idx = (p-1)*cap + offT*n(p,T) + offU*n(p,U)
 !!         + ((L-1)*nrow + (r-1))*n(p,fam) + e
 !!
-!! where `offT`/`offU` count the (row x layer) slabs already packed per
-!! column family.  Both ends advance the same cursors over the same field
-!! order, and the receiver's `n(p,·)` (its receive counts) equal the
+!! where `offT`/`offU` count the (row x layer) slabs already packed per column family. Both ends
+!! advance the same cursors over the same field order, and the receiver's `n(p,·)` equal the
 !! sender's send counts for that pair, so no lengths are exchanged.
 !!
 !! SIGN AND THE FOLD-LINE ROW
 !! ==========================
-!! The sign is applied at UNPACK (`dst = -buf` for a true vector), so one
-!! pack kernel serves every field; IEEE negation is exact, so where it is
-!! applied cannot change bits.  For v and corners the fold-line row is
-!! always sent (message row 1); the receiver writes it only on its WEST-half
-!! columns, zeroes a self-conjugate column for a vector and leaves it for a
-!! scalar, and never touches the EAST (authoritative) half — the serial
-!! projection rule, as a COPY: one value moves, exactly, so no
-!! floating-point expression has to agree across ranks.  If the projection
-!! is ever changed to an AVERAGE, the operand order must be canonical (east
-!! operand first) on every rank.
+!! The sign is applied at UNPACK (`dst = -buf` for a true vector), so one pack kernel serves
+!! every field (IEEE negation is exact, so where it is applied cannot change bits). For v and
+!! corners the fold-line row is always sent (message row 1); the receiver writes it only on its
+!! WEST-half columns, zeroes a self-conjugate column for a vector and leaves it for a scalar,
+!! and never touches the EAST (authoritative) half: the serial projection rule, as a COPY, so
+!! no floating-point expression has to agree across ranks. If the projection becomes an
+!! AVERAGE, the operand order must be canonical (east operand first) on every rank.
 !!
-!! No source of the fold is ever a destination (sources: rows below the
-!! fold line and the east half of the fold row), so pack-all → MPI →
-!! unpack-all is hazard-free in place.
+!! No source of the fold is ever a destination (sources: rows below the fold line and the east
+!! half of the fold row), so pack-all → MPI → unpack-all is hazard-free in place.
 !!
 !! DEVICE vs HOST
 !! ==============
-!! Mirrors `rdb_ocean_halo` exactly: the `device_resident` switch selects
-!! `do concurrent` pack/unpack over device-present arrays (default)
-!! or plain host loops (setup-time host fills), and the MPI calls pass the
-!! buffers through `!$acc host_data use_device` — like the halo, the device
-!! path always hands MPI DEVICE addresses (`RDB_CUDA_AWARE_MPI` only selects
-!! a log line today; a host-staged branch would be added to both modules
-!! together).  The index lists are copied to the device once at init.
+!! Mirrors `rdb_ocean_halo`: the `device_resident` switch selects `do concurrent`
+!! pack/unpack over device-present arrays (default) or plain host loops (setup-time host
+!! fills), and the MPI calls pass the buffers through `!$acc host_data use_device`; like the
+!! halo, the device path always hands MPI DEVICE addresses. The index lists are copied to the
+!! device once at init.
 !!
 !! TAG
 !! ===
-!!   TAG_OC_FOLD = 15  (halo uses 11-14, `rdb_halo` 1-4).  One message per
-!!   ordered pair per call and every call completes with `waitall` before
-!!   returning, so (source, tag) is unambiguous, px = 2 included.
+!!   TAG_OC_FOLD = 15  (halo uses 11-14, `rdb_halo` 1-4). One message per ordered pair per call
+!!   and every call completes with `waitall` before returning, so (source, tag) is unambiguous,
+!!   px = 2 included.
 #ifdef RDB_DOUBLE_PRECISION
 #define FOLD_ISEND_N comm_isend_real_dp_array_n
 #define FOLD_IRECV_N comm_irecv_real_dp_array_n
@@ -73,16 +63,13 @@ module rdb_ocean_fold_exchange
    !! `rdb_ocean_fold` verbatim, `px > 1` always uses the exchange (the
    !! self-mirror tile through a local copy).
    !!
-   !! TWO CONTEXTS.  The routing plan, its device index lists and the
-   !! message buffers depend on the ghost width, so the exchange keeps one
-   !! context per width: `FOLD_CTX_NORMAL` (`nghost`, every state-level
-   !! fold) and `FOLD_CTX_WIDE` (`nghost + bt_halo`, the wide-halo
-   !! barotropic march-in, built only when `bt_halo > 0`).  The wide fold is
-   !! the SAME mechanism on a plan built for the wider band (plan
-   !! `fold_plan_build(ni, px, nghost + bt_halo, rx)`): every value still
-   !! comes from the tile that owns the mirror point.  The group protocol
-   !! takes an optional `ctx` (default normal); a group is opened, packed,
-   !! exchanged, unpacked and closed on ONE context.
+   !! TWO CONTEXTS. The routing plan, its device index lists and the message buffers depend on
+   !! the ghost width, so the exchange keeps one context per width: `FOLD_CTX_NORMAL` (`nghost`,
+   !! every state-level fold) and `FOLD_CTX_WIDE` (`nghost + bt_halo`, the wide-halo barotropic
+   !! march-in, built only when `bt_halo > 0`; the same mechanism on a plan from
+   !! `fold_plan_build(ni, px, nghost + bt_halo, rx)`). The group protocol takes an optional
+   !! `ctx` (default normal); a group is opened, packed, exchanged, unpacked and closed on ONE
+   !! context.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_mem_report, only: arr_bytes

@@ -3,30 +3,26 @@
 !!
 !! This module needs the config types, so it lives in the MAIN library, not in
 !! `rdb_ice_core_objs` (the ice core depends on the shared infrastructure only).
-!! The input groups are `[ocean.ice]` (structure: `scheme`, `nilyr`,
-!! `nslyr`, `kcatbound`, `constants_set`), `[ocean.ice_thermo]` (thermo,
-!! ITD and floe-geometry knobs), `[ocean.ice_sw]` (albedo parameters),
-!! `[ocean.ice_ridge]` (ridging and strength), `[ocean.ice_dyn]` (C-grid
-!! EVP dynamics keys, `dyn_scheme` ("sis2_c" | "cice_c": which C-grid core runs under
-!! `scheme="sis2"`), and the transport keys `advection` ("remap" | "upwind", both
-!! runnable) and `transport_check`) and
-!! `[ocean.ice_atm]`
-!! (atmosphere-ice boundary layer; the option keys the port supports one value
-!! of are refused here with a message naming the value); every default is the
-!! upstream CICE code default EXCEPT `tfrz_option = "linear_salt"` (upstream's
-!! code default is `mushy`, which is out of scope and refused; linear_salt is
-!! OM3's value).  Every knob is read, range-checked here and consumed by the
-!! CICE-port modules; a value the port cannot run is refused (below).
+!! The input groups are `[ocean.ice]` (structure: `scheme`, `nilyr`, `nslyr`, `kcatbound`,
+!! `constants_set`), `[ocean.ice_thermo]` (thermo, ITD and floe-geometry knobs),
+!! `[ocean.ice_sw]` (albedo parameters), `[ocean.ice_ridge]` (ridging and strength),
+!! `[ocean.ice_dyn]` (C-grid EVP dynamics keys, `dyn_scheme` ("sis2_c" | "cice_c": which C-grid
+!! core runs under `scheme="sis2"`), and the transport keys `advection` ("remap" | "upwind",
+!! both runnable) and `transport_check`) and `[ocean.ice_atm]` (atmosphere-ice boundary layer;
+!! option keys the port supports one value of are refused here with a message naming the
+!! value). Every default is the upstream CICE code default EXCEPT `tfrz_option =
+!! "linear_salt"` (upstream's `mushy` is out of scope and refused; linear_salt is OM3's value).
+!! Every knob is read, range-checked here and consumed by the CICE-port modules; a value the
+!! port cannot run is refused.
 !!
-!! **Refusals.**  `ice_config_check` collects every reason a configuration is
-!! not supported (all of them, not just the first); `ice_config_validate`
-!! logs them for `validate_config`, so each one is reported by
-!! `./rdb --validate-only`.  Value-level checks (an unsupported thermodynamics
-!! option, a non-positive `ahmax`) apply under either scheme; structure checks
-!! (layer and category counts, `hlim`) apply under `scheme="cice"`.
-!! `scheme="cice"` is runnable, on any rank count on walls and periodic edges, on the envelope the checks
-!! above spell out; the tripolar fold (remap advection) and the named-term ledger run on several ranks; across the fold the upwind
-!! advection stays refused.
+!! **Refusals.** `ice_config_check` collects every reason a configuration is not supported (all
+!! of them, not just the first); `ice_config_validate` logs them for `validate_config`, so each
+!! is reported by `./rdb --validate-only`. Value-level checks (an unsupported thermodynamics
+!! option, a non-positive `ahmax`) apply under either scheme; structure checks (layer and
+!! category counts, `hlim`) apply under `scheme="cice"`. `scheme="cice"` runs on any rank count
+!! on walls and periodic edges, within the envelope the checks spell out; the tripolar fold
+!! (remap advection) and the named-term ledger run on several ranks; across the fold the
+!! upwind advection stays refused.
 module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

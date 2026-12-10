@@ -1,20 +1,14 @@
 !! Configure-time global reductions over a tiled grid.
 module rdb_grid_reduce
-   !! Rank-uniform verdicts at configure time need GLOBAL quantities: a test
-   !! on a tile's own cells lets one rank refuse (or return before a
-   !! collective) while its neighbours carry on, and the job then hangs or
-   !! reduces garbage.  These wrappers reduce over the compute communicator
-   !! ONLY when the grid is a tile of a larger domain (`nx_phys < nx_global`
-   !! or `ny_phys < ny_global`) and are the identity otherwise.
-   !!
-   !! The identity case is load-bearing twice: unit tests build a state with
-   !! no communicator initialised (a reduction would fault), and the
-   !! bit-identity gate runs a serial reference (`compute_size = 1`, a global
-   !! grid) on EVERY physical rank, where a reduction over the real
-   !! communicator would sum `nprocs` copies of one problem.
-   !!
-   !! The tiled test depends only on the decomposition, which every rank
-   !! agrees on, so all ranks take the same branch.
+   !! Rank-uniform verdicts at configure time need GLOBAL quantities: a test on a tile's own
+   !! cells lets one rank refuse (or return before a collective) while its neighbours carry on,
+   !! and the job hangs or reduces garbage. These wrappers reduce over the compute communicator
+   !! ONLY when the grid is a tile of a larger domain (`nx_phys < nx_global` or
+   !! `ny_phys < ny_global`); otherwise they are the identity. The identity case matters twice:
+   !! unit tests build a state with no communicator initialised, and the bit-identity gate runs
+   !! a serial reference (`compute_size = 1`, a global grid) on EVERY physical rank, where a
+   !! real reduction would sum `nprocs` copies of one problem. The tiled test depends only on
+   !! the decomposition, so all ranks take the same branch.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -74,10 +68,8 @@ contains
    end subroutine grid_allreduce_sum_i8
 
    subroutine grid_allreduce_efp_list(grid, local_list, global_list, nval)
-      !! Exact (reproducing) cross-rank sum of `nval` EFP values, only when
-      !! the grid is a TILE; the identity otherwise (same rule as the
-      !! siblings: a serial reference run on every physical rank must not
-      !! sum N copies of itself).  COLLECTIVE on a tiled grid.
+      !! Exact (reproducing) cross-rank sum of `nval` EFP values, only when the grid is a TILE
+      !! (identity otherwise, same rule as the siblings). COLLECTIVE on a tiled grid.
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: nval
       type(efp_t), intent(in) :: local_list(nval)

@@ -6,10 +6,8 @@ module rdb_ice_cgrid_metrics
    !! the `epm`/`npm`/`uvm` masks, and the ONE-exchange-per-subcycle halo
    !! wrapper `ice_halo_faces` for the face velocity pair.
    !!
-   !! Roundabout-original; no physics lives here (D9.1 added the T-cell names
-   !! `dxT, dyT, tarea, tarear, hm` the EVP needs).  It needs the ocean's
-   !! grid metrics, halo and fold, so it is part of the MAIN library (not
-   !! the standalone `rdb_cice_objs`).
+   !! Roundabout-original; no physics lives here. It needs the ocean's grid metrics, halo and
+   !! fold, so it is part of the MAIN library (not the standalone `rdb_cice_objs`).
    !!
    !! **Index map (load-bearing, pinned by `test_cice_cgrid_metrics`).**
    !! Ice-side names are `(nx_total, ny_total)` arrays addressed by the cell
@@ -47,17 +45,14 @@ module rdb_ice_cgrid_metrics
    !! 0, as is any entry with a zero denominator (Adcroft convention) --
    !! with `nghost >= 2` every entry a ghost-ring-1 stencil reads is valid.
    !!
-   !! **Halo and fold.**  `ice_halo_faces` refreshes `(u_ice, v_ice)`: on a
-   !! locally wrapped periodic axis the DUPLICATE seam face (`u(is,:)`,
-   !! `v(:,js)`) is first copied from the face the solver computes (`u(ie+1,:)`,
-   !! `v(:,je+1)`; the ocean's wrap goes the other way), then the ocean's local
-   !! periodic wrap fills the ghost faces, then the tripolar fold (true
-   !! vector: negate, v fold row projected antisymmetric) runs, a no-op off the
-   !! north rank row (`bc%north_fold` already carries `has_north`).  A
-   !! decomposed axis goes through the ocean's face exchange (D9.4; see
-   !! `ice_halo_faces`).  The corner-staggered
-   !! persistent stress is wrapped with the public `evp_wrap_corner_impl`
-   !! of `rdb_ice_evp`.
+   !! **Halo and fold.** `ice_halo_faces` refreshes `(u_ice, v_ice)`: on a locally wrapped
+   !! periodic axis the DUPLICATE seam face (`u(is,:)`, `v(:,js)`) is first copied from the face
+   !! the solver computes (`u(ie+1,:)`, `v(:,je+1)`; the ocean's wrap goes the other way), then
+   !! the ocean's local periodic wrap fills the ghost faces, then the tripolar fold (true vector:
+   !! negate, v fold row projected antisymmetric) runs, a no-op off the north rank row
+   !! (`bc%north_fold` already carries `has_north`). A decomposed axis goes through the ocean's
+   !! face exchange (D9.4; see `ice_halo_faces`). The corner-staggered persistent stress is
+   !! wrapped with the public `evp_wrap_corner_impl` of `rdb_ice_evp`.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -128,15 +123,12 @@ contains
    end function safe_recip
 
    subroutine ice_cgrid_metrics_init(this, grid, metrics, bc, ierr)
-      !! Build the ice names from the ocean metrics (host, configure time).
-      !! Call after the ocean metrics are final (land mask applied, ghosts
-      !! wrapped/folded) and BEFORE `enter_data`.
+      !! Build the ice names from the ocean metrics (host, configure time). Call after the ocean
+      !! metrics are final (land mask applied, ghosts wrapped/folded) and BEFORE `enter_data`.
       !!
-      !! Re-initialising is refused: `init` on an object that is already
-      !! initialised stops with a message (call `exit_data` then `destroy`
-      !! first), so a device-mapped array is never deallocated under the
-      !! device.  `nghost < 2` is refused (the ring-1 strain stencil needs
-      !! it): `ierr = 1` if present, else `error stop`.
+      !! Re-initialising is refused (`exit_data` then `destroy` first), so a device-mapped array
+      !! is never deallocated under the device. `nghost < 2` is refused (the ring-1 strain stencil
+      !! needs it): `ierr = 1` if present, else `error stop`.
       !!
       !! Masks: built from a T mask whose ghost band is pinned to LAND on a
       !! physical, non-periodic, non-fold edge (`bc%has_*`, so an MPI seam
@@ -380,41 +372,38 @@ contains
    end subroutine ice_cgrid_metrics_exit_data
 
    subroutine ice_halo_faces(grid, bc, u, v, device_resident, negate)
-      !! One seam refresh of the ice face velocity pair `(u, v)` =
-      !! `(u_ice, v_ice)`: duplicate -> periodic wrap -> tripolar fold (true
-      !! vector).  The ocean's own sequence (exchange -> wrap -> fold) is
-      !! reused, with ONE difference forced by the ice solver.
+      !! One seam refresh of the ice face velocity pair `(u, v)` = `(u_ice, v_ice)`: duplicate ->
+      !! periodic wrap -> tripolar fold (true vector). The ocean's own sequence (exchange ->
+      !! wrap -> fold) is reused, with ONE difference forced by the ice solver.
       !!
-      !! **Which face is authoritative.**  The ice solver computes the faces
-      !! `is+1 .. ie+1` (the east face of each owned cell, `E(is:ie)`) and the
-      !! north ones `js+1 .. je+1`; the face `u(is, :)` (`v(:, js)`) is the
-      !! DUPLICATE of the east (north) seam face.  The ocean's periodic wrap
-      !! takes the opposite view (`u(ie+1) := u(is)`), so applied as is it
-      !! would overwrite the freshly computed seam face with a value nothing
-      !! updates.  On a locally wrapped axis this helper therefore first copies
-      !! the computed face onto its duplicate (`u(is,:) = u(ie+1,:)`,
-      !! `v(:,js) = v(:,je+1)`), after which the ocean's wrap is a no-op on the
-      !! seam and fills the ghost faces.
+      !! **Which face is authoritative.** The ice solver computes the faces `is+1 .. ie+1` (the
+      !! east face of each owned cell, `E(is:ie)`) and the north ones `js+1 .. je+1`; the face
+      !! `u(is, :)` (`v(:, js)`) is the DUPLICATE of the east (north) seam face. The ocean's
+      !! periodic wrap takes the opposite view (`u(ie+1) := u(is)`), so applied as is it would
+      !! overwrite the computed seam face with a value nothing updates. On a locally wrapped axis
+      !! this helper therefore first copies the computed face onto its duplicate
+      !! (`u(is,:) = u(ie+1,:)`, `v(:,js) = v(:,je+1)`), after which the ocean's wrap is a no-op
+      !! on the seam and fills the ghost faces.
       !!
-      !! **Decomposed axes (D9.4).**  The ocean's face exchange (`ocean_halo_face_pair_2d`: the two exchanges of
-      !! `ocean_halo_face_x/_y` bundled, one message per direction and one `waitall` per pass; D1: the west/south rank owns a seam face) already has the ice's ownership at
-      !! every rank seam AND across the periodic wrap pair: the sender's last face
-      !! `u(ie+1)` is the one the solver computed and it overwrites the receiver's
-      !! duplicate `u(is)` and west ghosts, so the exchange is called as is.  The two
-      !! things that differ are the LOCAL wrap of an axis that is not split (its
-      !! direction is the opposite one, handled by the duplicate copy above, which runs
-      !! on every axis the halo does not own) and the north fold, which on `px > 1`
-      !! reads the owned faces `is+1 .. ie+1` of the post-exchange arrays (its
-      !! sender lists are exactly those; the west-seam copy `u(is)` is never a source
-      !! of the fold).  Order on every path: duplicate -> exchange -> wrap -> fold.
-      !! Persistent buffers, device-resident (CUDA-aware path when the build selects
-      !! it, host-staged otherwise, as for every ocean halo); no allocation per call.
+      !! **Decomposed axes (D9.4).** The ocean's face exchange (`ocean_halo_face_pair_2d`: the two
+      !! exchanges of `ocean_halo_face_x/_y` bundled, one message per direction and one `waitall`
+      !! per pass; D1: the west/south rank owns a seam face) already has the ice's ownership at
+      !! every rank seam AND across the periodic wrap pair: the sender's last face `u(ie+1)` is
+      !! the one the solver computed and it overwrites the receiver's duplicate `u(is)` and west
+      !! ghosts, so the exchange is called as is. What differs is the LOCAL wrap of an axis that
+      !! is not split (opposite direction, handled by the duplicate copy above, which runs on
+      !! every axis the halo does not own) and the north fold, which on `px > 1` reads the owned
+      !! faces `is+1 .. ie+1` of the post-exchange arrays (its sender lists are exactly those;
+      !! the west-seam copy `u(is)` is never a fold source). Order on every path: duplicate ->
+      !! exchange -> wrap -> fold. Persistent device-resident buffers (CUDA-aware path when the
+      !! build selects it, host-staged otherwise, as for every ocean halo); no allocation per
+      !! call.
       !!
-      !! **Scalar pairs.**  `negate=.false.` refreshes a SCALAR carried on the faces
-      !! (the ice-ocean drag rate `lam`) instead of a vector: identical in every
-      !! step except the north fold, which then copies rather than flips (see
-      !! `ocean_fold_wrap_face_pair`).  Default `.true.` is the vector contract.
-      !! The tile must hold the faces the exchange sends (`nghost + 1` columns/rows).
+      !! **Scalar pairs.** `negate=.false.` refreshes a SCALAR carried on the faces (the
+      !! ice-ocean drag rate `lam`) instead of a vector: identical in every step except the north
+      !! fold, which then copies rather than flips (see `ocean_fold_wrap_face_pair`). Default
+      !! `.true.` is the vector contract. The tile must hold the faces the exchange sends
+      !! (`nghost + 1` columns/rows).
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       real(wp), intent(inout) :: u(grid%nx_total + 1, grid%ny_total)

@@ -17,11 +17,10 @@ module rdb_ice_rad_state
    !! There is no snow-layer absorption array: `Sswabs` is identically zero under CCSM3 and the
    !! shortwave wiring (`rdb_ice_sw_wiring`) passes a zero snow absorption to the thermodynamics.
    !!
-   !! **Not restart state.**  With `sw_lag = .false.` (the only mode) every array is RECOMPUTED from the current ice state and the current
-   !! shortwave at the start of each step, before therm1 reads it; there is no
-   !! `prep_radiation` rescale and no previous-step value is ever consumed.  So
-   !! nothing here is registered with the restart registry, and the slot is
-   !! composed into the CICE run slot (`ice_cice_run_t%rad`).
+   !! **Not restart state.** With `sw_lag = .false.` (the only mode) every array is RECOMPUTED
+   !! from the current ice state and shortwave at the start of each step, before therm1 reads
+   !! it; no previous-step value is consumed. Nothing here is registered with the restart
+   !! registry, and the slot is composed into the CICE run slot (`ice_cice_run_t%rad`).
    !!
    !! **Device lifecycle** (`mem:separate`): `enter_data` `copyin`s the COMPONENT
    !! arrays (host zeros: defined device contents, never `create`d garbage);

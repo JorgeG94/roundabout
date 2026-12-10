@@ -26,12 +26,11 @@ module rdb_ice_radiation
    !!    is `alv_ai + aice0*(ocean albedo)`; an ice-only mean is `alv_ai/aice`.  The
    !!    per-category error words are ORed into `ice_err(i,j)`.
    !!
-   !! **Call order (`sw_lag = .false.`, the only mode).**  Once per ice step, AFTER the
-   !! forcing import and `ice_save_init`, BEFORE therm1 and before anything that changes
-   !! the category state (new ice, ITD, ridging, transport).  `aicen` is then equal to
-   !! `aicen_init`, so the albedo weights are the same start-of-step areas that therm1's
-   !! flux merge uses; the call is also correct before `ice_save_init`.  The state is
-   !! recomputed from scratch every step: nothing is read from the previous step.
+   !! **Call order (`sw_lag = .false.`, the only mode).** Once per ice step, AFTER the forcing
+   !! import and `ice_save_init`, BEFORE therm1 and before anything that changes the category
+   !! state (new ice, ITD, ridging, transport). `aicen` is then equal to `aicen_init`, so the
+   !! albedo weights are the start-of-step areas that therm1's flux merge uses (the call is
+   !! also correct before `ice_save_init`). The state is recomputed every step.
    !!
    !! **Fail loud.**  The host shim returns `ierr /= ICE_RAD_OK` (and runs nothing) for an
    !! uninitialised or unconfigured slot, or extents that differ from the slot's; the caller
