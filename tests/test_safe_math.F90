@@ -693,9 +693,9 @@ contains
       integer, parameter :: NMAX = 200, NOFF = 8
       integer, parameter :: LENS(10) = [1, 2, 3, 4, 5, 7, 8, 9, 31, 128]
       real(wp) :: x(NMAX + NOFF), y2(NMAX + NOFF), r(NMAX + NOFF), r1(NMAX + NOFF)
-      integer :: fid, il, off, n, i, nbad, nbad_fac, k, nspec
+      integer :: fid, il, off, n, i, nbad, nbad_fac, k, n_spec_bad
       integer(int64) :: s
-      nspec = 0
+      n_spec_bad = 0
       nbad = 0
       nbad_fac = 0
       do fid = 1, NFUN
@@ -713,7 +713,7 @@ contains
             call kern(fid, 1, i - 1, x, y2, r1)
          end do
          !$acc update self(r1)
-         nspec = nspec + special_violations(fid, r1)
+         n_spec_bad = n_spec_bad + special_violations(fid, r1)
          do il = 1, size(LENS)
             n = LENS(il)
             do off = 0, NOFF
@@ -731,7 +731,7 @@ contains
       end do
       call check(error, nbad, 0, "array (do concurrent) results differ from one-element launches")
       if (allocated(error)) return
-      call check(error, nspec, 0, "special values (NaN, Inf, 0, out of range, subnormal) wrong in the kernel results")
+      call check(error, n_spec_bad, 0, "special values (NaN, Inf, 0, out of range, subnormal) wrong in the kernel results")
       if (allocated(error)) return
       call check(error, nbad_fac, 0, "included copy differs from the rdb_safe_math facade")
    end subroutine test_position_independence

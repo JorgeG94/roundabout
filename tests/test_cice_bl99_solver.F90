@@ -55,7 +55,9 @@ module test_cice_bl99_solver
       !! One column and the atmosphere above it (host test data only).
       integer :: nil = 4
       real(wp) :: hilyr = 0.0_wp, hslyr = 0.0_wp
-      real(wp) :: S(8) = 0.0_wp, T(8) = 0.0_wp, q(8) = 0.0_wp, Isw(8) = 0.0_wp
+      real(wp) :: S(9) = 0.0_wp, T(9) = 0.0_wp, q(9) = 0.0_wp, Isw(9) = 0.0_wp
+         !! One past ICE_NILYR_MAX (8): the explicit-shape dummies are `(nilyr)`,
+         !! so the `nilyr = 9` out-of-range case needs 9-element actuals.
       real(wp) :: Tsn = 0.0_wp, qsn = 0.0_wp, Ssw = 0.0_wp
       real(wp) :: fswsfc = 0.0_wp, fswint = 0.0_wp, Tsf = 0.0_wp, Tbot = -1.8_wp
       real(wp) :: dt = 3600.0_wp, rhoa = 1.3_wp, flw = 200.0_wp, potT = 258.15_wp, Qa = 5.0e-4_wp

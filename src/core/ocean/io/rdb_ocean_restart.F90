@@ -81,6 +81,9 @@ module rdb_ocean_restart
    type :: restart_registry_t
       !! Append-only registry of checkpoint fields.  Slots call `register_2d` / `register_3d`
       !! from their (or the state's) init.
+      !! Entries are pointers to `target` dummies, so a registry that is used
+      !! after the registering call returns needs the registered object to
+      !! have the TARGET (or POINTER) attribute in the caller (F2018 15.5.2.4).
       integer :: n = 0
       type(restart_entry_t) :: entries(MAX_RESTART_ENTRIES)
    contains

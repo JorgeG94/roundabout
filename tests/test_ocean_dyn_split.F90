@@ -1450,7 +1450,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
-      type(multilayer_state_t) :: ms
+      type(multilayer_state_t), target :: ms  ! target: the budget keeps a pointer to its arrays
       type(continuity_t) :: ct
       type(coriolis_adv_t) :: cor
       type(ocean_pressure_force_t) :: pgf
