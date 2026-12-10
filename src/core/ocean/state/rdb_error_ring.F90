@@ -1,36 +1,25 @@
-!! Ring buffer of specific error messages for the ocean solver-creation
-!! path (Python runtime API plan, P2, `docs/ocean_python_api_plan.md`).
+!! Ring buffer of specific error messages for the ocean solver-creation path.
 module rdb_error_ring
-   !! P0/P0.1 gave every setup procedure an `optional, intent(out) :: ierr`
-   !! returning a coarse STAGE code (`rdb_ocean_status`) while the specific
-   !! reason went only to `global_logger%error` — reachable from a Fortran
-   !! log, not from a C-ABI caller. `RuntimeError: error 3` is exactly the
-   !! failure this module exists to prevent.
+   !! Every setup procedure has an `optional, intent(out) :: ierr` returning a coarse STAGE code
+   !! (`rdb_ocean_status`), while the specific reason goes to `global_logger%error`, which a
+   !! C-ABI caller cannot reach.  This ring carries the specific message across the API so a
+   !! caller sees more than `RuntimeError: error 3`.
    !!
-   !! A RING, not a single last-error slot: the P0 review (finding F2) found
-   !! that at ~23 sites an outer `configure_ocean_*` wrapper calls an inner
-   !! procedure with `ierr=` unconditionally, so the inner SPECIFIC sentence
-   !! (e.g. a NetCDF dimension-mismatch message) is immediately followed by
-   !! an outer GENERIC one. A single slot keeps only the last write and loses
-   !! the specific sentence; the ring keeps both, in push order, so a caller
-   !! renders index 0 (most recent = deepest/most specific push) as the
-   !! headline message.
+   !! A RING, not a single last-error slot: at ~23 sites an outer `configure_ocean_*` wrapper
+   !! calls an inner procedure with `ierr=` unconditionally, so the inner SPECIFIC sentence (e.g.
+   !! a NetCDF dimension-mismatch message) is immediately followed by an outer GENERIC one.  A
+   !! single slot would keep only the last write; the ring keeps both in push order, so a caller
+   !! renders index 0 (most recent = deepest/most specific push) as the headline message.
    !!
-   !! `fail(msg, ierr, code)` (below) is the single entry point that replaces
-   !! the hand-written `logger%error(msg)` + `if (present(ierr)) then; ierr =
-   !! code; return; else; error stop msg; end if` triple that P0 scattered
-   !! across ~99 call sites. It ALWAYS pushes `msg` to the ring and logs it
-   !! (unchanged behaviour for anyone still reading the buffered log), then:
-   !! `ierr` present -> sets `ierr = code` and returns to the caller (which
-   !! must itself `return` immediately — this routine cannot return from ITS
-   !! caller); `ierr` absent -> `error stop msg`, so the abort text and the
-   !! ring both carry the SAME specific message (previously these could
-   !! diverge: the `error stop` text was often a shorter, separately
-   !! hand-written string).
+   !! `fail(msg, ierr, code)` (below) is the single entry point replacing the hand-written
+   !! `logger%error(msg)` + `if (present(ierr)) then; ierr = code; return; else; error stop msg;
+   !! end if` triple.  It ALWAYS pushes `msg` to the ring and logs it, then: `ierr` present ->
+   !! sets `ierr = code` and returns to the caller (which must itself `return` immediately; this
+   !! routine cannot return from ITS caller); `ierr` absent -> `error stop msg`, so the abort text
+   !! and the ring carry the SAME specific message.
    !!
-   !! Cleared at the top of every `bind(c)` entry point in `rdb_ocean_api`
-   !! that begins a fresh operation, so a stale message from a previous call
-   !! never masquerades as the cause of a later, unrelated one.
+   !! Cleared at the top of every `bind(c)` entry point in `rdb_ocean_api` that begins a fresh
+   !! operation, so a stale message never masquerades as the cause of a later, unrelated one.
    use pic_logger, only: logger => global_logger
    implicit none
    private
@@ -42,8 +31,7 @@ module rdb_error_ring
    public :: error_ring_count
 
    integer, parameter, public :: ERROR_RING_SLOTS = 16
-      !! Comfortably deeper than the deepest `ierr=` threading chain on the
-      !! create() path (a handful of frames at most).
+      !! Deeper than the deepest `ierr=` threading chain on the create() path (a handful of frames).
    integer, parameter, public :: ERROR_RING_MSG_LEN = 512
       !! Matches the C-ABI buffer contract documented at
       !! `rdb_ocean_last_error` (`include/rdb_ocean.h`).
@@ -80,9 +68,8 @@ contains
    end function error_ring_count
 
    pure function error_ring_get(i) result(msg)
-      !! Message at ring-relative index `i` (0 = most recent, 1 =
-      !! next-most-recent, ...). Empty string if `i` is out of
-      !! `[0, error_ring_count())`.
+      !! Message at ring-relative index `i` (0 = most recent, 1 = next-most-recent, ...).  Empty
+      !! string if `i` is outside `[0, error_ring_count())`.
       integer, intent(in) :: i
       character(len=ERROR_RING_MSG_LEN) :: msg
 
@@ -98,10 +85,9 @@ contains
    end function error_ring_get
 
    subroutine fail(msg, ierr, code)
-      !! Push `msg` to the error ring, log it (unchanged behaviour), then
-      !! either set `ierr = code` and return (caller must `return`
-      !! immediately after this call) or `error stop msg` when `ierr` is
-      !! absent. See the module docstring for the full contract.
+      !! Push `msg` to the error ring, log it, then either set `ierr = code` and return (the caller
+      !! must `return` immediately after this call) or `error stop msg` when `ierr` is absent.  See
+      !! the module docstring for the full contract.
       character(len=*), intent(in) :: msg
       integer, intent(out), optional :: ierr
       integer, intent(in) :: code

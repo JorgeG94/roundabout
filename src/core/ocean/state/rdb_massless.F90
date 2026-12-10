@@ -18,11 +18,10 @@ module rdb_massless
    !! the first massive layer beneath; a trailing bed run folds into the last
    !! massive layer above.
    !!
-   !! GPU NOTE: `!$acc routine seq`, callable cross-module from the kappa-shear
-   !! `do concurrent` column kernel. NVHPC will NOT inline across the module
-   !! boundary, but these run once per column per compute (thermo cadence), so
-   !! the divergence cost is acceptable. All arrays are fixed-size
-   !! `NZ_STACK_MAX`(+1) explicit-shape locals (no descriptor walk, no alloc).
+   !! GPU NOTE: `!$acc routine seq`, callable cross-module from the kappa-shear `do concurrent`
+   !! column kernel.  NVHPC will NOT inline across the module boundary, but these run once per
+   !! column per compute (thermo cadence), so the call cost is acceptable.  All arrays are
+   !! fixed-size `NZ_STACK_MAX`(+1) explicit-shape locals (no descriptor walk, no alloc).
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_DIV_EPS
 #else

@@ -1,11 +1,8 @@
 !! Regular lat-lon source -> model T-grid regridding (in-model weights).
 module rdb_regrid_latlon
-   !! Grid-agnostic regridding library: builds bilinear or first-order
-   !! conservative weights from a regular lat-lon SOURCE grid onto the
-   !! model's T-grid, stored in an ELL (padded-stencil) layout, and applies
-   !! them with one device kernel. No input knob, no engine wiring here
-   !! -- bit-identity by construction; the engine-side selector knobs
-   !! (`states_regrid`/`fluxes_regrid`/...) are added by a later PR.
+   !! Grid-agnostic regridding library: builds bilinear or first-order conservative weights from a
+   !! regular lat-lon SOURCE grid onto the model's T-grid, stored in an ELL (padded-stencil)
+   !! layout, and applies them with one device kernel.  No input knob and no engine wiring here.
    !!
    !! References: Jones, P. W. (1999), "First- and Second-Order Conservative
    !! Remapping Schemes for Grids in Spherical Coordinates", Monthly Weather
@@ -29,14 +26,12 @@ module rdb_regrid_latlon
    public :: regrid_window
 
    integer, parameter :: REGRID_NMAX_CAP = 512
-      !! Fail-loud ceiling on the per-cell stencil size `nmax` (and the size
-      !! of the builder's per-cell candidate list): a 4-degree target on a
-      !! TL319-like (~0.5625-degree) source needs ~64 source cells inside one
-      !! conservative polygon's bounding box, a 1-degree target 9-12, but a
-      !! tripolar-cap target cell that reaches the pole spans tens of
-      !! degrees of longitude and needs a few hundred (the 1-degree OM_1deg
-      !! mosaic against TL319: up to ~250).  Exceeding it is always `ierr`,
-      !! never a silent truncation of the accumulated area.
+      !! Fail-loud ceiling on the per-cell stencil size `nmax` (and the builder's per-cell candidate
+      !! list).  A 4-degree target on a TL319-like (~0.5625-degree) source needs ~64 source cells
+      !! in one conservative polygon's bounding box, a 1-degree target 9-12, but a tripolar-cap
+      !! target cell reaching the pole spans tens of degrees of longitude and needs up to ~250
+      !! (1-degree OM_1deg mosaic against TL319).  Exceeding it is always `ierr`, never a silent
+      !! truncation of the accumulated area.
 
    integer, parameter :: REGRID_POLY_MAXV = 24
       !! Max vertex count carried through the Sutherland-Hodgman clip
@@ -862,7 +857,7 @@ contains
    end subroutine regrid_apply_2d
 
    pure subroutine regrid_window(wts, j_lo, nsy)
-      !! Getter for the C2c reader hyperslab `(1, j_lo, nlon, nsy)`.
+      !! Getter for the source-window hyperslab `(1, j_lo, nlon, nsy)` handed to the data reader.
       type(regrid_weights_t), intent(in) :: wts
       integer, intent(out) :: j_lo, nsy
       j_lo = wts%j_lo

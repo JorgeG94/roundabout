@@ -1,33 +1,27 @@
 !! Chlorophyll-dependent penetrating-shortwave optics (Manizza et al. 2005).
 module rdb_ocean_sw_chl
-   !! Consumer of the shared NetCDF reader that turns a monthly surface
-   !! chlorophyll climatology into the per-column, per-band shortwave
-   !! opacities `ocean_surface_flux_t%sw_kappa` (Manizza et al. 2005,
+   !! Turns a monthly surface chlorophyll climatology (shared NetCDF reader) into the per-column,
+   !! per-band shortwave opacities `ocean_surface_flux_t%sw_kappa` (Manizza et al. 2005,
    !! GRL 32, L05603):
    !!
    !!   kappa_n = a_n + b_n * chl**p_n         [m-1], uniform in depth,
    !!
-   !! land columns carry `sw_opacity_land`.  The band split
-   !! (`sw_band_fractions`) and the N-band transmission
-   !! (`sw_transmission_nb`) live in `rdb_ocean_surface_flux`, so the
-   !! deposition kernel, the KPP `B_0` coupling and the EPBL SW ledger all
-   !! read one definition.
+   !! land columns carry `sw_opacity_land`.  The band split (`sw_band_fractions`) and the N-band
+   !! transmission (`sw_transmission_nb`) live in `rdb_ocean_surface_flux`, so the deposition
+   !! kernel, the KPP `B_0` coupling and the EPBL SW ledger read one definition.
    !!
-   !! **Two-call contract**, as `rdb_ocean_data_forcing`: `sw_chl_configure`
-   !! runs once in the configure phase BEFORE `ocean_state_enter_data`
-   !! (registration opens the file and allocates the reader brackets);
-   !! `sw_chl_apply` runs once per outer step right after
-   !! `ocean_data_input_update_all(t)`; it exchanges the chlorophyll seam
-   !! ghosts (MPI / periodic wrap / tripolar fold) so a decomposed run is
-   !! bitwise the one-rank run.  The chlorophyll destination
-   !! (`sf%sw_chl_field`) and the opacity array are mapped by the
-   !! surface-flux slot, so this slot adds no `enter_data` term.
+   !! **Two-call contract**, as `rdb_ocean_data_forcing`: `sw_chl_configure` runs once in the
+   !! configure phase BEFORE `ocean_state_enter_data` (it opens the file and allocates the reader
+   !! brackets); `sw_chl_apply` runs once per outer step right after
+   !! `ocean_data_input_update_all(t)` and exchanges the chlorophyll seam ghosts (MPI / periodic
+   !! wrap / tripolar fold) so a decomposed run is bitwise the one-rank run.  `sf%sw_chl_field`
+   !! and the opacity array are mapped by the surface-flux slot, so this slot adds no
+   !! `enter_data` term.
    !!
-   !! **Time axis.**  The climatology is read `DATA_TIME_CYCLIC` with a
-   !! 365-day period; model `t = 0` is taken as the start of the file's
-   !! year (day 0), so the first record (mid-January) is reached at about
-   !! day 14.  **Floor.**  Chlorophyll is floored at `SW_CHL_FLOOR` before
-   !! the power so land / fill values (negative) and zeros are defined.
+   !! **Time axis.**  Read `DATA_TIME_CYCLIC` with a 365-day period; model `t = 0` is the start of
+   !! the file's year, so the first record (mid-January) is reached at about day 14.
+   !! **Floor.**  Chlorophyll is floored at `SW_CHL_FLOOR` before the power so land / fill values
+   !! (negative) and zeros are defined.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_config, only: ocean_thermo_config_t, MAX_SW_BANDS
@@ -69,10 +63,9 @@ module rdb_ocean_sw_chl
 contains
 
    subroutine sw_chl_configure(cfg, reader, grid, sf, this, ierr)
-      !! Seed the N-band state on `sf` and register the chlorophyll field.
-      !! No-op unless `cfg%sw_scheme == "manizza05"`.  Fails loud (via
-      !! `ierr` when present) on a missing file / variable, a bad
-      !! `sw_pen_frac`, or a band beyond 3 without its own coefficients.
+      !! Seed the N-band state on `sf` and register the chlorophyll field.  No-op unless
+      !! `cfg%sw_scheme == "manizza05"`.  Fails loud (via `ierr` when present) on a missing
+      !! file / variable, a bad `sw_pen_frac`, or a band beyond 3 without its own coefficients.
       type(ocean_thermo_config_t), intent(in) :: cfg
       type(ocean_data_input_t), intent(inout) :: reader
       type(hgrid_t), intent(in) :: grid
@@ -133,9 +126,8 @@ contains
    end subroutine sw_chl_configure
 
    subroutine sw_chl_apply(this, reader, grid, wet_mask, sf, bc, t)
-      !! Blend the chlorophyll bracket for time `t` into
-      !! `sf%sw_chl_field` and refresh every band's opacity.  Call right
-      !! after `ocean_data_input_update_all(t)`.
+      !! Blend the chlorophyll bracket for time `t` into `sf%sw_chl_field` and refresh every
+      !! band's opacity.  Call right after `ocean_data_input_update_all(t)`.
       type(ocean_sw_chl_t), intent(in) :: this
       type(ocean_data_input_t), intent(in) :: reader
       type(hgrid_t), intent(in) :: grid
@@ -148,10 +140,9 @@ contains
       if (.not. this%active) return
       call ocean_data_input_update_2d(reader, this%id_chl, t, grid%nx_total, grid%ny_total, &
                                       sf%sw_chl_field)
-      ! The windowed read fills physical cells only; the deposition kernel and
-      ! the KPP/EPBL SW terms run over the full array, so the seam ghosts are
-      ! EXCHANGED (never extrapolated) before the opacities are derived.  On
-      ! one rank without periodicity this is a no-op (ghosts stay at the floor).
+      ! The windowed read fills physical cells only, but the deposition kernel and the KPP/EPBL SW
+      ! terms run over the full array, so the seam ghosts are EXCHANGED (never extrapolated)
+      ! before the opacities are derived (a no-op on one non-periodic rank).
       call ocean_halo_exchange_centre_field(sf%sw_chl_field, grid, bc)
       call sw_chl_fill_kappa(this, grid%nx_total, grid%ny_total, wet_mask, &
                              sf%sw_chl_field, sf%sw_kappa)

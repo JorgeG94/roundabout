@@ -1,16 +1,14 @@
 !! Equilibrium-tide astronomy generator (mean longitudes, equilibrium
 !! arguments, nodal corrections, constituent catalog).
 module rdb_ocean_tide_astro
-   !! Clean-room astronomy for the equilibrium (astronomical) body-force
-   !! tide.  Computes the four mean longitudes (moon `s`, sun `h`, lunar
-   !! perigee `p`, ascending node `N`) from Schureman's polynomials, the
-   !! per-constituent equilibrium argument `V_c` (with the load-bearing
-   !! ±pi/2 diurnal signs), and the slowly-varying nodal amplitude/phase
-   !! corrections `f_c(N)`, `u_c(N)`.  Host-side scalar generator — called
-   !! once at init (to bake the ref-date offset into `phase0`) and once per
-   !! outer step (to advance the running argument); NOT a device kernel.
+   !! Clean-room astronomy for the equilibrium (astronomical) body-force tide: the four mean
+   !! longitudes (moon `s`, sun `h`, lunar perigee `p`, ascending node `N`) from Schureman's
+   !! polynomials, the per-constituent equilibrium argument `V_c` (with the load-bearing
+   !! ±pi/2 diurnal signs), and the slowly-varying nodal amplitude/phase corrections
+   !! `f_c(N)`, `u_c(N)`.  Host-side scalar generator, called once at init (to bake the
+   !! ref-date offset into `phase0`) and once per outer step; NOT a device kernel.
    !!
-   !! References (the recipe is built from these, not from any model source):
+   !! References:
    !!   * Doodson (1921), Proc. R. Soc. Lond. A 100.
    !!   * Schureman (1958), "Manual of harmonic analysis and prediction of
    !!     tides", US C&GS Spec. Pub. 98 (mean-longitude polynomials; the

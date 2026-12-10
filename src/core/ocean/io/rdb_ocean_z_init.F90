@@ -1,50 +1,36 @@
-!! Z-level T/S initial-condition overlay (capability A2).
+!! Z-level T/S initial-condition overlay.
 module rdb_ocean_z_init
-   !! Puts a GEOPOTENTIAL T(z)/S(z) profile onto the seeded layer
-   !! centres (`[ocean.zinit]`) and writes the multilayer tracer slots
-   !! as `c = value`.  Two sources, `[ocean.zinit] source`:
+   !! Puts a GEOPOTENTIAL T(z)/S(z) profile onto the seeded layer centres (`[ocean.zinit]`) and
+   !! writes the multilayer tracer slots as `c = value`.  Two sources, `[ocean.zinit] source`:
    !!
-   !!   * `"file"` (default) — reads pre-regridded T + S from a
-   !!     model-grid NetCDF and interpolates linearly in depth.
-   !!     File is PRE-REGRIDDED to `nx_phys x ny_phys` — no in-core
-   !!     horizontal interpolation.  Vertical interp is
-   !!     point-linear-in-depth, constant extrapolation beyond the source
-   !!     range.  Dry columns (`wet_mask <= 0`) get the input
-   !!     `land_fill_t/_s` constants.  Interior cells only — ghosts keep
-   !!     whatever the analytical IC seeded, because the file carries no
-   !!     data for them.
-   !!   * `"linear"` — an ANALYTIC affine profile,
-   !!     `T(z) = lin_t_ref + lin_dt_dz*z` (and the salinity twin) with
-   !!     `z` the GEOPOTENTIAL height, positive UP, zero at the `z = 0`
-   !!     datum, i.e. `z = -z_ctr`.  Needs no file, so it fills the FULL
-   !!     array INCLUDING ghosts and land columns (the analytic formula
-   !!     is defined everywhere — same reasoning as the formula
-   !!     bathymetry setters, and it keeps a wall-adjacent EOS
-   !!     evaluation off the `rho_0` fallback).  This is the profile an
-   !!     idealised ice-shelf cavity needs: `[tracer] T_init_surface`
-   !!     / `T_init_bottom` are linear in LAYER INDEX, which under a
-   !!     terrain-following coordinate with a SLOPING lid tilts the
-   !!     isopycnals with the coordinate and is therefore NOT a state of
+   !!   * `"file"` (default): reads pre-regridded T + S from a model-grid NetCDF (PRE-REGRIDDED to
+   !!     `nx_phys x ny_phys`; no in-core horizontal interpolation) and interpolates
+   !!     point-linearly in depth, with constant extrapolation beyond the source range.  Dry
+   !!     columns (`wet_mask <= 0`) get the input `land_fill_t/_s` constants.  Interior cells
+   !!     only: ghosts keep the analytical IC, because the file carries no data for them.
+   !!   * `"linear"`: an ANALYTIC affine profile, `T(z) = lin_t_ref + lin_dt_dz*z` (and the
+   !!     salinity twin) with `z` the GEOPOTENTIAL height, positive UP, zero at the `z = 0`
+   !!     datum, i.e. `z = -z_ctr`.  Needs no file, so it fills the FULL array INCLUDING ghosts
+   !!     and land columns (the formula is defined everywhere, like the formula bathymetry
+   !!     setters, and it keeps a wall-adjacent EOS evaluation off the `rho_0` fallback).  An
+   !!     idealised ice-shelf cavity needs this profile: `[tracer] T_init_surface` /
+   !!     `T_init_bottom` are linear in LAYER INDEX, which under a terrain-following coordinate
+   !!     with a SLOPING lid tilts the isopycnals with the coordinate, so it is NOT a state of
    !!     rest.
    !!
    !! ### Depth is measured from `z = 0`, not from the column top
    !!
-   !! `build_z_ctr` takes the geopotential depth of the column TOP
-   !! (`z_top`, positive-down) and adds the thickness above each layer
-   !! centre.  In the open ocean `z_top = 0` and this is the free-surface
-   !! datum.  Under an ice shelf the water column starts `z_draft` metres
-   !! down, so `z_top = metrics%z_draft(i,j)`; without it a geopotential
-   !! profile lands `z_draft` metres too shallow on every shelf column
-   !! and the isopycnals tilt with the ice base.  `z_draft` reaches here
-   !! as an OPTIONAL ghosted `(nx_total, ny_total)` argument: absent (the
-   !! no-cavity path) is `z_top = 0` and bit-identical to the original.
+   !! `build_z_ctr` takes the geopotential depth of the column TOP (`z_top`, positive-down) and
+   !! adds the thickness above each layer centre.  In the open ocean `z_top = 0` (the
+   !! free-surface datum).  Under an ice shelf the water column starts `z_draft` metres down, so
+   !! `z_top = metrics%z_draft(i,j)`; without it a geopotential profile lands `z_draft` metres
+   !! too shallow on every shelf column and the isopycnals tilt with the ice base.  `z_draft` is
+   !! an OPTIONAL ghosted `(nx_total, ny_total)` argument; absent (no cavity) means `z_top = 0`.
    !!
-   !! Runs at seed time, HOST-side, BEFORE `ocean_state_enter_data`, so
-   !! it uses plain host `do` loops (NOT `do concurrent`); the later
-   !! enter_data copies the host-resident arrays up.  The module is only
-   !! compiled with `RDB_ENABLE_NETCDF=ON` (the file reader needs it), so
-   !! the `"linear"` source currently inherits that build requirement
-   !! even though it opens nothing.
+   !! Runs at seed time, HOST-side, BEFORE `ocean_state_enter_data`, so it uses plain host `do`
+   !! loops (NOT `do concurrent`); the later enter_data copies the host arrays up.  The module is
+   !! compiled only with `RDB_ENABLE_NETCDF=ON` (the file reader needs it), so the `"linear"`
+   !! source inherits that build requirement even though it opens nothing.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_config, only: ocean_zinit_config_t
@@ -71,31 +57,25 @@ module rdb_ocean_z_init
 contains
 
    subroutine seed_ts_from_zfile(ms, grid, cfg, ierr, z_draft, to_cons_abs)
-      !! Read T/S from the configured z-level NetCDF and overwrite the
-      !! tracer slots with the depth-interpolated profiles.  Wet columns
-      !! interpolate; dry columns get the input land-fill constants.
-      !! Must be called AFTER bathymetry, the uniform `h_layer` seed, and
-      !! `wet_mask` are in place.  Takes the multilayer slot directly (not
-      !! the full ocean state) to avoid a circular dependency.
+      !! Read T/S from the configured z-level NetCDF and overwrite the tracer slots with the
+      !! depth-interpolated profiles.  Wet columns interpolate; dry columns get the input
+      !! land-fill constants.  Must be called AFTER bathymetry, the uniform `h_layer` seed and
+      !! `wet_mask` are in place.  Takes the multilayer slot directly (not the full ocean state)
+      !! to avoid a circular dependency.
       type(multilayer_state_t), intent(inout) :: ms
       type(hgrid_t), intent(in) :: grid
       type(ocean_zinit_config_t), intent(in) :: cfg
       integer, intent(out), optional :: ierr
-         !! Non-zero on a malformed/mismatched z-level IC file when
-         !! present; absent behaves as today (`error stop`).
+         !! Non-zero on a malformed/mismatched z-level IC file when present; absent => `error stop`.
       real(wp), intent(in), optional :: z_draft(:, :)
-         !! Ice-base depth (m, positive-down, `>= 0`), FULL ghosted
-         !! `(nx_total, ny_total)` shape — `metrics%z_draft`.  The
-         !! geopotential depth of every layer centre is measured from
-         !! `z = 0`, so the column top sits at `z_draft` under a shelf.
-         !! Absent ⇒ `z_top = 0` (open ocean), bit-identical to the
-         !! pre-cavity behaviour.
+         !! Ice-base depth (m, positive-down, `>= 0`), FULL ghosted `(nx_total, ny_total)` shape
+         !! (`metrics%z_draft`).  Layer-centre depths are measured from `z = 0`, so the column top
+         !! sits at `z_draft` under a shelf.  Absent => `z_top = 0` (open ocean).
       logical, intent(in), optional :: to_cons_abs
-         !! `.true.` converts the interpolated WET-column theta / SP to
-         !! Conservative Temperature / Absolute Salinity before they are
-         !! stored (`convert_pot_prac_to_cons_abs`: SA first, then CT from
-         !! the converted SA).  The conversion acts on T and S, never on
-         !! `c`.  Absent / `.false.` is bit-identical to before.
+         !! `.true.` converts the interpolated WET-column theta / SP to Conservative Temperature /
+         !! Absolute Salinity before they are stored (`convert_pot_prac_to_cons_abs`: SA first,
+         !! then CT from the converted SA).  Acts on T and S, never on `c`.  Absent / `.false.`
+         !! leaves them as read.
 
       integer :: ncid, ng, nx, ny, nz_ml, nz_src, local_ierr
       integer :: idx_S, idx_T, i, j, k
@@ -129,11 +109,9 @@ contains
       call nc_open_read(trim(cfg%file), ncid, ierr=local_ierr)
       if (.not. zinit_io_ok(local_ierr, ierr)) return
 
-      ! Locate the three variables: input override then name-fallbacks.
-      ! ierr threaded down ONLY when THIS routine's own ierr is present:
-      ! otherwise find_var/read_dims must keep reaching their own
-      ! `error stop` (specific text) rather than the generic wrapper
-      ! message below (P0.1 review F2).
+      ! Locate the three variables: input override then name-fallbacks.  `ierr` is threaded down
+      ! ONLY when THIS routine's own `ierr` is present, so find_var/read_dims otherwise reach their
+      ! own `error stop` (specific text) rather than the generic wrapper message below.
       if (present(ierr)) then
          call find_var(ncid, cfg%t_var, &
                        [character(len=16) :: "temp", "T", "temperature"], "temperature", t_varid, &
@@ -171,8 +149,7 @@ contains
                        [character(len=16) :: "z_src", "z", "depth", "lev"], "source axis", z_varid)
       end if
 
-      ! Validate dims + determine the storage-order permutation against
-      ! the model grid; error-stops on mismatch.
+      ! Validate dims + determine the storage-order permutation against the model grid.
       if (present(ierr)) then
          call read_dims(ncid, t_varid, grid, nz_src, needs_transpose, ierr=local_ierr)
          if (local_ierr /= 0) then
@@ -208,13 +185,11 @@ contains
       if (.not. zinit_io_ok(local_ierr, ierr, ncid)) return
       call nc_close(ncid)
 
-      ! Host-side per-column interpolation.  Plain do loops: this runs
-      ! before enter_data, so the arrays are host-resident.
+      ! Host-side per-column interpolation (plain do loops: runs before enter_data).
       do j = 1, ny
          do i = 1, nx
-            ! Layer-centre GEOPOTENTIAL depths (positive-down from z = 0)
-            ! from h_layer, offset by the depth of the column top.
-            ! Bottom-up: k=1 bed (deepest), k=nz_ml surface (shallowest).
+            ! Layer-centre GEOPOTENTIAL depths (positive-down from z = 0) from h_layer, offset by
+            ! the depth of the column top.  Bottom-up: k=1 bed (deepest), k=nz_ml surface.
             z_top = 0.0_wp
             if (have_draft) z_top = z_draft(ng + i, ng + j)
             call build_z_ctr(ms%h_layer(ng + i, ng + j, :), nz_ml, z_top, z_ctr)
@@ -224,9 +199,8 @@ contains
                t_col = cfg%land_fill_t
                s_col = cfg%land_fill_s
             else
-               ! Interp in DEPTH SPACE so the source's ascending
-               ! positive-down order and the model's bottom-up order
-               ! never need reconciling.
+               ! Interp in DEPTH SPACE so the source's ascending positive-down order and the
+               ! model's bottom-up order never need reconciling.
                call interp_column_linear_z(z_src, t_src(i, j, :), nz_src, z_ctr, nz_ml, t_col)
                call interp_column_linear_z(z_src, s_src(i, j, :), nz_src, z_ctr, nz_ml, s_col)
                if (convert) call convert_pot_prac_to_cons_abs(nz_ml, t_col, s_col)
@@ -256,12 +230,11 @@ contains
    end subroutine seed_ts_from_zfile
 
    pure subroutine convert_pot_prac_to_cons_abs(n, t, s)
-      !! In place: potential temperature / practical salinity ->
-      !! Conservative Temperature / Absolute Salinity (IOC/SCOR/IAPSO 2010;
-      !! McDougall & Barker 2011).  ORDER MATTERS: `s` becomes Reference
-      !! Salinity first (`sr_from_sp`, exact parity with ACCESS-OM3, no
-      !! delta-SA atlas), THEN `t = ct_from_pt(SA, theta)` uses that
-      !! already-converted salinity.  Host-side, seed time.
+      !! In place: potential temperature / practical salinity -> Conservative Temperature /
+      !! Absolute Salinity (IOC/SCOR/IAPSO 2010; McDougall & Barker 2011).  ORDER MATTERS: `s`
+      !! becomes Reference Salinity first (`sr_from_sp`, exact parity with ACCESS-OM3, no delta-SA
+      !! atlas), THEN `t = ct_from_pt(SA, theta)` uses that converted salinity.  Host-side, seed
+      !! time.
       integer, intent(in) :: n
       real(wp), intent(inout) :: t(n)
          !! In: theta (degC).  Out: CT (degC).
@@ -276,16 +249,12 @@ contains
    end subroutine convert_pot_prac_to_cons_abs
 
    pure subroutine build_z_ctr(h_layer, nz_ml, z_top, z_ctr)
-      !! Layer-centre GEOPOTENTIAL depths (positive-down from the `z = 0`
-      !! datum) from a column of layer thicknesses.  Bottom-up: k=1 bed,
-      !! k=nz_ml surface.
+      !! Layer-centre GEOPOTENTIAL depths (positive-down from the `z = 0` datum) from a column of
+      !! layer thicknesses.  Bottom-up: k=1 bed, k=nz_ml surface.
       !! `z_ctr(k) = z_top + sum_{k'=k+1..nz_ml} h(k') + 0.5*h(k)`.
       !!
-      !! `z_top` is the depth of the TOP of the water column: `0` in the
-      !! open ocean (the free-surface datum), `z_draft(i,j)` under an ice
-      !! shelf.  Passing `0` reproduces the pre-cavity arithmetic
-      !! bit-for-bit — `above` starts at `z_top` and the very first
-      !! addition is `0 + 0.5*h`, the same expression as before.
+      !! `z_top` is the depth of the TOP of the water column: `0` in the open ocean (the
+      !! free-surface datum), `z_draft(i,j)` under an ice shelf.
       integer, intent(in) :: nz_ml
       real(wp), intent(in) :: h_layer(nz_ml)
       real(wp), intent(in) :: z_top
@@ -294,9 +263,8 @@ contains
       integer :: k
       real(wp) :: above
 
-      ! Accumulate from the surface (k=nz_ml) downward.  `above` holds
-      ! the depth of the top of layer k: the column-top depth plus the
-      ! total thickness of all layers shallower than k.
+      ! Accumulate from the surface (k=nz_ml) downward.  `above` holds the depth of the top of
+      ! layer k: the column-top depth plus the total thickness of all shallower layers.
       above = z_top
       do k = nz_ml, 1, -1
          z_ctr(k) = above + 0.5_wp*h_layer(k)
@@ -305,11 +273,9 @@ contains
    end subroutine build_z_ctr
 
    pure function draft_shape_ok(z_draft, ms) result(ok)
-      !! True iff `z_draft` is the FULL ghosted `(nx_total, ny_total)`
-      !! array the seeders index with `(ng+i, ng+j)` — i.e. it matches
-      !! `h_layer`'s horizontal extent.  Guards the `(1, 1)` placeholder
-      !! `ocean_metrics_t` allocates when the cavity is off from ever
-      !! being read as a field.
+      !! True iff `z_draft` is the FULL ghosted `(nx_total, ny_total)` array the seeders index
+      !! with `(ng+i, ng+j)`, i.e. matches `h_layer`'s horizontal extent.  Keeps the `(1, 1)`
+      !! placeholder `ocean_metrics_t` allocates when the cavity is off from being read as a field.
       real(wp), intent(in) :: z_draft(:, :)
       type(multilayer_state_t), intent(in) :: ms
       logical :: ok
@@ -319,13 +285,11 @@ contains
    end function draft_shape_ok
 
    pure elemental function linear_in_z(v_ref, dv_dz, z_depth) result(v)
-      !! Affine profile `v(z) = v_ref + dv_dz*z` evaluated at
-      !! geopotential height `z = -z_depth`, i.e.
-      !! `v = v_ref - dv_dz*z_depth`.
+      !! Affine profile `v(z) = v_ref + dv_dz*z` evaluated at geopotential height `z = -z_depth`,
+      !! i.e. `v = v_ref - dv_dz*z_depth`.
       !!
-      !! `z` is positive UP with the origin at the `z = 0` datum, which
-      !! is the convention `[ocean.ic] eady_dT_dz` already uses.  A
-      !! STABLE thermal column therefore has `dv_dz > 0` for temperature
+      !! `z` is positive UP with the origin at the `z = 0` datum (the convention `[ocean.ic]
+      !! eady_dT_dz` uses).  A STABLE thermal column therefore has `dv_dz > 0` for temperature
       !! (warm on top) and `dv_dz < 0` for salinity (salty at the bed).
       real(wp), intent(in) :: v_ref, dv_dz, z_depth
       real(wp) :: v
@@ -334,30 +298,25 @@ contains
    end function linear_in_z
 
    subroutine seed_ts_linear_z(ms, cfg, ierr, z_draft)
-      !! Seed T and S from the ANALYTIC affine geopotential profiles
-      !! `T(z) = lin_t_ref + lin_dt_dz*z`, `S(z) = lin_s_ref +
-      !! lin_ds_dz*z` (`z` positive UP, zero at the `z = 0` datum),
-      !! sampled at each layer centre's TRUE geopotential depth and
-      !! written as `c = value`.
+      !! Seed T and S from the ANALYTIC affine geopotential profiles `T(z) = lin_t_ref +
+      !! lin_dt_dz*z`, `S(z) = lin_s_ref + lin_ds_dz*z` (`z` positive UP, zero at the `z = 0`
+      !! datum), sampled at each layer centre's TRUE geopotential depth and written as
+      !! `c = value`.
       !!
-      !! Opens no file, so — unlike the NetCDF path — it fills the FULL
-      !! array INCLUDING the ghost rows and the dry columns: the formula
-      !! is defined everywhere, and a ghost column left on some other
-      !! profile is the wall-adjacent spurious-density-jump gotcha
-      !! (CLAUDE.md, "formula bathymetry setters must fill ghost rows").
-      !! There is no `land_fill_t/_s` on this path for the same reason.
+      !! Opens no file, so unlike the NetCDF path it fills the FULL array INCLUDING the ghost rows
+      !! and the dry columns: the formula is defined everywhere, and a ghost column left on some
+      !! other profile is the wall-adjacent spurious-density-jump gotcha (CLAUDE.md, "formula
+      !! bathymetry setters must fill ghost rows").  There is no `land_fill_t/_s` on this path.
       !!
-      !! NOT `pure`: it logs one line reporting what it seeded, matching
-      !! `seed_ts_from_zfile`.  The arithmetic itself is the `pure
-      !! elemental` `linear_in_z`.
+      !! NOT `pure`: it logs one line reporting what it seeded, matching `seed_ts_from_zfile`.
+      !! The arithmetic itself is the `pure elemental` `linear_in_z`.
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_zinit_config_t), intent(in) :: cfg
       integer, intent(out), optional :: ierr
-         !! Non-zero on a malformed `z_draft` when present; absent
-         !! behaves like the rest of the seed path (`error stop`).
+         !! Non-zero on a malformed `z_draft` when present; absent => `error stop`.
       real(wp), intent(in), optional :: z_draft(:, :)
-         !! Ice-base depth (m, positive-down), FULL ghosted
-         !! `(nx_total, ny_total)` shape.  Absent ⇒ open ocean.
+         !! Ice-base depth (m, positive-down), FULL ghosted `(nx_total, ny_total)` shape.  Absent
+         !! => open ocean.
 
       integer :: nxt, nyt, nz_ml, idx_S, idx_T, i, j, k
       real(wp) :: z_ctr(ms%nz_ml)
@@ -417,9 +376,8 @@ contains
    end subroutine seed_ts_linear_z
 
    pure subroutine interp_column_linear_z(z_src, v_src, nz_src, z_ctr, nz_ml, v_out)
-      !! Linear-in-depth interpolation of source profile `v_src` on
-      !! ascending depths `z_src` onto target depths `z_ctr`, with
-      !! CONSTANT extrapolation beyond the source range.  Comparisons in
+      !! Linear-in-depth interpolation of source profile `v_src` on ascending depths `z_src` onto
+      !! target depths `z_ctr`, with CONSTANT extrapolation beyond the source range.  Compared in
       !! depth space so index orientations never need reconciling.
       integer, intent(in) :: nz_src, nz_ml
       real(wp), intent(in) :: z_src(nz_src), v_src(nz_src)
@@ -451,17 +409,15 @@ contains
    end subroutine interp_column_linear_z
 
    subroutine find_var(ncid, override, fallbacks, label, varid, ierr)
-      !! Resolve a variable id: try the input `override` name first
-      !! (when non-blank), then the documented `fallbacks` in order.
-      !! Error-stops with a descriptive message when none is found.
+      !! Resolve a variable id: try the input `override` name first (when non-blank), then the
+      !! documented `fallbacks` in order.  Error-stops with a descriptive message when none is found.
       integer, intent(in) :: ncid
       character(len=*), intent(in) :: override
       character(len=*), intent(in) :: fallbacks(:)
       character(len=*), intent(in) :: label
       integer, intent(out) :: varid
       integer, intent(out), optional :: ierr
-         !! Non-zero when no matching variable is found, when present;
-         !! absent behaves as today (`error stop`).
+         !! Non-zero when no matching variable is found, when present; absent => `error stop`.
 
       integer :: status, n
       character(len=512) :: tried
@@ -494,17 +450,15 @@ contains
    end subroutine find_var
 
    subroutine read_dims(ncid, varid, grid, nz_src, needs_transpose, ierr)
-      !! Validate the T/S variable's dims against the model grid and
-      !! detect whether the file is C-ordered (z, y, x) =>
-      !! `needs_transpose = .true.` (by the first Fortran dim name).
+      !! Validate the T/S variable's dims against the model grid and detect whether the file is
+      !! C-ordered (z, y, x) => `needs_transpose = .true.` (by the first Fortran dim name).
       !! Returns source z-level count `nz_src`; error-stops on mismatch.
       integer, intent(in) :: ncid, varid
       type(hgrid_t), intent(in) :: grid
       integer, intent(out) :: nz_src
       logical, intent(out) :: needs_transpose
       integer, intent(out), optional :: ierr
-         !! Non-zero on a dimensionality/shape mismatch when present;
-         !! absent behaves as today (`error stop`).
+         !! Non-zero on a dimensionality/shape mismatch when present; absent => `error stop`.
 
       integer :: var_ndims
       integer :: var_dimids(3)
@@ -533,9 +487,8 @@ contains
                     "querying T/S dim 3", local_ierr)
       if (.not. zinit_io_ok(local_ierr, ierr, ncid)) return
 
-      ! C-ordered files store temp(x,y,z); Fortran's NetCDF lib reverses
-      ! that to temp(z,y,x) so dim1 is "z".  Fortran-ordered files keep
-      ! dim1 == "x".
+      ! C-ordered files store temp(x,y,z); Fortran's NetCDF lib reverses that to temp(z,y,x), so
+      ! dim1 is "z".  Fortran-ordered files keep dim1 == "x".
       needs_transpose = (trim(d1_name) == "z" .or. trim(d1_name) == "depth" .or. &
                          trim(d1_name) == "lev" .or. trim(d1_name) == "z_src")
 
@@ -561,19 +514,17 @@ contains
 
    subroutine read_field_xyz(ncid, varid, dst, nx, ny, nz_src, needs_transpose, &
                              io, jo, ierr)
-      !! Read this tile's `(nx, ny, nz_src)` window of a 3D T/S variable
-      !! (the file holds the WHOLE grid; the window starts at global cell
-      !! `(io+1, jo+1)`) with a start/count read, permuting from the file's
-      !! Fortran storage order.  On an undecomposed grid the window is the
-      !! whole variable.
+      !! Read this tile's `(nx, ny, nz_src)` window of a 3D T/S variable (the file holds the WHOLE
+      !! grid; the window starts at global cell `(io+1, jo+1)`) with a start/count read, permuting
+      !! from the file's Fortran storage order.  On an undecomposed grid the window is the whole
+      !! variable.
       integer, intent(in) :: ncid, varid, nx, ny, nz_src
       logical, intent(in) :: needs_transpose
       integer, intent(in) :: io, jo
          !! Global offsets of the tile (`grid%i/j_offset_global`).
       real(wp), intent(out) :: dst(nx, ny, nz_src)
       integer, intent(out), optional :: ierr
-         !! Non-zero on a read failure when present; absent behaves as
-         !! today (`error stop`).
+         !! Non-zero on a read failure when present; absent => `error stop`.
 
       integer :: i, j, k
       real(wp), allocatable :: buf(:, :, :)
@@ -604,16 +555,11 @@ contains
    end subroutine read_field_xyz
 
    function zinit_io_ok(local_ierr, ierr, ncid) result(ok)
-      !! Translate a raw `nc_check`-style status (0 = ok) from one of the
-      !! `nc_*` reader calls in `seed_ts_from_zfile`/`read_dims` into the
-      !! caller's `ierr` contract: `.true.` on success; on failure,
-      !! `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is
-      !! present (closing `ncid` first, when given, so a mid-read failure
-      !! does not leak the file handle), or `error stop`s with the SAME
-      !! generic text `nc_check` itself would have used had `ierr` never
-      !! been threaded through — keeps the legacy (no `ierr`) behaviour
-      !! byte-identical while unblocking the `ierr`-present return path
-      !! (F1/F2 of the P0.1 review).
+      !! Translate a raw `nc_check`-style status (0 = ok) from an `nc_*` reader call in
+      !! `seed_ts_from_zfile`/`read_dims` into the caller's `ierr` contract: `.true.` on success;
+      !! on failure `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing
+      !! `ncid` first, when given, so no file handle leaks), or `error stop` with the generic
+      !! text `nc_check` itself would use when `ierr` is absent.
       integer, intent(in) :: local_ierr
       integer, intent(out), optional :: ierr
       integer, intent(in), optional :: ncid
@@ -652,8 +598,8 @@ contains
       ierr = nf90_open(trim(filename), nf90_nowrite, ncid)
       if (ierr /= nf90_noerr) return
 
-      ! Chain queries through `ierr`: first failure short-circuits the
-      ! rest; the file is closed once at the end (no early return).
+      ! Chain queries through `ierr`: the first failure short-circuits the rest; the file is
+      ! closed once at the end (no early return).
       ierr = nf90_inq_varid(ncid, trim(t_var), varid)
       if (ierr == nf90_noerr) then
          ierr = nf90_inquire_variable(ncid, varid, ndims=var_ndims, dimids=var_dimids)
