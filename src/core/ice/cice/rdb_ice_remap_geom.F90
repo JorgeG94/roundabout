@@ -81,46 +81,42 @@ module rdb_ice_remap_geom
    !! in either component, or departure points that cross (`DR` not east of
    !! `DL`), raise `ICE_ERR_TRANSPORT_CFL` (the reference checks only one
    !! sign, against the wrong length); outputs are then unspecified.
-   !! (Regression, device: where the symmetry of a state demands a zero corner velocity (a bipole, the centre vertex
-   !! of a symmetric domain) the FMA-contracted device build leaves `+-1e-20`; a departure point then sits on a side
-   !! line with an ordinate of the opposite sign to the other, and the computed axis crossing of `DL-DR` can fall one
-   !! ulp OUTSIDE the bracket `[xdl, xdr]` it lies in.  The crossing is therefore held to that bracket, the
-   !! opposite-sides test is a pair of sign tests (not a product, which underflows), and every decision of the table
-   !! reads one evaluation of each ordinate, so the branches stay exclusive and exhaustive whatever the rounding;
-   !! `test_cice_remap_geom` `degenerate_corners_device_vs_host`.)
-   !! (Regression: a departure point a hair off a cell side puts the axis crossing `IC`
-   !! of `DL-DR` ON the corner after rounding; the pinned-crossing tests of the edge flux
-   !! adjustment are closed intervals, `xcl <= xic < 0` and `0 <= xic <= xcr`, so such an
-   !! edge is adjusted instead of falling through unadjusted, `test_cice_remap_flux`.)
-   !! (Regression: a nearly stagnant edge.  One corner at rest, the other displaced by `1e-9` cells along the edge
-   !! and `1e-11` across it, nothing prescribed: the adjustment puts the shifted midpoint on the far side of the
-   !! axis, and both segments to it are flatter than `puny`.  The reference then takes their axis crossings as 0,
-   !! which is not on the segment whose end sits ON the axis at the corner, so the triangle it bounds came out a
-   !! quarter of its size and the sum missed the prescribed area by `1.06e-12` cell areas (ten times the check) on
-   !! day 2 of a global 1-degree run.  `shifted_crossing` returns the crossing of a flat segment that does cross;
-   !! `test_cice_remap_geom` `flat_shifted_midpoint_crossing`.)
-   !! (Regression: a departure point one or two ulp OUTSIDE the column.  It is moved to the side line, the other
-   !! point has an ordinate of round-off size and the opposite sign, and the axis crossing of `DL-DR`, held to the
-   !! bracket of the points before the move, stays that ulp past the corner: neither pinned-crossing test is true
-   !! and the edge kept the unadjusted area (a miss of up to `2e-4` cell areas with a prescribed area `0.1 %` off the
-   !! swept one).  Once the moved points are on opposite sides the crossing is held to the column, so the
-   !! unadjusted branch is not reached; found by a random scan of the table, not from a model run;
-   !! `test_cice_remap_geom` `pinned_crossing_past_the_corner`.)
-   !! (Known limit, not changed: an ill-conditioned pinned shift.  With the departure points on opposite sides of
-   !! the edge and one of them displaced MORE THAN HALF A CELL along it (`DR` left of the edge midpoint, or `DL`
-   !! right of it), the pinned crossing lies next to that point; the base `w2` of the triangle the shifted midpoint
-   !! closes is then tiny, and any difference between the prescribed and the swept area throws the midpoint far out.
-   !! Example: north edge, `DL - CL = (0, -0.3)`, `DR - CR = (-0.55, 1e-5)`, prescribed area `1.001` times the swept
-   !! one: a vertex `5.7` cells out, so the edge is refused with the fatal `ICE_ERR_TRANSPORT_CFL` (its sum closes).
-   !! A difference of that size is normal, not an inconsistency: the prescribed area is the FACE velocity times the
-   !! edge length and the step (`remap_edge_areas`), the swept one comes from the CORNER velocities.  Measured on
-   !! the scalar table, 2 million random edges per row, the four displacement components uniform within a bound: none
-   !! refused with the bound at `0.3`, `0.45` or `0.5` cells and a relative area difference up to `1e-2`; with it at
-   !! `0.6` cells, 0 at `1e-4`, 1 at `1e-3` and 63 at `1e-2`.  The condition is thus an ice Courant number above one
-   !! half along an edge: at `1 m/s` that takes a step of `30000 s` on a `60 km` cell and of `2500 s` on a `5 km` one
-   !! (about the smallest of a 25 km tripolar grid), against the `1800 s` of the 1-degree global case
-   !! (`1 m/s x 1800 s / 60 km = 0.03`), so it is out of reach of the global cases.  Lifting it means conditioning
-   !! the pin when `w2` is tiny against the segment, or falling back to the unpinned shift there; neither is done.)
+   !! **Rounding guards** (each pinned by a `test_cice_remap_geom` / `test_cice_remap_flux` case).
+   !!  - Where the symmetry of a state demands a zero corner velocity (a bipole, the centre vertex of a
+   !!    symmetric domain) an FMA-contracted device build leaves `+-1e-20`, so a departure point sits on
+   !!    a side line with an ordinate of the opposite sign to the other and the computed axis crossing
+   !!    of `DL-DR` can fall one ulp OUTSIDE the bracket `[xdl, xdr]`.  The crossing is held to that
+   !!    bracket, the opposite-sides test is a pair of sign tests (not a product, which underflows), and
+   !!    every decision of the table reads one evaluation of each ordinate, so the branches stay
+   !!    exclusive and exhaustive whatever the rounding (`degenerate_corners_device_vs_host`).
+   !!  - The pinned-crossing tests of the edge flux adjustment are closed intervals, `xcl <= xic < 0`
+   !!    and `0 <= xic <= xcr`, so a departure point a hair off a cell side that puts the crossing `IC`
+   !!    ON the corner after rounding is still adjusted (`test_cice_remap_flux`).
+   !!  - A nearly stagnant edge (one corner at rest, the other displaced by `1e-9` cells along the edge
+   !!    and `1e-11` across it, nothing prescribed) puts the adjusted midpoint on the far side of the
+   !!    axis with both segments to it flatter than `puny`.  The reference takes their axis crossings as
+   !!    0, which is not on the segment whose end sits ON the axis, and the sum misses the prescribed
+   !!    area; `shifted_crossing` returns the crossing of a flat segment that does cross
+   !!    (`flat_shifted_midpoint_crossing`).
+   !!  - A departure point one or two ulp OUTSIDE the column is moved to the side line; the other point
+   !!    has an ordinate of round-off size and the opposite sign, and the crossing held to the bracket
+   !!    of the points before the move stays that ulp past the corner, so neither pinned-crossing test
+   !!    is true and the edge keeps the unadjusted area.  Once the moved points are on opposite sides
+   !!    the crossing is held to the column (`pinned_crossing_past_the_corner`).
+   !!
+   !! **Known limit: an ill-conditioned pinned shift.**  With the departure points on opposite sides of
+   !! the edge and one of them displaced MORE THAN HALF A CELL along it (`DR` left of the edge
+   !! midpoint, or `DL` right of it), the pinned crossing lies next to that point; the base `w2` of the
+   !! triangle the shifted midpoint closes is then tiny, and any difference between the prescribed and
+   !! the swept area throws the midpoint far out.  Example: north edge, `DL - CL = (0, -0.3)`, `DR - CR
+   !! = (-0.55, 1e-5)`, prescribed area `1.001` times the swept one: a vertex `5.7` cells out, so the
+   !! edge is refused with the fatal `ICE_ERR_TRANSPORT_CFL` (its sum closes).  A difference of that
+   !! size is normal: the prescribed area is the FACE velocity times the edge length and the step
+   !! (`remap_edge_areas`), the swept one comes from the CORNER velocities.  The condition is an ice
+   !! Courant number above one half along an edge: at `1 m/s` a step of `30000 s` on a `60 km` cell or
+   !! `2500 s` on a `5 km` one, against `1800 s` on the 1-degree global grid (Courant `0.03`).
+   !! Lifting it means conditioning the pin when `w2` is tiny against the segment, or falling back to
+   !! the unpinned shift there; neither is done.
    !!
    !! **The case table.**  The side cells are decided by where the lines
    !! `DL-DM`, `DM-DR` cut the sides `x = -+1/2` and the line `DL-DR` cuts the
@@ -191,7 +187,7 @@ module rdb_ice_remap_geom
    !! edge gets `src = 0`, `area = 0`, `icase = 0`.  With `efa`, an edge whose own
    !! cell has EXACTLY zero area (`earea`/`narea` = 0; a NaN or negative area stays active and raises the error bit: the zero-length face at a bipole of a
    !! tripolar grid, in water) AND no prescribed area is inactive whatever its corners do: it
-   !! carries nothing (found by the fold decomposition test, where it was a fatal bit).
+   !! carries nothing (else the zero-length fold face raises a fatal bit).
    !!
    !! **Rule for the flux integration (matches the reference).**  With
    !! `<R_c, T>` the integral of the reconstruction of cell `c` over triangle
@@ -801,11 +797,11 @@ contains
          area1 = tri_area(px, py, af, 1)
          area2 = tri_area(px, py, af, 2)
          area3 = tri_area(px, py, af, 3)
-         ! The points now ON OR INSIDE the column, strictly on opposite sides of the axis: the line between them crosses
-         ! it inside the column, so the crossing (computed above from the points BEFORE the move, and held to THEIR
-         ! bracket) is held to [xcl, xcr].  A point one or two ulp outside the column with an ordinate of round-off size
-         ! leaves it that far past the corner, where neither pinned-crossing test below is true and the edge kept the
-         ! unadjusted area.  Bit-identical wherever the crossing was already inside the column.
+         ! The points are now ON OR INSIDE the column, strictly on opposite sides of the axis, so the line between
+         ! them crosses it inside the column: the crossing (computed above from the points BEFORE the move, held to
+         ! THEIR bracket) is held to [xcl, xcr].  Else a point one or two ulp outside the column leaves it that far
+         ! past the corner, where neither pinned-crossing test below is true.  Bit-identical wherever the crossing
+         ! was already inside the column.
          opposite = (ydl > 0.0_wp .and. ydr < 0.0_wp) .or. (ydl < 0.0_wp .and. ydr > 0.0_wp)
          if (opposite) xic = min(max(xic, xcl), xcr)
          if (.not. opposite) then

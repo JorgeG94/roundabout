@@ -73,9 +73,8 @@ module rdb_ice_remap_flux
    !!
    !! The tracer fluxes are formed in hierarchy order (a type-2 tracer reads its
    !! parent's `tc, tx, ty`, never a neighbour's value), so no `ntrace`-sized
-   !! per-thread array exists: the six mass moments of each of the (at most six)
-   !! slots are the only per-thread storage (six scalars, one slot at a time).  The tests
-   !! compare every flux against an independent host integration by exact
+   !! per-thread array exists: the six mass moments of one slot at a time are the only per-thread
+   !! storage.  The tests compare every flux against an independent host integration by exact
    !! monomial formulas in barycentric coordinates.
    !!
    !! **The update** (`remap_update_impl`, the reference's guards).  Per
@@ -403,8 +402,8 @@ contains
       ! TRACER GROUPS of `REMAP_TGROUP`: inside a group the slots are the outer loop (the six mass moments of a
       ! slot live only inside its pass, the group's fluxes accumulate in `REMAP_TGROUP` scalars-in-registers
       ! from 0 in slot order 1..6, the same sum order as a tracer-outer loop), and the group is stored once.
-      ! The mass flux is formed in the first group.  (A slot-outer loop over ALL tracers read-modified-wrote
-      ! `mtflx` per slot and per tracer and was 45 % slower; a tracer-outer loop needs the moments of all
+      ! The mass flux is formed in the first group.  (A slot-outer loop over ALL tracers would
+      ! read-modify-write `mtflx` per slot and tracer, and a tracer-outer loop needs the moments of all
       ! slots at once, 255 registers.)
       fm = 0.0_wp
       ngrp = 1

@@ -78,8 +78,7 @@ module rdb_ice_thickness
    !! outputs are then unspecified and the driver does not commit the column.
    !! Nothing is buffered: outputs are written in place.  The latent-heat
    !! flux correction, the mushy-layer physics, the snow-grain tracers, the
-   !! melt-onset and freeze-onset days (history diagnostics, owned by a later
-   !! PR) and the excess-energy arguments of calc_Tsfc = false
+   !! melt-onset and freeze-onset days (history diagnostics) and the excess-energy arguments of calc_Tsfc = false
    !! are not ported (all inert for ktherm = 1, calc_Tsfc = true).
    !!
    !! **Conservation check.**  `ice_conservation_check_vthermo` evaluates
@@ -104,7 +103,7 @@ module rdb_ice_thickness
    !! `ICE_ERR_NONFINITE` and leaves every state argument untouched (results
    !! are formed in locals and committed only when finite); the pure outputs
    !! `hilyr`/`hslyr` of `ice_relayer` are then set to 0.  (The thickness-change
-   !! routine above, written later, does not buffer.)
+   !! routine above does not buffer.)
    !!
    !! **Freeboard (snow-ice formation).**  With ice thickness `hin`, snow `hsn`
    !! and densities `rhoi, rhos, rhow`, the snow sits below the waterline when

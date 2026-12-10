@@ -18,9 +18,8 @@ module rdb_ice_ledger_terms
    !! ice and snow enthalpy are negative.  Water that leaves the ocean at its own temperature
    !! carries `cp T dM` relative to that reference (`H_mass_conv`, about 2 % of the latent heat
    !! at the freezing point): it is booked NOWHERE, and is invisible only because the ocean
-   !! volume never changes (the virtual-salt hand-off gives the ocean no water): zero by
-   !! configuration, to reappear with the real-mass coupling.  The closure test computes its
-   !! magnitude independently and reports it.
+   !! volume never changes (the virtual-salt hand-off gives the ocean no water).  The closure test
+   !! computes its magnitude independently and reports it.
    !!
    !! **Stages = terms** (`ICE_LT_*`, in step order):
    !! | stage | what moves state | what it books |
@@ -40,9 +39,9 @@ module rdb_ice_ledger_terms
    !! created, ice and snow volume, ice and snow enthalpy; the snow one in the packed frame, shifted by `rhos Lfresh`),
    !! `book_clip` reduces the planes with the EFP sums, and `end_step` books it as a SOURCE of the `transport` stage
    !! (`clip_w = -(rhoi vice + rhos vsno)`, `clip_s = -rhoi vice Sref 1e-3`, `clip_h = -(eice + esno - rhos Lfresh vsno)`,
-   !! all NEGATIVE: sinks of the state), so the stage closes to round-off whatever the guards removed.  It was zero in
-   !! every run so far; the term is what makes that a measured statement.  (The clip area is reported, not a line of the
-   !! ledger.)  With `advection = "upwind"` no record exists and none is booked: the first-order scheme's own
+   !! all NEGATIVE: sinks of the state), so the stage closes to round-off whatever the guards removed.
+   !! (The clip area is reported, not a line of the ledger.)  With `advection = "upwind"` no record
+   !! exists and none is booked: the first-order scheme's own
    !! sub-`puny` drop (a new area in `(-puny, 0]` unpacked as 0 with its volume, at most `puny` times the thickness per
    !! cell, round-off of the scheme) stays in the `transport` residual, where it has been below the closure tolerance in every run.
    !!
@@ -56,7 +55,7 @@ module rdb_ice_ledger_terms
    !!
    !! **The thin-snow reset (REPORTED, not booked).**  The vertical-profile initialisation resets snow thinner than
    !! `hs_min` to the melting enthalpy `-rhos Lfresh` BEFORE the thermodynamics' own energy check forms its initial
-   !! energy (upstream behaviour, awaiting a maintainer decision; the physics is unchanged).  The energy that adds,
+   !! energy (upstream behaviour).  The energy that adds,
    !! `sum A (-rhos Lfresh - q_k) vsno/nslyr` over the categories with `aicen > puny` and a snow layer thickness not above
    !! `hs_min/nslyr`, from the START-of-step state, is `tab%snow_reset` (cumulative `cum_snow_reset`, restart
    !! `ice_led_snow_reset`): a diagnostic that ATTRIBUTES part of the `therm1` heat residual; the closure bound is
@@ -73,14 +72,13 @@ module rdb_ice_ledger_terms
    !!   share), `snow_enth = Lfresh dt sum A aice_init fsnow` (falling snow carries `-rhos Lfresh`),
    !!   `atm_rad = dt sum A (fswabs + flwout + fsens)`, `atm_lat = Lvap dt sum A evap` (the vapour
    !!   side of the energy check; `flat` is NOT a term: it cancels inside `fsurf - flat`).
-   !! **The sign of the new-ice energy (settled, D11.5).**  New ice is made of the pure latent
-   !! enthalpy `qi0new = -rhoi Lfresh` (Bitz and Lipscomb, 1999), so freezing a bank of `E_frz =
-   !! frzmlt dt` of heat stores `-E_frz`: the stored energy FALLS by the latent heat the ocean
-   !! kept (the frazil clamp warmed the water back to freezing and banked that heat; the new ice
-   !! carries the latent enthalpy against the 0 degC reference above).  The new-ice term is therefore
-   !! `frz_lat = -rhoi Lfresh dt sum A frazil_vol`, a NEGATIVE source of the ice; the earlier
-   !! docstring of `rdb_ice_ledger` that said `+ E_frz` had the sign wrong (the D11.3 smoke test
-   !! was right).  Ocean plus ice conserve because the ocean's bank is `+E_frz` of ocean heat.
+   !! **The sign of the new-ice energy (D11.5).**  New ice is made of the pure latent enthalpy
+   !! `qi0new = -rhoi Lfresh` (Bitz and Lipscomb, 1999), so freezing a bank of `E_frz = frzmlt dt` of
+   !! heat stores `-E_frz`: the stored energy FALLS by the latent heat the ocean kept (the frazil
+   !! clamp warmed the water back to freezing and banked that heat; the new ice carries the latent
+   !! enthalpy against the 0 degC reference above).  The new-ice term is therefore `frz_lat = -rhoi
+   !! Lfresh dt sum A frazil_vol`, a NEGATIVE source of the ice.  Ocean plus ice conserve because the
+   !! ocean's bank is `+E_frz` of ocean heat.
    !!
    !! **Residuals.**  Per stage and line `res = dstate - (sources - ocean-ward fluxes)`, its
    !! scale is the sum over the stages of every absolute term of the line (`scale(line)`), and the
@@ -119,9 +117,7 @@ module rdb_ice_ledger_terms
    !! rank restores the global value) and its cumulative report equals the one-rank report.  The alternative
    !! (per-rank partials reduced at report time) would need a collective at every report and would make the file
    !! depend on the decomposition.  A file without them (ledger off when written) restarts the accumulators at zero.
-   !! The older `ice_remap_*` restart scalars of `rdb_ice_cice_run` (rank-local plain partial sums, read by nothing) are no
-   !! longer registered: a file that has them is read as before (the reader visits registered tags only), the ledger's
-   !! global clip record is `ice_led_clip_*`.
+   !! The ledger's global clip record is `ice_led_clip_*`.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
@@ -219,7 +215,7 @@ module rdb_ice_ledger_terms
    end type ice_ledger_tab_t
 
    type :: ice_term_ledger_t
-      !! The ledger slot (module docstring).  Initialised and mapped ONLY under the new
+      !! The ledger slot (module docstring).  Initialised and mapped ONLY under the CICE-port
       !! scheme with `[ocean.ice] ledger`.
       logical :: on = .false.
          !! The sequencer probes this ledger.
