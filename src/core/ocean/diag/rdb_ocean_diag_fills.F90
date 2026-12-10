@@ -91,9 +91,9 @@ module rdb_ocean_diag_fills
        !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
        !! (`set_diag_remap_flat`; test hook, no input knob).
 
-    ! Device-resident scratch of the flat diagnostic remap: lazily sized by
-    ! `diag_remap_workspace_ensure`, released by `diag_remap_workspace_cleanup` (engine teardown).
-    ! Never local-allocated: a time-MEAN diagnostic on a non-layer output grid remaps every step.
+   ! Device-resident scratch of the flat diagnostic remap: lazily sized by
+   ! `diag_remap_workspace_ensure`, released by `diag_remap_workspace_cleanup` (engine teardown).
+   ! Never local-allocated: a time-MEAN diagnostic on a non-layer output grid remaps every step.
    real(wp), allocatable, save :: diag_remap_zo(:, :, :)
       !! Source interface depth below work layer `k` (top-down, `(nx,ny,n)`).
    real(wp), allocatable, save :: diag_remap_zn(:, :, :)
@@ -174,9 +174,9 @@ contains
       on = diag_mask_vanished
    end function diag_mask_vanished_is_on
 
-    ! Outer shim + flat impl: each fill recovers the concrete `ocean_state_t` via `select type`
-    ! host-side, then forwards to a flat-impl `do concurrent` device kernel, keeping the `class(*)`
-    ! polymorphic dispatch (which blocks NVHPC device codegen) off the device.
+   ! Outer shim + flat impl: each fill recovers the concrete `ocean_state_t` via `select type`
+   ! host-side, then forwards to a flat-impl `do concurrent` device kernel, keeping the `class(*)`
+   ! polymorphic dispatch (which blocks NVHPC device codegen) off the device.
 
    subroutine fill_ssh(state_handle, buf)
       !! SSH = total column thickness minus bathymetry depth, into the k=1
@@ -345,14 +345,14 @@ contains
       ny = size(buf, 2)
       nz = size(buf, 3)
       nz_h = size(h_layer, 3)
-       ! Sentinel computed once, host-side, before the do-concurrent body (`ieee_value` is a host
-       ! intrinsic; same pattern as rdb_ocean_ghost_poison's qnan): the device kernel gets a plain
-       ! IEEE bit pattern.
+      ! Sentinel computed once, host-side, before the do-concurrent body (`ieee_value` is a host
+      ! intrinsic; same pattern as rdb_ocean_ghost_poison's qnan): the device kernel gets a plain
+      ! IEEE bit pattern.
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
       do concurrent(k=1:min(nz, nz_h), j=1:ny, i=1:nx)
          h = h_layer(i, j, k)
-          ! a diagnostic substitutes the NaN missing-data sentinel on a vanished layer, not the
-          ! stored c it kept (see the consumer table in rdb_vanished_layer.inc).
+         ! a diagnostic substitutes the NaN missing-data sentinel on a vanished layer, not the
+         ! stored c it kept (see the consumer table in rdb_vanished_layer.inc).
          if (rdb_vl_is_live(h)) then
             buf(i, j, k) = c(i, j, k)
          else
@@ -1781,7 +1781,7 @@ contains
       !! Fixed-size `NZ_STACK_MAX` stack locals via `local(...)` — automatic
       !! arrays sized from a dummy crash NVHPC stdpar device codegen.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-       ! size() derives loop bounds from the actual buffer dimensions.
+      ! size() derives loop bounds from the actual buffer dimensions.
       integer, intent(in)    :: coord_type
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: levels(:)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1921,7 +1921,7 @@ contains
        !! (`invert_density_targets`), so a `rho_0` filler would kink the profile the targets are
        !! inverted against. A column with no live layer keeps the `eos(0, 0)` fill.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-       ! size() derives loop bounds from the actual buffer dimensions.
+      ! size() derives loop bounds from the actual buffer dimensions.
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: hT(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: hS(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1935,10 +1935,10 @@ contains
       integer :: i, j, k, m, nx, ny, nz, n_bin, n
       real(wp) :: dz_old(NZ_STACK_MAX), dz_new(NZ_STACK_MAX)
       real(wp) :: q_old(NZ_STACK_MAX), q_new(NZ_STACK_MAX)
-       ! z_iface holds n_bin+2 entries (`invert_density_targets` writes z_new(1:n_int+2) with
-       ! n_int = n_bin and reads z_iface(n_bin+2)), so it needs NZ_STACK_MAX+2: a density
-       ! diagnostic with n_rho_out == NZ_STACK_MAX (which the output-level guard permits) would
-       ! otherwise touch one element past the end.
+      ! z_iface holds n_bin+2 entries (`invert_density_targets` writes z_new(1:n_int+2) with
+      ! n_int = n_bin and reads z_iface(n_bin+2)), so it needs NZ_STACK_MAX+2: a density
+      ! diagnostic with n_rho_out == NZ_STACK_MAX (which the output-level guard permits) would
+      ! otherwise touch one element past the end.
       real(wp) :: rhoc(NZ_STACK_MAX), z_iface(NZ_STACK_MAX + 2)
       real(wp) :: rho_tgt_c(NZ_STACK_MAX)
       real(wp) :: hh, tt, ss, rho_live

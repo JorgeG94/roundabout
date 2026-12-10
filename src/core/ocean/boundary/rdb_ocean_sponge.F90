@@ -160,9 +160,9 @@ module rdb_ocean_sponge
    ! factors must not depend on a cell's place in a vector loop or tile.
 #include "rdb_safe_math_consts.inc"
 
-    ! Persistent kernel workspaces: the exp/cos weights depend only on geometry + (strength, dt),
-    ! so they are evaluated once per distinct key / once per call. Allocated lazily,
-    ! device-mapped at allocation, freed by `sponge_workspace_cleanup` (from `destroy`/`exit_data`).
+   ! Persistent kernel workspaces: the exp/cos weights depend only on geometry + (strength, dt),
+   ! so they are evaluated once per distinct key / once per call. Allocated lazily,
+   ! device-mapped at allocation, freed by `sponge_workspace_cleanup` (from `destroy`/`exit_data`).
    real(wp), allocatable, save :: band_decay(:, :)
       !! Legacy band path: `exp(-strength*alpha(d)*dt)` for band position
       !! `d = 0..band_cap-1`, one column per edge (1 W, 2 E, 3 S, 4 N).
@@ -373,8 +373,8 @@ contains
       integer :: i, j, it, nx, ny, nz
 
       if (.not. sp%enable) return
-       ! Also runs for `"linear_z"`: the analytic refresh owns only T and S, so every other tracer
-       ! and `u_ref`/`v_ref` still need the IC snapshot. The refresh then overwrites the T/S planes.
+      ! Also runs for `"linear_z"`: the analytic refresh owns only T and S, so every other tracer
+      ! and `u_ref`/`v_ref` still need the IC snapshot. The refresh then overwrites the T/S planes.
       if (trim(sp%target_source) /= "ic" .and. &
           trim(sp%target_source) /= "linear_z") return
       if (.not. sp%is_init) return
@@ -576,8 +576,8 @@ contains
 
       if (sp%relax_tracers .and. allocated(ms%tracers)) then
          call map_decay_fill(sp%idamp_h, nx, ny, dt)
-          ! Outer shim: the per-tracer `it` loop stays outside the `do concurrent` kernels;
-          ! `ms%tracers(it)%c` is dereferenced on the host only.
+         ! Outer shim: the per-tracer `it` loop stays outside the `do concurrent` kernels;
+         ! `ms%tracers(it)%c` is dereferenced on the host only.
          do it = 1, min(size(ms%tracers), sp%n_tracers)
             if (.not. allocated(ms%tracers(it)%c)) cycle
             if (it == ms%idx_salinity) then
@@ -722,14 +722,14 @@ contains
       nx_v = size(ms%v_face_y_layer, 1)
       ny_v = size(ms%v_face_y_layer, 2)
 
-       ! GPU note: `do concurrent` on the device-resident layer velocities. Within one edge block
-       ! every (d, ., k) tuple writes a distinct element, so it is race-free; overlapping corner
-       ! faces between edge blocks get both decays applied sequentially. The per-band-position
-       ! decay is `band_decay(d, edge)` from `band_decay_ensure`: tau peaks at d=0 (outer) and
-       ! tapers to 0 at the interior edge.
+      ! GPU note: `do concurrent` on the device-resident layer velocities. Within one edge block
+      ! every (d, ., k) tuple writes a distinct element, so it is race-free; overlapping corner
+      ! faces between edge blocks get both decays applied sequentially. The per-band-position
+      ! decay is `band_decay(d, edge)` from `band_decay_ensure`: tau peaks at d=0 (outer) and
+      ! tapers to 0 at the interior edge.
 
       ! ---- West edge ----
-          ! has_* gate: a subdomain seam never carries a sponge band.
+      ! has_* gate: a subdomain seam never carries a sponge band.
       if (bc%west%bc_type == OBC_SPONGE .and. bc%west%sponge_width > 0 .and. bc%has_west) then
          band = bc%west%sponge_width
          strength = bc%west%sponge_strength
@@ -835,11 +835,11 @@ contains
 
       if (.not. allocated(ms%tracers)) return
 
-       ! Per-tracer `it` loop stays outside the `do concurrent` kernels (outer shim): the c slice
-       ! and h_layer reach the device as top-level explicit-shape arrays in the `_impl` routines.
+      ! Per-tracer `it` loop stays outside the `do concurrent` kernels (outer shim): the c slice
+      ! and h_layer reach the device as top-level explicit-shape arrays in the `_impl` routines.
 
       ! ---- West edge ----
-       ! has_* gate: a subdomain seam never carries a sponge band.
+      ! has_* gate: a subdomain seam never carries a sponge band.
       if (bc%west%bc_type == OBC_SPONGE .and. &
           bc%west%sponge_relax_tracers .and. &
           bc%west%sponge_width > 0 .and. &

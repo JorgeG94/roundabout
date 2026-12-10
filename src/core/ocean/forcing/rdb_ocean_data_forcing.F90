@@ -232,16 +232,16 @@ contains
          return
       end if
 
-       ! Latches the consuming kernels gate on. Set HERE, not per step: they are host-side gates on
-       ! a device-mapped derived type, and a host write to a mapped component never reaches the
-       ! device. Registration is for the whole run, so the latch is too.
+      ! Latches the consuming kernels gate on. Set HERE, not per step: they are host-side gates on
+      ! a device-mapped derived type, and a host write to a mapped component never reaches the
+      ! device. Registration is for the whole run, so the latch is too.
       if (this%id_heat > 0) sf%has_heat = .true.
       if (this%id_salt > 0) sf%has_salt = .true.
       if (this%id_evap > 0 .or. this%id_lprec > 0 .or. &
           this%id_lrunoff > 0 .or. this%id_frunoff > 0) sf%has_mass_flux = .true.
-       ! `stress_mag` must be consistent with whatever the first blend writes; configure-time
-       ! consumers that read it before the first step must not see a value derived from a wind
-       ! field that is about to be replaced.
+      ! `stress_mag` must be consistent with whatever the first blend writes; configure-time
+      ! consumers that read it before the first step must not see a value derived from a wind
+      ! field that is about to be replaced.
       if (this%id_tau_x > 0 .or. this%id_tau_y > 0) then
          call ocean_seam_refresh_surface_stress(ss, grid, bc, device_resident=.false.)
       end if

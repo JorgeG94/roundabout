@@ -108,7 +108,7 @@ module rdb_ocean_diag
    integer, parameter, public :: DIAG_LOC_CORNER = 4  !! south-west corner
 
    ! ---- Vertical-grid tags ----
-    ! Source vgrid: what the model stores.  Output vgrid: what we remap to before output.
+   ! Source vgrid: what the model stores.  Output vgrid: what we remap to before output.
    integer, parameter, public :: DIAG_VGRID_LAYER = 1
       !! Model layers (k=1 bed, k=nz surface).
    integer, parameter, public :: DIAG_VGRID_Z_FIXED = 2
@@ -199,9 +199,9 @@ module rdb_ocean_diag
       character(len=64)  :: standard_name = ""
 
       ! ---- Source binding ----
-       ! Procedure pointer to the per-var fill routine. Set at `register` time by the slot that
-       ! owns the source data; invoked on cadence-fire to populate the buffer. `nopass` because
-       ! the registry holds the bind, not the var.
+      ! Procedure pointer to the per-var fill routine. Set at `register` time by the slot that
+      ! owns the source data; invoked on cadence-fire to populate the buffer. `nopass` because
+      ! the registry holds the bind, not the var.
       procedure(diag_fill_proc), pointer, nopass :: fill => null()
       procedure(diag_remap_proc), pointer, nopass :: remap => null()
          !! Optional vertical-remap routine.  Set at register time
@@ -217,11 +217,11 @@ module rdb_ocean_diag
          !! fires when the accumulated dt passes the threshold.
 
       ! ---- Buffers ----
-       ! `output_buffer` is the post-remap buffer that gets written. `layer_buffer` is the
-       ! manager-owned native-grid scratch the `fill` writes into when a remap is required; for
-       ! `output_vgrid == LAYER` the fill writes directly to `output_buffer` and `layer_buffer`
-       ! stays unallocated. `accumulator` is the running-sum buffer used when
-       ! `time_op /= DIAG_OP_INSTANT`.
+      ! `output_buffer` is the post-remap buffer that gets written. `layer_buffer` is the
+      ! manager-owned native-grid scratch the `fill` writes into when a remap is required; for
+      ! `output_vgrid == LAYER` the fill writes directly to `output_buffer` and `layer_buffer`
+      ! stays unallocated. `accumulator` is the running-sum buffer used when
+      ! `time_op /= DIAG_OP_INSTANT`.
       real(wp), allocatable :: output_buffer(:, :, :)
       real(wp), allocatable :: layer_buffer(:, :, :)
       real(wp), allocatable :: accumulator(:, :, :)
@@ -276,7 +276,7 @@ module rdb_ocean_diag
          !! Number of slices already written for this var (1-indexed
          !! position of the NEXT write).
 
-       ! ---- In-memory access generation ----
+      ! ---- In-memory access generation ----
       integer :: fire_count = 0
           !! Number of times this var's `output_buffer` has been refreshed (filled/folded/finalised
           !! + pulled host-ward) since registration. Incremented unconditionally in
@@ -307,8 +307,8 @@ module rdb_ocean_diag
       type(diag_var_t), allocatable :: vars(:)
 
       ! ---- Output vertical grids ----
-       ! Configured at init from the input. The manager looks up `vars(i)%output_vgrid` and
-       ! dispatches the remap onto the matching array.
+      ! Configured at init from the input. The manager looks up `vars(i)%output_vgrid` and
+      ! dispatches the remap onto the matching array.
       integer  :: nz_out = 0
       real(wp), allocatable :: z_out(:)
          !! Output z-levels (m, positive up; surface at index nz_out).
@@ -324,9 +324,9 @@ module rdb_ocean_diag
          !! reference total depth H_ref).  Per-column grid stretched by
          !! col_h / H_ref (SSH-tracking).
 
-       ! ---- Send buffer ----
-       ! Pre-allocated, reused across diag pushes; sized to the largest registered variable's
-       ! `output_buffer`. Sending uses a zero-copy `c_loc` view into this buffer.
+      ! ---- Send buffer ----
+      ! Pre-allocated, reused across diag pushes; sized to the largest registered variable's
+      ! `output_buffer`. Sending uses a zero-copy `c_loc` view into this buffer.
       real(wp), allocatable :: send_buf(:, :, :)
 
       ! ---- Triggering scalars ----
@@ -336,8 +336,8 @@ module rdb_ocean_diag
          !! Wall time at last evaluation pass (s).
 
       ! ---- NetCDF stream ----
-       ! Inline state (no `use netcdf` here); `rdb_ocean_diag_netcdf` opens / writes / closes
-       ! against this.
+      ! Inline state (no `use netcdf` here); `rdb_ocean_diag_netcdf` opens / writes / closes
+      ! against this.
       type(ocean_diag_nc_stream_t) :: nc_stream
       procedure(diag_emit_proc), pointer, nopass :: emit_post_fire => null()
           !! Optional post-fire hook the manager calls after the log line.
@@ -583,9 +583,9 @@ contains
       if (allocated(this%sigma_out)) deallocate (this%sigma_out)
       if (allocated(this%zstar_out)) deallocate (this%zstar_out)
       if (allocated(this%send_buf)) deallocate (this%send_buf)
-       ! Host-only fp32 staging buffer for the single-precision diag stream (never device-mapped).
-       ! Normally released by `close_stream`; freed here too so a destroy without a close does not
-       ! leak.
+      ! Host-only fp32 staging buffer for the single-precision diag stream (never device-mapped).
+      ! Normally released by `close_stream`; freed here too so a destroy without a close does not
+      ! leak.
       if (allocated(this%nc_stream%stage)) deallocate (this%nc_stream%stage)
    end subroutine ocean_diag_destroy
 
@@ -892,8 +892,8 @@ contains
           !! absent ⇒ `error stop`.
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%is_init) return
-       ! The conservative remap pads to max(nz, nz_out) in NZ_STACK_MAX-sized per-column stack
-       ! buffers; more output levels would overrun them (silent device illegal-address).
+      ! The conservative remap pads to max(nz, nz_out) in NZ_STACK_MAX-sized per-column stack
+      ! buffers; more output levels would overrun them (silent device illegal-address).
       if (size(z) > NZ_STACK_MAX) then
          call fail("set_output_z_levels: number of z-levels exceeds "// &
                    "NZ_STACK_MAX; raise NZ_STACK_MAX or use fewer levels", &
@@ -1036,23 +1036,23 @@ contains
                t_emit = t
             end select
 
-             ! Statistics first, where the data already is. On a GPU build the buffer is
-             ! device-resident, so one fused device reduction returns a few scalars instead of
-             ! three host passes. Without device residency (unit tests that skip `enter_data`)
-             ! the host path is the only correct one (a device read of an unmapped buffer under
-             ! `-gpu=mem:separate` returns garbage). Both skip the NaN missing-data sentinel; see
-             ! `diag_field_stats`.
+            ! Statistics first, where the data already is. On a GPU build the buffer is
+            ! device-resident, so one fused device reduction returns a few scalars instead of
+            ! three host passes. Without device residency (unit tests that skip `enter_data`)
+            ! the host path is the only correct one (a device read of an unmapped buffer under
+            ! `-gpu=mem:separate` returns garbage). Both skip the NaN missing-data sentinel; see
+            ! `diag_field_stats`.
             call diag_field_stats(v%output_buffer, this%on_device, &
                                   vmin, vmax, vmean, n_valid, n_total)
 
-             ! The NetCDF write below needs the array on the host; `if_present` keeps unit tests
-             ! that skip `enter_data` working.
+            ! The NetCDF write below needs the array on the host; `if_present` keeps unit tests
+            ! that skip `enter_data` working.
             !$acc update self(v%output_buffer) if_present
             v%fire_count = v%fire_count + 1
             write (line, "(A,F12.2,A,A,A,A,A,ES13.5,A,ES13.5,A,ES13.5)") &
                "[diag] t=", t_emit, " ", trim(v%name), " [", trim(v%units), &
                "]  min=", vmin, "  max=", vmax, "  mean=", vmean
-             ! Only appended when cells were actually excluded.
+            ! Only appended when cells were actually excluded.
             if (n_valid < n_total) then
                write (missing_tag, "(A,I0,A,I0)") "  missing=", n_total - n_valid, &
                   "/", n_total
@@ -1174,9 +1174,9 @@ contains
       !! (`zstar_out`); other non-LAYER vgrids fall back to `z_out`.
       type(diag_var_t), intent(inout) :: v
       class(*), intent(in) :: state_handle
-       ! Allocatable so an unconfigured (unallocated) target array is a legal actual argument: the
-       ! select case below dereferences only the array matching the var's output_vgrid.
-       ! (Non-allocatable dummies would make an unallocated actual undefined, F2018 15.5.2.4.)
+      ! Allocatable so an unconfigured (unallocated) target array is a legal actual argument: the
+      ! select case below dereferences only the array matching the var's output_vgrid.
+      ! (Non-allocatable dummies would make an unallocated actual undefined, F2018 15.5.2.4.)
       real(wp), intent(in), allocatable :: z_out(:)
       real(wp), intent(in), allocatable :: rho_out(:)
       real(wp), intent(in), allocatable :: sigma_out(:)
@@ -1201,8 +1201,8 @@ contains
                             v%is_extensive)
             end select
          else
-             ! Identity passthrough when a non-LAYER output vgrid has no remap proc: device-side
-             ! copy, both buffers being device-resident.
+            ! Identity passthrough when a non-LAYER output vgrid has no remap proc: device-side
+            ! copy, both buffers being device-resident.
             call finalise_copy_impl(v%output_buffer, v%layer_buffer)
          end if
       end if
@@ -1265,8 +1265,8 @@ contains
             accum(i, j, k) = min(accum(i, j, k), out(i, j, k))
          end do
       case default
-          ! INSTANT and unknown ops don't accumulate; `fold_sample` already returns early when
-          ! `accumulator` is unallocated (the INSTANT path), so an unknown op is a defensive no-op.
+         ! INSTANT and unknown ops don't accumulate; `fold_sample` already returns early when
+         ! `accumulator` is unallocated (the INSTANT path), so an unknown op is a defensive no-op.
       end select
    end subroutine fold_sample_unmasked_impl
 
@@ -1399,13 +1399,13 @@ contains
                + arr_bytes(this%sigma_out) &
                + arr_bytes(this%zstar_out) &
                + arr_bytes(this%send_buf)
-       ! `nc_stream%stage` is real32, which `arr_bytes` (real(wp) only) does not cover: counted
-       ! inline at 4 bytes/element. Unallocated on the default double-precision stream.
+      ! `nc_stream%stage` is real32, which `arr_bytes` (real(wp) only) does not cover: counted
+      ! inline at 4 bytes/element. Unallocated on the default double-precision stream.
       if (allocated(this%nc_stream%stage)) then
          nbytes = nbytes + 4_int64*int(size(this%nc_stream%stage), int64)
       end if
-       ! Registry: `nvars` live entries out of `nvars_max` capacity; bound the loop by `nvars` so
-       ! the term tracks what is registered (and mapped).
+      ! Registry: `nvars` live entries out of `nvars_max` capacity; bound the loop by `nvars` so
+      ! the term tracks what is registered (and mapped).
       if (allocated(this%vars)) then
          do i = 1, min(this%nvars, size(this%vars))
             nbytes = nbytes + this%vars(i)%bytes()
