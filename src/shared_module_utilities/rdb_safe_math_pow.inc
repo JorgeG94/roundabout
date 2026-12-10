@@ -8,7 +8,8 @@
       !! that NaN in ANY argument gives NaN: C99's `pow(NaN, 0) = pow(1, NaN) = 1` is
       !! deliberately NOT followed, because the project rule is that non-finite input
       !! must propagate, never be laundered into a finite result.  `pow(x, +-0) = 1`
-      !! and `pow(1, y) = 1` for every non-NaN argument; a negative base with a non-integer exponent is NaN; a negative base with
+      !! and `pow(1, y) = 1` for every non-NaN argument; a negative base with a non-integer
+      !! exponent is NaN; a negative base with
       !! an integer exponent takes the sign (-1)**y; `pow(+-0, y)` and the infinite
       !! bases and exponents as in C99 F.9.4.4.  For finite x > 0 the result is
       !! exp(y log x) with the logarithm carried as a head + tail pair and the

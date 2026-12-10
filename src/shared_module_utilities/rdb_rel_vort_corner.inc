@@ -1,42 +1,31 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_rel_vort_corner.inc — the C-grid corner relative-vorticity RULE, as an
-! inlinable body: the circulation-form ζ at one Bu-point (the SW corner of
-! T-cell (i,j), position (i-1/2,j-1/2)):
+! rdb_rel_vort_corner.inc -- the C-grid corner relative-vorticity RULE, as an inlinable body:
+! the circulation-form zeta at one Bu-point (the SW corner of T-cell (i,j), position
+! (i-1/2,j-1/2)):
 !
 !   zeta = ( v_e*dyCv_e - v_w*dyCv_w - (u_n*dxCu_n - u_s*dxCu_s) ) * iareaBu
 !
-! multiplied by the C1 slip factor `(1-2*ns)*wet_q + 2*ns` (`ns=0` free-slip
-! default -> factor=`wet_q`, land corner contributes zero rel-vort; `ns=1`
-! no-slip -> factor=`2-wet_q`, MOM6's image vorticity).  On uniform square
-! metrics this reduces to `(Δv)/dx - (Δu)/dy` bitwise.
+! multiplied by the slip factor `(1-2*ns)*wet_q + 2*ns` (`ns=0` free-slip: factor `wet_q`, a
+! land corner contributes zero; `ns=1` no-slip: factor `2-wet_q`, MOM6's image vorticity).  On
+! uniform square metrics this reduces to `(Δv)/dx - (Δu)/dy` bitwise.
 !
-! `#include` this file in the `contains` section of any module that computes
-! this corner ζ inside a `do concurrent` kernel.  It is the SAME formula
-! `rdb_coriolis_adv` evaluates inline for its `q_corner` scratch (Pass 1 of
-! the barotropic, Sadourny, HK and Sadourny-energy kernels): a diagnostic
-! that reports ζ (the `vorticity_z` derived diag, `rdb_ocean_diag_derived`)
-! must agree bit-for-bit with the dynamics' own PV term, so this is a rule,
-! not a routine.
+! `#include` in the `contains` section of any module computing this corner zeta inside a
+! `do concurrent` kernel.  It is the SAME formula `rdb_coriolis_adv` evaluates inline for its
+! `q_corner` scratch (Pass 1 of the barotropic, Sadourny, HK and Sadourny-energy kernels); the
+! `vorticity_z` derived diag (`rdb_ocean_diag_derived`) must agree with the dynamics' PV term
+! bit for bit.  The one consumer is that diag; the four inline copies in `rdb_coriolis_adv` are
+! marked "inline twin" and must be kept in step by hand.
 !
-! Today this file has ONE consumer (the diag).  `rdb_coriolis_adv` is NOT
-! yet migrated: its four inline copies are marked "inline twin" and must be
-! kept in step by hand until the migration (a separate refactor that needs
-! a golden check and GPU timing) lands.
-!
-! The consuming module must already `use rdb_constants, only: wp`.
-! Everything here is `pure` and device-callable (`!$acc routine seq`).
-!
-! Do NOT add state, logging, or anything impure to this file.
+! The consuming module must already `use rdb_constants, only: wp`.  Everything here is `pure`
+! and device-callable (`!$acc routine seq`).  Do NOT add state, logging, or anything impure.
 
    pure function rdb_rvc_zeta_corner(v_e, v_w, dyCv_e, dyCv_w, &
                                       u_n, u_s, dxCu_n, dxCu_s, &
                                       iareaBu, wet_q, ns) result(zeta)
       !$acc routine seq
-      !! Circulation-form relative vorticity ζ = dv/dx - du/dy at one
-      !! C-grid (Bu) corner, MOM6's `RV` / roundabout `coriolis_adv`'s
-      !! `q_corner` — see this file's header for the formula and the
-      !! consumers that must agree on it.
+      !! Circulation-form relative vorticity dv/dx - du/dy at one C-grid (Bu) corner, MOM6's
+      !! `RV` / `coriolis_adv`'s `q_corner`; see this file's header.
       real(wp), intent(in) :: v_e, v_w, dyCv_e, dyCv_w
          !! v at the east/west v-faces abutting this corner, and their
          !! `dyCv` face lengths (m).

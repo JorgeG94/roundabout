@@ -1,43 +1,33 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_roquet_rho.inc — the VALUE of the Roquet et al. (2015) in-situ-DENSITY
-! polynomial (the "polyTEOS10_55t" fit, ΔS = 32 g/kg — independent of, and
-! NOT bit-identical to, the specific-volume "polyTEOS10_75t" fit ΔS = 24 g/kg
-! that `rdb_roquet_spv.inc` carries), split into its (T, S) part and its
-! pressure part, as inlinable bodies. Same structure as `rdb_roquet_spv.inc`
-! (mirror it when editing either).
+! rdb_roquet_rho.inc -- the VALUE of the Roquet et al. (2015) in-situ-DENSITY polynomial (the
+! "polyTEOS10_55t" fit, dS = 32 g/kg; independent of, and not bit-identical to, the
+! specific-volume "polyTEOS10_75t" fit, dS = 24 g/kg, in `rdb_roquet_spv.inc`), split into its
+! (T, S) part and its pressure part, as inlinable bodies.  Same structure as
+! `rdb_roquet_spv.inc` (mirror edits to either).
 !
-! `#include` this file in the `contains` section of any module that
-! evaluates Roquet in-situ density inside a `do concurrent` kernel, AFTER
-! `#include "rdb_roquet_spv.inc"` in the SAME module -- `rdb_roq_rho_ts_coeffs`
-! below calls that file's `rdb_roq_ct_of` for the shared PT->CT conversion
-! (see that file's header: it is one of three copies of the TEOS-10
-! polynomial, and does not need a fourth). `rdb_eos` includes both (its
-! `roquet_rho_ts_coeffs` / `roquet_rho_value` are these bodies), and so do
-! the FV-MOM6 in-situ PGF kernels (`rdb_ocean_pressure_force`), whose
-! vertical Boole rules evaluate one parcel at five pressures.
+! `#include` in the `contains` section of any module evaluating Roquet in-situ density inside a
+! `do concurrent` kernel, AFTER `#include "rdb_roquet_spv.inc"` in the SAME module:
+! `rdb_roq_rho_ts_coeffs` calls that file's `rdb_roq_ct_of` for the shared PT->CT conversion.
+! `rdb_eos` includes both (`roquet_rho_ts_coeffs` / `roquet_rho_value` are these bodies), as do
+! the FV-MOM6 in-situ PGF kernels (`rdb_ocean_pressure_force`), whose vertical Boole rules
+! evaluate one parcel at five pressures.
 !
-! Citation: Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015):
-! "Accurate polynomial expressions for the density and specific volume of
-! seawater using the TEOS-10 standard." Ocean Modelling 90:29-43.
+! Citation: Roquet, Madec, McDougall, Barker (2015), "Accurate polynomial expressions for the
+! density and specific volume of seawater using the TEOS-10 standard", Ocean Modelling 90:29-43.
 !
 !   rho(T, S, p) = (r0 + p*(r1 + p*(r2 + p*r3))) + R00p(p),
 !   R00p(p)      = p*(ROQ_RHO_R00 + p*(ROQ_RHO_R01 + ... + p*ROQ_RHO_R05)),
 !
-! `r0..r3` from `rdb_roq_rho_ts_coeffs` (model variables: potential
-! temperature degC, practical salinity PSU -> SR -> CT inside), `rho(p)`
-! from `rdb_roq_rho_p`. Term for term the value half of `rdb_eos`'s
-! `roquet_rho_point` (same SR / CT conversion, same Horner nesting), so the
-! pair reproduces its `rho` exactly. UNLIKE the SpV pair, this fit returns
-! density directly -- no `1/SV` reciprocal per pressure point.
+! `r0..r3` from `rdb_roq_rho_ts_coeffs` (model variables: potential temperature degC, practical
+! salinity PSU -> SR -> CT inside), `rho(p)` from `rdb_roq_rho_p`.  Term for term the value half
+! of `rdb_eos`'s `roquet_rho_point`, so the pair reproduces its `rho` exactly.  Unlike the SpV
+! pair, this fit returns density directly (no reciprocal per pressure point).
 !
-! The consuming module must already `use rdb_constants, only: wp` and have
-! the Roquet coefficient tables in scope: `rdb_eos` declares them; every
-! other consumer imports from `rdb_eos` the `RHO*` coefficients below plus
-! `ROQ_RHO_R00 .. ROQ_RHO_R05`, `ROQ_RHO_RDELTAS`, and (shared with the SpV
-! inc) `ROQ_CP0, ROQ_CT_SFAC, ROQ_R1_S0, ROQ_SR_FACTOR`. Everything here is
-! `pure` and device-callable.
-!
+! The consuming module must already `use rdb_constants, only: wp` and have the coefficient
+! tables in scope: `rdb_eos` declares them; other consumers import from it the `RHO*`
+! coefficients, `ROQ_RHO_R00 .. ROQ_RHO_R05`, `ROQ_RHO_RDELTAS`, and (shared with the SpV inc)
+! `ROQ_CP0, ROQ_CT_SFAC, ROQ_R1_S0, ROQ_SR_FACTOR`.  Everything is `pure` and device-callable.
 ! Do NOT add state, logging, or anything impure to this file.
 
    pure subroutine rdb_roq_rho_ts_coeffs(t_roq, s_roq, r0_roq, r1_roq, r2_roq, r3_roq, cons_roq)
@@ -45,13 +35,11 @@
       logical, intent(in)   :: cons_roq
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion.
-      !! The (T, S)-dependent coefficients of the Roquet in-situ-density
-      !! polynomial viewed as a polynomial in PRESSURE. Everything expensive
-      !! in the EOS -- the shared PT->CT conversion (`rdb_roq_ct_of`, one
-      !! sqrt + the degree-7 PT->CT polynomial) and the ~49-term (zs, zt)
-      !! sums -- is here; a caller evaluating ONE parcel at several
-      !! pressures pays it once and `rdb_roq_rho_p` per pressure (a degree-3
-      !! Horner plus the shared degree-6 reference profile, no division).
+      !! The (T, S)-dependent coefficients of the Roquet in-situ-density polynomial viewed as a
+      !! polynomial in PRESSURE.  The expensive part (shared PT->CT conversion `rdb_roq_ct_of`,
+      !! ~49-term (zs, zt) sums) is here; a caller evaluating ONE parcel at several pressures
+      !! pays it once, then `rdb_roq_rho_p` per pressure (degree-3 Horner plus the degree-6
+      !! reference profile, no division).
       real(wp), intent(in)  :: t_roq
          !! Potential temperature (degC).
       real(wp), intent(in)  :: s_roq
@@ -64,12 +52,10 @@
       real(wp) :: zt_roq, zs_roq
       real(wp) :: rts0_roq, r0s0_roq
 
-      ! CT, through the one shared helper (`rdb_roq_ct_of`, `rdb_roquet_spv.inc`,
-      ! included before this file in the consuming module). This fit's ΔS
-      ! offset (32, vs the SpV fit's 24) is distinct and folded into zs here.
+      ! CT through the shared `rdb_roq_ct_of` (`rdb_roquet_spv.inc`, included first).  This
+      ! fit's dS offset (32, vs 24) is folded into zs here.
       zt_roq = rdb_roq_ct_of(t_roq, s_roq, cons_roq)
-      ! Branch, not `merge`: see `rdb_roq_ts_coeffs` (bit-identity of the
-      ! pot_prac s*F + delta contraction).
+      ! Branch, not `merge`: see `rdb_roq_ts_coeffs` (bit-identity of the pot_prac contraction).
       if (cons_roq) then
          zs_roq = sqrt(abs(s_roq + ROQ_RHO_RDELTAS)*ROQ_R1_S0)
       else
@@ -99,12 +85,9 @@
 
    pure function rdb_roq_rho_p(r0_roq, r1_roq, r2_roq, r3_roq, p_roq) result(rho_roq)
       !$acc routine seq
-      !! Roquet in-situ density (kg/m^3) at pressure `p_roq` (Pa) of the
-      !! parcel whose (T, S) coefficients `rdb_roq_rho_ts_coeffs` returned:
-      !! the degree-3 (T, S)-dependent pressure polynomial plus the (T,
-      !! S)-independent degree-6 reference profile `R00p`. No reciprocal --
-      !! this fit returns density directly, unlike `rdb_roq_spv_p`'s
-      !! specific volume.
+      !! Roquet in-situ density (kg/m^3) at pressure `p_roq` (Pa) of the parcel whose (T, S)
+      !! coefficients `rdb_roq_rho_ts_coeffs` returned: the degree-3 pressure polynomial plus the
+      !! (T, S)-independent degree-6 reference profile `R00p`.  No reciprocal.
       real(wp), intent(in) :: r0_roq, r1_roq, r2_roq, r3_roq
          !! `rdb_roq_rho_ts_coeffs` results.
       real(wp), intent(in) :: p_roq

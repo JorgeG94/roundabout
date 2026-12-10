@@ -1,68 +1,52 @@
 !! Internal-tide-driven interior diapycnal mixing (St-Laurent/Simmons) for the ocean core.
 module rdb_ocean_tidal_mixing
-   !! Bottom-intensified internal-tide diapycnal diffusivity.  A fixed
-   !! fraction of the barotropic-to-baroclinic tidal energy conversion
-   !! `E(x,y)` [W m-2] dissipates locally above rough topography; the
-   !! resulting turbulent diffusivity decays exponentially upward from
-   !! the bed with scale `zeta`, converted to a per-layer `Kd` through
-   !! the stratification (`1/(dz*(N^2+Omega^2))`).  An INTERIOR closure:
-   !! it is ADDED to the other interior diffusivities (KPP/EPBL/PP81/
-   !! kappa-shear) and goes through the single `vmix_assemble` gate.
+   !! Bottom-intensified internal-tide diapycnal diffusivity.  A fixed fraction of the
+   !! barotropic-to-baroclinic tidal energy conversion `E(x,y)` [W m-2] dissipates locally above
+   !! rough topography; the turbulent diffusivity decays exponentially upward from the bed with
+   !! scale `zeta` and is converted to a per-layer `Kd` through the stratification
+   !! (`1/(dz*(N^2+Omega^2))`).  An INTERIOR closure: ADDED to the other interior diffusivities
+   !! (KPP/EPBL/PP81/kappa-shear) and passed through the single `vmix_assemble` gate.
    !!
    !! References:
-   !!   * Jayne & St Laurent (2001), GRL 28, "Parameterizing tidal
-   !!     dissipation over rough topography" — the parameterized
-   !!     conversion `E = 0.5*rho*kappa*<h^2>*U_tide^2`.
-   !!   * St Laurent, Simmons & Garrett (2002), GRL 29, "Buoyancy forcing
-   !!     by turbulence above rough topography" — the local-dissipation
-   !!     fraction `q` and the bottom-anchored exponential vertical
-   !!     structure F(z) with decay scale `zeta`.
-   !!   * Simmons, Jayne, St Laurent & Weaver (2004), Ocean Modelling 6 —
-   !!     the global implementation that combines the two.
-   !!   * Melet, Hallberg, Legg & Polzin (2013), J. Phys. Oceanogr. 43 —
-   !!     the near-bed N^2 averaged over the roughness height
-   !!     (`n2_bot_rough_avg`) and the Polzin vertical structure.
-   !!   * Polzin (2009), Ocean Modelling 30, "An abyssal recipe" — the
-   !!     algebraic WKB-stretched profile `eps ~ (1 + z*/z_p*)^-2`
-   !!     (`profile = "polzin"`).
+   !!   * Jayne & St Laurent (2001), GRL 28: the conversion `E = 0.5*rho*kappa*<h^2>*U_tide^2`.
+   !!   * St Laurent, Simmons & Garrett (2002), GRL 29: the local-dissipation fraction `q` and
+   !!     the bottom-anchored exponential structure F(z) with decay scale `zeta`.
+   !!   * Simmons, Jayne, St Laurent & Weaver (2004), Ocean Modelling 6: the global
+   !!     implementation combining the two.
+   !!   * Melet, Hallberg, Legg & Polzin (2013), J. Phys. Oceanogr. 43: the near-bed N^2
+   !!     averaged over the roughness height (`n2_bot_rough_avg`) and the Polzin structure.
+   !!   * Polzin (2009), Ocean Modelling 30: the algebraic WKB-stretched profile
+   !!     `eps ~ (1 + z*/z_p*)^-2` (`profile = "polzin"`).
    !! Knob table: `docs/generated_nml_knobs.md`.
    !!
-   !! Static fields: `tideamp_source`/`h2_source = "file"` read time-less
-   !! 2-D fields (`load_static_2d_field`); `tidal_mixing_fold_static_fields`
-   !! folds the wet mask, `min_zbot` and the `(frac_rough*D)^2` roughness cap
-   !! into `c_e(x,y)` once at setup.  `energy_limiter = "reinject"` and
-   !! `bed_share = "lump"` make the power bookkeeping exact (OM3 parity);
-   !! the defaults keep the discarding clamp and the dropped bed share.
+   !! Static fields: `tideamp_source`/`h2_source = "file"` read time-less 2-D fields
+   !! (`load_static_2d_field`); `tidal_mixing_fold_static_fields` folds the wet mask, `min_zbot`
+   !! and the `(frac_rough*D)^2` roughness cap into `c_e(x,y)` once at setup.
+   !! `energy_limiter = "reinject"` and `bed_share = "lump"` make the power bookkeeping exact
+   !! (OM3 parity); the defaults keep the discarding clamp and the dropped bed share.
    !!
    !! Polzin profile (`profile = "polzin"`): the remaining upward flux is
    !!   Phi(z*) = P_bot * I_p * z_p* / (z_p* + z*),   I_p = 1 + z_p*/H,
-   !! in the WKB-stretched height `z*(z) = int_0^z N^2 dz' / Nbar^2`
-   !! (`Nbar^2` the depth mean of `N^2` over the live column, so
-   !! `z*(H) = H`), with the stretched scale
+   !! in the WKB-stretched height `z*(z) = int_0^z N^2 dz' / Nbar^2` (`Nbar^2` the depth mean of
+   !! `N^2` over the live column, so `z*(H) = H`), with the stretched scale
    !!   z_p* = f_d*nu*N_ref^2*U / (kappa^2*<h^2>*N_b*Nbar^2),
-   !! capped at `f_max*H`; U = 0, <h^2> = 0, N_b = 0, Nbar^2 = 0 or a
-   !! capped scale give `z_p* = f_max*H`.  The same deposit/limiter sweep
-   !! as the exponential runs on `Phi`; `Phi(0) - Phi(H) = P_bot`.
+   !! capped at `f_max*H`; U = 0, <h^2> = 0, N_b = 0, Nbar^2 = 0 or a capped scale give
+   !! `z_p* = f_max*H`.  The same deposit/limiter sweep as the exponential runs on `Phi`;
+   !! `Phi(0) - Phi(H) = P_bot`.
    !!
-   !! Discretization (conservative flux bookkeeping; St Laurent 2002):
-   !! a downward TKE flux is tracked and the power dissipated IN each
-   !! layer is converted to `Kd = TKE_lay / (rho*dz*(N^2+Omega^2))`.
-   !! With the Adcroft-reciprocal normalization `Inv_int =
-   !! 1/(1-exp(-H/zeta))` the column-integrated deposited power is
-   !! exactly `q*mu*E` (energy conservation, to round-off).  The
-   !! continuum equivalent is
-   !!   Kd(z) = [q*mu*E/(rho*(N^2+Omega^2))] *
-   !!           exp(-z/zeta) / (zeta*(1-exp(-H/zeta))),
+   !! Discretization (conservative flux bookkeeping; St Laurent 2002): a downward TKE flux is
+   !! tracked and the power dissipated IN each layer is converted to
+   !! `Kd = TKE_lay / (rho*dz*(N^2+Omega^2))`.  With the Adcroft-reciprocal normalization
+   !! `Inv_int = 1/(1-exp(-H/zeta))` the column-integrated deposited power is exactly `q*mu*E`
+   !! to round-off.  The continuum equivalent is
+   !!   Kd(z) = [q*mu*E/(rho*(N^2+Omega^2))] * exp(-z/zeta) / (zeta*(1-exp(-H/zeta))),
    !! z measured UPWARD from the bed.
    !!
-   !! Interface convention (same as `rdb_ocean_vmix` / EPBL /
-   !! kappa-shear): `kd_int(:,:,K)` lives at the bottom interface of
-   !! layer K; global `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)`
-   !! the free surface, both forced to exactly 0.  Layers are bottom-up:
-   !! k=1 bed, k=nz surface.  The exp-decay anchors at the BED (k=1) and
-   !! the sweep runs k=1 -> nz.  The per-layer `Kd_add(k)` is split 50/50
-   !! across the layer's two bounding interfaces (St Laurent 2002
-   !! interface deposition; see divergence note D2).
+   !! Interface convention (as `rdb_ocean_vmix` / EPBL / kappa-shear): `kd_int(:,:,K)` lives at
+   !! the bottom interface of layer K; `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)` the free
+   !! surface, both exactly 0.  Layers are bottom-up (k=1 bed, k=nz surface); the exp-decay
+   !! anchors at the bed and the sweep runs k=1 -> nz.  The per-layer `Kd_add(k)` is split 50/50
+   !! across the layer's two bounding interfaces (divergence note D2).
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, OMEGA_EARTH, &
                             H_VANISHED, H_DIV_EPS
@@ -81,9 +65,9 @@ module rdb_ocean_tidal_mixing
 
 #ifdef LFORTRAN_PASSING
    integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
+      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value (an imported
+      !! parameter used as an explicit-shape dummy bound inside a PURE call becomes an impure
+      !! getter under LFortran).  Keep in sync (=64).
 #endif
 
    public :: ocean_tidal_mixing_t
@@ -105,9 +89,8 @@ module rdb_ocean_tidal_mixing
 
       ! ---- Master switch ----
       logical :: enable = .false.
-         !! Master switch.  Default off — existing inputs and tests
-         !! stay bit-identical.  Requires `vmix%use_closure` +
-         !! thermodynamics (validated at configure).
+         !! Master switch.  Default off.  Requires `vmix%use_closure` + thermodynamics
+         !! (validated at configure).
 
       ! ---- St-Laurent / Simmons knobs (defaults = paper / MOM6) ----
       real(wp) :: gamma = 0.3333_wp
@@ -117,32 +100,30 @@ module rdb_ocean_tidal_mixing
       real(wp) :: zeta = 500.0_wp
          !! Bottom decay scale (m) (INT_TIDE_DECAY_SCALE).
       real(wp) :: kd_max = 1.0e-2_wp
-         !! Per-layer physical Kd cap (m^2/s); < 0 => no cap.  Distinct
-         !! from the `vmix_assemble` ceiling (the final clip).
+         !! Per-layer physical Kd cap (m^2/s); < 0 => no cap.  Distinct from the `vmix_assemble`
+         !! ceiling.
       real(wp) :: prandtl_tidal = 1.0_wp
          !! Kv = prandtl_tidal * Kd into the momentum solve.
       real(wp) :: min_zbot = 0.0_wp
          !! Mask off where column depth H < min_zbot (m).
       real(wp) :: omega2 = OMEGA_EARTH**2
-         !! Rotation floor Omega^2 (s^-2) on N^2; physics, not merely a
-         !! 1/0 guard.  The floor is plain Omega^2 (Melet et al. 2013
-         !! efficiency rescaling N^2/(N^2+Omega^2)), not (2*Omega)^2.
+         !! Rotation floor Omega^2 (s^-2) on N^2; physics, not merely a 1/0 guard.  Plain Omega^2
+         !! (Melet et al. 2013 efficiency rescaling N^2/(N^2+Omega^2)), not (2*Omega)^2.
 
       ! ---- Energy source (v1: prescribed scalar/uniform field) ----
       real(wp) :: e_uniform = 0.0_wp
-         !! Uniform bottom energy input E (W m-2); default 0 => inert
-         !! even when enabled (structural path live, physics zero).
+         !! Uniform bottom energy input E (W m-2); default 0 is inert even when enabled.
       logical :: e_compute = .false.
-         !! v1.1 state-dependent E: when on, `e_in = min(TKE_coef*N_bot,
-         !! e_max)`.  Default off (uses the prescribed `e_uniform`).
+         !! State-dependent E: when on, `e_in = min(TKE_coef*N_bot, e_max)`.  Default off (uses
+         !! the prescribed `e_uniform`).
       real(wp) :: kappa_itides = 6.2832e-4_wp
-         !! Topographic wavenumber kappa (m^-1) for the v1.1 E recompute.
+         !! Topographic wavenumber kappa (m^-1) for the `e_compute` E.
       real(wp) :: kappa_h2 = 1.0_wp
-         !! KAPPA_H2_FACTOR for the v1.1 E recompute.
+         !! KAPPA_H2_FACTOR for the `e_compute` E.
       real(wp) :: utide = 0.0_wp
-         !! RMS barotropic tidal velocity amplitude (m/s) for v1.1 E.
+         !! RMS barotropic tidal velocity amplitude (m/s) for `e_compute`.
       real(wp) :: h2_rough = 0.0_wp
-         !! Sub-grid topographic roughness variance <h^2> (m^2) for v1.1 E.
+         !! Sub-grid topographic roughness variance <h^2> (m^2) for `e_compute`.
       real(wp) :: frac_rough = 0.1_wp
          !! Roughness clamp: <h^2> <= (frac_rough*H)^2.
       real(wp) :: e_max = 1.0e3_wp
@@ -150,42 +131,34 @@ module rdb_ocean_tidal_mixing
 
       ! ---- Static 2-D tide fields and OM3 refinements (all default off) ----
       logical :: use_fields = .false.
-         !! True when `tideamp` and/or `h2` come from a file.  Then the
-         !! `e_compute` coefficient is read from the setup-folded `c_e`
-         !! (and the clamped `h2`) instead of the scalars; false keeps the
-         !! scalar path bit-identical.
+         !! True when `tideamp` and/or `h2` come from a file.  Then the `e_compute` coefficient is
+         !! read from the setup-folded `c_e` (and the clamped `h2`) instead of the scalars.
       logical :: n2_bot_rough_avg = .false.
-         !! Near-bed N^2 = roughness-height average, imposed over that span
-         !! (Melet et al. 2013).  Default off = raw two-deepest-layer
-         !! gradient.  OM3 parity value: `.true.`.
+         !! Near-bed N^2 = roughness-height average, imposed over that span (Melet et al. 2013).
+         !! Default off = raw two-deepest-layer gradient.  OM3 parity value: `.true.`.
       logical :: limiter_reinject = .false.
          !! `energy_limiter = "reinject"`: cap each interior layer's TKE at
-         !! `rho0*h*(N^2+Omega^2)*kd_max` and offer the excess to the layer
-         !! above (energy-conserving).  Default off = clip Kd and DISCARD
-         !! the clipped power.  Only layers `kbed < k < nz` are limited and
-         !! re-offered, and the surface layer `k = nz` takes no deposit, so
-         !! the excess handed up from `k = nz - 1` is still DISCARDED.  OM3
+         !! `rho0*h*(N^2+Omega^2)*kd_max` and offer the excess to the layer above
+         !! (energy-conserving).  Default off = clip Kd and DISCARD the clipped power.  Only
+         !! layers `kbed < k < nz` are limited and re-offered, and the surface layer `k = nz`
+         !! takes no deposit, so the excess handed up from `k = nz - 1` is still DISCARDED.  OM3
          !! parity value: `.true.` (`kd_max = 0.1`).
       logical :: bed_lump = .false.
-         !! `bed_share = "lump"`: the bed layer's share of the dissipated
-         !! power stays in the upward flux and is deposited in the first
-         !! interior layer.  Default off = the share is discarded (the bed
-         !! layer is owned by the bottom boundary layer).  OM3 parity
-         !! value: `.true.`.
+         !! `bed_share = "lump"`: the bed layer's share of the dissipated power stays in the
+         !! upward flux and is deposited in the first interior layer.  Default off = the share is
+         !! discarded (the bed layer belongs to the bottom boundary layer).  OM3 parity value:
+         !! `.true.`.
 
       logical :: n2_mean_interfaces = .false.
-         !! `n2_layer_form = "mean_interfaces"`: each layer's `N^2` is the
-         !! mean of its two bounding interface density jumps over its own
-         !! thickness (zero jump at the bed and surface interfaces, so the
-         !! bed and surface layers get half their one jump).  Default off =
-         !! the interface `N^2` is used as the layer value (bit-identical).
-         !! Always used under `polzin`.
+         !! `n2_layer_form = "mean_interfaces"`: each layer's `N^2` is the mean of its two
+         !! bounding interface density jumps over its own thickness (zero jump at the bed and
+         !! surface interfaces).  Default off = the interface `N^2` is the layer value
+         !! (bit-identical).  Always used under `polzin`.
 
       ! ---- Vertical structure (default St Laurent exponential) ----
       logical :: polzin = .false.
-         !! `profile = "polzin"`: Polzin (2009) algebraic profile in
-         !! WKB-stretched height instead of the St Laurent exponential.
-         !! Needs `e_compute` (the scale uses U and <h^2>).
+         !! `profile = "polzin"`: Polzin (2009) algebraic profile in WKB-stretched height instead
+         !! of the St Laurent exponential.  Needs `e_compute` (the scale uses U and <h^2>).
       real(wp) :: nu_polzin = 0.0697_wp
          !! NU_POLZIN: dimensionless constant in the decay scale.
       real(wp) :: nbotref_polzin = 9.61e-4_wp
@@ -199,8 +172,8 @@ module rdb_ocean_tidal_mixing
 
       ! ---- EOS hookup (shared flat-POD handle from the eos slot) ----
       type(eos_t) :: eos
-         !! Value copy of `ocean_state%eos`, set at configure — the
-         !! buoyancy derivatives use the SAME EOS the dyn-core runs.
+         !! Value copy of `ocean_state%eos`, set at configure; the buoyancy derivatives use the
+         !! SAME EOS the dyn-core runs.
       real(wp) :: rho0 = 1035.0_wp
          !! Boussinesq reference density (kg/m^3).
 
@@ -208,17 +181,16 @@ module rdb_ocean_tidal_mixing
       real(wp), allocatable :: e_in(:, :)
          !! Bottom internal-tide energy input E (W m-2), (nx,ny).
       real(wp), allocatable :: tideamp(:, :)
-         !! RMS barotropic tidal speed U (m/s), (nx,ny): the file field, or
-         !! the scalar `utide` spread uniformly.  Filled at setup.
+         !! RMS barotropic tidal speed U (m/s), (nx,ny): the file field, or the scalar `utide`
+         !! spread uniformly.  Filled at setup.
       real(wp), allocatable :: h2(:, :)
-         !! Sub-grid roughness variance <h^2> (m^2), (nx,ny): the file field
-         !! (after the `(frac_rough*D)^2` clamp, zeroed on dry cells) or the
-         !! scalar `h2_rough` spread uniformly.  Filled at setup.
+         !! Sub-grid roughness variance <h^2> (m^2), (nx,ny): the file field (after the
+         !! `(frac_rough*D)^2` clamp, zeroed on dry cells) or the scalar `h2_rough` spread
+         !! uniformly.  Filled at setup.
       real(wp), allocatable :: c_e(:, :)
-         !! Folded Jayne & St Laurent coefficient `0.5*rho0*kappa_h2*
-         !! kappa_itides*<h^2>*U^2` (kg s-2), (nx,ny), zero on dry cells and
-         !! where the resting depth is below `min_zbot`.  Read by the kernel
-         !! only when `use_fields`; the per-step energy is `c_e*N_b`.
+         !! Folded Jayne & St Laurent coefficient `0.5*rho0*kappa_h2*kappa_itides*<h^2>*U^2`
+         !! (kg s-2), (nx,ny), zero on dry cells and where the resting depth is below `min_zbot`.
+         !! Read by the kernel only when `use_fields`; the per-step energy is `c_e*N_b`.
       real(wp), allocatable :: kd_int(:, :, :)
          !! Tidal diffusivity at interfaces (m^2/s), (nx,ny,nz+1),
          !! global bottom-up: zero at bed (K=1) and surface (K=nz+1).
@@ -231,9 +203,8 @@ module rdb_ocean_tidal_mixing
       procedure, non_overridable :: bytes => ocean_tidal_mixing_bytes
    end type ocean_tidal_mixing_t
 
-   ! Position-independent exp (`rdb_sm_*`), so a decomposed run rounds
-   ! this closure exactly as one rank does.  Constants once here, bodies in
-   ! `contains`.
+   ! Position-independent exp (`rdb_sm_*`), so a decomposed run rounds this closure exactly as
+   ! one rank does.  Constants once here, bodies in `contains`.
 #include "rdb_safe_math_consts.inc"
 
 contains
@@ -241,14 +212,10 @@ contains
 #include "rdb_safe_math_core.inc"
 
    pure function tidal_mixing_is_inert(enable, e_uniform, e_compute) result(inert)
-      !! `.true.` iff tidal mixing is enabled but has no energy source
-      !! (PR-6 fail-loud): `enable .and. e_uniform <= 0 .and. .not.
-      !! e_compute`.  The bottom-intensified diffusivity `Kd ∝ E`, so a
-      !! zero prescribed `e_uniform` with the `e_compute` estimator off
-      !! makes `Kd ≡ 0` exactly — the closure runs its whole flux sweep
-      !! for nothing.  `e_compute=.true.` supplies E internally, so that
-      !! is NOT inert; a disabled closure is not "inert" either (it is
-      !! simply off).  Drives a configure abort.
+      !! `.true.` iff tidal mixing is enabled but has no energy source: `enable .and.
+      !! e_uniform <= 0 .and. .not. e_compute`.  `Kd ∝ E`, so that makes `Kd ≡ 0` and the closure
+      !! would run its whole flux sweep for nothing.  `e_compute = .true.` supplies E internally
+      !! and is not inert.  Drives a configure abort.
       logical, intent(in) :: enable, e_compute
       real(wp), intent(in) :: e_uniform
       logical :: inert
@@ -288,9 +255,8 @@ contains
    ! =================================================================
 
    subroutine ocean_tidal_mixing_init(this, grid, nz_ml)
-      !! Allocate the persistent fields.  Always allocates (configure
-      !! runs after init, so `enable` is not known yet); the off-cost is
-      !! one 2D field + one interface field.
+      !! Allocate the persistent fields.  Always allocates (configure runs after init, so
+      !! `enable` is not yet known); the off-cost is one 2D field + one interface field.
       class(ocean_tidal_mixing_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -389,21 +355,18 @@ contains
    end subroutine ocean_tidal_mixing_set_e_uniform
 
    pure subroutine tidal_mixing_fold_static_fields(this, nx, ny, depth, wet)
-      !! Fold the setup-time masks and clamps into the static 2-D fields.
-      !! Call once on the host after `tideamp` and `h2` hold the raw
-      !! (file or uniform) values and BEFORE `enter_data`.  Per cell, with
-      !! `D` the resting column depth:
+      !! Fold the setup-time masks and clamps into the static 2-D fields.  Call once on the host
+      !! after `tideamp` and `h2` hold the raw (file or uniform) values and BEFORE `enter_data`.
+      !! Per cell, with `D` the resting column depth:
       !!   * `U = tideamp` where wet and `D >= min_zbot`, else 0;
-      !!   * `<h^2> <- min(<h^2>, (frac_rough*D)^2)`, 0 on dry cells
-      !!     (Jayne & St Laurent 2001 roughness cap);
+      !!   * `<h^2> <- min(<h^2>, (frac_rough*D)^2)`, 0 on dry cells (Jayne & St Laurent 2001);
       !!   * `c_e = 0.5*rho0*kappa_h2*kappa_itides*<h^2>*U^2`  [kg s-2],
       !!     so the energy input is `E = min(c_e*N_b, e_max)`.
       type(ocean_tidal_mixing_t), intent(inout) :: this
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: depth(nx, ny)
-         !! Column depth D (m), positive.  Setup passes the layer-thickness
-         !! sum `sum(h_layer)`, which equals the resting depth on a cold
-         !! start but INCLUDES the free-surface displacement eta on a warm
+         !! Column depth D (m), positive.  Setup passes `sum(h_layer)`, which equals the resting
+         !! depth on a cold start but INCLUDES the free-surface displacement eta on a warm
          !! restart (so `min_zbot` and the `frac_rough*D` cap see D + eta).
       real(wp), intent(in) :: wet(nx, ny)
          !! Wet mask (1 wet, 0 land).
@@ -432,17 +395,14 @@ contains
    ! =================================================================
 
    pure subroutine tidal_mixing_merge_into_kt(this, nx, ny, nzp1, kv, kt)
-      !! Fold the tidal diffusivity into the vmix interface fields,
-      !! ADDITIVELY (interior-diffusivity semantics; St Laurent tidal
-      !! mixing is an interior source like kappa-shear).  Called EVERY
-      !! stage (PP81 rewrites kv/kt each stage; `kd_int` itself refreshes
-      !! at thermo cadence).  Interior interfaces only — K=1 (bed) and
-      !! K=nzp1 (surface) stay zero in both source and target.
+      !! Fold the tidal diffusivity into the vmix interface fields, ADDITIVELY (interior-
+      !! diffusivity semantics, like kappa-shear).  Called EVERY stage (PP81 rewrites kv/kt each
+      !! stage; `kd_int` itself refreshes at thermo cadence).  Interior interfaces only: K=1
+      !! (bed) and K=nzp1 (surface) stay zero in both source and target.
       type(ocean_tidal_mixing_t), intent(in) :: this
       integer, intent(in) :: nx, ny, nzp1
-         !! Interface-field extents (explicit shape: assumed-shape
-         !! dummies in a `do concurrent` kernel make NVHPC walk the
-         !! descriptor with per-launch memcpys — this runs every stage).
+         !! Interface-field extents (explicit shape: assumed-shape dummies in a `do concurrent`
+         !! kernel make NVHPC walk the descriptor with per-launch memcpys; this runs every stage).
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
          !! Momentum viscosity at interfaces; gets prandtl_tidal*kd.
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
@@ -461,13 +421,11 @@ contains
    ! =================================================================
 
    pure subroutine tidal_mixing_compute(grid, this, ms, dt)
-      !! Run tidal mixing over the domain: fill `this%kd_int` (interface
-      !! diffusivity).  Call at thermo cadence with the thermo dt.
-      !! Outer shim: dereferences the tracer-registry c arrays on the
-      !! host (the array-of-DT indirection blocks NVHPC device codegen),
-      !! then forwards to the column kernel.  `dt` is unused (the steady
-      !! diagnostic Kd does not integrate in time) but carried for
-      !! signature parity with the other interior closures.
+      !! Run tidal mixing over the domain: fill `this%kd_int` (interface diffusivity).  Call at
+      !! thermo cadence with the thermo dt.  Outer shim: dereferences the tracer-registry `c`
+      !! arrays on the host (the array-of-DT indirection blocks NVHPC device codegen), then
+      !! forwards to the column kernel.  `dt` is unused (the diagnostic Kd is steady) but kept
+      !! for signature parity with the other interior closures.
       type(hgrid_t), intent(in) :: grid
       type(ocean_tidal_mixing_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -482,16 +440,14 @@ contains
    end subroutine tidal_mixing_compute
 
    pure subroutine column_layer_n2(eos, rho0, nz, h_col, t_col, s_col, n2_col)
-      !! Layer-centred squared buoyancy frequency of ONE column, shared by
-      !! the internal-tide kernel and the law-of-the-wall BBL mixing
-      !! (`rdb_ocean_bbl_mixing`) so both read the identical stratification.
-      !! `n2_col(k)` is the buoyancy gradient between the centres of layer
-      !! `k` and the layer above (`k+1`, bottom-up), over their centre
-      !! spacing `0.5*(h(k)+h(k+1))`: it is the N^2 at the TOP interface of
-      !! layer `k` (interface `k+1`).  Pressure accumulates downward from
-      !! the surface for the EOS in-situ derivatives.  The surface layer
-      !! (`k = nz`) has no overlying layer, so `n2_col(nz) = 0`.  Clamped
-      !! `>= 0`.  `h_col` must already be floored at `H_VANISHED`.
+      !! Layer-centred squared buoyancy frequency of ONE column, shared by the internal-tide
+      !! kernel and the law-of-the-wall BBL mixing (`rdb_ocean_bbl_mixing`) so both read the
+      !! identical stratification.  `n2_col(k)` is the buoyancy gradient between the centres of
+      !! layer `k` and the layer above (`k+1`), over their centre spacing `0.5*(h(k)+h(k+1))`:
+      !! the N^2 at the TOP interface of layer `k` (interface `k+1`).  Pressure accumulates
+      !! downward from the surface for the EOS in-situ derivatives.  The surface layer has no
+      !! overlying layer, so `n2_col(nz) = 0`.  Clamped `>= 0`.  `h_col` must already be floored
+      !! at `H_VANISHED`.
       !$acc routine seq
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: rho0
@@ -521,32 +477,24 @@ contains
    end subroutine column_layer_n2
 
    pure subroutine tidal_mixing_column_kernel(grid, this, ms, hT, hS)
-      !! Per-column St-Laurent flux-bookkeeping sweep.  One
-      !! `do concurrent (j, i)` over owned cells; each column is a serial
-      !! upward sweep k=1(bed) -> nz(surface) over fixed-size `local()`
-      !! arrays (register-resident).  Bottom-up global indexing
-      !! throughout — no surface-down flip (the decay anchors at the bed).
+      !! Per-column St-Laurent flux-bookkeeping sweep.  One `do concurrent (j, i)` over owned
+      !! cells; each column is a serial upward sweep k=1(bed) -> nz(surface) over fixed-size
+      !! `local()` arrays (register-resident).  Bottom-up indexing throughout.
       !!
-      !! "The bed" is `kbed = ms%k_bot(i,j)`, the first LIVE layer counting
-      !! up (`1` off `z_fixed`, ⇒ bit-identical there).  Under `z_fixed`
-      !! the layers below it are inert fillers carrying the donor's T/S, so
-      !! anchoring at `k = 1` read `N_bot = 0` across two fillers (killing
-      !! the `e_compute` energy input on every column shallower than the
-      !! nominal stack), exempted a FILLER from deposition instead of the
-      !! bed layer, and handed the fillers a TKE share.  The sweep, the
-      !! `N_bot` sample, the bed-layer exclusion and the bed end-cap all
-      !! start at `kbed`; layers below it get no `Kd`.
+      !! "The bed" is `kbed = ms%k_bot(i,j)`, the first LIVE layer counting up (`1` off
+      !! `z_fixed`).  Under `z_fixed` the layers below it are inert fillers carrying the donor's
+      !! T/S, so anchoring at `k = 1` would read `N_bot = 0` across two fillers, exempt a FILLER
+      !! from deposition instead of the bed layer, and hand the fillers a TKE share.  The sweep,
+      !! the `N_bot` sample, the bed-layer exclusion and the bed end-cap all start at `kbed`;
+      !! layers below it get no `Kd`.
       !!
       !! Pipeline per column:
       !!   gather: h (floored), per-layer T,S = c (stored concentration).
-      !!   N^2(k): layer-centred buoyancy gradient (St-Laurent #4 —
-      !!           N2_lay, not interface N^2), clamped >= 0.
-      !!   E:      prescribed `e_in(i,j)` (v1) or state-dependent
-      !!           TKE_coef*N_bot (v1.1, `e_compute`), masked where
-      !!           H < min_zbot.
-      !!   sweep:  Inv_int normalization, TKE flux bookkeeping, per-layer
-      !!           Kd_add capped at kd_max, deposited 50/50 at the two
-      !!           bounding interfaces.
+      !!   N^2(k): layer-centred buoyancy gradient (N2_lay, not interface N^2), clamped >= 0.
+      !!   E:      prescribed `e_in(i,j)` or state-dependent TKE_coef*N_bot (`e_compute`),
+      !!           masked where H < min_zbot.
+      !!   sweep:  Inv_int normalization, TKE flux bookkeeping, per-layer Kd_add capped at
+      !!           kd_max, deposited 50/50 at the two bounding interfaces.
       type(hgrid_t), intent(in) :: grid
       type(ocean_tidal_mixing_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -599,8 +547,8 @@ contains
          if (ms%wet_mask(i, j) > 0.0_wp) then
             kbed = ms%k_bot(i, j)
             ! ---- Gather (bottom-up; floor thickness, back out T,S) ----
-            ! `h_tot` is the LIVE column (the fillers below `kbed` are not
-            ! water the internal tide can mix).
+            ! `h_tot` is the LIVE column (the fillers below `kbed` are not water the internal tide
+            ! can mix).
             h_tot = 0.0_wp
             do k = 1, nz
                dz_eff = max(ms%h_layer(i, j, k), H_VANISHED)
@@ -610,20 +558,18 @@ contains
                if (k >= kbed) h_tot = h_tot + ms%h_layer(i, j, k)
             end do
 
-            ! ---- Layer-centred N^2 (St-Laurent #4: N2_lay) ----
+            ! ---- Layer-centred N^2 ----
             ! Shared producer (also read by the law-of-the-wall BBL mixing).
             call column_layer_n2(this%eos, rho0_l, nz, h_col, t_col, s_col, n2_col)
 
             ! ---- Energy input E(x,y) ----
-            ! v1: prescribed field.  v1.1 (`e_compute`): state-dependent
-            ! internal-tide generation, Jayne & St Laurent (2001):
-            !   E = min( 0.5*rho0*kappa_h2*kappa_itides*<h^2>*U_tide^2 * N_bot,
-            !            e_max )
-            ! with the roughness clamp <h^2> <= (frac_rough*H)^2.  The rho0
-            ! factor sets E in W/m^2 (the same units as the prescribed e_in),
-            ! so it lands correctly in the rho0*dz*(N^2+Omega^2) Kd divisor.
-            ! N_bot = sqrt(N^2) at the bed-most interior interface
-            ! (n2_col(kbed), the gradient across the two deepest LIVE layers).
+            ! Prescribed field, or (`e_compute`) state-dependent internal-tide generation,
+            ! Jayne & St Laurent (2001):
+            !   E = min( 0.5*rho0*kappa_h2*kappa_itides*<h^2>*U_tide^2 * N_bot, e_max )
+            ! with the roughness clamp <h^2> <= (frac_rough*H)^2.  The rho0 factor sets E in
+            ! W/m^2, so it lands correctly in the rho0*dz*(N^2+Omega^2) Kd divisor.  N_bot =
+            ! sqrt(N^2) at the bed-most interior interface (`n2_col(kbed)`, the gradient across
+            ! the two deepest LIVE layers).
             if (this%e_compute .or. this%n2_bot_rough_avg .or. this%polzin) then
                if (this%use_fields) then
                   h2c = this%h2(i, j)   ! setup-clamped file/uniform field
@@ -632,21 +578,17 @@ contains
                end if
             end if
 
-            ! ---- Near-bed N^2: roughness-height average (opt-in) ----
-            ! Melet et al. (2013).  Walk up from the bed interface by
-            ! interface, accumulating the buoyancy jump and the centre
-            ! spacing; z is the centre height of the layer above the
-            ! interface just taken.  Once z exceeds h_amp = sqrt(<h^2>),
-            ! ONE MORE interface (if any) is accumulated and the walk stops,
-            ! so even h_amp = 0 averages two interfaces (hence not
-            ! bit-identical to the raw gradient; gated by the knob).
-            ! N_b^2 = sum jumps / sum spans replaces the layer N^2 over
-            ! every interface taken.
+            ! ---- Near-bed N^2: roughness-height average (opt-in, Melet et al. 2013) ----
+            ! Walk up from the bed interface by interface, accumulating the buoyancy jump and the
+            ! centre spacing; z is the centre height of the layer above the interface just taken.
+            ! Once z exceeds h_amp = sqrt(<h^2>), ONE MORE interface (if any) is accumulated and
+            ! the walk stops, so even h_amp = 0 averages two interfaces (hence not bit-identical
+            ! to the raw gradient; gated by the knob).  N_b^2 = sum jumps / sum spans replaces
+            ! the layer N^2 over every interface taken.
             mean_if = this%polzin .or. this%n2_mean_interfaces
             if (mean_if) then
-               ! Layer N^2 from the RAW interface jumps (db = n2*span):
-               ! mean of the two bounding jumps over the layer thickness;
-               ! the bed and surface interfaces carry no jump.
+               ! Layer N^2 from the RAW interface jumps (db = n2*span): mean of the two bounding
+               ! jumps over the layer thickness; the bed and surface interfaces carry no jump.
                do k = 1, nz
                   n2_lay(k) = 0.0_wp
                end do
@@ -703,8 +645,8 @@ contains
             end if
             ! Mask off shallow columns (H < min_zbot).
             if (h_tot < this%min_zbot) e_col = 0.0_wp
-            ! Layer-form N^2 feeds the profile and TKE->Kd conversion; the
-            ! interface near-bed value (`nb_int`) already set the energy.
+            ! Layer-form N^2 feeds the profile and TKE->Kd conversion; the interface near-bed
+            ! value (`nb_int`) already set the energy.
             nb_int = sqrt(max(n2_col(kbed), 0.0_wp))
             if (mean_if) then
                do k = kbed, nz
@@ -722,9 +664,9 @@ contains
             end if
 
             ! ---- Polzin (2009) scale: per-column scalars ----
-            ! Replaces `inv_int` by `I_p` and the exponential fraction by
-            ! the stretched algebraic one in the sweep below.  `nbar2` is
-            ! the live-column mean of N^2 (after any near-bed replacement).
+            ! Replaces `inv_int` by `I_p` and the exponential fraction by the stretched algebraic
+            ! one in the sweep below.  `nbar2` is the live-column mean of N^2 (after any near-bed
+            ! replacement).
             pz_col = this%polzin
             if (pz_col) then
                if (this%use_fields) then
@@ -751,10 +693,9 @@ contains
             end if
 
             ! ---- Flux bookkeeping sweep (St-Laurent 2002), bed -> surf ----
-            ! TKE_bot = q*mu*E is the total locally-dissipated power; the
-            ! 1/rho0 Boussinesq factor lives in the TKE->Kd divisor
-            ! (rho0*dz*(N^2+Omega^2)), so Sum(TKE_lay) == q*mu*E exactly
-            ! (energy conservation is independent of the rho placement).
+            ! TKE_bot = q*mu*E is the total locally-dissipated power; the 1/rho0 Boussinesq
+            ! factor lives in the TKE->Kd divisor (rho0*dz*(N^2+Omega^2)), so
+            ! Sum(TKE_lay) == q*mu*E exactly regardless of where rho enters.
             tke_bot = gamma_l*mu_l*e_col
             tke_rem = inv_int*tke_bot
             z_top = 0.0_wp
@@ -764,8 +705,7 @@ contains
             do k = kbed, nz
                z_top = z_top + h_col(k)
                if (pz_col) then
-                  ! Stretched height: skip the increment when N^2 ~ 0 (the
-                  ! column is then degenerate anyway).
+                  ! Stretched height: skip the increment when N^2 ~ 0 (degenerate column).
                   if (nbar2 <= 0.0_wp) then
                      zs_top = z_top   ! unstratified: z* = z
                   else if (h_col(k)*n2_col(k) < zs_max) then
@@ -777,20 +717,17 @@ contains
                end if
                tke_lay = tke_rem - tke_bot*frac_top
 
-               ! TKE_to_Kd = 1/(rho0*dz*(N^2+Omega^2)).  dz floored at
-               ! H_VANISHED (the vdiff vanishing-layer mass-drop
-               ! precedent) and the divisor armoured with H_DIV_EPS.
+               ! TKE_to_Kd = 1/(rho0*dz*(N^2+Omega^2)).  dz floored at H_VANISHED and the divisor
+               ! armoured with H_DIV_EPS.
                dz_eff = max(h_col(k), H_VANISHED)
                denom = rho0_l*dz_eff*(n2_col(k) + omega2_l)
                denom = max(denom, H_DIV_EPS)
 
-               ! Power taken out of the upward flux by this layer.  Default:
-               ! the whole natural share.  `bed_lump`: the bed layer takes
-               ! none (its share rides up into the first interior layer).
-               ! `limiter_reinject`: an interior layer takes at most
-               ! `denom*kd_max` (the TKE that gives exactly Kd = kd_max); the
-               ! excess stays in the flux for the layer above, and a
-               ! vanished layer takes nothing.
+               ! Power taken out of the upward flux by this layer.  Default: the whole natural
+               ! share.  `bed_lump`: the bed layer takes none (its share rides up into the first
+               ! interior layer).  `limiter_reinject`: an interior layer takes at most
+               ! `denom*kd_max` (the TKE that gives exactly Kd = kd_max); the excess stays in the
+               ! flux for the layer above, and a vanished layer takes nothing.
                tke_used = tke_lay
                if (this%bed_lump .and. k == kbed) then
                   tke_used = 0.0_wp
@@ -805,54 +742,40 @@ contains
                end if
                tke_rem = tke_rem - tke_used
                kd_lay = tke_used/denom
-               ! Per-layer physical cap (St-Laurent).  Default
-               ! (`energy_limiter = "clamp"`): a bare Kd_max clip that
-               ! DISCARDS the clipped power; the energy-conservation
-               ! invariant is asserted on the PRE-clip TKE_lay accordingly.
-               ! Under `reinject` the layer TKE is already capped above, so
-               ! this clip only guards round-off.
+               ! Per-layer physical cap.  Default (`energy_limiter = "clamp"`): a bare Kd_max clip
+               ! that DISCARDS the clipped power; the energy invariant is asserted on the PRE-clip
+               ! TKE_lay.  Under `reinject` the layer TKE is already capped above, so this clip
+               ! only guards round-off.
                if (kd_max_l >= 0.0_wp .and. kd_lay > kd_max_l) kd_lay = kd_max_l
                kd_lay_arr(k) = kd_lay
             end do
 
             ! ---- D1: exclude the BED and SURFACE LAYERS from deposition ----
-            ! MOM6 (St Laurent/Simmons; MOM_set_diffusivity find_TKE_to_Kd,
-            ! MOM-inspired) sets TKE_to_Kd(i,1)=TKE_to_Kd(i,nz)=0 — BOTH
-            ! endpoint layers get zero Kd_add, and the deposit loop runs the
-            ! interior only (top-down do k=nz-1,2,-1).  In MOM6 top-down
-            ! indexing layer 1 is the surface and layer nz the bottom; in
-            ! Roundabout bottom-up k=nz is the surface and k=1 the bed, so we
-            ! zero kd_lay_arr at BOTH ends.  The bed layer (`kbed`: k=1, or
-            ! the first LIVE layer `k_bot` under z_fixed) is owned by the BBL
-            ! drag; the surface layer (k=nz) is the mixed layer,
-            ! owned downstream by EPBL/KPP, and additionally has no overlying
-            ! layer so its kernel N^2 is 0 (its Omega^2-only inflated Kd would
-            ! over-mix interface K=nz on shallow energetic columns).  Zeroing
-            ! the deposited Kd here does NOT touch the TKE energy bookkeeping
-            ! above (tke_lay/tke_rem are unchanged) — the energy invariant is
-            ! asserted on the pre-deposit TKE_lay, mirroring the original
-            ! surface-only exclusion.  Zero both before the 50/50 split.
+            ! MOM6 (St Laurent/Simmons; MOM_set_diffusivity find_TKE_to_Kd) sets
+            ! TKE_to_Kd = 0 on BOTH endpoint layers and deposits the interior only.  Here (bottom-
+            ! up) kd_lay_arr is zeroed at both ends.  The bed layer (`kbed`: k=1, or the first
+            ! LIVE layer `k_bot` under z_fixed) belongs to the BBL drag; the surface layer (k=nz)
+            ! is the mixed layer, owned by EPBL/KPP, and has no overlying layer so its kernel N^2
+            ! is 0 (its Omega^2-only inflated Kd would over-mix interface K=nz on shallow
+            ! energetic columns).  Zeroing the deposited Kd does NOT touch the TKE bookkeeping
+            ! above (tke_lay/tke_rem are unchanged): the energy invariant is asserted on the
+            ! pre-deposit TKE_lay.  Zero both before the 50/50 split.
             kd_lay_arr(kbed) = 0.0_wp
             kd_lay_arr(nz) = 0.0_wp
 
-            ! ---- Deposit per-layer Kd_add 50/50 at the two bounding
-            ! interfaces (St-Laurent 2002).  DIVERGENCE D2: MOM6 splits
-            ! the layer power 0.5/0.5 across its bounding interfaces; we
-            ! mirror that interface deposition.  Global interface K is the
-            ! BOTTOM interface of layer K, so layer k contributes to
-            ! interfaces k (its bed) and k+1 (its top).
+            ! ---- Deposit per-layer Kd_add 50/50 at the two bounding interfaces ----
+            ! DIVERGENCE D2: MOM6 splits the layer power 0.5/0.5 across its bounding interfaces;
+            ! this mirrors that.  Global interface K is the BOTTOM interface of layer K, so layer
+            ! k contributes to interfaces k (its bed) and k+1 (its top).
             do k = 1, nz
                this%kd_int(i, j, k) = this%kd_int(i, j, k) + 0.5_wp*kd_lay_arr(k)
                this%kd_int(i, j, k + 1) = this%kd_int(i, j, k + 1) + 0.5_wp*kd_lay_arr(k)
             end do
-            ! D1 (cont.): zero the bed (K=kbed) and surface (K=nz+1) interface
-            ! end-caps — `vmix_assemble` / EPBL / BBL own them.  With BOTH
-            ! the bed LAYER (k=kbed) and surface LAYER (k=nz) now excluded
-            ! above, interface K=kbed+1 receives nothing from k=kbed (only
-            ! k=kbed+1's bed half)
-            ! and interface K=nz nothing from k=nz (only k=nz-1's top half) —
-            ! the full endpoint exclusion.  The near-bed N^2 is the
-            ! raw per-layer value unless `n2_bot_rough_avg` (above).
+            ! D1 (cont.): zero the bed (K=kbed) and surface (K=nz+1) interface end-caps;
+            ! `vmix_assemble` / EPBL / BBL own them.  With the bed LAYER (k=kbed) and surface
+            ! LAYER (k=nz) excluded above, interface K=kbed+1 receives nothing from k=kbed (only
+            ! k=kbed+1's bed half) and interface K=nz nothing from k=nz (only k=nz-1's top half):
+            ! the full endpoint exclusion.
             this%kd_int(i, j, kbed) = 0.0_wp
             this%kd_int(i, j, nz + 1) = 0.0_wp
          end if
@@ -860,9 +783,8 @@ contains
    end subroutine tidal_mixing_column_kernel
 
    pure function ocean_tidal_mixing_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the tidal mixing slot
-      !! (0 when unallocated). One arr_bytes term per array — add a
-      !! term here when a new allocatable joins the type.
+      !! Counted allocatable footprint of the tidal mixing slot (0 when unallocated).  One
+      !! `arr_bytes` term per array: add a term here when a new allocatable joins the type.
       class(ocean_tidal_mixing_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%e_in) &
