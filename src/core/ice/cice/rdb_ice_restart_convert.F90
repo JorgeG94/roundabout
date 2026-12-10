@@ -4,8 +4,7 @@ module rdb_ice_restart_convert
    !! (`rdb_ice_state`: `part_size`, `m_ice`, `m_snow`, `enth_ice`, `sal_ice`,
    !! `enth_snow`) into the Icepack state of `ice_cice_state_t` (`aicen`,
    !! `vicen`, `vsnon`, `Tsfcn`, `qicen`, `sicen`, `qsnon`).  It is plain-array,
-   !! HOST-ONLY set-up code that runs ONCE at start-up before the device map
-   !! (kept until the CICE scheme is the default for a release), so
+   !! HOST-ONLY set-up code that runs ONCE at start-up before the device map, so
    !! nothing here is a kernel: no `do concurrent`, no directives.
    !!
    !! **What the SIS2 slot stores** (read from `rdb_ice_state`, not assumed).
@@ -47,7 +46,7 @@ module rdb_ice_restart_convert
    !!     `ice_qsno_init_from_T`.  The heat content therefore CHANGES (different
    !!     heat capacity, density, liquidus) and the relative change is REPORTED
    !!     (`ice_convert_report_t`), never hidden.  Preserving T (not enthalpy) is the
-   !!     chosen convention.
+   !!     convention.
    !!  4. `Tsfcn` = the snow temperature capped at `Timelt` where the category
    !!     carries snow, else the top ice-layer temperature capped at `Timelt` (the
    !!     surface temperature is not in the SIS2 restart; area-weighted on merge).
@@ -56,9 +55,8 @@ module rdb_ice_restart_convert
    !!     FROZEN snow at 0 degC under `ice_qsno_init_from_T`, a heat change that
    !!     is part of the reported figure.
    !!  5. Categories are re-binned on the NEW bounds `hin_max` by their mean
-   !!     thickness `h = vicen/aicen` (lower-inclusive bounds; above the top
-   !!     bound goes to the top category; a thickness exactly ON a bound goes to
-   !!     the UPPER bin, the bounds being lower-inclusive).  Old categories landing in one bin are
+   !!     thickness `h = vicen/aicen` (lower-inclusive bounds, so a thickness
+   !!     exactly ON a bound goes to the UPPER bin; above the top bound goes to the top category).  Old categories landing in one bin are
    !!     merged: areas and volumes add, layer enthalpies and salinities are
    !!     volume-weighted, `Tsfcn` area-weighted, so volume and energy are
    !!     conserved by the merge.

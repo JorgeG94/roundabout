@@ -32,12 +32,13 @@ module rdb_ice_flux_avg
    !!
    !! **Restart.**  A checkpoint in the middle of a window must resume bitwise:
    !! `register_restart` adds the four mean arrays under the tags
-   !! `ice_avg_{fresh,fsalt,fhocn,fswthru}` (owned slice, like every
-   !! registry entry) and the host scalars `ice_avg_n`, `ice_avg_t`, `optional` by
-   !! default and REQUIRED (`register_restart(reg, required=.true.)`) when the file was
-   !! written by the new scheme, so a partial window cannot be dropped silently.  The slot is initialised, mapped and registered ONLY under the
-   !! new scheme (plus the always-optional pending-heat stash `ice_avg_pend_fhocn`, `ice_avg_pend_t`); under `scheme = "sis2"` nothing exists, so no tag is added
-   !! (9 entries of `MAX_RESTART_ENTRIES = 256`).
+   !! `ice_avg_{fresh,fsalt,fhocn,fswthru}` (owned slice, like every registry entry) and the host
+   !! scalars `ice_avg_n`, `ice_avg_t`: `optional` by default, REQUIRED
+   !! (`register_restart(reg, required=.true.)`) when the file was written by the CICE-port scheme, so
+   !! a partial window cannot be dropped silently.  The slot is initialised, mapped and registered
+   !! ONLY under that scheme (plus the always-optional pending-heat stash `ice_avg_pend_fhocn`,
+   !! `ice_avg_pend_t`); under `scheme = "sis2"` nothing exists and no tag is added (9 entries of
+   !! `MAX_RESTART_ENTRIES = 256`).
    !!
    !! **Lifecycle** (`mem:separate`): `init` allocates zeros; `enter_data` maps the
    !! COMPONENT arrays with `copyin` (host zeros or restart-seeded values);
@@ -205,9 +206,9 @@ contains
 
    subroutine avg_register_restart(this, reg, required)
       !! Register the mid-window state (see the module docstring), host scalars for the
-      !! window counters.  Call ONLY when the new scheme is active.  No-op on an
+      !! window counters.  Call ONLY when the CICE-port scheme is active.  No-op on an
       !! uninitialised slot.  `required = .true.` (the caller sets it when the file was
-      !! written by the new scheme, i.e. carries the ice state version scalar) registers
+      !! written by the CICE-port scheme, i.e. carries the ice state version scalar) registers
       !! every entry NON-optional, so a checkpoint that lost part of a window fails to read
       !! instead of silently resuming with an empty one; default `.false.` (a file from the
       !! SIS2 scheme, converted, legitimately has no window).

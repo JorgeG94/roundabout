@@ -84,10 +84,9 @@ module rdb_ice_therm2
    !! clean-up has its own exact empty-cell shortcut.
    !!
    !! **Why staged, not one fused kernel.**  A fused per-cell kernel (all four stages in one thread)
-   !! was built first and measured on a V100: 228 registers and 3144 B of stack per thread (the remap
-   !! alone 193 and 2456 B), and 12-20 % SLOWER than the staged sweeps (32.3 vs 26.8 ms on a random
-   !! 512 x 512 x 5 x 7 state, 4.75 vs 4.25 ms on a coherent ~85 % ice-free one).  The staged form
-   !! keeps each kernel at its own footprint.  Launches-per-step timings are in the test.
+   !! needs 228 registers and 3144 B of stack per thread on a V100 (the remap alone 193 and 2456 B)
+   !! and measured 12-20 % SLOWER than the staged sweeps.  The staged form keeps each kernel at its
+   !! own footprint.  Launches-per-step timings are in the test.
    !!
    !! **Dropped upstream branches** (each inert for this port): the single-category `reduce_area`
    !! (configure refuses `ncat < 2`); the floe-size-distribution welding and lateral-growth tracers;
@@ -270,7 +269,7 @@ contains
       !! Host shim of the `therm2` sweeps over the owned cells `i_lo:i_hi, j_lo:j_hi` (see the module
       !! header).  Every array, `hin_max`, `salinz` and `wet` included, must be device-present on an
       !! offload build; the parameter bundle is read on the host.  The remap runs when `p%itd%kitd == 1`.
-      !! `fuse_bc` (default `.true.`, measured marginally faster): run the new ice and the lateral melt in ONE
+      !! `fuse_bc` (default `.true.`): run the new ice and the lateral melt in ONE
       !! sweep (three launches; `.false.` gives four).  A non-finite or non-positive `dt` flags every owned cell and does nothing else.
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in) :: dt
