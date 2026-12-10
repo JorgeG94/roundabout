@@ -1,39 +1,30 @@
 !! Ocean tidal forcing state.
 module rdb_ocean_tides
-   !! **Reproducibility.**  Every sin/cos here is `safe_sin`/`safe_cos`
-   !! (`rdb_safe_math`), and the time-growing constituent phase is reduced
-   !! with `modulo(., 2 pi)` first, so `eta_eq` does not depend on a cell's
-   !! vector position, the tile width or the model time.
+   !! Equilibrium (astronomical) body-force tidal forcing state for the ocean dyn-core.  Fills a
+   !! GPU-resident equilibrium tide elevation `eta_eq(x,y)` from a small set of harmonic
+   !! constituents; the barotropic momentum solve then drives `-g grad(eta - eta_forcing)` (pure
+   !! surface body force), where `eta_forcing = eta_eq + eta_sal` folds in the scalar
+   !! self-attraction & loading surface elevation `eta_sal = beta_sal*eta` (Ray 1998; Accad &
+   !! Pekeris 1978).  With `eta_sal = beta*eta` the surface term becomes the effective-gravity
+   !! `-g(1-beta) grad(eta)`; `beta` is lagged one outer step (stage-start barotropic `eta`).  SAL
+   !! is opt-in (`use_sal`, default off): off => `eta_forcing == eta_eq`, bit-identical.
    !!
-   !! Equilibrium (astronomical) body-force tidal forcing state for the
-   !! ocean dyn-core (capability C1).  Fills a GPU-resident equilibrium
-   !! tide elevation `eta_eq(x,y)` from a small set of harmonic
-   !! constituents; the barotropic momentum solve then drives
-   !! `-g grad(eta - eta_forcing)` (pure surface body force), where
-   !! `eta_forcing = eta_eq + eta_sal` folds in the scalar self-attraction
-   !! & loading (C2) surface elevation `eta_sal = beta_sal*eta` (Ray 1998;
-   !! Accad & Pekeris 1978).  With `eta_sal = beta*eta` the surface term
-   !! becomes the effective-gravity `-g(1-beta) grad(eta)`; `beta` is lagged
-   !! one outer step (uses the stage-start barotropic `eta`).  SAL is
-   !! opt-in (`use_sal`, default off) — off ⇒ `eta_forcing == eta_eq`,
-   !! bit-identical to C1.
-   !! MOM6 divergence (intentional): MOM6 scalar SAL scales the whole
-   !! `(eta - eta_eq)` by `(1-beta)` (its `dgeo_de`), damping the body tide by
-   !! `beta` too; we apply the Accad-Pekeris load `eta_sal = beta*eta` to the
-   !! ocean surface only (body tide at full strength).  Both are valid scalar
-   !! approximations; they differ by `g*beta*grad(eta_eq)` (~9% of the tidal
-   !! forcing at `beta=0.09`).  Internal-tide drag (C4) and OBC-tide
-   !! reconciliation (C3) remain out of scope; the dead `use_itd`/
-   !! `itd_coeff`/`itd_global_scale` scaffolding for C4 was removed (PR-8)
-   !! — PR-29 (barotropic linear wave drag) lands its own
-   !! `lwd_drag_u/v` map on a different type instead.
+   !! MOM6 divergence (intentional): MOM6 scalar SAL scales the whole `(eta - eta_eq)` by
+   !! `(1-beta)` (its `dgeo_de`), damping the body tide by `beta` too; here the Accad-Pekeris load
+   !! `eta_sal = beta*eta` is applied to the ocean surface only (body tide at full strength).  They
+   !! differ by `g*beta*grad(eta_eq)` (~9% of the tidal forcing at `beta=0.09`).  Internal-tide
+   !! drag and OBC-tide reconciliation are out of scope (barotropic linear wave drag is its own
+   !! `lwd_drag_u/v` map on a different type).
    !!
-   !! Per-outer-step update decomposes the sum-over-constituents into a
-   !! host-side scalar update (`amp_cos`, `amp_sin`; `nconst` cos/sin
-   !! calls) times a precomputed device-resident spatial structure
-   !! (`cos_struct`, `sin_struct`, built once at init from lat/lon), so
-   !! the device kernel does NO per-cell trigonometry and NO reduction —
-   !! 2 mul + 1 add per constituent per cell.
+   !! The per-outer-step update splits the sum over constituents into a host-side scalar update
+   !! (`amp_cos`, `amp_sin`; `nconst` cos/sin calls) times a precomputed device-resident spatial
+   !! structure (`cos_struct`, `sin_struct`, built once at init from lat/lon), so the device
+   !! kernel does NO per-cell trigonometry and NO reduction (2 mul + 1 add per constituent per
+   !! cell).
+   !!
+   !! **Reproducibility.**  Every sin/cos is `safe_sin`/`safe_cos` (`rdb_safe_math`) and the
+   !! time-growing constituent phase is reduced with `modulo(., 2 pi)` first, so `eta_eq` does
+   !! not depend on a cell's vector position, the tile width or the model time.
    use rdb_constants, only: wp, TWO_PI
    use rdb_safe_math, only: safe_sin, safe_cos
    use rdb_grid, only: hgrid_t
@@ -61,7 +52,7 @@ module rdb_ocean_tides
       logical :: enable = .false.
          !! Master switch (default off => bit-identical).
       logical :: use_sal = .false.
-         !! Apply scalar self-attraction & loading (C2).
+         !! Apply scalar self-attraction & loading.
 
       ! ---- Active constituent catalog (nconst <= TIDES_CATALOG_SIZE) ----
       integer :: nconst = 0
@@ -95,12 +86,12 @@ module rdb_ocean_tides
       real(wp), allocatable :: eta_eq(:, :)
          !! (nx,ny) equilibrium tide elevation (m) at cell centres.
       real(wp), allocatable :: eta_sal(:, :)
-         !! (nx,ny) scalar-SAL elevation (m); `beta_sal*eta` (C2).
+         !! (nx,ny) scalar-SAL elevation (m); `beta_sal*eta`.
       real(wp), allocatable :: eta_forcing(:, :)
          !! (nx,ny) combined seam field `eta_eq + eta_sal` — the surface
          !! elevation the barotropic PGF drives `-g grad(eta - .)` against.
       real(wp) :: beta_sal = 0.0_wp
-         !! Scalar SAL factor beta (~0.085-0.12; C2).
+         !! Scalar SAL factor beta (~0.085-0.12).
 
       ! ---- Time tracker ----
       real(wp) :: t_epoch = 0.0_wp
@@ -116,9 +107,8 @@ module rdb_ocean_tides
 contains
 
    subroutine ocean_tides_init(this, grid)
-      !! Minimal init — the real allocation + astronomy fill happens in
-      !! `tides_configure_astronomy` / `tides_build_struct` once the
-      !! input + metrics are available (host, before enter_data).
+      !! Minimal init; the allocation + astronomy fill happen in `tides_configure_astronomy` /
+      !! `tides_build_struct` (host, before enter_data).
       class(ocean_tides_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       if (.false.) this%beta_sal = real(grid%nx_total, wp)
@@ -146,11 +136,9 @@ contains
 
    subroutine tides_configure_astronomy(this, cat_idx, nconst, dref, dnodal, &
                                         add_nodal, nx, ny)
-      !! Allocate the active-constituent arrays + 2D fields and fill the
-      !! catalog copies + astronomy (phase0, nodal f/u) at the reference
-      !! and nodal reference day numbers.  Host-side setup (before
-      !! enter_data).  `cat_idx(1:nconst)` are catalog indices
-      !! (1..TIDES_CATALOG_SIZE).
+      !! Allocate the active-constituent arrays + 2D fields and fill the catalog copies +
+      !! astronomy (phase0, nodal f/u) at the reference and nodal reference day numbers.  Host
+      !! setup (before enter_data).  `cat_idx(1:nconst)` are catalog indices.
       class(ocean_tides_t), intent(inout) :: this
       integer, intent(in) :: nconst
       integer, intent(in) :: cat_idx(nconst)
@@ -226,11 +214,9 @@ contains
    end subroutine tides_build_struct
 
    subroutine tides_update_eta_eq(this, t)
-      !! Refresh `eta_eq(x,y)` for the current outer-step time `t` (s).
-      !! Host recomputes the `nconst` amplitude scalars, pushes them to
-      !! the device, then a `do concurrent` fills `eta_eq` with no
-      !! per-cell trig and no reduction.  Held static across the inner
-      !! barotropic substep loop.
+      !! Refresh `eta_eq(x,y)` for the current outer-step time `t` (s): the host recomputes the
+      !! `nconst` amplitude scalars and pushes them to the device, then a `do concurrent` fills
+      !! `eta_eq`.  Held static across the inner barotropic substep loop.
       type(ocean_tides_t), intent(inout) :: this
       real(wp), intent(in) :: t
       real(wp) :: now, ang, pre
@@ -240,11 +226,9 @@ contains
       do c = 1, this%nconst
          ang = this%omega_c(c)*now + this%phase0(c) + this%u_nodal(c)
          pre = this%amp_c(c)*this%love_c(c)*this%f_nodal(c)
-         ! `ang` grows with model time: reduce to [0, 2 pi) before the
-         ! position-independent trig (valid to 1.6e6 rad; M2 reaches that in
-         ! ~120 model years).  `modulo` of a deterministic host
-         ! scalar, computed once per constituent per call, so every rank
-         ! gets the same value.
+         ! `ang` grows with model time: reduce to [0, 2 pi) before the position-independent trig
+         ! (valid to 1.6e6 rad; M2 reaches that in ~120 model years).  `modulo` of a deterministic
+         ! host scalar, so every rank gets the same value.
          ang = modulo(ang, TWO_PI)
          this%amp_cos(c) = pre*safe_cos(ang)
          this%amp_sin(c) = pre*safe_sin(ang)
@@ -260,10 +244,8 @@ contains
 
    subroutine tides_update_eta_eq_impl(nx, ny, nconst, species_c, amp_cos, &
                                        amp_sin, cos_struct, sin_struct, eta_eq)
-      !! Flat-impl device fill (explicit-shape dummies — no descriptor
-      !! walk).  eta_eq(i,j) = sum_c amp_cos(c)*cos_struct(i,j,m)
-      !!                            + amp_sin(c)*sin_struct(i,j,m),
-      !! m = species_c(c).  Contiguous index (i) innermost.
+      !! Flat-impl device fill (explicit-shape dummies): eta_eq(i,j) = sum_c amp_cos(c)*
+      !! cos_struct(i,j,m) + amp_sin(c)*sin_struct(i,j,m), m = species_c(c).
       integer, intent(in) :: nx, ny, nconst
       integer, intent(in) :: species_c(nconst)
       real(wp), intent(in) :: amp_cos(nconst), amp_sin(nconst)
@@ -283,14 +265,11 @@ contains
    end subroutine tides_update_eta_eq_impl
 
    subroutine tides_update_eta_sal(this, eta_current)
-      !! Refresh the combined seam field `eta_forcing` for the current
-      !! outer step.  Scalar self-attraction & loading (C2): when
-      !! `use_sal`, `eta_sal = beta_sal*eta_current` and
-      !! `eta_forcing = eta_eq + eta_sal`; otherwise `eta_forcing = eta_eq`
-      !! (bit-identical to C1).  `eta_current` is the lagged (stage-start,
-      !! previous outer step) barotropic surface elevation.  Host does no
-      !! work; the fill is a single explicit-shape `do concurrent`.  Must
-      !! be called AFTER `tides_update_eta_eq` (reads the fresh `eta_eq`).
+      !! Refresh the combined seam field `eta_forcing` for the current outer step.  With
+      !! `use_sal`, `eta_sal = beta_sal*eta_current` and `eta_forcing = eta_eq + eta_sal`; else
+      !! `eta_forcing = eta_eq` (bit-identical).  `eta_current` is the lagged (stage-start,
+      !! previous outer step) barotropic surface elevation.  Must be called AFTER
+      !! `tides_update_eta_eq` (reads the fresh `eta_eq`).
       type(ocean_tides_t), intent(inout) :: this
       real(wp), intent(in) :: eta_current(:, :)
       integer :: nx, ny
@@ -304,10 +283,8 @@ contains
 
    subroutine tides_update_eta_sal_impl(nx, ny, use_sal, beta_sal, eta_current, &
                                         eta_eq, eta_sal, eta_forcing)
-      !! Flat-impl device fill (explicit-shape dummies).  Loop-invariant
-      !! `use_sal` branch kept INSIDE the single `do concurrent` (one
-      !! launch, uniform branch is ~free).  Off ⇒ pure copy of `eta_eq`
-      !! into `eta_forcing` ⇒ bit-identical.  Contiguous index (i) innermost.
+      !! Flat-impl device fill (explicit-shape dummies).  The loop-invariant `use_sal` branch
+      !! stays inside the single `do concurrent`.  Off => pure copy of `eta_eq`, bit-identical.
       integer, intent(in) :: nx, ny
       logical, intent(in) :: use_sal
       real(wp), intent(in) :: beta_sal
@@ -316,10 +293,9 @@ contains
       real(wp), intent(out) :: eta_forcing(nx, ny)
       integer :: i, j
 
-      ! Write straight into the arrays (no `local` scalar): reading back
-      ! `eta_sal(i,j)` in the same iteration is a within-iteration RAW
-      ! (legal in do concurrent) and sidesteps the gfortran `local()`
-      ! if/else codegen artefact that perturbs the product sub-ULP.
+      ! Write straight into the arrays (no `local` scalar): reading back `eta_sal(i,j)` in the same
+      ! iteration is a within-iteration RAW (legal in do concurrent) and sidesteps the gfortran
+      ! `local()` if/else codegen artefact that perturbs the product sub-ULP.
       do concurrent(j=1:ny, i=1:nx)
          if (use_sal) then
             eta_sal(i, j) = beta_sal*eta_current(i, j)
@@ -331,8 +307,8 @@ contains
    end subroutine tides_update_eta_sal_impl
 
    subroutine ocean_tides_enter_data(this)
-      !! Attach the device-resident tide arrays.  Only when enabled.
-      !! select-type -> non-poly `_impl` (AMD libomptarget class-box rule).
+      !! Attach the device-resident tide arrays (only when enabled).  select-type -> non-poly
+      !! `_impl` (AMD libomptarget class-box rule).
       class(ocean_tides_t), intent(inout) :: this
       if (.not. this%enable) return
       select type (this)
@@ -373,9 +349,8 @@ contains
    end subroutine ocean_tides_exit_data_impl
 
    pure function ocean_tides_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the tides slot
-      !! (0 when unallocated). One arr_bytes term per array — add a
-      !! term here when a new allocatable joins the type.
+      !! Counted allocatable footprint of the tides slot (0 when unallocated).  Add an
+      !! `arr_bytes` term when a new allocatable joins the type.
       class(ocean_tides_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%species_c) &

@@ -72,27 +72,22 @@ module rdb_ocean_balance
    !! solution).  Every refusal returns an error status and leaves `u`, `v`
    !! (and `h`) untouched.
    !!
-   !! **Decomposed domains (bitwise identical to one rank).**  Every stencil
-   !! above is local; the only global quantities are (i) the per-layer MEDIAN
-   !! `rho_ref,k`, computed on more than one rank by an exact bisection over
-   !! the ordered bit patterns of the wet interior densities (global counts via
-   !! an exact allreduce, so the result is the SAME element the one-rank
-   !! quickselect returns), (ii) the `|f|` floor (global min) and (iii) the
-   !! bottom-rest failure flag (global max, so every rank returns the same
-   !! status).  The inputs are first made seam-valid (host exchange of `h`,
-   !! tracers, and the prescribed `rho` when thermodynamics is off).  Output
-   !! `u`, `v`, `hu`, `hv` ghosts are NOT exchanged (the one-sided edge average
-   !! at a tile edge differs from the neighbour's owned value).  The rebaseline
-   !! tail of `ocean_balance_apply` refreshes only `h`, `u`, `v` and the tracer
-   !! seam ghosts (`refresh_seam_ghosts`) and then pushes the host `hu`/`hv`,
-   !! so the device `hu`/`hv` seam ghosts keep the balance's one-sided
-   !! tile-edge values until the first step recomputes them (nothing reads
-   !! them before that).  The
-   !! decomposed branch is gated by the `balance_*` cases of
-   !! `test_ocean_decomp_bitid_mpi`; its only source caller chain
-   !! (`ocean_balance_apply` <- the C API) is single-rank, so it is reachable
-   !! today only from that test.  On one rank the ghost-cell velocities come
-   !! out of the same stencil on the ghost thickness/density.
+   !! **Decomposed domains (bitwise identical to one rank).**  Every stencil above is local; the
+   !! only global quantities are (i) the per-layer MEDIAN `rho_ref,k`, computed on more than one
+   !! rank by an exact bisection over the ordered bit patterns of the wet interior densities
+   !! (global counts via an exact allreduce, so the result is the SAME element the one-rank
+   !! quickselect returns), (ii) the `|f|` floor (global min) and (iii) the bottom-rest failure
+   !! flag (global max, so every rank returns the same status).  The inputs are first made
+   !! seam-valid (host exchange of `h`, tracers, and the prescribed `rho` when thermodynamics is
+   !! off).  Output `u`, `v`, `hu`, `hv` ghosts are NOT exchanged (the one-sided edge average at a
+   !! tile edge differs from the neighbour's owned value).  The rebaseline tail of
+   !! `ocean_balance_apply` refreshes only `h`, `u`, `v` and the tracer seam ghosts
+   !! (`refresh_seam_ghosts`) and then pushes the host `hu`/`hv`, so the device `hu`/`hv` seam
+   !! ghosts keep the balance's one-sided tile-edge values until the first step recomputes them
+   !! (nothing reads them before that).  The decomposed branch is gated by the `balance_*` cases
+   !! of `test_ocean_decomp_bitid_mpi`; its only source caller chain (`ocean_balance_apply` <- the
+   !! C API) is single-rank, so it is reachable only from that test.  On one rank the ghost-cell
+   !! velocities come out of the same stencil on the ghost thickness/density.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: config_t
@@ -201,13 +196,11 @@ contains
       rho_from_eos = cfg%ocean%thermo%enable_thermodynamics .and. &
                      state%multilayer%idx_salinity > 0 .and. state%multilayer%idx_temperature > 0
 
-      ! ---- decomposed: seam-valid host inputs (no-op on one rank) ----
-      ! Only for a DIRECT caller of this routine: `ocean_balance_apply` has
-      ! already refreshed these seam ghosts (the exchange repeats it).  No test
-      ! proves it: every test goes through `ocean_balance_apply`.  The
-      ! condition is the rank-uniform process-grid fact, never a rank-local one.
-      ! On one rank the caller's own fill stands (that path stays bit-identical;
-      ! note the primitive would also wrap a periodic edge locally).
+      ! Only for a DIRECT caller of this routine: `ocean_balance_apply` has already refreshed
+      ! these seam ghosts (the exchange repeats it).  No test covers the direct-call path: every
+      ! test goes through `ocean_balance_apply`.  The condition is the rank-uniform process-grid
+      ! fact, never a rank-local one.  On one rank the caller's own fill stands (bit-identical;
+      ! the primitive would also wrap a periodic edge locally).
       if (ocean_halo_is_decomposed()) then
          call ocean_halo_centre(state%multilayer%h_layer, nz, .false.)
          if (allocated(state%multilayer%tracers)) then
@@ -217,8 +210,8 @@ contains
                end if
             end do
          end if
-         ! Prescribed density (thermodynamics off): rho is an input, not an EOS
-         ! output.  Not covered by any test (the vortex uses the EOS).
+         ! Prescribed density (thermodynamics off): rho is an input, not an EOS output.  Not
+         ! covered by any test (the vortex uses the EOS).
          if (.not. rho_from_eos) call ocean_halo_centre(state%multilayer%rho_layer, nz, .false.)
       end if
 

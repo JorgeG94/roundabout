@@ -1,18 +1,17 @@
 !! Ghost-band sentinel-NaN fill for exchange-coverage regression testing.
 !!
-!! Provides `ocean_poison_ghost_bands`, called at the TOP of each outer step
-!! when `dyn%poison_ghosts = true` (driven by `[ocean.mpi] poison_ghosts`).
-!! The knob is default `.false.` — the branch is never taken in production,
-!! so the cost is one logical test per outer step.
+!! Provides `ocean_poison_ghost_bands`, called at the TOP of each outer step when
+!! `dyn%poison_ghosts = true` (`[ocean.mpi] poison_ghosts`, default `.false.`; one logical test
+!! per outer step when off).
 !!
-!! Band-selection rule (avoids false positives on wall runs):
-!!   An edge is poisoned iff it is exchange-owned:
-!!     MPI seam:   `.not. bc%has_*`  — the neighbour rank fills it each step.
-!!     Periodic:   `bc%periodic_x/y` — the exchange/wrap fills it each step
-!!                 on BOTH single-rank (local wrap) and multi-rank (message).
-!!   Physical wall/OBC edges (has_* = .true., non-periodic) are NEVER poisoned:
-!!   those ghosts are BC-owned (zeros from init), read-and-discarded by stencils,
-!!   and never refilled by exchanges — poisoning them = false-positive NaN.
+!! Band-selection rule (avoids false positives on wall runs): an edge is poisoned iff it is
+!! exchange-owned.
+!!     MPI seam:   `.not. bc%has_*`  - the neighbour rank fills it each step.
+!!     Periodic:   `bc%periodic_x/y` - the exchange/wrap fills it each step on BOTH single-rank
+!!                 (local wrap) and multi-rank (message).
+!!   Physical wall/OBC edges (has_* = .true., non-periodic) are NEVER poisoned: those ghosts are
+!!   BC-owned (zeros from init), read-and-discarded by stencils and never refilled by exchanges,
+!!   so poisoning them would give a false-positive NaN.
 !!
 !! Cell-centred band limits (nx_total = nxl + 2*ng):
 !!   west:  i = 1..ng
@@ -23,9 +22,8 @@
 !! X-face band limits (nx_face = nx_total+1 = nxl + 2*ng + 1):
 !!   west ghost faces:  i = 1..ng
 !!   east ghost faces:  i = ng+nxl+2..nx_face   (> ng+nx_phys+1)
-!!   NEVER poison i = ng+1 (west seam face) or i = ng+nxl+1 (east seam face):
-!!   the two seam-face copies carry ownership/wrap-direction asymmetries that
-!!   make it unsafe to overwrite them — see exchange contract §1.1 property (b).
+!!   NEVER poison i = ng+1 (west seam face) or i = ng+nxl+1 (east seam face): the two seam-face
+!!   copies carry ownership/wrap-direction asymmetries that make overwriting them unsafe.
 !!   Y-bands of an x-face array are centre-type (j = 1..ng and j = ng+nyl+1..ny_total).
 !!
 !! Y-face band limits (ny_face = ny_total+1):
@@ -47,19 +45,16 @@ contains
 
    subroutine ocean_poison_ghost_bands(grid, ms, bt_work, ss, &
                                        poison_w, poison_e, poison_s, poison_n)
-      !! Sentinel-NaN the exchange-covered ghost bands of all multilayer
-      !! prognostic fields and the BT workstate fields.  Called at the TOP
-      !! of each outer step (before any exchange or kernel) so that any
-      !! kernel consuming an unexchanged ghost produces a loud NaN at the
-      !! offending step.
+      !! Sentinel-NaN the exchange-covered ghost bands of all multilayer prognostic fields and the
+      !! BT workstate fields.  Called at the TOP of each outer step (before any exchange or
+      !! kernel) so a kernel consuming an unexchanged ghost produces a loud NaN at the offending
+      !! step.
       !!
       !! `poison_w/e/s/n` encode the band-selection rule: pass
-      !! `(.not. bc%has_*) .or. bc%periodic_*`.
-      !! When all four are `.false.` (e.g. a single-rank all-wall run with no
-      !! periodic axes) this routine is a no-op — every ghost is BC-owned.
-      !! Do not allocate anything: device-resident state arrays are written
-      !! via plain `do concurrent` band-fill kernels, identical to the
-      !! periodic-wrap pattern.
+      !! `(.not. bc%has_*) .or. bc%periodic_*`.  When all four are `.false.` (e.g. a single-rank
+      !! all-wall run with no periodic axes) this routine is a no-op: every ghost is BC-owned.
+      !! Allocates nothing: device-resident arrays are written by plain `do concurrent` band-fill
+      !! kernels, as in the periodic-wrap pattern.
       type(hgrid_t), intent(in) :: grid
          !! Horizontal grid (carries nx_total, ny_total, nx_phys, ny_phys, nghost).
       type(multilayer_state_t), intent(inout) :: ms
@@ -67,9 +62,8 @@ contains
       type(barotropic_workstate_t), intent(inout) :: bt_work
          !! BT workstate whose exchange-covered ghost bands are poisoned.
       type(ocean_surface_stress_t), intent(inout) :: ss
-         !! Surface-stress slot.  Its `tau_x`/`tau_y` bands became
-         !! exchange-owned with the forcing-halo fix, so they are poisoned
-         !! here too — see the block at the end of the body.
+         !! Surface-stress slot.  Its `tau_x`/`tau_y` bands are exchange-owned, so they are
+         !! poisoned too (see the block at the end of the body).
       logical, intent(in) :: poison_w
          !! Poison west ghost band.  `.true.` iff the west edge is exchange-owned
          !! (MPI seam or periodic-x).
@@ -88,9 +82,8 @@ contains
       ng = grid%nghost
       nzt = ms%nz_ml
 
-      ! Compute the sentinel value on the host — ieee_value is a host intrinsic.
-      ! Pass the scalar into the do-concurrent kernels as a local value (device-safe:
-      ! plain IEEE representation, no intrinsic call inside the DC body).
+      ! Compute the sentinel on the host (`ieee_value` is a host intrinsic) and pass it into the
+      ! do-concurrent kernels as a plain scalar (device-safe).
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
 
       ! ------------------------------------------------------------------
@@ -127,10 +120,9 @@ contains
 
       ! ------------------------------------------------------------------
       ! BT workstate: bt_eta (centre), bt_ubt (face-x), bt_vbt (face-y).
-      ! These are re-derived/exchanged early in each stage.  Poisoning
-      ! them proves the derive/coupling+exchange chain covers the bands.
-      ! Guard with allocated() — the BT workstate is only allocated when
-      ! ocean_dyn_init has been called with nz_ml present (split path).
+      ! These are re-derived/exchanged early in each stage; poisoning them proves the
+      ! derive/coupling+exchange chain covers the bands.  Guard with allocated(): the BT
+      ! workstate is allocated only when `ocean_dyn_init` ran with nz_ml present (split path).
       ! ------------------------------------------------------------------
       if (allocated(bt_work%bt_eta)) then
          call poison_centre_2d(bt_work%bt_eta, nxl, nyl, ng, qnan, &
@@ -146,13 +138,11 @@ contains
       end if
 
       ! ------------------------------------------------------------------
-      ! Surface stress (face-x / face-y).  Exchange-owned as of the
-      ! forcing-halo fix: `ocean_seam_refresh_surface_stress` fills these
-      ! bands at configure and after every file blend.  Poisoning them is
-      ! what proves that — several kernels read one cell beyond their own
-      ! (`stress_mag` face-to-centre average feeding KPP/EPBL, and the MLE
-      ! corner average), so an unexchanged band shows up as NaN rather
-      ! than as a quiet decomposition-dependent answer.
+      ! Surface stress (face-x / face-y).  Exchange-owned: `ocean_seam_refresh_surface_stress`
+      ! fills these bands at configure and after every file blend.  Poisoning them proves that:
+      ! several kernels read one cell beyond their own (the `stress_mag` face-to-centre average
+      ! feeding KPP/EPBL, and the MLE corner average), so an unexchanged band shows up as NaN
+      ! rather than a quiet decomposition-dependent answer.
       ! ------------------------------------------------------------------
       if (allocated(ss%tau_x)) then
          call poison_face_x_2d(ss%tau_x, nxl, nyl, ng, qnan, &
@@ -166,9 +156,8 @@ contains
    end subroutine ocean_poison_ghost_bands
 
    ! ===========================================================================
-   ! Private flat-impl helpers — explicit-shape so the dc-assumed-shape
-   ! pre-commit hook passes; device-resident arrays are written via
-   ! plain do concurrent (device-safe on GPU builds).
+   ! Private flat-impl helpers: explicit-shape (dc-assumed-shape hook), device-resident arrays
+   ! written via plain do concurrent.
    ! ===========================================================================
 
    subroutine poison_centre_2d(fld, nxl, nyl, ng, qnan, pw, pe, ps, pn)
@@ -248,12 +237,10 @@ contains
    end subroutine poison_centre_3d
 
    subroutine poison_face_x_2d(fld, nxl, nyl, ng, qnan, pw, pe, ps, pn)
-      !! Poison x-face 2D ghost bands.
-      !! fld has shape (nx_total+1, ny_total) = (nxl+2*ng+1, nyl+2*ng).
-      !! NEVER poison i = ng+1 (west seam face) or i = ng+nxl+1 (east seam face):
-      !! these carry ownership/wrap-direction asymmetries that make it unsafe
-      !! to overwrite them.  West ghost faces: i = 1..ng.
-      !! East ghost faces: i = ng+nxl+2..nx_face.  Y-bands centre-type.
+      !! Poison x-face 2D ghost bands.  `fld` has shape (nx_total+1, ny_total).  NEVER poison
+      !! i = ng+1 (west seam face) or i = ng+nxl+1 (east seam face): their ownership/wrap-direction
+      !! asymmetries make overwriting them unsafe.  West ghost faces: i = 1..ng.  East ghost faces:
+      !! i = ng+nxl+2..nx_face.  Y-bands centre-type.
       integer, intent(in) :: nxl, nyl, ng
       real(wp), intent(inout) :: fld(nxl + 2*ng + 1, nyl + 2*ng)
       real(wp), intent(in) :: qnan
