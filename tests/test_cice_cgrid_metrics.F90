@@ -71,6 +71,7 @@ contains
                   new_unittest("halo_faces_keep_computed_seam", test_halo_seam), &
                   new_unittest("halo_faces_equals_ocean_wall", test_halo_wall), &
                   new_unittest("halo_faces_equals_ocean_fold", test_halo_fold), &
+                  new_unittest("halo_faces_scalar_negate_false", test_halo_fold_scalar), &
                   new_unittest("cgrid_device_kernel", test_device_kernel) &
                   ]
    end subroutine collect_cice_cgrid_metrics_tests
@@ -803,6 +804,61 @@ contains
       type(error_type), allocatable, intent(out) :: error
       call run_halo_case(error, periodic_x=.true., fold=.true.)
    end subroutine test_halo_fold
+
+   subroutine test_halo_fold_scalar(error)
+      !! `negate=.false.` (a scalar pair, the ice-ocean drag rate): the same sequence as the
+      !! vector helper with the fold kernels' scalar contract -- ghosts are the mirror WITHOUT a
+      !! sign flip, the duplicated fold-line DOF of `v` agrees across the seam.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_bc_state_t) :: bc
+      real(wp), allocatable :: u(:, :), v(:, :), u2(:, :), v2(:, :)
+      integer :: nx, ny, i, j, im, jm
+      logical :: bad
+
+      call grid%init(NXP, NYP, NG, DLON, DLAT)
+      call make_bc(bc, grid, .true., .true.)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      allocate (u(nx + 1, ny), v(nx, ny + 1), u2(nx + 1, ny), v2(nx, ny + 1))
+      call seed_faces(u, v, nx, ny)
+      u2 = u
+      v2 = v
+      if (bc%periodic_x) u2(NG + 1, :) = u2(NG + NXP + 1, :)
+      if (bc%periodic_y) v2(:, NG + 1) = v2(:, NG + NYP + 1)
+      !$acc enter data copyin(u, v, u2, v2)
+      call ice_halo_faces(grid, bc, u, v, negate=.false.)
+      call ocean_periodic_wrap_face_x_2d(u2, nx + 1, ny, NXP, NYP, NG, bc%periodic_x, bc%periodic_y)
+      call ocean_periodic_wrap_face_y_2d(v2, nx, ny + 1, NXP, NYP, NG, bc%periodic_x, bc%periodic_y)
+      call fold_north_u_face(u2, nx + 1, ny, NXP, NYP, NG, negate=.false.)
+      call fold_north_v_face(v2, nx, ny + 1, NXP, NYP, NG, negate=.false.)
+      !$acc update self(u, v, u2, v2)
+      !$acc exit data delete(u, v, u2, v2)
+      call check(error, all(u == u2) .and. all(v == v2), &
+                 "ice_halo_faces(negate=.false.) differs from the scalar ocean fold kernels")
+      if (allocated(error)) return
+      bad = .false.
+      do j = NG + NYP + 1, ny
+         do i = 1, nx + 1
+            im = 2*NG + NXP + 2 - i
+            jm = 2*NG + 2*NYP + 1 - j
+            if (im >= 1 .and. im <= nx + 1) then
+               if (u(i, j) /= u(im, jm)) bad = .true.
+            end if
+         end do
+      end do
+      call check(error,.not. bad, "scalar u fold ghosts are not the un-negated mirror")
+      if (allocated(error)) return
+      bad = .false.
+      j = NG + NYP + 1
+      do i = 1, nx
+         im = 2*NG + NXP + 1 - i
+         if (im >= 1 .and. im <= nx) then
+            if (v(i, j) /= v(im, j)) bad = .true.
+         end if
+      end do
+      call check(error,.not. bad, "scalar v fold-row is not symmetric")
+   end subroutine test_halo_fold_scalar
 
    ! -----------------------------------------------------------------
    ! device residency of the mapped metric arrays
