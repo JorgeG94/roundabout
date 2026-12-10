@@ -2,33 +2,28 @@
 module rdb_ocean_obc_baroclinic
    !! Open-boundary baroclinic schemes for the ocean dyn-core.
    !!
-   !!   * `ocean_obc_apply_baroclinic` — per-layer normal velocity at open
-   !!     faces.  Two radiation schemes via `bc%radiation_scheme`:
-   !!       0 (default, "anomaly"): Flather mean + zero-gradient baroclinic
-   !!         anomaly (bit-identical to prior behaviour).
-   !!       1 ("orlanski"): per-layer implicit-upwind radiation (Orlanski 1976)
-   !!         with running-mean phase speed `rx` + optional inflow/outflow
-   !!         nudging toward `clamped_u/v` (Marchesiello et al. 2001).
-   !!     The continuity renorm at the wall still forces per-layer mass fluxes
-   !!     to sum to the BT transport, so mass/eta consistency holds regardless
-   !!     of scheme.  RESTART CAVEAT: `rx`/`u_prev` are NOT restart-registered;
-   !!     a restart cold-starts the Orlanski scheme with rx = 0 / u_prev = 0.
+   !!   * `ocean_obc_apply_baroclinic`: per-layer normal velocity at open faces.  Two radiation
+   !!     schemes via `bc%radiation_scheme`:
+   !!       0 (default, "anomaly"): Flather mean + zero-gradient baroclinic anomaly.
+   !!       1 ("orlanski"): per-layer implicit-upwind radiation (Orlanski 1976) with running-mean phase
+   !!         speed `rx` + optional inflow/outflow nudging toward `clamped_u/v` (Marchesiello et al.
+   !!         2001).
+   !!     The continuity renorm at the wall still forces per-layer mass fluxes to sum to the BT
+   !!     transport, so mass/eta consistency holds regardless of scheme.  RESTART CAVEAT: `rx`/`u_prev`
+   !!     are NOT restart-registered; a restart cold-starts the Orlanski scheme with rx = 0 / u_prev = 0.
    !!
-   !!   * `ocean_obc_fill_ghosts` — fills h_layer and tracer c open-edge
-   !!     ghosts (zero-gradient h, upwind-aware c), called before
-   !!     `continuity_tracer_step_split`.
+   !!   * `ocean_obc_fill_ghosts`: fills h_layer and tracer c open-edge ghosts (zero-gradient h,
+   !!     upwind-aware c), called before `continuity_tracer_step_split`.
    !!
-   !!   * `ocean_obc_update_reservoirs` — evolves per-edge reservoir
-   !!     concentrations `tres` toward interior/external values via implicit
-   !!     backward-Euler (Marchesiello et al. 2001).  Called after
-   !!     `continuity_tracer_step_split` while mass_flux_* still hold the
-   !!     stage's wall-face fluxes.  No-op unless `res_lscale_out/in` > 0;
-   !!     when active, `ocean_obc_fill_ghosts` uses the reservoir value.
+   !!   * `ocean_obc_update_reservoirs`: evolves per-edge reservoir concentrations `tres` toward
+   !!     interior/external values via implicit backward-Euler (Marchesiello et al. 2001).  Called
+   !!     after `continuity_tracer_step_split` while mass_flux_* still hold the stage's wall-face
+   !!     fluxes.  No-op unless `res_lscale_out/in` > 0; when active, `ocean_obc_fill_ghosts` uses the
+   !!     reservoir value.
    !!
-   !! GPU rules: explicit-shape dummies; do concurrent j-outer/i-inner;
-   !! depth-mean via sequential k-loop in the DC body (nz small); no per-step
-   !! allocation; per-tracer loops OUTSIDE the DC kernels (outer-shim); never
-   !! deref bc%... inside a DC body (pass rx/u_prev/tres arrays as dummies).
+   !! GPU rules: explicit-shape dummies; do concurrent j-outer/i-inner; depth-mean via sequential
+   !! k-loop in the DC body (nz small); no per-step allocation; per-tracer loops OUTSIDE the DC kernels
+   !! (outer-shim); never deref bc%... inside a DC body (pass rx/u_prev/tres arrays as dummies).
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -1021,9 +1016,8 @@ contains
                                bc_w, bc_e, bc_s, bc_n)
 
       ! ---- Tracer c ghosts: upwind-aware or reservoir-based ----
-      ! Reservoir active (tres_* allocated): unconditional c_ghost = tres
-      ! (Marchesiello et al. 2001).  Absent (default): sign-switch path,
-      ! bit-identical to prior behaviour.  Dispatch is per-edge-per-direction.
+      ! Reservoir active (tres_* allocated): unconditional c_ghost = tres (Marchesiello et al. 2001).
+      ! Absent (default): sign-switch path.  Dispatch is per-edge-per-direction.
       if (allocated(ms%tracers)) then
          do it = 1, size(ms%tracers)
             if (.not. allocated(ms%tracers(it)%c)) cycle
@@ -1098,36 +1092,27 @@ contains
    end subroutine ocean_obc_fill_ghosts
 
    subroutine ocean_obc_refill_ghost_ssh(grid, bc, ms, bt_H_ref)
-      !! Re-establish a zero-gradient free surface in the open-edge GHOST
-      !! columns, called at the END of the outer step (after the ALE remap)
-      !! so the diagnostic manager sees a consistent halo.
+      !! Re-establish a zero-gradient free surface in the open-edge GHOST columns, called at the END of the
+      !! outer step (after the ALE remap) so the diagnostic manager sees a consistent halo.
       !!
-      !! Why this is needed: the ghost cells are updated by the slow
-      !! continuity over the full array (`i = 1..nx_total`) using the
-      !! zeroed array-edge fluxes, and the conservative ALE remap
-      !! (`remap_h_ref = Σh − bt_eta`) PRESERVES that spurious ghost
-      !! transport divergence.  Nothing re-imposes the open-boundary
-      !! zero-gradient invariant between the remap and the diagnostic
-      !! read, so `SSH = Σ_k h_layer − b` in the ghosts drifts to tens of
-      !! metres (worst where the boundary bathymetry is steep and at the
-      !! corners where two open edges meet), while the physical interior
-      !! stays healthy.
+      !! Why: the ghost cells are updated by the slow continuity over the full array (`i = 1..nx_total`)
+      !! using the zeroed array-edge fluxes, and the conservative ALE remap (`remap_h_ref = Σh − bt_eta`)
+      !! PRESERVES that spurious ghost transport divergence.  Nothing else re-imposes the open-boundary
+      !! zero-gradient invariant before the diagnostic read, so `SSH = Σ_k h_layer − b` in the ghosts
+      !! drifts to tens of metres (worst where the boundary bathymetry is steep and at corners where two
+      !! open edges meet), while the physical interior stays healthy.
       !!
-      !! Fix: overwrite each open-edge ghost column with the nearest
-      !! interior column SCALED so the ghost column total equals
-      !! `bt_H_ref(ghost) + η_interior`, i.e. the free-surface anomaly is
-      !! flat across the open boundary.  Since `bt_H_ref == b`, this makes
-      !! `SSH_ghost = η_interior` for ANY bathymetry — including formula
-      !! topographies whose ghost `b` differs from the first interior cell.
-      !! For file bathymetry (ghost `b` constant-extrapolated) the scale
-      !! collapses to 1, i.e. a plain zero-gradient re-copy that simply
-      !! discards the accumulated ghost drift.
+      !! Method: overwrite each open-edge ghost column with the nearest interior column SCALED so the
+      !! ghost column total equals `bt_H_ref(ghost) + η_interior`, i.e. the free-surface anomaly is flat
+      !! across the open boundary.  Since `bt_H_ref == b`, `SSH_ghost = η_interior` for ANY bathymetry,
+      !! including formula topographies whose ghost `b` differs from the first interior cell.  For file
+      !! bathymetry (ghost `b` constant-extrapolated) the scale collapses to 1, a plain zero-gradient
+      !! re-copy that discards the accumulated ghost drift.
       !!
-      !! Physics-neutral: the next outer step's stage-1 `ocean_obc_fill_ghosts`
-      !! re-fills the ghost h_layer (thickness copy) BEFORE any physics
-      !! kernel reads it, so this pass only affects what the diagnostics
-      !! (and other halo consumers) observe — the prognostic trajectory is
-      !! bit-identical.  Gated on open-ish edges ⇒ WALL/PERIODIC ⇒ no-op.
+      !! Physics-neutral: the next outer step's stage-1 `ocean_obc_fill_ghosts` re-fills the ghost h_layer
+      !! BEFORE any physics kernel reads it, so this pass only affects what the diagnostics (and other
+      !! halo consumers) observe; the prognostic trajectory is bit-identical.  Gated on open-ish edges
+      !! => WALL/PERIODIC => no-op.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       type(multilayer_state_t), intent(inout) :: ms
@@ -1143,10 +1128,9 @@ contains
       bc_e = bc%east%bc_type
       bc_s = bc%south%bc_type
       bc_n = bc%north%bc_type
-      ! An MPI seam is not an open edge: its ghost columns are a neighbour's
-      ! interior, filled by the halo exchange.  Overwriting them with the
-      ! zero-gradient copy made every decomposed OBC run diverge from the
-      ! serial one (same gate as `ocean_obc_fill_ghosts`).
+      ! An MPI seam is not an open edge: its ghost columns are a neighbour's interior, filled by the halo
+      ! exchange; overwriting them with the zero-gradient copy would make a decomposed OBC run diverge
+      ! from the serial one (same gate as `ocean_obc_fill_ghosts`).
       if (.not. bc%has_west) bc_w = OBC_WALL
       if (.not. bc%has_east) bc_e = OBC_WALL
       if (.not. bc%has_south) bc_s = OBC_WALL

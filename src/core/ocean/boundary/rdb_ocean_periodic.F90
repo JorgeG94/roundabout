@@ -13,11 +13,9 @@ module rdb_ocean_periodic
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   ! NOTE (D4): this kernel module must NOT import rdb_ocean_halo — that would
-   ! create a USE cycle (rdb_ocean_halo uses these wrap kernels).  The
-   ! decomposed-axis skip is passed IN by the caller via the optional
-   ! skip_x/skip_y arguments below, computed at the (higher-level) call site
-   ! from ocean_halo_is_decomposed_x/y().
+   ! NOTE (D4): this kernel module must NOT import rdb_ocean_halo (USE cycle: the halo uses these wrap
+   ! kernels).  The decomposed-axis skip is passed IN by the caller via the optional skip_x/skip_y
+   ! arguments, computed from ocean_halo_is_decomposed_x/y().
    implicit none
    private
 
@@ -278,24 +276,16 @@ contains
    end subroutine ocean_periodic_wrap_face_y_3d
 
    subroutine ocean_periodic_wrap_state(grid, bc, ms, skip_x, skip_y)
-      !! Convenience wrapper: wrap h_layer, u/v layer faces, and every
-      !! registered tracer.  Called at stage entry (before
-      !! `derive_bt_from_layers`) and after continuity (before hdiff).
+      !! Convenience wrapper: wrap h_layer, u/v layer faces, and every registered tracer.  Called at stage
+      !! entry (before `derive_bt_from_layers`) and after continuity (before hdiff).
       !!
-      !! Per-tracer loop is OUTSIDE the DC kernels (outer-shim pattern:
-      !! array-of-derived-types cannot be dereferenced on device).
+      !! Per-tracer loop is OUTSIDE the DC kernels (outer-shim pattern: array-of-derived-types cannot be
+      !! dereferenced on device).  No-op when neither `bc%periodic_x` nor `bc%periodic_y` is set.
       !!
-      !! No-op when neither `bc%periodic_x` nor `bc%periodic_y` is set.
-      !!
-      !! D4: `skip_x` / `skip_y` (optional, default .false.): when .true.,
-      !! the local wrap on that axis is suppressed.  The caller passes
-      !! `ocean_halo_is_decomposed_x/y()` so that a multi-rank periodic-x
-      !! decomposition does not double-wrap the seam (the MPI halo already
-      !! owns those ghost columns).  Single-rank ⇒ caller passes .false.
-      !! (or omits) ⇒ bit-identical.
-      !! NOTE: rdb_ocean_periodic must NOT import rdb_ocean_halo (USE cycle —
-      !! the halo backends import this module's wrap kernels).  The skip is
-      !! passed in by the caller.
+      !! D4: `skip_x` / `skip_y` (optional, default .false.): when .true., the local wrap on that axis is
+      !! suppressed.  The caller passes `ocean_halo_is_decomposed_x/y()` so that a multi-rank periodic-x
+      !! decomposition does not double-wrap the seam (the MPI halo already owns those ghost columns).
+      !! Single-rank => caller passes .false. (or omits).
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       type(multilayer_state_t), intent(inout) :: ms
@@ -319,13 +309,9 @@ contains
       ny_phys = grid%ny_phys
       nghost = grid%nghost
 
-      ! D4: skip the LOCAL periodic wrap on any axis split across MPI ranks.
-      ! On a decomposed axis the ghost columns are owned by a NEIGHBOUR rank —
-      ! the local wrap kernel copies the wrong (local-subdomain) columns into
-      ! those ghosts, overwriting what ocean_halo_* just filled correctly.
-      ! The MPI halo already ran before this call, so the ghosts are correct;
-      ! just leave them alone.  Single-rank ⇒ skip_x absent/.false.
-      ! ⇒ local wrap governs as before (bit-identical).
+      ! D4: skip the LOCAL periodic wrap on any axis split across MPI ranks.  There the ghost columns are
+      ! owned by a NEIGHBOUR rank: the local wrap would copy the wrong (local-subdomain) columns over what
+      ! ocean_halo_* just filled correctly, so leave them alone.  Single-rank => skip_x absent/.false.
       if (present(skip_x)) per_x = per_x .and. .not. skip_x
       if (present(skip_y)) per_y = per_y .and. .not. skip_y
       if (.not. per_x .and. .not. per_y) return

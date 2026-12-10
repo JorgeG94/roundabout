@@ -1,34 +1,28 @@
-!! Ocean-side frazil accumulator (SIS2 port, PR 1).
+!! Ocean-side frazil accumulator (SIS2 port).
 module rdb_ice_frazil
-   !! Clamp the ocean SURFACE layer at the seawater freezing point and
-   !! BANK the removed supercooling deficit for the sea-ice model
-   !! (`PLAN_SEA_ICE.md` "Prerequisites" #2 — the MOM6/SIS2 frazil
-   !! limiter on the ocean side of the coupling seam).
+   !! Clamp the ocean SURFACE layer at the seawater freezing point and BANK the removed supercooling
+   !! deficit for the sea-ice model (the MOM6/SIS2 frazil limiter on the ocean side of the coupling
+   !! seam).
    !!
-   !! Physics: after a full outer dynamics step the surface layer
-   !! (k = nz, Roundabout's bottom-up convention) can be advected/mixed
-   !! below the salinity-dependent freezing point `T_f =
-   !! eos_freezing_point(S, p)`.  Liquid seawater cannot supercool at
-   !! leading order — the deficit freezes out as frazil crystals whose
-   !! latent-heat release warms the water back to T_f.  This kernel
-   !! applies exactly that: it raises the surface tracer temperature to
-   !! T_f and deposits the heat spent,
+   !! Physics: after a full outer dynamics step the surface layer (k = nz, bottom-up convention) can be
+   !! advected/mixed below the salinity-dependent freezing point `T_f = eos_freezing_point(S, p)`.
+   !! Liquid seawater cannot supercool at leading order: the deficit freezes out as frazil crystals
+   !! whose latent-heat release warms the water back to T_f.  This kernel raises the surface tracer
+   !! temperature to T_f and deposits the heat spent,
    !!
    !!   deficit = ρ·Cp·h_surf·(T_f − T)⁺   [J/m²],
    !!
-   !! into the persistent `frazil_heat` bank on the ice slot.  ENERGY
-   !! CONSERVING by construction: the sensible heat ADDED to the ocean
-   !! equals the latent heat the (future, PR 3) ice model will spend
-   !! forming new ice from the same bank — banked, never discarded.
+   !! into the persistent `frazil_heat` bank on the ice slot.  ENERGY CONSERVING by construction: the
+   !! sensible heat ADDED to the ocean equals the latent heat the ice model spends forming new ice from
+   !! the same bank.
    !!
-   !! The matching content increment `h·(T_f − T)` (K·m) is mirrored into
-   !! the slot's `heat_budget_frazil` contributor so the global heat
-   !! budget (`rdb_ocean_budgets`) still closes with ice on.
+   !! The matching content increment `h·(T_f − T)` (K·m) is mirrored into the slot's
+   !! `heat_budget_frazil` contributor so the global heat budget (`rdb_ocean_budgets`) closes with ice
+   !! on.
    !!
-   !! Runs ONCE per outer step on the FINAL (post-RK2-average,
-   !! post-remap) tracer state — clamping inside the RK2 stages would
-   !! not bound the averaged result.  Gated at the driver on
-   !! `state%ice%enable` (default off ⇒ byte-identical).
+   !! Runs ONCE per outer step on the FINAL (post-RK2-average, post-remap) tracer state: clamping
+   !! inside the RK2 stages would not bound the averaged result.  Gated at the driver on
+   !! `state%ice%enable`.
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY, NZ_STACK_MAX
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -43,11 +37,10 @@ contains
 
    pure subroutine ice_frazil_accumulate(grid, eos, ms, frazil_heat, &
                                          heat_budget_frazil)
-      !! Outer shim (outer-shim + flat-impl pattern): dereference the
-      !! tracer registry (`ms%tracers(idx)%c`) on the HOST and forward
-      !! bare arrays to the device kernel — NVHPC stdpar cannot follow
-      !! the array-of-derived-types indirection inside a do-concurrent
-      !! body.  No-op when either S or T is unregistered.
+      !! Outer shim (outer-shim + flat-impl pattern): dereference the tracer registry
+      !! (`ms%tracers(idx)%c`) on the HOST and forward bare arrays to the device kernel (NVHPC stdpar
+      !! cannot follow the array-of-derived-types indirection inside a do-concurrent body).  No-op when
+      !! either S or T is unregistered.
       type(hgrid_t), intent(in) :: grid
       type(eos_t), intent(in) :: eos
       type(multilayer_state_t), intent(inout) :: ms
@@ -76,27 +69,20 @@ contains
    pure subroutine ice_frazil_accumulate_impl(c_T, c_S, h_layer, wet_mask, &
                                               frazil_heat, heat_budget_frazil, &
                                               eos, nghost, nz, nx, ny)
-      !! Device kernel over PHYSICAL surface cells (ghosts excluded —
-      !! wall ghosts are inert and seam ghosts are rebuilt by the wrap /
-      !! exchange, so clamping them would double-count the bank in any
-      !! area integral).  Per wet cell at k = nz:
+      !! Device kernel over PHYSICAL surface cells (ghosts excluded: wall ghosts are inert and seam ghosts
+      !! are rebuilt by the wrap / exchange, so clamping them would double-count the bank in any area
+      !! integral).  Per wet cell at k = nz:
       !!
       !!   T = c_T,  S = c_S,  T_f = eos_freezing_point(S, 0)
-      !!   (OCEAN side: under `ts_convention = "cons_abs"` T, S, T_f are
-      !!   CT, SA and the CT liquidus -- no conversion here; `Cp` is
-      !!   `eos%c_p`, `[ocean.eos] c_p`, default 3992.)
+      !!   (OCEAN side: under `ts_convention = "cons_abs"` T, S, T_f are CT, SA and the CT liquidus, no
+      !!   conversion here; `Cp` is `eos%c_p`, `[ocean.eos] c_p`, default 3992.)
       !!   if T < T_f:  frazil_heat += ρ·Cp·h·(T_f − T)  and
       !!                c_T = T_f   (exact clamp)
       !!
-      !! Surface pressure p = 0 (surface-relative hydrostatic zero —
-      !! same convention as the surface-flux kernels; the in-situ
-      !! layer-centre depression over h_surf/2 is O(1 mK) and ignored,
-      !! matching MOM6's p=0 surface-frazil evaluation).  Vanished
-      !! columns (`h <= H_VANISHED`) and land (`wet_mask = 0`) are
-      !! skipped — the division for a PHYSICAL T/S gates on
-      !! `H_VANISHED` per the thin-layer taxonomy.  The conditional
-      !! write uses an inner `if`, NOT a `do concurrent` mask header
-      !! (masked DC headers fail tools/dc_audit.py --strict).
+      !! Surface pressure p = 0 (as the surface-flux kernels; the in-situ layer-centre depression over
+      !! h_surf/2 is O(1 mK) and ignored, matching MOM6's p=0 surface-frazil evaluation).  Vanished
+      !! columns (`h <= H_VANISHED`) and land (`wet_mask = 0`) are skipped.  The conditional write uses an
+      !! inner `if`, NOT a `do concurrent` mask header (masked DC headers fail tools/dc_audit.py --strict).
       integer, intent(in) :: nghost, nz, nx, ny
       real(wp), intent(inout) :: c_T(nx, ny, nz)
       real(wp), intent(in) :: c_S(nx, ny, nz)
@@ -136,13 +122,10 @@ contains
    pure subroutine ice_frazil_accumulate_column(grid, eos, ms, frazil_heat, &
                                                 heat_budget_frazil, &
                                                 pressure_dependent, reclaim)
-      !! Full-column, optionally pressure-dependent frazil with reclaim
-      !! (`[ocean.ice] frazil_column`; OM3 `FRAZIL` +
-      !! `PRESSURE_DEPENDENT_FRAZIL` + `RECLAIM_FRAZIL`).  Outer shim:
-      !! dereferences the tracer registry on the host and forwards bare
-      !! arrays to `ice_frazil_accumulate_column_impl`.  No-op when S or
-      !! T is unregistered.  The surface-only `ice_frazil_accumulate` is
-      !! untouched and remains the default path.
+      !! Full-column, optionally pressure-dependent frazil with reclaim (`[ocean.ice] frazil_column`; OM3
+      !! `FRAZIL` + `PRESSURE_DEPENDENT_FRAZIL` + `RECLAIM_FRAZIL`).  Outer shim: dereferences the tracer
+      !! registry on the host and forwards bare arrays to `ice_frazil_accumulate_column_impl`.  No-op when
+      !! S or T is unregistered.  The surface-only `ice_frazil_accumulate` is the default path.
       type(hgrid_t), intent(in) :: grid
       type(eos_t), intent(in) :: eos
       type(multilayer_state_t), intent(inout) :: ms
@@ -174,11 +157,10 @@ contains
                                                      frazil_heat, heat_budget_frazil, &
                                                      eos, pressure_dependent, reclaim, &
                                                      nghost, nz, nx, ny)
-      !! Device kernel, one thread per PHYSICAL wet column, serial in k,
-      !! scalars only.  T, S, T_f are CT, SA and the CT liquidus under
-      !! `cons_abs` (potential T/practical S otherwise); `hc = rho c_p h`
-      !! with `rho = RHO_WATER`, `c_p = eos%c_p` (the same heat weight as
-      !! the surface-only kernel and the console `src` term).
+      !! Device kernel, one thread per PHYSICAL wet column, serial in k, scalars only.  T, S, T_f are CT,
+      !! SA and the CT liquidus under `cons_abs` (potential T/practical S otherwise); `hc = rho c_p h`
+      !! with `rho = RHO_WATER`, `c_p = eos%c_p` (the heat weight of the surface-only kernel and the
+      !! console `src` term).
       !!
       !! Pressure.  With `pressure_dependent`, the layer-centre pressure
       !! is `p_k = g rho0 (sum_{m>k} h_m + h_k/2)` (Pa, surface pressure

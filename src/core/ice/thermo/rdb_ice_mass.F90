@@ -1,21 +1,11 @@
-!! Sea-ice column mass bookkeeping (Winton 2000 column port, PR 3a).
+!! Sea-ice column mass bookkeeping (Winton 2000 column port).
 module rdb_ice_mass
-   !! Ports of the subset of the Winton (2000) resize step
-   !! needed by the Winton column step: bottom freezing, top/bottom melt
-   !! peel, and equal-mass layer rebalancing
-   !! (`rebalance_ice_layers`, Winton 2000). The equal-mass repartition
-   !! follows the column-thermodynamics description of Winton (2000) and
-   !! the CICE v5 user guide (Hunke et al. 2015).
-   !!
-   !! PR 26 ports the snow source term (`ice_snow_accumulate`, below) —
-   !! the first branch CICE-family runs in the resize step
-   !! (Winton 2000 column order), so it sits first in this module too.
-   !! PR 27 ports the Archimedes freeboard snow-ice flooding conversion
-   !! (`ice_snow_ice_flood`, below) — the FINAL substantive block of
-   !! the resize step (Archimedes flooding), so it sits last in
-   !! this module too. Pond/evap/rain mass paths remain deliberately NOT
-   !! ported. TODO(PR-35): pond mass paths. Evap/rain need atmospheric
-   !! fields Roundabout does not carry (PR-55 at the earliest).
+   !! The subset of the Winton (2000) resize step needed by the column step: bottom freezing, top/bottom
+   !! melt peel, and equal-mass layer rebalancing (`rebalance_ice_layers`, Winton 2000; the repartition
+   !! follows the CICE v5 user guide, Hunke et al. 2015).  `ice_snow_accumulate` (the snow source term,
+   !! the first branch of the resize step) sits first in this module and `ice_snow_ice_flood` (the
+   !! Archimedes freeboard snow-ice conversion, the last block) sits last.  Pond/evap/rain mass paths
+   !! are not ported (no ponds; the atmosphere carries no evap/rain fields).
    !!
    !! All procedures pure, `!$acc routine seq`, explicit-shape,
    !! TOP-DOWN columns (index 0 = snow, 1..nk = ice top->bottom) —
@@ -33,15 +23,12 @@ module rdb_ice_mass
 contains
 
    pure subroutine ice_snow_accumulate(nk, m_lay, snow)
-      !! Snow source-term branch of the resize step
-      !! (Winton 2000 column order): `m_lay(0) = m_lay(0) + snow`. The
-      !! snow layer's specific enthalpy `enthalpy(0)` is UNCHANGED by
-      !! snowfall -- the CICE convention notes this "should do nothing"
-      !! (CICE v5 user guide, snowfall energy) and books the implied energy
-      !! against the atmosphere (`enth_snowfall = snow*enthalpy(0)` ->
-      !! `Enth_Mass_in_atm`). Roundabout's atmosphere is a prescribed slab
-      !! with no energy budget to charge, so that bookkeeping is not
-      !! ported -- a documented v1 divergence (PLAN_PR26_snowfall.md, S3).
+      !! Snow source-term branch of the resize step (Winton 2000 column order): `m_lay(0) = m_lay(0) +
+      !! snow`.  The snow layer's specific enthalpy `enthalpy(0)` is UNCHANGED by snowfall (the CICE
+      !! convention, CICE v5 user guide, snowfall energy, which books the implied energy `enth_snowfall =
+      !! snow*enthalpy(0)` against the atmosphere as `Enth_Mass_in_atm`).  The atmosphere here is a
+      !! prescribed slab with no energy budget to charge, so that bookkeeping is not ported (documented
+      !! divergence).
       !!
       !! The CICE-family guard `if (mtot_ice == 0.0) m_lay(0) = 0.0`
       !! (needed because CICE gates its column on
@@ -60,9 +47,8 @@ contains
       real(wp), intent(inout) :: m_lay(0:nk)
          !! Layer masses (kg/m^2), 0 = snow, 1..nk = ice.
       real(wp), intent(in) :: snow
-         !! New snow mass this thermo window (kg/m^2), `fprec*dt_therm`.
-         !! `snowfall=0` => `snow==0.0_wp` => the guard below makes this
-         !! call bit-identical to a no-op by inspection, not IEEE luck.
+         !! New snow mass this thermo window (kg/m^2), `fprec*dt_therm`.  `snowfall=0` => `snow==0.0_wp`
+         !! => the guard below makes this call a no-op by inspection.
 
       if (snow /= 0.0_wp) then
          m_lay(0) = m_lay(0) + snow
@@ -121,14 +107,11 @@ contains
 
    pure subroutine ice_top_melt_peel(nk, m_lay, enthalpy, salin, tmelt, &
                                      heat_to_ocn, h2o_ice_to_ocn, m_ice_share)
-      !! Top melt peel (Winton 2000, top melt peel; prototype
-      !! Hunke et al. 2015 melt-energy accounting). Peels mass from k=0 (snow) upward
-      !! through k=nk until `tmelt` is spent; a massless layer is
-      !! skipped; the partial layer takes `m_melt = melt_left/(enth_fr
-      !! - enthalpy)`; any leftover melt energy (all layers exhausted)
-      !! drains to `heat_to_ocn`. Snow/pond-free path — `tmelt` is
-      !! assumed already >= 0 on entry (the caller folds any negative
-      !! top-melt into `bmelt` upstream, Hunke et al. 2015, top-melt folding).
+      !! Top melt peel (Winton 2000; Hunke et al. 2015 melt-energy accounting).  Peels mass from k=0
+      !! (snow) upward through k=nk until `tmelt` is spent; a massless layer is skipped; the partial layer
+      !! takes `m_melt = melt_left/(enth_fr - enthalpy)`; any leftover melt energy (all layers exhausted)
+      !! drains to `heat_to_ocn`.  Snow/pond-free path: `tmelt` is assumed already >= 0 on entry (the
+      !! caller folds any negative top-melt into `bmelt` upstream).
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
@@ -183,11 +166,9 @@ contains
 
    pure subroutine ice_bottom_melt_peel(nk, m_lay, enthalpy, salin, bmelt, &
                                         heat_to_ocn, h2o_ice_to_ocn, m_ice_share)
-      !! Bottom melt peel (Winton 2000, bottom melt peel; prototype
-      !! Hunke et al. 2015 melt-energy accounting). Same peel as `ice_top_melt_peel` but
-      !! from k=nk down to k=0. The prototype's separate `ablation`
-      !! return is dropped (it is `h2o_ice_to_ocn` restricted to this
-      !! call; PR 3b can re-derive it if needed).
+      !! Bottom melt peel (Winton 2000; Hunke et al. 2015 melt-energy accounting).  Same peel as
+      !! `ice_top_melt_peel` but from k=nk down to k=0.  The separate `ablation` return is dropped (it is
+      !! `h2o_ice_to_ocn` restricted to this call).
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
@@ -319,8 +300,7 @@ contains
    end subroutine ice_rebalance_layers
 
    pure subroutine ice_snow_ice_flood(nk, m_lay, enthalpy, salin, rho_ratio, snow_to_ice)
-      !! Archimedes freeboard snow-ice flooding — the FINAL substantive
-      !! block of the resize step (Archimedes flooding, PR 27).
+      !! Archimedes freeboard snow-ice flooding, the last block of the resize step.
       !! Standard closure: Leppäranta (1983), *A growth model for black
       !! ice, snow ice and snow thickness in subarctic basins*, Nordic
       !! Hydrology 14, 59-70; Fichefet & Morales Maqueda (1997), JGR 102,
@@ -337,14 +317,11 @@ contains
       !! `enth_ice(...,nk)` at the scatter boundary). One non-iterative
       !! step suffices: the conversion is 1:1 in mass, so `m_i+m_lay(0)`
       !! is invariant and `m_submerged` does not move, so the interface
-      !! lands EXACTLY on the waterline (see PLAN_PR27_snow_ice_
-      !! flooding.md §3 for the algebraic proof + a worked golden).
+      !! lands EXACTLY on the waterline.
       !!
-      !! Roundabout has no ponds (`m_pond` is a hardwired dead local in
-      !! `rdb_ice_column`), so the `min(...)` clamp is PROVABLY DEAD
-      !! CODE here: it binds iff `m_lay(0) < -m_i`, impossible for
-      !! non-negative masses (see the plan §9.2 sweep test). Kept for
-      !! Winton-2000 / CICE parity — ponds would resurrect it.
+      !! There are no ponds (`m_pond` is a hardwired dead local in `rdb_ice_column`), so the `min(...)`
+      !! clamp is dead code: it binds iff `m_lay(0) < -m_i`, impossible for non-negative masses.  Kept for
+      !! Winton-2000 / CICE parity.
       !!
       !! Mass-, enthalpy- and salt-conserving WITHIN THE COLUMN, exactly
       !! (`(m_0-s)*E_0 + (m_1+s)*[(m_1*E_1+s*E_0)/(m_1+s)] = m_0*E_0 +
@@ -353,18 +330,12 @@ contains
       !! `enthalpy(1)` and `salin(1)` both DECREASE — snow's cold, fresh
       !! mass lands in the ice.
       !!
-      !! **Known physical incompleteness, inherited from the CICE family (not fixed
-      !! here — true seawater flooding is a materially larger, separate
-      !! closure, see the plan's §12/§14 Q1).** Real flooding draws
-      !! SEAWATER into the pore space, which then refreezes, releasing
-      !! latent heat and rejecting brine. the CICE-family convention instead moves snow mass
-      !! with the SNOW's enthalpy and ZERO salinity — snow enthalpy
-      !! (<= -L_f ~ -3.34e5 J/kg) is far more negative than near-freezing
-      !! seawater, so the new ice is too COLD; `S_snow == 0` means it is
-      !! too FRESH. `snow_to_ice` is diagnostic-only (snow-to-ice conversion):
-      !! flooding exchanges NOTHING with the ocean (see the conservation note below,
-      !! "There are no further heat or mass losses or gains by the
-      !! ice+snow").
+      !! **Known physical incompleteness, inherited from the CICE family.**  Real flooding draws SEAWATER
+      !! into the pore space, which then refreezes, releasing latent heat and rejecting brine.  The CICE
+      !! convention instead moves snow mass with the SNOW's enthalpy and ZERO salinity: snow enthalpy
+      !! (<= -L_f ~ -3.34e5 J/kg) is far more negative than near-freezing seawater, so the new ice is too
+      !! COLD; `S_snow == 0` means it is too FRESH.  `snow_to_ice` is diagnostic-only: flooding exchanges
+      !! NOTHING with the ocean ("There are no further heat or mass losses or gains by the ice+snow").
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).

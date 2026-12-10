@@ -1,32 +1,21 @@
 !! Sea-ice enthalpy library (SIS2 port).
 module rdb_ice_enthalpy
-   !! Specific-enthalpy <-> temperature inversions for the sea-ice
-   !! thermodynamic column model.
+   !! Specific-enthalpy <-> temperature inversions for the sea-ice thermodynamic column model.
    !!
-   !! * The thermodynamic prognostic of the ice model is SPECIFIC
-   !!   ENTHALPY (J/kg), never temperature; these are the exact T<->E
-   !!   inversions the Winton column and the transport
-   !!   re-layering consume.
-   !! * Source: the SIS2 sea-ice thermodynamics (Winton, 2000; Apache-2.0),
-   !!   routines `T_Freeze`, `enth_from_TS`, `enthalpy_liquid_freeze`,
-   !!   `enthalpy_liquid`, `Temp_from_En_S`; constant defaults from
-   !!   `ice_thermo_init`.
-   !! * THE SIMPLIFICATION (a deliberate choice): Cp_brine ==
-   !!   Cp_ice. SIS2's default Cp_brine = Cp_water makes Temp_from_En_S
-   !!   transcendental (a T_fr*log(T_fr/T) term) and needs the
-   !!   20-iteration Newton/false-position solve of the SIS2 routine;
-   !!   with Cp_brine = Cp_ice the log term vanishes and the
-   !!   T<->E map is a closed-form quadratic, invertible EXACTLY. Only
-   !!   the Cp_ice == Cp_brine branches are ported; the else branches
-   !!   are deliberately NOT.
-   !! * WHY THE ROUND-TRIP IS EXACT: for S > 0, T < t_fr, substituting
-   !!   ice_enth_from_ts's En into ice_temp_from_en_s gives
-   !!   BB = 0.5*(ICE_LAT_FUS*t_fr/T + ICE_CP_ICE*T), and the quadratic
-   !!   ICE_CP_ICE*T**2 - 2*BB*T + ICE_LAT_FUS*t_fr = 0 has T as its
-   !!   smaller root by construction — so
-   !!   ice_temp_from_en_s(ice_enth_from_ts(T,S), S) == T to machine
-   !!   precision, not merely to a solver tolerance. The fresh-water
-   !!   and melted branches invert trivially.
+   !! * The thermodynamic prognostic of the ice model is SPECIFIC ENTHALPY (J/kg), never temperature;
+   !!   these are the exact T<->E inversions the Winton column and the transport re-layering consume.
+   !! * Source: the SIS2 sea-ice thermodynamics (Winton, 2000; Apache-2.0), routines `T_Freeze`,
+   !!   `enth_from_TS`, `enthalpy_liquid_freeze`, `enthalpy_liquid`, `Temp_from_En_S`; constant defaults
+   !!   from `ice_thermo_init`.
+   !! * THE SIMPLIFICATION (deliberate): Cp_brine == Cp_ice.  SIS2's default Cp_brine = Cp_water makes
+   !!   Temp_from_En_S transcendental (a T_fr*log(T_fr/T) term) and needs a 20-iteration
+   !!   Newton/false-position solve; with Cp_brine = Cp_ice the log term vanishes and the T<->E map is a
+   !!   closed-form quadratic, invertible EXACTLY.  Only the Cp_ice == Cp_brine branches are ported.
+   !! * WHY THE ROUND-TRIP IS EXACT: for S > 0, T < t_fr, substituting ice_enth_from_ts's En into
+   !!   ice_temp_from_en_s gives BB = 0.5*(ICE_LAT_FUS*t_fr/T + ICE_CP_ICE*T), and the quadratic
+   !!   ICE_CP_ICE*T**2 - 2*BB*T + ICE_LAT_FUS*t_fr = 0 has T as its smaller root by construction, so
+   !!   ice_temp_from_en_s(ice_enth_from_ts(T,S), S) == T to machine precision.  The fresh-water and
+   !!   melted branches invert trivially.
    !! * Everything pure elemental + `!$acc routine seq`: host scalars,
    !!   whole-array elemental calls, or per-point inside a
    !!   do concurrent device kernel.
@@ -44,56 +33,37 @@ module rdb_ice_enthalpy
    real(wp), parameter, public :: ICE_CP_ICE = 2100.0_wp
       !! Heat capacity of fresh ice (J/kg/K) — SIS2 `CP_ICE`.
    real(wp), parameter, public :: ICE_CP_WATER = 4200.0_wp
-      !! Heat capacity of seawater as carried by the ICE model
-      !! (J/kg/K) — SIS2 `CP_SEAWATER`. Deliberately DISTINCT from the
-      !! ocean's `SEAWATER_CP = 3992` (`rdb_ocean_surface_flux`): SIS2's
-      !! ice model owns its own Cp_water = 4200 as the enthalpy
-      !! zero-of-reference, and reusing 3992 here would break bit-parity
-      !! with SIS2's enthalpy and mis-close the PR-3 frazil energy
-      !! handshake. Do not "unify" them.
+      !! Heat capacity of seawater as carried by the ICE model (J/kg/K) -- SIS2 `CP_SEAWATER`.  DISTINCT
+      !! from the ocean's `SEAWATER_CP = 3992` (`rdb_ocean_surface_flux`): the ice model owns its own
+      !! Cp_water = 4200 as the enthalpy zero-of-reference, and 3992 here would break bit-parity with
+      !! SIS2's enthalpy and mis-close the frazil energy handshake.  Do not unify them.
    real(wp), parameter, public :: ICE_CP_BRINE = ICE_CP_ICE
-      !! Heat capacity of brine pockets (J/kg/K). THE simplification:
-      !! set equal to `ICE_CP_ICE` (SIS2's documented computational-
-      !! convenience option for `CP_BRINE`, not its default Cp_water) so
-      !! the T<->E map closes in quadratic form with no Newton loop.
+      !! Heat capacity of brine pockets (J/kg/K).  THE simplification: equal to `ICE_CP_ICE` (SIS2's
+      !! documented computational-convenience option for `CP_BRINE`) so the T<->E map closes in quadratic
+      !! form with no Newton loop.
    real(wp), parameter, public :: ICE_DTF_DS = -0.054_wp
-      !! Liquidus slope dT_f/dS (degC/PSU) — SIS2 `DTFREEZE_DS`. Same
-      !! value as the ocean-side `TFR_S_COEFF` (rdb_eos) by
-      !! construction — SIS2 parity on both sides of the seam.
+      !! Liquidus slope dT_f/dS (degC/PSU) -- SIS2 `DTFREEZE_DS`.  Same value as the ocean-side
+      !! `TFR_S_COEFF` (rdb_eos), for SIS2 parity on both sides of the seam.
       !!
-      !! DELIBERATELY NOT switched by `[ocean.eos] tfreeze_set`.
-      !! That knob selects the OCEAN-side liquidus that
-      !! `eos_freezing_point` returns (the sea-surface freezing
-      !! temperature the frazil / basal-flux seam works against); THIS
-      !! constant is internal to the SIS2 enthalpy relation, where it
-      !! fixes the brine-pocket melting temperature inside the ice and
-      !! is baked into the closed-form quadratic T<->E map (and into
-      !! SIS2 bit-parity). Retuning it is an ice-thermodynamics change,
-      !! not an ocean-liquidus one. Consequence, documented rather than
-      !! papered over: under `tfreeze_set = "isomip"` the ocean surface
-      !! freezing point and the ice-internal brine liquidus disagree by
-      !! ~0.03 degC. The ISOMIP+ set exists for ICE-SHELF-CAVITY work,
-      !! where the sea-ice column model is normally off; running both at
-      !! once is legal but means accepting that offset.
+      !! NOT switched by `[ocean.eos] tfreeze_set`.  That knob selects the OCEAN-side liquidus that
+      !! `eos_freezing_point` returns (the surface freezing temperature the frazil / basal-flux seam works
+      !! against); THIS constant is internal to the SIS2 enthalpy relation, fixes the brine-pocket melting
+      !! temperature inside the ice and is baked into the closed-form quadratic T<->E map.  Consequence:
+      !! under `tfreeze_set = "isomip"` the ocean surface freezing point and the ice-internal brine
+      !! liquidus disagree by ~0.03 degC.  The ISOMIP+ set is for ICE-SHELF-CAVITY work, where the sea-ice
+      !! column model is normally off; running both is legal but accepts that offset.
    real(wp), parameter, public :: ICE_ENTH_LIQ_0 = 0.0_wp
-      !! Enthalpy of liquid fresh water at 0 degC (J/kg) — SIS2
-      !! `ENTHALPY_LIQUID_0`. Zero-point of the enthalpy scale; kept in
-      !! the algebra (even though it is 0) so a future non-zero
-      !! reference is a one-line change.
+      !! Enthalpy of liquid fresh water at 0 degC (J/kg) -- SIS2 `ENTHALPY_LIQUID_0`.  Zero-point of the
+      !! enthalpy scale, kept in the algebra (even though it is 0).
    real(wp), parameter, public :: ICE_LIQ_LIM = 0.99_wp
-      !! `LIQUID_LIMIT` — max liquid fraction before the
-      !! excess-enthalpy clamp and the
-      !! bottom-freeze `min_dEnth_freeze` floor (:1164-1188). Co-located
-      !! here (not `rdb_ice_column`) so both `rdb_ice_column` and
-      !! `rdb_ice_mass` can depend on this leaf module without a cycle.
+      !! `LIQUID_LIMIT` -- max liquid fraction before the excess-enthalpy clamp and the bottom-freeze
+      !! `min_dEnth_freeze` floor.  Lives here (not `rdb_ice_column`) so `rdb_ice_column` and
+      !! `rdb_ice_mass` can both depend on this leaf without a cycle.
    integer, parameter, public :: ICE_NK_MAX = 8
-      !! Compile-time cap on per-column local-array size (kappa-shear
-      !! `NZ_STACK_MAX` precedent). `nk_ice <= ICE_NK_MAX` is asserted
-      !! at slot init (`ocean_sea_ice_init`, `rdb_ice_state`). Co-located
-      !! on this leaf (not `rdb_ice_column`) — like `ICE_LIQ_LIM` — so
-      !! `rdb_ice_mass` can size its fixed device-stack locals by it
-      !! without a `rdb_ice_column` → `rdb_ice_mass` → `rdb_ice_column`
-      !! cycle. `rdb_ice_column` re-exports it for existing importers.
+      !! Compile-time cap on per-column local-array size.  `nk_ice <= ICE_NK_MAX` is asserted at slot init
+      !! (`ocean_sea_ice_init`, `rdb_ice_state`).  Lives on this leaf (like `ICE_LIQ_LIM`) so
+      !! `rdb_ice_mass` can size its fixed device-stack locals by it without a module cycle;
+      !! `rdb_ice_column` re-exports it.
 
 contains
 
@@ -138,13 +108,10 @@ contains
    end function ice_enthalpy_liquid
 
    pure elemental function ice_enth_from_ts(t, s) result(enth)
-      !! Ice specific enthalpy (J/kg) from temperature + bulk salinity —
-      !! SIS2 `enth_from_TS`. NOTE: here (and
-      !! only here) the freezing point uses max(0, s), per SIS2.
-      !! The SIS2 `else` branch (Cp_brine /= Cp_ice, the
-      !! T_fr*log(T_fr/T) form) is deliberately NOT ported — with
-      !! ICE_CP_BRINE == ICE_CP_ICE it is unreachable, and dropping it
-      !! keeps the map closed-form-invertible (see module docstring).
+      !! Ice specific enthalpy (J/kg) from temperature + bulk salinity -- SIS2 `enth_from_TS`.  Here (and
+      !! only here) the freezing point uses max(0, s), per SIS2.  The SIS2 `else` branch (Cp_brine /=
+      !! Cp_ice, the T_fr*log(T_fr/T) form) is not ported: it is unreachable with ICE_CP_BRINE ==
+      !! ICE_CP_ICE, and dropping it keeps the map closed-form-invertible.
       !$acc routine seq
       real(wp), intent(in) :: t
          !! Ice temperature (degC).
@@ -171,14 +138,10 @@ contains
    end function ice_enth_from_ts
 
    pure elemental function ice_temp_from_en_s(en, s) result(t)
-      !! Ice temperature (degC) from specific enthalpy + bulk salinity —
-      !! SIS2 `Temp_from_En_S`, Cp_ice ==
+      !! Ice temperature (degC) from specific enthalpy + bulk salinity -- SIS2 `Temp_from_En_S`, Cp_ice ==
       !! Cp_brine path only: the quadratic
       !!   ICE_CP_ICE*T**2 - 2*BB*T + ICE_LAT_FUS*t_fr = 0
-      !! solved for its smaller root. The SIS2 Newton/false-position
-      !! refinement is only needed when Cp_brine /= Cp_ice
-      !! and is deliberately NOT ported. Uses RAW `s` for t_fr (no max),
-      !! faithful to SIS2.
+      !! solved for its smaller root.  Uses RAW `s` for t_fr (no max), faithful to SIS2.
       !$acc routine seq
       real(wp), intent(in) :: en
          !! Ice specific enthalpy (J/kg).
