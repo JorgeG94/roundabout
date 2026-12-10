@@ -1,13 +1,12 @@
 !! Ocean slot configuration from a parsed input config.
 module rdb_ocean_setup
-   !! Applies the per-concern `&ocean_*` input knobs onto an
-   !! `ocean_state_t`'s kernel slots (bottom drag, vmix, lateral
-   !! viscosity, vertical coord, PGF, barotropic split).  Pure
-   !! cfg → slot wiring + rank-0 logging — no I/O, no NetCDF — so it
-   !! is shared by the production driver and the NetCDF-free benchmark.
+   !! Applies the per-concern `[ocean.*]` input knobs onto an `ocean_state_t`'s kernel slots
+   !! (bottom drag, vmix, lateral viscosity, vertical coord, PGF, barotropic split). Pure
+   !! cfg -> slot wiring + rank-0 logging, no I/O, no NetCDF, so the production driver and the
+   !! NetCDF-free benchmark share it.
    !!
-   !! Call order after `ocean_state%init_from_config` +
-   !! `ocean_state_seed_from_cfg` + `register_default_tracers`:
+   !! Call order after `ocean_state%init_from_config` + `ocean_state_seed_from_cfg` +
+   !! `register_default_tracers`:
    !!   configure_ocean_drag / _vmix / _lateral / _pgf / _bt / _bt_split
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
@@ -158,14 +157,10 @@ module rdb_ocean_setup
    public :: bt_cfl_dt_wet
    public :: configure_ocean_bc
    public :: configure_ocean_sponge
-   ! R2 split (submodules): these stay resident in this parent module (real
-   ! bodies, host-associated into the submodules below) but were file-private
-   ! before the split.  gfortran -O3 gives a module-contained procedure
-   ! INTERNAL linkage whenever it is private and has no caller in the SAME
-   ! translation unit -- it has no way to know a submodule calls it via host
-   ! association, so the body is silently dropped (link error) or demoted to
-   ! a local symbol.  Making them public forces external linkage; no argument
-   ! list, intent, or behaviour changes -- a pure widening of the API.
+   ! These stay resident in this parent module (host-associated into the submodules) and are
+   ! public: gfortran -O3 gives a private module procedure with no caller in the SAME
+   ! translation unit internal linkage, dropping the body a submodule calls via host
+   ! association (link error).
    public :: tags_periodic_x
    public :: tags_north_fold
    public :: metrics_dx_min
@@ -613,15 +608,10 @@ contains
    end function metrics_bt_cfl_length
 
    pure function bt_auto_n_inner(dt_outer, cfl_safety, c_ext, l_cfl) result(n_inner)
-      !! Smallest barotropic substep count `n_inner` such that the substep
-      !! `dt_outer/n_inner` satisfies the 2-D external-gravity-wave CFL:
-      !!     dt_bt <= cfl_safety * l_cfl / c_ext,
-      !! with `l_cfl` the 2-D CFL length (`metrics_bt_cfl_length`) and `c_ext`
-      !! the external wave speed `sqrt(g*H_max)`.  MOM6 set_dtbt analogue, now
-      !! with the cross-direction term included (the legacy estimate used a
-      !! 1-D length and under-counted n_inner by ~sqrt(2) on square cells,
-      !! leaving the effective 2-D CFL at ~0.92 for cfl_bt_safety=0.65 — on the
-      !! edge of the forward-backward scheme's stability).
+      !! Smallest barotropic substep count `n_inner` such that `dt_outer/n_inner` satisfies
+      !! the 2-D external-gravity-wave CFL: `dt_bt <= cfl_safety * l_cfl / c_ext`, with `l_cfl`
+      !! the 2-D CFL length (`metrics_bt_cfl_length`, includes the cross-direction term) and
+      !! `c_ext = sqrt(g*H_max)`. MOM6 `set_dtbt` analogue.
       real(wp), intent(in) :: dt_outer, cfl_safety, c_ext, l_cfl
       integer :: n_inner
       real(wp) :: dt_bt_safe
@@ -630,11 +620,10 @@ contains
    end function bt_auto_n_inner
 
    pure function bt_auto_n_inner_from_dt(dt_outer, dt_bt_safe) result(n_inner)
-      !! Smallest `n_inner >= 1` with `dt_outer/n_inner <= dt_bt_safe`,
-      !! for an ALREADY-LIMITED safe barotropic substep `dt_bt_safe` (s) —
-      !! the per-wet-cell minimum `bt_cfl_dt_wet` returns, reduced across
-      !! ranks.  `bt_auto_n_inner` is this with `dt_bt_safe` formed from a
-      !! single `(c_ext, l_cfl)` pair.
+      !! Smallest `n_inner >= 1` with `dt_outer/n_inner <= dt_bt_safe`, for an ALREADY-LIMITED
+      !! safe barotropic substep `dt_bt_safe` (s): the per-wet-cell minimum `bt_cfl_dt_wet`
+      !! returns, reduced across ranks. `bt_auto_n_inner` is this with `dt_bt_safe` formed from
+      !! a single `(c_ext, l_cfl)` pair.
       real(wp), intent(in) :: dt_outer
          !! Outer (baroclinic) step (s).
       real(wp), intent(in) :: dt_bt_safe
@@ -651,30 +640,17 @@ contains
       !!     l(i,j) = 1/sqrt(1/dxT(i,j)^2 + 1/dyT(i,j)^2),
       !!     c(i,j) = sqrt(g * max(b(i,j), 1 m)),
       !!
-      !! i.e. the LOCAL depth with the LOCAL cell size, over OCEAN only.
-      !! MOM6 evaluates the same quantity as `gtot*dt^2*(1/dx^2+1/dy^2)`
-      !! per wet point.
+      !! i.e. the LOCAL depth with the LOCAL cell size, over OCEAN only (MOM6 evaluates
+      !! `gtot*dt^2*(1/dx^2+1/dy^2)` per wet point). Combining the deepest depth anywhere with
+      !! the smallest cell anywhere would pair a 6000 m ocean with a land cell and overcount
+      !! substeps by ~60x on the 1-degree tripolar grid.
       !!
-      !! **Why per point.** The former estimate combined the deepest depth
-      !! ANYWHERE with the smallest cell ANYWHERE — on the 1° tripolar grid
-      !! that was 6000 m of ocean against a 362 m LAND cell at a
-      !! land-locked bipole, and bought 1930 substeps where ~32 suffice.
-      !! A land cell carries no gravity wave, and a small cell over a
-      !! shallow shelf does not see the abyssal wave speed.
+      !! Each point is evaluated as `1/sqrt(inv_l2)`, `sqrt(g*max(b,1))`, `safety*l/c`, in that
+      !! order, so where the deepest wet column and the smallest wet cell coincide (flat-bottomed
+      !! uniform grid, wall basin) the result equals the global-extremes estimate bit-for-bit.
       !!
-      !! **Bit-identity where the two agree.** Each point's value is
-      !! evaluated with EXACTLY the arithmetic the global-extremes estimate
-      !! used (`1/sqrt(inv_l2)`, `sqrt(g*max(b,1))`, `safety*l/c`, in that
-      !! order).  Every step is monotone under round-to-nearest, so where
-      !! the deepest wet column and the smallest wet cell COINCIDE (a
-      !! flat-bottomed uniform grid, a wall basin with no land) the minimum
-      !! is attained at that point and equals the old number bit-for-bit.
-      !!
-      !! No wet cell in the window ⇒ `dt_bt = huge`, `n_wet = 0` — the
-      !! identity of the cross-rank `min` reduction (a rank that is all
-      !! land does not constrain the others).
-      !!
-      !! Host-side, configure time: plain loops, no `do concurrent`.
+      !! No wet cell in the window => `dt_bt = huge`, `n_wet = 0`, the identity of the
+      !! cross-rank `min` reduction. Host-side, configure time: plain loops.
       integer, intent(in) :: nx
          !! First extent of the centre arrays (ghosts included).
       integer, intent(in) :: ny
@@ -730,12 +706,10 @@ contains
    end subroutine bt_cfl_dt_wet
 
    subroutine fill_coriolis_corner(cfg, metrics, grid, f_corner)
-      !! Fill a C-grid corner Coriolis array via the single
-      !! generator-driven routine `metrics_fill_coriolis`, honouring
-      !! `[ocean.grid] coriolis_scheme` (D7).  beta_plane (default)
-      !! is BIT-IDENTICAL to the legacy `coriolis_adv_set_beta_plane`;
-      !! planetary uses the metrics geography.  The centre output is
-      !! discarded here (filled into local scratch).
+      !! Fill a C-grid corner Coriolis array via `metrics_fill_coriolis`, honouring
+      !! `[ocean.grid] coriolis_scheme` (D7): beta_plane (default) is bit-identical to
+      !! `coriolis_adv_set_beta_plane`; planetary uses the metrics geography. The centre output
+      !! goes to local scratch.
       type(config_t), intent(in) :: cfg
       type(ocean_metrics_t), intent(in) :: metrics
       type(hgrid_t), intent(in) :: grid
@@ -751,10 +725,9 @@ contains
    end subroutine fill_coriolis_corner
 
    subroutine fill_coriolis_centre(cfg, metrics, grid, f_centre)
-      !! Fill a cell-centre |Coriolis| array via `metrics_fill_coriolis`
-      !! (D7).  beta_plane (default) is BIT-IDENTICAL to the legacy
-      !! EPBL / kappa-shear `set_f_centre`.  The corner output is
-      !! discarded here (filled into local scratch).
+      !! Fill a cell-centre |Coriolis| array via `metrics_fill_coriolis` (D7); beta_plane
+      !! (default) is bit-identical to the EPBL / kappa-shear `set_f_centre`. The corner output
+      !! goes to local scratch.
       type(config_t), intent(in) :: cfg
       type(ocean_metrics_t), intent(in) :: metrics
       type(hgrid_t), intent(in) :: grid
@@ -770,15 +743,11 @@ contains
    end subroutine fill_coriolis_centre
 
    subroutine fill_f_corner_seam_ghosts(grid, f_corner)
-      !! Periodic-x wrap + north-fold (scalar copy) of the static corner
-      !! Coriolis array for a tripolar grid.  f is reflection-invariant
-      !! (same latitude at the conjugate corner), so negate=.false.
-      !!
-      !! Decomposed: only an axis this tile holds WHOLE is wrapped, and only
-      !! the tile that owns the north edge folds (the `seed_wrap_static_2d`
-      !! rule).  Every other seam ghost was already filled by the generator
-      !! from the global-slice geography (`metrics_fill_tripolar`), which is
-      !! exactly the neighbour's corner value.
+      !! Periodic-x wrap + north-fold (scalar copy) of the static corner Coriolis array for a
+      !! tripolar grid. f is reflection-invariant, so negate=.false. Decomposed: only an axis
+      !! this tile holds WHOLE is wrapped, and only the tile that owns the north edge folds (the
+      !! `seed_wrap_static_2d` rule); every other seam ghost was filled by the generator from
+      !! the global-slice geography (`metrics_fill_tripolar`).
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(inout) :: f_corner(:, :)
       integer :: ng, ni, i, j
@@ -801,10 +770,8 @@ contains
    end subroutine fill_f_corner_seam_ghosts
 
    pure function hycom_top_dz(vcoord) result(dz)
-      !! Surface-layer thickness of the `hycom` z* nominal floor (m), for
-      !! the configure banner: the stretched profile's top entry, else the
-      !! uniform `z_fixed_h_ref/nz`, else 0 (the unconfigured sigma
-      !! fallback of `ocean_vcoord_rho_target_column`).
+      !! Surface-layer thickness of the `hycom` z* nominal floor (m), for the configure banner:
+      !! the stretched profile's top entry, else the uniform `z_fixed_h_ref/nz`, else 0.
       type(ocean_vcoord_t), intent(in) :: vcoord
       real(wp) :: dz
       dz = 0.0_wp
@@ -816,16 +783,11 @@ contains
    end function hycom_top_dz
 
    pure function cavity_resolve_gamma_s(gamma_s, gamma_t) result(gamma_s_eff)
-      !! Resolve the `[ocean.cavity_melt] gamma_s` "unset" sentinel to
-      !! the ISOMIP+ default `gamma_t/CAVITY_GAMMA_RATIO_ISOMIP`
-      !! (Asay-Davis et al. (2016) Table 4 p. 2483; the 35 is Jenkins,
-      !! Nicholls & Corr (2010) p. 2309).
-      !!
-      !! A NEGATIVE `gamma_s` means "not set by the user"; zero and
-      !! positive values are taken literally — zero is then refused as a
-      !! range error by `validate_config` rather than silently
-      !! re-triggering the default, because the three-equation form
-      !! divides by `gamma_s`.
+      !! Resolve the `[ocean.cavity_melt] gamma_s` "unset" sentinel to the ISOMIP+ default
+      !! `gamma_t/CAVITY_GAMMA_RATIO_ISOMIP` (Asay-Davis et al. (2016) Table 4 p. 2483; the 35
+      !! is Jenkins, Nicholls & Corr (2010) p. 2309). A NEGATIVE `gamma_s` means "not set";
+      !! zero and positive values are taken literally, and zero is refused by
+      !! `validate_config` because the three-equation form divides by `gamma_s`.
       real(wp), intent(in) :: gamma_s
          !! The raw knob; negative = unset sentinel.
       real(wp), intent(in) :: gamma_t
@@ -835,12 +797,9 @@ contains
    end function cavity_resolve_gamma_s
 
    pure function cavity_count_zero_f(f_cor, cover_frac, wet_mask, nx, ny) result(n_zero)
-      !! Count ice-covered WET columns sitting at exactly `f = 0` — the
-      !! configure-time domain check for `exchange_law = "hj99"`.
-      !!
-      !! Exactly zero, not "small": the law's failure at `f = 0` is a
-      !! division and a logarithm, not a loss of accuracy, and a small
-      !! `|f|` is a legitimate (if strongly suppressed) answer.
+      !! Count ice-covered WET columns sitting at exactly `f = 0`: the configure-time domain
+      !! check for `exchange_law = "hj99"`. Exactly zero, not "small": the law divides by `f` and
+      !! takes a logarithm there, while a small `|f|` is a legitimate answer.
       integer, intent(in) :: nx
          !! First dimension.
       integer, intent(in) :: ny
@@ -864,16 +823,11 @@ contains
    end function cavity_count_zero_f
 
    pure function cavity_count_unloaded_p_top(p_top, p_ice_ref, nx, ny) result(n_unloaded)
-      !! Count cells whose top-of-column pressure does NOT carry the
-      !! isostatic ice load — the melt path's guard that
-      !! `configure_ocean_cavity` (the sole `ms%p_top` producer) ran, and
-      !! ran before this check.
-      !!
-      !! The test is `p_top < p_ice_ref`, which is exact rather than a
-      !! tolerance: `ms%p_top = p_ice_ref + sf%p_surf` with
-      !! `sf%p_surf >= 0` by contract, so a loaded column satisfies it
-      !! with no rounding argument at all, and an unloaded one misses it
-      !! by the whole 5e6 Pa.  A `pure` predicate, so the refusal can be
+      !! Count cells whose top-of-column pressure does NOT carry the isostatic ice load: the
+      !! melt path's guard that `configure_ocean_cavity` (the sole `ms%p_top` producer) ran
+      !! first. The test is `p_top < p_ice_ref`, exact rather than a tolerance:
+      !! `ms%p_top = p_ice_ref + sf%p_surf` with `sf%p_surf >= 0`, so a loaded column satisfies
+      !! it and an unloaded one misses it by the whole 5e6 Pa. `pure`, so the refusal can be
       !! tested without provoking the `error stop`.
       integer, intent(in) :: nx
          !! First dimension.
@@ -895,30 +849,24 @@ contains
 
    pure subroutine sponge_add_band_x(idamp_h, idamp_u, idamp_v, wall_face, band, &
                                      strength, side, j0, j1, ramp)
-      !! Add a cosine-ramp `Idamp` band for a west/east (x-normal) sponge
-      !! edge into the three maps, SUMMING onto whatever is already there
-      !! (§3.2 corner composition). Offsets reproduce
-      !! `rdb_ocean_sponge::ocean_sponge_apply{,_tracers}` exactly:
-      !! `idamp_h`/`idamp_v` share the cell-column offset; `idamp_u` (the
-      !! x-normal face) sits one further column in for the west edge (`side
-      !! = +1`) and shares the offset for the east edge (`side = -1`) — the
-      !! legacy kernel's own asymmetry (see Risk 2 of the plan), reproduced
-      !! verbatim so `damp_source="band"` matches today's band exactly.
+      !! Add a cosine-ramp `Idamp` band for a west/east (x-normal) sponge edge into the three
+      !! maps, SUMMING onto whatever is already there. Offsets match
+      !! `rdb_ocean_sponge::ocean_sponge_apply{,_tracers}`: `idamp_h`/`idamp_v` share the
+      !! cell-column offset; `idamp_u` (the x-normal face) sits one further column in for the
+      !! west edge (`side = +1`) and shares the offset for the east edge (`side = -1`).
       real(wp), intent(inout) :: idamp_h(:, :), idamp_u(:, :), idamp_v(:, :)
       integer, intent(in) :: wall_face, band, side, j0, j1
       integer, intent(in) :: ramp
-         !! `SPONGE_RAMP_COSINE` (default, the legacy shape, bit-identical)
-         !! or `SPONGE_RAMP_LINEAR` (ISOMIP+ Eq. 20 at cell centres).
+         !! `SPONGE_RAMP_COSINE` (default) or `SPONGE_RAMP_LINEAR` (ISOMIP+ Eq. 20 at cell
+         !! centres).
       real(wp), intent(in) :: strength
 
       integer :: d, j, i_h, i_u
       real(wp) :: rate, alpha
 
       do d = 0, band - 1
-         ! `sponge_band_alpha` holds both shapes; its cosine branch keeps
-         ! the legacy kernel's own `acos(-1.0_wp)` spelling of pi
-         ! bit-for-bit (rather than `rdb_constants::PI`, a `4*atan(1)`
-         ! formulation) — test 9.4 pins the band to 1e-14.
+         ! `sponge_band_alpha` holds both shapes; its cosine branch keeps `acos(-1.0_wp)` for pi
+         ! (not `rdb_constants::PI`) so the band stays bit-identical (test 9.4 pins it to 1e-14).
          alpha = sponge_band_alpha(d, band, ramp)
          rate = strength*alpha
          if (side > 0) then

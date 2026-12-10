@@ -26,26 +26,15 @@ module rdb_grid
          !! Cell size in y (m)
       integer  :: i_offset_global = 0
          !! Global index offset for this subdomain: i_global = i_phys_local + i_offset_global
-         !! (0 on a single-rank / undecomposed grid — formula fills must add this
-         !! when converting a local loop index to a physical coordinate)
+         !! (0 on a single-rank grid; formula fills add it when converting a local loop index
+         !! to a physical coordinate)
       integer  :: j_offset_global = 0
          !! Global index offset in y (see i_offset_global)
       integer  :: nx_global = 0
-         !! GLOBAL physical (interior) cells in x, i.e. the undecomposed
-         !! domain extent.  Equals `nx_phys` on a single rank; under MPI it
-         !! is the sum over the rank row.
-         !!
-         !! Why this lives on the grid: every formula fill (bathymetry
-         !! setter, IC seeder) that normalises a position by the domain
-         !! size, or centres a feature on the domain, needs the GLOBAL
-         !! extent.  These used to take `nx_global`/`ny_global` (and the
-         !! offsets) as OPTIONAL dummy arguments defaulting to the LOCAL
-         !! `nx_phys`/`ny_phys` — so a fill that simply forgot to pass them
-         !! compiled fine and silently rebuilt the whole pattern inside
-         !! each rank's tile.  That defect shipped three times.  Carrying
-         !! the global extents here, alongside `i_offset_global` /
-         !! `j_offset_global`, makes the correct value the only value a
-         !! fill can read: there is no argument left to forget.
+         !! GLOBAL physical (interior) cells in x, i.e. the undecomposed domain extent.
+         !! Equals `nx_phys` on a single rank; under MPI it is the sum over the rank row.
+         !! Formula fills (bathymetry, IC seeders) that normalise a position by the domain
+         !! size read it from here, so a fill cannot silently rebuild its pattern per tile.
       integer  :: ny_global = 0
          !! GLOBAL physical (interior) cells in y (see nx_global)
    contains
@@ -66,9 +55,8 @@ contains
       this%dy = dy
       this%nx_total = nx_phys + 2*nghost
       this%ny_total = ny_phys + 2*nghost
-      ! Default the GLOBAL extents to the local ones — correct on a single
-      ! rank / undecomposed grid.  The MPI driver overwrites both from
-      ! `decomp%nx_global` / `decomp%ny_global` right after this call.
+      ! Global extents default to the local ones (single rank); the MPI driver overwrites
+      ! both from `decomp%nx_global` / `decomp%ny_global` right after this call.
       this%nx_global = nx_phys
       this%ny_global = ny_phys
    end subroutine grid_init

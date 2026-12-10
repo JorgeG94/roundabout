@@ -1,19 +1,16 @@
 submodule(rdb_ocean_setup) rdb_ocean_setup_bt
-   !! R2 split: bt-group configure_ocean_* bodies, moved verbatim
-   !! from rdb_ocean_setup.F90 (host-only configure code; see
+   !! `[ocean.bt]`-group `configure_ocean_*` bodies (host-only configure code; see
    !! src/core/ocean/state/rdb_ocean_setup.F90 for the public interface).
    implicit none
 
 contains
 
    module subroutine configure_ocean_tides(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Configure the equilibrium body-force tide slot (C1): parse the
-      !! constituent list + reference dates, fill the astronomy catalog
-      !! (phase0, nodal f/u), and build the (nx,ny,3) spatial-structure
-      !! arrays from `metrics%geolatT/geolonT`.  Host-side setup — runs
-      !! AFTER `configure_ocean_metrics` (lat/lon must be filled) and
-      !! BEFORE `ocean_state_enter_data`.  `enable=.false.` => no-op,
-      !! bit-identical.
+      !! Configure the equilibrium body-force tide slot: parse the constituent list + reference
+      !! dates, fill the astronomy catalog (phase0, nodal f/u), and build the (nx,ny,3)
+      !! spatial-structure arrays from `metrics%geolatT/geolonT`. Host-side; runs AFTER
+      !! `configure_ocean_metrics` (lat/lon filled) and BEFORE `ocean_state_enter_data`.
+      !! `enable=.false.` => no-op.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -96,13 +93,11 @@ contains
    end subroutine configure_ocean_tides
 
    module subroutine configure_ocean_p_surf(cfg, ocean_state, grid, compute_rank)
-      !! Configure the atmospheric surface-pressure loading slot (PR-17):
-      !! copy `enable`, take ρ₀ from `ocean_state%eos%rho0` (the single ρ₀
-      !! of record — NOT an input knob), and allocate the seam fields.
-      !! Host-side setup — runs BEFORE `ocean_state_enter_data`.
-      !! `enable=.false.` => no-op, bit-identical.  The uniform-`p_surf`
-      !! inert warning is emitted in `validate_config`; here we only log the
-      !! enable on rank 0.
+      !! Configure the atmospheric surface-pressure loading slot: copy `enable`, take rho0 from
+      !! `ocean_state%eos%rho0` (the single rho0 of record, not an input knob), and allocate the
+      !! seam fields. Host-side; runs BEFORE `ocean_state_enter_data`. `enable=.false.` =>
+      !! no-op. The uniform-`p_surf` inert warning is emitted in `validate_config`; here the
+      !! enable is only logged on rank 0.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -113,10 +108,9 @@ contains
          ps%enable = pcfg%enable
          if (.not. pcfg%enable) return
 
-         ! Single ρ₀ of record: the model's own reference density, so the
-         ! inverse barometer scales with whatever `[ocean.ic] rho_0`
-         ! set.  `eos%rho0` is assigned in `ocean_state_init_from_config`
-         ! (runs earlier), so it is finalised here.
+         ! Single rho0 of record: the model's own reference density, so the inverse barometer
+         ! follows `[ocean.ic] rho_0`. `eos%rho0` is assigned earlier in
+         ! `ocean_state_init_from_config`.
          ps%rho0 = ocean_state%eos%rho0
 
          nx = grid%nx_total
@@ -132,19 +126,15 @@ contains
    end subroutine configure_ocean_p_surf
 
    module subroutine configure_ocean_wave_drag(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Configure the barotropic linear (Rayleigh) wave-drag piston-velocity
-      !! maps (Egbert & Ray 2001; Jayne & St Laurent 2001) — the bulk energy
-      !! sink for the barotropic tide, MOM6 `BT_LINEAR_WAVE_DRAG`. Builds a
-      !! host-only h-point `r_h(nx,ny)` map (uniform scalar or a
-      !! resolved-bathymetry roughness proxy), scales it, averages h->face
-      !! into `bt_work%lwd_drag_u/v`, and leaves the arrays unallocated when
-      !! the knob is off (bit-identical). MUST run AFTER bathymetry is set
-      !! (`ocean_state%barotropic%b`) and land masking
-      !! (`configure_ocean_land_mask`) and BEFORE `ocean_state_enter_data` —
-      !! the `!$acc enter data copyin` in `barotropic_workstate_enter_data`
-      !! carries these host-filled values to the device (CLAUDE.md gotcha
-      !! (2): arrays mapped `create` do not carry pre-map host values, so
-      !! this ordering is load-bearing).
+      !! Configure the barotropic linear (Rayleigh) wave-drag piston-velocity maps (Egbert & Ray
+      !! 2001; Jayne & St Laurent 2001), the bulk energy sink for the barotropic tide (MOM6
+      !! `BT_LINEAR_WAVE_DRAG`). Builds a host-only h-point `r_h(nx,ny)` map (uniform scalar or
+      !! a resolved-bathymetry roughness proxy), scales it, averages h->face into
+      !! `bt_work%lwd_drag_u/v`, and leaves the arrays unallocated when the knob is off. MUST run
+      !! AFTER bathymetry (`ocean_state%barotropic%b`) and land masking
+      !! (`configure_ocean_land_mask`) and BEFORE `ocean_state_enter_data`: the
+      !! `!$acc enter data copyin` in `barotropic_workstate_enter_data` carries these host-filled
+      !! values to the device (arrays mapped `create` do not).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -181,8 +171,7 @@ contains
                                            has_south=ocean_state%bc%has_south, &
                                            has_north=ocean_state%bc%has_north)
          case default
-            ! Unreachable: validate_config fails loud on any other tag
-            ! (including "file", registered but not yet implemented).
+            ! Unreachable: validate_config fails loud on any other tag (including "file").
             call fail("configure_ocean_wave_drag: unreachable wave_drag_form='"// &
                       trim(bcfg%wave_drag_form)//"'", ierr, OCEAN_STATUS_ERR_SETUP)
             return
@@ -190,9 +179,8 @@ contains
 
          r_h = bcfg%wave_drag_scale*r_h
 
-         ! h -> face average (as MOM6 forms its wave-drag face map), built ONCE
-         ! here; the array-edge faces (i=1/nx+1, j=1/ny+1) stay at their
-         ! source=0.0 init value.
+         ! h -> face average (as MOM6 forms its wave-drag face map), built ONCE here; the
+         ! array-edge faces (i=1/nx+1, j=1/ny+1) stay at their source=0.0 value.
          do i = 2, nx
             do j = 1, ny
                bw%lwd_drag_u(i, j) = 0.5_wp*(r_h(i - 1, j) + r_h(i, j))
@@ -217,29 +205,21 @@ contains
 
    module subroutine wave_drag_roughness_proxy(b, wet_T, nx, ny, nghost, kappa, n_bot, h2_max, r_h, &
                                                has_west, has_east, has_south, has_north)
-      !! `form="roughness_proxy"` filler — a DOCUMENTED PLACEHOLDER for
-      !! Jayne & St Laurent (2001)'s subgrid `<h^2>`, not a substitute for
-      !! it (that needs PR-14's file reader or PR-30's field-valued
-      !! roughness). Estimates the subgrid topographic-height variance from
-      !! the RESOLVED 2-delta bathymetry increment:
+      !! `form="roughness_proxy"` filler: a documented PLACEHOLDER for Jayne & St Laurent
+      !! (2001)'s subgrid `<h^2>`, not a substitute for it. Estimates the subgrid
+      !! topographic-height variance from the RESOLVED 2-delta bathymetry increment:
       !!     <h^2>_proxy(i,j) = 1/4*[(b(i+1,j)-b(i-1,j))^2 + (b(i,j+1)-b(i,j-1))^2]
-      !! then `r_H = 1/2*kappa*min(<h^2>_proxy, h2_max)*N_bot`. `b` is
-      !! bottom elevation, positive UP (`rdb_barotropic_state.F90`) —
-      !! differences are sign-independent. Zero on land (`wet_T==0`) and on
-      !! the ghost ring (the 2-delta stencil is unavailable there; a
-      !! formula-bathymetry path that leaves ghosts unfilled would
-      !! otherwise manufacture a spurious cliff at the ghost seam — CLAUDE.md
-      !! "Formula bathymetry setters must fill ghost rows").
+      !! then `r_H = 1/2*kappa*min(<h^2>_proxy, h2_max)*N_bot`. `b` is the bed DEPTH, positive
+      !! down (`rdb_barotropic_state.F90`); differences are sign-independent. Zero on land
+      !! (`wet_T==0`) and on the ghost ring (the stencil is unavailable there, and unfilled
+      !! formula-bathymetry ghosts would manufacture a spurious cliff at the seam).
       !!
-      !! MPI: the zero ghost ring is a GLOBAL-edge statement.  On a side
-      !! that is a rank seam (`has_* = .false.`) the ghost cells hold the
-      !! neighbour's OWNED cells, whose proxy the owner computes with its
-      !! real stencil, and the h->face average at the first owned face reads
-      !! the innermost of them -- so that side evaluates the stencil over the
-      !! ghost cells too (down to index 2 / up to n-1; `b` and `wet_T` seam
-      !! ghosts are halo-filled before this runs and `nghost >= 3`), making
-      !! every rank's value the owner's, bit for bit.  Absent flags mean
-      !! "global edge" on all four sides (the one-rank behaviour).
+      !! MPI: the zero ghost ring is a GLOBAL-edge statement. On a rank seam (`has_* = .false.`)
+      !! the ghost cells hold the neighbour's OWNED cells, and the h->face average at the first
+      !! owned face reads the innermost of them, so that side evaluates the stencil over the
+      !! ghost cells too (index 2 to n-1; `b` and `wet_T` seam ghosts are halo-filled before
+      !! this runs and `nghost >= 3`), making every rank's value the owner's, bit for bit.
+      !! Absent flags mean "global edge" on all four sides (one rank).
       integer, intent(in) :: nx, ny, nghost
       real(wp), intent(in) :: b(nx, ny), wet_T(nx, ny)
       real(wp), intent(in) :: kappa, n_bot, h2_max
@@ -276,9 +256,9 @@ contains
    end subroutine wave_drag_roughness_proxy
 
    module subroutine parse_constituent_list(list, cat_idx, nconst, ierr)
-      !! Tokenize a whitespace/comma-separated constituent list into
-      !! catalog indices (case-insensitive).  Unknown tokens fail loud;
-      !! `nconst` is the count of recognised entries.
+      !! Tokenize a whitespace/comma-separated constituent list into catalog indices
+      !! (case-insensitive). Unknown tokens fail loud; `nconst` is the count of recognised
+      !! entries.
       character(len=*), intent(in) :: list
       integer, intent(out) :: cat_idx(:)
       integer, intent(out) :: nconst
@@ -323,10 +303,9 @@ contains
    end subroutine parse_constituent_list
 
    module subroutine configure_ocean_bt(cfg, ocean_state, grid, compute_rank)
-      !! Barotropic-substep correction knobs (MOM6 frhatu h-weighting, bc-PGF
-      !! retro-correction, bt_rem_u drag damping, visc_rem joint weight), the
-      !! BT_cont_type / upstream-PPM h_face workspace allocations, and the
-      !! rank-0 PGF/BT configuration log lines.
+      !! Barotropic-substep correction knobs (MOM6 frhatu h-weighting, bc-PGF retro-correction,
+      !! bt_rem_u drag damping, visc_rem joint weight), the BT_cont_type / upstream-PPM h_face
+      !! workspace allocations, and the rank-0 PGF/BT configuration log lines.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -355,19 +334,16 @@ contains
                           "(MOM6 bt_rem_u: r·HBBL/(Htot+r·HBBL·dt_bt))")
       end if
 
-      ! PR-2 (bt-rem-from-av-rem): bt_rem_u/v from the SAME viscous
-      ! remnant the layered momentum solve uses (MOM6's barotropic
-      ! solver). Mutually exclusive with substep_drag (validated at
-      ! configure); composes with bt_halo > 0 -- the wide fast loop reads only
-      ! the wide-exchanged bt_rem and force.
+      ! bt_rem_u/v from the SAME viscous remnant the layered momentum solve uses (MOM6's
+      ! barotropic solver). Mutually exclusive with substep_drag (validated at configure);
+      ! composes with bt_halo > 0 (the wide fast loop reads only the wide-exchanged bt_rem and
+      ! force).
       ocean_state%dyn%bt_work%bt_rem_from_visc_rem = ocean_bt_rem_from_visc_rem_on(cfg)
       ocean_state%dyn%bt_work%bt_strong_drag = cfg%ocean%bt%strong_drag
       ocean_state%dyn%bt_work%bt_rescale_strong_drag = cfg%ocean%bt%rescale_strong_drag
 
-      ! frhat port ([ocean.bt] frhat_scheme): the per-layer face-thickness
-      ! closure every barotropic depth mean reads (MOM6 btcalc HYBRID vs the
-      ! plain two-abutting-cell arithmetic mean). Default "arithmetic" ==
-      ! bit-identical to the pre-port tree.
+      ! [ocean.bt] frhat_scheme: the per-layer face-thickness closure every barotropic depth
+      ! mean reads (MOM6 btcalc HYBRID vs the plain two-abutting-cell arithmetic mean).
       ocean_state%dyn%bt_work%frhat_scheme = parse_frhat_scheme(cfg%ocean%bt%frhat_scheme, &
                                                                 FRHAT_ARITHMETIC)
       if (compute_rank == 0 .and. ocean_state%dyn%bt_work%frhat_scheme == FRHAT_HYBRID) then
@@ -386,8 +362,8 @@ contains
          end block
       end if
 
-      ! MOM6 planetary-only fast loop — drop live ζ_bt/∇KE from the substeps
-      ! (they stay frozen inside F_bt_*_fast); Cor_ref reduces to f·v̄.
+      ! MOM6 planetary-only fast loop: drop live zeta_bt/grad KE from the substeps (frozen
+      ! inside F_bt_*_fast); Cor_ref reduces to f*vbar.
       ocean_state%dyn%bt_work%substep_zeta_ke = cfg%ocean%bt%substep_zeta_ke
       if (compute_rank == 0 .and. .not. cfg%ocean%bt%substep_zeta_ke) then
          call logger%info("BT substep:       planetary Coriolis only "// &
@@ -395,66 +371,53 @@ contains
                           "live ζ_bt/∇KE off, frozen copies stay in F_bt)")
       end if
 
-      ! RETIRED visc_rem-weighted BT-corrector fold (wt = visc_rem/<visc_rem>_h):
-      ! `correction_visc_rem` is now fail-loud at configure (D1 follow-up —
-      ! MOM6's accel_layer_u never weights this fold), so this field is
-      ! wired straight from the RAW (deprecated) knob, never from
-      ! `visc_rem_chain` — a test that constructs `cfg` directly and sets
-      ! the raw field (bypassing the nml refusal) still gets the weighted
-      ! dispatch the kernel itself supports; everyone else reads 1.
+      ! The visc_rem-weighted BT-corrector fold (wt = visc_rem/<visc_rem>_h) is retired:
+      ! `correction_visc_rem` fails loud at configure (MOM6's accel_layer_u never weights this
+      ! fold). The field is wired straight from the RAW (deprecated) knob, never from
+      ! `visc_rem_chain`, so a test that sets the raw field directly still gets the weighted
+      ! dispatch the kernel supports; everyone else reads 1.
       ocean_state%dyn%bt_work%bt_correction_visc_rem = cfg%ocean%bt%correction_visc_rem
       if (compute_rank == 0 .and. cfg%ocean%bt%correction_visc_rem) then
          call logger%info("BT correction:    visc_rem/<visc_rem>_h weight ON "// &
                           "(visc_rem produced by vdiff)")
       end if
-      ! D1 follow-up: the visc_rem PRODUCER is decoupled from the retired
-      ! weighted fold above — it runs whenever ANY real consumer needs
-      ! visc_rem_u/v fresh (forcing/renorm/bt_rem_from, or visc_rem_chain,
-      ! which implies all three).
+      ! The visc_rem PRODUCER runs whenever ANY real consumer needs visc_rem_u/v fresh
+      ! (forcing/renorm/bt_rem_from, or visc_rem_chain, which implies all three).
       ocean_state%dyn%bt_work%bt_visc_rem_producer = ocean_bt_visc_rem_producer_on(cfg)
-      ! MOM6 wt_u parity for the BT FORCING assembly (PGF_BUG.md §9):
-      ! friction-damped layers stop forcing the fast loop.  Self-sufficient
-      ! (see `bt_visc_rem_producer` above).
+      ! MOM6 wt_u parity for the BT FORCING assembly: friction-damped layers stop forcing the
+      ! fast loop. Self-sufficient (see `bt_visc_rem_producer` above).
       ocean_state%dyn%bt_work%bt_forcing_visc_rem = ocean_bt_forcing_visc_rem_on(cfg)
       if (compute_rank == 0 .and. ocean_bt_forcing_visc_rem_on(cfg)) then
          call logger%info("BT forcing:       h·visc_rem weight ON (MOM6 wt_u)")
       end if
-      ! MOM6 dt·visc_rem·accel parity: the per-layer slow applies are
-      ! attenuated by the viscous remnant (requires correction_visc_rem,
-      ! validated at configure).
+      ! MOM6 dt*visc_rem*accel parity: the per-layer slow applies are attenuated by the viscous
+      ! remnant (requires correction_visc_rem, validated at configure).
       ocean_state%dyn%accel_visc_rem = cfg%ocean%vdiff%accel_visc_rem
       if (compute_rank == 0 .and. cfg%ocean%vdiff%accel_visc_rem) then
          call logger%info("Velocity applies: visc_rem-attenuated ON "// &
                           "(MOM6 u = u0 + dt*visc_rem*accel)")
       end if
-      ! Eagerly allocate the accel_visc_rem stage-entry velocity snapshots
-      ! here (ocean-state convention: slots allocated at setup, mapped once
-      ! at enter_data — no mid-run lazy alloc), but ONLY when the knob is on
-      ! — on a large grid these two face arrays are ~GB, so the default-off
-      ! path must not pay for them.  Runs BEFORE ocean_state_enter_data, so
-      ! ocean_dyn_enter_data_impl copyin sees them allocated (host source=0).
+      ! Eagerly allocate the accel_visc_rem stage-entry velocity snapshots here (slots are
+      ! allocated at setup and mapped once at enter_data), ONLY when the knob is on: on a large
+      ! grid these two face arrays are ~GB. Runs BEFORE ocean_state_enter_data, so
+      ! ocean_dyn_enter_data_impl copyin sees them allocated.
       if (ocean_state%dyn%accel_visc_rem) then
          allocate (ocean_state%dyn%avr_u0(grid%nx_total + 1, grid%ny_total, &
                                           ocean_state%multilayer%nz_ml), source=0.0_wp)
          allocate (ocean_state%dyn%avr_v0(grid%nx_total, grid%ny_total + 1, &
                                           ocean_state%multilayer%nz_ml), source=0.0_wp)
       end if
-      ! SPEC S3: outer split-explicit time-scheme selector.  The enum
-      ! registration constrains the string (and rejects both retired
-      ! spellings of this scheme, "mom6_pc" and "split_rk2", by name);
-      ! the default is the MOM6 predictor-corrector, `pred_corr`.
+      ! Outer split-explicit time-scheme selector. The enum registration constrains the string
+      ! (and rejects both retired spellings, "mom6_pc" and "split_rk2", by name); the default is
+      ! the MOM6 predictor-corrector, `pred_corr`.
       if (trim(cfg%ocean%bt%split_scheme) == "pred_corr") then
          ocean_state%dyn%split_scheme = SPLIT_SCHEME_PRED_CORR
       else
          ocean_state%dyn%split_scheme = SPLIT_SCHEME_SSP_RK2
       end if
       ocean_state%dyn%pc_be = cfg%ocean%bt%pc_be
-      ! Print the RESOLVED scheme for BOTH branches, not just the non-default
-      ! one.  A banner that only speaks up for one value cannot answer "which
-      ! scheme did this input actually run", which is the only reliable way
-      ! to enumerate what a default flip touches -- grepping the inputs
-      ! cannot (a key may be absent, commented out, or set in an included
-      ! group).
+      ! Print the RESOLVED scheme for BOTH branches, so the log always says which scheme the
+      ! input actually ran (a key may be absent, commented out, or set in an included group).
       if (compute_rank == 0) then
          if (ocean_state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
             call logger%info("Split scheme:     pred_corr (MOM6 predictor-corrector; "// &
@@ -466,21 +429,17 @@ contains
                              "gravity waves from a stratified rest state)")
          end if
       end if
-      ! SPEC S2b: γ-weighted continuity transport-matching inversion.
+      ! gamma-weighted continuity transport-matching inversion.
       ocean_state%dyn%bt_work%bt_renorm_visc_rem = ocean_bt_renorm_visc_rem_on(cfg)
       if (compute_rank == 0 .and. ocean_bt_renorm_visc_rem_on(cfg)) then
          call logger%info("BT renormaliser:  gamma-weighted du + u_cor (MOM6 "// &
                           "continuity inversion parity)")
       end if
-      ! PR-8 / D1 follow-up: every `*_visc_rem` consumer couples against
-      ! `visc_rem_u/v`, which are only ever filled away from their
-      ! `source=1.0` default by the implicit bottom-drag diagonal fold
-      ! (`[ocean.vdiff] implicit_drag`) or `bbl_glue` breaking vdiff's
-      ! per-row unit-sum normalisation — without either the chain is
-      ! exactly gamma==1 (a x1.0). Warn rather than abort (tidal_mixing
-      ! e_uniform=0 precedent): PR-19 (visc_rem) is the named owner that
-      ! fills the arrays for other configurations.  (`validate_config` also
-      ! carries this check at configure; repeated here for the rank-0 log.)
+      ! Every `*_visc_rem` consumer couples against `visc_rem_u/v`, which leave their
+      ! `source=1.0` default only through the implicit bottom-drag diagonal fold
+      ! (`[ocean.vdiff] implicit_drag`) or `bbl_glue` breaking vdiff's per-row unit-sum
+      ! normalisation; without either the chain is exactly gamma==1. Warn rather than abort.
+      ! (`validate_config` carries the same check; repeated here for the rank-0 log.)
       if (compute_rank == 0 .and. ocean_bt_visc_rem_producer_on(cfg) .and. &
           .not. (cfg%ocean%vdiff%implicit_drag .or. ocean_state%vdiff%bbl_glue)) then
          call logger%warning("[ocean.bt] forcing_visc_rem/renorm_visc_rem/"// &
@@ -489,8 +448,8 @@ contains
                              "(visc_rem_u/v stay at their source=1.0 default; PR-19 owns filling them)")
       end if
 
-      ! BT_cont_type flux-bounded continuity: allocate the per-face coefficient
-      ! packs so enter_data attaches them; default off leaves them unallocated.
+      ! BT_cont_type flux-bounded continuity: allocate the per-face coefficient packs so
+      ! enter_data attaches them; off leaves them unallocated.
       ocean_state%dyn%bt_work%use_bt_cont_type = cfg%ocean%bt%use_cont_type
       if (cfg%ocean%bt%use_cont_type) then
          block
@@ -547,17 +506,12 @@ contains
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: compute_rank
 
-      ! Auto-derive n_inner from the external gravity-wave CFL (MOM6 set_dtbt),
-      ! evaluated PER WET CELL: the local depth with the local 2-D CFL length
-      ! `l = 1/sqrt(1/dx^2+1/dy^2)` (the cross-direction term matters — on
-      ! square cells it is the sqrt(2) the legacy 1-D estimate omitted), over
-      ! ocean only.  See `bt_cfl_dt_wet` for why the old "deepest anywhere x
-      ! smallest anywhere, land included" combination was wrong on a real
-      ! global grid, and why this reproduces it bit-for-bit wherever the two
-      ! extremes coincide on a wet cell.
+      ! Auto-derive n_inner from the external gravity-wave CFL (MOM6 set_dtbt), evaluated PER
+      ! WET CELL: the local depth with the local 2-D CFL length `l = 1/sqrt(1/dx^2+1/dy^2)`,
+      ! over ocean only (see `bt_cfl_dt_wet`).
       !
-      ! `multilayer%wet_mask`, not `metrics%wet_T`: the metric mask is built
-      ! later, by `configure_ocean_land_mask`; its interior IS this array.
+      ! `multilayer%wet_mask`, not `metrics%wet_T`: the metric mask is built later by
+      ! `configure_ocean_land_mask`; its interior IS this array.
       if (cfg%ocean%bt%auto_n_inner) then
          block
             integer :: ng_, n_inner_derived, n_wet_local
@@ -572,13 +526,10 @@ contains
                                ocean_state%metrics%dxT, ocean_state%metrics%dyT, &
                                cfg%ocean%bt%cfl_bt_safety, &
                                dt_bt_local, h_at, l_at, n_wet_local)
-            ! Reduce to the GLOBAL per-point minimum so every rank derives the
-            ! SAME n_inner.  Different n_inner per rank means a different
-            ! number of barotropic substeps, which desyncs the per-substep
-            ! grouped halo exchanges (Isend/Irecv pairing crosses between
-            ! substeps -> MPI_ERR_TRUNCATE at the first N/S exchange; seen on
-            ! a spherical py>1 split).  A rank with no wet cell contributes
-            ! `huge`, the identity of min.  Single rank: identity stub.
+            ! Reduce to the GLOBAL per-point minimum so every rank derives the SAME n_inner.
+            ! Different n_inner per rank desyncs the per-substep grouped halo exchanges
+            ! (MPI_ERR_TRUNCATE at the first N/S exchange). A rank with no wet cell contributes
+            ! `huge`, the identity of min.
             call halo_allreduce_min(dt_bt_local, dt_bt_safe)
             n_inner_derived = bt_auto_n_inner_from_dt(cfg%dt_fixed, dt_bt_safe)
             if (compute_rank == 0) then
@@ -605,11 +556,10 @@ contains
          end block
       end if
 
-      ! `[ocean.bt] dtbt`: OM3-style step definition (see
-      ! `rdb_barotropic_dtbt`).  Initial n_inner from the seeded bathymetry
-      ! `b` (Sigma h_layer = b at t = 0); `dtbt_reset_period >= 0` re-derives
-      ! it from the live thicknesses every step / period in `engine_step`.
-      ! Host loop: the state is not device-mapped yet.
+      ! `[ocean.bt] dtbt`: OM3-style step definition (see `rdb_barotropic_dtbt`). Initial
+      ! n_inner from the seeded bathymetry `b` (sum h_layer = b at t = 0);
+      ! `dtbt_reset_period >= 0` re-derives it from the live thicknesses every step / period in
+      ! `engine_step`. Host loop: the state is not device-mapped yet.
       if (bt_dtbt_is_set(cfg%ocean%bt)) then
          block
             integer :: nxb, nyb, ng_, n_inner_derived
@@ -642,37 +592,23 @@ contains
          end block
       end if
 
-      ! Mode-split contract: bt_H_ref is the reference WATER-COLUMN
-      ! thickness.  Without an ice shelf that is the seeded bathymetry
-      ! (Σh_layer = b); under one it is `b − z_draft`, which is what makes
-      ! `bt_eta = Σh_layer − bt_H_ref` the deviation from the LOADED
-      ! equilibrium (zero at rest) rather than a permanent −z_draft.  That
-      ! is Losch (2008) §2.1's own convention, and it is why every
-      ! consumer of `D = bt_H_ref + bt_eta` — the BT continuity face
-      ! thickness, the Chapman phase speed, the ALE `remap_h_ref` — needs
-      ! no cavity branch of its own.  Knob off ⇒ `z_draft ≡ 0` ⇒ the
-      ! literal `bt_H_ref = b` this always was.
+      ! Mode-split contract: bt_H_ref is the reference WATER-COLUMN thickness: the seeded
+      ! bathymetry (sum h_layer = b) without an ice shelf, `b - z_draft` under one, so
+      ! `bt_eta = sum h_layer - bt_H_ref` is the deviation from the LOADED equilibrium (Losch
+      ! 2008 §2.1) and every consumer of `D = bt_H_ref + bt_eta` (BT continuity face thickness,
+      ! Chapman phase speed, ALE `remap_h_ref`) needs no cavity branch.
       !
-      ! The snapshot is taken from the UNWRAPPED `b`/`z_draft`; the engine
-      ! re-wraps + halo-exchanges `bt_H_ref` right after, alongside both
-      ! of its sources.
+      ! The snapshot is taken from the UNWRAPPED `b`/`z_draft`; the engine re-wraps +
+      ! halo-exchanges `bt_H_ref` right after, alongside both sources.
       !
-      ! NOTE on `auto_n_inner` above: it derives each wet cell's external
-      ! gravity-wave speed from `b`, the BED depth, not from `b − z_draft`.
-      ! Under a shelf that OVERESTIMATES `c_ext` and so buys more
-      ! barotropic substeps than the CFL needs — conservative, never
-      ! unstable, and at a calving front (where the draft is 0) it is
-      ! exactly right.  Left as-is deliberately: tightening it would
-      ! change `n_inner` for cavity runs only, which is a separate,
-      ! answer-changing decision.
+      ! `auto_n_inner` above derives c_ext from `b`, the BED depth, not `b - z_draft`; under a
+      ! shelf that overestimates `c_ext` and buys more substeps than the CFL needs (conservative;
+      ! exact at a calving front where the draft is 0).
       if (cfg%ocean%bt%n_inner >= 1) then
          if (ocean_state%metrics%use_cavity) then
-            ! `cavity_datum_impl`, not the raw `b - z_draft`: a GROUNDED
-            ! column has no water column, and its datum is 0 rather than
-            ! a negative thickness.  See that routine for why — in short,
-            ! it is land, nothing downstream reads its datum, and the
-            ! negative value put a phantom few-hundred-metre `bt_eta` on
-            ! it and turned the ALE land target into a cancellation.
+            ! `cavity_datum_impl`, not the raw `b - z_draft`: a GROUNDED column has no water
+            ! column, so its datum is 0 rather than a negative thickness (which would put a
+            ! phantom `bt_eta` on it and turn the ALE land target into a cancellation).
             call cavity_datum_impl(ocean_state%dyn%bt_work%bt_H_ref, &
                                    ocean_state%barotropic%b, &
                                    ocean_state%metrics%z_draft, &

@@ -2,17 +2,13 @@
 !! CF time-units parsing, repeat-year date-arithmetic wrap).
 module rdb_calendar
    !! Pure calendar primitives shared by the astronomical-tide generator
-   !! (`rdb_ocean_tide_astro`, which re-exports `gregorian_day_number`/
-   !! `days_since_1900` from here rather than carrying its own copy) and
-   !! the absolute-date / multi-file time axis of the time-varying
-   !! data-input reader (`rdb_ocean_data_input`, OM3 wave-1 PR-C2a).
+   !! (`rdb_ocean_tide_astro`, which re-exports `gregorian_day_number`/`days_since_1900`) and
+   !! the absolute-date / multi-file time axis of the data-input reader
+   !! (`rdb_ocean_data_input`).
    !!
-   !! Proleptic Gregorian only: every CF `calendar` attribute this tree
-   !! reads in practice ("gregorian"/"standard" for any real date, which
-   !! this century always is; "proleptic_gregorian" for the same rule
-   !! extended before 1582) maps onto ONE day-count rule --
-   !! `gregorian_day_number`'s. `noleap`/`360_day` are a genuinely
-   !! different day-count and must fail loud
+   !! Proleptic Gregorian only: the CF `calendar` values "gregorian"/"standard" and
+   !! "proleptic_gregorian" map onto ONE day-count rule, `gregorian_day_number`'s.
+   !! `noleap`/`360_day` use a different day count and fail loud
    !! (`calendar_name_is_implemented`), never silently alias here.
    !!
    !! References: Fliegel & Van Flandern (1968), Comm. ACM 11(10) (the
@@ -55,10 +51,8 @@ contains
    end function gregorian_day_number
 
    pure subroutine day_number_to_date(jdn, y, m, d)
-      !! Inverse of `gregorian_day_number` (Fliegel & Van Flandern's
-      !! companion integer-arithmetic inverse) -- the piece
-      !! `gregorian_day_number` alone never needed, now load-bearing for
-      !! `seconds_to_date`.
+      !! Inverse of `gregorian_day_number` (Fliegel & Van Flandern's integer-arithmetic
+      !! inverse); used by `seconds_to_date`.
       integer(int64), intent(in) :: jdn
       integer, intent(out) :: y, m, d
       integer(int64) :: l, n, i, j, k
@@ -278,17 +272,11 @@ contains
    end function calendar_name_is_implemented
 
    pure subroutine calendar_ryf_wrap_time(t_query, ryf_start_t, period_seconds, t_wrapped)
-      !! Repeat-year-forcing date arithmetic: fold an absolute query
-      !! time `t_query` (seconds since the model epoch) into the window
-      !! `[ryf_start_t, ryf_start_t + period_seconds)`. `ryf_start_t`
-      !! itself comes from calendar date arithmetic
-      !! (`date_to_seconds_since` on the RYF start date), which is the
-      !! part a plain seconds-only period cannot get right on its own --
-      !! once anchored, the fold itself is an ordinary modulo. The
-      !! wrapped result still needs a CYCLIC bracket search against the
-      !! RYF window's own time axis to interpolate across the seam
-      !! between its last and first record -- that composition is the
-      !! reader's job (`rdb_ocean_data_input`), not this pure helper's.
+      !! Repeat-year-forcing date arithmetic: fold an absolute query time `t_query` (seconds
+      !! since the model epoch) into the window `[ryf_start_t, ryf_start_t + period_seconds)`.
+      !! `ryf_start_t` comes from `date_to_seconds_since` on the RYF start date. The cyclic
+      !! bracket search across the seam between the last and first record is the reader's job
+      !! (`rdb_ocean_data_input`), not this helper's.
       real(wp), intent(in) :: t_query, ryf_start_t, period_seconds
       real(wp), intent(out) :: t_wrapped
       t_wrapped = ryf_start_t + modulo(t_query - ryf_start_t, period_seconds)
