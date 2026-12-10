@@ -1,24 +1,16 @@
 submodule(rdb_ocean_setup) rdb_ocean_setup_bc
-   !! R2 split: bc-group configure_ocean_* bodies, moved verbatim
-   !! from rdb_ocean_setup.F90 (host-only configure code; see
+   !! `[ocean.bc]` group of the `configure_ocean_*` bodies (host-only configure code; see
    !! src/core/ocean/state/rdb_ocean_setup.F90 for the public interface).
    implicit none
 
 contains
 
    module subroutine configure_ocean_bc(cfg, ocean_state, compute_rank, ierr)
-      !! Populate `ocean_state%bc` edge tags + per-edge data values from
-      !! `cfg%ocean%bc` (read from `[ocean.bc]`).  Run this after
-      !! `configure_ocean_bt_split` and before `ocean_state_enter_data`
-      !! so the BC state is set before the first dyn step.
-      !!
-      !! All defaults in `ocean_bc_config_t` resolve to OBC_WALL, so
-      !! input files that omit `[ocean.bc]` are bit-identical to
-      !! prior behaviour.
-      !!
-      !! After populating tags, calls `ocean_bc_validate_periodic` when any
-      !! axis is periodic so the ghost-width and sponge incompatibility
-      !! checks fire at setup time.
+      !! Populate `ocean_state%bc` edge tags + per-edge data values from `cfg%ocean%bc`
+      !! (`[ocean.bc]`). Run after `configure_ocean_bt_split` and before
+      !! `ocean_state_enter_data`. All defaults in `ocean_bc_config_t` resolve to OBC_WALL.
+      !! Calls `ocean_bc_validate_periodic` when any axis is periodic so the ghost-width and
+      !! sponge incompatibility checks fire at setup time.
       type(config_t), intent(inout) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer, intent(in) :: compute_rank
@@ -47,9 +39,8 @@ contains
          bc%south%clamped_v = bc_cfg%south_clamped_v
          bc%north%clamped_v = bc_cfg%north_clamped_v
 
-         ! ---- Inflow tracer concentrations ----
-         ! Populate clamped_tracer(idx_S) and clamped_tracer(idx_T) for
-         ! each edge.  The bc_state_init has already allocated these arrays.
+         ! Populate clamped_tracer(idx_S) and clamped_tracer(idx_T) for each edge (the arrays
+         ! were allocated by bc_state_init).
          n_tracers = bc%n_tracers
          if (n_tracers > 0 .and. allocated(bc%west%clamped_tracer)) then
             if (ocean_state%multilayer%idx_salinity > 0 .and. &
@@ -68,9 +59,7 @@ contains
                bc%south%clamped_tracer(i) = bc_cfg%south_inflow_T
                bc%north%clamped_tracer(i) = bc_cfg%north_inflow_T
             end if
-            ! Pseudo-salt OBC mirror: same clamped inflow value as
-            ! salinity (pseudo-salt receives exactly salinity's boundary
-            ! fluxes, §3.2 of the plan).
+            ! Pseudo-salt OBC mirror: the same clamped inflow value as salinity.
             if (ocean_state%multilayer%idx_pseudo_salt > 0 .and. &
                 ocean_state%multilayer%idx_pseudo_salt <= n_tracers) then
                i = ocean_state%multilayer%idx_pseudo_salt
@@ -120,13 +109,11 @@ contains
          bc%north%tidal_phase(1:ntidal) = bc_cfg%north_tidal_phase(1:ntidal)
          bc%north%tidal_omega(1:ntidal) = bc_cfg%north_tidal_omega(1:ntidal)
 
-         ! ---- OBC tidal nodal/astronomical correction (capability C3) ----
-         ! When on, bake the 18.6-yr nodal factor f_c and the equilibrium+nodal
-         ! phase (V_c + u_c) into each edge's tidal_fnodal/tidal_arg, using the
-         ! SHARED [ocean.tides] reference epoch so the boundary tide stays
-         ! phase-consistent with the interior body tide (C1).  Host setup —
-         ! plain loops, no do concurrent.  Default off ⇒ f=1, arg=0 (the
-         ! defaults) ⇒ legacy static-phase OBC sum bit-identical.
+         ! ---- OBC tidal nodal/astronomical correction ----
+         ! When on, bake the 18.6-yr nodal factor f_c and the equilibrium+nodal phase (V_c + u_c)
+         ! into each edge's tidal_fnodal/tidal_arg, using the SHARED [ocean.tides] reference
+         ! epoch so the boundary tide stays phase-consistent with the interior body tide. Host
+         ! setup, plain loops. Off => f=1, arg=0 (static-phase OBC sum).
          bc%tidal_nodal = bc_cfg%obc_tidal_nodal
          if (bc%tidal_nodal) then
             block
@@ -203,15 +190,13 @@ contains
             end block
          end if
 
-         ! ---- Open-edge tracer reservoirs (§1, v2) ----
-         ! Cache length-scale knobs on bc so kernels can read them without
-         ! going back to cfg.  Then allocate reservoir arrays when the feature
-         ! is enabled and the edge is open-ish.  The RAW tag is compared on
-         ! purpose: an OBC_SPONGE edge still gets a reservoir, which is inert
-         ! there (the ghost fill is gated on is_open_ish, which excludes it,
-         ! and the update sees the zero outer-face flux, so tres holds its
-         ! seed).  Mapping through ocean_bc_outer_face_tag would drop the
-         ! bc_tres_* fields from the restart registry.
+         ! ---- Open-edge tracer reservoirs ----
+         ! Cache length-scale knobs on bc so kernels need not read cfg; allocate reservoir arrays
+         ! when the feature is enabled and the edge is open-ish. The RAW tag is compared on
+         ! purpose: an OBC_SPONGE edge still gets a reservoir, inert there (the ghost fill is
+         ! gated on is_open_ish and the update sees zero outer-face flux, so tres holds its
+         ! seed). Mapping through ocean_bc_outer_face_tag would drop the bc_tres_* fields from
+         ! the restart registry.
          bc%res_lscale_out = bc_cfg%res_lscale_out
          bc%res_lscale_in = bc_cfg%res_lscale_in
 
@@ -234,12 +219,9 @@ contains
                allocate (bc%tres_north(bc%nx_total, bc%nz_ml, bc%n_tracers), source=0.0_wp)
             end if
 
-            ! Seed reservoirs from the interior IC concentration.
-            ! We seed from clamped_tracer (which was just populated above from
-            ! west/east/south/north_inflow_S/T).  This is the best available
-            ! "interior" estimate at setup time; the first-step update will
-            ! refine it from the actual h_layer state.  Per-layer init is
-            ! uniform in k (the IC is typically also uniform in k at setup time).
+            ! Seed reservoirs from clamped_tracer (populated above from the per-edge
+            ! inflow_S/T), the best interior estimate at setup time; the first-step update
+            ! refines it from h_layer. Per-layer init is uniform in k.
             if (allocated(bc%tres_west)) then
                do i = 1, bc%n_tracers
                   bc%tres_west(:, :, i) = bc%west%clamped_tracer(i)
@@ -268,12 +250,11 @@ contains
             end if
          end if
 
-         ! ---- Per-layer Orlanski radiation (§2, v2) ----
-         ! Parse the radiation_scheme string to an integer tag (0=anomaly, 1=orlanski).
-         ! Allocate rx and u_prev arrays on radiating edges when the scheme is orlanski.
-         ! Both arrays are initialised to 0; u_prev will be seeded from the IC velocity
-         ! on the first ocean_obc_apply_baroclinic call (cold-start: dhdt = 0 ⇒ rx = 0).
-         ! Not restart-registered — restarts cold (known gap).
+         ! ---- Per-layer Orlanski radiation ----
+         ! Parse radiation_scheme to an integer tag (0=anomaly, 1=orlanski); allocate rx and
+         ! u_prev on radiating edges when the scheme is orlanski. Both start at 0; u_prev is
+         ! seeded from the IC velocity on the first ocean_obc_apply_baroclinic call. Not
+         ! restart-registered: restarts start cold.
          bc%orlanski_rx_max = bc_cfg%orlanski_rx_max
          bc%orlanski_gamma = bc_cfg%orlanski_gamma
          bc%nudge_tau_in = bc_cfg%nudge_tau_in
@@ -286,8 +267,8 @@ contains
          end select
 
          if (bc%radiation_scheme == 1) then
-            ! Raw tags: an OBC_SPONGE edge allocates these buffers but never
-            ! uses them (the Orlanski kernels are gated on is_radiating).
+            ! Raw tags: an OBC_SPONGE edge allocates these buffers but never uses them (the
+            ! Orlanski kernels are gated on is_radiating).
             ! West
             if (bc%west%bc_type /= OBC_WALL .and. bc%west%bc_type /= OBC_PERIODIC .and. &
                 bc%west%bc_type /= OBC_CLAMPED) then
@@ -320,7 +301,7 @@ contains
             end if
          end if
 
-         ! ---- Full Flather with exterior velocity (§4, v2) ----
+         ! ---- Full Flather with exterior velocity ----
          select case (trim(bc_cfg%flather_form))
          case ("full")
             bc%use_full_flather = .true.
@@ -333,7 +314,7 @@ contains
          bc%ext_v_north = bc_cfg%north_ext_v
 
          ! ---- Periodic validation (also refreshes periodic_x/y flags) ----
-         ! Only need to call if any axis could be periodic.
+         ! Only needed if any axis could be periodic.
          if (bc%west%bc_type == OBC_PERIODIC .or. bc%east%bc_type == OBC_PERIODIC .or. &
              bc%south%bc_type == OBC_PERIODIC .or. bc%north%bc_type == OBC_PERIODIC) then
             if (present(ierr)) then
@@ -352,8 +333,8 @@ contains
          end if
 
          ! ---- Tripolar north-fold validation (also refreshes north_fold) ----
-         ! Always call: it enforces "fold only on north" for every tag set,
-         ! and "fold requires periodic w/e + nghost>=3" when the tag is set.
+         ! Always called: it enforces "fold only on north" for every tag set, and "fold requires
+         ! periodic w/e + nghost>=3" when the tag is set.
          if (present(ierr)) then
             call ocean_bc_validate_fold(bc, ierr=local_ierr)
             if (local_ierr /= 0) then
@@ -375,36 +356,22 @@ contains
    end subroutine configure_ocean_bc
 
    module subroutine configure_ocean_sponge(cfg, ocean_state, grid, compute_rank)
-      !! Populate `ocean_state%sponge`'s per-cell `idamp_h`/`idamp_u`/
-      !! `idamp_v` maps from `cfg%ocean%sponge` (`[ocean.sponge]`) + the
-      !! already-configured `ocean_state%bc` edge tags. Run AFTER
-      !! `configure_ocean_bc` (reads the edge tags + `has_*` flags) and
-      !! BEFORE `ocean_state_enter_data`.
+      !! Populate `ocean_state%sponge`'s per-cell `idamp_h`/`idamp_u`/`idamp_v` maps from
+      !! `cfg%ocean%sponge` (`[ocean.sponge]`) + the configured `ocean_state%bc` edge tags. Run
+      !! AFTER `configure_ocean_bc` and BEFORE `ocean_state_enter_data`.
       !!
-      !! `damp_source = "band"` (the only value implemented in v1): cosine
-      !! ramp from every `OBC_SPONGE`-tagged edge, at the exact cell/u-face/
-      !! v-face offsets the legacy `rdb_ocean_sponge::ocean_sponge_apply{,
-      !! _tracers}` kernels use (§3.2 of the plan — reproduces today's band
-      !! so `enable=.true., damp_source="band"` is *physically* the same
-      !! sponge as today). Overlapping edges (corners) SUM their rates — the
-      !! exact continuation of the legacy kernel's SEQUENTIAL per-edge decay
-      !! (`exp(-a*dt)*exp(-b*dt) = exp(-(a+b)*dt)`).
+      !! `damp_source = "band"` (the only value implemented): cosine ramp from every
+      !! `OBC_SPONGE`-tagged edge, at the cell/u-face/v-face offsets the
+      !! `rdb_ocean_sponge::ocean_sponge_apply{,_tracers}` kernels use. Overlapping edges
+      !! (corners) SUM their rates, the continuation of the legacy kernel's sequential per-edge
+      !! decay (`exp(-a*dt)*exp(-b*dt) = exp(-(a+b)*dt)`). Per-edge
+      !! `west_width`/`west_strength` etc. (sentinel `< 0` => inherit the global
+      !! `[ocean.bc] sponge_width`/`sponge_strength` fanned out onto `bc%<edge>%sponge_*` by
+      !! `configure_ocean_bc`).
       !!
-      !! Per-edge `west_width`/`west_strength` etc. (sentinel `< 0` ⇒
-      !! inherit the single global `[ocean.bc] sponge_width`/
-      !! `sponge_strength` already fanned out onto `bc%<edge>%sponge_*` by
-      !! `configure_ocean_bc`) close the audit gap that the per-edge tag
-      !! fields were previously unreachable (no config path could ever make
-      !! them differ).
-      !!
-      !! Does NOT snapshot the reference state — `ocean_sponge_snapshot_reference`
-      !! does that, called MUCH earlier from the driver (right after the IC
-      !! seed, before any restart read — see that subroutine's docstring for
-      !! why the ordering is load-bearing).
-      !!
-      !! No-op when `.not. ocean_state%sponge%enable` (default) — the maps
-      !! stay at their `init`-time zero fill (or unallocated, if `enable`
-      !! was false at `init` time too).
+      !! Does NOT snapshot the reference state: `ocean_sponge_snapshot_reference` does, called
+      !! from the driver right after the IC seed and before any restart read (see its docstring
+      !! for why the order is load-bearing). No-op when `.not. ocean_state%sponge%enable`.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -430,17 +397,14 @@ contains
          ramp = merge(SPONGE_RAMP_LINEAR, SPONGE_RAMP_COSINE, &
                       trim(s_cfg%ramp) == "linear")
 
-         ! Latch the two registry indices the analytic `linear_z` refresh
-         ! needs, so the per-step kernel never walks the tracer registry
-         ! (the array-of-derived-types device-indirection rule).
+         ! Latch the two registry indices the analytic `linear_z` refresh needs, so the per-step
+         ! kernel never walks the tracer registry (array-of-derived-types device-indirection).
          sp%idx_t = ocean_state%multilayer%idx_temperature
          sp%idx_s = ocean_state%multilayer%idx_salinity
 
-         ! Latch the geopotential depth of the column TOP.  The draft is
-         ! static by design, so this is a configure-time copy and the
-         ! sponge slot stays self-contained at run time.  No cavity ⇒
-         ! `z_draft` is the (1,1) placeholder and `z_top` keeps its
-         ! init-time zero (the open-ocean free-surface datum).
+         ! Latch the geopotential depth of the column TOP. The draft is static, so this is a
+         ! configure-time copy and the sponge slot stays self-contained at run time. No cavity
+         ! => `z_draft` is the (1,1) placeholder and `z_top` keeps its zero (free-surface datum).
          if (ocean_state%metrics%use_cavity .and. &
              size(ocean_state%metrics%z_draft, 1) == size(sp%z_top, 1) .and. &
              size(ocean_state%metrics%z_draft, 2) == size(sp%z_top, 2)) then
@@ -519,13 +483,11 @@ contains
    end subroutine configure_ocean_sponge
 
    module subroutine configure_obc_edge_nodal(face, f_all, u_all, v_all, edge_name, compute_rank, ierr)
-      !! Bake the C3 nodal/astronomical correction into one OBC edge, then
-      !! fail loud (rank-0 error + `error stop`) if any of the edge's
-      !! constituent frequencies matches no tide-catalog entry, else log the
-      !! resolved constituent → (name, f_c, V_c+u_c) map on rank 0.  Host-side
-      !! setup wrapper around the `pure` `obc_tide_nodal_fill` — the pure
-      !! helper signals the failure via `fill_ierr`; the loud policy lives
-      !! here.
+      !! Bake the nodal/astronomical correction into one OBC edge, then fail loud (rank-0 error
+      !! + `error stop`) if any of the edge's constituent frequencies matches no tide-catalog
+      !! entry, else log the resolved constituent -> (name, f_c, V_c+u_c) map on rank 0.
+      !! Host-side wrapper around the `pure` `obc_tide_nodal_fill`, which signals failure via
+      !! `fill_ierr`; the loud policy lives here.
       type(ocean_bc_face_tag_t), intent(inout) :: face
       real(wp), intent(in) :: f_all(TIDES_CATALOG_SIZE)
       real(wp), intent(in) :: u_all(TIDES_CATALOG_SIZE)

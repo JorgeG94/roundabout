@@ -1,11 +1,10 @@
 !! Barotropic (depth-integrated) solution state on an Arakawa C-grid.
 module rdb_barotropic_state
-   !! Depth-integrated state on an Arakawa C-grid for the ocean dynamical core.
-   !! C-grid layout:
+   !! Depth-integrated state on an Arakawa C-grid for the ocean dynamical core
+   !! (`ocean_state%barotropic`):
    !!   * Scalars (h, b, flux divergence) at cell centres, (nx_total, ny_total).
    !!   * x-velocity/momentum at east faces, (nx_total+1, ny_total).
    !!   * y-velocity/momentum at north faces, (nx_total, ny_total+1).
-   !! Lives at `ocean_state%barotropic` for `sim_type='ocean'`.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -27,23 +26,13 @@ module rdb_barotropic_state
       real(wp), allocatable :: h(:, :)
          !! Water depth at cell centre (m), shape (nx_total, ny_total)
       real(wp), allocatable :: b(:, :)
-         !! Reference column DEPTH at cell centre (m, **positive down**):
-         !! a 4000 m deep cell holds `b = +4000`, land holds `b = 0`, and a
-         !! cell is land iff `b < LAND_DEPTH_THRESHOLD` (2 m,
-         !! `rdb_constants`).  Fixed by the SSH identity
-         !! `eta = sum_k h_layer - b` (`rdb_ocean_diag_fills.F90:157`) and by
-         !! `barotropic%h = b + eta` (`ocean_state_seed_from_cfg`,
-         !! `src/core/ocean/state/ocean_state/rdb_ocean_state_seed.F90`).
-         !!
-         !! NOTE the opposite sign of the topographic HEIGHTS used by the
-         !! porous-barrier statistics (`rdb_ocean_porous.F90:17-21`) and by
-         !! `metrics%bed_height` (`rdb_ocean_metrics.F90:151`, `= -b`), and of
-         !! GEBCO/ETOPO products, which give a negative height.  Handing a
-         !! negative-height array in unflipped puts every cell below the land
-         !! threshold and yields a silent, crash-free, all-land run.
-         !! (This docstring previously read "positive up" — a coastal-path
-         !! leftover; the coastal regime left this tree in the ocean-only
-         !! split.)
+         !! Reference column DEPTH at cell centre (m, **positive down**): a 4000 m deep cell holds
+         !! `b = +4000`, land holds `b = 0`, and a cell is land iff `b < LAND_DEPTH_THRESHOLD`
+         !! (2 m, `rdb_constants`). Fixed by `eta = sum_k h_layer - b` (`rdb_ocean_diag_fills.F90`)
+         !! and `barotropic%h = b + eta` (`ocean_state_seed_from_cfg`).
+         !! Opposite in sign to the topographic HEIGHTS of the porous-barrier statistics, of
+         !! `metrics%bed_height` (`= -b`) and of GEBCO/ETOPO products; a negative-height array
+         !! handed in unflipped puts every cell below the land threshold (a silent all-land run).
 
       ! ---- Face-located velocities / momentum ----
       ! u on east face: u_face_x(i,j) at interface (i,j)|(i+1,j), shape

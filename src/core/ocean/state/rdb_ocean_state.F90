@@ -1,11 +1,9 @@
 !! Top-level ocean-regime state.
 module rdb_ocean_state
-   !! Composes every type the ocean dynamical core needs into a single
-   !! object the driver builds and passes around for `sim_type='ocean'`
-   !! runs.  Each component owns its allocations + bound init/destroy.
-   !! GPU mapping is dispatched via the free `ocean_state_enter_data` /
-   !! `ocean_state_exit_data` orchestrator below — adding a slot
-   !! requires wiring it into both.
+   !! Composes every type the ocean dynamical core needs into a single object the driver builds
+   !! and passes around. Each component owns its allocations + bound init/destroy. GPU mapping
+   !! is dispatched via the free `ocean_state_enter_data` / `ocean_state_exit_data`
+   !! orchestrators; a new slot must be wired into both.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD, GRAVITY, H_VANISHED, H_DIV_EPS, &
                             DEG2RAD, TWO_PI, VCOORD_Z_FIXED, VCOORD_ZSTAR_FULL, &
@@ -116,12 +114,9 @@ module rdb_ocean_state
    public :: ocean_state_restart_read
 #ifdef RDB_ENABLE_TESTING
    public :: ocean_state_restart_write_drop_field
-      !! PR-2 (bt-rem-from-av-rem review): exposed test-only so
-      !! `test_ocean_restart_engine` can write a checkpoint with ONE
-      !! named registered field held back under a different tag --
-      !! simulating an OLDER checkpoint schema that predates that
-      !! field (e.g. a pre-PR-2 file with no `vmix_kv`) without any
-      !! NetCDF-level file surgery.  No production call site.
+      !! Test-only: writes a checkpoint with ONE named registered field held back under a
+      !! different tag, simulating an older checkpoint schema without that field (used by
+      !! `test_ocean_restart_engine`). No production call site.
 #endif
    public :: seed_eady_ic
    public :: seed_balanced_vortex_ic
@@ -142,22 +137,13 @@ module rdb_ocean_state
    public :: ocean_linear_layer_density
    public :: pgf_nonoverlap_gate_on
 
-   ! ==================================================================
-   ! MISMIP+ / ISOMIP+ bedrock coefficients
-   !
-   ! Asay-Davis, Cornford, Durand, Galton-Fenzi, Gladstone, Gudmundsson,
-   ! Hattermann, Holland, Holland, Holland, Martin, Mathiot, Pattyn and
-   ! Seroussi (2016), "Experimental design for three interrelated marine
-   ! ice sheet and ocean model intercomparison projects: MISMIP v. 3
-   ! (MISMIP+), ISOMIP v. 2 (ISOMIP+) and MISOMIP v. 1 (MISOMIP1)",
-   ! Geosci. Model Dev. 9, 2471-2497, doi:10.5194/gmd-9-2471-2016.
-   !
-   ! Table 1 (MISMIP+ parameters); the bed itself is their Eqs. (1)-(4).
-   ! ISOMIP+ reuses it verbatim ("The bathymetry is the same as in
-   ! Eq. (1)", their Sect. 3.1.1).  Every value below is METRES and is
-   ! an ELEVATION coefficient (z positive UP, sea level at z = 0) —
-   ! Roundabout's `b` is the opposite sign convention, which is why the
-   ! setter negates at the very end and nowhere else.
+   ! MISMIP+ / ISOMIP+ bedrock coefficients: Asay-Davis et al. (2016), "Experimental design for
+   ! three interrelated marine ice sheet and ocean model intercomparison projects: MISMIP v. 3
+   ! (MISMIP+), ISOMIP v. 2 (ISOMIP+) and MISOMIP v. 1 (MISOMIP1)", Geosci. Model Dev. 9,
+   ! 2471-2497, doi:10.5194/gmd-9-2471-2016. Table 1 (MISMIP+ parameters); the bed is their
+   ! Eqs. (1)-(4), reused verbatim by ISOMIP+ (Sect. 3.1.1). Every value is METRES and an
+   ! ELEVATION coefficient (z positive UP, sea level at z = 0); Roundabout's `b` has the opposite
+   ! sign, so the setter negates at the very end and nowhere else.
    ! ==================================================================
    real(wp), parameter :: ISOMIP_B0 = -150.0_wp
       !! `B0`, bedrock elevation at x = 0 (m).  Table 1.
@@ -176,17 +162,14 @@ module rdb_ocean_state
    real(wp), parameter :: ISOMIP_WC = 24.0e3_wp
       !! `w_c`, half-width of the trough (m).  Table 1.
    real(wp), parameter :: ISOMIP_ZB_DEEP = -720.0_wp
-      !! `z_b,deep`, maximum depth of the bedrock (m, ELEVATION so
-      !! negative).  Table 1.  The dispatch does NOT hard-code this: the
-      !! clip comes from `[ocean.topo] max_depth`, so the protocol
-      !! value is `max_depth = 720.0`.  Exported for the unit test and
-      !! for anyone writing an ISOMIP+ input.
+      !! `z_b,deep`, maximum depth of the bedrock (m, ELEVATION so negative). Table 1. The
+      !! clip comes from `[ocean.topo] max_depth`, so the protocol value is `max_depth = 720.0`.
+      !! Exported for the unit test and for ISOMIP+ inputs.
 
    type :: ocean_state_t
       logical :: is_init = .false.
-         !! True once every nested slot has been initialised + GPU
-         !! attached.  Set only after the last child `%init` returns.
-         !! Prefer this to walking the children with `allocated(...)`.
+         !! True once every nested slot has been initialised + GPU attached; set only after the
+         !! last child `%init` returns.
 
       ! ---- Prognostic state ----
       type(barotropic_state_t) :: barotropic
@@ -194,9 +177,8 @@ module rdb_ocean_state
       type(multilayer_state_t) :: multilayer
          !! Per-layer C-grid prognostic state.
       type(ocean_metrics_t) :: metrics
-         !! Orthogonal curvilinear horizontal metrics (lengths, areas,
-         !! inverses, geography, hvisc ratio bundle).  Filled by
-         !! `configure_ocean_metrics`.
+         !! Orthogonal curvilinear horizontal metrics (lengths, areas, inverses, geography,
+         !! hvisc ratio bundle). Filled by `configure_ocean_metrics`.
 
       ! ---- Kernel + driver state ----
       type(ocean_dyn_t) :: dyn
@@ -216,82 +198,69 @@ module rdb_ocean_state
          !! First-baroclinic wave speed + Rossby deformation radius.
          !! Diagnostic, default off.
       type(ocean_tidal_mixing_t) :: vmix_tidal
-         !! St-Laurent/Simmons internal-tide interior diapycnal mixing.
-         !! INTERIOR closure: its Kd adds to the surface PBL +
-         !! PP81/background/kappa-shear via the additive merge each stage;
-         !! `kd_int` refreshes at thermo cadence.  Default off.
+         !! St-Laurent/Simmons internal-tide interior diapycnal mixing. INTERIOR closure: its Kd
+         !! adds to the surface PBL + PP81/background/kappa-shear via the additive merge each
+         !! stage; `kd_int` refreshes at thermo cadence. Default off.
       type(ocean_kappa_shear_t) :: kshear
-         !! Energetics-based PBL.  Mutually exclusive with the KPP
-         !! overlay; folds its interface diffusivity into `vmix%kv` /
-         !! `vmix%kt` each stage.
+         !! Energetics-based PBL. Mutually exclusive with the KPP overlay; folds its interface
+         !! diffusivity into `vmix%kv` / `vmix%kt` each stage.
       type(ocean_lateral_mix_t) :: lateral_mix
          !! Lateral mixing closure (Leith / Smagorinsky / biharmonic);
          !! supplies face viscosity coefficients.
       type(ocean_slopes_t) :: slopes
-         !! Isopycnal (neutral) slope diagnostics (Griffies 1998) at
-         !! C-grid interfaces — gates the mesoscale-eddy params.
-         !! Diagnostic, default off; refreshed at thermo cadence.
+         !! Isopycnal (neutral) slope diagnostics (Griffies 1998) at C-grid interfaces; gates
+         !! the mesoscale-eddy params. Default off; refreshed at thermo cadence.
       type(ocean_mle_t) :: mle
-         !! Fox-Kemper mixed-layer-eddy restratification.  Injects
-         !! ML-confined overturning transports into the continuity mass
-         !! fluxes before the divergence; reads `epbl%mld`.  Default off.
+         !! Fox-Kemper mixed-layer-eddy restratification. Injects ML-confined overturning
+         !! transports into the continuity mass fluxes before the divergence; reads `epbl%mld`.
+         !! Default off.
       type(ocean_gm_t) :: gm
-         !! Gent-McWilliams thickness diffusion.  Injects eddy bolus
-         !! thickness transports into the continuity mass fluxes before
-         !! the divergence; reads `slopes%slope_x/y`.  Default off.
+         !! Gent-McWilliams thickness diffusion. Injects eddy bolus thickness transports into
+         !! the continuity mass fluxes before the divergence; reads `slopes%slope_x/y`. Default
+         !! off.
       type(ocean_redi_t) :: redi
-         !! Redi continuous neutral (along-isopycnal) tracer diffusion.
-         !! Two-phase: `redi_calc_coeffs` fills neutral-surface coeffs at
-         !! thermo cadence, `redi_apply_flux` adds the rotated tracer flux
-         !! after `hdiff_tracer`.  Recomputes its own interface density
-         !! derivs (does NOT read `slopes`).  Default off.
+         !! Redi neutral (along-isopycnal) tracer diffusion. Two-phase: `redi_calc_coeffs` fills
+         !! neutral-surface coeffs at thermo cadence, `redi_apply_flux` adds the rotated tracer
+         !! flux after `hdiff_tracer`. Recomputes its own interface density derivatives (does NOT
+         !! read `slopes`). Default off.
       type(ocean_varmix_t) :: varmix
-         !! Spatially-varying GM/Redi coefficient fields.  Produces the
-         !! pre-CFL base `khth_u/v` (+ `khtr_u/v`) face fields GM consumes
-         !! as its optional external base.  Reads slopes + wavespeed.
-         !! Default off ⇒ GM uses the scalar khth.
+         !! Spatially-varying GM/Redi coefficient fields: the pre-CFL base `khth_u/v` (+
+         !! `khtr_u/v`) face fields GM consumes as its optional external base. Reads slopes +
+         !! wavespeed. Default off => GM uses the scalar khth.
       type(ocean_meke_t) :: meke
-         !! Prognostic mesoscale eddy kinetic energy.  Evolves a 2D
-         !! eddy-energy field sourced by `gm%gm_src`, damped by implicit
-         !! bottom drag, transported laterally, fed back (geom-mean) into
-         !! `varmix%khth_u/v` (+ khtr).  Requires GM.  Default off ⇒ no-op;
-         !! `khth_fac=khtr_fac=0` ⇒ feedback inert even when enabled.
+         !! Prognostic mesoscale eddy kinetic energy: a 2D eddy-energy field sourced by
+         !! `gm%gm_src`, damped by implicit bottom drag, transported laterally, fed back
+         !! (geom-mean) into `varmix%khth_u/v` (+ khtr). Requires GM. Default off => no-op;
+         !! `khth_fac=khtr_fac=0` => feedback inert even when enabled.
       type(ocean_horizontal_viscosity_t) :: hvisc
          !! Constant-coefficient Laplacian horizontal-viscosity kernel.
          !! Reads scalar `nu_h`.
       type(ocean_bottom_drag_t) :: bdrag
-         !! Bottom-drag kernel (linear Rayleigh or quadratic log-layer).
-         !! Acts on the k=1 layer only.
+         !! Bottom-drag kernel (linear Rayleigh or quadratic log-layer). Acts on the k=1 layer
+         !! only.
       type(ocean_top_drag_t) :: tdrag
-         !! Ice-shelf TOP-drag kernel (`[ocean.tdrag]`, default off).
-         !! The mirror of `bdrag` at `k = nz`, masked by ice cover on
-         !! faces.  Off ⇒ placeholder arrays, no kernel.
+         !! Ice-shelf TOP-drag kernel (`[ocean.tdrag]`, default off): the mirror of `bdrag` at
+         !! `k = nz`, masked by ice cover on faces. Off => placeholder arrays, no kernel.
       type(ocean_surface_stress_t) :: surface_stress
          !! Surface wind-stress kernel.  Acts on the k=nz layer only.
       type(ocean_cavity_flux_t) :: cavity_flux
-         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`, default
-         !! off).  Holds the sampled far field, `u*`, the interface
-         !! state, the melt mass flux and the per-column solver status;
-         !! its driver fills `surface_flux%heat_cavity`/`salt_cavity`.
-         !! Gated: off ⇒ `(1,1)` placeholders, no kernel, bit-identical.
+         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`, default off). Holds the sampled
+         !! far field, `u*`, the interface state, the melt mass flux and the per-column solver
+         !! status; its driver fills `surface_flux%heat_cavity`/`salt_cavity`. Off => `(1,1)`
+         !! placeholders, no kernel.
       type(ocean_surface_flux_t) :: surface_flux
-         !! Surface heat + salt flux slot.  2D `Q_heat(:,:)` / `Q_salt(:,:)`
-         !! (W/m^2 and kg/m^2/s, positive downward / salinifying).  Seeded
-         !! at configure from `[ocean.thermo] q_heat / q_salt`;
-         !! data-override / restoring may overwrite the fields after.
-         !! Device-mapped via the orchestrator.
+         !! Surface heat + salt flux slot: 2D `Q_heat(:,:)` / `Q_salt(:,:)` (W/m^2 and
+         !! kg/m^2/s, positive downward / salinifying). Seeded at configure from
+         !! `[ocean.thermo] q_heat / q_salt`; data-override / restoring may overwrite them.
       type(ocean_vertical_advection_t) :: vert_advect
-         !! Vertical advection: diagnoses `w_interface` from horizontal
-         !! continuity and advects tracers vertically with a matching
-         !! `h_layer` update (Eulerian z — horizontal and vertical h
-         !! updates cancel).
+         !! Vertical advection: diagnoses `w_interface` from horizontal continuity and advects
+         !! tracers vertically with a matching `h_layer` update (Eulerian z).
       type(ocean_hdiff_tracer_t) :: hdiff_tracer
-         !! Constant-coefficient Laplacian horizontal-tracer-diffusion
-         !! kernel.  Tracer-side counterpart of `hvisc`.
+         !! Constant-coefficient Laplacian horizontal-tracer-diffusion kernel; tracer-side
+         !! counterpart of `hvisc`.
       type(ocean_vdiff_t) :: vdiff
-         !! Backward-Euler vertical-diffusion solver (Thomas tridiagonal
-         !! per column) for momentum + tracers, using the eddy
-         !! coefficients in `vmix%kv` / `vmix%kt` / `vmix%ks`.
+         !! Backward-Euler vertical-diffusion solver (Thomas tridiagonal per column) for
+         !! momentum + tracers, using the coefficients in `vmix%kv` / `vmix%kt` / `vmix%ks`.
       type(eos_t) :: eos
          !! Equation of state (Wright by default).
 
@@ -299,16 +268,14 @@ module rdb_ocean_state
       type(ocean_tides_t) :: tides
          !! Equilibrium + SAL + internal-tide drag.
       type(ocean_p_surf_t) :: p_surf
-         !! Atmospheric surface-pressure loading / inverse barometer
-         !! (PR-17).  Folds `eta_ib = -p_surf/(rho0 g)` into the same
-         !! `eta_forcing` barotropic seam the tide composes through.
+         !! Atmospheric surface-pressure loading / inverse barometer: folds
+         !! `eta_ib = -p_surf/(rho0 g)` into the same `eta_forcing` barotropic seam the tide
+         !! composes through.
 
       ! ---- Sea ice ----
       type(ocean_sea_ice_t) :: ice
-         !! Gated sea-ice slot (SIS2 port, `PLAN_SEA_ICE.md`).  PR 0
-         !! scaffold: knobs + lifecycle only, no arrays and no physics.
-         !! `[ocean.ice] enable` default off ⇒ never initialised /
-         !! mapped / stepped ⇒ byte-identical.
+         !! Gated sea-ice slot (SIS2 port): `[ocean.ice] enable` default off => never
+         !! initialised / mapped / stepped.
 
       type(ice_cice_run_t) :: icec
          !! Slots of the CICE-port ice step (flux, radiation, work, averager, imports,
@@ -317,29 +284,23 @@ module rdb_ocean_state
          !! mapped, registered or counted.
 
       type(ice_cgrid_metrics_t) :: ice_cgrid
-         !! C-grid metric set of the CICE EVP dynamics under the SIS2-derived
-         !! ice state (`[ocean.ice_dyn] dyn_scheme = "cice_c"`, D9.2).  It
-         !! lives here, not in `ocean_sea_ice_t`, because its module reaches
-         !! the ocean halo and so the configuration.  Built by the engine from
-         !! the final metrics, mapped by `ocean_state_enter_data`; never
-         !! initialised under the default `"sis2_c"`.
+         !! C-grid metric set of the CICE EVP dynamics under the SIS2-derived ice state
+         !! (`[ocean.ice_dyn] dyn_scheme = "cice_c"`). It lives here, not in `ocean_sea_ice_t`,
+         !! because its module reaches the ocean halo and so the configuration. Built by the
+         !! engine from the final metrics, mapped by `ocean_state_enter_data`; never initialised
+         !! under the default `"sis2_c"`.
 
       ! ---- Boundary ----
       type(ocean_obc_t) :: obc
          !! Open-boundary nest from parent run.
       type(ocean_bc_state_t) :: bc
-         !! Per-edge OBC config + per-step boundary data.  Defaults to
-         !! all-OBC_WALL (closed wall) until config opens an edge or a
-         !! data source populates the `data_*` buffers.
+         !! Per-edge OBC config + per-step boundary data. Defaults to all-OBC_WALL until config
+         !! opens an edge or a data source populates the `data_*` buffers.
       type(ocean_sponge_t) :: sponge
-         !! Map-driven sponge (PR-23): per-cell `idamp_h/u/v` + 3-D
-         !! reference state.  `enable` (default `.false.`) gates BOTH the
-         !! allocation (gated `init` call below, mirrors epbl/kshear) and
-         !! the device mapping (gated `enter_data`/`exit_data` call in the
-         !! orchestrator) — a disabled sponge costs nothing.  Default off
-         !! ⇒ the legacy `bc%<edge>%sponge_*` band kernels
-         !! (`rdb_ocean_sponge::ocean_sponge_apply{,_tracers}`) run
-         !! unchanged ⇒ bit-identical.
+         !! Map-driven sponge: per-cell `idamp_h/u/v` + 3-D reference state. `enable` (default
+         !! `.false.`) gates BOTH the allocation (gated `init` call below) and the device mapping
+         !! (gated `enter_data`/`exit_data` in the orchestrator). Off => the `bc%<edge>%sponge_*`
+         !! band kernels (`rdb_ocean_sponge::ocean_sponge_apply{,_tracers}`) run unchanged.
 
       ! ---- Vertical coordinate ----
       type(ocean_vcoord_t) :: vcoord
@@ -348,90 +309,62 @@ module rdb_ocean_state
 
       ! ---- I/O ----
       type(ocean_diag_t) :: diag
-         !! Diagnostics manager (registry + remap + I/O server hand-off).
+         !! Diagnostics manager (registry + remap + output hand-off).
 #ifndef RDB_NO_NETCDF
       type(ocean_data_input_t) :: data_input
-         !! The shared time-varying NetCDF input reader (PR-14).  NetCDF-
-         !! only (mirrors `zinit` — the slot compiles out entirely with
-         !! `RDB_ENABLE_NETCDF=OFF`, and no consumer path exists that
-         !! would need it live in that build).
+         !! The shared time-varying NetCDF input reader. NetCDF-only: the slot compiles out
+         !! with `RDB_ENABLE_NETCDF=OFF`.
       type(ocean_data_forcing_t) :: data_forcing
-         !! File-backed surface forcing (PR-15) — the `(file, variable)
-         !! -> forcing slot` binding over `data_input`.  Holds only
-         !! registration ids + logicals, all read host-side, so unlike
-         !! every other slot here it deliberately adds NO term to
-         !! `ocean_state_enter_data`: there is nothing to map.  The
-         !! arrays it writes are mapped by `surface_stress` /
-         !! `surface_flux`.
+         !! File-backed surface forcing: the `(file, variable) -> forcing slot` binding over
+         !! `data_input`. Holds only registration ids + logicals, all read host-side, so it adds
+         !! NO term to `ocean_state_enter_data`. The arrays it writes are mapped by
+         !! `surface_stress` / `surface_flux`.
       type(ocean_sw_chl_t) :: sw_chl
-         !! Chlorophyll-dependent shortwave optics (Manizza et al. 2005):
-         !! registration id + opacity coefficients, all host-side, so like
-         !! `data_forcing` it adds NO `enter_data` term -- the arrays it
-         !! fills live on `surface_flux`.
+         !! Chlorophyll-dependent shortwave optics (Manizza et al. 2005): registration id +
+         !! opacity coefficients, all host-side, so no `enter_data` term; the arrays it fills
+         !! live on `surface_flux`.
       type(atm_state_t) :: atm
-         !! JRA55-do-style prescribed atmospheric state (OM3 C2c-2a) --
-         !! `tas, huss, uas, vas, psl, rlds, rsds, prra, prsn` on the
-         !! model T-grid. Unlike `data_forcing`, this slot OWNS real
-         !! device-mapped arrays (the nine fields + regrid weights +
-         !! window/scratch buffers), so it DOES carry terms in
-         !! `ocean_state_enter_data`/`exit_data`/`bytes`/`destroy`
-         !! below. Default off (`[ocean.atm_forcing] enable =
-         !! .false.`) => every array stays unallocated => bit-identical.
-         !! No consumer yet (the bulk-flux driver + ice seam are C2c-3).
+         !! JRA55-do-style prescribed atmospheric state (`tas, huss, uas, vas, psl, rlds, rsds,
+         !! prra, prsn`) on the model T-grid. Unlike `data_forcing`, this slot OWNS device-mapped
+         !! arrays (the nine fields + regrid weights + window/scratch buffers), so it carries
+         !! terms in `ocean_state_enter_data`/`exit_data`/`bytes`/`destroy`. Default off
+         !! (`[ocean.atm_forcing] enable`) => unallocated.
       type(bulk_forcing_t) :: bulk_forcing
-         !! Ocean consumer of `atm` (OM3 C2c-3a): persistent cell-centred
-         !! stress scratch (`taux_c`/`tauy_c`) + the open-water fraction
-         !! used to weight every component when sea ice is enabled.
-         !! Default off (`[ocean.bulk_flux] enable = false`) =>
-         !! unallocated => bit-identical. No ice-seam consumer yet
-         !! (`ice_atm_forcing_from_atm` is C2c-3b).
+         !! Ocean consumer of `atm`: persistent cell-centred stress scratch (`taux_c`/`tauy_c`)
+         !! + the open-water fraction that weights every component when sea ice is enabled.
+         !! Default off (`[ocean.bulk_flux] enable = false`) => unallocated.
 #endif
       type(ocean_restart_t) :: restart
          !! Restart / checkpoint manager.
 
       ! ---- Top-level scalars ----
       logical :: use_multilayer = .true.
-         !! Whether the 3D multilayer state is active (always true on
-         !! the ocean path; flag exposed for symmetry with the coastal
-         !! state and so 2D-only debug runs can disable it later).
+         !! Whether the 3D multilayer state is active (always true on the ocean path).
       logical :: use_nonhydrostatic = .false.
-         !! NH-on-ocean toggle.  Phase 5f.
+         !! NH-on-ocean toggle.
       logical :: enable_ideal_age = .false.
-         !! MOM6 `USE_IDEAL_AGE_TRACER`.  Set by the driver from cfg
-         !! BEFORE calling `init(grid)` so the multilayer state
-         !! registers the age tracer at index 3.  Per-step aging +
-         !! surface reset is then called by the dyn step driver.
+         !! MOM6 `USE_IDEAL_AGE_TRACER`. Set by the driver from cfg BEFORE `init(grid)` so the
+         !! multilayer state registers the age tracer at index 3; per-step aging + surface reset
+         !! is then called by the dyn step driver.
       logical :: enable_pseudo_salt = .false.
-         !! `[ocean.tracers] enable_pseudo_salt`.  Set by the driver
-         !! from cfg BEFORE calling `init(grid)` — pseudo-salt is
-         !! registered via `register_passive_tracer` right after
-         !! `multilayer%init`, before `ocean_bc_state_init` sizes
-         !! `bc%n_tracers` (registration-order contract, see
-         !! `rdb_ocean_pseudo_salt`).
+         !! `[ocean.tracers] enable_pseudo_salt`. Set by the driver from cfg BEFORE `init(grid)`;
+         !! pseudo-salt is registered via `register_passive_tracer` right after
+         !! `multilayer%init`, before `ocean_bc_state_init` sizes `bc%n_tracers` (registration
+         !! order contract, see `rdb_ocean_pseudo_salt`).
 
       ! ---- Tile policy ----
-      ! Single knob controlling the strided hybrid column/plane loop
-      ! pattern that every column-local kernel (vmix, continuity,
-      ! coriolis_adv, lateral_mix, pressure_force) is written against
-      ! — see README "Loop pattern" convention.
-      !
-      !   column_stride = 1        → CPU-optimal (column-based, 1D
-      !                              column workspace, cache-friendly)
-      !   column_stride = nx       → GPU-optimal (plane-based, full
-      !                              3D parallelism, max occupancy)
-      !   1 < column_stride < nx   → tiled hybrid (typically 16–64
-      !                              saturates an SM on H100/A100)
-      !
-      ! Phase 5b will auto-pick based on RDB_PARALLEL_BACKEND:
-      ! 1 for `-stdpar=multicore`, 32 for `-stdpar=gpu`.  Reference:
-      ! Kommera & Appelhans (NVIDIA, CESM SEWG 2026), "One Codebase
-      ! with Good Performance on both CPUs and GPUs, for Column-based
-      ! Loop Structures".
+      ! Single knob for the strided hybrid column/plane loop pattern that every column-local
+      ! kernel (vmix, continuity, coriolis_adv, lateral_mix, pressure_force) is written against:
+      !   column_stride = 1        -> CPU-optimal (column-based, 1D column workspace)
+      !   column_stride = nx       -> GPU-optimal (plane-based, full 3D parallelism)
+      !   1 < column_stride < nx   -> tiled hybrid (typically 16-64 saturates an SM on H100/A100)
+      ! Reference: Kommera & Appelhans (NVIDIA, CESM SEWG 2026), "One Codebase with Good
+      ! Performance on both CPUs and GPUs, for Column-based Loop Structures".
       integer :: column_stride = 1
-         !! Outer tile size for column-local kernels.  1 = column,
-         !! `nx` = plane.  Drives slot workspace allocation shape.
-         !! Inform restart-roundtrip + cross-rank assertions whether
-         !! bit-for-bit checks are expected to succeed.
+         !! Outer tile size for column-local kernels. 1 = column, `nx` = plane. Drives slot
+         !! workspace allocation shape.
+         !! Tells restart-roundtrip + cross-rank assertions whether bit-for-bit checks are
+         !! expected to succeed.
    contains
       procedure, non_overridable :: init => ocean_state_init
       procedure, non_overridable :: init_from_config => ocean_state_init_from_config
@@ -600,34 +533,29 @@ module rdb_ocean_state
 contains
 
    subroutine ocean_state_init(this, grid)
-      !! Construct the ocean god state.  Each slot's `init` allocates its
-      !! own arrays; the DEFAULT-OFF closures (EPBL, kappa-shear, tidal
-      !! mixing, GM, Redi, MLE/Fox-Kemper, VarMix, MEKE, isopycnal slopes)
-      !! are gated on their `enable` flag so a plain run does not pay their
-      !! multi-GB footprint.  This requires the enable flags to be set
-      !! BEFORE `init` — `ocean_state_init_from_config` hoists them above
-      !! its `call this%init(grid)` for exactly this reason.  The gated
-      !! closures' runtime kernels already early-return on `.not. enable`
-      !! (and `enter_data`/`exit_data` are gated in the parent walk), so a
-      !! gated-off slot is never touched with unallocated arrays.
+      !! Construct the ocean god state. Each slot's `init` allocates its own arrays; the
+      !! default-off closures (EPBL, kappa-shear, tidal mixing, GM, Redi, MLE/Fox-Kemper, VarMix,
+      !! MEKE, isopycnal slopes) are gated on their `enable` flag so a plain run does not pay
+      !! their multi-GB footprint. The enable flags must be set BEFORE `init`
+      !! (`ocean_state_init_from_config` hoists them above `call this%init(grid)`). The gated
+      !! closures' kernels early-return on `.not. enable` and `enter_data`/`exit_data` are gated
+      !! in the parent walk, so a gated-off slot is never touched with unallocated arrays.
       class(ocean_state_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
 
       logical :: need_slopes
 
-      ! Isopycnal slopes feed GM (and the standalone slope diffusivity);
-      ! Redi and MLE compute their own coefficients and do NOT read slopes.
+      ! Isopycnal slopes feed GM (and the standalone slope diffusivity); Redi and MLE compute
+      ! their own coefficients and do NOT read slopes.
       need_slopes = this%slopes%enable .or. this%gm%enable
 
       call this%barotropic%init(grid)
       call this%metrics%init(grid)
       if (this%use_multilayer) then
          call this%multilayer%init(grid, with_ideal_age=this%enable_ideal_age)
-         ! Pseudo-salt registration MUST happen here — after multilayer%init
-         ! (so the registry exists), before enter_data (registry_locked
-         ! guard) and, critically, before ocean_bc_state_init below sizes
-         ! bc%n_tracers (§2.5 of the plan: registering after that call
-         ! silently skips the new tracer at OBC-clamped edges).
+         ! Pseudo-salt registration MUST happen here: after multilayer%init (registry exists),
+         ! before enter_data (registry_locked guard) and before ocean_bc_state_init sizes
+         ! bc%n_tracers (registering later silently skips the tracer at OBC-clamped edges).
          if (this%enable_pseudo_salt) call ocean_pseudo_salt_register(this%multilayer, grid)
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
@@ -661,9 +589,8 @@ contains
          call this%hdiff_tracer%init(grid)
          call this%vdiff%init(grid)
       end if
-      ! Always-on vertical mixing (PP81/KPP base) + horizontal viscosity
-      ! (harmonic/biharmonic) back the production envelope, so they are
-      ! unconditional.  The eddy/alternative closures below are gated.
+      ! Always-on vertical mixing (PP81/KPP base) + horizontal viscosity back the production
+      ! envelope, so they are unconditional. The eddy/alternative closures below are gated.
       if (this%use_multilayer) then
          call this%vmix%init(grid, nz_ml=this%multilayer%nz_ml)
          call this%lateral_mix%init(grid, nz_ml=this%multilayer%nz_ml)
@@ -707,9 +634,8 @@ contains
       if (this%use_multilayer) then
          call ocean_bc_state_init(this%bc, grid, nz_ml=this%multilayer%nz_ml, &
                                   n_tracers=size(this%multilayer%tracers))
-         ! PR-23: gated call (mirrors epbl/kshear/...) — `ocean_sponge_init`
-         ! only allocates the (potentially large) idamp/ref_tracer arrays
-         ! when `enable`, so a disabled sponge (default) never allocates.
+         ! Gated call: `ocean_sponge_init` allocates the (potentially large) idamp/ref_tracer
+         ! arrays only when `enable`.
          if (this%sponge%enable) then
             call this%sponge%init(grid, nz_ml=this%multilayer%nz_ml, &
                                   n_tracers=size(this%multilayer%tracers))
@@ -726,12 +652,10 @@ contains
    end subroutine ocean_state_init
 
    subroutine ocean_state_init_from_config(this, cfg, grid)
-      !! Seed the cfg-derived scalars the slot inits read up front (layer
-      !! count, ideal-age toggle), allocate via init(grid), then override the
-      !! linear-EOS params (after eos%init has set its defaults).  Carries the
-      !! ocean branch that state_init_from_config held before the coastal /
-      !! ocean state split — the order (nz_ml + ideal_age before init, eos
-      !! after) is load-bearing and matches the pre-split behaviour.
+      !! Seed the cfg-derived scalars the slot inits read up front (layer count, ideal-age
+      !! toggle), allocate via init(grid), then override the linear-EOS params (after eos%init
+      !! has set its defaults). The order (nz_ml + ideal_age before init, eos after) is
+      !! load-bearing.
       class(ocean_state_t), intent(inout) :: this
       type(config_t), intent(in) :: cfg
       type(hgrid_t), intent(in) :: grid
@@ -740,46 +664,37 @@ contains
       this%enable_ideal_age = cfg%ocean%tracers%enable_ideal_age
       this%enable_pseudo_salt = cfg%ocean%tracers%enable_pseudo_salt
 
-      ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates
-      ! each default-off closure's array allocation on its `enable`), so
-      ! they must be latched BEFORE init(grid).  The full per-closure knob
-      ! copy still runs after init (below) and re-sets these idempotently;
-      ! MEKE and Fox-Kemper/MLE otherwise get their enable only in the
-      ! later configure_ocean_* pass, so they are seeded from cfg here too.
-      ! Windowed tracer advection (Phase 2/6b): its 13-array workspace
-      ! (~3.7 GiB at 600²x100) is only consumed at ratio > 1, so the
-      ! allocation gate latches here like the closures below.
+      ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates each default-off
+      ! closure's array allocation on its `enable`), so they latch BEFORE init(grid). The full
+      ! per-closure knob copy re-sets them idempotently after init; MEKE and Fox-Kemper/MLE get
+      ! their enable only in the later configure_ocean_* pass, so they are seeded here too.
+      ! Windowed tracer advection: its 13-array workspace (~3.7 GiB at 600^2x100) is only
+      ! consumed at ratio > 1, so its allocation gate latches here too.
       this%continuity%windowed_advection = cfg%ocean%vmix%dt_tracer_advect_ratio > 1
-      ! Pressure-force scratch: 11 of the 16 buffers are FV_MOM6- or
-      ! in-layer-reconstruction-only (~3.5 GB at 1000x800x50) and are
-      ! unreachable on the shipped gprime / montgomery / fv_lite envelope.
-      ! `variant` + `reconstruct_for_pressure` therefore latch HERE, ahead
-      ! of init(grid), and `scratch_gated` turns the per-variant gate on;
-      ! `configure_ocean_pgf` re-sets both idempotently later.  Direct
-      ! `pgf%init(...)` call sites leave `scratch_gated = .false.` and keep
-      ! the allocate-everything behaviour.
+      ! Pressure-force scratch: 11 of the 16 buffers are FV_MOM6- or in-layer-reconstruction-only
+      ! (~3.5 GB at 1000x800x50). `variant` + `reconstruct_for_pressure` latch HERE, ahead of
+      ! init(grid), and `scratch_gated` turns the per-variant gate on; `configure_ocean_pgf`
+      ! re-sets both idempotently. Direct `pgf%init(...)` call sites leave
+      ! `scratch_gated = .false.` and allocate everything.
       this%pressure_force%variant = parse_opgf_variant(cfg%ocean%pgf%form)
       this%pressure_force%reconstruct_for_pressure = cfg%ocean%pgf%reconstruct_for_pressure
-      ! Grounded-layer PGF gate: for FV_MOM6 the `z_centre` buffer exists only
-      ! to feed this gate, so the flag has to be known BEFORE the allocation
-      ! gate runs.  It is a pure config-time decision, so latch it here next to
-      ! `variant`; `configure_ocean_pgf` recomputes it (and error-stops if the
-      ! latch drifted) for the FV_LITE / FV_WRIGHT paths too.
+      ! Grounded-layer PGF gate: for FV_MOM6 the `z_centre` buffer exists only to feed this
+      ! gate, so the flag must be known BEFORE the allocation gate runs. `configure_ocean_pgf`
+      ! recomputes it (and error-stops if the latch drifted) for the FV_LITE / FV_WRIGHT paths
+      ! too.
       this%pressure_force%skip_nonoverlap = &
          pgf_nonoverlap_gate_on(cfg, this%pressure_force%variant)
       this%pressure_force%scratch_gated = .true.
-      ! Ice-shelf cavity geometry: `use_cavity` gates the allocation of
-      ! the three static metrics fields (`z_draft`, `cover_frac`,
-      ! `p_ice_ref`), so it latches HERE — and it has to be earlier than
-      ! most: the draft is filled inside `ocean_state_seed_from_cfg`,
-      ! which is the first thing the engine does after this, long before
-      ! any `configure_ocean_*` pass.  Off ⇒ three `(1,1)` placeholders.
+      ! Ice-shelf cavity geometry: `use_cavity` gates the allocation of the three static
+      ! metrics fields (`z_draft`, `cover_frac`, `p_ice_ref`), so it latches HERE: the draft is
+      ! filled inside `ocean_state_seed_from_cfg`, before any `configure_ocean_*` pass. Off =>
+      ! three `(1,1)` placeholders.
       this%metrics%use_cavity = cfg%ocean%cavity_dyn%enable
-      ! Ice-shelf basal melt: the melt slot's own gate, latched here for
-      ! the same reason (its `init` sizes eleven 2-D arrays off it).
+      ! Ice-shelf basal melt: the melt slot's own gate, latched here (its `init` sizes eleven
+      ! 2-D arrays off it).
       this%cavity_flux%enable = cfg%ocean%cavity_melt%enable
-      ! Ice-shelf top drag: same gate discipline — its `init` sizes the
-      ! two face scratch buffers and five 2-D fields off `enable`.
+      ! Ice-shelf top drag: same gate discipline (its `init` sizes two face scratch buffers and
+      ! five 2-D fields off `enable`).
       this%tdrag%enable = cfg%ocean%tdrag%enable
       this%epbl%enable = cfg%ocean%epbl%enable
       this%kshear%enable = cfg%ocean%kshear%enable
@@ -791,10 +706,8 @@ contains
       this%varmix%enable = cfg%ocean%varmix%enable
       this%meke%enable = cfg%ocean%meke%enable
       this%mle%enable = cfg%ocean%foxkemper%enable
-      ! Sea ice (PR 0 scaffold): enable gates the slot's init +
-      ! enter_data/exit_data; ncat/nk_ice size the per-category arrays
-      ! once PR 3+ allocates them, so all three latch before init like
-      ! the closures above.
+      ! Sea ice: enable gates the slot's init + enter_data/exit_data; ncat/nk_ice size the
+      ! per-category arrays, so all three latch before init like the closures above.
       this%ice%enable = cfg%ocean%ice%enable
       this%ice%melt_potential_enable = cfg%ocean%ice%enable .and. &
                                        cfg%ocean%ice%hfreeze > 0.0_wp
@@ -803,17 +716,14 @@ contains
       this%surface_flux%min_salinity = cfg%ocean%ice%min_salinity
       this%ice%ncat = cfg%ocean%ice%ncat
       this%ice%nk_ice = cfg%ocean%ice%nk_ice
-      ! PR 4b: transport latches before init too (gates the workspace
-      ! allocation, memory Rule 2 — see rdb_ice_state%init).
+      ! Transport latches before init too (gates the workspace allocation).
       this%ice%transport = cfg%ocean%ice%transport
-      ! PR 5: EVP dynamics master flag (gates the driver's ice_evp_step
-      ! call + the transport sampler skip; no per-slot allocation gate —
-      ! str_d/str_t/str_s/tau_a_*/fxoc/fyoc are unconditional whenever the
-      ! ice slot is live, same contract as u_ice/v_ice).
+      ! EVP dynamics master flag (gates the driver's ice_evp_step call + the transport sampler
+      ! skip; no per-slot allocation gate: str_d/str_t/str_s/tau_a_*/fxoc/fyoc are
+      ! unconditional whenever the ice slot is live, as are u_ice/v_ice).
       this%ice%dynamics = cfg%ocean%ice%dynamics
-      ! D9.2: the CICE C-grid EVP under the SIS2-derived state latches here too
-      ! (it gates the slot's allocation); the default "sis2_c" leaves the slot
-      ! inert, so nothing is allocated, mapped or registered.
+      ! The CICE C-grid EVP under the SIS2-derived state latches here too (it gates the slot's
+      ! allocation); the default "sis2_c" leaves the slot inert.
       this%ice%dync%enable = cfg%ocean%ice%enable .and. &
                              ((cfg%ocean%ice%dynamics .and. &
                                trim(adjustl(cfg%ocean%ice_dyn%dyn_scheme)) == "cice_c") .or. &
@@ -823,29 +733,24 @@ contains
       ! C-grid dynamics; the latch gates the four face arrays' allocation (before `init`).
       this%ice%dync%implicit_ocean_drag = this%ice%dync%enable .and. this%ice%dynamics .and. &
                                           cfg%ocean%ice_dyn%implicit_ocean_drag
-      ! PR-23: enable gates the sponge's (potentially large, 4-D
-      ! nx*ny*nz*n_tracers) reference-state allocation, so it latches
-      ! before init like the closures above (`ocean_sponge_init` is only
-      ! called when `this%sponge%enable`, see below).
+      ! The sponge's enable gates its (potentially large, 4-D nx*ny*nz*n_tracers)
+      ! reference-state allocation, so it latches before init (`ocean_sponge_init` is only
+      ! called when `this%sponge%enable`).
       this%sponge%enable = cfg%ocean%sponge%enable
-      ! PR-58: hlim latches before init (ice_itd_category_bounds runs
-      ! inside ice%init). Unallocated => the hardcoded SIS2 default table.
+      ! hlim latches before init (ice_itd_category_bounds runs inside ice%init). Unallocated
+      ! => the hardcoded SIS2 default table.
       block
          integer :: n_hlim
          n_hlim = ice_hlim_count(cfg%ocean%ice%hlim)
          if (n_hlim > 0) this%ice%hlim_cfg = cfg%ocean%ice%hlim(1:n_hlim)  ! allocate-on-assign
       end block
-      ! PR 26: snowfall's host-side dispatch gate — latches before init
-      ! like transport/dynamics above (no per-slot allocation gate;
-      ! atm_fprec/snow_part_ocn/fprec_ocn_diag are unconditional whenever
-      ! the ice slot is live, same contract as u_ice/v_ice). This is what
-      ! makes `snowfall=0` byte-identical BY CONSTRUCTION.
+      ! Snowfall's host-side dispatch gate latches before init like transport/dynamics above
+      ! (no per-slot allocation gate; atm_fprec/snow_part_ocn/fprec_ocn_diag are unconditional
+      ! whenever the ice slot is live). This makes `snowfall=0` byte-identical by construction.
       this%ice%has_snowfall = (cfg%ocean%ice%snowfall /= 0.0_wp)
-      ! PR 27: Archimedes snow-ice flood master flag — latches before
-      ! init like has_snowfall/transport/dynamics above (no per-slot
-      ! allocation gate; snow_to_ice is unconditional whenever the ice
-      ! slot is live, same contract as sw_thru). This is what makes
-      ! `snow_ice=.false.` byte-identical BY CONSTRUCTION.
+      ! Archimedes snow-ice flood master flag: latches before init like has_snowfall above (no
+      ! per-slot allocation gate; snow_to_ice is unconditional whenever the ice slot is live).
+      ! This makes `snow_ice=.false.` byte-identical by construction.
       this%ice%snow_ice = cfg%ocean%ice%snow_ice
 
       call this%init(grid)
@@ -862,30 +767,24 @@ contains
          end block
       end if
 #ifndef RDB_NO_NETCDF
-      ! `this%init(grid)` above already built a default-sized (16 slot,
-      ! quiet) reader — safe to re-run with the real config now, since
-      ! nothing can have been registered between the two calls (grid
-      ! init happens before any consumer registration, and registration
-      ! itself only happens after this returns — see the seam contract
-      ! in rdb_ocean_data_input's module docstring).
+      ! `this%init(grid)` above built a default-sized (16 slot, quiet) reader; re-running it
+      ! with the real config is safe because nothing is registered between the two calls (see
+      ! the seam contract in rdb_ocean_data_input's module docstring).
       call this%data_input%init(cfg%ocean%data)
 #endif
-      ! Linear-EOS reference state, all five members off `[ocean.ic]`.
-      ! This runs before `ocean_state_enter_data` AND before the
-      ! `configure_ocean_*` pass that copies the whole flat-POD handle
-      ! onto the closure slots that carry their own copy
-      ! (`vmix%eos`, `epbl%eos`, `kshear%eos`, `tidal_mixing%eos` —
-      ! `rdb_ocean_setup.F90`), so every rider and every device kernel
-      ! that takes `eos_t` by value sees the configured values.  Defaults
-      ! equal the `eos_t` component defaults ⇒ bit-identical.
+      ! Linear-EOS reference state, all five members off `[ocean.ic]`. This runs before
+      ! `ocean_state_enter_data` AND before the `configure_ocean_*` pass that copies the flat-POD
+      ! handle onto the closure slots carrying their own copy (`vmix%eos`, `epbl%eos`,
+      ! `kshear%eos`, `tidal_mixing%eos`; `rdb_ocean_setup.F90`), so every device kernel that
+      ! takes `eos_t` by value sees the configured values. Defaults equal the `eos_t` component
+      ! defaults.
       this%eos%alpha_T = cfg%ocean%ic%alpha_T
       this%eos%beta_S = cfg%ocean%ic%beta_S
       this%eos%T_ref = cfg%ocean%ic%T_ref
       this%eos%S_ref = cfg%ocean%ic%S_ref
       this%eos%rho0 = cfg%ocean%ic%rho_0
-      ! EPBL master switch is read here (before the configure_ocean_*
-      ! pass) because diag registration — which gates the MLD_EPBL /
-      ! Kd_EPBL variables on it — runs before configure in the driver.
+      ! EPBL master switch is read here (before the configure_ocean_* pass) because diag
+      ! registration, which gates the MLD_EPBL / Kd_EPBL variables on it, runs before configure.
       this%epbl%enable = cfg%ocean%epbl%enable
       this%wavespeed%enable = cfg%ocean%wavespeed%enable
       this%kshear%enable = cfg%ocean%kshear%enable
@@ -931,9 +830,8 @@ contains
       this%meke%enable = cfg%ocean%meke%enable
       this%meke%gmcoeff = cfg%ocean%meke%gmcoeff
       this%meke%frcoeff = cfg%ocean%meke%frcoeff
-      ! Turn the hvisc KE-dissipation diagnostic on ONLY when MEKE's
-      ! frictional source is active; otherwise the viscous apply skips it
-      ! (zero extra work, bit-identical).
+      ! Turn the hvisc KE-dissipation diagnostic on ONLY when MEKE's frictional source is
+      ! active; otherwise the viscous apply skips it.
       this%hvisc%compute_ke_diss = cfg%ocean%meke%enable .and. &
                                    (cfg%ocean%meke%frcoeff >= 0.0_wp)
       this%meke%bgsrc = cfg%ocean%meke%bgsrc
@@ -974,22 +872,14 @@ contains
    end subroutine ocean_state_init_from_config
 
    pure function ocean_state_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the whole ocean god state, summed
-      !! from each slot's own `bytes()` (each term is 0 when that slot's
-      !! arrays are unallocated, so the DEFAULT-OFF closures gated in
-      !! `ocean_state_init` contribute nothing — the total tracks the
-      !! conditional allocation directly).  Reported before `enter_data` and
-      !! reconciled against the measured device mapping — a new array added
-      !! without a matching `bytes()` term makes the measured map exceed this
-      !! count and self-announces the drift (see rdb_mem_report).  Slots with
-      !! no allocatables (eos, restart) carry no term.  The `diag%vars`
-      !! registry USED to be excluded — it is now counted, per registered
-      !! variable, by `diag_var_bytes` (it was the single largest uncounted
-      !! device block: ~3.2 GB for the default catalog at 1000x800x50).
-      !! `data_input` (PR-14) DOES have
-      !! allocatables (`f0`/`f1` per registered field) and IS
-      !! device-mapped, so it carries a real term below — zero registered
-      !! fields on every shipped input keeps that term at 0.
+      !! Counted allocatable footprint of the whole ocean god state, summed from each slot's
+      !! `bytes()` (0 for an unallocated slot, so the gated default-off closures contribute
+      !! nothing). Reported before `enter_data` and reconciled against the measured device
+      !! mapping: an array added without a matching `bytes()` term makes the measured map exceed
+      !! this count and announces the drift (see rdb_mem_report). Slots with no allocatables
+      !! (eos, restart) carry no term. The `diag%vars` registry is counted per registered
+      !! variable by `diag_var_bytes`. `data_input` has allocatables (`f0`/`f1` per registered
+      !! field) and is device-mapped, so it carries a term (0 with no registered fields).
       class(ocean_state_t), intent(in) :: this
       integer(int64) :: nbytes
 
@@ -1037,13 +927,9 @@ contains
    end function ocean_state_bytes
 
    subroutine ocean_state_enter_data(state)
-      !! Attach the ocean god state's allocatables to the device.
-      !! Map the parent struct first so the device knows the shape of
-      !! `state`, then call each slot's bound `enter_data`.
-      !! Only slots that own host allocations need to be visited; the
-      !! Phase 0 shells (dyn, continuity, coriolis_adv, …) have no
-      !! allocatables yet, so they're skipped until they ship their
-      !! own bound methods.
+      !! Attach the ocean god state's allocatables to the device. Map the parent struct first so
+      !! the device knows the shape of `state`, then call each slot's bound `enter_data`. Only
+      !! slots that own host allocations are visited.
       type(ocean_state_t), intent(inout) :: state
 
       !$acc enter data copyin(state)
@@ -1096,10 +982,9 @@ contains
       call profiler_start("ed_vmix", nvtx_only=.true.)
       call state%vmix%enter_data()
       call profiler_stop("ed_vmix")
-      ! Gated closures are only device-mapped when enabled (their init is
-      ! likewise gated, so the arrays are unallocated when off; unlike the
-      ! kshear/tidal/epbl/meke slots these `enter_data` bodies carry no
-      ! internal `allocated` guard, so the gate lives here at the call).
+      ! Gated closures are device-mapped only when enabled (their init is likewise gated, so the
+      ! arrays are unallocated when off; unlike the kshear/tidal/epbl/meke slots these
+      ! `enter_data` bodies have no internal `allocated` guard, so the gate lives at the call).
       call profiler_start("ed_epbl", nvtx_only=.true.)
       if (state%epbl%enable) call state%epbl%enter_data()
       call profiler_stop("ed_epbl")
@@ -1153,9 +1038,8 @@ contains
       call profiler_start("ed_bc", nvtx_only=.true.)
       call ocean_bc_state_enter_data(state%bc)
       call profiler_stop("ed_bc")
-      ! PR-23: gated (mirrors epbl/kshear/... — see the "Gated closures"
-      ! comment above) — a disabled sponge (default) has unallocated arrays,
-      ! so it must not be mapped.
+      ! Gated like the closures above: a disabled sponge has unallocated arrays and must not be
+      ! mapped.
       call profiler_start("ed_sponge", nvtx_only=.true.)
       if (state%sponge%enable) call state%sponge%enter_data()
       call profiler_stop("ed_sponge")
@@ -1348,28 +1232,19 @@ contains
 
    pure function pgf_nonoverlap_gate_on(cfg, variant) result(on)
       !! Single source of truth for "is the grounded-layer PGF gate armed?"
-      !! (`[ocean.isopycnal] pgf_skip_nonoverlap` →
-      !! `ocean_pressure_force_t%skip_nonoverlap`).
+      !! (`[ocean.isopycnal] pgf_skip_nonoverlap` -> `ocean_pressure_force_t%skip_nonoverlap`).
+      !! Two call sites must agree BEFORE any array is allocated: `ocean_state_init_from_config`
+      !! latches the answer so the PGF slot's allocation gate can decide whether FV_MOM6 needs
+      !! `z_centre`, and `configure_ocean_pgf` re-evaluates it after the full config pass and
+      !! fails loud if the two disagree.
       !!
-      !! Two call sites must agree BEFORE any array is allocated:
-      !! `ocean_state_init_from_config` latches the answer so the PGF
-      !! slot's allocation gate can decide whether FV_MOM6 needs `z_centre`
-      !! (it is read by nothing else on that path), and `configure_ocean_pgf`
-      !! re-evaluates it after the full config pass and fails loud if the two
-      !! disagree.  Keeping the predicate in one place is what makes that
-      !! guard meaningful.
-      !!
-      !! ONLY under `VCOORD_LAGRANGIAN`: that is the coordinate where layers
-      !! wedge out against the bed onto the `angstrom_h` floor while staying
-      !! massive one cell away, which is what makes the face PGF ill-posed and
-      !! leaves a spurious gradient AT REST.  `gprime` differences interface
-      !! positions directly (no layer-centre Jacobian, no `z_centre` buffer),
-      !! so it is the one variant excluded here — `configure_ocean_pgf` warns
-      !! for it.  `mont` IS covered: the Montgomery potential is exact at rest
-      !! wherever a layer is present on both sides of the face, but a grounded
-      !! layer sits at the bed on one side and at its flat-isopycnal height on
-      !! the other, so `M` stops being horizontally uniform and the residual
-      !! returns.
+      !! ONLY under `VCOORD_LAGRANGIAN`: there layers wedge out against the bed onto the
+      !! `angstrom_h` floor while staying massive one cell away, which makes the face PGF
+      !! ill-posed and leaves a spurious gradient AT REST. `gprime` differences interface
+      !! positions directly (no layer-centre Jacobian, no `z_centre` buffer) and is excluded;
+      !! `configure_ocean_pgf` warns for it. `mont` IS covered: a grounded layer sits at the bed
+      !! on one side and at its flat-isopycnal height on the other, so `M` stops being
+      !! horizontally uniform.
       use rdb_constants, only: VCOORD_LAGRANGIAN
       type(config_t), intent(in) :: cfg
       integer, intent(in) :: variant
@@ -1384,17 +1259,14 @@ contains
    end function pgf_nonoverlap_gate_on
 
    subroutine ocean_state_restart_write(state, grid, decomp, filename, t, step, ierr)
-      !! Build the registry, pull every DEVICE-MAPPED registered array
-      !! down with `!$acc update self`, then write the per-rank file
-      !! durably (tmp + rename).  Safe to call mid-run (state is
-      !! device-resident) — the D->H pulls leave the device copy
-      !! authoritative.  `intent(inout)`: the `update self` mutates the
-      !! host copy of `state` (review #12), and pointer association into
-      !! `state` requires the `target` attribute.
+      !! Build the registry, pull every DEVICE-MAPPED registered array down with
+      !! `!$acc update self`, then write the per-rank file durably (tmp + rename). Safe to call
+      !! mid-run: the D->H pulls leave the device copy authoritative. `intent(inout)` because
+      !! the `update self` mutates the host copy of `state` and pointer association into `state`
+      !! needs `target`.
       !!
-      !! `ierr` (P7, same treatment as the read side): absent behaves as
-      !! today (`error stop` on any NetCDF/rename failure, or on a
-      !! no-NetCDF build); present returns `OCEAN_STATUS_ERR_IO` instead.
+      !! `ierr` absent: `error stop` on any NetCDF/rename failure or on a no-NetCDF build;
+      !! present: returns `OCEAN_STATUS_ERR_IO` instead.
       type(ocean_state_t), intent(inout), target :: state
       type(hgrid_t), intent(in) :: grid
       type(decomp_t), intent(in) :: decomp
@@ -1412,10 +1284,9 @@ contains
       call ocean_state_build_restart_registry(state, grid, reg)
       call ocean_state_fill_restart_metadata(state, grid, meta)
 
-      ! Device sync: pull each DEVICE-MAPPED registered array host-ward.
-      ! Host-only entries (rank-0 scalars, never-mapped buffers) are
-      ! skipped — `update self` on an unmapped array crashes on GPU
-      ! (review #8).
+      ! Device sync: pull each DEVICE-MAPPED registered array host-ward. Host-only entries
+      ! (rank-0 scalars, never-mapped buffers) are skipped: `update self` on an unmapped array
+      ! crashes on GPU.
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (.not. en%device_mapped) cycle
@@ -1437,15 +1308,10 @@ contains
 
    subroutine ocean_state_restart_write_drop_field(state, grid, decomp, filename, t, step, &
                                                    drop_tag, ierr)
-      !! Test-only sibling of `ocean_state_restart_write`: identical,
-      !! except the ONE registered entry whose tag matches `drop_tag` is
-      !! written under a mangled tag instead of its real one, so a
-      !! subsequent `ocean_state_restart_read`/`ocean_restart_read_local`
-      !! -- which looks up variables by their REAL tag -- finds nothing
-      !! and takes exactly the "optional field absent" path it takes for
-      !! a genuinely older checkpoint.  `error stop`s if `drop_tag` does
-      !! not match any registered entry (a typo here must not silently
-      !! test nothing).
+      !! Test-only sibling of `ocean_state_restart_write`: the ONE registered entry whose tag
+      !! matches `drop_tag` is written under a mangled tag, so a subsequent restart read (which
+      !! looks up the REAL tag) takes the "optional field absent" path of an older checkpoint.
+      !! `error stop`s if `drop_tag` matches no registered entry.
       type(ocean_state_t), intent(inout), target :: state
       type(hgrid_t), intent(in) :: grid
       type(decomp_t), intent(in) :: decomp
@@ -1468,9 +1334,8 @@ contains
       found = .false.
       do e = 1, reg%n
          associate (en => reg%entries(e))
-            ! Device sync (same as ocean_state_restart_write): no `cycle`
-            ! here, unlike that routine, because the tag check below must
-            ! still run for every entry including host-only ones.
+            ! Device sync as in ocean_state_restart_write, but no `cycle`: the tag check below
+            ! must still run for every entry including host-only ones.
             if (en%device_mapped) then
                if (en%rank == 2) then
                   !$acc update self(en%p2)
@@ -1497,18 +1362,14 @@ contains
    end subroutine ocean_state_restart_write_drop_field
 
    pure function ocean_linear_layer_density(rho_lightest, rho_range, nz_ml) result(rho)
-      !! Linearly-spaced layer densities for the MOM6 `COORD_CONFIG="linear"`
-      !! IC analogue (`set_coord_linear`), re-derived for Roundabout's bottom-up
-      !! layer convention.  Returns `nz_ml` densities, bed `k=1` heaviest →
-      !! surface `k=nz_ml` lightest, layer-centred:
+      !! Linearly-spaced layer densities for the MOM6 `COORD_CONFIG="linear"` IC analogue
+      !! (`set_coord_linear`), for the bottom-up layer convention. Returns `nz_ml` densities,
+      !! bed `k=1` heaviest to surface `k=nz_ml` lightest, layer-centred:
       !!
-      !!     ρ(k) = rho_lightest + rho_range · (nz_ml − k + 0.5)/nz_ml
+      !!     rho(k) = rho_lightest + rho_range * (nz_ml - k + 0.5)/nz_ml
       !!
-      !! so ρ(nz_ml) ≈ rho_lightest (surface, lightest) and ρ(1) ≈
-      !! rho_lightest + rho_range (bed, heaviest), with uniform spacing
-      !! rho_range/nz_ml between adjacent layers.  MOM6 indexes `k=1` at the
-      !! lightest (top) layer; the `(nz_ml − k)` flip here gives the same
-      !! physical column under Roundabout's `k=1`-is-bed orientation.
+      !! MOM6 indexes `k=1` at the lightest (top) layer; the `(nz_ml - k)` flip gives the same
+      !! physical column under `k=1`-is-bed.
       real(wp), intent(in) :: rho_lightest   !! Surface (lightest) layer density [kg/m³].
       real(wp), intent(in) :: rho_range      !! Top-to-bottom density contrast [kg/m³].
       integer, intent(in) :: nz_ml           !! Number of layers.
@@ -1522,44 +1383,30 @@ contains
    end function ocean_linear_layer_density
 
    pure subroutine seed_h_layer_uniform_impl(h_layer, b, nz_ml, apply_wetdry_floor)
-      !! Even-split layer thickness per column.  Pulled into a flat-impl
-      !! so the `do concurrent` body works on plain allocatables — the
-      !! outer shim reaches the multilayer + barotropic slot components
-      !! once on the host.
+      !! Even-split layer thickness per column, in a flat-impl so the `do concurrent` body works
+      !! on plain allocatables (the outer shim reaches the slot components once on the host).
       !!
-      !! `apply_wetdry_floor` (wet/dry v2): with dynamic wet/dry ON the
-      !! static land cutoff moves to `-land_margin`, so the intertidal band
-      !! `b ∈ [-land_margin, LAND_DEPTH_THRESHOLD)` seeds LIVE (wet_mask=1).
-      !! An emerged rest-bed (`b < 0`, normal for real coastlines / file
-      !! bathymetry with intertidal terrain) would then get NEGATIVE layer
-      !! thickness `b/nz_ml`, and since `D = Σ h_layer` (derive_bt_from_layers)
-      !! that negative column sum becomes a negative barotropic depth at IC —
-      !! the positive-definite limiter PRESERVES D≥0, it does not REPAIR a
-      !! negative start.  When the flag is set we floor each layer to
-      !! `2·H_VANISHED` (never 0 ⇒ no 1/0), so `Σ h_layer ≥ nz·2·H_VANISHED >
-      !! 0` ⇒ D≥0 and `bt_eta = Σ h_layer − bt_H_ref` is consistent, and the
-      !! emerged column sits at a vanished ≈0 depth ready to flood (its
-      !! `wd_wet_dyn` gate seeds DRY since Σ h_layer < dry_depth).
-      !!
-      !! Why `2·H_VANISHED` and not `H_VANISHED`: every
-      !! live-layer test in the tree is a STRICT `>` on `H_VANISHED`, so a
-      !! layer sitting at exactly `H_VANISHED` reads as VANISHED ⇒ it takes
-      !! no deposits and its diffusion faces are closed, from the first step
-      !! on.  Flooring at `2·H_VANISHED` keeps the seeded layer live — the same
-      !! inflation floor `rdb_ocean_vcoord` uses for its z*/z-blend layers.
-      !! Deep columns (`b/nz_ml > 2·H_VANISHED`) are untouched — only the
-      !! near-zero/emerged band is floored.  Flag absent/false ⇒ literal
-      !! `b/nz_ml` (byte-identical to the pre-v2 path).
+      !! `apply_wetdry_floor`: with dynamic wet/dry ON the static land cutoff moves to
+      !! `-land_margin`, so the intertidal band `b in [-land_margin, LAND_DEPTH_THRESHOLD)` seeds
+      !! LIVE. An emerged rest-bed (`b < 0`) would get NEGATIVE layer thickness `b/nz_ml`, a
+      !! negative barotropic depth at IC (`D = sum h_layer`), which the positive-definite limiter
+      !! preserves rather than repairs. With the flag set each layer is floored to
+      !! `2*H_VANISHED`, so `D >= nz*2*H_VANISHED > 0`, `bt_eta = sum h_layer - bt_H_ref` is
+      !! consistent, and the emerged column sits at ~0 depth ready to flood (`wd_wet_dyn` seeds
+      !! DRY since `sum h_layer < dry_depth`). `2*H_VANISHED`, not `H_VANISHED`, because every
+      !! live-layer test is a STRICT `>` on `H_VANISHED`, so a layer exactly at the marker takes
+      !! no deposits and has closed diffusion faces; this is the floor `rdb_ocean_vcoord` uses
+      !! for its z*/z-blend layers. Deep columns (`b/nz_ml > 2*H_VANISHED`) are untouched; flag
+      !! absent/false => literal `b/nz_ml`.
       ! assumed-shape-ok: init routine called once at startup; size(b,1/2) used
       ! to derive loop bounds (flat-impl over registry-dereferenced allocatables).
       real(wp), intent(inout) :: h_layer(:, :, :)
       real(wp), intent(in)    :: b(:, :)  ! assumed-shape-ok: init routine; size(b,1/2) derives loop bounds
       integer, intent(in)    :: nz_ml
       logical, intent(in), optional :: apply_wetdry_floor
-         !! When present and .true., floor each seeded layer to `2·H_VANISHED`
-         !! so an emerged intertidal rest-bed never seeds a negative column
-         !! (and hence a negative barotropic depth) AND survives the strict
-         !! `h_old > H_VANISHED` remap-drain gate.  Absent ⇒ byte-identical.
+         !! When present and .true., floor each seeded layer to `2*H_VANISHED` so an emerged
+         !! intertidal rest-bed never seeds a negative column AND survives the strict
+         !! `h_old > H_VANISHED` remap-drain gate. Absent => unfloored.
       integer :: i, j, k, nx, ny
       real(wp) :: inv_nz
       logical :: do_floor
@@ -1568,11 +1415,9 @@ contains
       inv_nz = 1.0_wp/real(nz_ml, wp)
       do_floor = .false.
       if (present(apply_wetdry_floor)) do_floor = apply_wetdry_floor
-      ! Plain host loop ON PURPOSE: this runs BEFORE enter_data, so a
-      ! do concurrent here makes -stdpar=gpu implicitly round-trip the
-      ! (unmapped) arrays through the device per loop — measured 36.9 s
-      ! of ic_seed at 5.3M cells.  Setup-only code seeds on the host;
-      ! enter_data then maps the seeded values once.
+      ! Plain host loop ON PURPOSE: this runs BEFORE enter_data, so a do concurrent would make
+      ! -stdpar=gpu round-trip the (unmapped) arrays through the device per loop (36.9 s of
+      ! ic_seed at 5.3M cells). enter_data then maps the seeded values once.
       if (do_floor) then
          do k = 1, nz_ml
             do j = 1, ny
@@ -1593,49 +1438,33 @@ contains
    end subroutine seed_h_layer_uniform_impl
 
    pure subroutine seed_h_layer_uniform_z_impl(h_layer, b, nz_ml, max_depth, angstrom_h)
-      !! `thickness_config = "uniform_z"`: MOM6 `initialize_thickness_uniform`
-      !! port.  Lays uniform **z** interfaces
-      !! over the GLOBAL `max_depth`, clips them bottom-up against the local
-      !! bathymetry, and collapses whatever will not fit to a minimum-thickness
-      !! floor:
+      !! `thickness_config = "uniform_z"`: MOM6 `initialize_thickness_uniform` port. Lays
+      !! uniform **z** interfaces over the GLOBAL `max_depth`, clips them bottom-up against the
+      !! local bathymetry, and collapses whatever will not fit to a minimum-thickness floor:
       !!
       !!     z_top_target(k) = -max_depth * (nz_ml - k) / nz_ml
       !!     h(k) = max(z_top_target(k) - z_bot(k), h_floor)
       !!
-      !! walking `k = 1 -> nz_ml` from the bed up (Roundabout's bottom-up
-      !! convention; MOM6 walks `k = nz -> 1` from its surface-first index, the
-      !! same sweep).  The surface layer's target is `z = 0`, so it absorbs the
-      !! remainder and the telescoping sum is EXACTLY `b(i,j)` — the floor
-      !! injects nothing, unlike the runtime `angstrom_h` clamp.
+      !! walking `k = 1 -> nz_ml` from the bed up. The surface layer's target is `z = 0`, so it
+      !! absorbs the remainder and the telescoping sum is EXACTLY `b(i,j)`.
       !!
-      !! Why this exists.  Under a horizontally-uniform density stack (the
-      !! `rho_lightest`/`rho_range` linear-coordinate IC, MOM6
-      !! `COORD_CONFIG="linear"`) the layer index IS the density, so the layer
-      !! interfaces ARE the isopycnals.  Seeding `b/nz_ml` (`"sigma"`) therefore
-      !! makes every isopycnal follow the bathymetry, which stands the whole
-      !! `rho_range` contrast up across each shelf break at t=0: on the MOM6
-      !! double-gyre spoon that is ~1.9 kg/m3 between the 100 m rim and the
-      !! 2000 m interior, i.e. g' ~ 0.018 m/s2 driving a ~1.3 m/s gravity
-      !! current over layers only `edge_depth/nz_ml` thick.  `"uniform_z"`
-      !! instead gives flat resting isopycnals with the sub-bathymetry layers
-      !! collapsed against the bed, which is the layered-model resting state.
+      !! Under a horizontally-uniform density stack (the `rho_lightest`/`rho_range`
+      !! linear-coordinate IC) the layer index IS the density, so seeding `b/nz_ml` (`"sigma"`)
+      !! makes every isopycnal follow the bathymetry and stands the whole `rho_range` contrast
+      !! up across each shelf break at t=0 (on the MOM6 double-gyre spoon ~1.9 kg/m3 between the
+      !! 100 m rim and the 2000 m interior). `"uniform_z"` gives flat resting isopycnals with
+      !! the sub-bathymetry layers collapsed against the bed.
       !!
-      !! Deep columns are unaffected where `b >= max_depth`: every layer lands
-      !! on its z target at `max_depth/nz_ml`, and any excess `b - max_depth`
-      !! is absorbed by the bed-most layer (`k = 1`).
+      !! Deep columns (`b >= max_depth`) land every layer on its z target at
+      !! `max_depth/nz_ml`, and any excess `b - max_depth` is absorbed by the bed-most layer.
       !!
-      !! `h_floor = max(angstrom_h, 2*H_VANISHED)`.  The `angstrom_h` term ties
-      !! the seed to the same floor the Lagrangian continuity update uses, so a
-      !! layer seeded as collapsed reads as vanished to
-      !! `isopycnal_vanish_tol()` (`max(angstrom_h, H_VANISHED)`) and is picked
-      !! up by `reset_vanished_u` / `cfl_ignore_vanished` from step 1.  The
-      !! `2*H_VANISHED` term keeps the floor strictly positive when
-      !! `angstrom_h = 0` (knob off) so no seeded layer is ever exactly zero.
+      !! `h_floor` ties the seed to the floor the Lagrangian continuity update uses, so a layer
+      !! seeded as collapsed reads as vanished to `isopycnal_vanish_tol()` and is picked up by
+      !! `reset_vanished_u` / `cfl_ignore_vanished` from step 1; it is `angstrom_h` when that
+      !! knob is on, else `2*H_VANISHED` so no layer is ever seeded at exactly zero.
       !!
-      !! Degenerate columns (`b <= nz_ml * h_floor` — including dry/negative
-      !! land bed) cannot hold `nz_ml` floored layers, so they fall back to the
-      !! floored even split, matching `seed_h_layer_uniform_impl`'s wet/dry
-      !! branch.  Land columns are masked out downstream either way.
+      !! Degenerate columns (`b <= nz_ml * h_floor`, including dry/negative land bed) fall back
+      !! to the floored even split, as `seed_h_layer_uniform_impl`'s wet/dry branch does.
       ! assumed-shape-ok: init routine called once at startup; size(b,1/2) used
       ! to derive loop bounds (flat-impl over registry-dereferenced allocatables).
       real(wp), intent(inout) :: h_layer(:, :, :)
@@ -1651,25 +1480,19 @@ contains
       nx = size(b, 1)
       ny = size(b, 2)
       inv_nz = 1.0_wp/real(nz_ml, wp)
-      ! Honour `angstrom_h` all the way down.  The previous
-      ! `max(angstrom_h, 2*H_VANISHED)` pinned the seeded floor at 3e-4 m,
-      ! which made angstrom_h = 1e-6 and 1e-10 indistinguishable.  That matters:
-      ! the vanished layers stack along the bed, so each of their interfaces
-      ! carries the full topographic slope and contributes g'*db/dx of spurious
-      ! PGF at REST.  The acceleration is independent of h, but the transport it
-      ! drives scales WITH h -- which is why MOM6 can tolerate the same
-      ! acceleration at ANGSTROM = 1e-10.  Fall back to 2*H_VANISHED only when
-      ! the knob is off, so no layer is ever seeded at exactly zero.
+      ! Honour `angstrom_h` all the way down: vanished layers stack along the bed, each
+      ! interface carries the full topographic slope and contributes g'*db/dx of spurious PGF
+      ! at REST. The acceleration is independent of h but the transport it drives scales WITH
+      ! h, which is why MOM6 tolerates it at ANGSTROM = 1e-10. Fall back to 2*H_VANISHED only
+      ! when the knob is off.
       if (angstrom_h > 0.0_wp) then
          h_floor = angstrom_h
       else
          h_floor = 2.0_wp*H_VANISHED
       end if
 
-      ! Plain host loop ON PURPOSE — same reasoning as
-      ! `seed_h_layer_uniform_impl`: this runs BEFORE enter_data, so a
-      ! `do concurrent` here would make -stdpar=gpu round-trip the
-      ! (unmapped) arrays through the device once per loop.
+      ! Plain host loop ON PURPOSE, as in `seed_h_layer_uniform_impl`: this runs BEFORE
+      ! enter_data, so a `do concurrent` would round-trip the unmapped arrays per loop.
       do j = 1, ny
          do i = 1, nx
             depth = b(i, j)
@@ -1684,13 +1507,11 @@ contains
                   z_top_target = -max_depth*real(nz_ml - k, wp)*inv_nz
                   ! Never thinner than the floor ...
                   z_top = max(z_top_target, z_bot + h_floor)
-                  ! ... and never so thick that the (nz_ml - k) layers still
-                  ! above it cannot each clear the floor below z = 0.  Without
-                  ! this the sweep can run past the surface whenever
-                  ! `max_depth/nz_ml` is not comfortably above `h_floor`, and
-                  ! the telescoping sum stops equalling `b`.  The column guard
-                  ! (`depth > nz_ml*h_floor`) makes the two bounds consistent
-                  ! at every k, and pins `z_top = 0` exactly at k = nz_ml.
+                  ! ... and never so thick that the (nz_ml - k) layers still above it cannot
+                  ! each clear the floor below z = 0; otherwise the sweep can run past the
+                  ! surface and the telescoping sum stops equalling `b`. The column guard
+                  ! (`depth > nz_ml*h_floor`) makes the two bounds consistent at every k and pins
+                  ! `z_top = 0` exactly at k = nz_ml.
                   z_top = min(z_top, -real(nz_ml - k, wp)*h_floor)
                   h_layer(i, j, k) = z_top - z_bot
                   z_bot = z_top
@@ -1701,25 +1522,18 @@ contains
    end subroutine seed_h_layer_uniform_z_impl
 
    pure function topo_length_to_grid_units(length_m, geographic, rad_earth) result(len_grid)
-      !! Convert a metres length scale (`slope_scale` / `half_width`) into the
-      !! GRID coordinate units the formula bathymetry setters operate in.
-      !! Cartesian grids carry positions in metres, so the scale passes
-      !! through unchanged.  Spherical / supergrid / tripolar grids carry
-      !! positions in DEGREES, so the metres scale is converted to degrees of
-      !! latitude (meridional metres-per-degree = `rad_earth · π/180`).  This
-      !! keeps the seamount/spoon length scale commensurate with the grid
-      !! coordinate; without it a metres scale divided by a degrees position
-      !! underflows the Gaussian/exponential and the basin collapses flat.
-      !! Zonal cells are narrower by `cos(lat)`, so a degree-isotropic bump is
-      !! mildly elongated zonally in physical space — acceptable for these
-      !! idealised topographies; the degeneracy is what this fixes.
+      !! Convert a metres length scale (`slope_scale` / `half_width`) into the GRID coordinate
+      !! units the formula bathymetry setters operate in. Cartesian grids carry positions in
+      !! metres (passes through unchanged); spherical / supergrid / tripolar grids carry
+      !! DEGREES, so the scale is converted to degrees of latitude (`rad_earth * pi/180` metres
+      !! per degree). Without it a metres scale divided by a degrees position underflows the
+      !! Gaussian/exponential and the basin collapses flat. Zonal cells are narrower by
+      !! `cos(lat)`, so a degree-isotropic bump is mildly elongated zonally in physical space.
       !!
-      !! `geographic` is `grid_config_is_geographic(grid_config)`. The grid
-      !! kind is passed as a logical, not as the `grid_config` string:
-      !! nvfortran 26.9 drops the hidden length of a `character(len=*)` dummy
-      !! sitting between two other arguments on the first such call in a
-      !! routine, and the `trim` then reads a garbage length and segfaults
-      !! (#203). Keep character dummies out of this signature.
+      !! `geographic` is `grid_config_is_geographic(grid_config)`, passed as a logical rather
+      !! than the string: nvfortran 26.9 drops the hidden length of a `character(len=*)` dummy
+      !! sitting between two other arguments on the first such call in a routine, and the
+      !! `trim` then segfaults (#203). Keep character dummies out of this signature.
       real(wp), intent(in) :: length_m, rad_earth
       logical, intent(in) :: geographic  !! Grid positions are in degrees.
       real(wp) :: len_grid
@@ -1731,9 +1545,9 @@ contains
    end function topo_length_to_grid_units
 
    pure function grid_config_is_geographic(grid_config) result(geographic)
-      !! `.true.` when `[ocean.grid] grid_config` carries positions in
-      !! DEGREES (spherical, supergrid, tripolar); `.false.` for cartesian
-      !! (metres). The input to `topo_length_to_grid_units`.
+      !! `.true.` when `[ocean.grid] grid_config` carries positions in DEGREES (spherical,
+      !! supergrid, tripolar); `.false.` for cartesian (metres). The input to
+      !! `topo_length_to_grid_units`.
       character(len=*), intent(in) :: grid_config
       logical :: geographic
       select case (trim(grid_config))
@@ -1745,19 +1559,14 @@ contains
    end function grid_config_is_geographic
 
    pure function isomip_logistic(t) result(r)
-      !! `1/(1 + exp(t))`, saturated instead of overflowing.
+      !! `1/(1 + exp(t))`, saturated at +/-`T_SAT` instead of overflowing.
       !!
-      !! The two logistic terms of Eq. (4) reach `|t| ~ 34` over the
-      !! ISOMIP+ box including ghost rows, but a caller with a much wider
-      !! `y_len` (or a tiny `f_c`) would drive `exp(t)` past the `real64`
-      !! overflow at `t ~ 709`.  Saturating at +/-`T_SAT` is exact to the
-      !! last bit of `r` on both sides (`1/(1+exp(500))` underflows to 0
-      !! and `1/(1+exp(-500))` rounds to 1 anyway), so this costs nothing
-      !! and removes an Inf that would propagate as a NaN.
-      !!
-      !! `t` is built from grid positions and the Table-1 constants, all
-      !! finite by construction, so the CLAUDE.md "if/else clamps launder
-      !! NaN" trap does not apply: there is no path that feeds this a NaN.
+      !! The two logistic terms of Eq. (4) reach `|t| ~ 34` over the ISOMIP+ box including ghost
+      !! rows, but a much wider `y_len` (or tiny `f_c`) would drive `exp(t)` past the `real64`
+      !! overflow at `t ~ 709`. Saturating is exact to the last bit of `r` on both sides and
+      !! removes an Inf that would propagate as a NaN. `t` is built from grid positions and the
+      !! Table-1 constants, all finite, so the if/else NaN-laundering clamp hazard does not
+      !! apply.
       real(wp), intent(in) :: t
       real(wp) :: r
       real(wp), parameter :: T_SAT = 500.0_wp
@@ -1775,12 +1584,10 @@ contains
       !!
       !!     Bx(x) = B0 + B2*xt**2 + B4*xt**4 + B6*xt**6,   xt = x/x_bar
       !!
-      !! `x` is the ABSOLUTE MISMIP+ along-flow coordinate in METRES
-      !! (0 at the ice divide), NOT the model's domain-relative x — the
-      !! ISOMIP+ ocean box starts at `x = 320 km` (their Table 3 `x0`),
-      !! which is what `[ocean.topo] x_origin` supplies.  Result is an
-      !! ELEVATION (m, positive up), so it is negative everywhere in the
-      !! ISOMIP+ box.
+      !! `x` is the ABSOLUTE MISMIP+ along-flow coordinate in METRES (0 at the ice divide), NOT
+      !! the model's domain-relative x: the ISOMIP+ ocean box starts at `x = 320 km` (their
+      !! Table 3 `x0`), which `[ocean.topo] x_origin` supplies. Result is an ELEVATION (m,
+      !! positive up), negative everywhere in the ISOMIP+ box.
       real(wp), intent(in) :: x
       real(wp) :: bx
       real(wp) :: xt, xt2
@@ -1795,17 +1602,12 @@ contains
       !!     By(y) = d_c/(1 + exp(-2*(y - Ly/2 - w_c)/f_c))
       !!           + d_c/(1 + exp( 2*(y - Ly/2 + w_c)/f_c))
       !!
-      !! A two-sided logistic trough: ~0 within `|y - Ly/2| < w_c` (the
-      !! trough floor) rising to `d_c` on both side walls over the
-      !! `f_c` transition.  Note the paper's own caveat (their Fig. 1b):
-      !! `By` is an OFFSET relative to the trough, not a transect — the
-      !! bed is `Bx + By`, and `Bx` is never zero.
+      !! A two-sided logistic trough: ~0 within `|y - Ly/2| < w_c` rising to `d_c` on both side
+      !! walls over the `f_c` transition. `By` is an OFFSET relative to the trough, not a
+      !! transect (their Fig. 1b): the bed is `Bx + By`, and `Bx` is never zero.
       !!
-      !! `y` and `y_len` are METRES.  `y_len` is the model's own domain
-      !! width, which for the prescribed ISOMIP+ box (`0 <= y <= 80 km`)
-      !! is the paper's `Ly` — taking it from the grid rather than
-      !! hard-coding 80 km keeps the trough centred in whatever box the
-      !! caller actually built.
+      !! `y` and `y_len` are METRES. `y_len` is the model's own domain width (the paper's `Ly`
+      !! for the prescribed 80 km box), so the trough stays centred in whatever box was built.
       real(wp), intent(in) :: y, y_len
       real(wp) :: by
       real(wp) :: yc

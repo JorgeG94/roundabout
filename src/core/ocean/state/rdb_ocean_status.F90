@@ -1,38 +1,19 @@
 !! Named status codes for the ocean solver-creation path's optional `ierr`
-!! out-arguments (P0 of the Python runtime API plan,
-!! `docs/ocean_python_api_plan.md`).
+!! out-arguments (`docs/ocean_python_api_plan.md`).
 module rdb_ocean_status
-   !! A library cannot abort its host process. Every procedure on the
-   !! solver-creation path (config parse/validate, the `configure_ocean_*`
-   !! setup chain, IC seeding) that used to `error stop` now takes an
-   !! `optional, intent(out) :: ierr` — present ⇒ return one of these codes
-   !! instead of aborting; absent ⇒ unchanged legacy `error stop` behaviour
-   !! (every existing caller keeps aborting exactly as it does today).
+   !! A library cannot abort its host process. Every procedure on the solver-creation path
+   !! (config parse/validate, the `configure_ocean_*` setup chain, IC seeding) takes an
+   !! `optional, intent(out) :: ierr`: present => return one of these codes; absent => `error stop`.
    !!
-   !! Coarse, stage-level codes: the specific reason is always logged via
-   !! `global_logger%error` immediately before `ierr` is set (unchanged
-   !! message text), so the code only needs to say which STAGE failed —
-   !! mirroring the existing `restart_mismatch_kind` precedent in
-   !! `rdb_ocean_state.F90`.
+   !! The codes are coarse and stage-level; the specific reason is logged via
+   !! `global_logger%error` immediately before `ierr` is set (cf. `restart_mismatch_kind` in
+   !! `rdb_ocean_state.F90`). `OCEAN_STATUS_ERR_IO` covers a mismatch between a FILE's declared
+   !! dimensions and the config; input-only checks (`rad_earth`, domain size, tripolar knobs)
+   !! resolved by `configure_ocean_metrics` are `OCEAN_STATUS_ERR_SETUP`.
    !!
-   !! `OCEAN_STATUS_ERR_IO`'s "a dimension mismatch" clause (below) is
-   !! deliberate, not the "taxonomy drift" an early adversarial review
-   !! (P0.1, F4) flagged: a mismatch between a FILE's declared dimensions
-   !! and the model's config is a file-content problem, distinct from the
-   !! input-only checks (`rad_earth`, domain size, tripolar knobs) that
-   !! `configure_ocean_metrics` itself resolves as `OCEAN_STATUS_ERR_SETUP`
-   !! with no file involved at all.
-   !!
-   !! Layering note (P0.1 review F8): this module is registered in the
-   !! CMake "core infrastructure" block (alongside `rdb_config`/`rdb_eos`,
-   !! both of which `use` it) even though it lives under
-   !! `src/core/ocean/state/` and is named `rdb_ocean_*`. This is a
-   !! DELIBERATE choice, not an oversight: this tree is ocean-only
-   !! (`sim_type='ocean'` is the only accepted regime — see the repo
-   !! CLAUDE.md), so "the one status vocabulary" and "the one regime's
-   !! status vocabulary" are the same thing today, and a rename to a
-   !! regime-neutral `rdb_status` would be pure churn until a second
-   !! regime returns to this tree. Revisit if/when that happens.
+   !! This module sits in the CMake "core infrastructure" block (`rdb_config`/`rdb_eos` use it)
+   !! although it lives under `src/core/ocean/state/`: the tree is ocean-only
+   !! (`sim_type='ocean'`), so the one status vocabulary is the ocean's.
    implicit none
    private
 
@@ -71,9 +52,8 @@ module rdb_ocean_status
       !! A setup-time file read failed (missing NetCDF at build time, a
       !! malformed supergrid/z-level-IC file, a dimension mismatch).
 
-   ! ---- Handle-specific codes (Python runtime API P1, `rdb_ocean_api`) ----
-   ! Numbered from 10 so the config/setup range above (1-5) has room to grow
-   ! without colliding with the handle-lifecycle range.
+   ! ---- Handle-specific codes (`rdb_ocean_api`) ----
+   ! Numbered from 10 so the config/setup range (1-5) has room to grow.
    integer, parameter :: OCEAN_STATUS_ERR_BAD_HANDLE = 10
       !! The `c_ptr` handle is null, stale (already destroyed), or does not
       !! carry the ocean-handle magic sentinel (`rdb_handle`).
@@ -96,8 +76,7 @@ module rdb_ocean_status
    integer, parameter :: OCEAN_STATUS_ERR_BATHYMETRY_SIGN = 15
       !! P2.5 geometry injection (`rdb_ocean_bathymetry_inject`): a staged
       !! bathymetry array normalised to zero wet cells under the given sign
-      !! convention — almost certainly the OTHER convention was intended
-      !! (D6.2: the single most dangerous argument in the geometry API).
+      !! convention (almost certainly the other convention was intended).
    integer, parameter :: OCEAN_STATUS_ERR_NOT_PENDING = 16
       !! P2.5 geometry injection: a `rdb_ocean_stage_*` call (or
       !! `rdb_ocean_create_finalize`) landed on a handle that is not
@@ -106,15 +85,10 @@ module rdb_ocean_status
       !! already completed it.
 
    ! ---- Restart-resume codes (`ocean_state_restart_read`) ----
-   ! Numbered from 20, disjoint from BOTH the config/setup range (1-5) and
-   ! the handle-lifecycle range (10-12).  Named codes for
-   ! `restart_mismatch_kind`'s internal 1/2/3 (P0.1 review F4: the
-   ! PUBLIC `ierr` this routine hands back to `create()` must not reuse
-   ! the SAME integers as `OCEAN_STATUS_ERR_CONFIG_PARSE` /
-   ! `_CONFIG_VALIDATE` / `_SETUP` — the INTERNAL 1/2/3 convention shared
-   ! by `ocean_restart_check_decomp`/`ocean_restart_read_local`
-   ! (`rdb_ocean_restart_io.F90`) stays as-is; only the value surfaced
-   ! through THIS module's public `ierr` is translated).
+   ! Numbered from 20, disjoint from the config/setup (1-5) and handle (10-16) ranges.
+   ! These are named codes for the internal 1/2/3 `restart_mismatch_kind` convention shared by
+   ! `ocean_restart_check_decomp`/`ocean_restart_read_local` (`rdb_ocean_restart_io.F90`);
+   ! only the value surfaced through this module's public `ierr` is translated.
    integer, parameter :: OCEAN_STATUS_ERR_RESTART_SCHEMA = 20
       !! Restart file's `schema_version` attribute does not match the
       !! build's `RESTART_SCHEMA_VERSION`.
