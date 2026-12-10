@@ -57,12 +57,13 @@ contains
       integer :: k
       integer(int64) :: lstate
       real(wp) :: r, tot
-      lstate = int(seed, int64)
+      lstate = modulo(int(seed, int64), 2147483646_int64) + 1_int64  ! in [1, 2**31 - 2]
       tot = 0.0_wp
       do k = 1, nz
-         lstate = mod(lstate*6364136223846793005_int64 + 1442695040888963407_int64, &
-                      9223372036854775783_int64)
-         r = real(modulo(lstate, 1000000_int64), wp)/1.0e6_wp
+         ! Park-Miller: the product stays below 2**46, so no int64 overflow
+         ! (the 64-bit LCG it replaces overflowed, which Fortran leaves undefined).
+         lstate = mod(16807_int64*lstate, 2147483647_int64)
+         r = real(lstate, wp)/2147483647.0_wp
          dz(k) = 1.0_wp + amp*r
          tot = tot + dz(k)
       end do

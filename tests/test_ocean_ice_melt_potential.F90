@@ -712,17 +712,23 @@ contains
          call check(error, ierr == OCEAN_STATUS_OK, name//": outer step (window 2)")
          if (allocated(error)) return
       end do
+      ! The boundary-layer depths are associated only on the branch whose
+      ! scheme allocates them: an unallocated `associate` selector is
+      ! non-conforming even when the name is never used.
       associate (fm => engine%state%ice%frzmlt, mp => engine%state%ice%melt_potential, &
-                 hl => engine%state%multilayer%h_layer, bl => engine%state%vmix%bl_depth, &
-                 ml => engine%state%epbl%mld)
+                 hl => engine%state%multilayer%h_layer)
          !$acc update self(fm, mp, hl)
-         if (kind == 2) then
-            !$acc update self(bl)
-         end if
-         if (kind == 3) then
-            !$acc update self(ml)
-         end if
       end associate
+      if (kind == 2) then
+         associate (bl => engine%state%vmix%bl_depth)
+            !$acc update self(bl)
+         end associate
+      end if
+      if (kind == 3) then
+         associate (ml => engine%state%epbl%mld)
+            !$acc update self(ml)
+         end associate
+      end if
       do k = 1, size(engine%state%multilayer%tracers)
          !$acc update self(engine%state%multilayer%tracers(k)%c)
       end do

@@ -396,13 +396,17 @@ contains
          end do
       end if
 
-      if (allocated(ms%u_face_x_layer) .and. size(ms%u_face_x_layer, 1) == nx + 1 &
-          .and. size(ms%u_face_x_layer, 2) == ny) then
-         sp%u_ref = ms%u_face_x_layer
+      ! Nested: Fortran does not short-circuit `.and.`, so `size()` of an
+      ! unallocated array could be evaluated in a single condition.
+      if (allocated(ms%u_face_x_layer)) then
+         if (size(ms%u_face_x_layer, 1) == nx + 1 .and. size(ms%u_face_x_layer, 2) == ny) then
+            sp%u_ref = ms%u_face_x_layer
+         end if
       end if
-      if (allocated(ms%v_face_y_layer) .and. size(ms%v_face_y_layer, 1) == nx &
-          .and. size(ms%v_face_y_layer, 2) == ny + 1) then
-         sp%v_ref = ms%v_face_y_layer
+      if (allocated(ms%v_face_y_layer)) then
+         if (size(ms%v_face_y_layer, 1) == nx .and. size(ms%v_face_y_layer, 2) == ny + 1) then
+            sp%v_ref = ms%v_face_y_layer
+         end if
       end if
    end subroutine ocean_sponge_snapshot_reference
 

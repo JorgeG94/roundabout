@@ -675,7 +675,7 @@ contains
       !! introduced to provide.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
-      type(multilayer_state_t) :: ms
+      type(multilayer_state_t), target :: ms  ! target: the budget keeps a pointer to its arrays
       type(ocean_vcoord_t) :: vc
       type(ocean_budgets_t) :: budgets
       integer, parameter :: NX = 4, NY = 3, NZ = 4

@@ -212,6 +212,9 @@ contains
       !! the kernel-owned `per_cell` + metadata.  Set `device_resident`
       !! when `per_cell` is GPU-mapped (drain syncs it).  Idempotent on
       !! `name` (re-registering updates the pointer, resets the integral).
+      !! The actual argument for `per_cell` must have the TARGET or POINTER
+      !! attribute (F2018 15.5.2.4): otherwise the stored pointer becomes
+      !! undefined on return (nagfor -C=all reports it as dangling).
       class(ocean_budgets_t), intent(inout) :: this
       character(len=*), intent(in) :: name
       integer, intent(in) :: quantity

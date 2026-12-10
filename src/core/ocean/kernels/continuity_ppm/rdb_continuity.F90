@@ -2319,22 +2319,28 @@ contains
       do it = 1, size(ms%tracers)
          if (.not. ms%tracers(it)%do_horizontal_advection) cycle
          if (present(bc)) then
-            if (bc%west%bc_type == OBC_CLAMPED .and. bc%has_west .and. &
-                allocated(bc%west%clamped_tracer) .and. &
-                it <= size(bc%west%clamped_tracer)) then
-               clamped_tr = bc%west%clamped_tracer(it)
-               do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, i=1:grid%nghost)
-                  ms%tracers(it)%c(i, j, k) = clamped_tr
-               end do
+            ! Nested, not one `.and.` chain: Fortran does not short-circuit, so
+            ! `size()` of an unallocated `clamped_tracer` may be evaluated.
+            if (bc%west%bc_type == OBC_CLAMPED .and. bc%has_west) then
+               if (allocated(bc%west%clamped_tracer)) then
+                  if (it <= size(bc%west%clamped_tracer)) then
+                     clamped_tr = bc%west%clamped_tracer(it)
+                     do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, i=1:grid%nghost)
+                        ms%tracers(it)%c(i, j, k) = clamped_tr
+                     end do
+                  end if
+               end if
             end if
-            if (bc%east%bc_type == OBC_CLAMPED .and. bc%has_east .and. &
-                allocated(bc%east%clamped_tracer) .and. &
-                it <= size(bc%east%clamped_tracer)) then
-               clamped_tr = bc%east%clamped_tracer(it)
-               do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, &
-                             i=grid%nghost + grid%nx_phys + 1:grid%nx_total)
-                  ms%tracers(it)%c(i, j, k) = clamped_tr
-               end do
+            if (bc%east%bc_type == OBC_CLAMPED .and. bc%has_east) then
+               if (allocated(bc%east%clamped_tracer)) then
+                  if (it <= size(bc%east%clamped_tracer)) then
+                     clamped_tr = bc%east%clamped_tracer(it)
+                     do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, &
+                                   i=grid%nghost + grid%nx_phys + 1:grid%nx_total)
+                        ms%tracers(it)%c(i, j, k) = clamped_tr
+                     end do
+                  end if
+               end if
             end if
          end if
          ! Budget dispatch: pass the matching budget accumulator for whichever
@@ -2414,22 +2420,26 @@ contains
       do it = 1, size(ms%tracers)
          if (.not. ms%tracers(it)%do_horizontal_advection) cycle
          if (present(bc)) then
-            if (bc%south%bc_type == OBC_CLAMPED .and. bc%has_south .and. &
-                allocated(bc%south%clamped_tracer) .and. &
-                it <= size(bc%south%clamped_tracer)) then
-               clamped_tr = bc%south%clamped_tracer(it)
-               do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, j=1:grid%nghost)
-                  ms%tracers(it)%c(i, j, k) = clamped_tr
-               end do
+            if (bc%south%bc_type == OBC_CLAMPED .and. bc%has_south) then
+               if (allocated(bc%south%clamped_tracer)) then
+                  if (it <= size(bc%south%clamped_tracer)) then
+                     clamped_tr = bc%south%clamped_tracer(it)
+                     do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, j=1:grid%nghost)
+                        ms%tracers(it)%c(i, j, k) = clamped_tr
+                     end do
+                  end if
+               end if
             end if
-            if (bc%north%bc_type == OBC_CLAMPED .and. bc%has_north .and. &
-                allocated(bc%north%clamped_tracer) .and. &
-                it <= size(bc%north%clamped_tracer)) then
-               clamped_tr = bc%north%clamped_tracer(it)
-               do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, &
-                             j=grid%nghost + grid%ny_phys + 1:grid%ny_total)
-                  ms%tracers(it)%c(i, j, k) = clamped_tr
-               end do
+            if (bc%north%bc_type == OBC_CLAMPED .and. bc%has_north) then
+               if (allocated(bc%north%clamped_tracer)) then
+                  if (it <= size(bc%north%clamped_tracer)) then
+                     clamped_tr = bc%north%clamped_tracer(it)
+                     do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, &
+                                   j=grid%nghost + grid%ny_phys + 1:grid%ny_total)
+                        ms%tracers(it)%c(i, j, k) = clamped_tr
+                     end do
+                  end if
+               end if
             end if
          end if
          ! Budget dispatch: pass the matching budget accumulator for whichever

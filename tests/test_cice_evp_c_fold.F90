@@ -53,7 +53,7 @@
 !!                                       scheme's free-drift velocity against the local
 !!                                       analytic balance, second order in the cell size.
 module test_cice_evp_c_fold
-   use, intrinsic :: iso_fortran_env, only: int32, error_unit
+   use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
    use rdb_constants, only: wp
@@ -703,7 +703,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer, intent(in) :: ni
       integer, parameter :: nj = 5
-      integer :: nx, ny, is, ie, js, je, i, j, jf, seed
+      integer :: nx, ny, is, ie, js, je, i, j, jf
+      integer(int64) :: seed  ! int64: seed*1103515245 overflows a default integer
       real(wp), allocatable :: u(:, :), v(:, :), ur(:, :), vr(:, :), u0(:, :), v0(:, :)
       real(wp) :: dmax, rnd
 
@@ -712,17 +713,17 @@ contains
       is = NG + 1; ie = NG + ni; js = NG + 1; je = NG + nj
       jf = je + 1
       allocate (u(nx + 1, ny), v(nx, ny + 1), ur(nx + 1, ny), vr(nx, ny + 1), u0(nx + 1, ny), v0(nx, ny + 1))
-      seed = 12345
+      seed = 12345_int64
       do j = 1, ny
          do i = 1, nx + 1
-            seed = mod(seed*1103515245 + 12345, 2147483647)
+            seed = mod(seed*1103515245_int64 + 12345_int64, 2147483647_int64)
             rnd = real(seed, wp)/2147483647.0_wp
             u(i, j) = rnd - 0.5_wp
          end do
       end do
       do j = 1, ny + 1
          do i = 1, nx
-            seed = mod(seed*1103515245 + 12345, 2147483647)
+            seed = mod(seed*1103515245_int64 + 12345_int64, 2147483647_int64)
             rnd = real(seed, wp)/2147483647.0_wp
             v(i, j) = rnd - 0.5_wp
          end do

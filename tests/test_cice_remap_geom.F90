@@ -2610,12 +2610,14 @@ contains
                   call edge_cell_sums(h, REMAP_EDGE_EAST, ip, jp, sb)
                   do dj = -1, 1
                      do di = -1, 1
+                        ! Skip BEFORE the read: at di = -1 the x mirror index
+                        ! 1 - di = 2 is outside sb(-1:1, -1:1).
+                        if (di < 0 .or. dj > 1) cycle
                         if (dir == 1) then
                            d = abs(sb(1 - di, dj) + sa(di, dj))
                         else
                            d = abs(sb(di, -dj) - sa(di, dj))
                         end if
-                        if (di < 0 .or. dj > 1) cycle
                         worst = max(worst, d/(dx*dy))
                      end do
                   end do
@@ -2634,12 +2636,14 @@ contains
                   call edge_cell_sums(h, REMAP_EDGE_NORTH, ip, jp, sb)
                   do dj = -1, 1
                      do di = -1, 1
+                        ! Skip BEFORE the read: at dj = -1 the y mirror index
+                        ! 1 - dj = 2 is outside sb(-1:1, -1:1).
+                        if (dj < 0 .or. dj > 1) cycle
                         if (dir == 1) then
                            d = abs(sb(-di, dj) - sa(di, dj))
                         else
                            d = abs(sb(di, 1 - dj) + sa(di, dj))
                         end if
-                        if (dj < 0 .or. dj > 1) cycle
                         worst = max(worst, d/(dx*dy))
                      end do
                   end do

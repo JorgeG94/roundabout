@@ -230,7 +230,7 @@ contains
       !! would always pass trivially with everything = 0.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
-      type(multilayer_state_t) :: ms
+      type(multilayer_state_t), target :: ms  ! target: the budget keeps a pointer to its arrays
       type(ocean_surface_flux_t) :: sf
       type(eos_t) :: eos
       type(ocean_budgets_t) :: budgets

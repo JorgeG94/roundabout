@@ -236,7 +236,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       type(hgrid_t) :: grid
-      type(ocean_state_t) :: state
+      type(ocean_state_t), target :: state  ! target: the restart registry points into it
       type(restart_registry_t) :: reg
       integer :: e
 
