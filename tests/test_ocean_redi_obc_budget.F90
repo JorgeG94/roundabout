@@ -40,7 +40,8 @@ module test_ocean_redi_obc_budget
                                engine_step, engine_step_finalize, &
                                engine_exit_data, engine_teardown
    use rdb_console_stats, only: console_stats_t, conservation_budget_t
-   use rdb_ocean_console_stats, only: ocean_console_stats_report, ocean_budget_stage_weight
+   use rdb_ocean_console_stats, only: ocean_console_stats_report
+   use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles

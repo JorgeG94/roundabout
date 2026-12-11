@@ -39,10 +39,9 @@ module test_ocean_cavity_engine
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_ice, engine_step_finalize, &
                                engine_exit_data, engine_teardown
-   use rdb_ocean_console_stats, only: compute_total_h, compute_total_tracer, compute_total_content, &
-                                      ocean_budget_src, ocean_budget_out, &
-                                      ocean_budget_stage_weight, &
-                                      ocean_salt_src_sum, ocean_heat_src_sum
+   use rdb_ocean_console_stats, only: compute_total_h, compute_total_tracer, compute_total_content
+   use rdb_ocean_budgets, only: ocean_budget_src, ocean_budget_out, ocean_budget_stage_weight, &
+                                ocean_salt_src_sum, ocean_heat_src_sum
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles

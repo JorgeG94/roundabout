@@ -21,6 +21,9 @@ module rdb_ocean_console_stats
                                 conservation_budget_t
    use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
    use rdb_ocean_halo_counters, only: oh_counters_format
+   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_src, ocean_budget_out, &
+                                ocean_budget_is_active, &
+                                ocean_heat_src_sum, ocean_salt_src_sum, ocean_frazil_heat_src
    use rdb_efp, only: efp_t, EFP_DIGITS, &
                       efp_carry, efp_to_real, efp_from_real, efp_plus, &
                       efp_decompose_impl, efp_summands_guard
@@ -33,18 +36,6 @@ module rdb_ocean_console_stats
        !! Re-exported from `rdb_console_stats` so the driver keeps a single import; the
        !! reference-snapshot state and the line format live in the shared module.
    public :: ocean_console_stats_report
-   public :: ocean_budget_src, ocean_budget_out, ocean_budget_is_active
-   public :: ocean_budget_stage_weight
-   public :: ocean_heat_src_sum, ocean_salt_src_sum
-   public :: ocean_frazil_heat_src
-
-   real(wp), parameter :: RK2_STAGE_WEIGHT = 0.5_wp
-       !! RK2 stage weight: the per-cell budget accumulators (surface, geothermal, hdiff,
-       !! horiz_adv) store the raw SUM over both RK2 stages; the outer-step state change from each
-       !! process is 0.5·(that sum). The reporter and the `ocean_budget_*` helpers read this
-       !! constant (`test_ocean_conservation_salt_heat` catches a mutation). The per-stage
-       !! accumulate calls in `rdb_solver.F90` and `rdb_ocean_dyn.F90` pass the literal `0.5_wp`
-       !! directly, consistent by convention.
 
 #ifdef RDB_ENABLE_TESTING
    public :: compute_max_cfl
@@ -61,136 +52,6 @@ module rdb_ocean_console_stats
 #endif
 
 contains
-
-   pure function ocean_budget_src(source_sum, stage_weight) result(src)
-       !! Console `src` term for a conserved tracer: the surface (+ any other source, e.g.
-       !! geothermal) contribution to the outer-step budget.
-       !!
-       !!   src = +RK2_STAGE_WEIGHT · source_sum · RHO_WATER
-       !!
-       !! `source_sum` is the area-weighted interior reduction of the per-cell source budget
-       !! array(s), i.e. `compute_total_tracer` output, PRE-weight and PRE-`RHO_WATER`. Positive =
-       !! added to the ocean. Sole home of the weight + ρ scaling on the source side.
-      real(wp), intent(in) :: source_sum
-      real(wp), intent(in), optional :: stage_weight
-          !! Per-outer-step weight converting the accumulator's raw sum into the state change it
-          !! must match. Absent ⇒ `RK2_STAGE_WEIGHT` (0.5). Supply
-          !! `ocean_budget_stage_weight(is_pc)` rather than a literal.
-      real(wp) :: src
-      real(wp) :: w
-      w = RK2_STAGE_WEIGHT
-      if (present(stage_weight)) w = stage_weight
-      src = w*source_sum*RHO_WATER
-   end function ocean_budget_src
-
-   pure function ocean_budget_out(adv_sum, hdiff_sum, stage_weight) result(out)
-       !! Console `out` term for a conserved tracer: the boundary transport out of the domain, from
-       !! the horizontal-advection + horizontal-diffusion budgets.
-       !!
-       !!   out = −RK2_STAGE_WEIGHT · (adv_sum + hdiff_sum) · RHO_WATER
-       !!
-       !! `adv_sum` / `hdiff_sum` are the area-weighted interior reductions of the per-cell budget
-       !! arrays (PRE-weight, PRE-`RHO_WATER`). The leading MINUS turns an interior loss (negative
-       !! divergence integral) into a positive "left the domain" quantity. Sole home of the weight
-       !! + sign + ρ scaling on the transport side.
-      real(wp), intent(in) :: adv_sum, hdiff_sum
-      real(wp), intent(in), optional :: stage_weight
-         !! See `ocean_budget_src`.  Absent ⇒ `RK2_STAGE_WEIGHT` (0.5).
-      real(wp) :: out
-      real(wp) :: w
-      w = RK2_STAGE_WEIGHT
-      if (present(stage_weight)) w = stage_weight
-      out = -w*(adv_sum + hdiff_sum)*RHO_WATER
-   end function ocean_budget_out
-
-   pure function ocean_budget_stage_weight(is_pc) result(w)
-       !! The per-outer-step weight that turns the salt/heat budget ACCUMULATORS into the state
-       !! change they must account for.
-       !!
-       !!   ssp_rk2  (is_pc = .false.)  ->  0.5   (= `RK2_STAGE_WEIGHT`)
-       !!   pred_corr  (is_pc = .true. )  ->  1.0
-       !!
-       !! `ms%{salt,heat}_budget_*` are `+=` accumulators filled by the tracer chain, zeroed once
-       !! per OUTER step. Under `ssp_rk2` the chain runs on BOTH identical stages, so the
-       !! accumulator holds twice the step's contribution. Under `pred_corr` there is ONE
-       !! prognostic tracer update (the corrector; the predictor runs `TR_MODE_NONE`), so the
-       !! accumulator already equals the step's contribution and halving it would report half the
-       !! true source/transport. Same distinction as `ocean_frazil_heat_src` (filled once per outer
-       !! step, full weight). Sole home of the mapping.
-      logical, intent(in) :: is_pc
-      real(wp) :: w
-      if (is_pc) then
-         w = 1.0_wp
-      else
-         w = RK2_STAGE_WEIGHT
-      end if
-   end function ocean_budget_stage_weight
-
-   pure function ocean_heat_src_sum(surface_sum, geothermal_sum, sponge_sum) result(s)
-       !! Assemble the total HEAT source integral (pre-weight, pre-ρ) that feeds
-       !! `ocean_budget_src`: surface flux + geothermal bottom flux + the sponge's
-       !! tracer-relaxation source.
-       !!
-       !!   s = surface_sum + geothermal_sum + sponge_sum
-       !!
-       !! Geothermal and the sponge are heat sources not accounted for elsewhere; folding them in
-       !! keeps the Heat Error a true numerical-leak residual (all three terms are positive into
-       !! the ocean). `sponge_sum` is `ms%heat_budget_sponge`'s area-weighted reduction, zero
-       !! unless a sponge relaxes tracers (both the map-driven and the legacy band path book
-       !! into it). Sole home of the geothermal + sponge FOLD
-       !! (`test_geothermal_folds_into_heat_src` / `sponge_source_closes_the_heat_budget`).
-      real(wp), intent(in) :: surface_sum, geothermal_sum, sponge_sum
-      real(wp) :: s
-      s = surface_sum + geothermal_sum + sponge_sum
-   end function ocean_heat_src_sum
-
-   pure function ocean_salt_src_sum(surface_sum, sponge_sum) result(s)
-       !! Assemble the total SALT source integral (pre-weight, pre-ρ) that feeds
-       !! `ocean_budget_src`: surface flux + the sponge's tracer-relaxation source. Mirror of
-       !! `ocean_heat_src_sum` without the geothermal term. `sponge_sum` is
-       !! `ms%salt_budget_sponge`'s area-weighted reduction, zero unless a sponge relaxes tracers.
-      real(wp), intent(in) :: surface_sum, sponge_sum
-      real(wp) :: s
-      s = surface_sum + sponge_sum
-   end function ocean_salt_src_sum
-
-   pure function ocean_frazil_heat_src(frazil_sum) result(src)
-       !! Console `src` term for the sea-ice frazil clamp: the heat the clamp ADDS to the ocean,
-       !! warming the supercooled surface layer up to T_f (the matching deficit is banked on
-       !! `ice%frazil_heat`).
-       !!
-       !!   src = +frazil_sum · RHO_WATER      (FULL weight — no RK2 half)
-       !!
-       !! Unlike the per-stage accumulators behind `ocean_budget_src`, the frazil accumulator is
-       !! filled ONCE per outer step on the post-RK2-average state, so its integral already equals
-       !! the state change and must NOT be halved by `RK2_STAGE_WEIGHT`. Sole home of that
-       !! full-weight scaling.
-      real(wp), intent(in) :: frazil_sum
-      real(wp) :: src
-      src = frazil_sum*RHO_WATER
-   end function ocean_frazil_heat_src
-
-   pure function ocean_budget_is_active(tracer_idx, horiz_adv_budget_valid) result(active)
-       !! Whether a tracer's closed budget (`out`/`src` residual) should be reported. `.true.` iff
-       !! the tracer is registered (`tracer_idx > 0`) AND the horizontal-advection accumulator is
-       !! complete AND no un-instrumented interior source is active.
-       !!
-       !! `horiz_adv_budget_valid = .false.` declares that some horizontal tracer transport moved
-       !! content without being recorded in `*_budget_horiz_adv`, so a "closed" residual read off
-       !! that accumulator would be WRONG. No current transport path sets it: the windowed
-       !! tracer-advection path (`dt_tracer_advect_ratio > 1`) books both halves of its drain and
-       !! concentration hold into the same arrays (`DRAIN_BUDGET_POST_AVERAGE_WEIGHT` in
-       !! `rdb_continuity`), Redi books its realised increment into `*_budget_hdiff`
-       !! (`redi_apply_flux`), and both sponge paths book into `*_budget_sponge`. The dummy is
-       !! kept for a future un-instrumented transport path and for the fall-back unit test.
-       !!
-       !! In the fall-back case the console reverts to raw drift `(Q_total − Q0)/Q0` (`active =
-       !! .false.`). Sole home of the gate logic.
-      integer, intent(in) :: tracer_idx
-      logical, intent(in) :: horiz_adv_budget_valid
-      logical :: active
-      active = (tracer_idx > 0) .and. horiz_adv_budget_valid
-   end function ocean_budget_is_active
 
    subroutine ocean_console_stats_report(this, grid, metrics, ms, t, dt, step, &
                                          horiz_adv_budget_valid, &

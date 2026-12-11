@@ -56,8 +56,8 @@ module test_ocean_conservation_salt_heat
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, &
                                      ocean_surface_flux_apply_tracers, &
                                      ocean_surface_flux_apply_sw_penetration
-   use rdb_ocean_console_stats, only: ocean_budget_src, ocean_budget_out, &
-                                      ocean_budget_is_active, ocean_heat_src_sum
+   use rdb_ocean_budgets, only: ocean_budget_src, ocean_budget_out, ocean_budget_is_active, &
+                                ocean_heat_src_sum
    use rdb_ocean_geothermal, only: ocean_geothermal_t, &
                                    ocean_geothermal_apply_tracers
    implicit none

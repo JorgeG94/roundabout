@@ -13,8 +13,8 @@ module rdb_driver
                                engine_exit_data, engine_teardown, diag_vgrid_from_name
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_console_stats, only: console_stats_t
-   use rdb_ocean_console_stats, only: ocean_console_stats_report, &
-                                      ocean_budget_stage_weight
+   use rdb_ocean_console_stats, only: ocean_console_stats_report
+   use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_io_netcdf, only: output_rank_filename
    use rdb_halo, only: halo_allreduce_sum
    use pic_logger, only: logger => global_logger, &

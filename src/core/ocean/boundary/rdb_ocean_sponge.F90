@@ -552,7 +552,7 @@ contains
        !! Map-driven sponge dispatch (`[ocean.sponge] enable=true`). Relaxes momentum toward
        !! `u_ref`/`v_ref` (when `relax_uv`) and every registered tracer toward `ref_tracer` (when
        !! `relax_tracers`), mirroring the S/T relaxation into `ms%salt_budget_sponge` /
-       !! `heat_budget_sponge` for the console budget (`rdb_ocean_console_stats::ocean_heat_src_sum`
+       !! `heat_budget_sponge` for the console budget (`rdb_ocean_budgets::ocean_heat_src_sum`
        !! / `ocean_salt_src_sum`). No-op when `.not. sp%is_init .or. .not. sp%enable`. Run from the
        !! same slot as the legacy path (`rdb_ocean_dyn::run_stage_split`); exactly one of the two
        !! runs.

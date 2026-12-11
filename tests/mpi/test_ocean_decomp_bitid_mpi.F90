@@ -299,7 +299,8 @@ program test_ocean_decomp_bitid_mpi
                            comm_env_push_compute_comm, comm_env_pop_compute_comm
    use pic_mpi_lib, only: comm_t, allreduce, MPI_SUM, MPI_MAX, MPI_MIN
    use rdb_console_stats, only: console_stats_t, conservation_budget_t
-   use rdb_ocean_console_stats, only: ocean_console_stats_report, ocean_budget_stage_weight
+   use rdb_ocean_console_stats, only: ocean_console_stats_report
+   use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, ocean_balance_velocity
    use rdb_ocean_reinit, only: ocean_balance_apply
