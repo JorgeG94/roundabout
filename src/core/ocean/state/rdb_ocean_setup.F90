@@ -8,11 +8,7 @@ module rdb_ocean_setup
    !! Call order after `ocean_state%init_from_config` + `ocean_state_seed_from_cfg` +
    !! `register_default_tracers`:
    !!   configure_ocean_drag / _vmix / _lateral / _pgf / _bt / _bt_split
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
-#else
-   use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD, NZ_STACK_MAX
-#endif
    use rdb_constants, only: H_VANISHED, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR
    use rdb_constants, only: FRHAT_ARITHMETIC, FRHAT_HYBRID, parse_frhat_scheme
    use rdb_config, only: config_t, bt_dtbt_is_set, ocean_bt_forcing_visc_rem_on, &
@@ -114,13 +110,6 @@ module rdb_ocean_setup
    use pic_strings, only: to_string
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: configure_ocean_metrics
    public :: configure_ocean_land_mask

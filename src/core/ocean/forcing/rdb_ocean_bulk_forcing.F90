@@ -84,7 +84,7 @@ module rdb_ocean_bulk_forcing
     !! fluxes carry no virtual-salt term), so `has_salt` is left untouched.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
-   use rdb_constants, only: H_VANISHED, NZ_STACK_MAX, wp, H_DIV_EPS
+   use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
    use rdb_grid, only: hgrid_t
    use rdb_config, only: config_t, ocean_atm_forcing_config_t
    use rdb_ocean_metrics, only: ocean_metrics_t

@@ -22,7 +22,7 @@ module rdb_ocean_remap
    use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM, &
                             H_VANISHED, H_DIV_EPS
 #else
-   use rdb_constants, only: NZ_STACK_MAX, WS_LANES, wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, &
+   use rdb_constants, only: WS_LANES, wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, &
                             REMAP_PPM_H4, REMAP_PQM, H_VANISHED, H_DIV_EPS
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -68,12 +68,9 @@ module rdb_ocean_remap
    public :: remap_use_stream
 
 #ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
    integer, parameter :: RM_WL = 1
-      !! Same workaround: the lane width, as `rdb_constants :: WS_LANES` on a CPU build.
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape dummy bound
+      !! inside a PURE call becomes an impure getter under LFortran): the lane width, as `rdb_constants :: WS_LANES` on a CPU build.
    integer, parameter :: RM_NSLOT = 23
       !! Same workaround: `rdb_ocean_vcoord :: REMAP_WS_NSLOT`.  Keep in sync (=23).
 #else
@@ -86,8 +83,8 @@ module rdb_ocean_remap
    ! Slot layout of the column-remap workspace `ocean_vcoord_t%remap_ws`,
    ! `ws(RM_WL, nz+1, RM_NSLOT, nblk)`: worker `w` owns lane `mod(w-1, RM_WL)+1`
    ! of block `(w-1)/RM_WL+1` and walks the columns `w, w+nwork, ...`.  Every
-   ! per-column array of the remap kernels lives in a slot instead of an
-   ! `NZ_STACK_MAX` local: no compile-time `nz` cap, and no CUDA local-memory
+   ! per-column array of the remap kernels lives in a slot instead of a
+   ! fixed-size local: no compile-time `nz` cap, and no CUDA local-memory
    ! reservation of (frame) x 2048 threads x every SM.
    integer, parameter :: S_HO = 1
       !! Source thickness column (cell or face).
@@ -1671,10 +1668,8 @@ contains
          !! The bounded target concentration.
       real(wp), intent(out), optional :: clamp_out(nz)
          !! The content the bounding moved, `h_new·(c_bounded − c_raw)`.
-      real(wp) :: c_old(NZ_STACK_MAX), c_new(NZ_STACK_MAX), clamp_col(NZ_STACK_MAX)
-      real(wp) :: c_don(NZ_STACK_MAX)
-      real(wp) :: h_old_col(NZ_STACK_MAX), h_new_col(NZ_STACK_MAX)
-      real(wp) :: z_old(NZ_STACK_MAX), z_new(NZ_STACK_MAX)
+      real(wp) :: c_old(nz), c_new(nz), clamp_col(nz), c_don(nz)
+      real(wp) :: h_old_col(nz), h_new_col(nz), z_old(nz), z_new(nz)
       integer :: k
       do k = 1, nz
          h_old_col(k) = h_old(k)

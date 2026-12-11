@@ -22,21 +22,10 @@
 !! [c + 1/2 - sigma, c + 1/2], giving a time-averaged flux consistent
 !! with the subcycled PPM approach in the rest of the solver.
 module rdb_recon_weno
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, DRY_TOLERANCE
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, DRY_TOLERANCE
-#endif
    use rdb_grid, only: hgrid_t
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value (an imported
-      !! parameter used as an explicit-shape dummy bound inside a PURE call becomes an impure
-      !! getter under LFortran).  Keep in sync (=64).
-#endif
 
    ! ---- Public integer parameters (rung codes) ----
    integer, parameter, public :: TRACER_RECON_PPM = 0

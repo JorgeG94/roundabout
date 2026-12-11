@@ -5,7 +5,7 @@ module rdb_continuity
    !! face velocities and layer thicknesses are reused for tracer
    !! advection, preserving the discrete conservation relation. Boundary
    !! handling follows the configured ocean edge tags.
-   use rdb_constants, only: H_VANISHED, wp, NZ_STACK_MAX, H_DIV_EPS
+   use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_barotropic_state, only: barotropic_state_t

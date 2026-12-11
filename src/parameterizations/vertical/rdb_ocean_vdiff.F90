@@ -34,11 +34,7 @@
 !! Per-column work is serial in k (Thomas recurrence); parallelism
 !! is `do concurrent (j, i)`.
 module rdb_ocean_vdiff
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, GRAVITY
-#else
-   use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, GRAVITY
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_eos, only: eos_t, eos_density_derivs
    use rdb_multilayer_state, only: multilayer_state_t

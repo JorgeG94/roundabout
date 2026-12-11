@@ -448,14 +448,6 @@ contains
             return
          end if
 
-         ! Fail loud at configure: the column kernel indexes fixed-size NZ_STACK_MAX column
-         ! arrays, so nz > NZ_STACK_MAX would overrun.
-         if (cfg%nz_layers > NZ_STACK_MAX) then
-            call fail("[ocean.wavespeed]: nz_layers exceeds "// &
-                      "NZ_STACK_MAX (raise NZ_STACK_MAX in rdb_constants)", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
-         end if
-
          ws%mono_n2_depth = wcfg%mono_n2
          ws%use_ebt = wcfg%use_ebt
          ws%n_wavespeed = wcfg%n_wavespeed

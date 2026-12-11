@@ -136,9 +136,10 @@ when every CI leg is green.
   `tests/CMakeLists.txt` registration — sits under `#ifndef RDB_NO_NETCDF`,
   and a whole NetCDF-only test goes in `NETCDF_REQUIRED_TESTS`. The flang-new
   and LFortran legs build with NetCDF off and fail otherwise.
-- **A new importer of `NZ_STACK_MAX`** needs the module-local
-  `#ifdef LFORTRAN_PASSING` parameter like its siblings, and the file count
-  in `.github/workflows/portability.yml` must follow.
+- **Per-column scratch in a kernel** lives in a warp-blocked workspace
+  (`rdb_constants :: WS_LANES`) or in a 3-D field the kernel may overwrite,
+  never in a per-thread array with a compile-time layer bound (there is no
+  such bound any more: `nz` is set only by the input).
 - Never assign a scalar to a whole deferred-length `character` array
   (`lines = ""` re-allocates with `len=0` on ifx); use `lines(:) = ""`.
 - Intrinsic modules need `use, intrinsic ::`.

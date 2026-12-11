@@ -797,15 +797,6 @@ contains
             return
          end if
 
-         ! Fail loud at configure: both kappa-shear kernels gather into fixed-size
-         ! NZ_STACK_MAX column arrays, so nz > NZ_STACK_MAX would silently overrun per-thread
-         ! stack.
-         if (ocean_state%multilayer%nz_ml > NZ_STACK_MAX) then
-            call fail("[ocean.kappa_shear]: nz_layers exceeds "// &
-                      "NZ_STACK_MAX (raise NZ_STACK_MAX in rdb_constants)", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
-         end if
-
          ! Every JHL08 knob.
          ks%ri_crit = kcfg%ri_crit
          ks%shearmix_rate = kcfg%shearmix_rate
@@ -1143,11 +1134,6 @@ contains
              bcfg%von_karman <= 0.0_wp .or. bcfg%kd_max <= 0.0_wp) then
             call fail("[ocean.bbl_mixing]: need effic >= 0, max_decay > 0, "// &
                       "von_karman > 0, kd_max > 0", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
-         end if
-         if (size(ocean_state%multilayer%h_layer, 3) > NZ_STACK_MAX) then
-            call fail("[ocean.bbl_mixing]: nz exceeds NZ_STACK_MAX (column stack)", &
-                      ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
          bm%effic = bcfg%effic

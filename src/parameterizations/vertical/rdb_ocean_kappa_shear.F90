@@ -275,8 +275,8 @@ module rdb_ocean_kappa_shear
          !! Warp-blocked per-column scratch, `(KS_WL, nz + 1, KS_NSLOT,
          !! nwork/KS_WL + 1)`: worker `w` owns lane `mod(w-1, KS_WL)+1` of
          !! block `(w-1)/KS_WL+1` (the last block is a never-written spare,
-         !! see `init`).  Replaces the `NZ_STACK_MAX`-sized
-         !! per-thread arrays, so nz is not capped at compile time and the
+         !! see `init`).  Replaces per-thread column arrays, so nz is not
+         !! capped at compile time and the
          !! footprint is `nwork` columns instead of the CUDA local-memory
          !! reservation (largest frame x 2048 threads x every SM).  Never
          !! read before it is written within a column; not restart state.

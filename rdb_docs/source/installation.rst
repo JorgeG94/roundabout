@@ -299,10 +299,6 @@ The options you are most likely to touch:
      - ``OFF``
      - gcov instrumentation, gfortran only. Adds a ``coverage`` build
        target that renders ``build/coverage_report/index.html``.
-   * - ``RDB_NZ_STACK_MAX``
-     - ``128``
-     - Maximum vertical layers for per-column stack workspaces. Lower it if
-       a device link hits stack-frame limits.
    * - ``RDB_EXTRA_FORTRAN_FLAGS``
      - *(empty)*
      - Extra Fortran flags, appended after every flag the project sets and

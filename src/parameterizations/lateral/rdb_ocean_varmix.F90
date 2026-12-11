@@ -66,11 +66,7 @@ module rdb_ocean_varmix
    !! Hallberg (2013) Ocean Modelling 72, 92-103; Eady (1949) Tellus 1, 33-52;
    !! Chelton, deSzoeke, Schlax, El Naggar & Siwertz (1998) JPO 28, 433-460;
    !! Gill (1982) "Atmosphere-Ocean Dynamics".  No source ported.
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -80,13 +76,6 @@ module rdb_ocean_varmix
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_varmix_t
    public :: varmix_compute
@@ -213,10 +202,6 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
       if (nz < 1) nz = 1
-      if (nz > NZ_STACK_MAX) then
-         error stop "ocean_varmix_init: nz_ml exceeds NZ_STACK_MAX "// &
-            "(raise NZ_STACK_MAX in rdb_constants)"
-      end if
       this%nx_total = nx
       this%ny_total = ny
       this%nz_ml = nz

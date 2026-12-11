@@ -79,7 +79,7 @@ contains
       real(wp), allocatable :: z_s(:), z_t(:)
       real(wp) :: slope_h4, slope_ppm, dlogN
 
-      N_vals = [12, 24, 48, 96]   ! all <= NZ_STACK_MAX (100)
+      N_vals = [12, 24, 48, 96]
       do iN = 1, nN
          N = N_vals(iN)
          allocate (dz_s(N), dz_t(N), u_s(N), u_ref(N), u_h4(N), u_p(N))

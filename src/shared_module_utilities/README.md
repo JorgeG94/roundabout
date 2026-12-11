@@ -12,7 +12,7 @@ section and so gets a module-LOCAL, `private` copy:
 
 ```fortran
 module rdb_something
-   use rdb_constants, only: wp, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, H_VANISHED
    implicit none
    private
    public :: something_public
@@ -112,7 +112,7 @@ reason the data-residency rules in CLAUDE.md are not optional.
   — which the repo's `private`-by-default module header already does.
 - **The consuming module supplies the `use`.** An include cannot carry one;
   the file's header comment says what it needs (for `rdb_vanished_layer.inc`:
-  `wp`, `H_VANISHED`, and `NZ_STACK_MAX` for the column merge).
+  `wp` and `H_VANISHED`).
 - **The file is the authority.** Do not copy a body out of here into a module
   "for speed" — measure first, and if you must, say so where you do it.
 

@@ -28,8 +28,8 @@
 !! zero-thickness source / target cells interleaved with live ones, and
 !! random dyadic grids with zeros.
 !!
-!! `nz = 200` exceeds `NZ_STACK_MAX`, where the reference cannot run: the
-!! stream alone is checked against (a)-(c).  `nz = 1, 2` and every
+!! At `nz = 200` (past the old 128-layer compile-time cap) the stream alone is
+!! checked against (a)-(c).  `nz = 1, 2` and every
 !! non-default option must dispatch to the reference (`remap_use_stream`).
 !!
 !! Device residency (`mem:separate`): every array a kernel touches, scratch
@@ -610,7 +610,7 @@ contains
    end subroutine compare_kernels
 
    subroutine test_nz200(error)
-      !! `nz = 200 > NZ_STACK_MAX`: only the stream can run.  Conservation
+      !! `nz = 200`, the stream alone (past the old 128-layer cap).  Conservation
       !! (with the recorded bounding amount), bounding and the empty-target
       !! fallback hold on every column.
       type(error_type), allocatable, intent(out) :: error

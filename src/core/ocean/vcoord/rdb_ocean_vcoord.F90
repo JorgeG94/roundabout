@@ -265,8 +265,8 @@ module rdb_ocean_vcoord
       real(wp), allocatable :: remap_ws(:, :, :, :)
          !! Warp-blocked column workspace of those kernels,
          !! `(WS_LANES, nz+1, REMAP_WS_NSLOT, remap_nwork/WS_LANES + 1)`
-         !! (see `rdb_constants :: WS_LANES`): replaces their `NZ_STACK_MAX`
-         !! per-thread column arrays, so it follows the run's `nz`.
+         !! (see `rdb_constants :: WS_LANES`): their per-column scratch, so it
+         !! follows the run's `nz`.
 
       ! ---- Tuning knobs ----
       logical :: remap_stream = .true.
