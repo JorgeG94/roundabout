@@ -62,6 +62,10 @@ Two standing rules for anything run against this repo — humans and AI agents a
   runs no local hook, so the message you write there is the only guard.
   Removing links that reached `beta` took a force-push, so check before
   you merge.
+- **`beta` is the staging branch.** Open PRs against `beta`, not `main`
+  (retarget any that arrive on `main`). `beta` keeps a linear history: merge
+  with rebase-and-merge or a fast-forward, never squash, never a merge commit.
+  `main` only ever fast-forwards to a tested `beta`.
 
 ## Pre-commit workflow
 
