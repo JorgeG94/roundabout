@@ -109,11 +109,8 @@ module rdb_ocean_gm
    !!
    !! Refs: Gent & McWilliams (1990); Gent et al. (1995); Griffies (1998);
    !! Ferrari, Griffies, Nurser & Vallis (2010), Ocean Modelling 32, 143-156.
-#ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH
-#endif
+   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH, WS_LANES
+   use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -125,12 +122,24 @@ module rdb_ocean_gm
    implicit none
    private
 
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
+   ! ---- Face-column workspace (`ocean_gm_t%ws`) ----
+   ! The u- and v-face column kernels run `nwork` persistent workers over their interior faces;
+   ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
+   ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, GM_NSLOT, nz+1, nblk)`, read through a dummy
+   ! `x(GM_LD, nz+1)` as `x(1, k)` (slot inside the layer index, so every slot is one base plus
+   ! a compile-time offset; FORTRAN_STYLE.md).  The scratch follows the run's `nz`.  The face
+   ! availability `h_avail` and the open-layer test are recomputed where read, and the two
+   ! columns' interface heights come from the per-cell `e_int`, so only these need a slot:
+   integer, parameter :: G_RSL = 1, G_RSR = 2
+      !! `rsum` of the left / right column: availability above each interface.
+   integer, parameter :: G_HH = 3, G_N2K = 4, G_PSIU = 5, G_PSIS = 6, G_CP = 7, G_DP = 8
+      !! FGNV: face thickness, N^2, local and solved streamfunction, Thomas sweep.
+   integer, parameter :: GM_NSLOT = 8
+      !! Slots of `ws`.
+   integer, parameter :: GM_LD = WS_LANES*GM_NSLOT
+      !! Column stride of a `ws` slot.
+   integer, parameter :: GM_NWORK_CAP = merge(32768, 1024, WS_LANES > 1)
+      !! Most workers a face kernel uses (`ws_balanced_nwork`); also caps the allocation.
 
    public :: ocean_gm_t
    public :: gm_compute_transports
@@ -209,6 +218,17 @@ module rdb_ocean_gm
          !! Potential-energy release `-1/4 Sum_k rho0 KH Slope^2 N^2 h` (W/m^2-ish; >= 0 for a
          !! stable tilted column), `(nx,ny)`.  CARRIED state: filled after the dynamics of step n,
          !! read by `meke_step` at the top of step n+1, so it is in the restart registry (`gm_src`).
+
+      ! ---- Step-internal scratch (not restart state) ----
+      real(wp), allocatable :: e_int(:, :, :)
+         !! Interface heights `(nx,ny,nz+1)` (m, bed-up from `z = -D`, interface `k` below
+         !! layer `k`), rebuilt from the current `h_layer` by each kernel that reads them.
+      integer :: nwork = 0
+         !! Workers `ws` is sized for; a face kernel uses
+         !! `min(nwork, ws_balanced_nwork(its face count, GM_NWORK_CAP))`.
+      real(wp), allocatable :: ws(:, :, :, :)
+         !! `(WS_LANES, GM_NSLOT, nz+1, nwork/WS_LANES + 1)`; slot layout at the top of this
+         !! module.  One spare block keeps the last lane's sequence association conforming.
    contains
       procedure, non_overridable :: init => ocean_gm_init
       procedure, non_overridable :: destroy => ocean_gm_destroy
@@ -232,11 +252,6 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
       if (nz < 1) nz = 1
-      ! Fail loud: the column recurrence uses NZ_STACK_MAX-sized locals.
-      if (nz > NZ_STACK_MAX) then
-         error stop "ocean_gm_init: nz_ml exceeds NZ_STACK_MAX "// &
-            "(raise NZ_STACK_MAX in rdb_constants)"
-      end if
       this%nx_total = nx
       this%ny_total = ny
       this%nz_ml = nz
@@ -246,6 +261,12 @@ contains
       allocate (this%uhD(nx + 1, ny, nz), source=0.0_wp)
       allocate (this%vhD(nx, ny + 1, nz), source=0.0_wp)
       allocate (this%gm_src(nx, ny), source=0.0_wp)
+      allocate (this%e_int(nx, ny, nz + 1), source=0.0_wp)
+      ! Column scratch for at most one worker per face (fewer on big tiles); the kernels split
+      ! their faces evenly within it (`gm_kernel_nwork`).  No compile-time bound on `nz`.
+      this%nwork = min(GM_NWORK_CAP, (nx + 1)*(ny + 1))
+      this%nwork = ((this%nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+      allocate (this%ws(WS_LANES, GM_NSLOT, nz + 1, this%nwork/WS_LANES + 1), source=0.0_wp)
       this%is_init = .true.
    end subroutine ocean_gm_init
 
@@ -257,6 +278,9 @@ contains
       if (allocated(this%uhD)) deallocate (this%uhD)
       if (allocated(this%vhD)) deallocate (this%vhD)
       if (allocated(this%gm_src)) deallocate (this%gm_src)
+      if (allocated(this%e_int)) deallocate (this%e_int)
+      if (allocated(this%ws)) deallocate (this%ws)
+      this%nwork = 0
       this%nx_total = 0
       this%ny_total = 0
       this%nz_ml = 0
@@ -277,6 +301,7 @@ contains
       if (.not. this%is_init) return
       !$acc enter data copyin(this%khth_u, this%khth_v)
       !$acc enter data copyin(this%uhD, this%vhD, this%gm_src)
+      !$acc enter data create(this%e_int, this%ws)
    end subroutine ocean_gm_enter_data_impl
 
    subroutine ocean_gm_exit_data(this)
@@ -290,6 +315,7 @@ contains
    subroutine ocean_gm_exit_data_impl(this)
       type(ocean_gm_t), intent(inout) :: this
       if (.not. this%is_init) return
+      !$acc exit data delete(this%e_int, this%ws)
       !$acc exit data delete(this%uhD, this%vhD, this%gm_src)
       !$acc exit data delete(this%khth_u, this%khth_v)
    end subroutine ocean_gm_exit_data_impl
@@ -409,7 +435,8 @@ contains
                                     this%khth_u, this%khth_v, &
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
-                                    use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd)
+                                    use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
+                                    this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
             else
                call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                     this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -422,7 +449,8 @@ contains
                                     this%khth_u, this%khth_v, &
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
-                                    use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd)
+                                    use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
+                                    this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
             end if
          else if (use_ext) then
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
@@ -436,7 +464,8 @@ contains
                                  this%khth_u, this%khth_v, &
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
-                                 use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd)
+                                 use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
+                                 this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
          else
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                  this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -449,7 +478,8 @@ contains
                                  this%khth_u, this%khth_v, &
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
-                                 use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd)
+                                 use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
+                                 this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
          end if
       end subroutine gm_dispatch
    end subroutine gm_compute_transports
@@ -461,7 +491,8 @@ contains
                               n2_u, n2_v, khth_ext_u, khth_ext_v, open_u, open_v, &
                               khth_u, khth_v, uhD, vhD, gm_src, &
                               use_struct, ebt_struct, &
-                              use_fgnv, fgnv_filter_scale, fgnv_strat_floor, cg1)
+                              use_fgnv, fgnv_filter_scale, fgnv_strat_floor, cg1, &
+                              e_int, nwork_ws, nzw, nblk, ws)
       !! Flat-impl GM kernel.  Passes: CFL-clamp the 2D face KhTh, the
       !! u-face and v-face column recurrences into `uhD`/`vhD`, the
       !! `gm_src` PE release.  Each face's column sweep is serial in k (the
@@ -510,6 +541,13 @@ contains
       real(wp), intent(in) :: ebt_struct(nx, ny, nz)
          !! T-cell EBT structure; an inert device-present stand-in when
          !! `use_struct = .false.` (never indexed).
+      real(wp), intent(out) :: e_int(nx, ny, nz + 1)
+         !! Scratch: interface heights (`gm_interface_heights`).
+      integer, intent(in) :: nwork_ws
+         !! Workers `ws` holds (`ocean_gm_t%nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(ws, 3)`, `size(ws, 4)`).
+      real(wp), intent(inout) :: ws(WS_LANES, GM_NSLOT, nzw, nblk)
 
       real(wp) :: i_smax2, i4dt, n2_floor
       integer :: i, j, k
@@ -525,27 +563,32 @@ contains
                          khth_ext_u, khth_ext_v, idxCu, idyCu, &
                          idxCv, idyCv, wet_u, wet_v, khth_u, khth_v)
 
-      ! ---- 2. u-face bolus transport (column recurrence).
+      ! ---- 2. Interface heights of every column (both face kernels read them).
+      call gm_interface_heights(nx, ny, nz, bathy, h_layer, e_int)
+
+      ! ---- 3. u-face bolus transport (column recurrence).
       do concurrent(k=1:nz, j=1:ny)
          uhD(1, j, k) = 0.0_wp
          uhD(nx + 1, j, k) = 0.0_wp
       end do
-      call gm_column_x(nx, ny, nz, i_smax2, i4dt, use_open, &
-                       dy_cu, areaT, h_layer, bathy, slope_x, khth_u, open_u, uhD, &
-                       use_struct, ebt_struct, &
-                       use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_u)
+      call gm_column_dir(1, nx, ny, nz, nx + 1, ny, i_smax2, i4dt, use_open, &
+                         dy_cu, areaT, h_layer, e_int, slope_x, khth_u, open_u, uhD, &
+                         use_struct, ebt_struct, &
+                         use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_u, &
+                         gm_kernel_nwork(nwork_ws, (nx - 1)*ny), nzw, nblk, ws)
 
-      ! ---- 3. v-face bolus transport (mirror).
+      ! ---- 4. v-face bolus transport (mirror).
       do concurrent(k=1:nz, i=1:nx)
          vhD(i, 1, k) = 0.0_wp
          vhD(i, ny + 1, k) = 0.0_wp
       end do
-      call gm_column_y(nx, ny, nz, i_smax2, i4dt, use_open, &
-                       dx_cv, areaT, h_layer, bathy, slope_y, khth_v, open_v, vhD, &
-                       use_struct, ebt_struct, &
-                       use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_v)
+      call gm_column_dir(2, nx, ny, nz, nx, ny + 1, i_smax2, i4dt, use_open, &
+                         dx_cv, areaT, h_layer, e_int, slope_y, khth_v, open_v, vhD, &
+                         use_struct, ebt_struct, &
+                         use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_v, &
+                         gm_kernel_nwork(nwork_ws, nx*(ny - 1)), nzw, nblk, ws)
 
-      ! ---- 4. gm_src PE release (cell centres).
+      ! ---- 5. gm_src PE release (cell centres).
       call gm_pe_release(nx, ny, nz, slope_max, rho0, h_layer, &
                          slope_x, slope_y, n2_u, n2_v, khth_u, khth_v, gm_src, &
                          use_struct, ebt_struct)
@@ -615,27 +658,152 @@ contains
       if (h_avail_k > 0.0_wp) hf = h_avail_k/(rsum_k + H_DIV_EPS)
    end function gm_h_frac
 
-   pure subroutine gm_column_x(nx, ny, nz, i_smax2, i4dt, use_open, &
-                               dy_cu, areaT, h_layer, bathy, slope_x, khth_u, open_u, uhD, &
-                               use_struct, ebt_struct, &
-                               use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_u)
-      !! u-face GM streamfunction + bolus-transport column recurrence.
-      !! Interior u-face (i=2..nx) pairs columns iw=i-1 (west) and i (east).
+   pure subroutine gm_interface_heights(nx, ny, nz, bathy, h_layer, e_int)
+      !! Interface heights of every column, bed-up from `z = -D`:
+      !! `e(1) = -bathy`, `e(k+1) = e(k) + h(k)` (the face kernels and
+      !! `gm_work_face` read them for the bottom-blocking limiter and the PE
+      !! work).  One build per cell instead of one per face side.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: bathy(nx, ny)
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(out) :: e_int(nx, ny, nz + 1)
+      integer :: i, j, k
+
+      do concurrent(j=1:ny, i=1:nx) local(k)
+         e_int(i, j, 1) = -bathy(i, j)
+         do k = 1, nz
+            e_int(i, j, k + 1) = e_int(i, j, k) + h_layer(i, j, k)
+         end do
+      end do
+   end subroutine gm_interface_heights
+
+   pure function gm_kernel_nwork(nwork_ws, ncol) result(nwork)
+      !! Workers for a face kernel over `ncol` faces: the balanced count
+      !! (`ws_balanced_nwork`), never more than the workspace holds.
+      integer, intent(in) :: nwork_ws, ncol
+      integer :: nwork
+      nwork = max(1, min(nwork_ws, ws_balanced_nwork(ncol, GM_NWORK_CAP)))
+   end function gm_kernel_nwork
+
+   pure function gm_face_ok(use_open, open_k, h_l, h_r) result(ok)
+      !$acc routine seq
+      !! Layer `k` is part of the face's OPEN column: always without closed
+      !! faces, else when the face layer is open and live on both sides.
+      logical, intent(in) :: use_open
+      real(wp), intent(in) :: open_k, h_l, h_r
+      logical :: ok
+      ok = .true.
+      if (use_open) ok = open_k > 0.5_wp .and. rdb_vl_is_live(h_l) .and. rdb_vl_is_live(h_r)
+   end function gm_face_ok
+
+   pure function gm_hav(i4dt, area, h) result(hav)
+      !$acc routine seq
+      !! Transport a layer can give up in one step: `A·(h − H_VANISHED)/(4·dt)`, at least 0.
+      real(wp), intent(in) :: i4dt, area, h
+      real(wp) :: hav
+      hav = max(i4dt*area*(h - H_VANISHED), 0.0_wp)
+   end function gm_hav
+
+   pure subroutine gm_column_dir(dir, nx, ny, nz, nfx, nfy, i_smax2, i4dt, use_open, &
+                                 dl, areaT, h_layer, e_int, slope, khth_f, open_f, uh, &
+                                 use_struct, ebt_struct, &
+                                 use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_f, &
+                                 nwork, nzw, nblk, ws)
+      !! GM streamfunction + bolus-transport column recurrence on the interior
+      !! u-faces (`dir = 1`, `i = 2..nx`, columns `i-1 | i`) or v-faces
+      !! (`dir = 2`, `j = 2..ny`, columns `j-1 | j`).  `nwork` persistent
+      !! workers split the faces; each face is `gm_face_column`.  The face
+      !! arrays are `(nfx, nfy)`: `(nx+1, ny)` for u, `(nx, ny+1)` for v.
+      integer, intent(in) :: dir
+      integer, intent(in) :: nx, ny, nz, nfx, nfy
+      real(wp), intent(in) :: i_smax2, i4dt
+      logical, intent(in) :: use_open
+      real(wp), intent(in) :: dl(nfx, nfy)
+         !! Face length (`dy_cu` / `dx_cv`).
+      real(wp), intent(in) :: areaT(nx, ny)
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: e_int(nx, ny, nz + 1)
+      real(wp), intent(in) :: slope(nfx, nfy, nz + 1)
+      real(wp), intent(in) :: khth_f(nfx, nfy)
+      real(wp), intent(in) :: open_f(nfx, nfy, nz)
+         !! Per-layer 0/1 face open mask, read only when `use_open`.
+      real(wp), intent(inout) :: uh(nfx, nfy, nz)
+      logical, intent(in) :: use_struct
+      real(wp), intent(in) :: ebt_struct(nx, ny, nz)
+      logical, intent(in) :: use_fgnv
+      real(wp), intent(in) :: fgnv_filter_scale, n2_floor
+      real(wp), intent(in) :: cg1(nx, ny)
+      real(wp), intent(in) :: n2_f(nfx, nfy, nz + 1)
+      integer, intent(in) :: nwork
+         !! Workers (`gm_kernel_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(ws, 3)`, `size(ws, 4)`).
+      real(wp), intent(inout) :: ws(WS_LANES, GM_NSLOT, nzw, nblk)
+      integer :: w, lane, blk, f, nfi
+
+      if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
+         error stop "gm_column_dir: workspace smaller than nz+1 levels x nwork workers"
+      end if
+      if (dir == 1) then
+         nfi = (nx - 1)*ny
+      else
+         nfi = nx*(ny - 1)
+      end if
+      !$acc data create(ws)
+      if (dir == 1) then
+         do concurrent(w=1:nwork) local(lane, blk, f)
+            lane = mod(w - 1, WS_LANES) + 1
+            blk = (w - 1)/WS_LANES + 1
+            !$acc loop seq
+            do f = w, nfi, nwork
+               call gm_face_column(1, f, nx, ny, nz, nfx, nfy, i_smax2, i4dt, use_open, &
+                                   dl, areaT, h_layer, e_int, slope, khth_f, open_f, uh, &
+                                   use_struct, ebt_struct, use_fgnv, fgnv_filter_scale, &
+                                   n2_floor, cg1, n2_f, nzw, ws(lane, 1, 1, blk))
+            end do
+         end do
+      else
+         do concurrent(w=1:nwork) local(lane, blk, f)
+            lane = mod(w - 1, WS_LANES) + 1
+            blk = (w - 1)/WS_LANES + 1
+            !$acc loop seq
+            do f = w, nfi, nwork
+               call gm_face_column(2, f, nx, ny, nz, nfx, nfy, i_smax2, i4dt, use_open, &
+                                   dl, areaT, h_layer, e_int, slope, khth_f, open_f, uh, &
+                                   use_struct, ebt_struct, use_fgnv, fgnv_filter_scale, &
+                                   n2_floor, cg1, n2_f, nzw, ws(lane, 1, 1, blk))
+            end do
+         end do
+      end if
+      !$acc end data
+   end subroutine gm_column_dir
+
+   pure subroutine gm_face_column(dir, f, nx, ny, nz, nfx, nfy, i_smax2, i4dt, use_open, &
+                                  dl, areaT, h_layer, e_int, slope, khth_f, open_f, uh, &
+                                  use_struct, ebt_struct, use_fgnv, fgnv_filter_scale, &
+                                  n2_floor, cg1, n2_f, nzw, wsl)
+      !$acc routine seq
+      !! One interior face `f` of `gm_column_dir`, between the left column
+      !! `(il, jl)` (west / south) and the right column `(ir, jr)`.
       !! Bottom-up sweep: interior interfaces Kr=2 (bed-most) -> nz
       !! (surface-most), uhtot=0 at the bed; the surface BC (Sfn=0 at
-      !! Kr=nz+1) is closed after the loop by `uhD(nz)=-uhtot`, giving
-      !! `Sum_k uhD=0` exactly.  Interface Kr straddles ka=Kr (above) and
+      !! Kr=nz+1) is closed after the loop by `uh(nz)=-uhtot`, giving
+      !! `Sum_k uh=0` exactly.  Interface Kr straddles ka=Kr (above) and
       !! kb=Kr-1 (below) and fills LAYER kb; the rsum bound keys on ka, the
       !! donor `h_frac` and per-layer cap on kb.
       !!
-      !! OPEN COLUMN (`use_open`, `[vcoord] zfixed_closed_faces`): a
-      !! layer is part of the face column only if `ok(k) = open_u(i,j,k)`
-      !! and it is live on both sides.  A not-`ok` layer gets `h_avail = 0`
-      !! and `uhD = 0`, leaving `uhtot` (the streamfunction at its top)
-      !! unchanged, and the closure lands in the topmost `ok` layer
-      !! `ktop` instead of `nz` — Sfn = 0 at the bottom AND the top of the
-      !! open column (see the module docstring).  `use_open = .false.` ⇒
-      !! `ok` all-true, `ktop = nz`: the full-column recurrence verbatim.
+      !! OPEN COLUMN (`use_open`, `[vcoord] zfixed_closed_faces`): a layer is
+      !! part of the face column only if `gm_face_ok` (open, and live on both
+      !! sides).  A layer outside it has nothing available and gets `uh = 0`,
+      !! leaving `uhtot` (the streamfunction at its top) unchanged, and the
+      !! closure lands in the topmost open layer `ktop` instead of `nz` —
+      !! Sfn = 0 at the bottom AND the top of the open column (see the module
+      !! docstring).  `use_open = .false.` ⇒ every layer open, `ktop = nz`:
+      !! the full-column recurrence verbatim.
+      !!
+      !! EBT structure (`use_struct`): interior interface `Kr` has layer
+      !! `ka = Kr` above it, so its diffusivity is
+      !! `kh*½(ebt_struct(L,ka) + ebt_struct(R,ka))` (Hallberg 2013).
       !!
       !! DIVERGENCE (MOM6 nk_linear): MOM6's `thickness_diffuse_full` uses `nk_linear =
       !! max(GV%nkml, 1)`, and in ALE mode `GV%nkml = 0`, so its top layer always takes a linear
@@ -647,331 +815,175 @@ contains
       !! A correct surface linear return-flow region is a documented physics divergence from MOM6's
       !! default GM (it would change GM answers and needs an analytical test, Psi -> 0 through the
       !! top layer).
-      integer, intent(in) :: nx, ny, nz
+      !!
+      !! `wsl` is the worker's lane of `ocean_gm_t%ws` (`ws(lane, 1, 1, blk)`),
+      !! indexed `(1, slot, k)`.
+      integer, intent(in) :: dir, f
+      integer, intent(in) :: nx, ny, nz, nfx, nfy
       real(wp), intent(in) :: i_smax2, i4dt
-      real(wp), intent(in) :: dy_cu(nx + 1, ny)
+      logical, intent(in) :: use_open
+      real(wp), intent(in) :: dl(nfx, nfy)
       real(wp), intent(in) :: areaT(nx, ny)
       real(wp), intent(in) :: h_layer(nx, ny, nz)
-      real(wp), intent(in) :: bathy(nx, ny)
-      real(wp), intent(in) :: slope_x(nx + 1, ny, nz + 1)
-      real(wp), intent(in) :: khth_u(nx + 1, ny)
-      logical, intent(in) :: use_open
-      real(wp), intent(in) :: open_u(nx + 1, ny, nz)
-      real(wp), intent(inout) :: uhD(nx + 1, ny, nz)
+      real(wp), intent(in) :: e_int(nx, ny, nz + 1)
+      real(wp), intent(in) :: slope(nfx, nfy, nz + 1)
+      real(wp), intent(in) :: khth_f(nfx, nfy)
+      real(wp), intent(in) :: open_f(nfx, nfy, nz)
+      real(wp), intent(inout) :: uh(nfx, nfy, nz)
       logical, intent(in) :: use_struct
+      real(wp), intent(in) :: ebt_struct(nx, ny, nz)
       logical, intent(in) :: use_fgnv
       real(wp), intent(in) :: fgnv_filter_scale, n2_floor
       real(wp), intent(in) :: cg1(nx, ny)
-      real(wp), intent(in) :: n2_u(nx + 1, ny, nz + 1)
-      real(wp), intent(in) :: ebt_struct(nx, ny, nz)
-         !! EBT structure; read only when `use_struct`.  Interior interface
-         !! `Kr` (loop index `k`) has layer `ka = Kr` above it, so its
-         !! diffusivity is `kh*½(ebt_struct(iw,j,ka) + ebt_struct(i,j,ka))`
-         !! (Hallberg 2013).  `use_struct = .false.` ⇒ the original
-         !! expression, byte for byte.
+      real(wp), intent(in) :: n2_f(nfx, nfy, nz + 1)
+      integer, intent(in) :: nzw
+      real(wp), intent(inout) :: wsl(WS_LANES, GM_NSLOT, nzw)
 
-      integer :: i, j, k, iw, ka, kb, ktop
-      real(wp) :: havL(NZ_STACK_MAX), havR(NZ_STACK_MAX)
-      real(wp) :: rsumL(NZ_STACK_MAX + 1), rsumR(NZ_STACK_MAX + 1)
-      real(wp) :: eL(NZ_STACK_MAX + 1), eR(NZ_STACK_MAX + 1)
-      logical :: ok(NZ_STACK_MAX)
-      real(wp) :: uhtot, slope, s2r, sfn_unlim, sfn_safe, sfn_est, sfn_in_h
-      real(wp) :: h_frac_d, uhd_k, kh, khk
-      real(wp) :: hh(NZ_STACK_MAX), n2k(NZ_STACK_MAX + 1)
-      real(wp) :: psiu(NZ_STACK_MAX + 1), psis(NZ_STACK_MAX + 1)
-      real(wp) :: cgf, c2
+      integer :: a, b, il, jl, ir, jr, k, ka, kb, ktop
+      real(wp) :: uhtot, slp, s2r, sfn_unlim, sfn_safe, sfn_est, sfn_in_h
+      real(wp) :: h_frac_d, uhd_k, kh, khk, hav_l, hav_r, cgf, c2
       logical :: fg
 
-      do concurrent(j=1:ny, i=2:nx) &
-         local(k, iw, ka, kb, ktop, havL, havR, rsumL, rsumR, eL, eR, ok, uhtot, slope, &
-               s2r, sfn_unlim, sfn_safe, sfn_est, sfn_in_h, h_frac_d, uhd_k, kh, khk, &
-               hh, n2k, psiu, psis, cgf, c2, fg)
-         iw = i - 1
-         kh = khth_u(i, j)
-         ! Interface heights (bed-up from z = -D) of the two columns, for
-         ! the bottom-blocking limiter (`gm_block_below_bed`).
-         eL(1) = -bathy(iw, j)
-         eR(1) = -bathy(i, j)
-         do k = 1, nz
-            eL(k + 1) = eL(k) + h_layer(iw, j, k)
-            eR(k + 1) = eR(k) + h_layer(i, j, k)
-         end do
+      if (dir == 1) then
+         a = mod(f - 1, nx - 1) + 2
+         b = (f - 1)/(nx - 1) + 1
+         il = a - 1
+         jl = b
+      else
+         a = mod(f - 1, nx) + 1
+         b = (f - 1)/nx + 2
+         il = a
+         jl = b - 1
+      end if
+      ir = a
+      jr = b
+      kh = khth_f(a, b)
 
-         ! The face's OPEN column (all-true without closed faces).
-         do k = 1, nz
-            ok(k) = .true.
-         end do
-         if (use_open) then
-            do k = 1, nz
-               ok(k) = open_u(i, j, k) > 0.5_wp .and. &
-                       rdb_vl_is_live(h_layer(iw, j, k)) .and. &
-                       rdb_vl_is_live(h_layer(i, j, k))
-            end do
+      ! The face's OPEN column (every layer without closed faces).
+      ktop = 0
+      !$acc loop seq
+      do k = nz, 1, -1
+         if (gm_face_ok(use_open, open_f(a, b, k), h_layer(il, jl, k), h_layer(ir, jr, k))) then
+            ktop = k
+            exit
          end if
-         ktop = 0
-         do k = nz, 1, -1
-            if (ok(k)) then
-               ktop = k
-               exit
-            end if
-         end do
-
-         ! Per-layer availability + cumulative rsum from the SURFACE down:
-         ! rsum*(k) = Sum_{k'=k}^{nz} h_avail(k') (mass above interface k).
-         ! A layer outside the open column has nothing available here.
-         rsumL(nz + 1) = 0.0_wp
-         rsumR(nz + 1) = 0.0_wp
-         do k = nz, 1, -1
-            if (ok(k)) then
-               havL(k) = max(i4dt*areaT(iw, j)*(h_layer(iw, j, k) - H_VANISHED), 0.0_wp)
-               havR(k) = max(i4dt*areaT(i, j)*(h_layer(i, j, k) - H_VANISHED), 0.0_wp)
-            else
-               havL(k) = 0.0_wp
-               havR(k) = 0.0_wp
-            end if
-            rsumL(k) = rsumL(k + 1) + havL(k)
-            rsumR(k) = rsumR(k + 1) + havR(k)
-         end do
-
-         ! FGNV: replace the local streamfunction by the BVP solution on the
-         ! open column (interfaces 2..ktop; zero at the bed and above ktop).
-         ! `psiu` is built from the SAME per-interface diffusivity as the
-         ! local form (`khk` under the EBT structure, else `kh`).
-         fg = .false.
-         if (use_fgnv .and. ktop >= 2) then
-            cgf = 0.5_wp*(cg1(iw, j) + cg1(i, j))
-            if (.not. ieee_is_finite(cgf)) cgf = 0.0_wp
-            c2 = fgnv_filter_scale*cgf*cgf
-            fg = .true.
-            do k = 1, ktop
-               hh(k) = max(2.0_wp*h_layer(iw, j, k)*h_layer(i, j, k)/ &
-                           (h_layer(iw, j, k) + h_layer(i, j, k) + H_DIV_EPS), H_VANISHED)
-            end do
-            psiu(1) = 0.0_wp
-            psiu(ktop + 1) = 0.0_wp
-            n2k(1) = n2_floor
-            n2k(ktop + 1) = n2_floor
-            do k = 2, ktop
-               slope = slope_x(i, j, k)
-               if (.not. ieee_is_finite(slope)) slope = 0.0_wp
-               if (use_struct) then
-                  khk = kh*(0.5_wp*(ebt_struct(iw, j, k) + ebt_struct(i, j, k)))
-                  psiu(k) = gm_block_below_bed(-(khk*dy_cu(i, j))*slope, &
-                                               eL(k), eL(k - 1), eR(1), eR(k), eR(k - 1), eL(1))
-               else
-                  psiu(k) = gm_block_below_bed(-(kh*dy_cu(i, j))*slope, &
-                                               eL(k), eL(k - 1), eR(1), eR(k), eR(k - 1), eL(1))
-               end if
-               n2k(k) = gm_fgnv_n2(n2_u(i, j, k), n2_floor)
-            end do
-            call gm_fgnv_solve_column(ktop, c2, 1.0_wp + fgnv_filter_scale, hh, n2k, psiu, psis)
-         end if
-
-         ! Sweep interior interfaces bed-most (Kr=2) -> surface-most (Kr=nz).
-         uhtot = 0.0_wp
-         uhD(i, j, nz) = 0.0_wp
-         do k = 2, nz       ! k is the interface index Kr
-            ka = k           ! layer above interface (surface side)
-            kb = k - 1       ! layer below interface (bed side) -> uhD(kb)
-            if (.not. ok(kb) .or. kb >= ktop) then
-               ! Outside the open column, or its top layer (closed below):
-               ! no transport, Sfn carried unchanged across it.
-               uhD(i, j, kb) = 0.0_wp
-               cycle
-            end if
-            slope = slope_x(i, j, k)
-            ! NaN-safe: a non-finite slope must not reach the min/max
-            ! limiters below (they launder NaN into a bound, CLAUDE.md).
-            if (.not. ieee_is_finite(slope)) slope = 0.0_wp
-            s2r = slope*slope*i_smax2
-            if (fg) then
-               sfn_unlim = psis(k)
-            else
-               if (use_struct) then
-                  khk = kh*(0.5_wp*(ebt_struct(iw, j, ka) + ebt_struct(i, j, ka)))
-                  sfn_unlim = gm_block_below_bed(-(khk*dy_cu(i, j))*slope, &
-                                                 eL(k), eL(k - 1), eR(1), eR(k), eR(k - 1), eL(1))
-               else
-                  sfn_unlim = gm_block_below_bed(-(kh*dy_cu(i, j))*slope, &
-                                                 eL(k), eL(k - 1), eR(1), eR(k), eR(k - 1), eL(1))
-               end if
-            end if
-            if (uhtot <= 0.0_wp) then
-               h_frac_d = gm_h_frac(havL(kb), rsumL(kb))
-            else
-               h_frac_d = gm_h_frac(havR(kb), rsumR(kb))
-            end if
-            sfn_safe = uhtot*(1.0_wp - h_frac_d)
-            sfn_est = (sfn_unlim + s2r*sfn_safe)/(1.0_wp + s2r)
-            ! Mass above interface Kr bounds the streamfunction.
-            sfn_in_h = min(max(sfn_est, -rsumL(ka)), rsumR(ka))
-            uhd_k = max(min(sfn_in_h - uhtot, havL(kb)), -havR(kb))
-            uhD(i, j, kb) = uhd_k
-            uhtot = uhtot + uhd_k
-         end do
-         ! Top BC (Sfn=0 above the topmost open layer, `nz` without closed
-         ! faces): close the column so Sum=0.  No open layer ⇒ all zero.
-         if (ktop > 0) uhD(i, j, ktop) = -uhtot
       end do
-   end subroutine gm_column_x
 
-   pure subroutine gm_column_y(nx, ny, nz, i_smax2, i4dt, use_open, &
-                               dx_cv, areaT, h_layer, bathy, slope_y, khth_v, open_v, vhD, &
-                               use_struct, ebt_struct, &
-                               use_fgnv, fgnv_filter_scale, n2_floor, cg1, n2_v)
-      !! v-face GM column recurrence — mirror of `gm_column_x` with the
-      !! v-stagger.  Interior v-face (j=2..ny) pairs columns js=j-1 (south)
-      !! and j (north).  See `gm_column_x` for the open-column (`use_open`)
-      !! rule and the MOM6 `nk_linear` divergence note.
-      integer, intent(in) :: nx, ny, nz
-      real(wp), intent(in) :: i_smax2, i4dt
-      real(wp), intent(in) :: dx_cv(nx, ny + 1)
-      real(wp), intent(in) :: areaT(nx, ny)
-      real(wp), intent(in) :: h_layer(nx, ny, nz)
-      real(wp), intent(in) :: bathy(nx, ny)
-      real(wp), intent(in) :: slope_y(nx, ny + 1, nz + 1)
-      real(wp), intent(in) :: khth_v(nx, ny + 1)
-      logical, intent(in) :: use_open
-      real(wp), intent(in) :: open_v(nx, ny + 1, nz)
-      real(wp), intent(inout) :: vhD(nx, ny + 1, nz)
-      logical, intent(in) :: use_struct
-      logical, intent(in) :: use_fgnv
-      real(wp), intent(in) :: fgnv_filter_scale, n2_floor
-      real(wp), intent(in) :: cg1(nx, ny)
-      real(wp), intent(in) :: n2_v(nx, ny + 1, nz + 1)
-      real(wp), intent(in) :: ebt_struct(nx, ny, nz)
-         !! v-face twin of the `gm_column_x` structure field.
-
-      integer :: i, j, k, js, ka, kb, ktop
-      real(wp) :: havS(NZ_STACK_MAX), havN(NZ_STACK_MAX)
-      real(wp) :: rsumS(NZ_STACK_MAX + 1), rsumN(NZ_STACK_MAX + 1)
-      real(wp) :: eS(NZ_STACK_MAX + 1), eN(NZ_STACK_MAX + 1)
-      logical :: ok(NZ_STACK_MAX)
-      real(wp) :: vhtot, slope, s2r, sfn_unlim, sfn_safe, sfn_est, sfn_in_h
-      real(wp) :: h_frac_d, vhd_k, kh, khk
-      real(wp) :: hh(NZ_STACK_MAX), n2k(NZ_STACK_MAX + 1)
-      real(wp) :: psiu(NZ_STACK_MAX + 1), psis(NZ_STACK_MAX + 1)
-      real(wp) :: cgf, c2
-      logical :: fg
-
-      do concurrent(j=2:ny, i=1:nx) &
-         local(k, js, ka, kb, ktop, havS, havN, rsumS, rsumN, eS, eN, ok, vhtot, slope, &
-               s2r, sfn_unlim, sfn_safe, sfn_est, sfn_in_h, h_frac_d, vhd_k, kh, khk, &
-               hh, n2k, psiu, psis, cgf, c2, fg)
-         js = j - 1
-         kh = khth_v(i, j)
-         eS(1) = -bathy(i, js)
-         eN(1) = -bathy(i, j)
-         do k = 1, nz
-            eS(k + 1) = eS(k) + h_layer(i, js, k)
-            eN(k + 1) = eN(k) + h_layer(i, j, k)
-         end do
-
-         do k = 1, nz
-            ok(k) = .true.
-         end do
-         if (use_open) then
-            do k = 1, nz
-               ok(k) = open_v(i, j, k) > 0.5_wp .and. &
-                       rdb_vl_is_live(h_layer(i, js, k)) .and. &
-                       rdb_vl_is_live(h_layer(i, j, k))
-            end do
+      ! Cumulative availability from the SURFACE down:
+      ! rsum(k) = Sum_{k'=k}^{nz} h_avail(k') (mass above interface k).
+      ! A layer outside the open column has nothing available here.
+      wsl(1, G_RSL, nz + 1) = 0.0_wp
+      wsl(1, G_RSR, nz + 1) = 0.0_wp
+      !$acc loop seq
+      do k = nz, 1, -1
+         if (gm_face_ok(use_open, open_f(a, b, k), h_layer(il, jl, k), h_layer(ir, jr, k))) then
+            hav_l = gm_hav(i4dt, areaT(il, jl), h_layer(il, jl, k))
+            hav_r = gm_hav(i4dt, areaT(ir, jr), h_layer(ir, jr, k))
+         else
+            hav_l = 0.0_wp
+            hav_r = 0.0_wp
          end if
-         ktop = 0
-         do k = nz, 1, -1
-            if (ok(k)) then
-               ktop = k
-               exit
-            end if
-         end do
-
-         rsumS(nz + 1) = 0.0_wp
-         rsumN(nz + 1) = 0.0_wp
-         do k = nz, 1, -1
-            if (ok(k)) then
-               havS(k) = max(i4dt*areaT(i, js)*(h_layer(i, js, k) - H_VANISHED), 0.0_wp)
-               havN(k) = max(i4dt*areaT(i, j)*(h_layer(i, j, k) - H_VANISHED), 0.0_wp)
-            else
-               havS(k) = 0.0_wp
-               havN(k) = 0.0_wp
-            end if
-            rsumS(k) = rsumS(k + 1) + havS(k)
-            rsumN(k) = rsumN(k + 1) + havN(k)
-         end do
-
-         ! FGNV: replace the local streamfunction by the BVP solution on the
-         ! open column (interfaces 2..ktop; zero at the bed and above ktop).
-         ! `psiu` is built from the SAME per-interface diffusivity as the
-         ! local form (`khk` under the EBT structure, else `kh`).
-         fg = .false.
-         if (use_fgnv .and. ktop >= 2) then
-            cgf = 0.5_wp*(cg1(i, js) + cg1(i, j))
-            if (.not. ieee_is_finite(cgf)) cgf = 0.0_wp
-            c2 = fgnv_filter_scale*cgf*cgf
-            fg = .true.
-            do k = 1, ktop
-               hh(k) = max(2.0_wp*h_layer(i, js, k)*h_layer(i, j, k)/ &
-                           (h_layer(i, js, k) + h_layer(i, j, k) + H_DIV_EPS), H_VANISHED)
-            end do
-            psiu(1) = 0.0_wp
-            psiu(ktop + 1) = 0.0_wp
-            n2k(1) = n2_floor
-            n2k(ktop + 1) = n2_floor
-            do k = 2, ktop
-               slope = slope_y(i, j, k)
-               if (.not. ieee_is_finite(slope)) slope = 0.0_wp
-               if (use_struct) then
-                  khk = kh*(0.5_wp*(ebt_struct(i, js, k) + ebt_struct(i, j, k)))
-                  psiu(k) = gm_block_below_bed(-(khk*dx_cv(i, j))*slope, &
-                                               eS(k), eS(k - 1), eN(1), eN(k), eN(k - 1), eS(1))
-               else
-                  psiu(k) = gm_block_below_bed(-(kh*dx_cv(i, j))*slope, &
-                                               eS(k), eS(k - 1), eN(1), eN(k), eN(k - 1), eS(1))
-               end if
-               n2k(k) = gm_fgnv_n2(n2_v(i, j, k), n2_floor)
-            end do
-            call gm_fgnv_solve_column(ktop, c2, 1.0_wp + fgnv_filter_scale, hh, n2k, psiu, psis)
-         end if
-
-         vhtot = 0.0_wp
-         vhD(i, j, nz) = 0.0_wp
-         do k = 2, nz
-            ka = k
-            kb = k - 1
-            if (.not. ok(kb) .or. kb >= ktop) then
-               vhD(i, j, kb) = 0.0_wp
-               cycle
-            end if
-            slope = slope_y(i, j, k)
-            if (.not. ieee_is_finite(slope)) slope = 0.0_wp
-            s2r = slope*slope*i_smax2
-            if (fg) then
-               sfn_unlim = psis(k)
-            else
-               if (use_struct) then
-                  khk = kh*(0.5_wp*(ebt_struct(i, js, ka) + ebt_struct(i, j, ka)))
-                  sfn_unlim = gm_block_below_bed(-(khk*dx_cv(i, j))*slope, &
-                                                 eS(k), eS(k - 1), eN(1), eN(k), eN(k - 1), eS(1))
-               else
-                  sfn_unlim = gm_block_below_bed(-(kh*dx_cv(i, j))*slope, &
-                                                 eS(k), eS(k - 1), eN(1), eN(k), eN(k - 1), eS(1))
-               end if
-            end if
-            if (vhtot <= 0.0_wp) then
-               h_frac_d = gm_h_frac(havS(kb), rsumS(kb))
-            else
-               h_frac_d = gm_h_frac(havN(kb), rsumN(kb))
-            end if
-            sfn_safe = vhtot*(1.0_wp - h_frac_d)
-            sfn_est = (sfn_unlim + s2r*sfn_safe)/(1.0_wp + s2r)
-            sfn_in_h = min(max(sfn_est, -rsumS(ka)), rsumN(ka))
-            vhd_k = max(min(sfn_in_h - vhtot, havS(kb)), -havN(kb))
-            vhD(i, j, kb) = vhd_k
-            vhtot = vhtot + vhd_k
-         end do
-         if (ktop > 0) vhD(i, j, ktop) = -vhtot
+         wsl(1, G_RSL, k) = wsl(1, G_RSL, k + 1) + hav_l
+         wsl(1, G_RSR, k) = wsl(1, G_RSR, k + 1) + hav_r
       end do
-   end subroutine gm_column_y
+
+      ! FGNV: replace the local streamfunction by the BVP solution on the
+      ! open column (interfaces 2..ktop; zero at the bed and above ktop).
+      ! `psiu` is built from the SAME per-interface diffusivity as the
+      ! local form (`khk` under the EBT structure, else `kh`).
+      fg = .false.
+      if (use_fgnv .and. ktop >= 2) then
+         cgf = 0.5_wp*(cg1(il, jl) + cg1(ir, jr))
+         if (.not. ieee_is_finite(cgf)) cgf = 0.0_wp
+         c2 = fgnv_filter_scale*cgf*cgf
+         fg = .true.
+         !$acc loop seq
+         do k = 1, ktop
+            wsl(1, G_HH, k) = max(2.0_wp*h_layer(il, jl, k)*h_layer(ir, jr, k)/ &
+                                  (h_layer(il, jl, k) + h_layer(ir, jr, k) + H_DIV_EPS), H_VANISHED)
+         end do
+         wsl(1, G_PSIU, 1) = 0.0_wp
+         wsl(1, G_PSIU, ktop + 1) = 0.0_wp
+         wsl(1, G_N2K, 1) = n2_floor
+         wsl(1, G_N2K, ktop + 1) = n2_floor
+         !$acc loop seq
+         do k = 2, ktop
+            slp = slope(a, b, k)
+            if (.not. ieee_is_finite(slp)) slp = 0.0_wp
+            if (use_struct) then
+               khk = kh*(0.5_wp*(ebt_struct(il, jl, k) + ebt_struct(ir, jr, k)))
+               wsl(1, G_PSIU, k) = gm_block_below_bed(-(khk*dl(a, b))*slp, &
+                                                      e_int(il, jl, k), e_int(il, jl, k - 1), &
+                                                      e_int(ir, jr, 1), e_int(ir, jr, k), &
+                                                      e_int(ir, jr, k - 1), e_int(il, jl, 1))
+            else
+               wsl(1, G_PSIU, k) = gm_block_below_bed(-(kh*dl(a, b))*slp, &
+                                                      e_int(il, jl, k), e_int(il, jl, k - 1), &
+                                                      e_int(ir, jr, 1), e_int(ir, jr, k), &
+                                                      e_int(ir, jr, k - 1), e_int(il, jl, 1))
+            end if
+            wsl(1, G_N2K, k) = gm_fgnv_n2(n2_f(a, b, k), n2_floor)
+         end do
+         call gm_fgnv_solve_column_l(GM_LD, ktop, c2, 1.0_wp + fgnv_filter_scale, &
+                                     wsl(1, G_HH, 1), wsl(1, G_N2K, 1), wsl(1, G_PSIU, 1), &
+                                     wsl(1, G_PSIS, 1), wsl(1, G_CP, 1), wsl(1, G_DP, 1))
+      end if
+
+      ! Sweep interior interfaces bed-most (Kr=2) -> surface-most (Kr=nz).
+      uhtot = 0.0_wp
+      uh(a, b, nz) = 0.0_wp
+      !$acc loop seq
+      do k = 2, nz       ! k is the interface index Kr
+         ka = k           ! layer above interface (surface side)
+         kb = k - 1       ! layer below interface (bed side) -> uh(kb)
+         if (.not. gm_face_ok(use_open, open_f(a, b, kb), h_layer(il, jl, kb), &
+                              h_layer(ir, jr, kb)) .or. kb >= ktop) then
+            ! Outside the open column, or its top layer (closed below):
+            ! no transport, Sfn carried unchanged across it.
+            uh(a, b, kb) = 0.0_wp
+            cycle
+         end if
+         slp = slope(a, b, k)
+         ! NaN-safe: a non-finite slope must not reach the min/max
+         ! limiters below (they launder NaN into a bound, CLAUDE.md).
+         if (.not. ieee_is_finite(slp)) slp = 0.0_wp
+         s2r = slp*slp*i_smax2
+         if (fg) then
+            sfn_unlim = wsl(1, G_PSIS, k)
+         else
+            if (use_struct) then
+               khk = kh*(0.5_wp*(ebt_struct(il, jl, ka) + ebt_struct(ir, jr, ka)))
+               sfn_unlim = gm_block_below_bed(-(khk*dl(a, b))*slp, &
+                                              e_int(il, jl, k), e_int(il, jl, k - 1), &
+                                              e_int(ir, jr, 1), e_int(ir, jr, k), &
+                                              e_int(ir, jr, k - 1), e_int(il, jl, 1))
+            else
+               sfn_unlim = gm_block_below_bed(-(kh*dl(a, b))*slp, &
+                                              e_int(il, jl, k), e_int(il, jl, k - 1), &
+                                              e_int(ir, jr, 1), e_int(ir, jr, k), &
+                                              e_int(ir, jr, k - 1), e_int(il, jl, 1))
+            end if
+         end if
+         ! Layer kb is in the open column here, so its availability is the plain cap.
+         hav_l = gm_hav(i4dt, areaT(il, jl), h_layer(il, jl, kb))
+         hav_r = gm_hav(i4dt, areaT(ir, jr), h_layer(ir, jr, kb))
+         if (uhtot <= 0.0_wp) then
+            h_frac_d = gm_h_frac(hav_l, wsl(1, G_RSL, kb))
+         else
+            h_frac_d = gm_h_frac(hav_r, wsl(1, G_RSR, kb))
+         end if
+         sfn_safe = uhtot*(1.0_wp - h_frac_d)
+         sfn_est = (sfn_unlim + s2r*sfn_safe)/(1.0_wp + s2r)
+         ! Mass above interface Kr bounds the streamfunction.
+         sfn_in_h = min(max(sfn_est, -wsl(1, G_RSL, ka)), wsl(1, G_RSR, ka))
+         uhd_k = max(min(sfn_in_h - uhtot, hav_l), -hav_r)
+         uh(a, b, kb) = uhd_k
+         uhtot = uhtot + uhd_k
+      end do
+      ! Top BC (Sfn=0 above the topmost open layer, `nz` without closed
+      ! faces): close the column so Sum=0.  No open layer ⇒ all zero.
+      if (ktop > 0) uh(a, b, ktop) = -uhtot
+   end subroutine gm_face_column
 
    pure function gm_fgnv_n2(n2, n2_floor) result(nf)
       !$acc routine seq
@@ -984,6 +996,22 @@ contains
    end function gm_fgnv_n2
 
    pure subroutine gm_fgnv_solve_column(nl, c2, gain, h, n2, psi_unlim, psi)
+      !! Ferrari, Griffies, Nurser & Vallis (2010) streamfunction column
+      !! solve on plain columns (host entry; the face kernel calls the
+      !! lane-strided core `gm_fgnv_solve_column_l` with workspace columns).
+      !! See the core for the discretisation.
+      integer, intent(in) :: nl
+      real(wp), intent(in) :: c2, gain
+      real(wp), intent(in) :: h(nl)
+      real(wp), intent(in) :: n2(nl + 1)
+      real(wp), intent(in) :: psi_unlim(nl + 1)
+      real(wp), intent(out) :: psi(nl + 1)
+      real(wp) :: cp(max(nl, 1)), dp(max(nl, 1))
+
+      call gm_fgnv_solve_column_l(1, nl, c2, gain, h, n2, psi_unlim, psi, cp, dp)
+   end subroutine gm_fgnv_solve_column
+
+   pure subroutine gm_fgnv_solve_column_l(ld, nl, c2, gain, h, n2, psi_unlim, psi, cp, dp)
       !$acc routine seq
       !! Ferrari, Griffies, Nurser & Vallis (2010) streamfunction column
       !! solve.  Interfaces `K = 1..nl+1` are numbered bed -> surface
@@ -1000,43 +1028,49 @@ contains
       !! (capped) limit is unchanged.  `h` must already be floored
       !! (`H_VANISHED`) and `n2` floored positive; `c2 >= 0` is the squared
       !! filter speed (`c2 = 0` returns `psi = gain*psi_unlim` exactly, no
-      !! solve).  `nl <= NZ_STACK_MAX`.
+      !! solve).  Every array is one column of stride `ld` (`GM_LD` in the
+      !! face kernel, 1 for a plain column), indexed `x(1, k)`; `cp`, `dp`
+      !! are the Thomas sweep's scratch.
+      integer, intent(in) :: ld
       integer, intent(in) :: nl
       real(wp), intent(in) :: c2, gain
-      real(wp), intent(in) :: h(nl)
-      real(wp), intent(in) :: n2(nl + 1)
-      real(wp), intent(in) :: psi_unlim(nl + 1)
-      real(wp), intent(out) :: psi(nl + 1)
+      real(wp), intent(in) :: h(ld, nl)
+      real(wp), intent(in) :: n2(ld, nl + 1)
+      real(wp), intent(in) :: psi_unlim(ld, nl + 1)
+      real(wp), intent(out) :: psi(ld, nl + 1)
+      real(wp), intent(inout) :: cp(ld, nl), dp(ld, nl)
 
-      real(wp) :: cp(NZ_STACK_MAX), dp(NZ_STACK_MAX)
       real(wp) :: lo, up, dz, dg, den
       integer :: k
 
-      psi(1) = 0.0_wp
-      psi(nl + 1) = 0.0_wp
+      psi(1, 1) = 0.0_wp
+      psi(1, nl + 1) = 0.0_wp
       if (nl < 2) return
       if (c2 <= 0.0_wp) then
+         !$acc loop seq
          do k = 2, nl
-            psi(k) = gain*psi_unlim(k)
+            psi(1, k) = gain*psi_unlim(1, k)
          end do
          return
       end if
-      cp(1) = 0.0_wp
-      dp(1) = 0.0_wp
+      cp(1, 1) = 0.0_wp
+      dp(1, 1) = 0.0_wp
+      !$acc loop seq
       do k = 2, nl
-         dz = 0.5_wp*(h(k - 1) + h(k))
-         lo = c2/h(k - 1)
-         up = c2/h(k)
-         dg = lo + up + n2(k)*dz
-         den = dg + lo*cp(k - 1)
-         cp(k) = -up/den
-         dp(k) = (n2(k)*dz*gain*psi_unlim(k) + lo*dp(k - 1))/den
+         dz = 0.5_wp*(h(1, k - 1) + h(1, k))
+         lo = c2/h(1, k - 1)
+         up = c2/h(1, k)
+         dg = lo + up + n2(1, k)*dz
+         den = dg + lo*cp(1, k - 1)
+         cp(1, k) = -up/den
+         dp(1, k) = (n2(1, k)*dz*gain*psi_unlim(1, k) + lo*dp(1, k - 1))/den
       end do
-      psi(nl) = dp(nl)
+      psi(1, nl) = dp(1, nl)
+      !$acc loop seq
       do k = nl - 1, 2, -1
-         psi(k) = dp(k) - cp(k)*psi(k + 1)
+         psi(1, k) = dp(1, k) - cp(1, k)*psi(1, k + 1)
       end do
-   end subroutine gm_fgnv_solve_column
+   end subroutine gm_fgnv_solve_column_l
 
    pure function gm_block_below_bed(sfn, e_top_l, e_bot_l, bed_r, e_top_r, e_bot_r, bed_l) &
       result(sfn_b)
@@ -1200,19 +1234,22 @@ contains
       if (metrics%use_closed_faces) then
          call gm_work_source_impl(nx, ny, nz, eos, this%rho0, .true., metrics%areaT, &
                                   ms%h_layer, slopes%bathy, slopes%t_fill, slopes%s_fill, &
-                                  this%uhD, this%vhD, metrics%open_u, metrics%open_v, this%gm_src)
+                                  this%uhD, this%vhD, metrics%open_u, metrics%open_v, this%gm_src, &
+                                  this%e_int)
       else
          call gm_work_source_impl(nx, ny, nz, eos, this%rho0, .false., metrics%areaT, &
                                   ms%h_layer, slopes%bathy, slopes%t_fill, slopes%s_fill, &
-                                  this%uhD, this%vhD, slopes%slope_x, slopes%slope_y, this%gm_src)
+                                  this%uhD, this%vhD, slopes%slope_x, slopes%slope_y, this%gm_src, &
+                                  this%e_int)
       end if
    end subroutine gm_work_source
 
    subroutine gm_work_source_impl(nx, ny, nz, eos, rho0, use_open, areaT, h_layer, bathy, &
-                                  t_fill, s_fill, uhD, vhD, open_u, open_v, gm_src)
+                                  t_fill, s_fill, uhD, vhD, open_u, open_v, gm_src, e_int)
       !! Flat-impl: `gm_src(i,j) = (1/2A) (W_u(i) + W_u(i+1) + W_v(j) + W_v(j+1))`
       !! (W m^-2), each face's work from `gm_work_face`.  A face is shared by
-      !! its two cells, hence the 1/2.  Wall faces carry no transport.
+      !! its two cells, hence the 1/2.  Wall faces carry no transport.  `e_int`
+      !! is scratch: the interface heights of the current `h_layer`.
       integer, intent(in) :: nx, ny, nz
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: rho0
@@ -1228,59 +1265,41 @@ contains
          !! Per-layer u-face open mask, read only when `use_open`.
       real(wp), intent(in) :: open_v(nx, ny + 1, nz)
       real(wp), intent(out) :: gm_src(nx, ny)
+      real(wp), intent(out) :: e_int(nx, ny, nz + 1)
 
-      integer :: i, j, k
+      integer :: i, j
       real(wp) :: wsum
-      real(wp) :: uc(NZ_STACK_MAX), oc(NZ_STACK_MAX)
 
-      do concurrent(j=1:ny, i=1:nx) local(k, wsum, uc, oc)
+      call gm_interface_heights(nx, ny, nz, bathy, h_layer, e_int)
+      do concurrent(j=1:ny, i=1:nx) local(wsum)
          wsum = 0.0_wp
          if (i >= 2) then               ! west face, columns (i-1, i)
-            do k = 1, nz
-               uc(k) = uhD(i, j, k)
-               oc(k) = 1.0_wp
-               if (use_open) oc(k) = open_u(i, j, k)
-            end do
-            wsum = wsum + gm_work_face(nx, ny, nz, eos, rho0, h_layer, bathy, t_fill, s_fill, &
-                                       i - 1, j, i, j, uc, oc, use_open)
+            wsum = wsum + gm_work_face(nx, ny, nz, nx + 1, ny, eos, rho0, h_layer, e_int, t_fill, &
+                                       s_fill, i - 1, j, i, j, uhD, open_u, i, j, use_open)
          end if
          if (i + 1 <= nx) then          ! east face, columns (i, i+1)
-            do k = 1, nz
-               uc(k) = uhD(i + 1, j, k)
-               oc(k) = 1.0_wp
-               if (use_open) oc(k) = open_u(i + 1, j, k)
-            end do
-            wsum = wsum + gm_work_face(nx, ny, nz, eos, rho0, h_layer, bathy, t_fill, s_fill, &
-                                       i, j, i + 1, j, uc, oc, use_open)
+            wsum = wsum + gm_work_face(nx, ny, nz, nx + 1, ny, eos, rho0, h_layer, e_int, t_fill, &
+                                       s_fill, i, j, i + 1, j, uhD, open_u, i + 1, j, use_open)
          end if
          if (j >= 2) then               ! south face, columns (j-1, j)
-            do k = 1, nz
-               uc(k) = vhD(i, j, k)
-               oc(k) = 1.0_wp
-               if (use_open) oc(k) = open_v(i, j, k)
-            end do
-            wsum = wsum + gm_work_face(nx, ny, nz, eos, rho0, h_layer, bathy, t_fill, s_fill, &
-                                       i, j - 1, i, j, uc, oc, use_open)
+            wsum = wsum + gm_work_face(nx, ny, nz, nx, ny + 1, eos, rho0, h_layer, e_int, t_fill, &
+                                       s_fill, i, j - 1, i, j, vhD, open_v, i, j, use_open)
          end if
          if (j + 1 <= ny) then          ! north face, columns (j, j+1)
-            do k = 1, nz
-               uc(k) = vhD(i, j + 1, k)
-               oc(k) = 1.0_wp
-               if (use_open) oc(k) = open_v(i, j + 1, k)
-            end do
-            wsum = wsum + gm_work_face(nx, ny, nz, eos, rho0, h_layer, bathy, t_fill, s_fill, &
-                                       i, j, i, j + 1, uc, oc, use_open)
+            wsum = wsum + gm_work_face(nx, ny, nz, nx, ny + 1, eos, rho0, h_layer, e_int, t_fill, &
+                                       s_fill, i, j, i, j + 1, vhD, open_v, i, j + 1, use_open)
          end if
          gm_src(i, j) = 0.5_wp*wsum/areaT(i, j)
       end do
    end subroutine gm_work_source_impl
 
-   pure function gm_work_face(nx, ny, nz, eos, rho0, h_layer, bathy, t_fill, s_fill, &
-                              il, jl, ir, jr, uhf, opf, use_open) result(w)
+   pure function gm_work_face(nx, ny, nz, nfx, nfy, eos, rho0, h_layer, e_int, t_fill, s_fill, &
+                              il, jl, ir, jr, uh, op, fa, fb, use_open) result(w)
       !$acc routine seq
-      !! Potential-energy release rate (W) of the bolus transports `uhf(k)`
-      !! (m^3/s, positive from column L to column R, bottom-up layers)
-      !! through one face.  Boussinesq PE per area is
+      !! Potential-energy release rate (W) of the bolus transports
+      !! `uhf(k) = uh(fa, fb, k)` (m^3/s, positive from column L to column R,
+      !! bottom-up layers) through one face (`uh`/`op` are the u- or v-face
+      !! arrays, `(nfx, nfy)`).  Boussinesq PE per area is
       !! `g Sum_k rho_k (e_{k+1}^2 - e_k^2)/2`, `e` the geopotential interface
       !! height (surface datum z = 0, bed at `-bathy`).  The layer mass flux
       !! `uhD_k` moves the interfaces (`de_K/dt = div U_K`, `U_K = Sum_{k>=K}
@@ -1298,44 +1317,42 @@ contains
       !! differences use `drho/dT`, `drho/dS` at the face-mean T/S and the
       !! hydrostatic pressure of the point (`rho0 g` times the water above),
       !! as the slope builder does.  Layer sweep runs surface -> bed.
-      integer, intent(in) :: nx, ny, nz, il, jl, ir, jr
+      integer, intent(in) :: nx, ny, nz, nfx, nfy, il, jl, ir, jr, fa, fb
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: rho0
       real(wp), intent(in) :: h_layer(nx, ny, nz)
-      real(wp), intent(in) :: bathy(nx, ny)
+      real(wp), intent(in) :: e_int(nx, ny, nz + 1)
+         !! Interface heights (`gm_interface_heights`), `el`/`er` below.
       real(wp), intent(in) :: t_fill(nx, ny, nz)
       real(wp), intent(in) :: s_fill(nx, ny, nz)
-      real(wp), intent(in) :: uhf(nz)
-      real(wp), intent(in) :: opf(nz)
+      real(wp), intent(in) :: uh(nfx, nfy, nz)
+      real(wp), intent(in) :: op(nfx, nfy, nz)
+         !! Face open mask, read only when `use_open`.
       logical, intent(in) :: use_open
       real(wp) :: w
 
       integer :: k
-      real(wp) :: el(NZ_STACK_MAX + 1), er(NZ_STACK_MAX + 1)
       real(wp) :: ubig, p, tm, sm, rho, dsv_dt, dsv_ds, drdt, drds
-      real(wp) :: drl, drr, drho_layer, ebar
-
-      el(1) = -bathy(il, jl)
-      er(1) = -bathy(ir, jr)
-      do k = 1, nz
-         el(k + 1) = el(k) + h_layer(il, jl, k)
-         er(k + 1) = er(k) + h_layer(ir, jr, k)
-      end do
+      real(wp) :: drl, drr, drho_layer, ebar, uhk
 
       w = 0.0_wp
       ubig = 0.0_wp
+      !$acc loop seq
       do k = nz, 1, -1
-         if (uhf(k) /= 0.0_wp) then
+         uhk = uh(fa, fb, k)
+         if (uhk /= 0.0_wp) then
             ! Layer term at the layer-mid pressure and face-mean T/S.
             ! Same hydrostatic pressure as the slope builder's
             ! `pressure_above_x/y` (`rho0 g` times the water above, face
             ! mean), here at the layer MIDPOINT and written from the
-            ! interface heights `el/er` this function already holds.  Kept
+            ! interface heights `e_int` this function reads.  Kept
             ! inline, not shared: the slope builder sums `h` from the
             ! surface, and routing it through one helper would re-associate
             ! its default-path arithmetic.  Keep the two in step.
-            p = 0.5_wp*GRAVITY*rho0*((el(nz + 1) - 0.5_wp*(el(k) + el(k + 1))) + &
-                                     (er(nz + 1) - 0.5_wp*(er(k) + er(k + 1))))
+            p = 0.5_wp*GRAVITY*rho0*((e_int(il, jl, nz + 1) &
+                                      - 0.5_wp*(e_int(il, jl, k) + e_int(il, jl, k + 1))) + &
+                                     (e_int(ir, jr, nz + 1) &
+                                      - 0.5_wp*(e_int(ir, jr, k) + e_int(ir, jr, k + 1))))
             tm = 0.5_wp*(t_fill(il, jl, k) + t_fill(ir, jr, k))
             sm = 0.5_wp*(s_fill(il, jl, k) + s_fill(ir, jr, k))
             call eos_density_specvol_derivs(eos, tm, sm, p, rho, dsv_dt, dsv_ds)
@@ -1343,14 +1360,16 @@ contains
             drds = -(rho*rho)*dsv_ds
             drho_layer = drdt*(t_fill(ir, jr, k) - t_fill(il, jl, k)) + &
                          drds*(s_fill(ir, jr, k) - s_fill(il, jl, k))
-            ebar = 0.25_wp*((el(k) + el(k + 1)) + (er(k) + er(k + 1)))
-            w = w + GRAVITY*uhf(k)*drho_layer*ebar
+            ebar = 0.25_wp*((e_int(il, jl, k) + e_int(il, jl, k + 1)) + &
+                            (e_int(ir, jr, k) + e_int(ir, jr, k + 1)))
+            w = w + GRAVITY*uhk*drho_layer*ebar
          end if
-         ubig = ubig + uhf(k)          ! transport above interface K = k
+         ubig = ubig + uhk             ! transport above interface K = k
          if (k >= 2 .and. ubig /= 0.0_wp) then
-            if ((.not. use_open) .or. (opf(k) > 0.0_wp .and. opf(k - 1) > 0.0_wp)) then
+            if (gm_work_open(use_open, op(fa, fb, k), op(fa, fb, k - 1))) then
                ! Interface term: kb = k-1 below, ka = k above.
-               p = 0.5_wp*GRAVITY*rho0*((el(nz + 1) - el(k)) + (er(nz + 1) - er(k)))
+               p = 0.5_wp*GRAVITY*rho0*((e_int(il, jl, nz + 1) - e_int(il, jl, k)) + &
+                                        (e_int(ir, jr, nz + 1) - e_int(ir, jr, k)))
                tm = 0.25_wp*((t_fill(il, jl, k) + t_fill(ir, jr, k)) + &
                              (t_fill(il, jl, k - 1) + t_fill(ir, jr, k - 1)))
                sm = 0.25_wp*((s_fill(il, jl, k) + s_fill(ir, jr, k)) + &
@@ -1362,11 +1381,23 @@ contains
                      drds*(s_fill(il, jl, k - 1) - s_fill(il, jl, k))
                drr = drdt*(t_fill(ir, jr, k - 1) - t_fill(ir, jr, k)) + &
                      drds*(s_fill(ir, jr, k - 1) - s_fill(ir, jr, k))
-               w = w + GRAVITY*ubig*(drr*er(k) - drl*el(k))
+               w = w + GRAVITY*ubig*(drr*e_int(ir, jr, k) - drl*e_int(il, jl, k))
             end if
          end if
       end do
    end function gm_work_face
+
+   pure function gm_work_open(use_open, op_ka, op_kb) result(open)
+      !$acc routine seq
+      !! The interface between layers `kb` (below) and `ka` (above) carries the
+      !! interface term: always without closed faces, else when both face
+      !! layers are open.
+      logical, intent(in) :: use_open
+      real(wp), intent(in) :: op_ka, op_kb
+      logical :: open
+      open = .true.
+      if (use_open) open = op_ka > 0.0_wp .and. op_kb > 0.0_wp
+   end function gm_work_open
 
    pure function ocean_gm_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the GM slot
@@ -1378,7 +1409,9 @@ contains
                + arr_bytes(this%khth_v) &
                + arr_bytes(this%uhD) &
                + arr_bytes(this%vhD) &
-               + arr_bytes(this%gm_src)
+               + arr_bytes(this%gm_src) &
+               + arr_bytes(this%e_int) &
+               + arr_bytes(this%ws)
    end function ocean_gm_bytes
 
 #include "rdb_vanished_layer.inc"

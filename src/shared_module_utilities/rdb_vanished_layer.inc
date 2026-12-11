@@ -46,9 +46,8 @@
 !   The FV-lite / FV-Wright `rho_face*dz_centre` correction has the same
 !   hazard and is not yet ported.
 !
-! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`
-! (and `NZ_STACK_MAX` if it includes the column procedures; `rdb_vl_column_conc_l`
-! itself needs no `NZ_STACK_MAX`).  Everything here
+! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`.
+! Everything here
 ! is `pure` and device-callable.
 !
 ! Do NOT add state, logging, or anything impure to this file.
@@ -109,11 +108,11 @@
       !! substitution on a plain column.  Same body, same bits.
       integer, intent(in) :: nz
          !! Number of layers in the column; `k = 1` is the bed.
-      real(wp), intent(in) :: h_col(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_col(nz)
          !! Layer thicknesses (m).
-      real(wp), intent(in) :: c_in(NZ_STACK_MAX)
+      real(wp), intent(in) :: c_in(nz)
          !! Stored layer concentration.
-      real(wp), intent(out) :: c_col(NZ_STACK_MAX)
+      real(wp), intent(out) :: c_col(nz)
          !! Layer concentration with fillers replaced by their donor's.
       call rdb_vl_column_conc_l(1, nz, h_col(1), c_in(1), c_col(1))
    end subroutine rdb_vl_column_conc

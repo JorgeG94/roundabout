@@ -100,11 +100,11 @@ module rdb_constants
 #endif
    integer, parameter :: NZ_STACK_MAX = RDB_NZ_STACK_MAX
       !! Maximum vertical layers for per-column stack workspace inside `do concurrent`.
-      !! Stack arrays in the BPG, GM, wave-speed, min-thickness and diag-remap kernels, and
+      !! Stack arrays in the BPG, wave-speed, min-thickness and diag-remap kernels, and
       !! the scratch of the plain 1-D `rdb_remap_column` / Redi column entry points, are
       !! dimensioned by this constant so the compiler can emit fixed-size thread-local storage on
-      !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), kappa-shear and the Redi kernels no
-      !! longer use it (see `WS_LANES`).
+      !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), kappa-shear, Redi, GM and the slopes'
+      !! vertical fill no longer use it (see `WS_LANES`).
       !!
       !! **The requirement is `NZ_STACK_MAX >= nz + 1`** (see `nz_stack_required`), enforced
       !! fail-loud by `validate_config`. It is kept small because the driver reserves CUDA
@@ -120,7 +120,8 @@ module rdb_constants
    integer, parameter :: WS_LANES = 1
 #endif
       !! Lane width of a WARP-BLOCKED column workspace, the replacement for `NZ_STACK_MAX`-sized
-      !! per-thread arrays (users: `rdb_ocean_kappa_shear`, `rdb_ocean_remap`, `rdb_ocean_redi`).
+      !! per-thread arrays (users: `rdb_ocean_kappa_shear`, `rdb_ocean_remap`, `rdb_ocean_redi`,
+      !! `rdb_ocean_gm`).
       !! A kernel runs `nwork` persistent workers over its columns and keeps their scratch in one
       !! device array
       !! `ws(WS_LANES, nz+1, nslot, nwork/WS_LANES + 1)`: worker `w` owns lane
