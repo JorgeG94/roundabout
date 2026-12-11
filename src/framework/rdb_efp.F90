@@ -396,7 +396,7 @@ contains
        !! `reduction(+:epoison)` across the k-slab and folds it into the running `efp_t%poison`
        !! (`compute_total_h_efp` etc.), so a non-finite summand makes the FINAL total read NaN via
        !! `efp_to_real`, not a plausible finite number, and the console's NaN panic
-       !! (`rdb_console_stats.F90`'s `panic_on_nan`) sees it. `ieee_is_finite` (not a `>=`/`<`
+       !! (`rdb_console_stats.F90`) sees it. `ieee_is_finite` (not a `>=`/`<`
        !! chain) is the guard: a dedicated test not subject to `-fast` reassociation (see the
        !! NaN-blind clamp gotcha in CLAUDE.md).
       !$acc routine seq

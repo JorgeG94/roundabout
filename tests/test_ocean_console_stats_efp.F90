@@ -346,7 +346,7 @@ contains
       !! interior cell of `h_layer` with NaN and asserts the reduced
       !! `compute_total_h_efp` total reads back as NaN via `efp_to_real`
       !! -- never a finite "0.000"-looking value -- so the console's own
-      !! `panic_on_nan` guard (`rdb_console_stats.F90`) actually sees the
+      !! NaN guard (`rdb_console_stats.F90`) actually sees the
       !! poisoned state it is supposed to abort on.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

@@ -257,34 +257,19 @@ contains
          console_stats%report_thermodynamics = cfg%ocean%thermo%enable_thermodynamics
 
          ! Report conservation and ice budgets. This collective runs on all ranks.
-         if (cfl_vtol > 0.0_wp) then
-            call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                            ocean_state%multilayer, &
-                                            t_current, cfg%dt_fixed, n_steps, &
-                                            cfl_vanish_tol=cfl_vtol, &
-                                            heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                            ice_aice=ocean_state%ice%aice, &
-                                            ice_vice=ocean_state%ice%vice, &
-                                            compute_rank=mpi_info%compute_rank, &
-                                            budget_stage_weight= &
-                                            ocean_budget_stage_weight( &
-                                            ocean_state%dyn%split_scheme == &
-                                            SPLIT_SCHEME_PRED_CORR), &
-                                            reproducing_sums=cfg%ocean%diag%reproducing_sums)
-         else
-            call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                            ocean_state%multilayer, &
-                                            t_current, cfg%dt_fixed, n_steps, &
-                                            heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                            ice_aice=ocean_state%ice%aice, &
-                                            ice_vice=ocean_state%ice%vice, &
-                                            compute_rank=mpi_info%compute_rank, &
-                                            budget_stage_weight= &
-                                            ocean_budget_stage_weight( &
-                                            ocean_state%dyn%split_scheme == &
-                                            SPLIT_SCHEME_PRED_CORR), &
-                                            reproducing_sums=cfg%ocean%diag%reproducing_sums)
-         end if
+         call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
+                                         ocean_state%multilayer, &
+                                         t_current, cfg%dt_fixed, n_steps, &
+                                         cfl_vanish_tol=cfl_vtol, &
+                                         heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
+                                         ice_aice=ocean_state%ice%aice, &
+                                         ice_vice=ocean_state%ice%vice, &
+                                         compute_rank=mpi_info%compute_rank, &
+                                         budget_stage_weight= &
+                                         ocean_budget_stage_weight( &
+                                         ocean_state%dyn%split_scheme == &
+                                         SPLIT_SCHEME_PRED_CORR), &
+                                         reproducing_sums=cfg%ocean%diag%reproducing_sums)
 
          if (mpi_info%is_coordinator()) call wall_timer%start()
 
@@ -322,34 +307,19 @@ contains
 
             if (cfg%status_interval > 0.0_wp .and. t_current >= next_status_time) then
                ! Compute status collectively; print on the root rank.
-               if (cfl_vtol > 0.0_wp) then
-                  call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                                  ocean_state%multilayer, &
-                                                  t_current, dt, n_steps, &
-                                                  cfl_vanish_tol=cfl_vtol, &
-                                                  heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                                  ice_aice=ocean_state%ice%aice, &
-                                                  ice_vice=ocean_state%ice%vice, &
-                                                  compute_rank=mpi_info%compute_rank, &
-                                                  budget_stage_weight= &
-                                                  ocean_budget_stage_weight( &
-                                                  ocean_state%dyn%split_scheme == &
-                                                  SPLIT_SCHEME_PRED_CORR), &
-                                                  reproducing_sums=cfg%ocean%diag%reproducing_sums)
-               else
-                  call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                                  ocean_state%multilayer, &
-                                                  t_current, dt, n_steps, &
-                                                  heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                                  ice_aice=ocean_state%ice%aice, &
-                                                  ice_vice=ocean_state%ice%vice, &
-                                                  compute_rank=mpi_info%compute_rank, &
-                                                  budget_stage_weight= &
-                                                  ocean_budget_stage_weight( &
-                                                  ocean_state%dyn%split_scheme == &
-                                                  SPLIT_SCHEME_PRED_CORR), &
-                                                  reproducing_sums=cfg%ocean%diag%reproducing_sums)
-               end if
+               call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
+                                               ocean_state%multilayer, &
+                                               t_current, dt, n_steps, &
+                                               cfl_vanish_tol=cfl_vtol, &
+                                               heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
+                                               ice_aice=ocean_state%ice%aice, &
+                                               ice_vice=ocean_state%ice%vice, &
+                                               compute_rank=mpi_info%compute_rank, &
+                                               budget_stage_weight= &
+                                               ocean_budget_stage_weight( &
+                                               ocean_state%dyn%split_scheme == &
+                                               SPLIT_SCHEME_PRED_CORR), &
+                                               reproducing_sums=cfg%ocean%diag%reproducing_sums)
                call ice_cice_ledger_report(ocean_state, mpi_info%compute_rank)
                ! Sum CFL truncations across ranks.
                block
@@ -389,34 +359,19 @@ contains
                next_status_time = next_status_time + cfg%status_interval
             else if (cfg%status_interval <= 0.0_wp .and. mod(n_steps, 100) == 0) then
                ! Print periodic status collectively.
-               if (cfl_vtol > 0.0_wp) then
-                  call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                                  ocean_state%multilayer, &
-                                                  t_current, dt, n_steps, &
-                                                  cfl_vanish_tol=cfl_vtol, &
-                                                  heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                                  ice_aice=ocean_state%ice%aice, &
-                                                  ice_vice=ocean_state%ice%vice, &
-                                                  compute_rank=mpi_info%compute_rank, &
-                                                  budget_stage_weight= &
-                                                  ocean_budget_stage_weight( &
-                                                  ocean_state%dyn%split_scheme == &
-                                                  SPLIT_SCHEME_PRED_CORR), &
-                                                  reproducing_sums=cfg%ocean%diag%reproducing_sums)
-               else
-                  call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                                  ocean_state%multilayer, &
-                                                  t_current, dt, n_steps, &
-                                                  heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                                  ice_aice=ocean_state%ice%aice, &
-                                                  ice_vice=ocean_state%ice%vice, &
-                                                  compute_rank=mpi_info%compute_rank, &
-                                                  budget_stage_weight= &
-                                                  ocean_budget_stage_weight( &
-                                                  ocean_state%dyn%split_scheme == &
-                                                  SPLIT_SCHEME_PRED_CORR), &
-                                                  reproducing_sums=cfg%ocean%diag%reproducing_sums)
-               end if
+               call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
+                                               ocean_state%multilayer, &
+                                               t_current, dt, n_steps, &
+                                               cfl_vanish_tol=cfl_vtol, &
+                                               heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
+                                               ice_aice=ocean_state%ice%aice, &
+                                               ice_vice=ocean_state%ice%vice, &
+                                               compute_rank=mpi_info%compute_rank, &
+                                               budget_stage_weight= &
+                                               ocean_budget_stage_weight( &
+                                               ocean_state%dyn%split_scheme == &
+                                               SPLIT_SCHEME_PRED_CORR), &
+                                               reproducing_sums=cfg%ocean%diag%reproducing_sums)
                call ice_cice_ledger_report(ocean_state, mpi_info%compute_rank)
                ! Sum CFL truncations across ranks.
                block
@@ -506,12 +461,10 @@ contains
 
    ! Private helper subroutines.
 
-   subroutine print_status_line(step, t, dt, wall, t_end, mass, mean_S, mean_T)
+   subroutine print_status_line(step, t, dt, wall, t_end)
       !! Print status and estimated remaining time.
       integer, intent(in) :: step
       real(wp), intent(in) :: t, dt, wall, t_end
-      real(wp), intent(in), optional :: mass
-      real(wp), intent(in), optional :: mean_S, mean_T
 
       real(wp) :: remaining
       character(len=256) :: line
@@ -522,16 +475,8 @@ contains
          remaining = 0.0_wp
       end if
 
-      if (present(mass) .and. present(mean_S) .and. present(mean_T)) then
-         write (line, "(I9,F14.2,F14.4,ES13.3,F13.4,F13.4,F13.2,F15.2)") &
-            step, t, dt, mass, mean_S, mean_T, wall, remaining
-      else if (present(mass)) then
-         write (line, "(I9,F14.2,F14.4,ES13.3,F13.2,F15.2)") &
-            step, t, dt, mass, wall, remaining
-      else
-         write (line, "(I9,F14.2,F14.4,13X,F13.2,F15.2)") &
-            step, t, dt, wall, remaining
-      end if
+      write (line, "(I9,F14.2,F14.4,13X,F13.2,F15.2)") &
+         step, t, dt, wall, remaining
       call logger%info("  "//trim(line))
    end subroutine print_status_line
 
