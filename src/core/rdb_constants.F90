@@ -100,11 +100,12 @@ module rdb_constants
 #endif
    integer, parameter :: NZ_STACK_MAX = RDB_NZ_STACK_MAX
       !! Maximum vertical layers for per-column stack workspace inside `do concurrent`.
-      !! Stack arrays in the BPG and diag-remap kernels, and
+      !! Stack arrays in the BBL-mixing, tidal-mixing, vdiff-BBL and MLE kernels, and
       !! the scratch of the plain 1-D `rdb_remap_column` / Redi column entry points, are
       !! dimensioned by this constant so the compiler can emit fixed-size thread-local storage on
-      !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), kappa-shear, Redi, GM, the min-thickness
-      !! borrow, the wave speed and the slopes' vertical fill no longer use it (see `WS_LANES`).
+      !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), the RHO / HYCOM density target,
+      !! kappa-shear, Redi, GM, the min-thickness borrow, the wave speed, the diagnostic remaps and
+      !! the slopes' vertical fill no longer use it (see `WS_LANES`).
       !!
       !! **The requirement is `NZ_STACK_MAX >= nz + 1`** (see `nz_stack_required`), enforced
       !! fail-loud by `validate_config`. It is kept small because the driver reserves CUDA
@@ -121,7 +122,8 @@ module rdb_constants
 #endif
       !! Lane width of a WARP-BLOCKED column workspace, the replacement for `NZ_STACK_MAX`-sized
       !! per-thread arrays (users: `rdb_ocean_kappa_shear`, `rdb_ocean_remap`, `rdb_ocean_redi`,
-      !! `rdb_ocean_gm`, `rdb_ocean_min_thickness`, `rdb_ocean_wave_speed`).
+      !! `rdb_ocean_gm`, `rdb_ocean_min_thickness`, `rdb_ocean_wave_speed`, `rdb_ocean_vcoord`,
+      !! `rdb_ocean_diag_fills`).
       !! A kernel runs `nwork` persistent workers over its columns and keeps their scratch in one
       !! device array
       !! `ws(WS_LANES, nz+1, nslot, nwork/WS_LANES + 1)`: worker `w` owns lane

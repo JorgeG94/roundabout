@@ -5009,7 +5009,7 @@ contains
       !! .true. iff a density-coordinate diagnostic selection (global
       !! `vgrid='density'`, or a per-diagnostic `:density`/`:rho` attribute
       !! anywhere in `diags`) has a usable `rho_levels` axis: at least one
-      !! entry, strictly increasing (`invert_density_targets` assumes a
+      !! entry, strictly increasing (`invert_density_targets_l` assumes a
       !! monotone light->dense target list), and within the declared
       !! `MAX_OCEAN_DIAG_Z_LEVELS` array bound.  Unlike sigma/z*, density
       !! bins have no auto-fill, so an unset axis must abort rather than
