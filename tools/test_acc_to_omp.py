@@ -101,6 +101,46 @@ def test_duplicate_declare_target_deduped(tmp_path):
     assert "!$acc routine seq" not in out
 
 
+def test_multiline_present_only_data_region_dropped(tmp_path):
+    # A present-only `!$acc data` whose clauses run over `&` continuations
+    # asserts residency and moves nothing, exactly like the one-line form, so
+    # it must vanish too.  It used to leave `!$omp target data &` + empty
+    # `!$omp& &` lines, which gfortran refuses inside a PURE procedure
+    # (rdb_ice_flux, auto/dc-openmp build).
+    src = ("   pure subroutine z(n, a, b, c)\n"
+           "      integer, intent(in) :: n\n"
+           "      real, intent(inout) :: a(n), b(n), c(n)\n"
+           "      !$acc data present(a) &\n"
+           "      !$acc& present(b) &\n"
+           "      !$acc& present(c)\n"
+           "      a = 0.0\n"
+           "      !$acc end data\n"
+           "   end subroutine z\n")
+    p = tmp_path / "m.F90"
+    p.write_text(src)
+    acc_to_omp.process_file(p, True, Counter(), [], "gpu")
+    out = p.read_text()
+    assert "!$omp target data" not in out
+    assert "!$omp end target data" not in out
+    assert "!$omp&" not in out
+    assert "a = 0.0" in out
+
+
+def test_multiline_data_region_with_map_kept(tmp_path):
+    # Only the present() lines go: a copyin on a continuation line keeps the
+    # region, with no empty continuation left inside it.
+    src = ("      !$acc data present(a) &\n"
+           "      !$acc& copyin(b) &\n"
+           "      !$acc& present(c)\n"
+           "      !$acc end data\n")
+    p = tmp_path / "m.F90"
+    p.write_text(src)
+    acc_to_omp.process_file(p, True, Counter(), [], "gpu")
+    assert p.read_text() == ("      !$omp target data &\n"
+                             "      !$omp& map(to: b)\n"
+                             "      !$omp end target data\n")
+
+
 def test_declare_targets_in_separate_procedures_kept(tmp_path):
     # Two different procedures each get one declare target — the run must reset
     # at the procedure boundary, so BOTH survive.

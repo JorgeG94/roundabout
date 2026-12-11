@@ -262,13 +262,18 @@ def strip_balanced_clause(joined: str, clause_re: re.Pattern) -> tuple[str, int]
 def normalize_continuations(joined: str) -> str:
     """Tidy a converted directive block's continuation lines.
 
-    Drops sentinel-only `!$omp` / `!$omp&` lines (left behind when a strip,
-    e.g. `present(...)`, empties a continuation line down to its sentinel),
-    then removes a now-dangling trailing `&` on the final directive line.
-    A directive block's last line must never end with `&`."""
+    Drops sentinel-only `!$omp` / `!$omp&` lines, and `!$omp& &` lines that
+    carry nothing but the continuation mark (both left behind when a strip,
+    e.g. `present(...)`, empties a continuation line), then removes a
+    now-dangling trailing `&` on the final directive line.  A directive
+    block's last line must never end with `&`.  Without the `!$omp& &` case a
+    multi-line `!$acc data present(...) &` header kept its `&`, so the region
+    escaped `drop_bare_target_data` (which matches a one-line bare head) and
+    reached the compiler as an empty `!$omp target data` -- refused by
+    gfortran inside a PURE procedure."""
     parts = joined.splitlines(keepends=True)
     parts = [p for p in parts
-             if not re.fullmatch(r"[ \t]*!\$omp&?[ \t]*\n?", p, re.IGNORECASE)]
+             if not re.fullmatch(r"[ \t]*!\$omp&?[ \t]*&?[ \t]*\n?", p, re.IGNORECASE)]
     if parts:
         last = parts[-1]
         nl = "\n" if last.endswith("\n") else ""
