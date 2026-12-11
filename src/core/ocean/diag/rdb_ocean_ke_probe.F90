@@ -38,7 +38,7 @@ module rdb_ocean_ke_probe
    use rdb_efp, only: efp_t, efp_carry, efp_to_real, EFP_DIGITS
    use rdb_halo, only: halo_allreduce_efp_list
    use rdb_comm_env, only: comm_env_rank
-   use rdb_ocean_console_stats, only: efp_decompose_impl, efp_summands_guard
+   use rdb_efp, only: efp_decompose_impl, efp_summands_guard
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t

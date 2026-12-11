@@ -39,7 +39,7 @@ module rdb_ocean_sss_restore
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_ocean_console_stats, only: efp_decompose_impl
+   use rdb_efp, only: efp_decompose_impl
    use rdb_efp, only: efp_t, EFP_DIGITS, efp_carry, efp_to_real
    use rdb_halo, only: halo_allreduce_efp_list
    use rdb_teos10_convert, only: sr_from_sp

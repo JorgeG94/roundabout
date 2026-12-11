@@ -12,8 +12,8 @@ module rdb_efp
    !! (`efp_decompose`) is a pure function of the input value, so summing bins (`efp_plus`) is
    !! order-invariant by construction.
    !!
-   !! Host-only, pure arithmetic; depends only on `rdb_constants` (for `wp`) and
-   !! `iso_fortran_env` (no MPI, no grid, no state), so `src/comm/` (`halo_allreduce_efp_list`)
+   !! Pure arithmetic; depends only on `iso_fortran_env` and `pic_logger` (the
+   !! `efp_summands_guard` abort message; no MPI, no grid, no state), so `src/comm/` (`halo_allreduce_efp_list`)
    !! and `rdb_console_stats` can consume it without a dependency cycle.
    !!
    !! **Parameter choice**: `EFP_PREC_WIDTH = 36` (MOM6 uses 46).  The cross-rank transport (see
@@ -36,12 +36,13 @@ module rdb_efp
    !! (`efp_decompose`/`efp_from_real`/`efp_plus`/`efp_minus`/`efp_to_real`/`efp_to_transport`/
    !! `efp_from_transport`) propagates it, so a single NaN/`+-Inf`/bin-1-overflow summand ANYWHERE
    !! in an accumulation, local or cross-rank, makes `efp_to_real` return a quiet NaN identically
-   !! on every rank.  The in-module device duplicate
-   !! `rdb_ocean_console_stats::efp_decompose_impl` must keep the same handling; see
+   !! on every rank.  The device twin
+   !! `efp_decompose_impl` (below) must keep the same handling; see
    !! `tests/test_efp.F90` `test_efp_poison_propagates_nan`/`_inf`.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite, &
                                                                                ieee_value, ieee_quiet_nan
+   use pic_logger, only: logger => global_logger
    implicit none
    private
 
@@ -54,6 +55,7 @@ module rdb_efp
    public :: efp_plus, efp_minus, efp_real_diff
    public :: efp_to_transport, efp_from_transport
    public :: efp_bin1_within_transport_bound
+   public :: efp_decompose_impl, efp_summands_guard
 
    integer, parameter :: EFP_DIGITS = 6
       !! Number of fixed-point bins per `efp_t` value.
@@ -78,8 +80,8 @@ module rdb_efp
 
    ! -- fixed-point bin weights pr(n) = 2**(P*(3-n)), n = 1..6, and their exact reciprocals
    ! I_pr(n) = 2**(-P*(3-n)).  Six NAMED SCALARS (not an array) so the decomposition unrolls
-   ! with no array indexing, matching the in-module `!$acc routine seq` duplicate
-   ! `efp_decompose_impl` in `rdb_ocean_console_stats` (OpenACC has no portable array
+   ! with no array indexing, matching the `!$acc routine seq` twin
+   ! `efp_decompose_impl` (below) (OpenACC has no portable array
    ! reduction).
    real(real64), parameter :: EFP_PR1 = 2.0_real64**(2*EFP_PREC_WIDTH)
    real(real64), parameter :: EFP_PR2 = 2.0_real64**(1*EFP_PREC_WIDTH)
@@ -120,7 +122,7 @@ contains
    pure subroutine efp_decompose(r, e, is_nan, is_ovf)
       !! Greedy sign-magnitude fixed-point decomposition of `r` into six `int64` bins of weight
       !! `pr(n)`, `n = 1..6`.  Unrolled (no loop, no array indexing over `pr`/`I_pr`) so the
-      !! `!$acc routine seq` in-module duplicate (`rdb_ocean_console_stats::efp_decompose_impl`,
+      !! `!$acc routine seq` twin (`efp_decompose_impl` in this module,
       !! pinned by `test_efp_impl_matches_canonical`) can mirror it exactly.
       !!
       !! `is_nan` is set (and `e = 0`) for a NaN input, by structural comparison.  `is_ovf` is set
@@ -377,5 +379,99 @@ contains
       bound = (2_int64**53)/int(nranks, int64)
       ok = abs(a%v(1)) <= bound
    end function efp_bin1_within_transport_bound
+
+   pure subroutine efp_decompose_impl(r, e1, e2, e3, e4, e5, e6, epoison)
+       !! `!$acc routine seq` twin of `efp_decompose`, with six SCALAR bin
+       !! outputs (not an `int64(6)` array) so call sites can accumulate directly into
+       !! `reduction(+:e1..e6,epoison)` clauses (OpenACC has no portable array reduction).
+       !! It lives next to the canonical procedure so one module owns both;
+       !! `test_efp_impl_matches_canonical` (`RDB_ENABLE_TESTING`) pins it bin-for-bin.
+       !! Kernels in other modules call it OUT OF LINE: nvfortran 26.9 does not inline a helper
+       !! this size across a module boundary (the console reduction kernels' PTX carries a `call`
+       !! per use). Negligible at the console's status cadence; measure before adding a caller in
+       !! a per-step kernel.
+       !!
+       !! `epoison` is the device-reduction twin of `rdb_efp::efp_t%poison`: 1 when `r` is NaN,
+       !! +-Inf, or exceeds bin 1's representable ceiling, else 0. The caller sums it with its own
+       !! `reduction(+:epoison)` across the k-slab and folds it into the running `efp_t%poison`
+       !! (`compute_total_h_efp` etc.), so a non-finite summand makes the FINAL total read NaN via
+       !! `efp_to_real`, not a plausible finite number, and the console's NaN panic
+       !! (`rdb_console_stats.F90`'s `panic_on_nan`) sees it. `ieee_is_finite` (not a `>=`/`<`
+       !! chain) is the guard: a dedicated test not subject to `-fast` reassociation (see the
+       !! NaN-blind clamp gotcha in CLAUDE.md).
+      !$acc routine seq
+      real(real64), intent(in) :: r
+      integer(int64), intent(out) :: e1, e2, e3, e4, e5, e6
+      integer(int64), intent(out) :: epoison
+      real(real64) :: rs, s
+      real(real64), parameter :: PR1 = 2.0_real64**(2*EFP_PREC_WIDTH)
+      real(real64), parameter :: PR2 = 2.0_real64**(1*EFP_PREC_WIDTH)
+      real(real64), parameter :: PR3 = 1.0_real64
+      real(real64), parameter :: PR4 = 2.0_real64**(-1*EFP_PREC_WIDTH)
+      real(real64), parameter :: PR5 = 2.0_real64**(-2*EFP_PREC_WIDTH)
+      real(real64), parameter :: PR6 = 2.0_real64**(-3*EFP_PREC_WIDTH)
+      real(real64), parameter :: IPR1 = 1.0_real64/PR1
+      real(real64), parameter :: IPR2 = 1.0_real64/PR2
+      real(real64), parameter :: IPR3 = 1.0_real64/PR3
+      real(real64), parameter :: IPR4 = 1.0_real64/PR4
+      real(real64), parameter :: IPR5 = 1.0_real64/PR5
+      real(real64), parameter :: IPR6 = 1.0_real64/PR6
+      real(real64), parameter :: MAX_E1 = real(huge(0_int64), real64)
+         !! Same bin-1 ceiling as `rdb_efp::efp_decompose`'s `MAX_E1`.
+
+      e1 = 0_int64
+      e2 = 0_int64
+      e3 = 0_int64
+      e4 = 0_int64
+      e5 = 0_int64
+      e6 = 0_int64
+      epoison = 0_int64
+
+      if (.not. ieee_is_finite(r)) then
+         ! Covers NaN and +-Inf alike: zeroed bins (as the canonical `efp_decompose`'s NaN branch)
+         ! plus the poison flag; never an `int(NaN, int64)` conversion, which is
+         ! compiler-undefined.
+         epoison = 1_int64
+         return
+      end if
+
+      s = 1.0_real64
+      rs = r
+      if (rs < 0.0_real64) then
+         s = -1.0_real64
+         rs = -rs
+      end if
+
+      if (rs*IPR1 >= MAX_E1) then
+         epoison = 1_int64
+         return
+      end if
+
+      e1 = int(s*aint(rs*IPR1), int64)
+      rs = rs - real(abs(e1), real64)*PR1
+      e2 = int(s*aint(rs*IPR2), int64)
+      rs = rs - real(abs(e2), real64)*PR2
+      e3 = int(s*aint(rs*IPR3), int64)
+      rs = rs - real(abs(e3), real64)*PR3
+      e4 = int(s*aint(rs*IPR4), int64)
+      rs = rs - real(abs(e4), real64)*PR4
+      e5 = int(s*aint(rs*IPR5), int64)
+      rs = rs - real(abs(e5), real64)*PR5
+      e6 = int(s*aint(rs*IPR6), int64)
+   end subroutine efp_decompose_impl
+
+   subroutine efp_summands_guard(nx, ny, name)
+       !! Fail-loud guard: a k-slab's physical cell count must not exceed `EFP_MAX_SUMMANDS`, else
+       !! a bin could overflow `int64` before the next `efp_carry`. 1.34e8 is an 11500^2
+       !! single-rank layer; the check costs one comparison at status cadence.
+      integer, intent(in) :: nx, ny
+      character(len=*), intent(in) :: name
+      if (int(nx, int64)*int(ny, int64) > EFP_MAX_SUMMANDS) then
+         call logger%error("============================================")
+         call logger%error("[panic] "//name//": k-slab cell count exceeds EFP_MAX_SUMMANDS")
+         call logger%error("============================================")
+         error stop "EFP k-slab reduction: EFP_MAX_SUMMANDS exceeded"
+      end if
+   end subroutine efp_summands_guard
 
 end module rdb_efp
