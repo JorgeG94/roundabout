@@ -19,6 +19,7 @@ program rdb_tests
    use test_efp, only: efp_collect => collect_efp_tests
    use test_ocean_console_stats_efp, only: ocean_console_stats_efp_collect => &
                                            collect_ocean_console_stats_efp_tests
+   use test_ocean_console, only: ocean_console_collect => collect_ocean_console_tests
    use test_config, only: config_collect => collect_config_tests
    use test_state_roundtrip, only: state_roundtrip_collect => collect_state_roundtrip_tests
    use test_continuity_barotropic, only: continuity_barotropic_collect => collect_continuity_barotropic_tests
@@ -302,6 +303,7 @@ program rdb_tests
                 new_testsuite("mem_report", mem_report_collect), &
                 new_testsuite("efp", efp_collect), &
                 new_testsuite("ocean_console_stats_efp", ocean_console_stats_efp_collect), &
+                new_testsuite("ocean_console", ocean_console_collect), &
                 new_testsuite("config", config_collect), &
                 new_testsuite("state_roundtrip", state_roundtrip_collect), &
                 new_testsuite("continuity_barotropic", continuity_barotropic_collect), &

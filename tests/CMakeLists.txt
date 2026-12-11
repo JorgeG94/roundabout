@@ -117,6 +117,7 @@ set(RDB_TESTS
     "test_mem_report|test_mem_report|collect_mem_report_tests|mem_report|core"
     "test_efp|test_efp|collect_efp_tests|efp|core"
     "test_ocean_console_stats_efp|test_ocean_console_stats_efp|collect_ocean_console_stats_efp_tests|ocean_console_stats_efp|ocean"
+    "test_ocean_console|test_ocean_console|collect_ocean_console_tests|ocean_console|ocean"
     "test_config|test_config|collect_config_tests|config|ocean+core"
     "test_cice_config|test_cice_config|collect_cice_config_tests|cice_config|ocean"
     "test_cice_state|test_cice_state|collect_cice_state_tests|cice_state|ocean"

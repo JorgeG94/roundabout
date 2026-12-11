@@ -35,6 +35,7 @@ Conventions you need before reading any kernel:
 | Path | What is there |
 |---|---|
 | `rdb_ocean_engine.F90` | Setup, step and teardown shared by the driver, the C API and the benchmark. |
+| `rdb_ocean_console.F90` | `ocean_console_t`: the console cadence (`due`) and the collective report the driver calls. |
 | `rdb_ocean_halo_state.F90`, `rdb_ocean_ghost_poison.F90` | Outer-step ghost exchange of the prognostics; a NaN-ghost debug probe. |
 | `state/` | `ocean_state_t` and everything that builds it: metrics, porous barriers, cavity geometry, bipolar grid map, setup, seeding, restart registry, balance, stability audit, status codes. |
 | `state/setup/` | The `configure_ocean_*` routines (grid, barotropic split, vmix, lateral closures, boundaries, cavity). Order is load-bearing and is called from `engine_setup`. |
@@ -109,7 +110,7 @@ sea-ice block writes surface-flux components that the finalize step assembles. T
 9. **Finalize** (`engine_step_finalize`): ice-shelf melt, assembly of the surface-flux components into
    `Q_heat` / `Q_salt`, and one diagnostics-manager step.
 
-Restart checkpoints, console statistics and diagnostic output are written by the driver after the step.
+Restart checkpoints, console statistics (`ocean_console_t`) and diagnostic output are written by the driver after the step.
 
 ## Adding a slot or a physics knob
 

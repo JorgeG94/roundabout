@@ -271,7 +271,8 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_diag_derived.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_console_stats.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_state.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_profiler.F90)
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_profiler.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_sim_clock.F90)
 
 # The z-level initialisation + data-override readers load NetCDF inputs.  Skip
 # them when the I/O subsystem is disabled so the kernels/benchmarks still build.
@@ -373,7 +374,8 @@ endif()
 # engine's state (D11.4): used by the engine.
 set(ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_cice_hooks.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/rdb_ocean_engine.F90)
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/rdb_ocean_engine.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/rdb_ocean_console.F90)
 
 # C ABI (Python runtime API plan, P1) — compiles INTO core_objs, never linked
 # against it: RDC cannot cross a shared-library boundary (see the core_objs
