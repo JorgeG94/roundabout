@@ -52,11 +52,11 @@
 !! and the arithmetic is the full-column form => byte-identical.
 module rdb_ocean_redi
 #ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, nz_stack_is_sufficient
+   use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
 #else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_DIV_EPS, H_VANISHED, GRAVITY, &
-                            nz_stack_is_sufficient
+   use rdb_constants, only: NZ_STACK_MAX, wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
 #endif
+   use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -95,6 +95,59 @@ module rdb_ocean_redi
       !! `redi_iteration_count` subtracts this many machine epsilons from the
       !! CFL before `ceiling`, so a CFL that is an exact integer up to
       !! round-off (a few ulp from `khdt/area` sums) does not buy an extra pass.
+   real(wp), parameter :: REDI_H_NEGLECT = 1.0e-30_wp
+      !! Default negligible thickness of the PPM edge reconstruction (MOM6 `h_neglect`).
+
+   ! ---- Column workspace (`ocean_redi_t%ws` / `%wss` / `%iws`) ----
+   ! The coefficient and flux kernels run `nwork` persistent workers over their faces / cells;
+   ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
+   ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants ::
+   ! WS_LANES`), so the scratch follows the run's `nz` instead of a compile-time `NZ_STACK_MAX`.
+   ! The SLOT index runs inside the layer index: column `S` of a lane is `ws(lane, S, k, blk)`,
+   ! read through a dummy `x(REDI_LD, nz+1)` as `x(1, k)`, so every slot of a lane sits at a
+   ! compile-time offset from one base and the column stride `REDI_LD` is a constant too (the
+   ! slot-outer order `ws(WS_LANES, nz+1, slot, nblk)` put the slots a RUNTIME `nz` apart, one
+   ! live base pointer per array: Phase A at 255 registers, the run 14 % slower).  The
+   ! neutral-surface arrays (`2*nz+2` entries) live in `wss` / `iws`, the same layout with
+   ! `2*(nz+1)` levels.  Phase A (coefficients, per face):
+   integer, parameter :: A_HL = 1, A_TL = 2, A_SL = 3, A_HR = 4, A_TR = 5, A_SR = 6
+      !! The two native columns of the face (h, T, S; left then right).
+   integer, parameter :: A_HTD = 7, A_TTD = 8, A_STD = 9, A_CT = 10, A_CS = 11, A_DIFF = 12
+      !! `redi_build_column_l` scratch (reused by the left and the right column).
+   integer, parameter :: A_PL = 13, A_TLI = 14, A_SLI = 15, A_DTL = 16, A_DSL = 17
+      !! Left column's top-down interface P, T, S, dR/dT, dR/dS.
+   integer, parameter :: A_PR = 18, A_TRI = 19, A_SRI = 20, A_DTR = 21, A_DSR = 22
+      !! Right column's top-down interface P, T, S, dR/dT, dR/dS.
+   integer, parameter :: REDI_NSLOT = 22
+      !! Slots of `ws` (Phase A is the larger user).
+   integer, parameter :: S_POL = 1, S_POR = 2, S_HEF = 3
+      !! Sweep outputs PoL, PoR, hEff in `wss`.
+   integer, parameter :: REDI_NSSLOT = 3
+      !! Slots of `wss`.
+   integer, parameter :: I_KOL = 1, I_KOR = 2
+      !! Sweep outputs KoL, KoR in the integer workspace `iws`.
+   integer, parameter :: REDI_NISLOT = 2
+      !! Slots of `iws`.
+   integer, parameter :: REDI_LD = WS_LANES*REDI_NSLOT
+      !! Column stride of a `ws` slot.
+   integer, parameter :: REDI_LDS = WS_LANES*REDI_NSSLOT
+      !! Column stride of a `wss` slot.
+   integer, parameter :: REDI_LDI = WS_LANES*REDI_NISLOT
+      !! Column stride of an `iws` slot.
+   ! Phase B (flux, per cell; the same `ws`):
+   integer, parameter :: B_DTR = 1
+      !! The cell's per-layer content tendency.
+   integer, parameter :: B_HCL = 2, B_TRCL = 3, B_HCR = 4, B_TRCR = 5
+      !! The face's two native columns (h, c).
+   integer, parameter :: B_TLL = 6, B_TIL = 7, B_ALL = 8, B_ARL = 9
+      !! Left column's top-down layer value, interface value and PPM left/right edges.
+   integer, parameter :: B_TLR = 10, B_TIR = 11, B_ALR = 12, B_ARR = 13
+      !! Right column's twins.
+   integer, parameter :: B_HTD = 14, B_CC = 15, B_DIFF = 16
+      !! `redi_tracer_column_l` scratch.
+   integer, parameter :: REDI_NWORK_CAP = merge(65536, 1024, WS_LANES > 1)
+      !! Most workers of a Redi kernel.  GPU: several resident waves, so
+      !! `ws_balanced_nwork` can split the faces evenly; CPU: a few columns a core.
 
    public :: redi_interface_scalar
    public :: redi_interpolate_position
@@ -180,6 +233,20 @@ module rdb_ocean_redi
       ! do-concurrent read-write race against the live array.  `tr_snap` holds
       ! the pre-step c so the gather is order-independent on every backend.
       real(wp), allocatable :: tr_snap(:, :, :)
+
+      ! ---- Column workspace of the coefficient and flux kernels ----
+      integer :: nwork = 0
+         !! Workers the workspace holds.  Each kernel runs
+         !! `min(nwork, ws_balanced_nwork(its column count, REDI_NWORK_CAP))`;
+         !! may be LOWERED after `init` (tests), never raised.
+      real(wp), allocatable :: ws(:, :, :, :)
+         !! `(WS_LANES, REDI_NSLOT, nz+1, nwork/WS_LANES + 1)`; slot layout at
+         !! the top of this module.  One spare block keeps the last lane's
+         !! sequence association conforming.
+      real(wp), allocatable :: wss(:, :, :, :)
+         !! `(WS_LANES, REDI_NSSLOT, 2*(nz+1), nwork/WS_LANES + 1)`: PoL, PoR, hEff.
+      integer, allocatable :: iws(:, :, :, :)
+         !! `(WS_LANES, REDI_NISLOT, 2*(nz+1), nwork/WS_LANES + 1)`: KoL, KoR.
    contains
       procedure, non_overridable :: init => ocean_redi_init
       procedure, non_overridable :: destroy => ocean_redi_destroy
@@ -223,32 +290,34 @@ contains
    !> PLM van-Leer-limited layer-difference array (MOM6 `PLM_diff` with
    !! c_method=2 finite-volume slope, b_method=1 PCM ends) — the slope input to
    !! the PPM edge interpolation.
-   pure subroutine redi_plm_diff(nk, h, s, diff)
+   pure subroutine redi_plm_diff_l(ld, nk, h, s, diff)
       !$acc routine seq
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for a workspace lane.
       integer, intent(in) :: nk
-      real(wp), intent(in) :: h(nk)     !! layer thicknesses
-      real(wp), intent(in) :: s(nk)     !! layer scalar values
-      real(wp), intent(out) :: diff(nk)  !! limited layer difference (PCM ends)
+      real(wp), intent(in) :: h(ld, nk)     !! layer thicknesses
+      real(wp), intent(in) :: s(ld, nk)     !! layer scalar values
+      real(wp), intent(out) :: diff(ld, nk)  !! limited layer difference (PCM ends)
       integer :: k
       real(wp) :: diff_l, diff_r, diff_c
 
       do k = 2, nk - 1
-         if ((h(k + 1) + h(k))*(h(k - 1) + h(k)) > 0.0_wp) then
-            diff_c = redi_fv_diff(h(k - 1), h(k), h(k + 1), s(k - 1), s(k), s(k + 1))
-            diff_l = 2.0_wp*(s(k) - s(k - 1))
-            diff_r = 2.0_wp*(s(k + 1) - s(k))
+         if ((h(1, k + 1) + h(1, k))*(h(1, k - 1) + h(1, k)) > 0.0_wp) then
+            diff_c = redi_fv_diff(h(1, k - 1), h(1, k), h(1, k + 1), s(1, k - 1), s(1, k), s(1, k + 1))
+            diff_l = 2.0_wp*(s(1, k) - s(1, k - 1))
+            diff_r = 2.0_wp*(s(1, k + 1) - s(1, k))
             if (redi_signum(1.0_wp, diff_l)*redi_signum(1.0_wp, diff_r) <= 0.0_wp) then
-               diff(k) = 0.0_wp   ! PCM for local extrema
+               diff(1, k) = 0.0_wp   ! PCM for local extrema
             else
-               diff(k) = sign(min(abs(diff_l), abs(diff_c), abs(diff_r)), diff_c)
+               diff(1, k) = sign(min(abs(diff_l), abs(diff_c), abs(diff_r)), diff_c)
             end if
          else
-            diff(k) = 0.0_wp      ! PCM next to vanished layers
+            diff(1, k) = 0.0_wp      ! PCM next to vanished layers
          end if
       end do
-      diff(1) = 0.0_wp            ! b_method=1: PCM top
-      diff(nk) = 0.0_wp          ! b_method=1: PCM bottom
-   end subroutine redi_plm_diff
+      diff(1, 1) = 0.0_wp            ! b_method=1: PCM top
+      diff(1, nk) = 0.0_wp          ! b_method=1: PCM bottom
+   end subroutine redi_plm_diff_l
 
    !> PPM quasi-fourth-order edge value at interface k+1/2 (MOM6 `ppm_edge`;
    !! Colella & Woodward 1984 eq. 1.6).
@@ -288,7 +357,7 @@ contains
    !> PPM continuous edge reconstruction of a layer scalar to interfaces
    !! (MOM6 `interface_scalar` with i_method=2).  `edge(1)`=surface,
    !! `edge(nk+1)`=bed in the MOM6 top-down sense (see module header on the
-   !! indexing convention).
+   !! indexing convention).  1-D entry point of `redi_interface_scalar_l`.
    pure subroutine redi_interface_scalar(nk, h, tr, edge, h_neglect)
       !$acc routine seq
       integer, intent(in) :: nk
@@ -298,21 +367,34 @@ contains
       real(wp), intent(in), optional :: h_neglect  !! negligible thickness (default 1e-30)
       real(wp) :: diff(NZ_STACK_MAX)  !! fixed-size device stack (dummy-sized automatic crashes on -stdpar=gpu)
       real(wp) :: hn
+
+      hn = REDI_H_NEGLECT
+      if (present(h_neglect)) hn = h_neglect
+      call redi_interface_scalar_l(1, nk, h, tr, edge, diff, hn)
+   end subroutine redi_interface_scalar
+
+   pure subroutine redi_interface_scalar_l(ld, nk, h, tr, edge, diff, hn)
+      !$acc routine seq
+      !! Strided core of `redi_interface_scalar`: one column of a lane-strided
+      !! workspace (`ld = WS_LANES`) or a plain column (`ld = 1`).
+      integer, intent(in) :: ld, nk
+      real(wp), intent(in) :: h(ld, nk)          !! layer thicknesses
+      real(wp), intent(in) :: tr(ld, nk)         !! layer scalar
+      real(wp), intent(out) :: edge(ld, nk + 1)  !! interface scalar
+      real(wp), intent(out) :: diff(ld, nk)      !! scratch: the limited PLM slopes
+      real(wp), intent(in) :: hn                 !! negligible thickness
       integer :: k, km2, kp1
 
-      hn = 1.0e-30_wp
-      if (present(h_neglect)) hn = h_neglect
-
-      call redi_plm_diff(nk, h, tr, diff)
-      edge(1) = tr(1) - 0.5_wp*diff(1)
+      call redi_plm_diff_l(ld, nk, h, tr, diff)
+      edge(1, 1) = tr(1, 1) - 0.5_wp*diff(1, 1)
       do k = 2, nk
          km2 = max(1, k - 2)
          kp1 = min(nk, k + 1)
-         edge(k) = redi_ppm_edge(h(km2), h(k - 1), h(k), h(kp1), &
-                                 tr(k - 1), tr(k), diff(k - 1), diff(k), hn)
+         edge(1, k) = redi_ppm_edge(h(1, km2), h(1, k - 1), h(1, k), h(1, kp1), &
+                                    tr(1, k - 1), tr(1, k), diff(1, k - 1), diff(1, k), hn)
       end do
-      edge(nk + 1) = tr(nk) + 0.5_wp*diff(nk)
-   end subroutine redi_interface_scalar
+      edge(1, nk + 1) = tr(1, nk) + 0.5_wp*diff(1, nk)
+   end subroutine redi_interface_scalar_l
 
    !> Non-dimensional position in [0,1] where the interpolated density
    !! difference is zero.  Guards the vanished/inverted (Ppos==Pneg) and
@@ -347,15 +429,16 @@ contains
 
    !> Absolute (pressure) position of neutral surface `ks` in a column
    !! (MOM6 `absolute_position`): Pint(K) + frac*(Pint(K+1)-Pint(K)).
-   pure function redi_absolute_position(nk, Pint, Karr, frac) result(p)
+   pure function redi_absolute_position(ld, nk, Pint, Karr, frac) result(p)
       !$acc routine seq
+      integer, intent(in) :: ld            !! lane stride
       integer, intent(in) :: nk
-      real(wp), intent(in) :: Pint(nk + 1)  !! interface pressures
+      real(wp), intent(in) :: Pint(ld, nk + 1)  !! interface pressures
       integer, intent(in) :: Karr         !! layer index for this surface
       real(wp), intent(in) :: frac        !! fractional position within the layer
       real(wp) :: p
 
-      p = Pint(Karr) + frac*(Pint(Karr + 1) - Pint(Karr))
+      p = Pint(1, Karr) + frac*(Pint(1, Karr + 1) - Pint(1, Karr))
    end function redi_absolute_position
 
    !> The continuous neutral-surface sweep over a column pair.  A single
@@ -369,6 +452,7 @@ contains
                                                      Pr, Tr, Sr, dRdTr, dRdSr, &
                                                      PoL, PoR, KoL, KoR, hEff)
       !$acc routine seq
+      !! 1-D entry point of `redi_neutral_positions_continuous_l` (`ld = 1`).
       integer, intent(in) :: nk
       real(wp), intent(in) :: Pl(nk + 1), Tl(nk + 1), Sl(nk + 1)     !! left interface P, T, S
       real(wp), intent(in) :: dRdTl(nk + 1), dRdSl(nk + 1)         !! left interface dR/dT, dR/dS
@@ -377,6 +461,39 @@ contains
       real(wp), intent(out) :: PoL(2*nk + 2), PoR(2*nk + 2)        !! fractional positions
       integer, intent(out) :: KoL(2*nk + 2), KoR(2*nk + 2)         !! layer indices
       real(wp), intent(out) :: hEff(2*nk + 1)                    !! effective thicknesses
+
+      call redi_neutral_positions_continuous_l(1, 1, 1, nk, Pl, Tl, Sl, dRdTl, dRdSl, &
+                                               Pr, Tr, Sr, dRdTr, dRdSr, &
+                                               PoL, PoR, KoL, KoR, hEff)
+   end subroutine redi_neutral_positions_continuous
+
+   pure subroutine redi_neutral_positions_continuous_l(ld, ldr, ldk, nk, Pl, Tl, Sl, dRdTl, dRdSl, &
+                                                       Pr, Tr, Sr, dRdTr, dRdSr, &
+                                                       PoL, PoR, KoL, KoR, hEff)
+      !$acc routine seq
+      !! Strided core of the sweep: every array is one column of a lane-strided
+      !! workspace or a plain column (all strides 1).
+      integer, intent(in) :: ld
+         !! Column stride of the inputs (`REDI_LD` from the kernel).
+      integer, intent(in) :: ldr
+         !! Column stride of PoL, PoR, hEff (`REDI_LDS`).
+      integer, intent(in) :: ldk
+         !! Column stride of KoL, KoR (`REDI_LDI`).
+      integer, intent(in) :: nk
+      real(wp), intent(in) :: Pl(ld, nk + 1), Tl(ld, nk + 1), Sl(ld, nk + 1)
+         !! left interface P, T, S
+      real(wp), intent(in) :: dRdTl(ld, nk + 1), dRdSl(ld, nk + 1)
+         !! left interface dR/dT, dR/dS
+      real(wp), intent(in) :: Pr(ld, nk + 1), Tr(ld, nk + 1), Sr(ld, nk + 1)
+         !! right interface P, T, S
+      real(wp), intent(in) :: dRdTr(ld, nk + 1), dRdSr(ld, nk + 1)
+         !! right interface dR/dT, dR/dS
+      real(wp), intent(out) :: PoL(ldr, 2*nk + 2), PoR(ldr, 2*nk + 2)
+         !! fractional positions
+      integer, intent(out) :: KoL(ldk, 2*nk + 2), KoR(ldk, 2*nk + 2)
+         !! layer indices
+      real(wp), intent(out) :: hEff(ldr, 2*nk + 1)
+         !! effective thicknesses
 
       integer :: ns, k_surface, kl, kr, krm1, klm1
       integer :: lastK_left, lastK_right
@@ -402,8 +519,8 @@ contains
 
          ! Cross-column dR/dT, dR/dS-weighted secant density difference:
          ! rho(kr) - rho(kl) (NOT a raw density difference).
-         dRho = 0.5_wp*((dRdTr(kr) + dRdTl(kl))*(Tr(kr) - Tl(kl)) &
-                        + (dRdSr(kr) + dRdSl(kl))*(Sr(kr) - Sl(kl)))
+         dRho = 0.5_wp*((dRdTr(1, kr) + dRdTl(1, kl))*(Tr(1, kr) - Tl(1, kl)) &
+                        + (dRdSr(1, kr) + dRdSl(1, kl))*(Sr(1, kr) - Sl(1, kl)))
 
          if (.not. reached_bottom) then
             if (dRho < 0.0_wp) then
@@ -425,35 +542,35 @@ contains
 
          if (searching_left_column) then
             ! rho(kl-1) - rho(kr) (should be negative)
-            dRhoTop = 0.5_wp*((dRdTl(klm1) + dRdTr(kr))*(Tl(klm1) - Tr(kr)) &
-                              + (dRdSl(klm1) + dRdSr(kr))*(Sl(klm1) - Sr(kr)))
+            dRhoTop = 0.5_wp*((dRdTl(1, klm1) + dRdTr(1, kr))*(Tl(1, klm1) - Tr(1, kr)) &
+                              + (dRdSl(1, klm1) + dRdSr(1, kr))*(Sl(1, klm1) - Sr(1, kr)))
             ! rho(kl) - rho(kr) (will be positive)
-            dRhoBot = 0.5_wp*((dRdTl(klm1 + 1) + dRdTr(kr))*(Tl(klm1 + 1) - Tr(kr)) &
-                              + (dRdSl(klm1 + 1) + dRdSr(kr))*(Sl(klm1 + 1) - Sr(kr)))
+            dRhoBot = 0.5_wp*((dRdTl(1, klm1 + 1) + dRdTr(1, kr))*(Tl(1, klm1 + 1) - Tr(1, kr)) &
+                              + (dRdSl(1, klm1 + 1) + dRdSr(1, kr))*(Sl(1, klm1 + 1) - Sr(1, kr)))
 
             if (dRhoTop > 0.0_wp .or. kr + kl == 2) then
-               PoL(k_surface) = 0.0_wp
+               PoL(1, k_surface) = 0.0_wp
             else if (dRhoTop >= dRhoBot) then  ! unstratified left layer
-               PoL(k_surface) = 1.0_wp
+               PoL(1, k_surface) = 1.0_wp
             else
-               PoL(k_surface) = redi_interpolate_position(dRhoTop, Pl(klm1), dRhoBot, Pl(klm1 + 1))
+               PoL(1, k_surface) = redi_interpolate_position(dRhoTop, Pl(1, klm1), dRhoBot, Pl(1, klm1 + 1))
             end if
-            if (PoL(k_surface) >= 1.0_wp .and. klm1 < nk) then  ! carry to next layer
+            if (PoL(1, k_surface) >= 1.0_wp .and. klm1 < nk) then  ! carry to next layer
                klm1 = klm1 + 1
-               PoL(k_surface) = PoL(k_surface) - 1.0_wp
+               PoL(1, k_surface) = PoL(1, k_surface) - 1.0_wp
             end if
             ! Monotonic-position backstop
-            if (real(klm1 - lastK_left, wp) + (PoL(k_surface) - lastP_left) < 0.0_wp) then
-               PoL(k_surface) = lastP_left
+            if (real(klm1 - lastK_left, wp) + (PoL(1, k_surface) - lastP_left) < 0.0_wp) then
+               PoL(1, k_surface) = lastP_left
                klm1 = lastK_left
             end if
-            KoL(k_surface) = klm1
+            KoL(1, k_surface) = klm1
             if (kr <= nk) then
-               PoR(k_surface) = 0.0_wp
-               KoR(k_surface) = kr
+               PoR(1, k_surface) = 0.0_wp
+               KoR(1, k_surface) = kr
             else
-               PoR(k_surface) = 1.0_wp
-               KoR(k_surface) = nk
+               PoR(1, k_surface) = 1.0_wp
+               KoR(1, k_surface) = nk
             end if
             if (kr <= nk) then
                kr = kr + 1
@@ -464,35 +581,35 @@ contains
             end if
          else if (searching_right_column) then
             ! rho(kr-1) - rho(kl) (should be negative)
-            dRhoTop = 0.5_wp*((dRdTr(krm1) + dRdTl(kl))*(Tr(krm1) - Tl(kl)) &
-                              + (dRdSr(krm1) + dRdSl(kl))*(Sr(krm1) - Sl(kl)))
+            dRhoTop = 0.5_wp*((dRdTr(1, krm1) + dRdTl(1, kl))*(Tr(1, krm1) - Tl(1, kl)) &
+                              + (dRdSr(1, krm1) + dRdSl(1, kl))*(Sr(1, krm1) - Sl(1, kl)))
             ! rho(kr) - rho(kl) (will be positive)
-            dRhoBot = 0.5_wp*((dRdTr(krm1 + 1) + dRdTl(kl))*(Tr(krm1 + 1) - Tl(kl)) &
-                              + (dRdSr(krm1 + 1) + dRdSl(kl))*(Sr(krm1 + 1) - Sl(kl)))
+            dRhoBot = 0.5_wp*((dRdTr(1, krm1 + 1) + dRdTl(1, kl))*(Tr(1, krm1 + 1) - Tl(1, kl)) &
+                              + (dRdSr(1, krm1 + 1) + dRdSl(1, kl))*(Sr(1, krm1 + 1) - Sl(1, kl)))
 
             if (dRhoTop >= 0.0_wp .or. kr + kl == 2) then
-               PoR(k_surface) = 0.0_wp
+               PoR(1, k_surface) = 0.0_wp
             else if (dRhoTop >= dRhoBot) then  ! unstratified right layer
-               PoR(k_surface) = 1.0_wp
+               PoR(1, k_surface) = 1.0_wp
             else
-               PoR(k_surface) = redi_interpolate_position(dRhoTop, Pr(krm1), dRhoBot, Pr(krm1 + 1))
+               PoR(1, k_surface) = redi_interpolate_position(dRhoTop, Pr(1, krm1), dRhoBot, Pr(1, krm1 + 1))
             end if
-            if (PoR(k_surface) >= 1.0_wp .and. krm1 < nk) then  ! carry to next layer
+            if (PoR(1, k_surface) >= 1.0_wp .and. krm1 < nk) then  ! carry to next layer
                krm1 = krm1 + 1
-               PoR(k_surface) = PoR(k_surface) - 1.0_wp
+               PoR(1, k_surface) = PoR(1, k_surface) - 1.0_wp
             end if
             ! Monotonic-position backstop
-            if (real(krm1 - lastK_right, wp) + (PoR(k_surface) - lastP_right) < 0.0_wp) then
-               PoR(k_surface) = lastP_right
+            if (real(krm1 - lastK_right, wp) + (PoR(1, k_surface) - lastP_right) < 0.0_wp) then
+               PoR(1, k_surface) = lastP_right
                krm1 = lastK_right
             end if
-            KoR(k_surface) = krm1
+            KoR(1, k_surface) = krm1
             if (kl <= nk) then
-               PoL(k_surface) = 0.0_wp
-               KoL(k_surface) = kl
+               PoL(1, k_surface) = 0.0_wp
+               KoL(1, k_surface) = kl
             else
-               PoL(k_surface) = 1.0_wp
-               KoL(k_surface) = nk
+               PoL(1, k_surface) = 1.0_wp
+               KoL(1, k_surface) = nk
             end if
             if (kl <= nk) then
                kl = kl + 1
@@ -503,26 +620,26 @@ contains
             end if
          end if
 
-         lastK_left = KoL(k_surface)
-         lastP_left = PoL(k_surface)
-         lastK_right = KoR(k_surface)
-         lastP_right = PoR(k_surface)
+         lastK_left = KoL(1, k_surface)
+         lastP_left = PoL(1, k_surface)
+         lastK_right = KoR(1, k_surface)
+         lastP_right = PoR(1, k_surface)
 
          ! Effective thickness between consecutive neutral surfaces (harmonic
          ! mean of the left/right pressure thicknesses; outcrops => hEff=0).
          if (k_surface > 1) then
-            hL = redi_absolute_position(nk, Pl, KoL(k_surface), PoL(k_surface)) &
-                 - redi_absolute_position(nk, Pl, KoL(k_surface - 1), PoL(k_surface - 1))
-            hR = redi_absolute_position(nk, Pr, KoR(k_surface), PoR(k_surface)) &
-                 - redi_absolute_position(nk, Pr, KoR(k_surface - 1), PoR(k_surface - 1))
+            hL = redi_absolute_position(ld, nk, Pl, KoL(1, k_surface), PoL(1, k_surface)) &
+                 - redi_absolute_position(ld, nk, Pl, KoL(1, k_surface - 1), PoL(1, k_surface - 1))
+            hR = redi_absolute_position(ld, nk, Pr, KoR(1, k_surface), PoR(1, k_surface)) &
+                 - redi_absolute_position(ld, nk, Pr, KoR(1, k_surface - 1), PoR(1, k_surface - 1))
             if (hL + hR > 0.0_wp) then
-               hEff(k_surface - 1) = 2.0_wp*hL*hR/(hL + hR)
+               hEff(1, k_surface - 1) = 2.0_wp*hL*hR/(hL + hR)
             else
-               hEff(k_surface - 1) = 0.0_wp
+               hEff(1, k_surface - 1) = 0.0_wp
             end if
          end if
       end do
-   end subroutine redi_neutral_positions_continuous
+   end subroutine redi_neutral_positions_continuous_l
 
    subroutine ocean_redi_init(this, grid, nz_ml)
       !! Allocate the Phase-A coefficient arrays.  Always allocates
@@ -539,15 +656,6 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
       if (nz < 1) nz = 1
-      ! Fail loud: the sweep uses NZ_STACK_MAX-sized column-pair locals.  The neutral-surface
-      ! locals (`PoLc`/`PoRc`/`KoLc`/`KoRc`, `hEc`) are declared as MULTIPLES of the constant, so
-      ! nsurf = 2*nz+2 <= 2*NZ_STACK_MAX+2 whenever nz <= NZ_STACK_MAX; the binding locals are the
-      ! plain-`NZ_STACK_MAX` column arrays (need `nz`) and the `NZ_STACK_MAX+1` interface arrays
-      ! (need `nz+1`).  So the requirement is the house-wide `nz_stack_required`.
-      if (.not. nz_stack_is_sufficient(nz)) then
-         error stop "ocean_redi_init: nz_ml+1 exceeds NZ_STACK_MAX; "// &
-            "raise -DRDB_NZ_STACK_MAX or disable Redi"
-      end if
       this%nx_total = nx
       this%ny_total = ny
       this%nz_ml = nz
@@ -571,6 +679,14 @@ contains
       allocate (this%khtr_u(nx + 1, ny), source=0.0_wp)
       allocate (this%khtr_v(nx, ny + 1), source=0.0_wp)
       allocate (this%tr_snap(nx, ny, this%nz_ml), source=0.0_wp)
+      ! Column workspace: enough workers for the largest kernel (the faces of
+      ! one direction or the cells), capped; each kernel balances its own count
+      ! within it (`redi_kernel_nwork`).  No compile-time bound on `nz`.
+      this%nwork = min(REDI_NWORK_CAP, max(nx + 1, nx)*max(ny + 1, ny))
+      this%nwork = ((this%nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+      allocate (this%ws(WS_LANES, REDI_NSLOT, nz + 1, this%nwork/WS_LANES + 1), source=0.0_wp)
+      allocate (this%wss(WS_LANES, REDI_NSSLOT, 2*(nz + 1), this%nwork/WS_LANES + 1), source=0.0_wp)
+      allocate (this%iws(WS_LANES, REDI_NISLOT, 2*(nz + 1), this%nwork/WS_LANES + 1), source=0)
       this%is_init = .true.
    end subroutine ocean_redi_init
 
@@ -594,6 +710,10 @@ contains
       if (allocated(this%khtr_u)) deallocate (this%khtr_u)
       if (allocated(this%khtr_v)) deallocate (this%khtr_v)
       if (allocated(this%tr_snap)) deallocate (this%tr_snap)
+      if (allocated(this%ws)) deallocate (this%ws)
+      if (allocated(this%wss)) deallocate (this%wss)
+      if (allocated(this%iws)) deallocate (this%iws)
+      this%nwork = 0
       this%nx_total = 0
       this%ny_total = 0
       this%nz_ml = 0
@@ -617,6 +737,7 @@ contains
       !$acc enter data copyin(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc enter data copyin(this%khtr_u, this%khtr_v)
       !$acc enter data copyin(this%tr_snap)
+      !$acc enter data create(this%ws, this%wss, this%iws)
    end subroutine ocean_redi_enter_data_impl
 
    subroutine ocean_redi_exit_data(this)
@@ -630,6 +751,7 @@ contains
    subroutine ocean_redi_exit_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
+      !$acc exit data delete(this%ws, this%wss, this%iws)
       !$acc exit data delete(this%tr_snap)
       !$acc exit data delete(this%khtr_u, this%khtr_v)
       !$acc exit data delete(this%uKb, this%uKt, this%vKb, this%vKt)
@@ -679,39 +801,83 @@ contains
          call redi_open_windows_y(nx, ny, nz, ms%h_layer, metrics%open_v, &
                                   this%vKb, this%vKt)
       end if
-      call redi_calc_coeffs_x(nx, ny, nz, this%nsurf, eos, &
-                              ms%h_layer, &
-                              ms%tracers(ms%idx_temperature)%c, &
-                              ms%tracers(ms%idx_salinity)%c, &
-                              metrics%wet_u, this%uKb, this%uKt, &
-                              this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
-      call redi_calc_coeffs_y(nx, ny, nz, this%nsurf, eos, &
-                              ms%h_layer, &
-                              ms%tracers(ms%idx_temperature)%c, &
-                              ms%tracers(ms%idx_salinity)%c, &
-                              metrics%wet_v, this%vKb, this%vKt, &
-                              this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
+      call redi_calc_coeffs_dir(1, nx, ny, nz, this%nsurf, nx + 1, ny, eos, &
+                                ms%h_layer, &
+                                ms%tracers(ms%idx_temperature)%c, &
+                                ms%tracers(ms%idx_salinity)%c, &
+                                metrics%wet_u, this%uKb, this%uKt, &
+                                this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
+                                redi_kernel_nwork(this%nwork, (nx - 1)*ny), &
+                                size(this%ws, 3), size(this%ws, 4), this%ws, this%wss, this%iws)
+      call redi_calc_coeffs_dir(2, nx, ny, nz, this%nsurf, nx, ny + 1, eos, &
+                                ms%h_layer, &
+                                ms%tracers(ms%idx_temperature)%c, &
+                                ms%tracers(ms%idx_salinity)%c, &
+                                metrics%wet_v, this%vKb, this%vKt, &
+                                this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
+                                redi_kernel_nwork(this%nwork, nx*(ny - 1)), &
+                                size(this%ws, 3), size(this%ws, 4), this%ws, this%wss, this%iws)
    end subroutine redi_calc_coeffs
+
+   pure function redi_kernel_nwork(nwork_ws, ncol) result(nwork)
+      !! Workers of one Redi kernel over `ncol` faces or cells: the
+      !! `ws_balanced_nwork` split (whole waves, no idle tail) within the
+      !! `nwork_ws` the workspace holds.
+      integer, intent(in) :: nwork_ws, ncol
+      integer :: nwork
+      nwork = max(1, min(nwork_ws, ws_balanced_nwork(ncol, REDI_NWORK_CAP)))
+   end function redi_kernel_nwork
+
+   pure subroutine redi_ws_check(nz, nwork, nzw, nblk)
+      !! Fail loud on a column workspace that cannot hold `nwork` workers of an
+      !! `nz`-layer column (`ocean_redi_t%ws` / `%iws`).
+      integer, intent(in) :: nz, nwork, nzw, nblk
+      if (nz + 1 > nzw) error stop "rdb_ocean_redi: workspace shorter than nz + 1"
+      if (nwork < 1 .or. nwork > WS_LANES*(nblk - 1)) then
+         error stop "rdb_ocean_redi: nwork out of range for the workspace"
+      end if
+   end subroutine redi_ws_check
+
+   pure logical function redi_face_ok(open_k, h_a, h_b) result(ok)
+      !$acc routine seq
+      !! One face-layer of an OPEN WINDOW (module header): open at the face and
+      !! live on both sides (`rdb_vl_is_live`).
+      real(wp), intent(in) :: open_k    !! 0/1 face open mask of the layer
+      real(wp), intent(in) :: h_a, h_b  !! the layer's thickness in the two cells
+      ok = open_k > 0.5_wp .and. rdb_vl_is_live(h_a) .and. rdb_vl_is_live(h_b)
+   end function redi_face_ok
 
    pure subroutine redi_open_windows_x(nx, ny, nz, h_layer, open_u, uKb, uKt)
       !! Fill every interior u-face's OPEN WINDOW (`[vcoord]
-      !! zfixed_closed_faces`; module header): `ok(k) = open_u .and.` live
-      !! on both sides (`rdb_vl_is_live`), then `redi_open_window`.
+      !! zfixed_closed_faces`; module header): `kt` the topmost layer that is
+      !! open and live on both sides (`redi_face_ok`), `kb..kt` the contiguous
+      !! run of such layers counted down from it.  No such layer ⇒ `kb = 1`,
+      !! `kt = 0` (an empty window, `kt < kb`).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: open_u(nx + 1, ny, nz)
          !! Per-layer 0/1 u-face open mask (`metrics%open_u`, full size).
       integer, intent(inout) :: uKb(nx + 1, ny), uKt(nx + 1, ny)
       integer :: i, j, k, kb, kt
-      logical :: ok(NZ_STACK_MAX)
 
-      do concurrent(j=1:ny, i=2:nx) local(k, kb, kt, ok)
-         do k = 1, nz
-            ok(k) = open_u(i, j, k) > 0.5_wp .and. &
-                    rdb_vl_is_live(h_layer(i - 1, j, k)) .and. &
-                    rdb_vl_is_live(h_layer(i, j, k))
+      do concurrent(j=1:ny, i=2:nx) local(k, kb, kt)
+         kt = 0
+         !$acc loop seq
+         do k = nz, 1, -1
+            if (redi_face_ok(open_u(i, j, k), h_layer(i - 1, j, k), h_layer(i, j, k))) then
+               kt = k
+               exit
+            end if
          end do
-         call redi_open_window(nz, ok, kb, kt)
+         kb = 1
+         if (kt > 0) then
+            kb = kt
+            !$acc loop seq
+            do k = kt - 1, 1, -1
+               if (.not. redi_face_ok(open_u(i, j, k), h_layer(i - 1, j, k), h_layer(i, j, k))) exit
+               kb = k
+            end do
+         end if
          uKb(i, j) = kb
          uKt(i, j) = kt
       end do
@@ -725,304 +891,325 @@ contains
          !! Per-layer 0/1 v-face open mask (`metrics%open_v`, full size).
       integer, intent(inout) :: vKb(nx, ny + 1), vKt(nx, ny + 1)
       integer :: i, j, k, kb, kt
-      logical :: ok(NZ_STACK_MAX)
 
-      do concurrent(j=2:ny, i=1:nx) local(k, kb, kt, ok)
-         do k = 1, nz
-            ok(k) = open_v(i, j, k) > 0.5_wp .and. &
-                    rdb_vl_is_live(h_layer(i, j - 1, k)) .and. &
-                    rdb_vl_is_live(h_layer(i, j, k))
+      do concurrent(j=2:ny, i=1:nx) local(k, kb, kt)
+         kt = 0
+         !$acc loop seq
+         do k = nz, 1, -1
+            if (redi_face_ok(open_v(i, j, k), h_layer(i, j - 1, k), h_layer(i, j, k))) then
+               kt = k
+               exit
+            end if
          end do
-         call redi_open_window(nz, ok, kb, kt)
+         kb = 1
+         if (kt > 0) then
+            kb = kt
+            !$acc loop seq
+            do k = kt - 1, 1, -1
+               if (.not. redi_face_ok(open_v(i, j, k), h_layer(i, j - 1, k), h_layer(i, j, k))) exit
+               kb = k
+            end do
+         end if
          vKb(i, j) = kb
          vKt(i, j) = kt
       end do
    end subroutine redi_open_windows_y
 
-   pure subroutine redi_open_window(nz, ok, kb, kt)
-      !$acc routine seq
-      !! A face's OPEN WINDOW from its per-layer `ok` flags (`open .and.`
-      !! live on both sides; module header): `kt` the topmost `ok` layer,
-      !! `kb..kt` the contiguous `ok` run counted down from it.  No `ok`
-      !! layer ⇒ `kb = 1`, `kt = 0` (an empty window, `kt < kb`).
-      integer, intent(in) :: nz
-      logical, intent(in) :: ok(NZ_STACK_MAX)
-      integer, intent(out) :: kb, kt
-      integer :: k
-
-      kt = 0
-      do k = nz, 1, -1
-         if (ok(k)) then
-            kt = k
-            exit
-         end if
-      end do
-      kb = 1
-      if (kt > 0) then
-         kb = kt
-         do k = kt - 1, 1, -1
-            if (.not. ok(k)) exit
-            kb = k
-         end do
-      end if
-   end subroutine redi_open_window
-
-   pure subroutine redi_build_column(nz, kb, kt, h_col, thtr_col, shtr_col, eos, &
-                                     Pint, Tint, Sint, dRdT, dRdS)
+   pure subroutine redi_build_column_l(ld, nz, kb, kt, h_col, thtr_col, shtr_col, eos, &
+                                       Pint, Tint, Sint, dRdT, dRdS, htd, ttd, std, cT, cS, diff)
       !! Build one column's TOP-DOWN interface P/T/S + density derivs from the
       !! BOTTOM-UP native column, restricted to the face's open window
       !! `kb..kt` (`nk = kt-kb+1` layers; the whole column `1..nz` off the
       !! z-level closed-face path).  Layer T/S = the stored
       !! concentration on a live layer, the donor's on a vanished one
-      !! (`rdb_vl_column_conc`); interface
+      !! (`rdb_vl_column_conc_l`); interface
       !! T/S = PPM edge reconstruction on the flipped window; interface P =
       !! surface-relative hydrostatic, seeded with the column ABOVE the
       !! window (fillers under an ice draft; nothing — exactly 0 — when
       !! `kt = nz`); dR/dT, dR/dS = -rho² dSV/dX at each interface.  Only
-      !! the first `nk+1` entries of the outputs are written.
+      !! the first `nk+1` entries of the outputs are written.  Every array is
+      !! one column of a lane-strided workspace (`ld = WS_LANES`).
       !$acc routine seq
+      integer, intent(in) :: ld
       integer, intent(in) :: nz
       integer, intent(in) :: kb, kt
          !! Native (bottom-up) open window, `1 <= kb <= kt <= nz`.
-      real(wp), intent(in) :: h_col(nz), thtr_col(nz), shtr_col(nz)
+      real(wp), intent(in) :: h_col(ld, nz), thtr_col(ld, nz), shtr_col(ld, nz)
       type(eos_t), intent(in) :: eos
-      real(wp), intent(out) :: Pint(nz + 1), Tint(nz + 1), Sint(nz + 1)
-      real(wp), intent(out) :: dRdT(nz + 1), dRdS(nz + 1)
-      real(wp) :: htd(NZ_STACK_MAX), ttd(NZ_STACK_MAX), std(NZ_STACK_MAX)
-      real(wp) :: hs(NZ_STACK_MAX), qs(NZ_STACK_MAX), cT(NZ_STACK_MAX), cS(NZ_STACK_MAX)
+      real(wp), intent(out) :: Pint(ld, nz + 1), Tint(ld, nz + 1), Sint(ld, nz + 1)
+      real(wp), intent(out) :: dRdT(ld, nz + 1), dRdS(ld, nz + 1)
+      real(wp), intent(out) :: htd(ld, nz), ttd(ld, nz), std(ld, nz)
+         !! Scratch: the flipped window's h, T, S.
+      real(wp), intent(out) :: cT(ld, nz), cS(ld, nz)
+         !! Scratch: the donor-substituted native T, S.
+      real(wp), intent(out) :: diff(ld, nz)
+         !! Scratch of the PPM edge reconstruction.
       real(wp) :: rho_i, dsv_dt, dsv_ds
       integer :: k, kf, nk
 
       nk = kt - kb + 1
-      ! Layer T/S from the FULL native column (`rdb_vl_column_conc`): a vanished layer reads its
+      ! Layer T/S from the FULL native column (`rdb_vl_column_conc_l`): a vanished layer reads its
       ! donor's concentration, so a layer taken to (or below) zero cannot put a stale or extreme T/S
       ! into the face on an OPEN z-like step (window = whole column, fillers paired).
-      do k = 1, nz
-         hs(k) = h_col(k)
-         qs(k) = thtr_col(k)
-      end do
-      call rdb_vl_column_conc(nz, hs, qs, cT)
-      do k = 1, nz
-         qs(k) = shtr_col(k)
-      end do
-      call rdb_vl_column_conc(nz, hs, qs, cS)
+      call rdb_vl_column_conc_l(ld, nz, h_col, thtr_col, cT)
+      call rdb_vl_column_conc_l(ld, nz, h_col, shtr_col, cS)
       ! Flip the native bottom-up window -> top-down layer arrays.  Native
       ! layer k maps to top-down layer (kt+1-k).
       do k = kb, kt
          kf = kt + 1 - k
-         htd(kf) = h_col(k)
-         ttd(kf) = cT(k)
-         std(kf) = cS(k)
+         htd(1, kf) = h_col(1, k)
+         ttd(1, kf) = cT(1, k)
+         std(1, kf) = cS(1, k)
       end do
 
       ! PPM interface edge values (top-down) for T and S.
-      call redi_interface_scalar(nk, htd, ttd, Tint)
-      call redi_interface_scalar(nk, htd, std, Sint)
+      call redi_interface_scalar_l(ld, nk, htd, ttd, Tint, diff, REDI_H_NEGLECT)
+      call redi_interface_scalar_l(ld, nk, htd, std, Sint, diff, REDI_H_NEGLECT)
 
       ! Top-down interface pressure: K=1 the window top — the surface (p=0)
       ! unless layers sit above the window — accumulate g*rho0*h downward.
       ! rho0 from the EOS reference.
-      Pint(1) = 0.0_wp
+      Pint(1, 1) = 0.0_wp
       do k = nz, kt + 1, -1
-         Pint(1) = Pint(1) + GRAVITY*eos%rho0*h_col(k)
+         Pint(1, 1) = Pint(1, 1) + GRAVITY*eos%rho0*h_col(1, k)
       end do
       do k = 1, nk
-         Pint(k + 1) = Pint(k) + GRAVITY*eos%rho0*htd(k)
+         Pint(1, k + 1) = Pint(1, k) + GRAVITY*eos%rho0*htd(1, k)
       end do
 
       ! Interface density derivs (locally referenced at the interface P).
       do k = 1, nk + 1
-         call eos_density_specvol_derivs(eos, Tint(k), Sint(k), Pint(k), rho_i, dsv_dt, dsv_ds)
-         dRdT(k) = -(rho_i*rho_i)*dsv_dt
-         dRdS(k) = -(rho_i*rho_i)*dsv_ds
+         call eos_density_specvol_derivs(eos, Tint(1, k), Sint(1, k), Pint(1, k), rho_i, dsv_dt, dsv_ds)
+         dRdT(1, k) = -(rho_i*rho_i)*dsv_dt
+         dRdS(1, k) = -(rho_i*rho_i)*dsv_ds
       end do
-   end subroutine redi_build_column
+   end subroutine redi_build_column_l
 
-   pure subroutine redi_face_coeffs(nz, ns, kb, kt, hL, tL, sL, hR, tR, sR, eos, &
-                                    PoLo, PoRo, KoLo, KoRo, hEffo)
-      !! The per-face Phase-A core: build both columns TOP-DOWN on the open window `kb..kt` (the
-      !! whole column off the closed-face path), run the sweep on its `nk = kt-kb+1` layers, and
-      !! store PoL/PoR/KoL/KoR/hEff in the FULL top-down frame (`Ko + nz - kt`).  The k-flip is
-      !! confined to the Phase-B scatter.  A short window (`nk < nz`) leaves `2*(nz-nk)` trailing
-      !! surfaces as inert padding: the last surface repeated and `hEff = 0`, which Phase B skips.
+   pure subroutine redi_face_sweep_l(ld, ldr, ldk, nz, ns, kb, kt, eos, Pl, Tli, Sli, dRdTl, dRdSl, &
+                                     Pr, Tri, Sri, dRdTr, dRdSr, PoLo, PoRo, KoLo, KoRo, hEffo)
+      !! The per-face Phase-A sweep: run the continuous sweep on the open window's `nk = kt-kb+1`
+      !! layers (both columns built by `redi_build_column_l`) and leave PoL/PoR/KoL/KoR/hEff in the
+      !! FULL top-down frame (`Ko + nz - kt`).  The k-flip is confined to the Phase-B scatter.  A
+      !! short window (`nk < nz`) leaves `2*(nz-nk)` trailing surfaces as inert padding: the last
+      !! surface repeated and `hEff = 0`, which Phase B skips.
       !$acc routine seq
+      integer, intent(in) :: ld
+         !! Column stride of the interface arrays.
+      integer, intent(in) :: ldr, ldk
+         !! Column strides of the real / integer outputs.
       integer, intent(in) :: nz, ns
       integer, intent(in) :: kb, kt
          !! Native (bottom-up) open window, `1 <= kb <= kt <= nz`.
-      real(wp), intent(in) :: hL(nz), tL(nz), sL(nz), hR(nz), tR(nz), sR(nz)
       type(eos_t), intent(in) :: eos
-      real(wp), intent(out) :: PoLo(ns), PoRo(ns), hEffo(ns - 1)
-      integer, intent(out) :: KoLo(ns), KoRo(ns)
-      real(wp) :: Pl(NZ_STACK_MAX + 1), Tli(NZ_STACK_MAX + 1), Sli(NZ_STACK_MAX + 1)
-      real(wp) :: dRdTl(NZ_STACK_MAX + 1), dRdSl(NZ_STACK_MAX + 1)
-      real(wp) :: Pr(NZ_STACK_MAX + 1), Tri(NZ_STACK_MAX + 1), Sri(NZ_STACK_MAX + 1)
-      real(wp) :: dRdTr(NZ_STACK_MAX + 1), dRdSr(NZ_STACK_MAX + 1)
+      real(wp), intent(in) :: Pl(ld, nz + 1), Tli(ld, nz + 1), Sli(ld, nz + 1)
+      real(wp), intent(in) :: dRdTl(ld, nz + 1), dRdSl(ld, nz + 1)
+      real(wp), intent(in) :: Pr(ld, nz + 1), Tri(ld, nz + 1), Sri(ld, nz + 1)
+      real(wp), intent(in) :: dRdTr(ld, nz + 1), dRdSr(ld, nz + 1)
+      real(wp), intent(out) :: PoLo(ldr, ns), PoRo(ldr, ns), hEffo(ldr, ns - 1)
+      integer, intent(out) :: KoLo(ldk, ns), KoRo(ldk, ns)
       real(wp) :: pa_to_h
       integer :: ks, nk, nsw, koff
 
       nk = kt - kb + 1
       nsw = 2*nk + 2
       koff = nz - kt
-      call redi_build_column(nz, kb, kt, hL, tL, sL, eos, Pl, Tli, Sli, dRdTl, dRdSl)
-      call redi_build_column(nz, kb, kt, hR, tR, sR, eos, Pr, Tri, Sri, dRdTr, dRdSr)
-
-      call redi_neutral_positions_continuous(nk, Pl, Tli, Sli, dRdTl, dRdSl, &
-                                             Pr, Tri, Sri, dRdTr, dRdSr, &
-                                             PoLo, PoRo, KoLo, KoRo, hEffo)
+      call redi_neutral_positions_continuous_l(ld, ldr, ldk, nk, Pl, Tli, Sli, dRdTl, dRdSl, &
+                                               Pr, Tri, Sri, dRdTr, dRdSr, &
+                                               PoLo, PoRo, KoLo, KoRo, hEffo)
       ! The continuous sweep computes hEff from interface-PRESSURE differences (Pa, the position
       ! coordinate being g*rho0*h), but the flux divergence and Coef consume hEff in THICKNESS units
       ! (m): divide by H_to_pa = g*rho0 (MOM6 neutral_diffusion `uhEff /= H_to_pa`).
       pa_to_h = 1.0_wp/(GRAVITY*eos%rho0)
       do ks = 1, nsw - 1
-         hEffo(ks) = hEffo(ks)*pa_to_h
+         hEffo(1, ks) = hEffo(1, ks)*pa_to_h
       end do
       ! Window frame -> full top-down frame (`koff = 0` off the closed-face
       ! path), then the inert padding of a short window.
       if (koff /= 0) then
          do ks = 1, nsw
-            KoLo(ks) = KoLo(ks) + koff
-            KoRo(ks) = KoRo(ks) + koff
+            KoLo(1, ks) = KoLo(1, ks) + koff
+            KoRo(1, ks) = KoRo(1, ks) + koff
          end do
       end if
       do ks = nsw + 1, ns
-         PoLo(ks) = PoLo(nsw)
-         PoRo(ks) = PoRo(nsw)
-         KoLo(ks) = KoLo(nsw)
-         KoRo(ks) = KoRo(nsw)
-         hEffo(ks - 1) = 0.0_wp
+         PoLo(1, ks) = PoLo(1, nsw)
+         PoRo(1, ks) = PoRo(1, nsw)
+         KoLo(1, ks) = KoLo(1, nsw)
+         KoRo(1, ks) = KoRo(1, nsw)
+         hEffo(1, ks - 1) = 0.0_wp
       end do
-   end subroutine redi_face_coeffs
+   end subroutine redi_face_sweep_l
 
-   subroutine redi_calc_coeffs_x(nx, ny, nz, ns, eos, h_layer, &
-                                 t_htr, s_htr, wet_u, uKb, uKt, &
-                                 uPoL, uPoR, uKoL, uKoR, uhEff)
-      !! Flat-impl Phase-A u-face kernel.  Parallel over (i,j) interior
-      !! u-faces (i=2..nx); the 2*nz+2 sweep runs serially inside each
-      !! thread over a column pair (iw=i-1 west, i east).  Wall faces and
-      !! land faces leave the inert (zero/identity) coefficients.  The
-      !! sweep runs on each face's open window `uKb..uKt` (`1..nz` off the
-      !! z-level closed-face path; module header); a face with no open
-      !! layer (`uKt < uKb`) is inert.
+   pure subroutine redi_face_store_l(ldr, ldk, ns, nfx, nfy, a, b, PoLc, PoRc, KoLc, KoRc, hEc, &
+                                     PoL, PoR, KoL, KoR, hEff)
+      !! Copy one face's sweep output from its workspace lane to the face
+      !! arrays at `(a, b)`.
+      !$acc routine seq
+      integer, intent(in) :: ldr, ldk
+         !! Column strides of the real / integer lane arrays.
+      integer, intent(in) :: ns, nfx, nfy, a, b
+      real(wp), intent(in) :: PoLc(ldr, ns), PoRc(ldr, ns), hEc(ldr, ns - 1)
+      integer, intent(in) :: KoLc(ldk, ns), KoRc(ldk, ns)
+      real(wp), intent(inout) :: PoL(nfx, nfy, ns), PoR(nfx, nfy, ns), hEff(nfx, nfy, ns - 1)
+      integer, intent(inout) :: KoL(nfx, nfy, ns), KoR(nfx, nfy, ns)
+      integer :: s
+
+      do s = 1, ns
+         PoL(a, b, s) = PoLc(1, s)
+         PoR(a, b, s) = PoRc(1, s)
+         KoL(a, b, s) = KoLc(1, s)
+         KoR(a, b, s) = KoRc(1, s)
+      end do
+      do s = 1, ns - 1
+         hEff(a, b, s) = hEc(1, s)
+      end do
+   end subroutine redi_face_store_l
+
+   pure subroutine redi_calc_coeffs_dir(dir, nx, ny, nz, ns, nfx, nfy, eos, h_layer, &
+                                        t_htr, s_htr, wet, Kb, Kt, &
+                                        PoL, PoR, KoL, KoR, hEff, nwork, nzw, nblk, ws, wss, iws)
+      !! Flat-impl Phase-A kernel over the interior faces of one direction:
+      !! `dir = 1` the u-faces `i = 2..nx` (west column `i-1`, east `i`),
+      !! `dir = 2` the v-faces `j = 2..ny` (south `j-1`, north `j`).  `nwork`
+      !! workers stride over the faces; each builds the two columns, runs the
+      !! 2*nz+2 sweep serially and stores PoL/PoR/KoL/KoR/hEff, its column
+      !! scratch in its lane of `ws`/`iws`.  Wall and land faces leave the
+      !! inert (zero/identity) coefficients.  The sweep runs on each face's open
+      !! window `Kb..Kt` (`1..nz` off the z-level closed-face path; module
+      !! header); a face with no open layer (`Kt < Kb`) is inert.
+      integer, intent(in) :: dir
       integer, intent(in) :: nx, ny, nz, ns
+      integer, intent(in) :: nfx, nfy
+         !! Face-array extents: `(nx + 1, ny)` for `dir = 1`, `(nx, ny + 1)` for `dir = 2`.
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: t_htr(nx, ny, nz)
       real(wp), intent(in) :: s_htr(nx, ny, nz)
-      real(wp), intent(in) :: wet_u(nx + 1, ny)
-      integer, intent(in) :: uKb(nx + 1, ny), uKt(nx + 1, ny)
+      real(wp), intent(in) :: wet(nfx, nfy)
+      integer, intent(in) :: Kb(nfx, nfy), Kt(nfx, nfy)
          !! Per-face open window (native layers).
-      real(wp), intent(out) :: uPoL(nx + 1, ny, ns)
-      real(wp), intent(out) :: uPoR(nx + 1, ny, ns)
-      integer, intent(out) :: uKoL(nx + 1, ny, ns)
-      integer, intent(out) :: uKoR(nx + 1, ny, ns)
-      real(wp), intent(out) :: uhEff(nx + 1, ny, ns - 1)
+      real(wp), intent(inout) :: PoL(nfx, nfy, ns)
+      real(wp), intent(inout) :: PoR(nfx, nfy, ns)
+      integer, intent(inout) :: KoL(nfx, nfy, ns)
+      integer, intent(inout) :: KoR(nfx, nfy, ns)
+      real(wp), intent(inout) :: hEff(nfx, nfy, ns - 1)
+      integer, intent(in) :: nwork
+         !! Workers (`redi_kernel_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(ws, 3)`, `size(ws, 4)`).
+      real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
+      real(wp), intent(inout) :: wss(WS_LANES, REDI_NSSLOT, 2*nzw, nblk)
+      integer, intent(inout) :: iws(WS_LANES, REDI_NISLOT, 2*nzw, nblk)
+      integer :: w, lane, blk, f, nfi
 
-      integer :: i, j, k, s, kb, kt
-      real(wp) :: hL(NZ_STACK_MAX), tcL(NZ_STACK_MAX), scL(NZ_STACK_MAX)
-      real(wp) :: hR(NZ_STACK_MAX), tcR(NZ_STACK_MAX), scR(NZ_STACK_MAX)
-      real(wp) :: PoLc(2*NZ_STACK_MAX + 2), PoRc(2*NZ_STACK_MAX + 2)
-      integer :: KoLc(2*NZ_STACK_MAX + 2), KoRc(2*NZ_STACK_MAX + 2)
-      real(wp) :: hEc(2*NZ_STACK_MAX + 1)
-
-      do concurrent(j=1:ny, i=2:nx) &
-         local(k, s, kb, kt, hL, tcL, scL, hR, tcR, scR, PoLc, PoRc, KoLc, KoRc, hEc)
-         do s = 1, ns
-            uPoL(i, j, s) = 0.0_wp
-            uPoR(i, j, s) = 0.0_wp
-            uKoL(i, j, s) = 1
-            uKoR(i, j, s) = 1
+      call redi_ws_check(nz, nwork, nzw, nblk)
+      if (dir == 1) then
+         if (nfx /= nx + 1 .or. nfy /= ny) error stop "redi_calc_coeffs_dir: u-face extents"
+         nfi = (nx - 1)*ny
+      else if (dir == 2) then
+         if (nfx /= nx .or. nfy /= ny + 1) error stop "redi_calc_coeffs_dir: v-face extents"
+         nfi = nx*(ny - 1)
+      else
+         error stop "redi_calc_coeffs_dir: dir must be 1 or 2"
+      end if
+      !$acc data create(ws, wss, iws)
+      do concurrent(w=1:nwork) local(lane, blk, f)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do f = w, nfi, nwork
+            call redi_coeff_face(dir, f, nx, ny, nz, ns, nfx, nfy, eos, h_layer, t_htr, s_htr, &
+                                 wet, Kb, Kt, PoL, PoR, KoL, KoR, hEff, &
+                                 nzw, ws(lane, 1, 1, blk), wss(lane, 1, 1, blk), iws(lane, 1, 1, blk))
          end do
-         do s = 1, ns - 1
-            uhEff(i, j, s) = 0.0_wp
-         end do
-         kb = uKb(i, j)
-         kt = uKt(i, j)
-         if (wet_u(i, j) > 0.0_wp .and. kt >= kb) then
-            do k = 1, nz
-               hL(k) = h_layer(i - 1, j, k)
-               tcL(k) = t_htr(i - 1, j, k)
-               scL(k) = s_htr(i - 1, j, k)
-               hR(k) = h_layer(i, j, k)
-               tcR(k) = t_htr(i, j, k)
-               scR(k) = s_htr(i, j, k)
-            end do
-            call redi_face_coeffs(nz, ns, kb, kt, hL, tcL, scL, hR, tcR, scR, eos, &
-                                  PoLc, PoRc, KoLc, KoRc, hEc)
-            do s = 1, ns
-               uPoL(i, j, s) = PoLc(s)
-               uPoR(i, j, s) = PoRc(s)
-               uKoL(i, j, s) = KoLc(s)
-               uKoR(i, j, s) = KoRc(s)
-            end do
-            do s = 1, ns - 1
-               uhEff(i, j, s) = hEc(s)
-            end do
-         end if
       end do
-   end subroutine redi_calc_coeffs_x
+      !$acc end data
+   end subroutine redi_calc_coeffs_dir
 
-   subroutine redi_calc_coeffs_y(nx, ny, nz, ns, eos, h_layer, &
-                                 t_htr, s_htr, wet_v, vKb, vKt, &
-                                 vPoL, vPoR, vKoL, vKoR, vhEff)
-      !! Flat-impl Phase-A v-face kernel — mirror of `_x` with v-stagger
-      !! (js=j-1 south, j north), loop j=2..ny, open window `vKb..vKt`.
-      integer, intent(in) :: nx, ny, nz, ns
+   pure subroutine redi_coeff_face(dir, f, nx, ny, nz, ns, nfx, nfy, eos, h_layer, t_htr, s_htr, &
+                                   wet, Kb, Kt, PoL, PoR, KoL, KoR, hEff, nzw, wsl, wssl, iwsl)
+      !$acc routine seq
+      !! Interior face `f` of `redi_calc_coeffs_dir`: reset its coefficients to
+      !! the inert values, then (wet, non-empty window) gather the two native
+      !! columns, build them, sweep and store.  `wsl`/`wssl`/`iwsl` are the
+      !! worker's lane of the workspaces (`ws(lane, 1, 1, blk)`, ...), indexed
+      !! `(1, slot, k)`.
+      integer, intent(in) :: dir, f
+      integer, intent(in) :: nx, ny, nz, ns, nfx, nfy
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: t_htr(nx, ny, nz)
       real(wp), intent(in) :: s_htr(nx, ny, nz)
-      real(wp), intent(in) :: wet_v(nx, ny + 1)
-      integer, intent(in) :: vKb(nx, ny + 1), vKt(nx, ny + 1)
-         !! Per-face open window (native layers).
-      real(wp), intent(out) :: vPoL(nx, ny + 1, ns)
-      real(wp), intent(out) :: vPoR(nx, ny + 1, ns)
-      integer, intent(out) :: vKoL(nx, ny + 1, ns)
-      integer, intent(out) :: vKoR(nx, ny + 1, ns)
-      real(wp), intent(out) :: vhEff(nx, ny + 1, ns - 1)
+      real(wp), intent(in) :: wet(nfx, nfy)
+      integer, intent(in) :: Kb(nfx, nfy), Kt(nfx, nfy)
+      real(wp), intent(inout) :: PoL(nfx, nfy, ns)
+      real(wp), intent(inout) :: PoR(nfx, nfy, ns)
+      integer, intent(inout) :: KoL(nfx, nfy, ns)
+      integer, intent(inout) :: KoR(nfx, nfy, ns)
+      real(wp), intent(inout) :: hEff(nfx, nfy, ns - 1)
+      integer, intent(in) :: nzw
+      real(wp), intent(inout) :: wsl(WS_LANES, REDI_NSLOT, nzw)
+      real(wp), intent(inout) :: wssl(WS_LANES, REDI_NSSLOT, 2*nzw)
+      integer, intent(inout) :: iwsl(WS_LANES, REDI_NISLOT, 2*nzw)
+      integer :: a, b, il, jl, k, s, kb_f, kt_f
 
-      integer :: i, j, k, s, kb, kt
-      real(wp) :: hL(NZ_STACK_MAX), tcL(NZ_STACK_MAX), scL(NZ_STACK_MAX)
-      real(wp) :: hR(NZ_STACK_MAX), tcR(NZ_STACK_MAX), scR(NZ_STACK_MAX)
-      real(wp) :: PoLc(2*NZ_STACK_MAX + 2), PoRc(2*NZ_STACK_MAX + 2)
-      integer :: KoLc(2*NZ_STACK_MAX + 2), KoRc(2*NZ_STACK_MAX + 2)
-      real(wp) :: hEc(2*NZ_STACK_MAX + 1)
-
-      do concurrent(j=2:ny, i=1:nx) &
-         local(k, s, kb, kt, hL, tcL, scL, hR, tcR, scR, PoLc, PoRc, KoLc, KoRc, hEc)
-         do s = 1, ns
-            vPoL(i, j, s) = 0.0_wp
-            vPoR(i, j, s) = 0.0_wp
-            vKoL(i, j, s) = 1
-            vKoR(i, j, s) = 1
-         end do
-         do s = 1, ns - 1
-            vhEff(i, j, s) = 0.0_wp
-         end do
-         kb = vKb(i, j)
-         kt = vKt(i, j)
-         if (wet_v(i, j) > 0.0_wp .and. kt >= kb) then
-            do k = 1, nz
-               hL(k) = h_layer(i, j - 1, k)
-               tcL(k) = t_htr(i, j - 1, k)
-               scL(k) = s_htr(i, j - 1, k)
-               hR(k) = h_layer(i, j, k)
-               tcR(k) = t_htr(i, j, k)
-               scR(k) = s_htr(i, j, k)
-            end do
-            call redi_face_coeffs(nz, ns, kb, kt, hL, tcL, scL, hR, tcR, scR, eos, &
-                                  PoLc, PoRc, KoLc, KoRc, hEc)
-            do s = 1, ns
-               vPoL(i, j, s) = PoLc(s)
-               vPoR(i, j, s) = PoRc(s)
-               vKoL(i, j, s) = KoLc(s)
-               vKoR(i, j, s) = KoRc(s)
-            end do
-            do s = 1, ns - 1
-               vhEff(i, j, s) = hEc(s)
-            end do
-         end if
+      ! Face (a, b) sits between the cells (il, jl) (left: west / south) and (a, b).
+      if (dir == 1) then
+         a = mod(f - 1, nx - 1) + 2
+         b = (f - 1)/(nx - 1) + 1
+         il = a - 1
+         jl = b
+      else
+         a = mod(f - 1, nx) + 1
+         b = (f - 1)/nx + 2
+         il = a
+         jl = b - 1
+      end if
+      !$acc loop seq
+      do s = 1, ns
+         PoL(a, b, s) = 0.0_wp
+         PoR(a, b, s) = 0.0_wp
+         KoL(a, b, s) = 1
+         KoR(a, b, s) = 1
       end do
-   end subroutine redi_calc_coeffs_y
+      !$acc loop seq
+      do s = 1, ns - 1
+         hEff(a, b, s) = 0.0_wp
+      end do
+      kb_f = Kb(a, b)
+      kt_f = Kt(a, b)
+      if (wet(a, b) > 0.0_wp .and. kt_f >= kb_f) then
+         !$acc loop seq
+         do k = 1, nz
+            wsl(1, A_HL, k) = h_layer(il, jl, k)
+            wsl(1, A_TL, k) = t_htr(il, jl, k)
+            wsl(1, A_SL, k) = s_htr(il, jl, k)
+            wsl(1, A_HR, k) = h_layer(a, b, k)
+            wsl(1, A_TR, k) = t_htr(a, b, k)
+            wsl(1, A_SR, k) = s_htr(a, b, k)
+         end do
+         call redi_build_column_l(REDI_LD, nz, kb_f, kt_f, wsl(1, A_HL, 1), wsl(1, A_TL, 1), &
+                                  wsl(1, A_SL, 1), eos, wsl(1, A_PL, 1), wsl(1, A_TLI, 1), &
+                                  wsl(1, A_SLI, 1), wsl(1, A_DTL, 1), wsl(1, A_DSL, 1), &
+                                  wsl(1, A_HTD, 1), wsl(1, A_TTD, 1), wsl(1, A_STD, 1), &
+                                  wsl(1, A_CT, 1), wsl(1, A_CS, 1), wsl(1, A_DIFF, 1))
+         call redi_build_column_l(REDI_LD, nz, kb_f, kt_f, wsl(1, A_HR, 1), wsl(1, A_TR, 1), &
+                                  wsl(1, A_SR, 1), eos, wsl(1, A_PR, 1), wsl(1, A_TRI, 1), &
+                                  wsl(1, A_SRI, 1), wsl(1, A_DTR, 1), wsl(1, A_DSR, 1), &
+                                  wsl(1, A_HTD, 1), wsl(1, A_TTD, 1), wsl(1, A_STD, 1), &
+                                  wsl(1, A_CT, 1), wsl(1, A_CS, 1), wsl(1, A_DIFF, 1))
+         call redi_face_sweep_l(REDI_LD, REDI_LDS, REDI_LDI, nz, ns, kb_f, kt_f, eos, &
+                                wsl(1, A_PL, 1), wsl(1, A_TLI, 1), wsl(1, A_SLI, 1), &
+                                wsl(1, A_DTL, 1), wsl(1, A_DSL, 1), &
+                                wsl(1, A_PR, 1), wsl(1, A_TRI, 1), wsl(1, A_SRI, 1), &
+                                wsl(1, A_DTR, 1), wsl(1, A_DSR, 1), &
+                                wssl(1, S_POL, 1), wssl(1, S_POR, 1), &
+                                iwsl(1, I_KOL, 1), iwsl(1, I_KOR, 1), wssl(1, S_HEF, 1))
+         call redi_face_store_l(REDI_LDS, REDI_LDI, ns, nfx, nfy, a, b, wssl(1, S_POL, 1), wssl(1, S_POR, 1), &
+                                iwsl(1, I_KOL, 1), iwsl(1, I_KOR, 1), wssl(1, S_HEF, 1), &
+                                PoL, PoR, KoL, KoR, hEff)
+      end if
+   end subroutine redi_coeff_face
 
    ! =====================================================================
    ! Phase B — neutral_surface_flux (per tracer).  Reads the Phase-A
@@ -1030,8 +1217,8 @@ contains
    ! difference via PPM at matched neutral positions, applies the
    ! down-gradient sign guard, scatters the triad flux to native layers (the
    ! single k-flip), and updates the tracer with the divergence.  Slot arrays
-   ! are read by scalar index; only fixed-size NZ_STACK_MAX column copies pass
-   ! to the `!$acc routine seq` helpers (no per-call descriptor temporaries).
+   ! are read by scalar index; the column copies the `!$acc routine seq`
+   ! helpers work on are lanes of the column workspace (`ws`).
    ! =====================================================================
 
    pure function redi_signum1(x) result(s)
@@ -1062,39 +1249,43 @@ contains
       end if
    end function redi_ppm_ave
 
-   pure subroutine redi_tracer_column(kb, kt, h_col, htr_col, Tlay, Tint, aLe, aRe)
+   pure subroutine redi_tracer_column_l(ld, kb, kt, h_col, htr_col, Tlay, Tint, aLe, aRe, htd, cc, diff)
       !$acc routine seq
       !! Build one column's TOP-DOWN layer-average tracer `Tlay`, PPM
       !! interface edges `Tint`, and per-layer limited PPM left/right edges
-      !! `aLe/aRe` from the bottom-up native (h, c) column (fixed-size
-      !! NZ_STACK_MAX copies), restricted to the face's open window
-      !! `kb..kt` (`1..nz` off the z-level closed-face path) — indexed in
-      !! the WINDOW top-down frame, `1..nk`, `nk = kt-kb+1`.  Tlay = the
-      !! donor-substituted column (`rdb_vl_column_conc`, see `redi_build_column`).
-      !! Mirrors MOM6 interface_scalar + ppm_left_right_edge_values.
+      !! `aLe/aRe` from the bottom-up native (h, c) column, restricted to the
+      !! face's open window `kb..kt` (`1..nz` off the z-level closed-face
+      !! path) — indexed in the WINDOW top-down frame, `1..nk`,
+      !! `nk = kt-kb+1`.  Tlay = the donor-substituted column
+      !! (`rdb_vl_column_conc_l`, see `redi_build_column_l`).  Mirrors MOM6
+      !! interface_scalar + ppm_left_right_edge_values.  Every array is one
+      !! column of a lane-strided workspace (`ld = WS_LANES`).
+      integer, intent(in) :: ld
       integer, intent(in) :: kb, kt
          !! Native (bottom-up) open window, `1 <= kb <= kt`.
-      real(wp), intent(in) :: h_col(NZ_STACK_MAX), htr_col(NZ_STACK_MAX)
-      real(wp), intent(out) :: Tlay(NZ_STACK_MAX), Tint(NZ_STACK_MAX + 1)
-      real(wp), intent(out) :: aLe(NZ_STACK_MAX), aRe(NZ_STACK_MAX)
-      real(wp) :: htd(NZ_STACK_MAX), tedge(NZ_STACK_MAX + 1), cc(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_col(ld, kt), htr_col(ld, kt)
+      real(wp), intent(out) :: Tlay(ld, kt - kb + 1), Tint(ld, kt - kb + 2)
+      real(wp), intent(out) :: aLe(ld, kt - kb + 1), aRe(ld, kt - kb + 1)
+      real(wp), intent(out) :: htd(ld, kt - kb + 1)
+         !! Scratch: the flipped window's thicknesses.
+      real(wp), intent(out) :: cc(ld, kt)
+         !! Scratch: the donor-substituted native column.
+      real(wp), intent(out) :: diff(ld, kt - kb + 1)
+         !! Scratch of the PPM edge reconstruction.
       real(wp) :: alk, ark, tlk
       integer :: k, kf, nk
       nk = kt - kb + 1
-      call rdb_vl_column_conc(kt, h_col, htr_col, cc)
+      call rdb_vl_column_conc_l(ld, kt, h_col, htr_col, cc)
       do k = kb, kt
          kf = kt + 1 - k
-         htd(kf) = h_col(k)
-         Tlay(kf) = cc(k)
+         htd(1, kf) = h_col(1, k)
+         Tlay(1, kf) = cc(1, k)
       end do
-      call redi_interface_scalar(nk, htd, Tlay, tedge)
-      do k = 1, nk + 1
-         Tint(k) = tedge(k)
-      end do
+      call redi_interface_scalar_l(ld, nk, htd, Tlay, Tint, diff, REDI_H_NEGLECT)
       do k = 1, nk
-         alk = Tint(k)
-         ark = Tint(k + 1)
-         tlk = Tlay(k)
+         alk = Tint(1, k)
+         ark = Tint(1, k + 1)
+         tlk = Tlay(1, k)
          if (redi_signum1(ark - tlk)*redi_signum1(tlk - alk) <= 0.0_wp) then
             alk = tlk
             ark = tlk
@@ -1103,12 +1294,12 @@ contains
          else if (sign(3.0_wp, ark - alk)*((tlk - alk) + (tlk - ark)) < -abs(ark - alk)) then
             ark = tlk + 2.0_wp*(tlk - alk)
          end if
-         aLe(k) = alk
-         aRe(k) = ark
+         aLe(1, k) = alk
+         aRe(1, k) = ark
       end do
-   end subroutine redi_tracer_column
+   end subroutine redi_tracer_column_l
 
-   pure function redi_sublayer_dT(nz, klt, klb, krt, krb, &
+   pure function redi_sublayer_dT(ld, nz, klt, klb, krt, krb, &
                                   PoLt, PoLb, PoRt, PoRb, &
                                   TlL, TiL, aLL, aRL, TlR, TiR, aLR, aRR) result(dT)
       !$acc routine seq
@@ -1118,18 +1309,22 @@ contains
       !! mirror) and fractional positions.  Returns dT_layer when the
       !! top/bottom/ave/layer triad is sign-consistent, else 0 (the
       !! down-gradient guard that prevents up-gradient transport).
-      integer, intent(in) :: nz, klt, klb, krt, krb
+      integer, intent(in) :: ld
+         !! Lane stride of the column arrays (`WS_LANES` from the kernel).
+      integer, intent(in) :: nz
+         !! Layers of the window the columns were built on.
+      integer, intent(in) :: klt, klb, krt, krb
       real(wp), intent(in) :: PoLt, PoLb, PoRt, PoRb
-      real(wp), intent(in) :: TlL(NZ_STACK_MAX), TiL(NZ_STACK_MAX + 1), aLL(NZ_STACK_MAX), aRL(NZ_STACK_MAX)
-      real(wp), intent(in) :: TlR(NZ_STACK_MAX), TiR(NZ_STACK_MAX + 1), aLR(NZ_STACK_MAX), aRR(NZ_STACK_MAX)
+      real(wp), intent(in) :: TlL(ld, nz), TiL(ld, nz + 1), aLL(ld, nz), aRL(ld, nz)
+      real(wp), intent(in) :: TlR(ld, nz), TiR(ld, nz + 1), aLR(ld, nz), aRR(ld, nz)
       real(wp) :: dT
       real(wp) :: tlt, tlb, trt, trb, tlay, trlay, dT_top, dT_bot, dT_ave, dT_layer
-      tlt = (1.0_wp - PoLt)*TiL(klt) + PoLt*TiL(klt + 1)
-      tlb = (1.0_wp - PoLb)*TiL(klb) + PoLb*TiL(klb + 1)
-      trt = (1.0_wp - PoRt)*TiR(krt) + PoRt*TiR(krt + 1)
-      trb = (1.0_wp - PoRb)*TiR(krb) + PoRb*TiR(krb + 1)
-      tlay = redi_ppm_ave(PoLt, PoLb + real(klb - klt, wp), aLL(klt), aRL(klt), TlL(klt))
-      trlay = redi_ppm_ave(PoRt, PoRb + real(krb - krt, wp), aLR(krt), aRR(krt), TlR(krt))
+      tlt = (1.0_wp - PoLt)*TiL(1, klt) + PoLt*TiL(1, klt + 1)
+      tlb = (1.0_wp - PoLb)*TiL(1, klb) + PoLb*TiL(1, klb + 1)
+      trt = (1.0_wp - PoRt)*TiR(1, krt) + PoRt*TiR(1, krt + 1)
+      trb = (1.0_wp - PoRb)*TiR(1, krb) + PoRb*TiR(1, krb + 1)
+      tlay = redi_ppm_ave(PoLt, PoLb + real(klb - klt, wp), aLL(1, klt), aRL(1, klt), TlL(1, klt))
+      trlay = redi_ppm_ave(PoRt, PoRb + real(krb - krt, wp), aLR(1, krt), aRR(1, krt), TlR(1, krt))
       dT_top = trt - tlt
       dT_bot = trb - tlb
       dT_ave = 0.5_wp*(dT_top + dT_bot)
@@ -1271,7 +1466,9 @@ contains
                                       this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
                                       this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
                                       this%uKb, this%uKt, this%vKb, this%vKt, &
-                                      metrics%use_closed_faces, use_cap, cfl_cap, n_itt)
+                                      metrics%use_closed_faces, use_cap, cfl_cap, n_itt, &
+                                      redi_kernel_nwork(this%nwork, nx*ny), &
+                                      size(this%ws, 3), size(this%ws, 4), this%ws)
             ! Closed-budget bookkeeping (salt / heat): fold the realised Redi change into the same
             ! lateral-diffusion accumulator `tracer_hdiff` uses.  Interior faces cancel in the interior
             ! sum, leaving the flux through the OPEN physical faces, which the console `out` column must
@@ -1466,14 +1663,14 @@ contains
    pure subroutine redi_face_flux(nz, ns, nxc, nyc, nfa, nfb, h_layer, c_in, &
                                   iL, jL, iR, jR, fa, fb, &
                                   PoL, PoR, KoL, KoR, hEff, kb, kt, use_open, &
-                                  coef, is_left, dTr)
+                                  coef, is_left, nzw, wsl)
       !$acc routine seq
       !! Accumulate ONE C-grid face's neutral-surface tracer flux into the
-      !! owning cell's `dTr`.  Builds the left/right tracer columns from the
-      !! READ-ONLY snapshot `c_in` (the live `c` is also written by the
-      !! loop — reading it would be a do-concurrent read-write race) and loops
-      !! the `ns-1` neutral sublayers.  The per-face column locals live in this
-      !! frame to keep the caller's loop-body footprint small.
+      !! owning cell's `dTr` (slot `B_DTR` of the worker's lane `wsl`).  Builds
+      !! the left/right tracer columns from the READ-ONLY snapshot `c_in` (the
+      !! live `c` is also written by the loop — reading it would be a
+      !! do-concurrent read-write race) and loops the `ns-1` neutral sublayers.
+      !! The column scratch lives in the lane's `B_*` slots.
       !! `is_left`: this cell is the LEFT (west/south) column ⇒ `+flx` into
       !! native layer `nz+1-KoL`; else the RIGHT column ⇒ `-flx` into
       !! `nz+1-KoR`.  `(iL,jL)`/`(iR,jR)` index the columns; `(fa,fb)` the faces.
@@ -1493,13 +1690,11 @@ contains
       logical, intent(in) :: use_open
       real(wp), intent(in) :: coef
       logical, intent(in) :: is_left
-      real(wp), intent(inout) :: dTr(nz)
+      integer, intent(in) :: nzw
+      real(wp), intent(inout) :: wsl(WS_LANES, REDI_NSLOT, nzw)
+         !! The worker's lane of `ocean_redi_t%ws` (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`.
 
       integer :: k, ks, knat, nk, koff
-      real(wp) :: hcL(NZ_STACK_MAX), trcL(NZ_STACK_MAX)
-      real(wp) :: hcR(NZ_STACK_MAX), trcR(NZ_STACK_MAX)
-      real(wp) :: TlL(NZ_STACK_MAX), TiL(NZ_STACK_MAX + 1), aLL(NZ_STACK_MAX), aRL(NZ_STACK_MAX)
-      real(wp) :: TlR(NZ_STACK_MAX), TiR(NZ_STACK_MAX + 1), aLR(NZ_STACK_MAX), aRR(NZ_STACK_MAX)
       real(wp) :: dtdiff, flx
 
       if (kt < kb) return
@@ -1512,13 +1707,17 @@ contains
       nk = kt - kb + 1
       koff = nz - kt
       do k = 1, nz
-         hcL(k) = h_layer(iL, jL, k)
-         trcL(k) = c_in(iL, jL, k)
-         hcR(k) = h_layer(iR, jR, k)
-         trcR(k) = c_in(iR, jR, k)
+         wsl(1, B_HCL, k) = h_layer(iL, jL, k)
+         wsl(1, B_TRCL, k) = c_in(iL, jL, k)
+         wsl(1, B_HCR, k) = h_layer(iR, jR, k)
+         wsl(1, B_TRCR, k) = c_in(iR, jR, k)
       end do
-      call redi_tracer_column(kb, kt, hcL, trcL, TlL, TiL, aLL, aRL)
-      call redi_tracer_column(kb, kt, hcR, trcR, TlR, TiR, aLR, aRR)
+      call redi_tracer_column_l(REDI_LD, kb, kt, wsl(1, B_HCL, 1), wsl(1, B_TRCL, 1), &
+                                wsl(1, B_TLL, 1), wsl(1, B_TIL, 1), wsl(1, B_ALL, 1), wsl(1, B_ARL, 1), &
+                                wsl(1, B_HTD, 1), wsl(1, B_CC, 1), wsl(1, B_DIFF, 1))
+      call redi_tracer_column_l(REDI_LD, kb, kt, wsl(1, B_HCR, 1), wsl(1, B_TRCR, 1), &
+                                wsl(1, B_TLR, 1), wsl(1, B_TIR, 1), wsl(1, B_ALR, 1), wsl(1, B_ARR, 1), &
+                                wsl(1, B_HTD, 1), wsl(1, B_CC, 1), wsl(1, B_DIFF, 1))
       do ks = 1, ns - 1
          if (hEff(fa, fb, ks) /= 0.0_wp) then
             ! A filler layer (h <= H_VANISHED) refuses deposits (c storage), so a
@@ -1526,35 +1725,38 @@ contains
             ! cell takes the same decision and the live side cannot lose tracer.
             if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - KoL(fa, fb, ks))) .and. &
                        rdb_vl_is_live(h_layer(iR, jR, nz + 1 - KoR(fa, fb, ks))))) cycle
-            dtdiff = redi_sublayer_dT(nk, KoL(fa, fb, ks) - koff, KoL(fa, fb, ks + 1) - koff, &
+            dtdiff = redi_sublayer_dT(REDI_LD, nk, KoL(fa, fb, ks) - koff, KoL(fa, fb, ks + 1) - koff, &
                                       KoR(fa, fb, ks) - koff, KoR(fa, fb, ks + 1) - koff, &
                                       PoL(fa, fb, ks), PoL(fa, fb, ks + 1), &
                                       PoR(fa, fb, ks), PoR(fa, fb, ks + 1), &
-                                      TlL, TiL, aLL, aRL, TlR, TiR, aLR, aRR)
+                                      wsl(1, B_TLL, 1), wsl(1, B_TIL, 1), wsl(1, B_ALL, 1), wsl(1, B_ARL, 1), &
+                                      wsl(1, B_TLR, 1), wsl(1, B_TIR, 1), wsl(1, B_ALR, 1), wsl(1, B_ARR, 1))
             flx = dtdiff*hEff(fa, fb, ks)*coef
             if (is_left) then
                knat = nz + 1 - KoL(fa, fb, ks)
-               dTr(knat) = dTr(knat) + flx
+               wsl(1, B_DTR, knat) = wsl(1, B_DTR, knat) + flx
             else
                knat = nz + 1 - KoR(fa, fb, ks)
-               dTr(knat) = dTr(knat) - flx
+               wsl(1, B_DTR, knat) = wsl(1, B_DTR, knat) - flx
             end if
          end if
       end do
    end subroutine redi_face_flux
 
-   subroutine redi_apply_flux_impl(nx, ny, nz, ns, dt, &
-                                   nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
-                                   khtr_u, khtr_v, dy_cu, dx_cv, &
-                                   idxCu, idyCv, areaT, h_layer, c_in, c, &
-                                   uPoL, uPoR, uKoL, uKoR, uhEff, &
-                                   vPoL, vPoR, vKoL, vKoR, vhEff, &
-                                   uKb, uKt, vKb, vKt, use_open, use_cap, cap, n_itt)
+   pure subroutine redi_apply_flux_impl(nx, ny, nz, ns, dt, &
+                                        nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
+                                        khtr_u, khtr_v, dy_cu, dx_cv, &
+                                        idxCu, idyCv, areaT, h_layer, c_in, c, &
+                                        uPoL, uPoR, uKoL, uKoR, uhEff, &
+                                        vPoL, vPoR, vKoL, vKoR, vhEff, &
+                                        uKb, uKt, vKb, vKt, use_open, use_cap, cap, n_itt, &
+                                        nwork, nzw, nblk, ws)
       !! Flat-impl Phase-B kernel for ONE tracer.  Cell-centric double-visit
       !! (no-scatter rule on the C-grid): cell (i,j) recomputes the
       !! along-neutral flux on each of its four bounding faces and accumulates
       !! ONLY into its own `dTr`; interior-face fluxes are computed twice but
-      !! no thread writes a neighbour ⇒ race-free.
+      !! no thread writes a neighbour ⇒ race-free.  `nwork` workers stride over
+      !! the cells, each keeping `dTr` and the column scratch in its lane of `ws`.
       !!   Face sign: the LEFT (west/south) cell of a face gets +Flx into
       !!   native layer nz+1-KoL; the RIGHT (east/north) cell gets -Flx into
       !!   nz+1-KoR.  The top-down→native flip k=nz+1-Ko is the only k-flip.
@@ -1593,12 +1795,17 @@ contains
          !! `max_diffusive_cfl/8` (used only when `use_cap`).
       integer, intent(in) :: n_itt
          !! Subcycle count: each pass applies `coef/n_itt` (= `dt/n_itt`).
+      integer, intent(in) :: nwork
+         !! Workers (`redi_kernel_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(ws, 3)`, `size(ws, 4)`).
+      real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
 
-      integer :: i, j, k
+      integer :: w, lane, blk, cell, i, j, k
       integer :: wuf_w, wuf_e, wvf_s, wvf_n
-      real(wp) :: dTr(NZ_STACK_MAX)
       real(wp) :: iaij
 
+      call redi_ws_check(nz, nwork, nzw, nblk)
       ! No-normal-flow WALL faces of the physical domain.  The Redi flux must
       ! NOT cross these — else it bleeds tracer into the ghost halo.  A wall
       ! face is skipped by both adjacent cells, so the +flx/-flx pair never forms.
@@ -1608,54 +1815,67 @@ contains
       wvf_n = nghost + nyp + 1
 
       ! Per-cell double-visit: each interior face is computed by both adjacent
-      ! cells (race-free — every cell writes only its own dTr).  The heavy
-      ! column locals live inside `redi_face_flux`, keeping this loop body's
-      ! footprint to `dTr`/`iaij` (avoids the gfortran-15.1 dc-local corruption).
-      do concurrent(j=1:ny, i=1:nx) local(k, dTr, iaij)
-         do k = 1, nz
-            dTr(k) = 0.0_wp
-         end do
-         ! WEST u-face (face i): this cell is the RIGHT column.
-         if (i >= 2 .and. .not. ((wall_w .and. i == wuf_w) .or. (wall_e .and. i == wuf_e))) then
-            call redi_face_flux(nz, ns, nx, ny, nx + 1, ny, h_layer, c_in, &
-                                i - 1, j, i, j, i, j, uPoL, uPoR, uKoL, uKoR, uhEff, &
-                                uKb(i, j), uKt(i, j), use_open, &
-                                redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
-                                                areaT(i - 1, j), areaT(i, j), n_itt), .false., dTr)
-         end if
-         ! EAST u-face (face i+1): this cell is the LEFT column.
-         if (i <= nx - 1 .and. .not. ((wall_w .and. i + 1 == wuf_w) .or. (wall_e .and. i + 1 == wuf_e))) then
-            call redi_face_flux(nz, ns, nx, ny, nx + 1, ny, h_layer, c_in, &
-                                i, j, i + 1, j, i + 1, j, uPoL, uPoR, uKoL, uKoR, uhEff, &
-                                uKb(i + 1, j), uKt(i + 1, j), use_open, &
-                                redi_limit_coef(dt*khtr_u(i + 1, j)*dy_cu(i + 1, j)*idxCu(i + 1, j), use_cap, cap, &
-                                                areaT(i, j), areaT(i + 1, j), n_itt), .true., dTr)
-         end if
-         ! SOUTH v-face (face j): this cell is the RIGHT (north) column.
-         if (j >= 2 .and. .not. ((wall_s .and. j == wvf_s) .or. (wall_n .and. j == wvf_n))) then
-            call redi_face_flux(nz, ns, nx, ny, nx, ny + 1, h_layer, c_in, &
-                                i, j - 1, i, j, i, j, vPoL, vPoR, vKoL, vKoR, vhEff, &
-                                vKb(i, j), vKt(i, j), use_open, &
-                                redi_limit_coef(dt*khtr_v(i, j)*dx_cv(i, j)*idyCv(i, j), use_cap, cap, &
-                                                areaT(i, j - 1), areaT(i, j), n_itt), .false., dTr)
-         end if
-         ! NORTH v-face (face j+1): this cell is the LEFT (south) column.
-         if (j <= ny - 1 .and. .not. ((wall_s .and. j + 1 == wvf_s) .or. (wall_n .and. j + 1 == wvf_n))) then
-            call redi_face_flux(nz, ns, nx, ny, nx, ny + 1, h_layer, c_in, &
-                                i, j, i, j + 1, i, j + 1, vPoL, vPoR, vKoL, vKoR, vhEff, &
-                                vKb(i, j + 1), vKt(i, j + 1), use_open, &
-                                redi_limit_coef(dt*khtr_v(i, j + 1)*dx_cv(i, j + 1)*idyCv(i, j + 1), use_cap, cap, &
-                                                areaT(i, j), areaT(i, j + 1), n_itt), .true., dTr)
-         end if
-         iaij = 1.0_wp/areaT(i, j)
-         do k = 1, nz
-            ! An empty layer (h <= H_VANISHED) carries no content: it keeps its
-            ! last c rather than dividing a flux residue by ~0.
-            if (h_layer(i, j, k) > H_VANISHED) then
-               c(i, j, k) = c(i, j, k) + dTr(k)*iaij/h_layer(i, j, k)
+      ! cells (race-free — every cell writes only its own dTr).
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, iaij)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, B_DTR, k, blk) = 0.0_wp
+            end do
+            ! WEST u-face (face i): this cell is the RIGHT column.
+            if (i >= 2 .and. .not. ((wall_w .and. i == wuf_w) .or. (wall_e .and. i == wuf_e))) then
+               call redi_face_flux(nz, ns, nx, ny, nx + 1, ny, h_layer, c_in, &
+                                   i - 1, j, i, j, i, j, uPoL, uPoR, uKoL, uKoR, uhEff, &
+                                   uKb(i, j), uKt(i, j), use_open, &
+                                   redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
+                                                   areaT(i - 1, j), areaT(i, j), n_itt), .false., &
+                                   nzw, ws(lane, 1, 1, blk))
             end if
+            ! EAST u-face (face i+1): this cell is the LEFT column.
+            if (i <= nx - 1 .and. .not. ((wall_w .and. i + 1 == wuf_w) .or. (wall_e .and. i + 1 == wuf_e))) then
+               call redi_face_flux(nz, ns, nx, ny, nx + 1, ny, h_layer, c_in, &
+                                   i, j, i + 1, j, i + 1, j, uPoL, uPoR, uKoL, uKoR, uhEff, &
+                                   uKb(i + 1, j), uKt(i + 1, j), use_open, &
+                                   redi_limit_coef(dt*khtr_u(i + 1, j)*dy_cu(i + 1, j)*idxCu(i + 1, j), use_cap, cap, &
+                                                   areaT(i, j), areaT(i + 1, j), n_itt), .true., &
+                                   nzw, ws(lane, 1, 1, blk))
+            end if
+            ! SOUTH v-face (face j): this cell is the RIGHT (north) column.
+            if (j >= 2 .and. .not. ((wall_s .and. j == wvf_s) .or. (wall_n .and. j == wvf_n))) then
+               call redi_face_flux(nz, ns, nx, ny, nx, ny + 1, h_layer, c_in, &
+                                   i, j - 1, i, j, i, j, vPoL, vPoR, vKoL, vKoR, vhEff, &
+                                   vKb(i, j), vKt(i, j), use_open, &
+                                   redi_limit_coef(dt*khtr_v(i, j)*dx_cv(i, j)*idyCv(i, j), use_cap, cap, &
+                                                   areaT(i, j - 1), areaT(i, j), n_itt), .false., &
+                                   nzw, ws(lane, 1, 1, blk))
+            end if
+            ! NORTH v-face (face j+1): this cell is the LEFT (south) column.
+            if (j <= ny - 1 .and. .not. ((wall_s .and. j + 1 == wvf_s) .or. (wall_n .and. j + 1 == wvf_n))) then
+               call redi_face_flux(nz, ns, nx, ny, nx, ny + 1, h_layer, c_in, &
+                                   i, j, i, j + 1, i, j + 1, vPoL, vPoR, vKoL, vKoR, vhEff, &
+                                   vKb(i, j + 1), vKt(i, j + 1), use_open, &
+                                   redi_limit_coef(dt*khtr_v(i, j + 1)*dx_cv(i, j + 1)*idyCv(i, j + 1), use_cap, cap, &
+                                                   areaT(i, j), areaT(i, j + 1), n_itt), .true., &
+                                   nzw, ws(lane, 1, 1, blk))
+            end if
+            iaij = 1.0_wp/areaT(i, j)
+            !$acc loop seq
+            do k = 1, nz
+               ! An empty layer (h <= H_VANISHED) carries no content: it keeps its
+               ! last c rather than dividing a flux residue by ~0.
+               if (h_layer(i, j, k) > H_VANISHED) then
+                  c(i, j, k) = c(i, j, k) + ws(lane, B_DTR, k, blk)*iaij/h_layer(i, j, k)
+               end if
+            end do
          end do
       end do
+      !$acc end data
    end subroutine redi_apply_flux_impl
 
    pure function ocean_redi_bytes(this) result(nbytes)
@@ -1680,7 +1900,10 @@ contains
                + arr_bytes(this%vKt) &
                + arr_bytes(this%khtr_u) &
                + arr_bytes(this%khtr_v) &
-               + arr_bytes(this%tr_snap)
+               + arr_bytes(this%tr_snap) &
+               + arr_bytes(this%ws) &
+               + arr_bytes(this%wss) &
+               + arr_bytes(this%iws)
    end function ocean_redi_bytes
 
 #include "rdb_vanished_layer.inc"
