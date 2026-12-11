@@ -554,8 +554,9 @@ contains
        !! (`redi_apply_flux`), and both sponge paths book into `*_budget_sponge`. The dummy is
        !! kept for a future un-instrumented transport path and for the fall-back unit test.
        !!
-       !! In the fall-back case the console reverts to raw drift `(Q_total − Q0)/Q0` (`active =
-       !! .false.`). Sole home of the gate logic.
+       !! `.false.` gives `active = .false.`, i.e. raw drift `(Q_total − Q0)/Q0`. The console
+       !! passes `.true.` (every current transport path is instrumented). Sole home of the gate
+       !! logic.
       integer, intent(in) :: tracer_idx
       logical, intent(in) :: horiz_adv_budget_valid
       logical :: active

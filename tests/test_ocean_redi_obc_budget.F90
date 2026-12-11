@@ -25,7 +25,7 @@
 !! A wind-driven stratified channel over a seamount (sigma, so isopycnals
 !! cross the layers and Redi acts), open (Flather) east edge, walls
 !! elsewhere.  After `N_STEPS` it forms the closed residual exactly as the
-!! console does, from the model's own budget (`budget_out`) and the salt and
+!! console does, from the model's own budget (`snapshot%budget`) and the salt and
 !! heat totals.  The residual must be at round-off.  Before the fix,
 !! the Redi exchange through the east face was missing from `out`. The
 !! residual was then 2.0e-6 for salt and 6e-5 to 8e-5 for heat on both
@@ -39,7 +39,7 @@ module test_ocean_redi_obc_budget
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_finalize, &
                                engine_exit_data, engine_teardown
-   use rdb_console_stats, only: console_stats_t, conservation_budget_t
+   use rdb_console_stats, only: console_stats_t, console_snapshot_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report
    use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
@@ -157,7 +157,7 @@ contains
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       type(console_stats_t) :: cstats
-      type(conservation_budget_t) :: bud
+      type(console_snapshot_t) :: csnap
       integer :: ierr, n
       real(wp) :: t, salt0, heat0, heat1
 
@@ -194,11 +194,11 @@ contains
                                          compute_rank=0, reproducing_sums=.true., &
                                          budget_stage_weight=ocean_budget_stage_weight( &
                                          engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR), &
-                                         budget_out=bud)
+                                         snapshot=csnap)
          call physical_totals(engine, salt1, heat1)
-         ok = bud%salt_active .and. bud%heat_active
-         salt_res = ((salt1 - salt0)*RHO_WATER + bud%salt_out - bud%salt_src)/(salt0*RHO_WATER)
-         heat_res = ((heat1 - heat0)*RHO_WATER + bud%heat_out - bud%heat_src)/(heat0*RHO_WATER)
+         ok = csnap%budget%salt_active .and. csnap%budget%heat_active
+         salt_res = ((salt1 - salt0)*RHO_WATER + csnap%budget%salt_out - csnap%budget%salt_src)/(salt0*RHO_WATER)
+         heat_res = ((heat1 - heat0)*RHO_WATER + csnap%budget%heat_out - csnap%budget%heat_src)/(heat0*RHO_WATER)
          ok = ok .and. ieee_is_finite(salt_res) .and. ieee_is_finite(heat_res)
       end if
       call engine_exit_data(engine)
