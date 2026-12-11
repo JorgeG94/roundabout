@@ -265,17 +265,28 @@ def normalize_continuations(joined: str) -> str:
     Drops sentinel-only `!$omp` / `!$omp&` lines (left behind when a strip,
     e.g. `present(...)`, empties a continuation line down to its sentinel),
     then removes a now-dangling trailing `&` on the final directive line.
-    A directive block's last line must never end with `&`."""
+    A directive block's last line must never end with `&`.
+
+    A continuation line emptied down to `!$omp& &` (its sentinel plus the
+    continuation `&` that held the stripped clause) is empty too.  Without that
+    case a block whose every clause was `present(...)` on `&`-continued lines
+    came out as `!$omp target data &` / `!$omp&` -- no clauses, invalid OpenMP
+    (nagfor, amdflang reject it) -- and escaped `drop_bare_target_data`, which
+    matches the single-line form.  Repeats until stable: dropping a trailing
+    `&` can expose another sentinel-only last line."""
     parts = joined.splitlines(keepends=True)
-    parts = [p for p in parts
-             if not re.fullmatch(r"[ \t]*!\$omp&?[ \t]*\n?", p, re.IGNORECASE)]
-    if parts:
-        last = parts[-1]
-        nl = "\n" if last.endswith("\n") else ""
-        body = (last[:-1] if nl else last).rstrip()
-        if body.endswith("&"):
-            parts[-1] = body[:-1].rstrip() + nl
-    return "".join(parts)
+    while True:
+        before = list(parts)
+        parts = [p for p in parts
+                 if not re.fullmatch(r"[ \t]*!\$omp&?[ \t]*&?[ \t]*\n?", p, re.IGNORECASE)]
+        if parts:
+            last = parts[-1]
+            nl = "\n" if last.endswith("\n") else ""
+            body = (last[:-1] if nl else last).rstrip()
+            if body.endswith("&"):
+                parts[-1] = body[:-1].rstrip() + nl
+        if parts == before:
+            return "".join(parts)
 
 
 def cleanup_omp_block(block: list[str], stats: Counter) -> list[str]:

@@ -117,3 +117,36 @@ def test_declare_targets_in_separate_procedures_kept(tmp_path):
     acc_to_omp.process_file(p, True, Counter(), [], "gpu")
     out = p.read_text()
     assert out.count("!$omp declare target") == 2
+
+
+def test_continued_present_only_data_region_dropped(tmp_path):
+    # An `!$acc data` whose every clause is `present(...)` on `&`-continued lines
+    # must vanish with its end, like the one-line form.  It used to come out as
+    # `!$omp target data &` / `!$omp&`: no clauses, invalid OpenMP (nagfor).
+    src = ("      !$acc data present(a, b) &\n"
+           "      !$acc& present(c) &\n"
+           "      !$acc& present(d)\n"
+           "      a = 1\n"
+           "      !$acc end data\n")
+    p = tmp_path / "m.F90"
+    p.write_text(src)
+    acc_to_omp.process_file(p, True, Counter(), [], "gpu")
+    out = p.read_text()
+    assert "!$omp" not in out
+    assert out.count("dropped clause-less") == 2
+    assert "      a = 1\n" in out
+
+
+def test_continued_mixed_data_region_keeps_map():
+    # Only the present() clauses go; a real map on a continuation line stays,
+    # and no sentinel-only or `&`-dangling line is left behind.
+    block = ["      !$acc data present(a) &\n",
+             "      !$acc& copyin(b) &\n",
+             "      !$acc& present(c)\n"]
+    out = "".join(acc_to_omp.transform_block(
+        block, Counter(), [], pathlib.Path("t.F90"), 1, "gpu"))
+    assert "map(to: b)" in out.replace("map(to:b)", "map(to: b)")
+    assert "present" not in out
+    lines = out.splitlines()
+    assert not lines[-1].rstrip().endswith("&")
+    assert all(l.strip() not in ("!$omp", "!$omp&", "!$omp& &") for l in lines)
