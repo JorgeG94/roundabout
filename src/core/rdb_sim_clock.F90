@@ -20,7 +20,7 @@ module rdb_sim_clock
       integer :: step = 0
          !! Number of outer steps taken, counting those before a restart.
       type(timer_type) :: wall
-         !! Wall-clock timer, started by the driver on the console rank only.
+         !! Wall-clock timer, started by the driver before the first step; the console reads it.
    end type sim_clock_t
 
 end module rdb_sim_clock

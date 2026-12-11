@@ -106,6 +106,7 @@ program rdb_tests
    use test_ocean_status_returns, only: ocean_status_returns_collect => &
                                         collect_ocean_status_returns_tests
 #ifndef RDB_NO_NETCDF
+   use test_restart_schedule, only: restart_schedule_collect => collect_restart_schedule_tests
    use test_ocean_supergrid, only: ocean_supergrid_collect => collect_ocean_supergrid_tests
    use test_ocean_zinit, only: ocean_zinit_collect => collect_ocean_zinit_tests
    use test_ocean_data_input, only: ocean_data_input_collect => collect_ocean_data_input_tests
@@ -366,6 +367,7 @@ program rdb_tests
                 new_testsuite("ocean_bipolar", ocean_bipolar_collect), &
                 new_testsuite("ocean_status_returns", ocean_status_returns_collect), &
 #ifndef RDB_NO_NETCDF
+                new_testsuite("restart_schedule", restart_schedule_collect), &
                 new_testsuite("ocean_supergrid", ocean_supergrid_collect), &
                 new_testsuite("ocean_cavity_draft_file", ocean_cavity_draft_file_collect), &
                 new_testsuite("ocean_periodic_seam_file", ocean_periodic_seam_file_collect), &

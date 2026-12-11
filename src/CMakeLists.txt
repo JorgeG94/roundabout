@@ -316,7 +316,9 @@ endif()
 # output/gauges/forcing/nesting, so it requires NetCDF.
 set(DRIVER_SOURCES)
 if(RDB_ENABLE_NETCDF)
-  list(APPEND DRIVER_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/driver/rdb_driver.F90)
+  list(APPEND DRIVER_SOURCES
+       ${CMAKE_CURRENT_SOURCE_DIR}/driver/rdb_restart_schedule.F90
+       ${CMAKE_CURRENT_SOURCE_DIR}/driver/rdb_driver.F90)
 endif()
 
 set(KERNEL_SOURCES
