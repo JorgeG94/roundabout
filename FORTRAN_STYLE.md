@@ -748,8 +748,16 @@ end do
   lane width a compile-time constant where you can (a runtime leading
   dimension cost ~50 % more instructions in kappa-shear). Shared column
   routines that also serve plain 1-D callers (`rdb_remap_column`) take it as a
-  dummy `ld` instead: one arithmetic, ~19 % more instructions and ~10 %
-  slower on the face-velocity remap kernels. Size `nwork` to fill whole waves
+  dummy `ld` instead, and a kernel module that calls them includes its own
+  copy (`src/shared_module_utilities/rdb_remap_column_core.inc`): nvfortran
+  does not inline a routine that large across modules, but a module-local
+  copy inlines, `ld` folds to a constant, the call frame goes, and a
+  `select case` outside the loop that hands each loop a literal method drops
+  the other methods' code (254 to ~160 registers). Measured on the face
+  remap (V100): called across modules, +19 % instructions and 11 % slower
+  than the old stack-frame kernel; included and method-specialised, 7 %
+  faster (`rdb_ocean_remap :: remap_face_velocity_ws`).
+  Size `nwork` to fill whole waves
   of the launch (`ws_balanced_nwork`): a kernel at 254 registers holds only
   20 480 threads on a V100, and the first remap port's 32 768 workers (1.6
   waves, 3-4 columns each) were 23 % slower than an even split. The workspace

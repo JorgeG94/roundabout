@@ -3737,7 +3737,7 @@ contains
          ! of the outer step, and it is a COLUMN operator -- it redistributes
          ! momentum along a face column without consulting any horizontal
          ! mask.  Its own `min(h_L,h_R)` face column (see
-         ! `remap_x_face_velocity`) already gives a closed layer an
+         ! `rdb_ocean_remap :: remap_face_velocity_ws`) already gives a closed layer an
          ! exactly-zero target so nothing is poured IN, but the layers
          ! ABOVE and BELOW it still shift, and a PPM reconstruction whose
          ! stencil straddles the gap can leave a non-zero value in the
