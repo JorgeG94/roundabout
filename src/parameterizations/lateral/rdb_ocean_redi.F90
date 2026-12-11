@@ -51,7 +51,11 @@
 !! (`> H_VANISHED`).  Knob OFF => `kb = 1`, `kt = nz` on every face, the window IS the column
 !! and the arithmetic is the full-column form => byte-identical.
 module rdb_ocean_redi
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY
+#else
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
+#endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -69,6 +73,12 @@ module rdb_ocean_redi
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_3d_state
    use pic_logger, only: logger => global_logger
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    integer, parameter :: REDI_N_ITT_WARN = 100
