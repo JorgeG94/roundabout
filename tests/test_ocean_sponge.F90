@@ -44,7 +44,7 @@ module test_ocean_sponge
                                ocean_sponge_snapshot_reference, &
                                ocean_sponge_refresh_target, sponge_band_alpha, &
                                SPONGE_RAMP_COSINE, SPONGE_RAMP_LINEAR
-   use rdb_ocean_console_stats, only: ocean_budget_src, ocean_heat_src_sum
+   use rdb_ocean_budgets, only: ocean_budget_src, ocean_heat_src_sum
    implicit none
    private
 
