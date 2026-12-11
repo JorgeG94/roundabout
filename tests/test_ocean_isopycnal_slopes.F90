@@ -8,6 +8,7 @@
 !! ka=K (above) and kb=K-1 (below).
 module test_ocean_isopycnal_slopes
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -41,6 +42,7 @@ contains
                   new_unittest("slopes_bound", test_bound), &
                   new_unittest("slopes_n2_positive", test_n2_positive), &
                   new_unittest("slopes_vert_fill", test_vert_fill), &
+                  new_unittest("slopes_vert_fill_deep", test_vert_fill_deep), &
                   new_unittest("slopes_pressure_column", test_pressure_column) &
                   ]
    end subroutine collect_ocean_isopycnal_slopes_tests
@@ -549,5 +551,73 @@ contains
       call sl%destroy()
       call ms%destroy()
    end subroutine test_vert_fill
+
+   ! ------------------------------------------------------------------
+   ! A 200-layer column (no compile-time bound on nz): the fill conserves
+   ! each column's heat and keeps every slope finite and bounded.
+   ! ------------------------------------------------------------------
+   subroutine test_vert_fill_deep(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      type(ocean_slopes_t) :: sl
+      type(eos_t) :: eos
+      integer, parameter :: NX = 5, NY = 3, NZ = 200, KBAD = 117
+      real(wp), parameter :: DX = 1000.0_wp, DZ = 4.0_wp
+      real(wp), parameter :: GZ = 2.5e-3_wp, GX = 1.0e-4_wp
+      real(wp) :: z_c, heat_in, heat_out, worst
+      integer :: i, j, k, ni, nj
+      checks: block
+         call make_grid(grid, NX, NY, DX)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_slopes(sl, grid, NZ)
+         sl%kd_smooth = 1.0e-2_wp
+         call make_eos(eos)
+         ni = grid%nx_total
+         nj = grid%ny_total
+         ms%u_face_x_layer = 0.0_wp
+         ms%v_face_y_layer = 0.0_wp
+         do k = 1, NZ
+            z_c = (real(k, wp) - 0.5_wp)*DZ
+            do j = 1, nj
+               do i = 1, ni
+                  ms%h_layer(i, j, k) = DZ
+                  ms%tracers(ms%idx_temperature)%c(i, j, k) = T0 + GZ*z_c + GX*real(i, wp)*DX
+                  ms%tracers(ms%idx_salinity)%c(i, j, k) = S0
+                  if (k == KBAD) then
+                     ms%h_layer(i, j, k) = 0.5_wp*H_VANISHED
+                     ms%tracers(ms%idx_temperature)%c(i, j, k) = 0.0_wp
+                  end if
+               end do
+            end do
+         end do
+
+         call map_in(ms, metrics, grid, sl)
+         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         !$acc update self(sl%t_fill)
+         call map_out(ms, metrics, sl)
+
+         call check(error, all(ieee_is_finite(sl%slope_x)) .and. all(ieee_is_finite(sl%n2_u)), &
+                    "deep column: slopes and N2 must be finite")
+         if (allocated(error)) exit checks
+         call check(error, maxval(abs(sl%slope_x)) <= 1.0_wp, &
+                    "deep column: filled slope must stay bounded (no spike)")
+         if (allocated(error)) exit checks
+         worst = 0.0_wp
+         do j = 1, nj
+            do i = 1, ni
+               heat_in = sum(ms%h_layer(i, j, :)*ms%tracers(ms%idx_temperature)%c(i, j, :))
+               heat_out = sum(ms%h_layer(i, j, :)*sl%t_fill(i, j, :))
+               worst = max(worst, abs(heat_out - heat_in)/abs(heat_in))
+            end do
+         end do
+         call check(error, worst <= 1.0e-12_wp, &
+                    "deep column: the fill must conserve each column's heat")
+      end block checks
+      call sl%destroy()
+      call ms%destroy()
+   end subroutine test_vert_fill_deep
 
 end module test_ocean_isopycnal_slopes
