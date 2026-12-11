@@ -27,7 +27,11 @@ module rdb_ocean_remap
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_grid, only: hgrid_t
+#ifdef LFORTRAN_PASSING
+   use rdb_remap_column, only: remap_column, REMAP_CLOSE_RTOL
+#else
    use rdb_remap_column, only: remap_column, REMAP_NSLOT, REMAP_CLOSE_RTOL
+#endif
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
@@ -73,6 +77,9 @@ module rdb_ocean_remap
       !! inside a PURE call becomes an impure getter under LFortran): the lane width, as `rdb_constants :: WS_LANES` on a CPU build.
    integer, parameter :: RM_NSLOT = 23
       !! Same workaround: `rdb_ocean_vcoord :: REMAP_WS_NSLOT`.  Keep in sync (=23).
+   integer, parameter :: REMAP_NSLOT = 17
+      !! Same workaround: `rdb_remap_column :: REMAP_NSLOT`, the `wsl` dummy bound of the
+      !! pure `remap_column_l` this module gets from `rdb_remap_column_core.inc`.  Keep in sync (=17).
 #else
    integer, parameter :: RM_WL = WS_LANES
       !! Lane width of `ocean_vcoord_t%remap_ws` (`rdb_constants :: WS_LANES`).
