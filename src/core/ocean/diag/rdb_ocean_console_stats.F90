@@ -28,7 +28,6 @@ module rdb_ocean_console_stats
                       efp_carry, efp_to_real, efp_from_real, efp_plus, &
                       efp_decompose_impl, efp_summands_guard
    use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
    implicit none
    private
 
@@ -73,8 +72,9 @@ contains
        !! Optional `horiz_adv_budget_valid`: salt/heat closed-budget fall-back gate (see
        !! `ocean_budget_is_active`). Absent ⇒ budget active.
        !!
-       !! Optional `cfl_vanish_tol`: when present (> 0) the LOCAL MaxCFL reduction excludes cells
-       !! with `h_layer <= vanish_tol` before the global `allreduce_max`. Absent ⇒ un-gated.
+       !! Optional `cfl_vanish_tol`: when present AND > 0 the LOCAL MaxCFL reduction excludes
+       !! cells with `h_layer <= vanish_tol` before the global `allreduce_max`. Absent or
+       !! `<= 0` ⇒ un-gated.
       type(console_stats_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -85,7 +85,7 @@ contains
           !! When `.false.` the horizontal-advection accumulator is incomplete; revert to raw drift
           !! for salt/heat.
       real(wp), intent(in), optional :: cfl_vanish_tol
-          !! When present: vanish-gated MaxCFL. Absent ⇒ un-gated.
+          !! When present and > 0: vanish-gated MaxCFL. Absent or `<= 0` ⇒ un-gated.
       real(wp), intent(in), optional :: heat_budget_frazil(:, :, :)
           !! Sea-ice frazil heat-budget accumulator (`ocean_sea_ice_t%heat_budget_frazil`, K·m per
           !! cell), folded into `heat_src` at FULL weight (`ocean_frazil_heat_src`) so the closed
@@ -159,6 +159,7 @@ contains
          !! Closed-budget terms combined in ONE EFP collective per tracer
          !! (salt uses 4 slots, heat 5 + frazil); unused slots stay zero.
       type(efp_t) :: efp_bl(NVAL_BUD), efp_bg(NVAL_BUD)
+      logical :: gate_cfl
 
       use_efp = .false.
       if (present(reproducing_sums)) use_efp = reproducing_sums
@@ -168,7 +169,9 @@ contains
       ! Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on a seam). The vanish gate applies to
       ! the LOCAL max before allreduce_max; MaxCFL is unaffected by `reproducing_sums` (max is
       ! exact in FP).
-      if (present(cfl_vanish_tol)) then
+      gate_cfl = .false.
+      if (present(cfl_vanish_tol)) gate_cfl = cfl_vanish_tol > 0.0_wp
+      if (gate_cfl) then
          max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
                                    metrics%idxT, metrics%idyT, dt, grid%nghost, &
                                    ms%h_layer, cfl_vanish_tol)

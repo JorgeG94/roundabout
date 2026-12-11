@@ -1,10 +1,9 @@
 !! Regime-agnostic MOM6-style console statistics formatter.
 module rdb_console_stats
    !! The shared print layout for the periodic conservation + stability
-   !! console line, used by BOTH the ocean and coastal drivers so the two
-   !! regimes report identically.  Each regime computes its own totals
-   !! (area-weighted device reductions over its own state), then hands the
-   !! scalars here; this module owns the reference-snapshot latching, the
+   !! console line, used by the ocean driver.  The driver computes the
+   !! totals (area-weighted device reductions over the ocean state), then
+   !! hands the scalars here; this module owns the reference-snapshot latching, the
    !! relative-drift arithmetic, the exact line format, and the NaN / CFL
    !! panic guards.
    !!
@@ -50,13 +49,13 @@ module rdb_console_stats
       real(wp) :: mass_out0 = 0.0_wp, salt_out0 = 0.0_wp, heat_out0 = 0.0_wp
       real(wp) :: mass_src0 = 0.0_wp, salt_src0 = 0.0_wp, heat_src0 = 0.0_wp
       type(efp_t) :: mass0_efp, salt0_efp, heat0_efp
-         !! PR-32: extended-fixed-point (EFP) reference snapshots, latched
+         !! Extended-fixed-point (EFP) reference snapshots, latched
          !! alongside `mass0`/`salt0`/`heat0` on the first report when the
          !! caller supplies `mass_efp`/`salt_efp`/`heat_efp` (the ocean
          !! `reproducing_sums = .true.` path).  Their sole purpose is
          !! `efp_real_diff(current_efp, mass0_efp)` -- a difference formed
          !! in FIXED POINT, not `current - mass0` in double.  This is the
-         !! SS2.2 fix: latching the reference as a `real(wp)` alone (as
+         !! The reason: latching the reference as a `real(wp)` alone (as
          !! `mass0` does) already quantises it to ~1 ulp of a ~1e21 total
          !! (~1.3e5 kg) before any subtraction happens, so an exact SUM
          !! feeding an unchanged double-difference would not move the
@@ -65,20 +64,11 @@ module rdb_console_stats
          !! `.true.` once `mass_efp`/`salt_efp`/`heat_efp` have been
          !! latched (the ocean EFP path is active); gates whether
          !! `emit_drift_line`'s caller may rely on `mass0_efp` etc. being
-         !! meaningful.  Coastal callers never set this (stays `.false.`
-         !! for the lifetime of a coastal run's `console_stats_t`).
+         !! meaningful.  Stays `.false.` when the caller passes no EFP totals.
       logical :: report_thermodynamics = .true.
          !! `.false.` suppresses the Salt / Temp columns + detail blocks
          !! (a 2D-barotropic / adiabatic run has no meaningful S/T, so it
          !! doesn't print misleading lines).
-      logical :: panic_on_nan = .true.
-         !! Early-stop abort when any stat is NaN (a NaN is always fatal).
-      logical :: panic_on_cfl = .true.
-         !! Early-stop abort when MaxCFL exceeds the panic threshold.  Right
-         !! for the ocean (advective CFL IS its stability criterion), but
-         !! the coastal path sets this `.false.`: coastal stability is
-         !! gravity-wave-limited, so a high *advective* CFL is normal (fast
-         !! shallow flows) and must not trip a spurious abort.
    end type console_stats_t
 
    type :: conservation_budget_t
@@ -118,7 +108,7 @@ contains
    subroutine console_stats_report(this, t, step, total_mass, total_ke, &
                                    mean_S, mean_T, max_cfl, total_salt, total_heat, &
                                    has_salt, has_temp, mean_age, has_age, budget, is_root, &
-                                   advective_cfl, mass_efp, salt_efp, heat_efp)
+                                   mass_efp, salt_efp, heat_efp)
       !! Emit one MOM6-style console block from pre-computed totals.  The
       !! caller has already area-weighted + reduced each scalar over its
       !! own state; this routine only latches the t=0 reference (first
@@ -152,39 +142,28 @@ contains
          !! logger output while the collective panic `error stop` still fires
          !! on every rank (so a multi-rank abort stays consistent).  The
          !! caller must have globally reduced the scalars first.  Absent ⇒
-         !! `.true.` (single-rank / coastal path, bit-identical).
-      logical, intent(in), optional :: advective_cfl
-         !! Whether the reported CFL is the ADVECTIVE CFL (|u|dt/dx+|v|dt/dy)
-         !! rather than a wave-CFL stability limit.  Absent ⇒ `.false.`
-         !! (explicit / ocean paths: label "MaxCFL", F8.5, CFL panic active —
-         !! bit-identical).  The semi-implicit coastal path passes `.true.`:
-         !! it makes the free surface implicit, so the fast gravity-wave CFL
-         !! is not a constraint and only the advective CFL remains — labelled
-         !! "AdvCFL" (wider field, since dt can legitimately push it O(10))
-         !! and the wave-CFL panic is skipped (the NaN guard still fires).
+         !! `.true.` (single-rank, bit-identical).
       type(efp_t), intent(in), optional :: mass_efp, salt_efp, heat_efp
-         !! PR-32: order-invariant EFP totals for the SAME quantities as
+         !! Order-invariant EFP totals for the SAME quantities as
          !! `total_mass`/`total_salt`/`total_heat` (already globally
          !! combined by the caller via `halo_allreduce_efp_list`).  Absent
-         !! (default — every existing caller) ⇒ `exact_sums` stays
-         !! `.false.` and the console block is byte-identical to pre-PR-32.
+         !! ⇒ `exact_sums` stays `.false.` and the drift lines use plain
+         !! double subtraction.
          !! When present, latches `mass0_efp`/etc. on the first call and
          !! makes `emit_drift_line` form its residual via `efp_real_diff`
          !! against the EFP reference rather than `(total - ref)` in
-         !! double — the SS2.2 fix.
+         !! double.
 
       real(wp) :: day, en_per_mass
       real(wp) :: m_out, s_out, h_out, m_src, s_src, h_src
       logical :: mass_on, salt_on, heat_on
-      logical :: root, adv_cfl
+      logical :: root
       character(len=256) :: line
       character(len=32) :: cfl_tok
 
       day = t/86400.0_wp
       root = .true.
       if (present(is_root)) root = is_root
-      adv_cfl = .false.
-      if (present(advective_cfl)) adv_cfl = advective_cfl
 
       mass_on = .false.
       salt_on = .false.
@@ -225,11 +204,11 @@ contains
          this%mass_src0 = m_src
          this%salt_src0 = s_src
          this%heat_src0 = h_src
-         ! PR-32: latch the EFP reference alongside the double one, iff the
+         ! Latch the EFP reference alongside the double one, iff the
          ! caller supplied it (the ocean `reproducing_sums = .true.` path).
          ! `exact_sums` then gates whether the drift lines below use
          ! `efp_real_diff` (fixed-point difference) instead of the double
-         ! subtraction `(total - ref)` — the SS2.2 fix.
+         ! subtraction `(total - ref)`.
          this%exact_sums = present(mass_efp)
          if (present(mass_efp)) this%mass0_efp = mass_efp
          if (present(salt_efp)) this%salt0_efp = salt_efp
@@ -248,15 +227,8 @@ contains
 
       ! Compact single-line summary (mirrors MOM6's "MOM Day N:" line).  The
       ! CFL column is a self-contained token (label + value, own leading
-      ! spacing).  The semi-implicit path reports the ADVECTIVE CFL ("AdvCFL"):
-      ! the free surface is implicit, so the fast wave CFL is not a constraint
-      ! and only |u|dt/dx remains — which dt can legitimately push past 1,
-      ! hence the wider field.  Explicit / ocean keep "MaxCFL" F8.5 unchanged.
-      if (adv_cfl) then
-         write (cfl_tok, "('  AdvCFL ',F9.4)") max_cfl
-      else
-         write (cfl_tok, "('  MaxCFL ',F8.5)") max_cfl
-      end if
+      ! spacing).
+      write (cfl_tok, "('  MaxCFL ',F8.5)") max_cfl
       if (this%report_thermodynamics) then
          write (line, &
                 "('[stats] Day ',F8.3,'  step ',I8,&
@@ -334,11 +306,10 @@ contains
       ! report.  Test the active budget scalars now so a poisoned accumulator
       ! triggers the panic immediately — and the pre-abort line above shows
       ! which term is NaN.
-      if (this%panic_on_nan .and. &
-          (any_nan(total_mass, total_ke, total_salt, total_heat, max_cfl) .or. &
-           (mass_on .and. (ieee_is_nan(m_out) .or. ieee_is_nan(m_src))) .or. &
-           (salt_on .and. (ieee_is_nan(s_out) .or. ieee_is_nan(s_src))) .or. &
-           (heat_on .and. (ieee_is_nan(h_out) .or. ieee_is_nan(h_src))))) then
+      if (any_nan(total_mass, total_ke, total_salt, total_heat, max_cfl) .or. &
+          (mass_on .and. (ieee_is_nan(m_out) .or. ieee_is_nan(m_src))) .or. &
+          (salt_on .and. (ieee_is_nan(s_out) .or. ieee_is_nan(s_src))) .or. &
+          (heat_on .and. (ieee_is_nan(h_out) .or. ieee_is_nan(h_src)))) then
          if (root) then
             call logger%error("============================================")
             call logger%error("[panic] NaN detected in console stats — aborting")
@@ -349,7 +320,7 @@ contains
          end if
          error stop "console stats: NaN detected"
       end if
-      if (.not. adv_cfl .and. this%panic_on_cfl .and. max_cfl > CFL_PANIC_THRESHOLD) then
+      if (max_cfl > CFL_PANIC_THRESHOLD) then
          if (root) then
             call logger%error("============================================")
             call logger%error("[panic] MaxCFL "//to_string(max_cfl)// &
@@ -383,13 +354,12 @@ contains
       !! passes non-zero accumulators for an inactive quantity cannot silently
       !! corrupt the raw-drift line with the budget correction.
       !!
-      !! PR-32 `residual_exact`: when present, the caller has already formed
+      !! `residual_exact`: when present, the caller has already formed
       !! `(total − ref)` in FIXED POINT (`efp_real_diff`) rather than double
       !! subtraction — used in place of `(total - ref)` here.  The
       !! `budget_on` out/src correction, the format strings, and
-      !! `relative_drift`'s guard are otherwise UNCHANGED (SS5.4: "the
-      !! format strings, the budget_on zeroing logic and the relative_drift
-      !! guard are unchanged").  Absent ⇒ byte-identical to pre-PR-32.
+      !! `relative_drift`'s guard are otherwise UNCHANGED.
+      !! Absent ⇒ plain double subtraction.
       character(len=*), intent(in) :: label
       real(wp), intent(in) :: total, ref, q_out, q_src
       logical, intent(in) :: budget_on
