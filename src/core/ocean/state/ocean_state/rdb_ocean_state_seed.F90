@@ -1,8 +1,12 @@
 submodule(rdb_ocean_state) rdb_ocean_state_seed
    !! Host-side initialization of bathymetry, cavity geometry, and
    !! analytical ocean initial conditions.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_safe_math, only: safe_exp, safe_sin, safe_cos, safe_tanh, safe_cosh
    implicit none
+
+   integer(int64), parameter :: MASK32 = 4294967295_int64
+      !! 2**32 - 1: keeps `eady_noise_unit`'s hash state in 32 bits.
 
 contains
 
@@ -920,9 +924,14 @@ contains
       !! Convention: k=1 is the bed, k=nz the surface.  z(k=1) =
       !! -H + dz/2, z(k=nz) = -dz/2.  y_phys uses cell centres.
       !!
-      !! The perturbation ε is a uniform-random ±eady_pert_amp/2 noise
-      !! seeded from `cfg%ocean%ic%eady_pert_seed`, applied to interior cells
-      !! (j ∈ [ng+2, ng+ny_phys-1]) so wall-adjacent rows stay clean.
+      !! The perturbation ε is a uniform ±eady_pert_amp/2 noise, a pure
+      !! function of (`cfg%ocean%ic%eady_pert_seed`, GLOBAL i, GLOBAL j, k)
+      !! (`eady_noise_unit`, an integer hash), applied to the global interior
+      !! rows 2 .. ny_global-1 so the wall-adjacent rows stay clean.  It used
+      !! to be `random_number` after `random_seed(put=)`, whose sequence is
+      !! processor-dependent (nagfor's Mersenne Twister, seeded with this
+      !! arithmetic progression, biased a layer mean by ~8 sigma) and was
+      !! drawn on each rank's LOCAL array.
       !!
       !! Requires `coriolis_f /= 0`.  Errors if topo_config is not "flat".
       !!
@@ -933,9 +942,9 @@ contains
       !! of its own tile.  On a single rank the offset is 0 and global ==
       !! local, so the seed is byte-identical.
       !!
-      !! Not decomposition-invariant: the `eady_pert_amp` noise is drawn
-      !! per-rank on the LOCAL array, so its realisation depends on the rank
-      !! layout (the deterministic Eady profile underneath does not).
+      !! The noise is keyed on global indices (x wrapped modulo `nx_global`,
+      !! so a periodic x ghost holds its image), hence the same on every
+      !! compiler and every rank layout, ghosts included.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -944,12 +953,10 @@ contains
          !! absent behaves as today (`error stop`).
 
       integer :: i, j, k, nx_total, ny_total, nz_ml, ng
-      integer :: ny_phys, j_phys, joff
+      integer :: j_phys, joff, i_glob
       real(wp) :: H, dz, y_phys, y_mid, z_k, z_mid
-      real(wp) :: dUdz, T_local
-      real(wp), allocatable :: noise(:, :, :)
-      integer :: idx_T, n_seed, seed_val
-      integer, allocatable :: seed_buf(:)
+      real(wp) :: dUdz, T_local, eps
+      integer :: idx_T
 
       if (trim(cfg%ocean%topo%topo_config) /= "flat") then
          call fail("seed_eady_ic: requires topo_config='flat'", ierr, OCEAN_STATUS_ERR_IC_SEED)
@@ -964,9 +971,6 @@ contains
       ny_total = size(state%barotropic%b, 2)
       nz_ml = state%multilayer%nz_ml
       ng = grid%nghost
-      ! LOCAL ny_phys — used only to place the noise-free wall-adjacent
-      ! rows, which is a per-rank array-bound question, not a coordinate.
-      ny_phys = grid%ny_phys
       joff = grid%j_offset_global
       idx_T = state%multilayer%idx_temperature
 
@@ -992,23 +996,6 @@ contains
       dUdz = -GRAVITY*cfg%ocean%ic%alpha_T/(cfg%ocean%ic%rho_0*cfg%coriolis_f) &
              *cfg%ocean%ic%eady_dT_dy
 
-      ! Pre-generate noise on host (RNG isn't device-callable).  Fill
-      ! the full array including ghosts; we zero ghost + bordering rows
-      ! after to keep the perturbation cleanly inside the physical
-      ! interior.
-      allocate (noise(nx_total, ny_total, nz_ml))
-      call random_seed(size=n_seed)
-      allocate (seed_buf(n_seed))
-      seed_val = cfg%ocean%ic%eady_pert_seed
-      seed_buf = [(seed_val + 17*j, j=1, n_seed)]
-      call random_seed(put=seed_buf)
-      call random_number(noise)
-      noise = cfg%ocean%ic%eady_pert_amp*(noise - 0.5_wp)
-      ! Zero ghosts + first/last physical row to avoid wall-adjacent
-      ! noise that would project onto the gravest mode.
-      noise(:, 1:ng + 1, :) = 0.0_wp
-      noise(:, ng + ny_phys:, :) = 0.0_wp
-
       ! Override T(i,j,k) with the Eady analytical profile + noise.
       if (idx_T > 0) then
          do k = 1, nz_ml
@@ -1020,8 +1007,15 @@ contains
                T_local = cfg%ocean%ic%eady_T_ref + cfg%ocean%ic%eady_dT_dz*z_k &
                          + cfg%ocean%ic%eady_dT_dy*(y_phys - y_mid)
                do i = 1, nx_total
-                  state%multilayer%tracers(idx_T)%c(i, j, k) = &
-                     T_local + noise(i, j, k)
+                  ! No noise on the global wall rows (1, ny_global) and beyond:
+                  ! it would project onto the gravest mode.
+                  eps = 0.0_wp
+                  if (j_phys > 1 .and. j_phys < grid%ny_global) then
+                     i_glob = modulo(i - ng + grid%i_offset_global - 1, grid%nx_global) + 1
+                     eps = cfg%ocean%ic%eady_pert_amp &
+                           *(eady_noise_unit(cfg%ocean%ic%eady_pert_seed, i_glob, j_phys, k) - 0.5_wp)
+                  end if
+                  state%multilayer%tracers(idx_T)%c(i, j, k) = T_local + eps
                end do
             end do
          end do
@@ -1046,9 +1040,47 @@ contains
          end associate
       end do
 
-      deallocate (noise, seed_buf)
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine seed_eady_ic
+
+   pure function eady_noise_unit(seed, i, j, k) result(u)
+      !! Uniform deviate in (0, 1) as a pure function of (seed, i, j, k): the
+      !! murmur3 32-bit finaliser chained over the four keys.  Every value
+      !! stays in [0, 2**32) inside int64 and the 32-bit products are formed
+      !! from 16-bit halves, so nothing overflows and the result is the same
+      !! on every processor (unlike `random_number`).
+      integer, intent(in) :: seed, i, j, k
+      real(wp) :: u
+      integer(int64) :: h
+
+      h = eady_fmix32(iand(int(seed, int64), MASK32))
+      h = eady_fmix32(ieor(h, iand(int(i, int64), MASK32)))
+      h = eady_fmix32(ieor(h, iand(int(j, int64), MASK32)))
+      h = eady_fmix32(ieor(h, iand(int(k, int64), MASK32)))
+      u = (real(h, wp) + 0.5_wp)/4294967296.0_wp
+   end function eady_noise_unit
+
+   pure function eady_fmix32(h_in) result(h)
+      !! murmur3 `fmix32` on a value in [0, 2**32).
+      integer(int64), intent(in) :: h_in
+      integer(int64) :: h
+
+      h = ieor(h_in, ishft(h_in, -16))
+      h = eady_mul32(h, 2246822507_int64)   ! 0x85ebca6b
+      h = ieor(h, ishft(h, -13))
+      h = eady_mul32(h, 3266489909_int64)   ! 0xc2b2ae35
+      h = ieor(h, ishft(h, -16))
+   end function eady_fmix32
+
+   pure function eady_mul32(a, b) result(p)
+      !! `a*b mod 2**32` for a, b in [0, 2**32), without int64 overflow:
+      !! a = a_hi*2**16 + a_lo, and each partial product is below 2**48.
+      integer(int64), intent(in) :: a, b
+      integer(int64) :: p
+
+      p = iand(iand(a, 65535_int64)*b + iand(iand(ishft(a, -16), 65535_int64)*b, 65535_int64)*65536_int64, &
+               MASK32)
+   end function eady_mul32
 
    module subroutine seed_balanced_vortex_ic(state, grid, cfg, ierr)
       !! Isolated, balanced warm/cold-core vortex IC (`ic_config =

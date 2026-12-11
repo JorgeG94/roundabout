@@ -10,6 +10,8 @@
 !!   * Surface u(z = -dz/2) = +dU/dz · H/2 and bed u(z = -H + dz/2)
 !!     = -dU/dz · H/2 — i.e. zero-mean shear about z_mid = -H/2.
 !!   * Perturbation amplitude stays within ±eady_pert_amp/2.
+!!   * The noise is a fixed hash of (seed, global i, j, k): a pinned value,
+!!     and a tile at a global offset reproduces the full domain bitwise.
 module test_ocean_eady_ic
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -35,14 +37,22 @@ contains
                   new_unittest("eady_ic_dT_dy_matches_cfg", test_dT_dy), &
                   new_unittest("eady_ic_thermal_wind_balance", test_thermal_wind), &
                   new_unittest("eady_ic_zero_mean_shear", test_zero_mean_shear), &
-                  new_unittest("eady_ic_perturbation_bounded", test_pert_bounded) &
+                  new_unittest("eady_ic_perturbation_bounded", test_pert_bounded), &
+                  new_unittest("eady_ic_noise_pinned_value", test_noise_pinned), &
+                  new_unittest("eady_ic_noise_tile_invariant", test_noise_tile_invariant) &
                   ]
    end subroutine collect_ocean_eady_ic_tests
 
-   subroutine setup_eady(cfg, grid, state)
+   subroutine setup_eady(cfg, grid, state, pert_amp, tile)
       type(config_t), intent(out) :: cfg
       type(hgrid_t), intent(out) :: grid
       type(ocean_state_t), intent(out) :: state
+      real(wp), intent(in), optional :: pert_amp
+         !! Overrides `eady_pert_amp` (default 1e-3).
+      integer, intent(in), optional :: tile(4)
+         !! (nx, ny, i_offset, j_offset): seed only this tile of the
+         !! NX_PHYS x NY_PHYS domain, the way one rank of a decomposed run
+         !! sees it.
 
       cfg%sim_type = "ocean"
       cfg%ocean%topo%topo_config = "flat"
@@ -55,13 +65,22 @@ contains
       cfg%ocean%ic%eady_dT_dz = 0.01_wp
       cfg%ocean%ic%eady_T_ref = 10.0_wp
       cfg%ocean%ic%eady_pert_amp = 1.0e-3_wp
+      if (present(pert_amp)) cfg%ocean%ic%eady_pert_amp = pert_amp
       cfg%ocean%ic%eady_pert_seed = 42
       cfg%initial_salinity = 35.0_wp
       cfg%initial_temperature = 10.0_wp
       cfg%T_init_surface = 0.0_wp
       cfg%T_init_bottom = 0.0_wp
 
-      call grid%init(NX_PHYS, NY_PHYS, NGHOST, 5000.0_wp, 5000.0_wp)
+      if (present(tile)) then
+         call grid%init(tile(1), tile(2), NGHOST, 5000.0_wp, 5000.0_wp)
+         grid%nx_global = NX_PHYS
+         grid%ny_global = NY_PHYS
+         grid%i_offset_global = tile(3)
+         grid%j_offset_global = tile(4)
+      else
+         call grid%init(NX_PHYS, NY_PHYS, NGHOST, 5000.0_wp, 5000.0_wp)
+      end if
       state%multilayer%nz_ml = NZ
       call state%init(grid)
       ! Match the wiring done in state_init_from_config so the Eady IC
@@ -212,5 +231,52 @@ contains
                  "eady IC perturbation must stay within ±amp/2")
       call state%destroy()
    end subroutine test_pert_bounded
+
+   subroutine test_noise_pinned(error)
+      !! The noise is a hash of (seed, global i, global j, k), not
+      !! `random_number`, so its value is fixed on every processor.  Pinned
+      !! from an independent (Python) murmur3-fmix32 evaluation:
+      !! u(42, 5, 7, 3) = 0.7859299193369225, eps = 1e-3*(u - 0.5).
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg, cfg0
+      type(hgrid_t) :: grid, grid0
+      type(ocean_state_t) :: state, state0
+      real(wp) :: eps
+      integer :: idx_T
+
+      call setup_eady(cfg, grid, state)
+      call setup_eady(cfg0, grid0, state0, pert_amp=0.0_wp)
+      idx_T = state%multilayer%idx_temperature
+      eps = state%multilayer%tracers(idx_T)%c(NGHOST + 5, NGHOST + 7, 3) &
+            - state0%multilayer%tracers(idx_T)%c(NGHOST + 5, NGHOST + 7, 3)
+      call check(error, abs(eps - 1.0e-3_wp*(0.7859299193369225_wp - 0.5_wp)) < 1.0e-13_wp, &
+                 "eady noise at (i, j, k) = (5, 7, 3), seed 42 must equal the pinned hash value")
+      call state%destroy()
+      call state0%destroy()
+   end subroutine test_noise_pinned
+
+   subroutine test_noise_tile_invariant(error)
+      !! An 8 x 7 tile at global offset (6, 9) seeds exactly the T of the
+      !! matching window of the full domain, ghost ring included -- the
+      !! decomposition invariance a multi-rank run needs, checked in one
+      !! process.  Under `random_number` on the LOCAL array this failed
+      !! everywhere, and the local wall-row mask zeroed the tile's edge rows.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg, cfgt
+      type(hgrid_t) :: grid, gridt
+      type(ocean_state_t) :: full, part
+      integer, parameter :: TNX = 8, TNY = 7, IOFF = 6, JOFF = 9
+      integer :: idx_T
+
+      call setup_eady(cfg, grid, full)
+      call setup_eady(cfgt, gridt, part, tile=[TNX, TNY, IOFF, JOFF])
+      idx_T = full%multilayer%idx_temperature
+      call check(error, all(part%multilayer%tracers(idx_T)%c(:, :, :) == &
+                            full%multilayer%tracers(idx_T)%c(1 + IOFF:TNX + 2*NGHOST + IOFF, &
+                                                             1 + JOFF:TNY + 2*NGHOST + JOFF, :)), &
+                 "eady T on a tile must equal the full domain's window bitwise, ghosts included")
+      call full%destroy()
+      call part%destroy()
+   end subroutine test_noise_tile_invariant
 
 end module test_ocean_eady_ic
