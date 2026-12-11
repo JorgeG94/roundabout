@@ -295,7 +295,7 @@ module rdb_ocean_cavity_flux
    use, intrinsic :: iso_fortran_env, only: real64
    use rdb_efp, only: efp_t, EFP_DIGITS, EFP_MAX_SUMMANDS, efp_carry, efp_plus, &
                       efp_from_real, efp_to_real
-   use rdb_ocean_console_stats, only: efp_decompose_impl
+   use rdb_efp, only: efp_decompose_impl
    use rdb_grid_reduce, only: grid_allreduce_efp_list, grid_allreduce_sum_i8
    use rdb_eos, only: eos_t
    use rdb_mem_report, only: arr_bytes

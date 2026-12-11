@@ -146,8 +146,8 @@ module rdb_ocean_dyn
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use, intrinsic :: iso_fortran_env, only: output_unit, int64, real64
-   use rdb_efp, only: efp_carry, EFP_DIGITS
-   use rdb_ocean_console_stats, only: efp_decompose_impl, ocean_budget_stage_weight
+   use rdb_efp, only: efp_carry, EFP_DIGITS, efp_decompose_impl
+   use rdb_ocean_console_stats, only: ocean_budget_stage_weight
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    implicit none

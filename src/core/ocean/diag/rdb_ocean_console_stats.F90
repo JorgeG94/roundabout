@@ -13,7 +13,6 @@ module rdb_ocean_console_stats
    !! follow the registry deref (`ms%tracers(idx)%c`) inside an inlined reduction kernel. Initial
    !! values are captured on the first call; later calls report relative drift.
    use, intrinsic :: iso_fortran_env, only: int64, real64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, RHO_WATER
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -22,8 +21,9 @@ module rdb_ocean_console_stats
                                 conservation_budget_t
    use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
    use rdb_ocean_halo_counters, only: oh_counters_format
-   use rdb_efp, only: efp_t, EFP_DIGITS, EFP_PREC_WIDTH, EFP_MAX_SUMMANDS, &
-                      efp_carry, efp_to_real, efp_from_real, efp_plus
+   use rdb_efp, only: efp_t, EFP_DIGITS, &
+                      efp_carry, efp_to_real, efp_from_real, efp_plus, &
+                      efp_decompose_impl, efp_summands_guard
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    implicit none
@@ -37,9 +37,6 @@ module rdb_ocean_console_stats
    public :: ocean_budget_stage_weight
    public :: ocean_heat_src_sum, ocean_salt_src_sum
    public :: ocean_frazil_heat_src
-   public :: efp_decompose_impl, efp_summands_guard
-       !! Production export, not a test hook: `rdb_ocean_dyn` accumulates the console mass `out` in
-       !! EFP bins with it inside a device kernel, so it must not sit under `RDB_ENABLE_TESTING`.
 
    real(wp), parameter :: RK2_STAGE_WEIGHT = 0.5_wp
        !! RK2 stage weight: the per-cell budget accumulators (surface, geothermal, hdiff,
@@ -58,7 +55,7 @@ module rdb_ocean_console_stats
    public :: compute_total_ke_efp, compute_ice_totals_efp
    public :: compute_total_h, compute_total_tracer, compute_total_content, compute_total_ke
        !! Public only for the unit-test suite (`test_ocean_console_stats_efp`), which pins
-       !! `efp_decompose_impl` (the in-module `!$acc routine seq` duplicate of
+       !! `rdb_efp::efp_decompose_impl` (the `!$acc routine seq` twin of
        !! `rdb_efp::efp_decompose`) against the canonical procedure and compares the EFP reduction
        !! kernels with their FP twins (`compute_total_h`/`_tracer`/`_ke`).
 #endif
@@ -816,97 +813,6 @@ contains
    ! Behind `[ocean.diag] reproducing_sums`; otherwise the FP kernels above run. See `rdb_efp`
    ! for the fixed-point decomposition + the cross-rank combine (`halo_allreduce_efp_list`), and
    ! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the achievable guarantee.
-
-   pure subroutine efp_decompose_impl(r, e1, e2, e3, e4, e5, e6, epoison)
-       !! In-module `!$acc routine seq` duplicate of `rdb_efp::efp_decompose`, with six SCALAR bin
-       !! outputs (not an `int64(6)` array) so call sites can accumulate directly into
-       !! `reduction(+:e1..e6,epoison)` clauses (OpenACC has no portable array reduction).
-       !! Duplicated because NVHPC's device codegen does not inline a `pure !$acc routine seq`
-       !! helper across a module boundary; `test_efp_impl_matches_canonical`
-       !! (`RDB_ENABLE_TESTING`) pins this copy bin-for-bin against the canonical procedure.
-       !!
-       !! `epoison` is the device-reduction twin of `rdb_efp::efp_t%poison`: 1 when `r` is NaN,
-       !! +-Inf, or exceeds bin 1's representable ceiling, else 0. The caller sums it with its own
-       !! `reduction(+:epoison)` across the k-slab and folds it into the running `efp_t%poison`
-       !! (`compute_total_h_efp` etc.), so a non-finite summand makes the FINAL total read NaN via
-       !! `efp_to_real`, not a plausible finite number, and the console's NaN panic
-       !! (`rdb_console_stats.F90`'s `panic_on_nan`) sees it. `ieee_is_finite` (not a `>=`/`<`
-       !! chain) is the guard: a dedicated test not subject to `-fast` reassociation (see the
-       !! NaN-blind clamp gotcha in CLAUDE.md).
-      !$acc routine seq
-      real(real64), intent(in) :: r
-      integer(int64), intent(out) :: e1, e2, e3, e4, e5, e6
-      integer(int64), intent(out) :: epoison
-      real(real64) :: rs, s
-      real(real64), parameter :: PR1 = 2.0_real64**(2*EFP_PREC_WIDTH)
-      real(real64), parameter :: PR2 = 2.0_real64**(1*EFP_PREC_WIDTH)
-      real(real64), parameter :: PR3 = 1.0_real64
-      real(real64), parameter :: PR4 = 2.0_real64**(-1*EFP_PREC_WIDTH)
-      real(real64), parameter :: PR5 = 2.0_real64**(-2*EFP_PREC_WIDTH)
-      real(real64), parameter :: PR6 = 2.0_real64**(-3*EFP_PREC_WIDTH)
-      real(real64), parameter :: IPR1 = 1.0_real64/PR1
-      real(real64), parameter :: IPR2 = 1.0_real64/PR2
-      real(real64), parameter :: IPR3 = 1.0_real64/PR3
-      real(real64), parameter :: IPR4 = 1.0_real64/PR4
-      real(real64), parameter :: IPR5 = 1.0_real64/PR5
-      real(real64), parameter :: IPR6 = 1.0_real64/PR6
-      real(real64), parameter :: MAX_E1 = real(huge(0_int64), real64)
-         !! Same bin-1 ceiling as `rdb_efp::efp_decompose`'s `MAX_E1`.
-
-      e1 = 0_int64
-      e2 = 0_int64
-      e3 = 0_int64
-      e4 = 0_int64
-      e5 = 0_int64
-      e6 = 0_int64
-      epoison = 0_int64
-
-      if (.not. ieee_is_finite(r)) then
-         ! Covers NaN and +-Inf alike: zeroed bins (as the canonical `efp_decompose`'s NaN branch)
-         ! plus the poison flag; never an `int(NaN, int64)` conversion, which is
-         ! compiler-undefined.
-         epoison = 1_int64
-         return
-      end if
-
-      s = 1.0_real64
-      rs = r
-      if (rs < 0.0_real64) then
-         s = -1.0_real64
-         rs = -rs
-      end if
-
-      if (rs*IPR1 >= MAX_E1) then
-         epoison = 1_int64
-         return
-      end if
-
-      e1 = int(s*aint(rs*IPR1), int64)
-      rs = rs - real(abs(e1), real64)*PR1
-      e2 = int(s*aint(rs*IPR2), int64)
-      rs = rs - real(abs(e2), real64)*PR2
-      e3 = int(s*aint(rs*IPR3), int64)
-      rs = rs - real(abs(e3), real64)*PR3
-      e4 = int(s*aint(rs*IPR4), int64)
-      rs = rs - real(abs(e4), real64)*PR4
-      e5 = int(s*aint(rs*IPR5), int64)
-      rs = rs - real(abs(e5), real64)*PR5
-      e6 = int(s*aint(rs*IPR6), int64)
-   end subroutine efp_decompose_impl
-
-   subroutine efp_summands_guard(nx, ny, name)
-       !! Fail-loud guard: a k-slab's physical cell count must not exceed `EFP_MAX_SUMMANDS`, else
-       !! a bin could overflow `int64` before the next `efp_carry`. 1.34e8 is an 11500^2
-       !! single-rank layer; the check costs one comparison at status cadence.
-      integer, intent(in) :: nx, ny
-      character(len=*), intent(in) :: name
-      if (int(nx, int64)*int(ny, int64) > EFP_MAX_SUMMANDS) then
-         call logger%error("============================================")
-         call logger%error("[panic] "//name//": k-slab cell count exceeds EFP_MAX_SUMMANDS")
-         call logger%error("============================================")
-         error stop "EFP k-slab reduction: EFP_MAX_SUMMANDS exceeded"
-      end if
-   end subroutine efp_summands_guard
 
    function compute_total_h_efp(h_layer, areaT, nghost) result(total)
        !! EFP twin of `compute_total_h`: order-invariant fixed-point Sigma h_layer*areaT over

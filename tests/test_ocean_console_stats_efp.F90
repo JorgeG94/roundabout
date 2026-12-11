@@ -2,9 +2,9 @@
 !! reproducing-sum) path.
 !!
 !! Coverage:
-!!   * `test_efp_impl_matches_canonical` (SS9.3) — pins the in-module
-!!     `!$acc routine seq` duplicate `efp_decompose_impl`
-!!     (`rdb_ocean_console_stats`) bin-for-bit against the canonical
+!!   * `test_efp_impl_matches_canonical` (SS9.3) — pins the
+!!     `!$acc routine seq` twin `efp_decompose_impl`
+!!     (`rdb_efp`) bin-for-bit against the canonical
 !!     `rdb_efp::efp_decompose` over a magnitude table spanning the range
 !!     realistic console summands span.
 !!   * `test_efp_kernels_match_fp_kernels` (SS11.2 mitigation) — on the same
@@ -35,12 +35,11 @@ module test_ocean_console_stats_efp
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use rdb_console_stats, only: console_stats_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report, &
-                                      efp_decompose_impl, &
                                       compute_total_h_efp, compute_total_tracer_efp, &
                                       compute_total_ke_efp, compute_ice_totals_efp, &
                                       compute_total_h, compute_total_tracer, compute_total_ke, &
                                       compute_ice_totals
-   use rdb_efp, only: efp_t, efp_decompose, efp_to_real
+   use rdb_efp, only: efp_t, efp_decompose, efp_decompose_impl, efp_to_real
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    implicit none
    private

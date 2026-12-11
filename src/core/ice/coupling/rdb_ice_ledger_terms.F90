@@ -123,7 +123,7 @@ module rdb_ice_ledger_terms
    use rdb_constants, only: wp
    use rdb_mem_report, only: arr_bytes
    use rdb_efp, only: efp_t, efp_carry, efp_to_real
-   use rdb_ocean_console_stats, only: efp_decompose_impl, efp_summands_guard
+   use rdb_efp, only: efp_decompose_impl, efp_summands_guard
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_flux_state, only: ice_flux_t
