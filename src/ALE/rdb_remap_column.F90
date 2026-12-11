@@ -8,10 +8,21 @@ module rdb_remap_column
    !!   PPM_H4 — PPM with non-uniform 4th-order edge values (White & Adcroft 2008)
    !!   PQM    — piecewise quartic (White & Adcroft 2008)
    !!
-   !! All routines are pure with NZ_STACK_MAX stack workspace so they run
-   !! inside `do concurrent` (one GPU thread per column, sequential O(nz)
-   !! vertical sweep). Conservation: sum(q_new*dz_new) = sum(q_old*dz_old)
-   !! to machine precision when sum(dz_old) = sum(dz_new).
+   !! All routines are pure so they run inside `do concurrent` (one GPU thread
+   !! per column, sequential O(nz) vertical sweep). Conservation:
+   !! sum(q_new*dz_new) = sum(q_old*dz_old) to machine precision when
+   !! sum(dz_old) = sum(dz_new).
+   !!
+   !! **Two entry points per method, one arithmetic.**  The CORE `*_l`
+   !! routines take a lane stride `ld` and read every column array as
+   !! `x(1, k)` on an `x(ld, n)` dummy, with their scratch passed in, so a
+   !! kernel hands them one lane of a warp-blocked workspace
+   !! (`ld = WS_LANES`, see `rdb_constants :: WS_LANES`) and nothing is
+   !! sized at compile time; `remap_column_l` dispatches them on a
+   !! `REMAP_NSLOT`-slot workspace.  The 1-D routines (`remap_column`,
+   !! `remap_column_ppm`, ...) keep their plain-column interface for callers
+   !! that hold one: each declares only its own method's scratch as an
+   !! `NZ_STACK_MAX` stack array and calls its core with `ld = 1`.
    !!
    !! **Boundary-cell closure.** Every reconstruction above PCM needs a
    !! stencil the outermost cells do not have. By default (and matching
@@ -58,7 +69,22 @@ module rdb_remap_column
 #endif
 
    public :: remap_column
+   public :: remap_column_l
    public :: remap_close_column
+   public :: remap_close_column_l
+   integer, parameter, public :: REMAP_NSLOT = 17
+      !! Workspace slots `remap_column_l` needs (PQM's; every other method
+      !! uses a prefix of them), each `nz + 1` long.
+   integer, parameter, public :: REMAP_CLOSE_NSLOT = 2
+      !! Workspace slots `remap_close_column_l` needs, each `nz + 1` long.
+   integer, parameter :: PCM_NSLOT = 2
+      !! Slots of the plain-column PCM wrapper: z_old, z_new.
+   integer, parameter :: PLM_NSLOT = 3
+      !! Slots of the plain-column PLM wrapper: z_old, z_new, slope.
+   integer, parameter :: PPM_NSLOT = 6
+      !! Slots of the plain-column PPM wrapper: z_old, z_new, q_L, q_R, q6, dq_cw.
+   integer, parameter :: PPM_H4_NSLOT = 5
+      !! Slots of the plain-column PPM-H4 wrapper: z_old, z_new, q_L, q_R, q6.
    real(wp), parameter, public :: REMAP_CLOSE_RTOL = 1.0e-9_wp
       !! Largest relative column-total mismatch `remap_close_column` will
       !! absorb.  Round-off residuals are ~1e-16; anything this large is a
@@ -177,6 +203,19 @@ contains
 
    pure subroutine remap_close_column(nz, dz_old, dz_new, k_hint)
       !$acc routine seq
+      !! 1-D entry point of `remap_close_column_l` (`ld = 1`, scratch on the stack): for callers
+      !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
+      !! core directly; the arithmetic is the core's, so both give the same bits.
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(inout) :: dz_new(nz)
+      integer, intent(in) :: k_hint
+      real(wp) :: wsl(1, NZ_STACK_MAX + 1, REMAP_CLOSE_NSLOT)
+      call remap_close_column_l(1, nz, dz_old(1), dz_new(1), k_hint, wsl(1, 1, 1), wsl(1, 1, 2))
+   end subroutine remap_close_column
+
+   pure subroutine remap_close_column_l(ld, nz, dz_old, dz_new, k_hint, z_old, z_new)
+      !$acc routine seq
       !! Close one target column onto its source total, BIT FOR BIT.
       !!
       !! The overlap sweep (see `remap_column_preconditions_ok`) builds the
@@ -203,15 +242,19 @@ contains
       !! it.  A column already closed is untouched (bit-identical), as is one
       !! whose mismatch exceeds `REMAP_CLOSE_RTOL` (a real defect the
       !! precondition scan reports) or whose absorbing layer would go negative.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
       integer, intent(in) :: nz
-      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_old(ld, nz)
          !! Source-column thicknesses (never modified).
-      real(wp), intent(inout) :: dz_new(nz)
+      real(wp), intent(inout) :: dz_new(ld, nz)
          !! Target-column thicknesses; one layer absorbs the residual.
       integer, intent(in) :: k_hint
          !! Search for the absorbing layer starts here and goes down;
          !! `k_hint >= nz` or `<= 0` starts at the surface layer `nz`.
-      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, 0:nz)
+      real(wp), intent(inout) :: z_new(ld, 0:nz)
       real(wp) :: s_old, res, t
       integer :: k, kc, it
 
@@ -221,21 +264,21 @@ contains
       ! (nvfortran `-fast` does), which sums in a different order from the
       ! sweep and leaves the column a rounding off.  A recurrence through an
       ! array carries a true dependence and keeps the order.
-      z_old(0) = 0.0_wp
-      z_new(0) = 0.0_wp
+      z_old(1, 0) = 0.0_wp
+      z_new(1, 0) = 0.0_wp
       do k = 1, nz
-         z_old(k) = z_old(k - 1) + dz_old(k)
-         z_new(k) = z_new(k - 1) + dz_new(k)
+         z_old(1, k) = z_old(1, k - 1) + dz_old(1, k)
+         z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
       end do
-      s_old = z_old(nz)
-      res = s_old - z_new(nz)
+      s_old = z_old(1, nz)
+      res = s_old - z_new(1, nz)
       if (res == 0.0_wp) return
       if (.not. (abs(res) <= REMAP_CLOSE_RTOL*abs(s_old))) return
 
       kc = nz
       if (k_hint > 0 .and. k_hint < nz) kc = k_hint
       do while (kc >= 1)
-         if (dz_new(kc) > H_VANISHED) exit
+         if (dz_new(1, kc) > H_VANISHED) exit
          kc = kc - 1
       end do
       if (kc < 1) return
@@ -248,28 +291,28 @@ contains
       ! first-order `t + res` update can leave `t` a rounding off the exact
       ! value while still summing to `s_old` in floating point: that hidden
       ! error is one-sided per column and accumulates as a heat drift.)
-      t = s_old - z_new(kc - 1)
+      t = s_old - z_new(1, kc - 1)
       do k = kc + 1, nz
-         t = t - dz_new(k)
+         t = t - dz_new(1, k)
       end do
       do it = 1, 40
          if (t < 0.0_wp) return
          ! Re-stack with `t` in place of layer `kc`, in the sweep's order.
          do k = kc, nz
             if (k == kc) then
-               z_new(k) = z_new(k - 1) + t
+               z_new(1, k) = z_new(1, k - 1) + t
             else
-               z_new(k) = z_new(k - 1) + dz_new(k)
+               z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
             end if
          end do
-         res = s_old - z_new(nz)
+         res = s_old - z_new(1, nz)
          if (res == 0.0_wp) exit
          ! A layer above `kc` (a filler) can leave the exact solve a rounding
          ! off: walk `t` by its own spacing until the stack matches.
          t = t + sign(spacing(t), res)
       end do
-      dz_new(kc) = t
-   end subroutine remap_close_column
+      dz_new(1, kc) = t
+   end subroutine remap_close_column_l
 
    pure subroutine plm_slope_nonuniform(h_l, h_c, h_r, q_l, q_c, q_r, slope)
       !$acc routine seq
@@ -480,62 +523,149 @@ contains
       end select
    end subroutine remap_column
 
+   pure subroutine remap_column_l(method, ld, nz, nzw, dz_old, dz_new, q_old, q_new, &
+                                  bnd_extrap, nonunif, wsl)
+      !$acc routine seq
+      !! `remap_column` on lane-strided columns: the dispatcher a kernel with a
+      !! warp-blocked workspace calls.  `wsl` is that lane's `REMAP_NSLOT`
+      !! scratch slots (actual argument `ws(lane, 1, s0, blk)`), each `nzw >=
+      !! nz + 1` long; the methods' scratch is a prefix of them.  Same cores,
+      !! hence the same bits, as the 1-D `remap_column`.
+      integer, intent(in) :: method
+         !! REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, or REMAP_PQM
+      integer, intent(in) :: ld
+         !! Lane stride (`WS_LANES`, or 1 for a plain column).
+      integer, intent(in) :: nz
+      integer, intent(in) :: nzw
+         !! Slot length of `wsl`, `>= nz + 1`.
+      real(wp), intent(in) :: dz_old(ld, nz)
+      real(wp), intent(in) :: dz_new(ld, nz)
+      real(wp), intent(in) :: q_old(ld, nz)
+      real(wp), intent(out) :: q_new(ld, nz)
+      logical, intent(in) :: bnd_extrap
+         !! As `remap_column`'s `bnd_extrap`, required here.
+      logical, intent(in) :: nonunif
+         !! As `remap_column`'s `nonunif`, required here.
+      real(wp), intent(inout) :: wsl(ld, nzw, REMAP_NSLOT)
+
+      select case (method)
+      case (REMAP_PCM)
+         call remap_column_pcm_l(ld, nz, dz_old, dz_new, q_old, q_new, wsl(1, 1, 1), wsl(1, 1, 2))
+      case (REMAP_PPM)
+         call remap_column_ppm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                 wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
+                                 wsl(1, 1, 5), wsl(1, 1, 6))
+      case (REMAP_PPM_H4)
+         call remap_column_ppm_h4_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                    wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
+                                    wsl(1, 1, 5))
+      case (REMAP_PQM)
+         call remap_column_pqm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                 wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
+                                 wsl(1, 1, 5), wsl(1, 1, 6), wsl(1, 1, 7), wsl(1, 1, 8), &
+                                 wsl(1, 1, 9), wsl(1, 1, 10), wsl(1, 1, 11), wsl(1, 1, 12), &
+                                 wsl(1, 1, 13), wsl(1, 1, 14), wsl(1, 1, 15), wsl(1, 1, 16), &
+                                 wsl(1, 1, 17))
+      case default
+         ! REMAP_PLM and anything unrecognised, as `remap_column`.
+         call remap_column_plm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                 wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3))
+      end select
+   end subroutine remap_column_l
+
    pure subroutine remap_column_pcm(nz, dz_old, dz_new, q_old, q_new)
       !$acc routine seq
-      !! Piecewise-constant (donor cell) remap. Diffusive, guaranteed monotone.
+      !! 1-D entry point of `remap_column_pcm_l` (`ld = 1`, scratch on the stack): for callers
+      !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
+      !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
       real(wp), intent(in) :: dz_old(nz)
-         !! Old layer thicknesses (must sum to same total as dz_new)
       real(wp), intent(in) :: dz_new(nz)
-         !! New layer thicknesses
       real(wp), intent(in) :: q_old(nz)
-         !! Old cell-average scalar values
       real(wp), intent(out) :: q_new(nz)
+      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PCM_NSLOT)
+      call remap_column_pcm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), wsl(1, 1, 1), &
+                              wsl(1, 1, 2))
+   end subroutine remap_column_pcm
+
+   pure subroutine remap_column_pcm_l(ld, nz, dz_old, dz_new, q_old, q_new, z_old, z_new)
+      !$acc routine seq
+      !! Piecewise-constant (donor cell) remap. Diffusive, guaranteed monotone.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(ld, nz)
+         !! Old layer thicknesses (must sum to same total as dz_new)
+      real(wp), intent(in) :: dz_new(ld, nz)
+         !! New layer thicknesses
+      real(wp), intent(in) :: q_old(ld, nz)
+         !! Old cell-average scalar values
+      real(wp), intent(out) :: q_new(ld, nz)
          !! New cell-average scalar values (conservative)
 
-      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, 0:nz)
+      real(wp), intent(inout) :: z_new(ld, 0:nz)
       real(wp) :: z_lo, z_hi, overlap, integral
       integer :: k, ko, ko_start
 
       ! Build interface positions (cumulative sum from bottom)
-      z_old(0) = 0.0_wp
-      z_new(0) = 0.0_wp
+      z_old(1, 0) = 0.0_wp
+      z_new(1, 0) = 0.0_wp
       do k = 1, nz
-         z_old(k) = z_old(k - 1) + dz_old(k)
-         z_new(k) = z_new(k - 1) + dz_new(k)
+         z_old(1, k) = z_old(1, k - 1) + dz_old(1, k)
+         z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
       end do
 
       ! Sweep: for each new layer, integrate PCM from old layers
       ko_start = 1
       do k = 1, nz
-         if (dz_new(k) <= 0.0_wp) then
-            q_new(k) = 0.0_wp
+         if (dz_new(1, k) <= 0.0_wp) then
+            q_new(1, k) = 0.0_wp
             cycle
          end if
 
          integral = 0.0_wp
          do ko = ko_start, nz
-            z_lo = max(z_new(k - 1), z_old(ko - 1))
-            z_hi = min(z_new(k), z_old(ko))
+            z_lo = max(z_new(1, k - 1), z_old(1, ko - 1))
+            z_hi = min(z_new(1, k), z_old(1, ko))
             overlap = z_hi - z_lo
 
             if (overlap <= 0.0_wp) then
-               if (z_old(ko) > z_new(k)) exit
+               if (z_old(1, ko) > z_new(1, k)) exit
                cycle
             end if
 
-            integral = integral + q_old(ko)*overlap
+            integral = integral + q_old(1, ko)*overlap
 
             ! Advance scan: if old layer fully consumed, next new layer
             ! can start from the next old layer
-            if (z_old(ko) <= z_new(k)) ko_start = ko
+            if (z_old(1, ko) <= z_new(1, k)) ko_start = ko
          end do
 
-         q_new(k) = integral/dz_new(k)
+         q_new(1, k) = integral/dz_new(1, k)
       end do
-   end subroutine remap_column_pcm
+   end subroutine remap_column_pcm_l
 
    pure subroutine remap_column_plm(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
+      !$acc routine seq
+      !! 1-D entry point of `remap_column_plm_l` (`ld = 1`, scratch on the stack): for callers
+      !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
+      !! core directly; the arithmetic is the core's, so both give the same bits.
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(out) :: q_new(nz)
+      logical, intent(in), optional :: bnd_extrap
+      logical, intent(in), optional :: nonunif
+      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PLM_NSLOT)
+      call remap_column_plm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
+                              nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3))
+   end subroutine remap_column_plm
+
+   pure subroutine remap_column_plm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                      z_old, z_new, slope)
       !$acc routine seq
       !! Piecewise-linear (minmod-limited) remap. Monotone (no new extrema).
       !! Per old layer k: q_hat(xi) = q(k) + slope(k)*(2*xi - 1), xi in [0,1],
@@ -546,22 +676,26 @@ contains
       !! minmod half-difference — which assumes EQUAL source thicknesses —
       !! with the thickness-weighted CW84 (1.7)/(1.8) slope; see
       !! `plm_slope_nonuniform`.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
       integer, intent(in) :: nz
-      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_old(ld, nz)
          !! Old layer thicknesses
-      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: dz_new(ld, nz)
          !! New layer thicknesses
-      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(in) :: q_old(ld, nz)
          !! Old cell-average scalar values
-      real(wp), intent(out) :: q_new(nz)
+      real(wp), intent(out) :: q_new(ld, nz)
          !! New cell-average scalar values (conservative)
       logical, intent(in), optional :: bnd_extrap
          !! Linear-exact boundary-cell closure (MOM6 BOUNDARY_EXTRAPOLATION).
       logical, intent(in), optional :: nonunif
          !! Non-uniform-grid slope weights (CW84 1.7/1.8).
 
-      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
-      real(wp) :: slope(NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, 0:nz)
+      real(wp), intent(inout) :: z_new(ld, 0:nz)
+      real(wp), intent(inout) :: slope(ld, nz)
       real(wp) :: z_lo, z_hi, overlap, integral
       real(wp) :: xi_lo, xi_hi, dq_l, dq_r
       logical :: nu
@@ -572,89 +706,109 @@ contains
 
       ! Single-layer case: identity remap
       if (nz == 1) then
-         q_new(1) = q_old(1)
+         q_new(1, 1) = q_old(1, 1)
          return
       end if
 
       ! Build interface positions
-      z_old(0) = 0.0_wp
-      z_new(0) = 0.0_wp
+      z_old(1, 0) = 0.0_wp
+      z_new(1, 0) = 0.0_wp
       do k = 1, nz
-         z_old(k) = z_old(k - 1) + dz_old(k)
-         z_new(k) = z_new(k - 1) + dz_new(k)
+         z_old(1, k) = z_old(1, k - 1) + dz_old(1, k)
+         z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
       end do
 
       ! Compute minmod-limited slopes
       ! slope(k) = half the limited difference across the layer
-      slope(1) = 0.0_wp
+      slope(1, 1) = 0.0_wp
       if (nu) then
          do k = 2, nz - 1
-            call plm_slope_nonuniform(dz_old(k - 1), dz_old(k), dz_old(k + 1), &
-                                      q_old(k - 1), q_old(k), q_old(k + 1), slope(k))
+            call plm_slope_nonuniform(dz_old(1, k - 1), dz_old(1, k), dz_old(1, k + 1), &
+                                      q_old(1, k - 1), q_old(1, k), q_old(1, k + 1), slope(1, k))
          end do
       else
          do k = 2, nz - 1
-            dq_l = q_old(k) - q_old(k - 1)
-            dq_r = q_old(k + 1) - q_old(k)
+            dq_l = q_old(1, k) - q_old(1, k - 1)
+            dq_r = q_old(1, k + 1) - q_old(1, k)
             if (dq_l*dq_r > 0.0_wp) then
-               slope(k) = 0.5_wp*sign(min(abs(dq_l), abs(dq_r)), dq_l)
+               slope(1, k) = 0.5_wp*sign(min(abs(dq_l), abs(dq_r)), dq_l)
             else
-               slope(k) = 0.0_wp
+               slope(1, k) = 0.0_wp
             end if
          end do
       end if
-      slope(nz) = 0.0_wp
+      slope(1, nz) = 0.0_wp
       ! Boundary cells: PCM flatten by default; the linear-exact one-sided
       ! half-jump when boundary extrapolation is requested.
       if (present(bnd_extrap)) then
          if (bnd_extrap) then
-            call boundary_half_jump(dz_old(1), dz_old(2), q_old(2) - q_old(1), slope(1))
-            call boundary_half_jump(dz_old(nz), dz_old(nz - 1), &
-                                    q_old(nz) - q_old(nz - 1), slope(nz))
+            call boundary_half_jump(dz_old(1, 1), dz_old(1, 2), q_old(1, 2) - q_old(1, 1), &
+                                    slope(1, 1))
+            call boundary_half_jump(dz_old(1, nz), dz_old(1, nz - 1), &
+                                    q_old(1, nz) - q_old(1, nz - 1), slope(1, nz))
          end if
       end if
 
       ! Sweep: for each new layer, integrate PLM from old layers
       ko_start = 1
       do k = 1, nz
-         if (dz_new(k) <= 0.0_wp) then
-            q_new(k) = 0.0_wp
+         if (dz_new(1, k) <= 0.0_wp) then
+            q_new(1, k) = 0.0_wp
             cycle
          end if
 
          integral = 0.0_wp
          do ko = ko_start, nz
-            z_lo = max(z_new(k - 1), z_old(ko - 1))
-            z_hi = min(z_new(k), z_old(ko))
+            z_lo = max(z_new(1, k - 1), z_old(1, ko - 1))
+            z_hi = min(z_new(1, k), z_old(1, ko))
             overlap = z_hi - z_lo
 
             if (overlap <= 0.0_wp) then
-               if (z_old(ko) > z_new(k)) exit
+               if (z_old(1, ko) > z_new(1, k)) exit
                cycle
             end if
 
-            if (dz_old(ko) > 0.0_wp) then
+            if (dz_old(1, ko) > 0.0_wp) then
                ! Normalised coordinates within old layer ko
-               xi_lo = (z_lo - z_old(ko - 1))/dz_old(ko)
-               xi_hi = (z_hi - z_old(ko - 1))/dz_old(ko)
+               xi_lo = (z_lo - z_old(1, ko - 1))/dz_old(1, ko)
+               xi_hi = (z_hi - z_old(1, ko - 1))/dz_old(1, ko)
 
                ! Integral of q_hat(xi) = q + slope*(2*xi - 1) over [xi_lo, xi_hi]
                ! = (xi_hi - xi_lo) * (q + slope*(xi_hi + xi_lo - 1))
                ! scaled to physical space: * dz_old(ko)
                integral = integral + overlap* &
-                          (q_old(ko) + slope(ko)*(xi_lo + xi_hi - 1.0_wp))
+                          (q_old(1, ko) + slope(1, ko)*(xi_lo + xi_hi - 1.0_wp))
             else
-               integral = integral + q_old(ko)*overlap
+               integral = integral + q_old(1, ko)*overlap
             end if
 
-            if (z_old(ko) <= z_new(k)) ko_start = ko
+            if (z_old(1, ko) <= z_new(1, k)) ko_start = ko
          end do
 
-         q_new(k) = integral/dz_new(k)
+         q_new(1, k) = integral/dz_new(1, k)
       end do
-   end subroutine remap_column_plm
+   end subroutine remap_column_plm_l
 
    pure subroutine remap_column_ppm(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
+      !$acc routine seq
+      !! 1-D entry point of `remap_column_ppm_l` (`ld = 1`, scratch on the stack): for callers
+      !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
+      !! core directly; the arithmetic is the core's, so both give the same bits.
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(out) :: q_new(nz)
+      logical, intent(in), optional :: bnd_extrap
+      logical, intent(in), optional :: nonunif
+      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PPM_NSLOT)
+      call remap_column_ppm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
+                              nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
+                              wsl(1, 1, 5), wsl(1, 1, 6))
+   end subroutine remap_column_ppm
+
+   pure subroutine remap_column_ppm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                      z_old, z_new, q_L, q_R, q6, dq_cw)
       !$acc routine seq
       !! Piecewise-parabolic (Colella & Woodward 1984) remap.
       !! Per old layer k, xi in [0,1]:
@@ -667,23 +821,29 @@ contains
       !! thickness specialisation — for CW84 (1.6) on the true stencil
       !! thicknesses, and the `1|2` / `(nz-1)|nz` edges for the
       !! thickness-weighted two-cell value; see `ppm_edge_nonuniform`.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
       integer, intent(in) :: nz
-      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_old(ld, nz)
          !! Old layer thicknesses
-      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: dz_new(ld, nz)
          !! New layer thicknesses
-      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(in) :: q_old(ld, nz)
          !! Old cell-average scalar values
-      real(wp), intent(out) :: q_new(nz)
+      real(wp), intent(out) :: q_new(ld, nz)
          !! New cell-average scalar values (conservative)
       logical, intent(in), optional :: bnd_extrap
          !! Linear-exact boundary-cell closure (MOM6 BOUNDARY_EXTRAPOLATION).
       logical, intent(in), optional :: nonunif
          !! Non-uniform-grid edge weights (CW84 1.6-1.8).
 
-      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
-      real(wp) :: q_L(NZ_STACK_MAX), q_R(NZ_STACK_MAX), q6(NZ_STACK_MAX)
-      real(wp) :: dq_cw(NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, 0:nz)
+      real(wp), intent(inout) :: z_new(ld, 0:nz)
+      real(wp), intent(inout) :: q_L(ld, nz)
+      real(wp), intent(inout) :: q_R(ld, nz)
+      real(wp), intent(inout) :: q6(ld, nz)
+      real(wp), intent(inout) :: dq_cw(ld, nz)
       real(wp) :: z_lo, z_hi, overlap, integral
       real(wp) :: xi_lo, xi_hi
       real(wp) :: edge, dq, dq_l, dq_r, q_min, q_max
@@ -698,21 +858,21 @@ contains
 
       ! Trivial cases
       if (nz == 1) then
-         q_new(1) = q_old(1)
+         q_new(1, 1) = q_old(1, 1)
          return
       end if
       if (nz == 2) then
          ! With only 2 layers, PPM reduces to PLM
-         call remap_column_plm(nz, dz_old, dz_new, q_old, q_new, be, nu)
+         call remap_column_plm_l(ld, nz, dz_old, dz_new, q_old, q_new, be, nu, z_old, z_new, q_L)
          return
       end if
 
       ! Build interface positions
-      z_old(0) = 0.0_wp
-      z_new(0) = 0.0_wp
+      z_old(1, 0) = 0.0_wp
+      z_new(1, 0) = 0.0_wp
       do k = 1, nz
-         z_old(k) = z_old(k - 1) + dz_old(k)
-         z_new(k) = z_new(k - 1) + dz_new(k)
+         z_old(1, k) = z_old(1, k - 1) + dz_old(1, k)
+         z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
       end do
 
       ! ---- Step 1: Compute unlimited edge values via 4th-order interp ----
@@ -720,107 +880,108 @@ contains
       ! Store in q_R(k) = right edge of layer k = left edge of layer k+1.
 
       ! Boundary: PCM (layer 1 left, layer nz right)
-      q_L(1) = q_old(1)
-      q_R(nz) = q_old(nz)
+      q_L(1, 1) = q_old(1, 1)
+      q_R(1, nz) = q_old(1, nz)
 
       if (nu) then
          ! ---- Non-uniform weights: CW84 (1.6) on the true thicknesses ----
          ! Limited per-cell jumps (1.7)+(1.8) feed the (1.6) correction; they
          ! exist only where a centred triple does, k = 2 .. nz-1.
          do k = 2, nz - 1
-            call ppm_jump_nonuniform(dz_old(k - 1), dz_old(k), dz_old(k + 1), &
-                                     q_old(k - 1), q_old(k), q_old(k + 1), dq_cw(k))
+            call ppm_jump_nonuniform(dz_old(1, k - 1), dz_old(1, k), dz_old(1, k + 1), &
+                                     q_old(1, k - 1), q_old(1, k), q_old(1, k + 1), dq_cw(1, k))
          end do
          ! The two edges CW84 (1.6) has no stencil for: thickness-weighted
          ! two-cell interpolation, which is linear-exact (the non-uniform
          ! generalisation of the 0.5 average the uniform path uses there).
-         call ppm_edge_two_cell(dz_old(1), dz_old(2), q_old(1), q_old(2), edge)
-         q_R(1) = edge
-         q_L(2) = edge
-         call ppm_edge_two_cell(dz_old(nz - 1), dz_old(nz), q_old(nz - 1), q_old(nz), edge)
-         q_R(nz - 1) = edge
-         q_L(nz) = edge
+         call ppm_edge_two_cell(dz_old(1, 1), dz_old(1, 2), q_old(1, 1), q_old(1, 2), edge)
+         q_R(1, 1) = edge
+         q_L(1, 2) = edge
+         call ppm_edge_two_cell(dz_old(1, nz - 1), dz_old(1, nz), q_old(1, nz - 1), &
+                                q_old(1, nz), edge)
+         q_R(1, nz - 1) = edge
+         q_L(1, nz) = edge
          ! Interior edges with the full four-cell stencil.
          do k = 2, nz - 2
-            call ppm_edge_nonuniform(dz_old(k - 1), dz_old(k), dz_old(k + 1), dz_old(k + 2), &
-                                     q_old(k), q_old(k + 1), dq_cw(k), dq_cw(k + 1), edge)
-            q_R(k) = edge
-            q_L(k + 1) = edge
+            call ppm_edge_nonuniform(dz_old(1, k - 1), dz_old(1, k), dz_old(1, k + 1), dz_old(1, k + 2), &
+                                     q_old(1, k), q_old(1, k + 1), dq_cw(1, k), dq_cw(1, k + 1), edge)
+            q_R(1, k) = edge
+            q_L(1, k + 1) = edge
          end do
       else
          ! Layer 1 right edge = layer 2 left edge: use 3-cell stencil (one-sided)
-         q_R(1) = 0.5_wp*(q_old(1) + q_old(2))
+         q_R(1, 1) = 0.5_wp*(q_old(1, 1) + q_old(1, 2))
          ! Layer nz left edge = layer nz-1 right edge: use 3-cell stencil
-         q_L(nz) = 0.5_wp*(q_old(nz - 1) + q_old(nz))
+         q_L(1, nz) = 0.5_wp*(q_old(1, nz - 1) + q_old(1, nz))
 
          ! Interior edges: 4th-order Colella-Woodward interpolation
          ! For uniform layers this gives (7/12)(q_k + q_{k+1}) - (1/12)(q_{k-1} + q_{k+2})
          ! For non-uniform layers, use the simpler weighted average
          do k = 2, nz - 1
-            edge = 0.5_wp*(q_old(k) + q_old(k + 1))
+            edge = 0.5_wp*(q_old(1, k) + q_old(1, k + 1))
             if (k >= 2 .and. k + 1 <= nz) then
                ! Add 4th-order correction when stencil is available
-               dq_l = q_old(k) - q_old(k - 1)
-               dq_r = q_old(k + 1) - q_old(k)
+               dq_l = q_old(1, k) - q_old(1, k - 1)
+               dq_r = q_old(1, k + 1) - q_old(1, k)
                if (k - 1 >= 1 .and. k + 2 <= nz) then
-                  edge = (7.0_wp/12.0_wp)*(q_old(k) + q_old(k + 1)) &
-                         - (1.0_wp/12.0_wp)*(q_old(k - 1) + q_old(k + 2))
+                  edge = (7.0_wp/12.0_wp)*(q_old(1, k) + q_old(1, k + 1)) &
+                         - (1.0_wp/12.0_wp)*(q_old(1, k - 1) + q_old(1, k + 2))
                end if
             end if
-            q_R(k) = edge
-            q_L(k + 1) = edge
+            q_R(1, k) = edge
+            q_L(1, k + 1) = edge
          end do
 
          ! Layer 2 left edge (if nz >= 3, was set above; otherwise use average)
          if (nz >= 3) then
-            q_L(2) = q_R(1)
+            q_L(1, 2) = q_R(1, 1)
          end if
       end if
 
       ! ---- Step 2: Colella-Woodward monotonicity limiting ----
       do k = 1, nz
-         q_min = q_old(k)
-         q_max = q_old(k)
+         q_min = q_old(1, k)
+         q_max = q_old(1, k)
          if (k > 1) then
-            q_min = min(q_min, q_old(k - 1))
-            q_max = max(q_max, q_old(k - 1))
+            q_min = min(q_min, q_old(1, k - 1))
+            q_max = max(q_max, q_old(1, k - 1))
          end if
          if (k < nz) then
-            q_min = min(q_min, q_old(k + 1))
-            q_max = max(q_max, q_old(k + 1))
+            q_min = min(q_min, q_old(1, k + 1))
+            q_max = max(q_max, q_old(1, k + 1))
          end if
 
          ! Clip edges to local bounds
-         q_L(k) = max(q_min, min(q_max, q_L(k)))
-         q_R(k) = max(q_min, min(q_max, q_R(k)))
+         q_L(1, k) = max(q_min, min(q_max, q_L(1, k)))
+         q_R(1, k) = max(q_min, min(q_max, q_R(1, k)))
 
          ! CW monotonicity: if the cell is a local extremum, flatten
-         dq = q_R(k) - q_L(k)
-         dq_l = q_old(k) - q_L(k)
-         dq_r = q_R(k) - q_old(k)
+         dq = q_R(1, k) - q_L(1, k)
+         dq_l = q_old(1, k) - q_L(1, k)
+         dq_r = q_R(1, k) - q_old(1, k)
          if (dq_l*dq_r <= 0.0_wp) then
             ! Local extremum: flatten to PCM
-            q_L(k) = q_old(k)
-            q_R(k) = q_old(k)
+            q_L(1, k) = q_old(1, k)
+            q_R(1, k) = q_old(1, k)
          else
             ! Check if parabola overshoots
             ! q6 = 6*q_bar - 3*(q_L + q_R)
             ! The parabola has an extremum inside [0,1] if q6*(q_R - q_L) < 0
             ! and the extremum value exceeds the local bounds.
-            q6(k) = 6.0_wp*q_old(k) - 3.0_wp*(q_L(k) + q_R(k))
-            if (abs(q6(k)) > abs(dq)) then
-               if (q6(k)*dq > 0.0_wp) then
+            q6(1, k) = 6.0_wp*q_old(1, k) - 3.0_wp*(q_L(1, k) + q_R(1, k))
+            if (abs(q6(1, k)) > abs(dq)) then
+               if (q6(1, k)*dq > 0.0_wp) then
                   ! Overshoot near left edge: adjust q_L
-                  q_L(k) = 3.0_wp*q_old(k) - 2.0_wp*q_R(k)
+                  q_L(1, k) = 3.0_wp*q_old(1, k) - 2.0_wp*q_R(1, k)
                else
                   ! Overshoot near right edge: adjust q_R
-                  q_R(k) = 3.0_wp*q_old(k) - 2.0_wp*q_L(k)
+                  q_R(1, k) = 3.0_wp*q_old(1, k) - 2.0_wp*q_L(1, k)
                end if
             end if
          end if
 
          ! Recompute q6 after limiting
-         q6(k) = 6.0_wp*q_old(k) - 3.0_wp*(q_L(k) + q_R(k))
+         q6(1, k) = 6.0_wp*q_old(1, k) - 3.0_wp*(q_L(1, k) + q_R(1, k))
       end do
 
       ! ---- Step 2b: boundary-cell closure (opt-in) ----
@@ -833,57 +994,76 @@ contains
       ! the limiter: the one-sided clip is precisely what has to be
       ! bypassed here.
       if (be) then
-         call boundary_half_jump(dz_old(1), dz_old(2), q_old(2) - q_old(1), d_bnd)
-         q_L(1) = q_old(1) - d_bnd
-         q_R(1) = q_old(1) + d_bnd
-         q6(1) = 0.0_wp
-         call boundary_half_jump(dz_old(nz), dz_old(nz - 1), &
-                                 q_old(nz) - q_old(nz - 1), d_bnd)
-         q_L(nz) = q_old(nz) - d_bnd
-         q_R(nz) = q_old(nz) + d_bnd
-         q6(nz) = 0.0_wp
+         call boundary_half_jump(dz_old(1, 1), dz_old(1, 2), q_old(1, 2) - q_old(1, 1), d_bnd)
+         q_L(1, 1) = q_old(1, 1) - d_bnd
+         q_R(1, 1) = q_old(1, 1) + d_bnd
+         q6(1, 1) = 0.0_wp
+         call boundary_half_jump(dz_old(1, nz), dz_old(1, nz - 1), &
+                                 q_old(1, nz) - q_old(1, nz - 1), d_bnd)
+         q_L(1, nz) = q_old(1, nz) - d_bnd
+         q_R(1, nz) = q_old(1, nz) + d_bnd
+         q6(1, nz) = 0.0_wp
       end if
 
       ! ---- Step 3: Integrate parabolic reconstruction over new layers ----
       ko_start = 1
       do k = 1, nz
-         if (dz_new(k) <= 0.0_wp) then
-            q_new(k) = 0.0_wp
+         if (dz_new(1, k) <= 0.0_wp) then
+            q_new(1, k) = 0.0_wp
             cycle
          end if
 
          integral = 0.0_wp
          do ko = ko_start, nz
-            z_lo = max(z_new(k - 1), z_old(ko - 1))
-            z_hi = min(z_new(k), z_old(ko))
+            z_lo = max(z_new(1, k - 1), z_old(1, ko - 1))
+            z_hi = min(z_new(1, k), z_old(1, ko))
             overlap = z_hi - z_lo
 
             if (overlap <= 0.0_wp) then
-               if (z_old(ko) > z_new(k)) exit
+               if (z_old(1, ko) > z_new(1, k)) exit
                cycle
             end if
 
-            if (dz_old(ko) > 0.0_wp) then
-               xi_lo = (z_lo - z_old(ko - 1))/dz_old(ko)
-               xi_hi = (z_hi - z_old(ko - 1))/dz_old(ko)
+            if (dz_old(1, ko) > 0.0_wp) then
+               xi_lo = (z_lo - z_old(1, ko - 1))/dz_old(1, ko)
+               xi_hi = (z_hi - z_old(1, ko - 1))/dz_old(1, ko)
 
                ! Parabolic integral
-               integral = integral + dz_old(ko)*( &
-                          (xi_hi - xi_lo)*q_L(ko) &
-                          + 0.5_wp*(xi_hi*xi_hi - xi_lo*xi_lo)*(q_R(ko) - q_L(ko) + q6(ko)) &
-                          - (xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo)*q6(ko)/3.0_wp)
+               integral = integral + dz_old(1, ko)*( &
+                          (xi_hi - xi_lo)*q_L(1, ko) &
+                          + 0.5_wp*(xi_hi*xi_hi - xi_lo*xi_lo)*(q_R(1, ko) - q_L(1, ko) + q6(1, ko)) &
+                          - (xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo)*q6(1, ko)/3.0_wp)
             else
-               integral = integral + q_old(ko)*overlap
+               integral = integral + q_old(1, ko)*overlap
             end if
 
-            if (z_old(ko) <= z_new(k)) ko_start = ko
+            if (z_old(1, ko) <= z_new(1, k)) ko_start = ko
          end do
 
-         q_new(k) = integral/dz_new(k)
+         q_new(1, k) = integral/dz_new(1, k)
       end do
-   end subroutine remap_column_ppm
+   end subroutine remap_column_ppm_l
 
    pure subroutine remap_column_ppm_h4(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
+      !$acc routine seq
+      !! 1-D entry point of `remap_column_ppm_h4_l` (`ld = 1`, scratch on the stack): for callers
+      !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
+      !! core directly; the arithmetic is the core's, so both give the same bits.
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(out) :: q_new(nz)
+      logical, intent(in), optional :: bnd_extrap
+      logical, intent(in), optional :: nonunif
+      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PPM_H4_NSLOT)
+      call remap_column_ppm_h4_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
+                                 nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), &
+                                 wsl(1, 1, 4), wsl(1, 1, 5))
+   end subroutine remap_column_ppm_h4
+
+   pure subroutine remap_column_ppm_h4_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, &
+                                         nonunif, z_old, z_new, q_L, q_R, q6)
       !$acc routine seq
       !! PPM with non-uniform 4th-order (H4) edge values (White & Adcroft 2008).
       !! As `remap_column_ppm` but the interior edge estimate is the
@@ -894,18 +1074,24 @@ contains
       !! 4-6% on this hot kernel). Boundary edges: outermost = PCM,
       !! second-from-boundary = non-uniform 3-cell (H3) quadratic; CW limiter
       !! clamps all edges to local monotone bounds.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
       integer, intent(in) :: nz
-      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_old(ld, nz)
          !! Old layer thicknesses
-      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: dz_new(ld, nz)
          !! New layer thicknesses
-      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(in) :: q_old(ld, nz)
          !! Old cell-average scalar values
-      real(wp), intent(out) :: q_new(nz)
+      real(wp), intent(out) :: q_new(ld, nz)
          !! New cell-average scalar values (conservative)
 
-      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
-      real(wp) :: q_L(NZ_STACK_MAX), q_R(NZ_STACK_MAX), q6(NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, 0:nz)
+      real(wp), intent(inout) :: z_new(ld, 0:nz)
+      real(wp), intent(inout) :: q_L(ld, nz)
+      real(wp), intent(inout) :: q_R(ld, nz)
+      real(wp), intent(inout) :: q6(ld, nz)
       real(wp) :: z_lo, z_hi, overlap, integral
       real(wp) :: xi_lo, xi_hi
       logical, intent(in), optional :: bnd_extrap
@@ -932,40 +1118,40 @@ contains
 
       ! Trivial cases (identical to PPM)
       if (nz == 1) then
-         q_new(1) = q_old(1)
+         q_new(1, 1) = q_old(1, 1)
          return
       end if
       if (nz == 2) then
          ! With only 2 layers, PPM reduces to PLM
-         call remap_column_plm(nz, dz_old, dz_new, q_old, q_new, be, nu)
+         call remap_column_plm_l(ld, nz, dz_old, dz_new, q_old, q_new, be, nu, z_old, z_new, q_L)
          return
       end if
 
       ! Build interface positions
-      z_old(0) = 0.0_wp
-      z_new(0) = 0.0_wp
+      z_old(1, 0) = 0.0_wp
+      z_new(1, 0) = 0.0_wp
       do k = 1, nz
-         z_old(k) = z_old(k - 1) + dz_old(k)
-         z_new(k) = z_new(k - 1) + dz_new(k)
+         z_old(1, k) = z_old(1, k - 1) + dz_old(1, k)
+         z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
       end do
 
       ! ---- Step 1 (PPM_H4): non-uniform 4th-order edge values ----
       ! Store edges in q_R(k) = right edge of layer k = q_L(k+1).
 
       ! Outermost edges: PCM (layer 1 left, layer nz right)
-      q_L(1) = q_old(1)
-      q_R(nz) = q_old(nz)
+      q_L(1, 1) = q_old(1, 1)
+      q_R(1, nz) = q_old(1, nz)
 
       ! Second-from-boundary edges: non-uniform 3-cell H3 quadratic.
       ! Bed side: edge between layer 1 and 2 — fit a quadratic through layers
       ! 1,2,3 (cell-average constraints) and evaluate at the 1|2 interface.
       ! z-coordinate with the left of layer 1 at 0:
-      h1 = dz_old(1)
-      h2 = dz_old(2)
-      h3 = dz_old(3)
+      h1 = dz_old(1, 1)
+      h2 = dz_old(1, 2)
+      h3 = dz_old(1, 3)
       ! H3 boundary singularity guard (mirror of the interior floor)
       if (h1 <= 0.0_wp .or. h2 <= 0.0_wp .or. h3 <= 0.0_wp) then
-         hf = H_MIN_FRAC*max(H_NEGLECT, dz_old(1) + dz_old(2) + dz_old(3))
+         hf = H_MIN_FRAC*max(H_NEGLECT, dz_old(1, 1) + dz_old(1, 2) + dz_old(1, 3))
          h1 = max(h1, hf)
          h2 = max(h2, hf)
          h3 = max(h3, hf)
@@ -985,24 +1171,24 @@ contains
       m33 = 1.0_wp
       det = m11*(m22*m33 - m23*m32) - m12*(m21*m33 - m23*m31) + m13*(m21*m32 - m22*m31)
       ! Cramer's rule for the quadratic coefficients ca*z^2 + cb*z + cc:
-      ca = (q_old(1)*(m22*m33 - m23*m32) - m12*(q_old(2)*m33 - m23*q_old(3)) &
-            + m13*(q_old(2)*m32 - m22*q_old(3)))/det
-      cb = (m11*(q_old(2)*m33 - m23*q_old(3)) - q_old(1)*(m21*m33 - m23*m31) &
-            + m13*(m21*q_old(3) - q_old(2)*m31))/det
-      cc = (m11*(m22*q_old(3) - q_old(2)*m32) - m12*(m21*q_old(3) - q_old(2)*m31) &
-            + q_old(1)*(m21*m32 - m22*m31))/det
+      ca = (q_old(1, 1)*(m22*m33 - m23*m32) - m12*(q_old(1, 2)*m33 - m23*q_old(1, 3)) &
+            + m13*(q_old(1, 2)*m32 - m22*q_old(1, 3)))/det
+      cb = (m11*(q_old(1, 2)*m33 - m23*q_old(1, 3)) - q_old(1, 1)*(m21*m33 - m23*m31) &
+            + m13*(m21*q_old(1, 3) - q_old(1, 2)*m31))/det
+      cc = (m11*(m22*q_old(1, 3) - q_old(1, 2)*m32) - m12*(m21*q_old(1, 3) - q_old(1, 2)*m31) &
+            + q_old(1, 1)*(m21*m32 - m22*m31))/det
       edge_val = ca*z1*z1 + cb*z1 + cc   ! evaluate at 1|2 interface
-      q_R(1) = edge_val
-      q_L(2) = edge_val
+      q_R(1, 1) = edge_val
+      q_L(1, 2) = edge_val
 
       ! Surface side: edge between layers nz-1 and nz — quadratic through
       ! layers nz-2, nz-1, nz, evaluated at the (nz-1)|nz interface.
-      h1 = dz_old(nz - 2)
-      h2 = dz_old(nz - 1)
-      h3 = dz_old(nz)
+      h1 = dz_old(1, nz - 2)
+      h2 = dz_old(1, nz - 1)
+      h3 = dz_old(1, nz)
       ! H3 boundary singularity guard (mirror of the interior floor)
       if (h1 <= 0.0_wp .or. h2 <= 0.0_wp .or. h3 <= 0.0_wp) then
-         hf = H_MIN_FRAC*max(H_NEGLECT, dz_old(nz - 2) + dz_old(nz - 1) + dz_old(nz))
+         hf = H_MIN_FRAC*max(H_NEGLECT, dz_old(1, nz - 2) + dz_old(1, nz - 1) + dz_old(1, nz))
          h1 = max(h1, hf)
          h2 = max(h2, hf)
          h3 = max(h3, hf)
@@ -1020,24 +1206,24 @@ contains
       m32 = (z3*z3 - z2*z2)/(2.0_wp*h3)
       m33 = 1.0_wp
       det = m11*(m22*m33 - m23*m32) - m12*(m21*m33 - m23*m31) + m13*(m21*m32 - m22*m31)
-      ca = (q_old(nz - 2)*(m22*m33 - m23*m32) - m12*(q_old(nz - 1)*m33 - m23*q_old(nz)) &
-            + m13*(q_old(nz - 1)*m32 - m22*q_old(nz)))/det
-      cb = (m11*(q_old(nz - 1)*m33 - m23*q_old(nz)) - q_old(nz - 2)*(m21*m33 - m23*m31) &
-            + m13*(m21*q_old(nz) - q_old(nz - 1)*m31))/det
-      cc = (m11*(m22*q_old(nz) - q_old(nz - 1)*m32) - m12*(m21*q_old(nz) - q_old(nz - 1)*m31) &
-            + q_old(nz - 2)*(m21*m32 - m22*m31))/det
+      ca = (q_old(1, nz - 2)*(m22*m33 - m23*m32) - m12*(q_old(1, nz - 1)*m33 - m23*q_old(1, nz)) &
+            + m13*(q_old(1, nz - 1)*m32 - m22*q_old(1, nz)))/det
+      cb = (m11*(q_old(1, nz - 1)*m33 - m23*q_old(1, nz)) - q_old(1, nz - 2)*(m21*m33 - m23*m31) &
+            + m13*(m21*q_old(1, nz) - q_old(1, nz - 1)*m31))/det
+      cc = (m11*(m22*q_old(1, nz) - q_old(1, nz - 1)*m32) - m12*(m21*q_old(1, nz) - q_old(1, nz - 1)*m31) &
+            + q_old(1, nz - 2)*(m21*m32 - m22*m31))/det
       edge_val = ca*z2*z2 + cb*z2 + cc   ! evaluate at (nz-1)|nz interface
-      q_R(nz - 1) = edge_val
-      q_L(nz) = edge_val
+      q_R(1, nz - 1) = edge_val
+      q_L(1, nz) = edge_val
 
       ! Interior edges: full non-uniform H4 stencil (4 cells k-1..k+2).
       ! q_R(k) is the edge between layer k and k+1; stencil thicknesses
       ! h0=dz(k-1), h1=dz(k), h2=dz(k+1), h3=dz(k+2).
       do k = 2, nz - 2
-         h0 = dz_old(k - 1)
-         h1 = dz_old(k)
-         h2 = dz_old(k + 1)
-         h3 = dz_old(k + 2)
+         h0 = dz_old(1, k - 1)
+         h1 = dz_old(1, k)
+         h2 = dz_old(1, k + 1)
+         h3 = dz_old(1, k + 2)
 
          ! Conditional singularity guard: only floor when a consecutive
          ! thickness pair sums to ~0 (vanishing layers under ZSTAR_FULL).
@@ -1058,148 +1244,151 @@ contains
          h0123 = h0 + h1 + h2 + h3
 
          f1 = h01*h23/h12
-         f2 = h2*q_old(k) + h1*q_old(k + 1)
+         f2 = h2*q_old(1, k) + h1*q_old(1, k + 1)
          f3 = 1.0_wp/h012 + 1.0_wp/h123
          et1 = f1*f2*f3
-         et2 = (h2*h23/(h012*h01))*((h0 + 2.0_wp*h1)*q_old(k) - h1*q_old(k - 1))
-         et3 = (h1*h01/(h123*h23))*((2.0_wp*h2 + h3)*q_old(k + 1) - h2*q_old(k + 2))
+         et2 = (h2*h23/(h012*h01))*((h0 + 2.0_wp*h1)*q_old(1, k) - h1*q_old(1, k - 1))
+         et3 = (h1*h01/(h123*h23))*((2.0_wp*h2 + h3)*q_old(1, k + 1) - h2*q_old(1, k + 2))
 
-         q_R(k) = (et1 + et2 + et3)/h0123
-         q_L(k + 1) = q_R(k)
+         q_R(1, k) = (et1 + et2 + et3)/h0123
+         q_L(1, k + 1) = q_R(1, k)
       end do
 
       ! ---- Step 2: Colella-Woodward monotonicity limiting (verbatim) ----
       do k = 1, nz
-         q_min = q_old(k)
-         q_max = q_old(k)
+         q_min = q_old(1, k)
+         q_max = q_old(1, k)
          if (k > 1) then
-            q_min = min(q_min, q_old(k - 1))
-            q_max = max(q_max, q_old(k - 1))
+            q_min = min(q_min, q_old(1, k - 1))
+            q_max = max(q_max, q_old(1, k - 1))
          end if
          if (k < nz) then
-            q_min = min(q_min, q_old(k + 1))
-            q_max = max(q_max, q_old(k + 1))
+            q_min = min(q_min, q_old(1, k + 1))
+            q_max = max(q_max, q_old(1, k + 1))
          end if
 
          ! Clip edges to local bounds
-         q_L(k) = max(q_min, min(q_max, q_L(k)))
-         q_R(k) = max(q_min, min(q_max, q_R(k)))
+         q_L(1, k) = max(q_min, min(q_max, q_L(1, k)))
+         q_R(1, k) = max(q_min, min(q_max, q_R(1, k)))
 
          ! CW monotonicity: if the cell is a local extremum, flatten
-         dq = q_R(k) - q_L(k)
-         dq_l = q_old(k) - q_L(k)
-         dq_r = q_R(k) - q_old(k)
+         dq = q_R(1, k) - q_L(1, k)
+         dq_l = q_old(1, k) - q_L(1, k)
+         dq_r = q_R(1, k) - q_old(1, k)
          if (dq_l*dq_r <= 0.0_wp) then
             ! Local extremum: flatten to PCM
-            q_L(k) = q_old(k)
-            q_R(k) = q_old(k)
+            q_L(1, k) = q_old(1, k)
+            q_R(1, k) = q_old(1, k)
          else
             ! Check if parabola overshoots
-            q6(k) = 6.0_wp*q_old(k) - 3.0_wp*(q_L(k) + q_R(k))
-            if (abs(q6(k)) > abs(dq)) then
-               if (q6(k)*dq > 0.0_wp) then
+            q6(1, k) = 6.0_wp*q_old(1, k) - 3.0_wp*(q_L(1, k) + q_R(1, k))
+            if (abs(q6(1, k)) > abs(dq)) then
+               if (q6(1, k)*dq > 0.0_wp) then
                   ! Overshoot near left edge: adjust q_L
-                  q_L(k) = 3.0_wp*q_old(k) - 2.0_wp*q_R(k)
+                  q_L(1, k) = 3.0_wp*q_old(1, k) - 2.0_wp*q_R(1, k)
                else
                   ! Overshoot near right edge: adjust q_R
-                  q_R(k) = 3.0_wp*q_old(k) - 2.0_wp*q_L(k)
+                  q_R(1, k) = 3.0_wp*q_old(1, k) - 2.0_wp*q_L(1, k)
                end if
             end if
          end if
 
          ! Recompute q6 after limiting
-         q6(k) = 6.0_wp*q_old(k) - 3.0_wp*(q_L(k) + q_R(k))
+         q6(1, k) = 6.0_wp*q_old(1, k) - 3.0_wp*(q_L(1, k) + q_R(1, k))
       end do
 
       ! ---- Step 2b: boundary-cell closure (opt-in; see remap_column_ppm) ----
       if (be) then
-         call boundary_half_jump(dz_old(1), dz_old(2), q_old(2) - q_old(1), d_bnd)
-         q_L(1) = q_old(1) - d_bnd
-         q_R(1) = q_old(1) + d_bnd
-         q6(1) = 0.0_wp
-         call boundary_half_jump(dz_old(nz), dz_old(nz - 1), &
-                                 q_old(nz) - q_old(nz - 1), d_bnd)
-         q_L(nz) = q_old(nz) - d_bnd
-         q_R(nz) = q_old(nz) + d_bnd
-         q6(nz) = 0.0_wp
+         call boundary_half_jump(dz_old(1, 1), dz_old(1, 2), q_old(1, 2) - q_old(1, 1), d_bnd)
+         q_L(1, 1) = q_old(1, 1) - d_bnd
+         q_R(1, 1) = q_old(1, 1) + d_bnd
+         q6(1, 1) = 0.0_wp
+         call boundary_half_jump(dz_old(1, nz), dz_old(1, nz - 1), &
+                                 q_old(1, nz) - q_old(1, nz - 1), d_bnd)
+         q_L(1, nz) = q_old(1, nz) - d_bnd
+         q_R(1, nz) = q_old(1, nz) + d_bnd
+         q6(1, nz) = 0.0_wp
       end if
 
       ! ---- Step 3: Integrate parabolic reconstruction over new layers (verbatim) ----
       ko_start = 1
       do k = 1, nz
-         if (dz_new(k) <= 0.0_wp) then
-            q_new(k) = 0.0_wp
+         if (dz_new(1, k) <= 0.0_wp) then
+            q_new(1, k) = 0.0_wp
             cycle
          end if
 
          integral = 0.0_wp
          do ko = ko_start, nz
-            z_lo = max(z_new(k - 1), z_old(ko - 1))
-            z_hi = min(z_new(k), z_old(ko))
+            z_lo = max(z_new(1, k - 1), z_old(1, ko - 1))
+            z_hi = min(z_new(1, k), z_old(1, ko))
             overlap = z_hi - z_lo
 
             if (overlap <= 0.0_wp) then
-               if (z_old(ko) > z_new(k)) exit
+               if (z_old(1, ko) > z_new(1, k)) exit
                cycle
             end if
 
-            if (dz_old(ko) > 0.0_wp) then
-               xi_lo = (z_lo - z_old(ko - 1))/dz_old(ko)
-               xi_hi = (z_hi - z_old(ko - 1))/dz_old(ko)
+            if (dz_old(1, ko) > 0.0_wp) then
+               xi_lo = (z_lo - z_old(1, ko - 1))/dz_old(1, ko)
+               xi_hi = (z_hi - z_old(1, ko - 1))/dz_old(1, ko)
 
                ! Parabolic integral
-               integral = integral + dz_old(ko)*( &
-                          (xi_hi - xi_lo)*q_L(ko) &
-                          + 0.5_wp*(xi_hi*xi_hi - xi_lo*xi_lo)*(q_R(ko) - q_L(ko) + q6(ko)) &
-                          - (xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo)*q6(ko)/3.0_wp)
+               integral = integral + dz_old(1, ko)*( &
+                          (xi_hi - xi_lo)*q_L(1, ko) &
+                          + 0.5_wp*(xi_hi*xi_hi - xi_lo*xi_lo)*(q_R(1, ko) - q_L(1, ko) + q6(1, ko)) &
+                          - (xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo)*q6(1, ko)/3.0_wp)
             else
-               integral = integral + q_old(ko)*overlap
+               integral = integral + q_old(1, ko)*overlap
             end if
 
-            if (z_old(ko) <= z_new(k)) ko_start = ko
+            if (z_old(1, ko) <= z_new(1, k)) ko_start = ko
          end do
 
-         q_new(k) = integral/dz_new(k)
+         q_new(1, k) = integral/dz_new(1, k)
       end do
-   end subroutine remap_column_ppm_h4
+   end subroutine remap_column_ppm_h4_l
 
-   pure subroutine pqm_solve_diag_dominant(n, al, ac, au, r, x)
+   pure subroutine pqm_solve_diag_dominant(ld, n, al, ac, au, r, x, c1)
       !$acc routine seq
       !! Diagonally-dominant tridiagonal solve; central diagonal supplied as the
       !! OFFSET `ac` from `al + au` (full pivot = ac + al + au). Never divides by
       !! zero for positive-definite ac, al, au (White & Adcroft 2008).
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
       integer, intent(in) :: n
          !! Number of unknowns (= number of edges = nz+1)
-      real(wp), intent(in) :: al(n)
+      real(wp), intent(in) :: al(ld, n)
          !! Lower diagonal (al(1) unused)
-      real(wp), intent(in) :: ac(n)
+      real(wp), intent(in) :: ac(ld, n)
          !! Central-diagonal OFFSET from al+au (full diagonal = ac+al+au)
-      real(wp), intent(in) :: au(n)
+      real(wp), intent(in) :: au(ld, n)
          !! Upper diagonal (au(n) unused)
-      real(wp), intent(in) :: r(n)
+      real(wp), intent(in) :: r(ld, n)
          !! Right-hand side
-      real(wp), intent(out) :: x(n)
+      real(wp), intent(out) :: x(ld, n)
          !! Solution vector
 
-      real(wp) :: c1(NZ_STACK_MAX + 1)
+      real(wp), intent(inout) :: c1(ld, n)
       real(wp) :: d1, i_pivot, denom_t1
       integer :: k
 
-      i_pivot = 1.0_wp/(ac(1) + au(1))
-      d1 = ac(1)*i_pivot
-      c1(1) = au(1)*i_pivot
-      x(1) = r(1)*i_pivot
+      i_pivot = 1.0_wp/(ac(1, 1) + au(1, 1))
+      d1 = ac(1, 1)*i_pivot
+      c1(1, 1) = au(1, 1)*i_pivot
+      x(1, 1) = r(1, 1)*i_pivot
       do k = 2, n - 1
-         denom_t1 = ac(k) + d1*al(k)
-         i_pivot = 1.0_wp/(denom_t1 + au(k))
+         denom_t1 = ac(1, k) + d1*al(1, k)
+         i_pivot = 1.0_wp/(denom_t1 + au(1, k))
          d1 = denom_t1*i_pivot
-         c1(k) = au(k)*i_pivot
-         x(k) = (r(k) - al(k)*x(k - 1))*i_pivot
+         c1(1, k) = au(1, k)*i_pivot
+         x(1, k) = (r(1, k) - al(1, k)*x(1, k - 1))*i_pivot
       end do
-      i_pivot = 1.0_wp/(ac(n) + d1*al(n))
-      x(n) = (r(n) - al(n)*x(n - 1))*i_pivot
+      i_pivot = 1.0_wp/(ac(1, n) + d1*al(1, n))
+      x(1, n) = (r(1, n) - al(1, n)*x(1, n - 1))*i_pivot
       do k = n - 1, 1, -1
-         x(k) = x(k) - c1(k)*x(k + 1)
+         x(1, k) = x(1, k) - c1(1, k)*x(1, k + 1)
       end do
    end subroutine pqm_solve_diag_dominant
 
@@ -1277,6 +1466,29 @@ contains
 
    pure subroutine remap_column_pqm(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
       !$acc routine seq
+      !! 1-D entry point of `remap_column_pqm_l` (`ld = 1`, scratch on the stack): for callers
+      !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
+      !! core directly; the arithmetic is the core's, so both give the same bits.
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(out) :: q_new(nz)
+      logical, intent(in), optional :: bnd_extrap
+      logical, intent(in), optional :: nonunif
+      real(wp) :: wsl(1, NZ_STACK_MAX + 1, REMAP_NSLOT)
+      call remap_column_pqm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
+                              nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
+                              wsl(1, 1, 5), wsl(1, 1, 6), wsl(1, 1, 7), wsl(1, 1, 8), &
+                              wsl(1, 1, 9), wsl(1, 1, 10), wsl(1, 1, 11), wsl(1, 1, 12), &
+                              wsl(1, 1, 13), wsl(1, 1, 14), wsl(1, 1, 15), wsl(1, 1, 16), &
+                              wsl(1, 1, 17))
+   end subroutine remap_column_pqm
+
+   pure subroutine remap_column_pqm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
+                                      z_old, z_new, ev_l, ev_r, es_l, es_r, pa, pb, pc, pd, pe, &
+                                      tri_l, tri_c, tri_u, tri_b, tri_x, c1)
+      !$acc routine seq
       !! Piecewise-quartic (PQM_IH4IH3) conservative remap (White & Adcroft 2008).
       !! Implicit-h4 edge VALUES + implicit-h3 edge SLOPES (each a
       !! diagonally-dominant tridiagonal solve with one-sided 4-cell boundary
@@ -1286,14 +1498,17 @@ contains
       !! Per cell k, xi in [0,1]: q_hat(xi) = a + b*xi + c*xi^2 + d*xi^3 + e*xi^4.
       !! Boundary cells reconstruct as PCM. nz < 5 falls back to REMAP_PPM
       !! (W&A boundary closure needs >= 4 cells).
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
       integer, intent(in) :: nz
-      real(wp), intent(in) :: dz_old(nz)
+      real(wp), intent(in) :: dz_old(ld, nz)
          !! Old layer thicknesses (must sum to same total as dz_new)
-      real(wp), intent(in) :: dz_new(nz)
+      real(wp), intent(in) :: dz_new(ld, nz)
          !! New layer thicknesses
-      real(wp), intent(in) :: q_old(nz)
+      real(wp), intent(in) :: q_old(ld, nz)
          !! Old cell-average scalar values
-      real(wp), intent(out) :: q_new(nz)
+      real(wp), intent(out) :: q_new(ld, nz)
          !! New cell-average scalar values (conservative)
 
       logical, intent(in), optional :: bnd_extrap
@@ -1305,17 +1520,27 @@ contains
 
       logical :: be, nu
       real(wp) :: d_bnd
-      real(wp) :: z_old(0:NZ_STACK_MAX), z_new(0:NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, 0:nz)
+      real(wp), intent(inout) :: z_new(ld, 0:nz)
       ! Edge values / slopes, two per cell: index 1 = left, 2 = right.
-      real(wp) :: ev_l(NZ_STACK_MAX), ev_r(NZ_STACK_MAX)
-      real(wp) :: es_l(NZ_STACK_MAX), es_r(NZ_STACK_MAX)
+      real(wp), intent(inout) :: ev_l(ld, nz)
+      real(wp), intent(inout) :: ev_r(ld, nz)
+      real(wp), intent(inout) :: es_l(ld, nz)
+      real(wp), intent(inout) :: es_r(ld, nz)
       ! Per-cell quartic coefficients a..e.
-      real(wp) :: pa(NZ_STACK_MAX), pb(NZ_STACK_MAX), pc(NZ_STACK_MAX)
-      real(wp) :: pd(NZ_STACK_MAX), pe(NZ_STACK_MAX)
+      real(wp), intent(inout) :: pa(ld, nz)
+      real(wp), intent(inout) :: pb(ld, nz)
+      real(wp), intent(inout) :: pc(ld, nz)
+      real(wp), intent(inout) :: pd(ld, nz)
+      real(wp), intent(inout) :: pe(ld, nz)
       ! Tridiagonal workspace (N+1 edges).
-      real(wp) :: tri_l(NZ_STACK_MAX + 1), tri_c(NZ_STACK_MAX + 1)
-      real(wp) :: tri_u(NZ_STACK_MAX + 1), tri_b(NZ_STACK_MAX + 1)
-      real(wp) :: tri_x(NZ_STACK_MAX + 1)
+      real(wp), intent(inout) :: tri_l(ld, nz + 1)
+      real(wp), intent(inout) :: tri_c(ld, nz + 1)
+      real(wp), intent(inout) :: tri_u(ld, nz + 1)
+      real(wp), intent(inout) :: tri_b(ld, nz + 1)
+      real(wp), intent(inout) :: tri_x(ld, nz + 1)
+      real(wp), intent(inout) :: c1(ld, nz + 1)
+         !! Scratch of `pqm_solve_diag_dominant`.
       real(wp) :: dz4(4), u4(4), csys(4)
       real(wp) :: h0, h1, i_h2, alpha, beta, abmix, aco, bco
       real(wp) :: i_h, h0h1, h0_2, h1_2, h0_3, h1_3, i_d
@@ -1334,30 +1559,31 @@ contains
 
       ! Trivial / degenerate cases — fall back to lower-order safe paths.
       if (nz == 1) then
-         q_new(1) = q_old(1)
+         q_new(1, 1) = q_old(1, 1)
          return
       end if
       if (nz < 5) then
-         call remap_column_ppm(nz, dz_old, dz_new, q_old, q_new, be, nu)
+         call remap_column_ppm_l(ld, nz, dz_old, dz_new, q_old, q_new, be, nu, z_old, z_new, &
+                                 ev_l, ev_r, es_l, es_r)
          return
       end if
 
       np1 = nz + 1
 
       ! Interface positions.
-      z_old(0) = 0.0_wp
-      z_new(0) = 0.0_wp
+      z_old(1, 0) = 0.0_wp
+      z_new(1, 0) = 0.0_wp
       do k = 1, nz
-         z_old(k) = z_old(k - 1) + dz_old(k)
-         z_new(k) = z_new(k - 1) + dz_new(k)
+         z_old(1, k) = z_old(1, k - 1) + dz_old(1, k)
+         z_new(1, k) = z_new(1, k - 1) + dz_new(1, k)
       end do
 
       ! ---- Step 1: implicit-h4 edge VALUES (tridiagonal, N+1 edges) ----
       ! Interior edges i+1 (between cells i and i+1) — roundoff-safe stencil
       ! al*x(i)+x(i+1)+be*x(i+2) with diagonal OFFSET tri_c = 2*abmix.
       do k = 1, nz - 1
-         h0 = max(dz_old(k), H_NEGLECT)
-         h1 = max(dz_old(k + 1), H_NEGLECT)
+         h0 = max(dz_old(1, k), H_NEGLECT)
+         h1 = max(dz_old(1, k + 1), H_NEGLECT)
          if (abs(h0) < H_RATIO_FLOOR*abs(h1)) h0 = H_RATIO_FLOOR*h1
          if (abs(h1) < H_RATIO_FLOOR*abs(h0)) h1 = H_RATIO_FLOOR*h0
          i_h2 = 1.0_wp/((h0 + h1)**2)
@@ -1366,46 +1592,46 @@ contains
          abmix = (h0*h1)*i_h2
          aco = 2.0_wp*alpha*(alpha + 2.0_wp*beta + 3.0_wp*abmix)
          bco = 2.0_wp*beta*(beta + 2.0_wp*alpha + 3.0_wp*abmix)
-         tri_l(k + 1) = alpha
-         tri_c(k + 1) = 2.0_wp*abmix
-         tri_u(k + 1) = beta
-         tri_b(k + 1) = aco*q_old(k) + bco*q_old(k + 1)
+         tri_l(1, k + 1) = alpha
+         tri_c(1, k + 1) = 2.0_wp*abmix
+         tri_u(1, k + 1) = beta
+         tri_b(1, k + 1) = aco*q_old(1, k) + bco*q_old(1, k + 1)
       end do
       ! Top boundary (edge 1): exact 4-cell one-sided fit, value = csys(1).
       do k = 1, 4
-         dz4(k) = max(H_NEGLECT, dz_old(k))
-         u4(k) = q_old(k)
+         dz4(k) = max(H_NEGLECT, dz_old(1, k))
+         u4(k) = q_old(1, k)
       end do
       call pqm_end_value_h4(dz4, u4, csys)
-      tri_b(1) = csys(1)
-      tri_c(1) = 1.0_wp
-      tri_u(1) = 0.0_wp
+      tri_b(1, 1) = csys(1)
+      tri_c(1, 1) = 1.0_wp
+      tri_u(1, 1) = 0.0_wp
       ! Bottom boundary (edge N+1): layers REVERSED, value = csys(1).
       do k = 1, 4
-         dz4(k) = max(H_NEGLECT, dz_old(nz + 1 - k))
-         u4(k) = q_old(nz + 1 - k)
+         dz4(k) = max(H_NEGLECT, dz_old(1, nz + 1 - k))
+         u4(k) = q_old(1, nz + 1 - k)
       end do
       call pqm_end_value_h4(dz4, u4, csys)
-      tri_b(np1) = csys(1)
-      tri_c(np1) = 1.0_wp
-      tri_l(np1) = 0.0_wp
+      tri_b(1, np1) = csys(1)
+      tri_c(1, np1) = 1.0_wp
+      tri_l(1, np1) = 0.0_wp
 
-      call pqm_solve_diag_dominant(np1, tri_l, tri_c, tri_u, tri_b, tri_x)
+      call pqm_solve_diag_dominant(ld, np1, tri_l, tri_c, tri_u, tri_b, tri_x, c1)
 
       ! Scatter the N+1 edge values into per-cell (left,right) pairs.
-      ev_l(1) = tri_x(1)
+      ev_l(1, 1) = tri_x(1, 1)
       do k = 2, nz
-         ev_l(k) = tri_x(k)
-         ev_r(k - 1) = tri_x(k)
+         ev_l(1, k) = tri_x(1, k)
+         ev_r(1, k - 1) = tri_x(1, k)
       end do
-      ev_r(nz) = tri_x(np1)
+      ev_r(1, nz) = tri_x(1, np1)
 
       ! ---- Step 2: implicit-h3 edge SLOPES (tridiagonal, N+1 edges) ----
       ! Nondimensionalised stencil; diagonal OFFSET tri_c (NOT 1.0 — the
       ! diagonal-dominant solver adds tri_l+tri_u to form the pivot).
       do k = 1, nz - 1
-         h0 = max(dz_old(k), H_NEGLECT)
-         h1 = max(dz_old(k + 1), H_NEGLECT)
+         h0 = max(dz_old(1, k), H_NEGLECT)
+         h1 = max(dz_old(1, k + 1), H_NEGLECT)
          i_h = 1.0_wp/(h0 + h1)
          h0 = h0*i_h
          h1 = h1*i_h
@@ -1415,48 +1641,48 @@ contains
          h0_3 = h0_2*h0
          h1_3 = h1_2*h1
          i_d = 1.0_wp/(4.0_wp*h0h1*(h0 + h1) + h1_3 + h0_3)
-         tri_l(k + 1) = (h1*((h0_2 + h0h1) - h1_2))*i_d
-         tri_c(k + 1) = 2.0_wp*((h0_2 + h1_2)*(h0 + h1))*i_d
-         tri_u(k + 1) = (h0*((h1_2 + h0h1) - h0_2))*i_d
-         tri_b(k + 1) = 12.0_wp*(h0h1*i_d)*((q_old(k + 1) - q_old(k))*i_h)
+         tri_l(1, k + 1) = (h1*((h0_2 + h0h1) - h1_2))*i_d
+         tri_c(1, k + 1) = 2.0_wp*((h0_2 + h1_2)*(h0 + h1))*i_d
+         tri_u(1, k + 1) = (h0*((h1_2 + h0h1) - h0_2))*i_d
+         tri_b(1, k + 1) = 12.0_wp*(h0h1*i_d)*((q_old(1, k + 1) - q_old(1, k))*i_h)
       end do
       ! Top boundary slope = csys(2) of the 4-cell fit.
       do k = 1, 4
-         dz4(k) = max(H_NEGLECT, dz_old(k))
-         u4(k) = q_old(k)
+         dz4(k) = max(H_NEGLECT, dz_old(1, k))
+         u4(k) = q_old(1, k)
       end do
       call pqm_end_value_h4(dz4, u4, csys)
-      tri_b(1) = csys(2)
-      tri_c(1) = 1.0_wp
-      tri_u(1) = 0.0_wp
+      tri_b(1, 1) = csys(2)
+      tri_c(1, 1) = 1.0_wp
+      tri_u(1, 1) = 0.0_wp
       ! Bottom boundary slope = -csys(2) (layers reversed → sign flip).
       do k = 1, 4
-         dz4(k) = max(H_NEGLECT, dz_old(nz + 1 - k))
-         u4(k) = q_old(nz + 1 - k)
+         dz4(k) = max(H_NEGLECT, dz_old(1, nz + 1 - k))
+         u4(k) = q_old(1, nz + 1 - k)
       end do
       call pqm_end_value_h4(dz4, u4, csys)
-      tri_b(np1) = -csys(2)
-      tri_c(np1) = 1.0_wp
-      tri_l(np1) = 0.0_wp
+      tri_b(1, np1) = -csys(2)
+      tri_c(1, np1) = 1.0_wp
+      tri_l(1, np1) = 0.0_wp
 
-      call pqm_solve_diag_dominant(np1, tri_l, tri_c, tri_u, tri_b, tri_x)
+      call pqm_solve_diag_dominant(ld, np1, tri_l, tri_c, tri_u, tri_b, tri_x, c1)
 
-      es_l(1) = tri_x(1)
+      es_l(1, 1) = tri_x(1, 1)
       do k = 2, nz
-         es_l(k) = tri_x(k)
-         es_r(k - 1) = tri_x(k)
+         es_l(1, k) = tri_x(1, k)
+         es_r(1, k - 1) = tri_x(1, k)
       end do
-      es_r(nz) = tri_x(np1)
+      es_r(1, nz) = tri_x(1, np1)
 
       ! ---- Step 3: PQM limiter (White & Adcroft 2008) ----
       ! 3a. bound_edge_values: van-Leer edge limiting + neighbour-mean clamp.
       do k = 1, nz
-         u_l = q_old(max(1, k - 1))
-         u_c = q_old(k)
-         u_r = q_old(min(k + 1, nz))
-         h_l = dz_old(max(1, k - 1))
-         h_c = dz_old(k)
-         h_r = dz_old(min(k + 1, nz))
+         u_l = q_old(1, max(1, k - 1))
+         u_c = q_old(1, k)
+         u_r = q_old(1, min(k + 1, nz))
+         h_l = dz_old(1, max(1, k - 1))
+         h_c = dz_old(1, k)
+         h_r = dz_old(1, min(k + 1, nz))
          slope_x_h = 0.0_wp
          if (((h_l + h_r) + 2.0_wp*h_c) > 0.0_wp) then
             sigma_l = (u_c - u_l)
@@ -1466,26 +1692,26 @@ contains
                slope_x_h = sign(min(abs(sigma_l), abs(sigma_c), abs(sigma_r)), sigma_c)
             end if
          end if
-         if ((u_l - ev_l(k))*(ev_l(k) - u_c) < 0.0_wp) then
-            ev_l(k) = u_c - sign(min(abs(slope_x_h), abs(ev_l(k) - u_c)), slope_x_h)
+         if ((u_l - ev_l(1, k))*(ev_l(1, k) - u_c) < 0.0_wp) then
+            ev_l(1, k) = u_c - sign(min(abs(slope_x_h), abs(ev_l(1, k) - u_c)), slope_x_h)
          end if
-         if ((u_r - ev_r(k))*(ev_r(k) - u_c) < 0.0_wp) then
-            ev_r(k) = u_c + sign(min(abs(slope_x_h), abs(ev_r(k) - u_c)), slope_x_h)
+         if ((u_r - ev_r(1, k))*(ev_r(1, k) - u_c) < 0.0_wp) then
+            ev_r(1, k) = u_c + sign(min(abs(slope_x_h), abs(ev_r(1, k) - u_c)), slope_x_h)
          end if
-         ev_l(k) = max(min(ev_l(k), max(u_l, u_c)), min(u_l, u_c))
-         ev_r(k) = max(min(ev_r(k), max(u_r, u_c)), min(u_r, u_c))
+         ev_l(1, k) = max(min(ev_l(1, k), max(u_l, u_c)), min(u_l, u_c))
+         ev_r(1, k) = max(min(ev_r(1, k), max(u_r, u_c)), min(u_r, u_c))
       end do
 
       ! 3b. check_discontinuous_edge_values: average non-monotonic collocated
       ! edges.  Sweep low→high; ev_km1_r holds the (possibly updated) right
       ! edge of cell k so the pair update stays consistent.
       do k = 1, nz - 1
-         if ((ev_l(k + 1) - ev_r(k))*(q_old(k + 1) - q_old(k)) < 0.0_wp) then
-            u0_avg = 0.5_wp*(ev_r(k) + ev_l(k + 1))
-            u0_avg = max(min(u0_avg, max(q_old(k), q_old(k + 1))), &
-                         min(q_old(k), q_old(k + 1)))
-            ev_r(k) = u0_avg
-            ev_l(k + 1) = u0_avg
+         if ((ev_l(1, k + 1) - ev_r(1, k))*(q_old(1, k + 1) - q_old(1, k)) < 0.0_wp) then
+            u0_avg = 0.5_wp*(ev_r(1, k) + ev_l(1, k + 1))
+            u0_avg = max(min(u0_avg, max(q_old(1, k), q_old(1, k + 1))), &
+                         min(q_old(1, k), q_old(1, k + 1)))
+            ev_r(1, k) = u0_avg
+            ev_l(1, k + 1) = u0_avg
          end if
       end do
 
@@ -1494,16 +1720,16 @@ contains
       do k = 2, nz - 1
          inflexion_l = 0
          inflexion_r = 0
-         u0_l = ev_l(k)
-         u0_r = ev_r(k)
-         u1_l = es_l(k)
-         u1_r = es_r(k)
-         h_l = dz_old(k - 1)
-         h_c = dz_old(k)
-         h_r = dz_old(k + 1)
-         u_l = q_old(k - 1)
-         u_c = q_old(k)
-         u_r = q_old(k + 1)
+         u0_l = ev_l(1, k)
+         u0_r = ev_r(1, k)
+         u1_l = es_l(1, k)
+         u1_r = es_r(1, k)
+         h_l = dz_old(1, k - 1)
+         h_c = dz_old(1, k)
+         h_r = dz_old(1, k + 1)
+         u_l = q_old(1, k - 1)
+         u_c = q_old(1, k)
+         u_r = q_old(1, k + 1)
 
          sigma_l = 2.0_wp*(u_c - u_l)/(h_c + H_NEGLECT)
          sigma_c = 2.0_wp*(u_r - u_l)/(h_l + 2.0_wp*h_c + h_r + H_NEGLECT)
@@ -1617,52 +1843,52 @@ contains
             end if
          end if
 
-         ev_l(k) = u0_l
-         ev_r(k) = u0_r
-         es_l(k) = u1_l
-         es_r(k) = u1_r
+         ev_l(1, k) = u0_l
+         ev_r(1, k) = u0_r
+         es_l(1, k) = u1_l
+         es_r(1, k) = u1_r
       end do
 
       ! Boundary cells: PCM (constant reconstruction).
-      ev_l(1) = q_old(1)
-      ev_r(1) = q_old(1)
-      es_l(1) = 0.0_wp
-      es_r(1) = 0.0_wp
-      ev_l(nz) = q_old(nz)
-      ev_r(nz) = q_old(nz)
-      es_l(nz) = 0.0_wp
-      es_r(nz) = 0.0_wp
+      ev_l(1, 1) = q_old(1, 1)
+      ev_r(1, 1) = q_old(1, 1)
+      es_l(1, 1) = 0.0_wp
+      es_r(1, 1) = 0.0_wp
+      ev_l(1, nz) = q_old(1, nz)
+      ev_r(1, nz) = q_old(1, nz)
+      es_l(1, nz) = 0.0_wp
+      es_r(1, nz) = 0.0_wp
       ! Opt-in boundary closure: the symmetric one-sided edge pair plus the
       ! matching constant edge slope 2d/h.  Substituting those into Step 4
       ! gives pc = pd = pe = 0 identically, so the boundary cell carries
       ! the exact straight line (see `remap_column_ppm`).
       if (be) then
-         call boundary_half_jump(dz_old(1), dz_old(2), q_old(2) - q_old(1), d_bnd)
-         ev_l(1) = q_old(1) - d_bnd
-         ev_r(1) = q_old(1) + d_bnd
-         es_l(1) = 2.0_wp*d_bnd/max(dz_old(1), H_NEGLECT)
-         es_r(1) = es_l(1)
-         call boundary_half_jump(dz_old(nz), dz_old(nz - 1), &
-                                 q_old(nz) - q_old(nz - 1), d_bnd)
-         ev_l(nz) = q_old(nz) - d_bnd
-         ev_r(nz) = q_old(nz) + d_bnd
-         es_l(nz) = 2.0_wp*d_bnd/max(dz_old(nz), H_NEGLECT)
-         es_r(nz) = es_l(nz)
+         call boundary_half_jump(dz_old(1, 1), dz_old(1, 2), q_old(1, 2) - q_old(1, 1), d_bnd)
+         ev_l(1, 1) = q_old(1, 1) - d_bnd
+         ev_r(1, 1) = q_old(1, 1) + d_bnd
+         es_l(1, 1) = 2.0_wp*d_bnd/max(dz_old(1, 1), H_NEGLECT)
+         es_r(1, 1) = es_l(1, 1)
+         call boundary_half_jump(dz_old(1, nz), dz_old(1, nz - 1), &
+                                 q_old(1, nz) - q_old(1, nz - 1), d_bnd)
+         ev_l(1, nz) = q_old(1, nz) - d_bnd
+         ev_r(1, nz) = q_old(1, nz) + d_bnd
+         es_l(1, nz) = 2.0_wp*d_bnd/max(dz_old(1, nz), H_NEGLECT)
+         es_r(1, nz) = es_l(1, nz)
       end if
 
       ! ---- Step 4: per-cell quartic coefficients (xi in [0,1]) ----
       do k = 1, nz
-         h_c = dz_old(k)
-         u0_l = ev_l(k)
-         u0_r = ev_r(k)
-         u1_l = es_l(k)
-         u1_r = es_r(k)
-         u_c = q_old(k)
-         pa(k) = u0_l
-         pb(k) = h_c*u1_l
-         pc(k) = 30.0_wp*u_c - 12.0_wp*u0_r - 18.0_wp*u0_l + 1.5_wp*h_c*(u1_r - 3.0_wp*u1_l)
-         pd(k) = -60.0_wp*u_c + h_c*(6.0_wp*u1_l - 4.0_wp*u1_r) + 28.0_wp*u0_r + 32.0_wp*u0_l
-         pe(k) = 30.0_wp*u_c + 2.5_wp*h_c*(u1_r - u1_l) - 15.0_wp*(u0_l + u0_r)
+         h_c = dz_old(1, k)
+         u0_l = ev_l(1, k)
+         u0_r = ev_r(1, k)
+         u1_l = es_l(1, k)
+         u1_r = es_r(1, k)
+         u_c = q_old(1, k)
+         pa(1, k) = u0_l
+         pb(1, k) = h_c*u1_l
+         pc(1, k) = 30.0_wp*u_c - 12.0_wp*u0_r - 18.0_wp*u0_l + 1.5_wp*h_c*(u1_r - 3.0_wp*u1_l)
+         pd(1, k) = -60.0_wp*u_c + h_c*(6.0_wp*u1_l - 4.0_wp*u1_r) + 28.0_wp*u0_r + 32.0_wp*u0_l
+         pe(1, k) = 30.0_wp*u_c + 2.5_wp*h_c*(u1_r - u1_l) - 15.0_wp*(u0_l + u0_r)
       end do
 
       ! ---- Step 5: conservative quartic overlap integration ----
@@ -1673,36 +1899,36 @@ contains
       ! Multiplying the mean by the overlap thickness gives the contribution.
       ko_start = 1
       do k = 1, nz
-         if (dz_new(k) <= 0.0_wp) then
-            q_new(k) = 0.0_wp
+         if (dz_new(1, k) <= 0.0_wp) then
+            q_new(1, k) = 0.0_wp
             cycle
          end if
          integral = 0.0_wp
          do ko = ko_start, nz
-            z_lo = max(z_new(k - 1), z_old(ko - 1))
-            z_hi = min(z_new(k), z_old(ko))
+            z_lo = max(z_new(1, k - 1), z_old(1, ko - 1))
+            z_hi = min(z_new(1, k), z_old(1, ko))
             overlap = z_hi - z_lo
             if (overlap <= 0.0_wp) then
-               if (z_old(ko) > z_new(k)) exit
+               if (z_old(1, ko) > z_new(1, k)) exit
                cycle
             end if
-            if (dz_old(ko) > 0.0_wp) then
-               xi_lo = (z_lo - z_old(ko - 1))/dz_old(ko)
-               xi_hi = (z_hi - z_old(ko - 1))/dz_old(ko)
+            if (dz_old(1, ko) > 0.0_wp) then
+               xi_lo = (z_lo - z_old(1, ko - 1))/dz_old(1, ko)
+               xi_hi = (z_hi - z_old(1, ko - 1))/dz_old(1, ko)
                integral = integral + overlap*( &
-                          pa(ko) &
-                          + pb(ko)*0.5_wp*(xi_lo + xi_hi) &
-                          + pc(ko)*(1.0_wp/3.0_wp)*(xi_lo*xi_lo + xi_hi*xi_hi + xi_lo*xi_hi) &
-                          + pd(ko)*0.25_wp*((xi_lo*xi_lo + xi_hi*xi_hi)*(xi_lo + xi_hi)) &
-                          + pe(ko)*0.2_wp*((xi_hi**3 + xi_lo**3)*(xi_lo + xi_hi) &
-                                           + xi_lo*xi_lo*xi_hi*xi_hi))
+                          pa(1, ko) &
+                          + pb(1, ko)*0.5_wp*(xi_lo + xi_hi) &
+                          + pc(1, ko)*(1.0_wp/3.0_wp)*(xi_lo*xi_lo + xi_hi*xi_hi + xi_lo*xi_hi) &
+                          + pd(1, ko)*0.25_wp*((xi_lo*xi_lo + xi_hi*xi_hi)*(xi_lo + xi_hi)) &
+                          + pe(1, ko)*0.2_wp*((xi_hi**3 + xi_lo**3)*(xi_lo + xi_hi) &
+                                              + xi_lo*xi_lo*xi_hi*xi_hi))
             else
-               integral = integral + q_old(ko)*overlap
+               integral = integral + q_old(1, ko)*overlap
             end if
-            if (z_old(ko) <= z_new(k)) ko_start = ko
+            if (z_old(1, ko) <= z_new(1, k)) ko_start = ko
          end do
-         q_new(k) = integral/dz_new(k)
+         q_new(1, k) = integral/dz_new(1, k)
       end do
-   end subroutine remap_column_pqm
+   end subroutine remap_column_pqm_l
 
 end module rdb_remap_column
