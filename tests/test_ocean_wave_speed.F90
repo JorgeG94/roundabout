@@ -40,11 +40,8 @@
 !!   T17 — validate_config refuses mono_n2 >= 0 together with use_ebt.
 module test_ocean_wave_speed
    use testdrive, only: new_unittest, unittest_type, error_type, check
-#ifdef LFORTRAN_PASSING
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, GRAVITY
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, GRAVITY
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t, metrics_fill_cartesian, &
@@ -59,13 +56,6 @@ module test_ocean_wave_speed
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 128
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=128).
-#endif
 
    public :: collect_ocean_wave_speed_tests
 
@@ -101,6 +91,8 @@ contains
                   new_unittest("wavespeed_ebt_off_bit_identical_struct_one", test_ebt_off), &
                   new_unittest("wavespeed_ebt_degenerate_columns_zero", test_ebt_degenerate), &
                   new_unittest("wavespeed_ebt_compute_device_kernel", test_ebt_compute), &
+                  new_unittest("wavespeed_deep_column_nwork_invariance", &
+                               test_deep_nwork_invariance), &
                   new_unittest("wavespeed_ebt_mono_n2_refused", test_ebt_mono_n2_refused) &
                   ]
    end subroutine collect_ocean_wave_speed_tests
@@ -109,21 +101,12 @@ contains
    ! Helpers
    ! -----------------------------------------------------------------
 
-   !! Pack a Roundabout-ordered (k=1 bed) column into the NZ_STACK_MAX
-   !! fixed-size arrays + call the column solver on the host.
+   !! Call the column solver on the host on a Roundabout-ordered (k=1 bed) column.
    subroutine cg1_of(nz, h_rak, rho_rak, cg1)
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_rak(nz), rho_rak(nz)
       real(wp), intent(out) :: cg1
-      real(wp) :: h_col(NZ_STACK_MAX), rho_col(NZ_STACK_MAX)
-      integer :: k
-      h_col = 0.0_wp
-      rho_col = 0.0_wp
-      do k = 1, nz
-         h_col(k) = h_rak(k)
-         rho_col(k) = rho_rak(k)
-      end do
-      call wavespeed_cg1_column(nz, h_col, rho_col, RHO0, cg1)
+      call wavespeed_cg1_column(nz, h_rak, rho_rak, RHO0, cg1)
    end subroutine cg1_of
 
    ! -----------------------------------------------------------------
@@ -171,7 +154,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: HCOL = 1000.0_wp, NBV = 0.01_wp
       real(wp) :: cg1_wkb, dz, cg1_got, err10, err40, pi
-      real(wp) :: h_rak(NZ_STACK_MAX), rho_rak(NZ_STACK_MAX)
+      real(wp) :: h_rak(40), rho_rak(40)
       integer :: nz, k
 
       pi = 4.0_wp*atan(1.0_wp)
@@ -762,23 +745,14 @@ contains
    ! -----------------------------------------------------------------
    ! EBT helpers
    ! -----------------------------------------------------------------
-   !! Pack a bottom-up column into NZ_STACK_MAX arrays and call the mode
-   !! solver on the host.  `phi_rak` comes back bottom-up (k=nz surface).
+   !! Call the mode solver on the host on a bottom-up column.  `phi_rak`
+   !! comes back bottom-up (k=nz surface).
    subroutine mode_of(nz, h_rak, rho_rak, use_ebt, cg1, cebt, phi_rak)
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_rak(nz), rho_rak(nz)
       logical, intent(in) :: use_ebt
       real(wp), intent(out) :: cg1, cebt, phi_rak(nz)
-      real(wp) :: h_col(NZ_STACK_MAX), rho_col(NZ_STACK_MAX), phi_col(NZ_STACK_MAX)
-      integer :: k
-      h_col = 0.0_wp
-      rho_col = 0.0_wp
-      do k = 1, nz
-         h_col(k) = h_rak(k)
-         rho_col(k) = rho_rak(k)
-      end do
-      call wavespeed_mode_column(nz, h_col, rho_col, RHO0, use_ebt, cg1, cebt, phi_col)
-      phi_rak = phi_col(1:nz)
+      call wavespeed_mode_column(nz, h_rak, rho_rak, RHO0, use_ebt, cg1, cebt, phi_rak)
    end subroutine mode_of
 
    !! Uniform-dz constant-N column, bottom-up (k=1 bed).
@@ -1108,6 +1082,113 @@ contains
       call check(error, cebt == 0.0_wp .and. phi1(1) == 0.0_wp, &
                  "single-layer column must give structure 0")
    end subroutine test_ebt_degenerate
+
+   ! -----------------------------------------------------------------
+   ! The column kernel on 200-layer columns (no compile-time bound on nz),
+   ! with per-cell profiles that include convective inversions (the
+   ! backtracking merge) and vanishing layers: 1, 7 and the default
+   ! workers agree bitwise, and every wet column matches the host solve
+   ! (to the device's FMA rounding, see HOST_TOL).
+   ! -----------------------------------------------------------------
+   subroutine run_deep_compute(grid, metrics, nzd, nwork, cg1, cebt, struct)
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      integer, intent(in) :: nzd, nwork
+      real(wp), allocatable, intent(out) :: cg1(:, :), cebt(:, :), struct(:, :, :)
+      type(multilayer_state_t) :: ms
+      type(ocean_wave_speed_t) :: ws
+      real(wp), allocatable :: f_centre(:, :)
+      integer :: i, j, k
+
+      ms%nz_ml = nzd
+      call ms%init(grid)
+      ms%wet_mask = 1.0_wp
+      ms%wet_mask(grid%nghost + 2, grid%nghost + 1) = 0.0_wp
+      do k = 1, nzd
+         do j = 1, grid%ny_total
+            do i = 1, grid%nx_total
+               call deep_cell(nzd, i, j, k, ms%h_layer(i, j, k), ms%rho_layer(i, j, k))
+            end do
+         end do
+      end do
+      allocate (f_centre(grid%nx_total, grid%ny_total), source=1.0e-4_wp)
+      call ws%init(grid, nz_ml=nzd)
+      ws%enable = .true.
+      ws%use_ebt = .true.
+      ws%rho0 = RHO0
+      ws%nwork_override = nwork
+      call ws%build_static(grid, metrics, f_centre)
+      call map_in_ws(ms, ws)
+      call wavespeed_compute(grid, metrics, ws, ms)
+      call map_out_ws(ms, ws)
+      cg1 = ws%cg1
+      cebt = ws%cg1_ebt
+      struct = ws%ebt_struct
+      call ws%destroy()
+      call ms%destroy()
+   end subroutine run_deep_compute
+
+   pure subroutine deep_cell(nzd, i, j, k, h, rho)
+      !! Layer `k` (bed = 1) of the deep test column at `(i, j)`: N ~ 0.01/s
+      !! with a cell-dependent ripple, an inverted pair every 23 layers and a
+      !! vanished layer every 41.
+      integer, intent(in) :: nzd, i, j, k
+      real(wp), intent(out) :: h, rho
+      real(wp) :: z
+      h = 20.0_wp*(1.0_wp + 0.3_wp*real(mod(i + 3*j + k, 5) - 2, wp)/2.0_wp)
+      if (mod(k + i, 41) == 7) h = 0.0_wp
+      z = 20.0_wp*real(nzd - k, wp)
+      rho = RHO0 + 1.0e-4_wp*RHO0/GRAVITY*z*(1.0_wp + 0.1_wp*real(mod(i*j + k, 3), wp))
+      if (mod(k + j, 23) == 11) rho = rho - 0.02_wp
+   end subroutine deep_cell
+
+   subroutine test_deep_nwork_invariance(error)
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 6, NY = 5, NZD = 200
+      integer, parameter :: NW(2) = [1, 7]
+      real(wp), parameter :: HOST_TOL = 1.0e-11_wp
+         !! Kernel vs host solve.  Bitwise on a CPU build; on the GPU build the
+         !! device contracts to FMA differently from the host, and through the
+         !! fixed bisection one flipped sign test moves cg1 / c_ebt by one
+         !! bracket: measured (V100, nvfortran 26.9) at most 2.3e-13 relative
+         !! in cg1 / c_ebt and 3e-14 in the structure.  The worker-count
+         !! comparison below stays bitwise.
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      real(wp), allocatable :: c0(:, :), e0(:, :), s0(:, :, :), c1(:, :), e1(:, :), s1(:, :, :)
+      real(wp) :: h(NZD), rho(NZD), phi(NZD), cg1, cebt
+      integer :: iw, i, j, k
+
+      checks: block
+         call grid%init(NX, NY, NGHOST, 10000.0_wp, 10000.0_wp)
+         call make_cartesian_metrics(metrics, grid)
+         call run_deep_compute(grid, metrics, NZD, 0, c0, e0, s0)
+         call check(error, all(ieee_is_finite(c0)) .and. all(ieee_is_finite(s0)), &
+                    "deep: finite cg1 and structure")
+         if (allocated(error)) exit checks
+         do j = 1, grid%ny_total
+            do i = 1, grid%nx_total
+               if (i == grid%nghost + 2 .and. j == grid%nghost + 1) cycle
+               do k = 1, NZD
+                  call deep_cell(NZD, i, j, k, h(k), rho(k))
+               end do
+               call mode_of(NZD, h, rho, .true., cg1, cebt, phi)
+               call check(error, cg1 > 0.0_wp .and. abs(c0(i, j) - cg1) <= HOST_TOL*cg1 .and. &
+                          abs(e0(i, j) - cebt) <= HOST_TOL*cebt .and. &
+                          maxval(abs(s0(i, j, :) - phi)) <= HOST_TOL, &
+                          "deep: the kernel must match the host column solve")
+               if (allocated(error)) exit checks
+            end do
+         end do
+         do iw = 1, size(NW)
+            call run_deep_compute(grid, metrics, NZD, NW(iw), c1, e1, s1)
+            call check(error, all(c1 == c0) .and. all(e1 == e0) .and. all(s1 == s0), &
+                       "deep: the answers must not depend on the worker count")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call destroy_cartesian_metrics(metrics)
+   end subroutine test_deep_nwork_invariance
 
    ! -----------------------------------------------------------------
    ! T16 — the DEVICE kernel with use_ebt (mem:separate template, after
