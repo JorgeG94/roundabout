@@ -13,7 +13,8 @@
 !!     same answer as a pre-computed analytic reference for a known
 !!     remap.
 module test_ocean_remap
-   use rdb_constants, only: wp, REMAP_PLM, REMAP_PPM, REMAP_PQM
+   use rdb_constants, only: wp, REMAP_PLM, REMAP_PPM, REMAP_PQM, REMAP_PCM, REMAP_PPM_H4, H_VANISHED
+   use rdb_remap_column, only: remap_column, remap_close_column
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -55,7 +56,8 @@ contains
                   new_unittest("driver_closes_target_total_heat_exact", &
                                test_driver_closes_target_total), &
                   new_unittest("step_worker_count_invariance", test_step_nwork_invariance), &
-                  new_unittest("step_deep_column", test_step_deep_column) &
+                  new_unittest("step_deep_column", test_step_deep_column), &
+                  new_unittest("faces_every_method_matches_column", test_faces_every_method) &
                   ]
    end subroutine collect_ocean_remap_tests
 
@@ -1146,5 +1148,136 @@ contains
       call vc%destroy()
       call ms%destroy()
    end subroutine test_step_deep_column
+
+   subroutine test_faces_every_method(error)
+      !! The face-velocity kernel runs one loop per remap method (each hands a
+      !! literal method to the column dispatcher) and one gather for both
+      !! directions.  For every method, both directions and both face-thickness
+      !! rules (arithmetic mean; `zfixed_closed_faces` min + filler drop), every
+      !! face must equal the plain 1-D remap of the face column built here by
+      !! hand: `remap_close_column` then `remap_column(method)`.  Same
+      !! arithmetic on a CPU build, so the comparison is exact there; the GPU
+      !! build allows the device's FMA contraction (see `tol`).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 6, NY = 5, NZ = 7
+      integer, parameter :: METHODS(5) = [REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM]
+      type(hgrid_t) :: grid
+      real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :), u0(:, :, :), v0(:, :, :)
+      real(wp), allocatable :: u(:, :, :), v(:, :, :)
+      real(wp) :: ho(NZ), hn(NZ), q(NZ), qn(NZ), tol, worst, scale
+      integer :: nxt, nyt, i, j, k, im, iz, dir, a, b, il, jl, nfx, nfy
+      logical :: zf, lo_edge, hi_edge, changed
+
+#if defined(RDB_GPU_OFFLOAD) || defined(RDB_FP_REASSOC)
+      ! The device contracts FMAs the host does not: measured worst 10 ulp of
+      ! the velocity scale (PQM, whose linear solve amplifies it; PCM/PLM
+      ! exact).  A wrong method in one branch differs by ~1e-1 of the scale.
+      tol = 64.0_wp*epsilon(1.0_wp)
+#else
+      tol = 0.0_wp
+#endif
+      call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+      nxt = grid%nx_total
+      nyt = grid%ny_total
+      allocate (h_old(nxt, nyt, NZ), h_new(nxt, nyt, NZ))
+      allocate (u0(nxt + 1, nyt, NZ), v0(nxt, nyt + 1, NZ))
+      do k = 1, NZ
+         do j = 1, nyt
+            do i = 1, nxt
+               ! Integer-valued layers: column totals (and face means) are exact,
+               ! and the target is the source column reversed above the bed layer.
+               h_old(i, j, k) = real(1 + mod(i*3 + j*5 + k*7, 11), wp)
+            end do
+         end do
+      end do
+      do k = 2, NZ
+         h_new(:, :, k) = h_old(:, :, NZ + 2 - k)
+      end do
+      h_new(:, :, 1) = h_old(:, :, 1)
+      do j = 1, nyt
+         do i = 1, nxt
+            if (mod(i + j, 3) == 0) then
+               ! A static bed filler (closed under the z-level face rule).
+               h_old(i, j, 1) = 0.5_wp*H_VANISHED
+               h_new(i, j, 1) = 0.5_wp*H_VANISHED
+            end if
+         end do
+      end do
+      do k = 1, NZ
+         do j = 1, nyt
+            do i = 1, nxt + 1
+               u0(i, j, k) = 0.1_wp*real(mod(i*k + 2*j, 7), wp) - 0.3_wp
+            end do
+         end do
+         do j = 1, nyt + 1
+            do i = 1, nxt
+               v0(i, j, k) = 0.05_wp*real(mod(3*i + j*k, 5), wp) - 0.1_wp
+            end do
+         end do
+      end do
+      scale = max(maxval(abs(u0)), maxval(abs(v0)))
+
+      checks: do im = 1, size(METHODS)
+         do iz = 0, 1
+            zf = iz == 1
+            u = u0
+            v = v0
+            call ocean_apply_ale_remap_faces(grid, h_old, h_new, u, v, method=METHODS(im), zlevel_faces=zf)
+            worst = 0.0_wp
+            changed = .false.
+            do dir = 1, 2
+               nfx = merge(nxt + 1, nxt, dir == 1)
+               nfy = merge(nyt, nyt + 1, dir == 1)
+               do b = 1, nfy
+                  do a = 1, nfx
+                     il = merge(a - 1, a, dir == 1)
+                     jl = merge(b, b - 1, dir == 1)
+                     lo_edge = il < 1 .or. jl < 1
+                     hi_edge = a > nxt .or. b > nyt
+                     do k = 1, NZ
+                        if (lo_edge) then
+                           ho(k) = h_old(a, b, k)
+                           hn(k) = h_new(a, b, k)
+                        else if (hi_edge) then
+                           ho(k) = h_old(il, jl, k)
+                           hn(k) = h_new(il, jl, k)
+                        else if (zf) then
+                           ho(k) = min(h_old(il, jl, k), h_old(a, b, k))
+                           hn(k) = min(h_new(il, jl, k), h_new(a, b, k))
+                        else
+                           ho(k) = 0.5_wp*(h_old(il, jl, k) + h_old(a, b, k))
+                           hn(k) = 0.5_wp*(h_new(il, jl, k) + h_new(a, b, k))
+                        end if
+                        if (zf .and. (ho(k) <= H_VANISHED .or. hn(k) <= H_VANISHED)) then
+                           ho(k) = 0.0_wp
+                           hn(k) = 0.0_wp
+                        end if
+                        if (dir == 1) then
+                           q(k) = u0(a, b, k)
+                        else
+                           q(k) = v0(a, b, k)
+                        end if
+                     end do
+                     call remap_close_column(NZ, ho, hn, 0)
+                     call remap_column(METHODS(im), NZ, ho, hn, q, qn)
+                     do k = 1, NZ
+                        if (dir == 1) then
+                           worst = max(worst, abs(u(a, b, k) - qn(k)))
+                           changed = changed .or. u(a, b, k) /= u0(a, b, k)
+                        else
+                           worst = max(worst, abs(v(a, b, k) - qn(k)))
+                           changed = changed .or. v(a, b, k) /= v0(a, b, k)
+                        end if
+                     end do
+                  end do
+               end do
+            end do
+            call check(error, changed, "faces: the remap left every face untouched")
+            if (allocated(error)) exit checks
+            call check(error, worst <= tol*scale, "faces: kernel differs from the plain column remap")
+            if (allocated(error)) exit checks
+         end do
+      end do checks
+   end subroutine test_faces_every_method
 
 end module test_ocean_remap
