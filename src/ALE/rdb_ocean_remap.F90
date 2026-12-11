@@ -26,11 +26,11 @@ module rdb_ocean_remap
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_grid, only: hgrid_t
    use rdb_remap_column, only: remap_column, remap_column_l, remap_close_column_l
-   use rdb_array_utils, only: ws_default_nwork
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
-                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT
+                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT, &
+                               ocean_remap_nwork
    use rdb_eos, only: eos_t
    implicit none
    private
@@ -385,7 +385,7 @@ contains
       real(wp), allocatable :: ws(:, :, :, :)
       integer :: nwork
 
-      nwork = ws_default_nwork(nx*ny)
+      nwork = ocean_remap_nwork(nx*ny)
       allocate (ws(RM_WL, nz + 1, RM_NSLOT, nwork/RM_WL + 1))
       call ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, bnd_extrap, nonunif, &
                                        nwork, nz + 1, nwork/RM_WL + 1, ws, &
@@ -1146,7 +1146,7 @@ contains
       ny = grid%ny_total
       nz = size(u_face_x, 3)
 
-      nwork = ws_default_nwork((nx + 1)*(ny + 1))
+      nwork = ocean_remap_nwork((nx + 1)*(ny + 1))
       allocate (ws(RM_WL, nz + 1, RM_NSLOT, nwork/RM_WL + 1))
       call remap_x_face_velocity(nx, ny, nz, h_old, h_new, u_face_x, m, ke, zf, be, nu, &
                                  nwork, nz + 1, nwork/RM_WL + 1, ws)
