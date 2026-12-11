@@ -138,7 +138,7 @@ contains
             end if
          end do
       end do
-      !$acc update device(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
+      !$omp target update to(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
    end subroutine emit
 
    subroutine make_base(base, seed)
@@ -376,7 +376,7 @@ contains
       a_h = 0.0_wp
       a_s = 0.0_wp
       a_w = 0.0_wp
-      !$acc enter data copyin(sss, fw)
+      !$omp target enter data map(to: sss, fw)
       call fx%enter_data()
       call av%enter_data()
       call sf%enter_data()
@@ -402,15 +402,15 @@ contains
          call ice_cice_apply_window(g, bc, av, sf, sss, ierr, fresh_mass_out=fw, window_expected=win)
          call check(error, ierr, ICE_ADAPT_OK, "apply_window")
          if (allocated(error)) goto 900
-         !$acc update self(av%acc_fhocn)
+         !$omp target update from(av%acc_fhocn)
          call check(error, av%n_acc == 0.0_wp .and. av%t_acc == 0.0_wp .and. owned_max(av%acc_fhocn) == 0.0_wp, &
                     "the window is reset after the hand-off")
          if (comps) then
-            !$acc update self(sf%heat_ice, sf%sw_ice, sf%salt_ice, fw)
+            !$omp target update from(sf%heat_ice, sf%sw_ice, sf%salt_ice, fw)
             o_h = o_h + (sf%heat_ice + sf%sw_ice)*win
             o_s = o_s + sf%salt_ice*win
          else
-            !$acc update self(sf%Q_heat, sf%Q_salt, fw)
+            !$omp target update from(sf%Q_heat, sf%Q_salt, fw)
             o_h = o_h + (sf%Q_heat - qhc)*win
             o_s = o_s + (sf%Q_salt - qsc)*win
          end if
@@ -436,7 +436,7 @@ contains
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()
-      !$acc exit data delete(sss, fw)
+      !$omp target exit data map(delete: sss, fw)
    end subroutine closure_case
 
    subroutine test_ratio1_bitwise(error)
@@ -464,7 +464,7 @@ contains
       call make_base(base, 5150_int64)
       sss = 33.3_wp
       fw = 0.0_wp
-      !$acc enter data copyin(sss, fw)
+      !$omp target enter data map(to: sss, fw)
       call fx%enter_data()
       call av%enter_data()
       call sa%enter_data()
@@ -479,7 +479,7 @@ contains
          if (allocated(error)) goto 900
          call check(error, ierr, ICE_ADAPT_OK, "averaged")
          if (allocated(error)) goto 900
-         !$acc update self(sa%Q_heat, sa%Q_salt, sb%Q_heat, sb%Q_salt, fw)
+         !$omp target update from(sa%Q_heat, sa%Q_salt, sb%Q_heat, sb%Q_salt, fw)
          call check(error, all(sa%Q_heat(IS:IE, JS:JE) == sb%Q_heat(IS:IE, JS:JE)), &
                     "Q_heat bitwise identical to the direct hand-off")
          if (allocated(error)) goto 900
@@ -494,7 +494,7 @@ contains
       call sa%exit_data()
       call av%exit_data()
       call fx%exit_data()
-      !$acc exit data delete(sss, fw)
+      !$omp target exit data map(delete: sss, fw)
    end subroutine test_ratio1_bitwise
 
    subroutine test_restart(error)
@@ -528,7 +528,7 @@ contains
       end do
       ! The registry writer is host-only: like the state's own restart path, the caller pulls
       ! the device-mapped entries first.
-      !$acc update self(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru)
+      !$omp target update from(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru)
       call a%register_restart(ra)
       call b%register_restart(rb)
       call decomp_init(d, NXP, NYP, 1, 1, 0)
@@ -551,8 +551,8 @@ contains
       call emit(fx, base, 3)
       call ice_flux_avg_accumulate(a, fx, dts(3), ierr)
       call ice_flux_avg_accumulate(b, fx, dts(3), ierr)
-      !$acc update self(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru)
-      !$acc update self(b%acc_fresh, b%acc_fsalt, b%acc_fhocn, b%acc_fswthru)
+      !$omp target update from(a%acc_fresh, a%acc_fsalt, a%acc_fhocn, a%acc_fswthru)
+      !$omp target update from(b%acc_fresh, b%acc_fsalt, b%acc_fhocn, b%acc_fswthru)
       call check(error, all(a%acc_fresh == b%acc_fresh) .and. all(a%acc_fsalt == b%acc_fsalt) .and. &
   all(a%acc_fhocn == b%acc_fhocn) .and. all(a%acc_fswthru == b%acc_fswthru), "resumed window mean is bitwise the uninterrupted one")
       if (allocated(error)) goto 900
@@ -587,7 +587,7 @@ contains
       c = fhocn
       d = fswthru
       e = s
-      !$acc enter data copyin(a, b, c, d, e)
+      !$omp target enter data map(to: a, b, c, d, e)
       call sf%enter_data()
       call ice_cice_to_surface_flux(g, sf, a, b, c, d, e, ierr)
       qh = -1.0e30_wp
@@ -596,19 +596,19 @@ contains
       hadd = -1.0e30_wp
       saltf = -1.0e30_wp
       if (comps) then
-         !$acc update self(sf%heat_ice, sf%sw_ice, sf%salt_ice)
+         !$omp target update from(sf%heat_ice, sf%sw_ice, sf%salt_ice)
          hadd = sf%heat_ice(IS + 1, JS + 1)
          qsw = sf%sw_ice(IS + 1, JS + 1)
          saltf = sf%salt_ice(IS + 1, JS + 1)
          qh = merge(1.0_wp, 0.0_wp, sf%has_heat .and. sf%has_salt)
          if (any(sf%heat_ice(1:NG, :) /= 0.0_wp)) qh = -1.0_wp
       else
-         !$acc update self(sf%Q_heat, sf%Q_salt)
+         !$omp target update from(sf%Q_heat, sf%Q_salt)
          qh = sf%Q_heat(IS + 1, JS + 1)
          qs = sf%Q_salt(IS + 1, JS + 1)
          if (any(sf%Q_heat(1:NG, :) /= 0.0_wp) .or. any(sf%Q_salt(:, NY - NG + 1:NY) /= 0.0_wp)) qs = -2.0e30_wp
       end if
-      !$acc exit data delete(a, b, c, d, e)
+      !$omp target exit data map(delete: a, b, c, d, e)
       call sf%exit_data()
    end subroutine adapt_one
 
@@ -685,15 +685,15 @@ contains
       sf%Q_heat = 11.0_wp
       allocate (sss(NX, NY))
       sss = 35.0_wp
-      !$acc enter data copyin(sss)
+      !$omp target enter data map(to: sss)
       call av%enter_data()
       call sf%enter_data()
       call ice_cice_apply_window(g, bc, av, sf, sss, ierr)
       call check(error, ierr, ICE_ADAPT_ERR_EMPTY, "an empty window is refused")
-      !$acc update self(sf%Q_heat)
+      !$omp target update from(sf%Q_heat)
       if (allocated(error)) goto 900
       call check(error, all(sf%Q_heat == 11.0_wp), "and the ocean field is untouched")
-      !$acc exit data delete(sss)
+      !$omp target exit data map(delete: sss)
 900   continue
       call av%exit_data()
       call sf%exit_data()
@@ -739,16 +739,16 @@ contains
       type(ice_cice_state_t), intent(inout) :: cice
       type(ice_ocean_in_t), intent(inout) :: oin
       real(wp), intent(inout) :: frz(:, :)
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call cice%enter_data()
       call oin%enter_data()
-      !$acc enter data copyin(frz)
+      !$omp target enter data map(to: frz)
       ! A `copyin` of an array that a previous test left present keeps the device copy, so
       ! the host-set inputs are pushed explicitly (CLAUDE.md, "Writing GPU tests").
-      !$acc update device(frz)
-      !$acc update device(ms%wet_mask, ms%h_layer, ms%k_top)
-      !$acc update device(ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c)
+      !$omp target update to(frz)
+      !$omp target update to(ms%wet_mask, ms%h_layer, ms%k_top)
+      !$omp target update to(ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c)
    end subroutine import_map
 
    subroutine import_unmap(ms, cice, oin, frz)
@@ -756,11 +756,11 @@ contains
       type(ice_cice_state_t), intent(inout) :: cice
       type(ice_ocean_in_t), intent(inout) :: oin
       real(wp), intent(inout) :: frz(:, :)
-      !$acc exit data delete(frz)
+      !$omp target exit data map(delete: frz)
       call oin%exit_data()
       call cice%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
    end subroutine import_unmap
 
    subroutine test_import(error)
@@ -799,7 +799,7 @@ contains
       call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr)
       if (allocated(error)) goto 900
       call check(error, ierr, ICE_IMPORT_OK, "import ran")
-      !$acc update self(oin%sst, oin%sss, oin%sss_ocn, oin%Tf, oin%frzmlt, cice%ice_err)
+      !$omp target update from(oin%sst, oin%sss, oin%sss_ocn, oin%Tf, oin%frzmlt, cice%ice_err)
       nbad = 0
       do j = JS, JE
          do i = IS, IE
@@ -857,7 +857,7 @@ contains
       eos%ts_convention = TS_CONS_ABS
       call import_map(ms, cice, oin, frz)
       call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr)
-      !$acc update self(oin%sst, oin%sss, oin%sss_ocn, oin%Tf)
+      !$omp target update from(oin%sst, oin%sss, oin%sss_ocn, oin%Tf)
       nbad = 0
       do j = JS, JE
          do i = IS, IE
@@ -904,7 +904,7 @@ contains
          end select
          call import_map(ms, cice, oin, frz)
          call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr)
-         !$acc update self(oin%sst, oin%sss, oin%sss_ocn, oin%Tf, oin%frzmlt, cice%ice_err)
+         !$omp target update from(oin%sst, oin%sss, oin%sss_ocn, oin%Tf, oin%frzmlt, cice%ice_err)
          nonfin = .not. any([ieee_is_finite(oin%sst(i0, j0)), ieee_is_finite(oin%sss(i0, j0)), &
                              ieee_is_finite(oin%sss_ocn(i0, j0)), ieee_is_finite(oin%Tf(i0, j0)), &
                              ieee_is_finite(oin%frzmlt(i0, j0))])
@@ -955,15 +955,15 @@ contains
       call ice%enter_data()
       call ice_melt_potential(grid, eos, ms, ice%frazil_heat, 10.0_wp, DT, ice%melt_potential, ice%frzmlt)
       call ice_import_ocean(grid, eos, ms, ice%frzmlt, cice, oin, ierr)
-      !$acc update self(oin%frzmlt)
+      !$omp target update from(oin%frzmlt)
       want = BANK/DT
       got = oin%frzmlt(IS + 1, JS + 1)
       call check(error, abs(got - want) <= 1.0e-14_wp*want, "imported frzmlt = bank/dt_ice")
       ice%frazil_heat = 0.0_wp
-      !$acc update device(ice%frazil_heat)
+      !$omp target update to(ice%frazil_heat)
       call ice_melt_potential(grid, eos, ms, ice%frazil_heat, 10.0_wp, DT, ice%melt_potential, ice%frzmlt)
       call ice_import_ocean(grid, eos, ms, ice%frzmlt, cice, oin, ierr)
-      !$acc update self(oin%frzmlt)
+      !$omp target update from(oin%frzmlt)
       got2 = oin%frzmlt(IS + 1, JS + 1)
       if (allocated(error)) goto 900
       call check(error, got2 <= 0.0_wp .and. ieee_is_finite(got2), "spent bank: no freezing potential next step")
@@ -1003,7 +1003,7 @@ contains
          end do
       end do
       call ice%enter_data()
-      !$acc update self(ice%aice, ice%aice0, ice%vice, ice%vsno)
+      !$omp target update from(ice%aice, ice%aice0, ice%vice, ice%vsno)
       call check(error, all(ice%aice == ice%cice%aice) .and. all(ice%aice0 == ice%cice%aice0) .and. &
                  all(ice%vice == ice%cice%vice) .and. all(ice%vsno == ice%cice%vsno), &
                  "aggregates are the CICE aggregates on every cell")
@@ -1014,7 +1014,7 @@ contains
       ice2%nk_ice = 2
       call ice2%init(g)
       call ice2%enter_data()
-      !$acc update self(ice2%aice0)
+      !$omp target update from(ice2%aice0)
       if (allocated(error)) goto 900
       call check(error, all(ice2%aice0 == ice2%part_size(:, :, 0)), "SIS2 path unchanged: aice0 = part_size(0)")
 900   continue
@@ -1042,7 +1042,7 @@ contains
             fx%fswthru_vis(i, j) = fx%fswthru(i, j)
          end do
       end do
-      !$acc update device(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
+      !$omp target update to(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
    end subroutine stub_growth
 
    subroutine test_ice_components_end_to_end(error)
@@ -1088,11 +1088,11 @@ contains
          sf%q_sw = 50.0_wp
          sf%heat_added = 2.0_wp
          sf%has_q_sw = .true.
-         !$acc enter data copyin(ms)
+         !$omp target enter data map(to: ms)
          call ms%enter_data()
-         !$acc update device(ms%wet_mask, ms%h_layer, ms%k_top)
-         !$acc update device(ms%tracers(it)%c, ms%tracers(is_)%c)
-         !$acc enter data copyin(sss)
+         !$omp target update to(ms%wet_mask, ms%h_layer, ms%k_top)
+         !$omp target update to(ms%tracers(it)%c, ms%tracers(is_)%c)
+         !$omp target enter data map(to: sss)
          call fx%enter_data()
          call av%enter_data()
          call sf%enter_data()
@@ -1111,7 +1111,7 @@ contains
          call check(error, ierr, ICE_ADAPT_OK, "hand-off")
          call ocean_surface_flux_assemble(g, sf, ms)
          call ocean_surface_flux_apply_tracers(g, sf, ms, w)
-         !$acc update self(ms%tracers(it)%c, ms%tracers(is_)%c)
+         !$omp target update from(ms%tracers(it)%c, ms%tracers(is_)%c)
          worst_h = 0.0_wp
          worst_s = 0.0_wp
          tot = 0.0_wp
@@ -1143,9 +1143,9 @@ contains
          call sf%exit_data()
          call av%exit_data()
          call fx%exit_data()
-         !$acc exit data delete(sss)
+         !$omp target exit data map(delete: sss)
          call ms%exit_data()
-         !$acc exit data delete(ms)
+         !$omp target exit data map(delete: ms)
          deallocate (sss, s0, t0, eh, es)
          call ms%destroy()
          call sf%destroy()
@@ -1194,11 +1194,11 @@ contains
          end do
       end do
       sf%has_q_sw = .true.
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
-      !$acc update device(ms%wet_mask, ms%h_layer, ms%k_top, ms%k_bot)
-      !$acc update device(ms%tracers(it)%c)
-      !$acc enter data copyin(sss)
+      !$omp target update to(ms%wet_mask, ms%h_layer, ms%k_top, ms%k_bot)
+      !$omp target update to(ms%tracers(it)%c)
+      !$omp target enter data map(to: sss)
       call fx%enter_data()
       call av%enter_data()
       call sf%enter_data()
@@ -1208,7 +1208,7 @@ contains
       call check(error, ierr, ICE_ADAPT_OK, "hand-off")
       call ocean_surface_flux_refresh_sw_net(sf)
       call ocean_surface_flux_apply_sw_penetration(g, sf, ms, W)
-      !$acc update self(ms%tracers(it)%c)
+      !$omp target update from(ms%tracers(it)%c)
       worst = 0.0_wp
       worst_open = 0.0_wp
       do j = JS, JE
@@ -1231,9 +1231,9 @@ contains
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()
-      !$acc exit data delete(sss)
+      !$omp target exit data map(delete: sss)
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       deallocate (sss)
       call ms%destroy()
       call sf%destroy()
@@ -1260,7 +1260,7 @@ contains
       allocate (sss(NX, NY), fw(NX, NY))
       sss = 34.0_wp
       fw = -1.0_wp
-      !$acc enter data copyin(sss, fw)
+      !$omp target enter data map(to: sss, fw)
       call fx%enter_data()
       call av%enter_data()
       call sf%enter_data()
@@ -1268,7 +1268,7 @@ contains
       call ice_flux_avg_accumulate(av, fx, 900.0_wp, ierr)
       call ice_cice_apply_window(g, bc, av, sf, sss, ierr, fresh_mass_out=fw)
       call check(error, ierr, ICE_ADAPT_OK, "hand-off")
-      !$acc update self(sf%heat_ice, sf%sw_ice, sf%salt_ice, fw)
+      !$omp target update from(sf%heat_ice, sf%sw_ice, sf%salt_ice, fw)
       nbad = 0
       do j = 1, NY
          do i = 1, NX
@@ -1287,7 +1287,7 @@ contains
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()
-      !$acc exit data delete(sss, fw)
+      !$omp target exit data map(delete: sss, fw)
    end subroutine test_ghosts
 
    subroutine test_melt_cap(error)
@@ -1346,18 +1346,18 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
             else
                call ice_import_ocean(grid, eos, ms, ice%frzmlt, cice, oin, ierr)
             end if
-            !$acc update self(oin%frzmlt)
+            !$omp target update from(oin%frzmlt)
             fx%fresh = 0.0_wp
             fx%fsalt = 0.0_wp
             fx%fswthru = 0.0_wp
             fx%fswthru_vis = 0.0_wp
             fx%fhocn = oin%frzmlt
-            !$acc update device(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
+            !$omp target update to(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
             taken = taken - oin%frzmlt*DT
             call ice_flux_avg_accumulate(av, fx, DT, ierr)
          end do
          if (mode == 1) then
-            !$acc update self(ice%melt_potential)
+            !$omp target update from(ice%melt_potential)
             worst = 0.0_wp
             do j = JS, JE
                do i = IS, IE
@@ -1410,10 +1410,10 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       call import_map(ms, cice, oin, frz)
       call av%enter_data()
       call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr)
-      !$acc update self(oin%frzmlt)
+      !$omp target update from(oin%frzmlt)
       base = oin%frzmlt
       call ice_import_ocean(grid, eos, ms, frz, cice, oin, ierr, avg=av, dt=900.0_wp)
-      !$acc update self(oin%frzmlt)
+      !$omp target update from(oin%frzmlt)
       call check(error, all(oin%frzmlt == base), "empty window: capped == uncapped, bitwise")
       if (allocated(error)) goto 900
       call check(error, any(base(IS:IE, JS:JE) < 0.0_wp) .and. any(base(IS:IE, JS:JE) > 0.0_wp), &
@@ -1448,7 +1448,7 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       call sf%set_components(g, .true.)
       allocate (sss(NX, NY))
       sss = 34.0_wp
-      !$acc enter data copyin(sss)
+      !$omp target enter data map(to: sss)
       call fx%enter_data()
       call av%enter_data()
       call sf%enter_data()
@@ -1467,7 +1467,7 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       call sf%exit_data()
       call av%exit_data()
       call fx%exit_data()
-      !$acc exit data delete(sss)
+      !$omp target exit data map(delete: sss)
    end subroutine test_required_and_window
 
    subroutine test_nothing_left(error)

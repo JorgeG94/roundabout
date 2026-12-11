@@ -286,7 +286,7 @@ contains
                r%u_vas(i, j) = amp*cos(kx*x)*sin(ky*y)
             end do
          end do
-         !$acc update device(r%u_uas, r%u_vas)
+         !$omp target update to(r%u_uas, r%u_vas)
       end associate
    end subroutine set_odd_wind
 
@@ -314,8 +314,8 @@ contains
          call one_step(engine, cfg, t, ok)
          if (.not. ok) exit
          if (present(ledger_res)) then
-            !$acc update self(engine%state%icec%flux%fresh, engine%state%icec%flux%fsalt, engine%state%icec%flux%fhocn)
-            !$acc update self(engine%state%icec%flux%fswthru, engine%state%ice%cice%aice_init)
+            !$omp target update from(engine%state%icec%flux%fresh, engine%state%icec%flux%fsalt, engine%state%icec%flux%fhocn)
+            !$omp target update from(engine%state%icec%flux%fswthru, engine%state%ice%cice%aice_init)
             call led%close(engine%state%ice%cice, engine%state%icec%flux, engine%state%ice_cgrid%tarea, 0.0_wp, 0.0_wp)
             ledger_res(ICE_LEDGER_WATER) = max(ledger_res(ICE_LEDGER_WATER), &
                                                abs(led%res(ICE_LEDGER_WATER))/max(led%scale(ICE_LEDGER_WATER), tiny(1.0_wp)))
@@ -355,11 +355,11 @@ contains
                  ss => engine%state%surface_stress, ice => engine%state%ice)
          nx = c%nx
          ny = c%ny
-         !$acc update self(c%aicen, c%vicen, c%vsnon, c%Tsfcn, c%qicen, c%sicen, c%qsnon, c%aice, c%vice, c%vsno)
-         !$acc update self(ice%u_ice, ice%v_ice)
-         !$acc update self(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
-         !$acc update self(sf%Q_heat, sf%Q_salt, sf%heat_ice, sf%sw_ice, sf%salt_ice)
-         !$acc update self(ss%tau_x, ss%tau_y)
+         !$omp target update from(c%aicen, c%vicen, c%vsnon, c%Tsfcn, c%qicen, c%sicen, c%qsnon, c%aice, c%vice, c%vsno)
+         !$omp target update from(ice%u_ice, ice%v_ice)
+         !$omp target update from(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
+         !$omp target update from(sf%Q_heat, sf%Q_salt, sf%heat_ice, sf%sw_ice, sf%salt_ice)
+         !$omp target update from(ss%tau_x, ss%tau_y)
          nz = size(ms%h_layer, 3)
          call add_field(snap, "aicen", ST_T, 1.0_wp, c%aicen)
          call add_field(snap, "vicen", ST_T, 1.0_wp, c%vicen)
@@ -718,8 +718,8 @@ contains
          jv = NG + NJCAP + 1
          associate (d => engine%state%ice%dync, w => engine%state%icec%work, ice => engine%state%ice, &
                     cm => engine%state%ice_cgrid, ms => engine%state%multilayer)
-            !$acc update self(d%strairyN, d%ss_tltyN, d%uocnN, d%vocnN, d%fcorN, d%w%aiN, cm%npm)
-            !$acc update self(w%strair_x_T, w%strair_y_T, ice%v_ice, ms%v_face_y_layer)
+            !$omp target update from(d%strairyN, d%ss_tltyN, d%uocnN, d%vocnN, d%fcorN, d%w%aiN, cm%npm)
+            !$omp target update from(w%strair_x_T, w%strair_y_T, ice%v_ice, ms%v_face_y_layer)
             call put(1, d%strairyN, jn, -1.0_wp)
             call put(2, d%ss_tltyN, jn, -1.0_wp)
             call put(3, d%uocnN, jn, -1.0_wp)

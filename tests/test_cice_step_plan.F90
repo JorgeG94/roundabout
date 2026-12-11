@@ -105,77 +105,77 @@ contains
 
    subroutine push_err(st)
       type(ice_cice_state_t), intent(inout) :: st
-      !$acc update device(st%ice_err)
+      !$omp target update to(st%ice_err)
    end subroutine push_err
 
    subroutine push_ocn(wk)
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update device(wk%Tf, wk%sst, wk%frzmlt, wk%bank)
+      !$omp target update to(wk%Tf, wk%sst, wk%frzmlt, wk%bank)
    end subroutine push_ocn
 
    subroutine push_atm(wk)
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update device(wk%uatm, wk%vatm, wk%wind, wk%potT, wk%rhoa, wk%Qa, wk%flw)
-      !$acc update device(wk%fsnow, wk%frain, wk%sw_down)
+      !$omp target update to(wk%uatm, wk%vatm, wk%wind, wk%potT, wk%rhoa, wk%Qa, wk%flw)
+      !$omp target update to(wk%fsnow, wk%frain, wk%sw_down)
    end subroutine push_atm
 
    subroutine push_tau(wk)
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update device(wk%tau_x, wk%tau_y)
+      !$omp target update to(wk%tau_x, wk%tau_y)
    end subroutine push_tau
 
    subroutine push_bank_ocean(wk)
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update device(wk%bank_ocean)
+      !$omp target update to(wk%bank_ocean)
    end subroutine push_bank_ocean
 
    subroutine pull_bank(wk)
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update self(wk%bank, wk%bank_ocean, wk%frzmlt)
+      !$omp target update from(wk%bank, wk%bank_ocean, wk%frzmlt)
    end subroutine pull_bank
 
    subroutine pull_work(wk)
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update self(wk%tau_x, wk%tau_y, wk%flw, wk%bank, wk%bank_ocean, wk%frzmlt)
+      !$omp target update from(wk%tau_x, wk%tau_y, wk%flw, wk%bank, wk%bank_ocean, wk%frzmlt)
    end subroutine pull_work
 
    subroutine push_state_ring(st)
       type(ice_cice_state_t), intent(inout) :: st
-      !$acc update device(st%aicen, st%aice0)
+      !$omp target update to(st%aicen, st%aice0)
    end subroutine push_state_ring
 
    subroutine pull_state(st, fx)
       type(ice_cice_state_t), intent(inout) :: st
       type(ice_flux_t), intent(inout) :: fx
-      !$acc update self(st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%qsnon, st%aice, st%vice)
-      !$acc update self(st%vsno, st%aice0, st%aicen_init, st%vicen_init, st%aice_init, st%ice_err, st%sicen)
-      !$acc update self(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%flwout, fx%freshn, fx%fhocnn)
-      !$acc update self(fx%frazil_vol, fx%meltl)
+      !$omp target update from(st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%qsnon, st%aice, st%vice)
+      !$omp target update from(st%vsno, st%aice0, st%aicen_init, st%vicen_init, st%aice_init, st%ice_err, st%sicen)
+      !$omp target update from(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%flwout, fx%freshn, fx%fhocnn)
+      !$omp target update from(fx%frazil_vol, fx%meltl)
    end subroutine pull_state
 
    subroutine push_restart(st, wk)
       !! After a restart read (host I/O): every registered array to the device.
       type(ice_cice_state_t), intent(inout) :: st
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update device(st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
-      !$acc update device(wk%tau_x, wk%tau_y)
+      !$omp target update to(st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
+      !$omp target update to(wk%tau_x, wk%tau_y)
    end subroutine push_restart
 
    subroutine map_area(a)
       real(wp), intent(inout) :: a(:, :)
-      !$acc enter data copyin(a)
+      !$omp target enter data map(to: a)
    end subroutine map_area
 
    subroutine unmap_area(a)
       real(wp), intent(inout) :: a(:, :)
-      !$acc exit data delete(a)
+      !$omp target exit data map(delete: a)
    end subroutine unmap_area
 
    subroutine pull_ledger_inputs(st, wk)
       type(ice_cice_state_t), intent(inout) :: st
       type(ice_step_work_t), intent(inout) :: wk
-      !$acc update self(st%aice_init, st%aice)
-      !$acc update self(wk%flw, wk%fsnow, wk%frain, wk%bank, wk%bank_ocean, wk%frzmlt)
+      !$omp target update from(st%aice_init, st%aice)
+      !$omp target update from(wk%flw, wk%fsnow, wk%frain, wk%bank, wk%bank_ocean, wk%frzmlt)
    end subroutine pull_ledger_inputs
 
    ! ------------------------------------------------------------------
@@ -271,7 +271,7 @@ contains
       if (scn_ghost) then
          ! the host copy is stale after the step's thermodynamics ran on the device: pull before the edit, or the
          ! whole-array push below reverts the device state to the seeded one
-         !$acc update self(ctx%cice%aicen, ctx%cice%aice0)
+         !$omp target update from(ctx%cice%aicen, ctx%cice%aice0)
          ctx%cice%aicen(1, 1, :) = 0.1_wp
          call push_state_ring(ctx%cice)
       end if

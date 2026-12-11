@@ -151,16 +151,16 @@ contains
       ie = f%ng + f%nxp
       js = f%ng + 1
       je = f%ng + f%nyp
-      !$acc enter data copyin(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      !$omp target enter data map(to: f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
       call f%rad%enter_data()
       call ice_step_radiation(f%rad, f%swp, is, ie, js, je, f%nx, f%ny, NC, NL, &
                               f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err, ierr)
       if (ierr /= ICE_RAD_OK) error stop "fix_run: ice_step_radiation refused"
-      !$acc update self(f%rad%alvn, f%rad%alin)
-      !$acc update self(f%rad%fswsfcn, f%rad%fswintn, f%rad%fswthrun, f%rad%Iswabsn)
-      !$acc update self(f%rad%alv_ai, f%rad%ali_ai, f%rad%errn, f%ice_err)
+      !$omp target update from(f%rad%alvn, f%rad%alin)
+      !$omp target update from(f%rad%fswsfcn, f%rad%fswintn, f%rad%fswthrun, f%rad%Iswabsn)
+      !$omp target update from(f%rad%alv_ai, f%rad%ali_ai, f%rad%errn, f%ice_err)
       call f%rad%exit_data()
-      !$acc exit data delete(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      !$omp target exit data map(delete: f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
    end subroutine fix_run
 
    subroutine fix_free(f)
@@ -277,8 +277,8 @@ contains
       call canary2(NX, NY, r%alv_ai, 10)
       call canary2(NX, NY, r%ali_ai, 12)
       call canary3i(NX, NY, NC, r%errn)
-      !$acc update self(r%alvn, r%alin, r%fswsfcn, r%fswintn, r%fswthrun)
-      !$acc update self(r%Iswabsn, r%alv_ai, r%ali_ai, r%errn)
+      !$omp target update from(r%alvn, r%alin, r%fswsfcn, r%fswintn, r%fswthrun)
+      !$omp target update from(r%Iswabsn, r%alv_ai, r%ali_ai, r%errn)
       call r%exit_data()
       bad = 0
       do n = 1, NC
@@ -328,44 +328,44 @@ contains
       integer, intent(in) :: nx, ny, id
       real(wp), intent(inout) :: a(nx, ny)
       integer :: i, j
-      !$acc data present(a)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx)
          a(i, j) = a(i, j) + real(id*100000 + i + 10*j, wp)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary2
 
    subroutine canary3(nx, ny, nc_, a, id)
       integer, intent(in) :: nx, ny, nc_, id
       real(wp), intent(inout) :: a(nx, ny, nc_)
       integer :: i, j, n
-      !$acc data present(a)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:nc_, j=1:ny, i=1:nx)
          a(i, j, n) = a(i, j, n) + real(id*100000 + i + 10*j + 100*n, wp)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary3
 
    subroutine canary4(nx, ny, nc_, nk, a, id)
       integer, intent(in) :: nx, ny, nc_, nk, id
       real(wp), intent(inout) :: a(nx, ny, nc_, nk)
       integer :: i, j, n, k
-      !$acc data present(a)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(k=1:nk, n=1:nc_, j=1:ny, i=1:nx)
          a(i, j, n, k) = a(i, j, n, k) + real(id*100000 + i + 10*j + 100*n + 1000*k, wp)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary4
 
    subroutine canary3i(nx, ny, nc_, a)
       integer, intent(in) :: nx, ny, nc_
       integer(int32), intent(inout) :: a(nx, ny, nc_)
       integer :: i, j, n
-      !$acc data present(a)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:nc_, j=1:ny, i=1:nx)
          a(i, j, n) = a(i, j, n) + int(i + 10*j + 100*n, int32)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary3i
 
    ! ------------------------------------------------------------------ band split
@@ -854,7 +854,7 @@ contains
       integer :: k, i, j, n, r, bad, ierr
 
       call fix_make(f, 512, 512, 0, 4242_int64, 0.52_wp)
-      !$acc enter data copyin(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      !$omp target enter data map(to: f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
       call f%rad%enter_data()
       call ice_step_radiation(f%rad, f%swp, 1, f%nx, 1, f%ny, f%nx, f%ny, NC, NL, &
                               f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err, ierr)
@@ -864,10 +864,10 @@ contains
          call ice_step_radiation(f%rad, f%swp, 1, f%nx, 1, f%ny, f%nx, f%ny, NC, NL, &
                                  f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err, ierr)
       end do
-      !$acc update self(f%rad%fswsfcn, f%rad%fswintn, f%rad%fswthrun, f%rad%alvn, f%rad%alin, f%rad%Iswabsn)
+      !$omp target update from(f%rad%fswsfcn, f%rad%fswintn, f%rad%fswthrun, f%rad%alvn, f%rad%alin, f%rad%Iswabsn)
       t1 = wall_seconds()
       call f%rad%exit_data()
-      !$acc exit data delete(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      !$omp target exit data map(delete: f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
       secs = (t1 - t0)
       write (output_unit, '(a,f10.4,a,es11.3,a)') "radiation driver (step + aggregate): ", secs/real(NREP, wp)*1.0e3_wp, &
          " ms/step, ", real(f%nx*f%ny*NC, wp)*real(NREP, wp)/secs, " cell-categories/s"

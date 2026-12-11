@@ -213,25 +213,25 @@ contains
    subroutine ft_map(ft)
       type(ft_t), intent(inout) :: ft
       call ft%w%enter_data()
-      !$acc enter data copyin(ft%dxE, ft%dyE, ft%dxN, ft%dyN, ft%dxU, ft%dyU, ft%dxT, ft%dyT)
-      !$acc enter data copyin(ft%uarea, ft%tarea, ft%tarear, ft%earea, ft%narea, ft%earear, ft%narear)
-      !$acc enter data copyin(ft%rdxN, ft%rdxNr, ft%rdyE, ft%rdyEr, ft%epm, ft%npm, ft%uvm, ft%hm)
-      !$acc enter data copyin(ft%aice, ft%vice, ft%vsno, ft%aice_init, ft%aice0, ft%aicen, ft%vicen)
-      !$acc enter data copyin(ft%fcorE, ft%fcorN, ft%strairxE, ft%strairyN, ft%ss_tltxE, ft%ss_tltyN)
-      !$acc enter data copyin(ft%uocnE, ft%vocnE, ft%uocnN, ft%vocnN, ft%u, ft%v, ft%ice_err)
-      !$acc enter data copyin(ft%p)
+      !$omp target enter data map(to: ft%dxE, ft%dyE, ft%dxN, ft%dyN, ft%dxU, ft%dyU, ft%dxT, ft%dyT)
+      !$omp target enter data map(to: ft%uarea, ft%tarea, ft%tarear, ft%earea, ft%narea, ft%earear, ft%narear)
+      !$omp target enter data map(to: ft%rdxN, ft%rdxNr, ft%rdyE, ft%rdyEr, ft%epm, ft%npm, ft%uvm, ft%hm)
+      !$omp target enter data map(to: ft%aice, ft%vice, ft%vsno, ft%aice_init, ft%aice0, ft%aicen, ft%vicen)
+      !$omp target enter data map(to: ft%fcorE, ft%fcorN, ft%strairxE, ft%strairyN, ft%ss_tltxE, ft%ss_tltyN)
+      !$omp target enter data map(to: ft%uocnE, ft%vocnE, ft%uocnN, ft%vocnN, ft%u, ft%v, ft%ice_err)
+      !$omp target enter data map(to: ft%p)
       ft%mapped = .true.
    end subroutine ft_map
 
    subroutine ft_unmap(ft)
       type(ft_t), intent(inout) :: ft
-      !$acc exit data delete(ft%dxE, ft%dyE, ft%dxN, ft%dyN, ft%dxU, ft%dyU, ft%dxT, ft%dyT)
-      !$acc exit data delete(ft%uarea, ft%tarea, ft%tarear, ft%earea, ft%narea, ft%earear, ft%narear)
-      !$acc exit data delete(ft%rdxN, ft%rdxNr, ft%rdyE, ft%rdyEr, ft%epm, ft%npm, ft%uvm, ft%hm)
-      !$acc exit data delete(ft%aice, ft%vice, ft%vsno, ft%aice_init, ft%aice0, ft%aicen, ft%vicen)
-      !$acc exit data delete(ft%fcorE, ft%fcorN, ft%strairxE, ft%strairyN, ft%ss_tltxE, ft%ss_tltyN)
-      !$acc exit data delete(ft%uocnE, ft%vocnE, ft%uocnN, ft%vocnN, ft%u, ft%v, ft%ice_err)
-      !$acc exit data delete(ft%p)
+      !$omp target exit data map(delete: ft%dxE, ft%dyE, ft%dxN, ft%dyN, ft%dxU, ft%dyU, ft%dxT, ft%dyT)
+      !$omp target exit data map(delete: ft%uarea, ft%tarea, ft%tarear, ft%earea, ft%narea, ft%earear, ft%narear)
+      !$omp target exit data map(delete: ft%rdxN, ft%rdxNr, ft%rdyE, ft%rdyEr, ft%epm, ft%npm, ft%uvm, ft%hm)
+      !$omp target exit data map(delete: ft%aice, ft%vice, ft%vsno, ft%aice_init, ft%aice0, ft%aicen, ft%vicen)
+      !$omp target exit data map(delete: ft%fcorE, ft%fcorN, ft%strairxE, ft%strairyN, ft%ss_tltxE, ft%ss_tltyN)
+      !$omp target exit data map(delete: ft%uocnE, ft%vocnE, ft%uocnN, ft%vocnN, ft%u, ft%v, ft%ice_err)
+      !$omp target exit data map(delete: ft%p)
       call ft%w%exit_data()
       ft%mapped = .false.
    end subroutine ft_unmap
@@ -239,17 +239,17 @@ contains
    subroutine ft_pull(ft)
       !! Device -> host: everything a test inspects.
       type(ft_t), intent(inout) :: ft
-      !$acc update self(ft%u, ft%v, ft%ice_err)
-      !$acc update self(ft%w%stresspT, ft%w%stressmT, ft%w%zetax2T, ft%w%etax2T, ft%w%stress12U)
-      !$acc update self(ft%w%strength, ft%w%aiE, ft%w%aiN, ft%w%emassdti, ft%w%nmassdti)
-      !$acc update self(ft%w%strintxE, ft%w%strintyN, ft%w%divu, ft%w%shear, ft%w%vort)
-      !$acc update self(ft%w%shearU, ft%w%uvelN, ft%w%vvelE, ft%w%iceEmask, ft%w%iceNmask)
+      !$omp target update from(ft%u, ft%v, ft%ice_err)
+      !$omp target update from(ft%w%stresspT, ft%w%stressmT, ft%w%zetax2T, ft%w%etax2T, ft%w%stress12U)
+      !$omp target update from(ft%w%strength, ft%w%aiE, ft%w%aiN, ft%w%emassdti, ft%w%nmassdti)
+      !$omp target update from(ft%w%strintxE, ft%w%strintyN, ft%w%divu, ft%w%shear, ft%w%vort)
+      !$omp target update from(ft%w%shearU, ft%w%uvelN, ft%w%vvelE, ft%w%iceEmask, ft%w%iceNmask)
    end subroutine ft_pull
 
    subroutine ft_pull_pair2(ft)
       !! Device -> host: the ping-pong partner pair.
       type(ft_t), intent(inout) :: ft
-      !$acc update self(ft%w%u2, ft%w%v2)
+      !$omp target update from(ft%w%u2, ft%w%v2)
    end subroutine ft_pull_pair2
 
    subroutine ft_destroy(ft)
@@ -737,9 +737,9 @@ contains
       vr = v
       call rot_fill(ur, ni, 2*NG + ni + 2, 2*NG + 2*nj + 1, -1.0_wp, .true.)
       call rot_fill(vr, ni, 2*NG + ni + 1, 2*NG + 2*nj + 2, -1.0_wp, .false.)
-      !$acc enter data copyin(u, v)
+      !$omp target enter data map(to: u, v)
       call ice_evp_c_fold_faces(nx, ny, is, ie, js, je, u, v)
-      !$acc update self(u, v)
+      !$omp target update from(u, v)
       dmax = max(maxabs_diff(u, ur, 1, nx, jf, ny), maxabs_diff(v, vr, 1, nx, jf, ny + 1))
       write (error_unit, '(a,es10.2)') "  [evp_c_fold] fold kernel vs host rotation (ni odd/even), max |diff| = ", dmax
       call check(error, dmax == 0.0_wp, "the fold kernel is bit-for-bit the host rotation")
@@ -768,13 +768,13 @@ contains
          ! idempotence
          u0 = u
          v0 = v
-         !$acc update device(u, v)
+         !$omp target update to(u, v)
          call ice_evp_c_fold_faces(nx, ny, is, ie, js, je, u, v)
-         !$acc update self(u, v)
+         !$omp target update from(u, v)
          call check(error, maxabs_diff(u, u0, 1, nx, 1, ny) == 0.0_wp .and. &
                     maxabs_diff(v, v0, 1, nx, 1, ny + 1) == 0.0_wp, "the fold is idempotent")
       end if
-      !$acc exit data delete(u, v)
+      !$omp target exit data map(delete: u, v)
    end subroutine fold_kernel_case
 
    ! ------------------------------------------------------------------
@@ -1236,9 +1236,9 @@ contains
       ft%v = 0.0_wp
       call ft_map(ft)
       call ft_prep(ft)
-      !$acc update self(ft%w%strength)
+      !$omp target update from(ft%w%strength)
       ft%w%strength = 1.0e4_wp
-      !$acc update device(ft%w%strength)
+      !$omp target update to(ft%w%strength)
       call ice_evp_c_average(ft%w, ft%nx, ft%ny, ft%is, ft%ie, ft%js, ft%je, ft%u, ft%v, ft%earea, ft%narea, ft%epm, ft%npm, ft%uvm)
       call ft_k123(ft)
       call ice_evp_c_div_stress(ft%w, ft%k, ft%nx, ft%ny, ft%is, ft%ie, ft%js, ft%je, ft%dxE, ft%dyE, ft%dxN, ft%dyN, &
@@ -1373,9 +1373,9 @@ contains
       ft%v(:, 1) = ft%v(:, 2)
       call ft_map(ft)
       call ft_prep(ft)
-      !$acc update self(ft%w%strength)
+      !$omp target update from(ft%w%strength)
       ft%w%strength = 0.0_wp
-      !$acc update device(ft%w%strength)
+      !$omp target update to(ft%w%strength)
       nit = 4000
       call ice_evp_c_wrap_faces(ft%nx, ft%ny, ft%is, ft%ie, ft%js, ft%je, .true., .false., ft%u, ft%v)
       call ice_evp_c_copy_faces(ft%nx, ft%ny, ft%u, ft%v, ft%w%u2, ft%w%v2)

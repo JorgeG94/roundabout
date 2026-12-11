@@ -584,10 +584,10 @@ contains
             f(i, j) = real(100*(i - NG) + (j - NG), wp)
          end do
       end do
-      !$acc enter data copyin(f)
+      !$omp target enter data map(to: f)
       call evp_wrap_corner_impl(f, nxf, nyf, NXP, NYP, NG, .true., .false.)
-      !$acc update self(f)
-      !$acc exit data delete(f)
+      !$omp target update from(f)
+      !$omp target exit data map(delete: f)
       bad = .false.
       do j = NG + 1, NG + NYP
          do i = 1, nxf
@@ -604,10 +604,10 @@ contains
             f(i, j) = real(100*(i - NG) + (j - NG), wp)
          end do
       end do
-      !$acc enter data copyin(f)
+      !$omp target enter data map(to: f)
       call evp_wrap_corner_impl(f, nxf, nyf, NXP, NYP, NG, .true., .true.)
-      !$acc update self(f)
-      !$acc exit data delete(f)
+      !$omp target update from(f)
+      !$omp target exit data map(delete: f)
       bad = .false.
       do j = 1, nyf
          do i = 1, nxf
@@ -663,23 +663,23 @@ contains
       if (bc%periodic_x) u2(NG + 1, :) = u2(NG + NXP + 1, :)
       if (bc%periodic_y) v2(:, NG + 1) = v2(:, NG + NYP + 1)
 
-      !$acc enter data copyin(u, v, u2, v2, u3, v3)
+      !$omp target enter data map(to: u, v, u2, v2, u3, v3)
       call ice_halo_faces(grid, bc, u, v)
       ! The ocean's own sequence, spelled out kernel by kernel.
       call ocean_periodic_wrap_face_x_2d(u2, nx + 1, ny, NXP, NYP, NG, bc%periodic_x, bc%periodic_y)
       call ocean_periodic_wrap_face_y_2d(v2, nx, ny + 1, NXP, NYP, NG, bc%periodic_x, bc%periodic_y)
-      !$acc update self(u2, v2)
+      !$omp target update from(u2, v2)
       u3 = u2
       v3 = v2
-      !$acc update device(u3, v3)
+      !$omp target update to(u3, v3)
       if (bc%north_fold) then
          call fold_north_u_face(u2, nx + 1, ny, NXP, NYP, NG)
          call fold_north_v_face(v2, nx, ny + 1, NXP, NYP, NG)
          ! the standalone ice library's own 1-launch fold (rdb_ice_evp_c) is the same map (all but the column u(nx+1), which it leaves alone)
          call ice_evp_c_fold_faces(nx, ny, NG + 1, NG + NXP, NG + 1, NG + NYP, u3, v3)
       end if
-      !$acc update self(u, v, u2, v2, u3, v3)
-      !$acc exit data delete(u, v, u2, v2, u3, v3)
+      !$omp target update from(u, v, u2, v2, u3, v3)
+      !$omp target exit data map(delete: u, v, u2, v2, u3, v3)
 
       call check(error, all(u == u2) .and. all(v == v2), &
                  "ice_halo_faces differs from the duplicate-then-ocean wrap + fold")
@@ -773,10 +773,10 @@ contains
       call seed_faces(u, v, nx, ny)
       u0 = u
       v0 = v
-      !$acc enter data copyin(u, v)
+      !$omp target enter data map(to: u, v)
       call ice_halo_faces(grid, bc, u, v)
-      !$acc update self(u, v)
-      !$acc exit data delete(u, v)
+      !$omp target update from(u, v)
+      !$omp target exit data map(delete: u, v)
       ok = all(u(is + 1:ie + 1, js:je) == u0(is + 1:ie + 1, js:je))
       call check(error, ok, "the computed east faces u(is+1:ie+1) changed")
       if (allocated(error)) return
@@ -826,14 +826,14 @@ contains
       v2 = v
       if (bc%periodic_x) u2(NG + 1, :) = u2(NG + NXP + 1, :)
       if (bc%periodic_y) v2(:, NG + 1) = v2(:, NG + NYP + 1)
-      !$acc enter data copyin(u, v, u2, v2)
+      !$omp target enter data map(to: u, v, u2, v2)
       call ice_halo_faces(grid, bc, u, v, negate=.false.)
       call ocean_periodic_wrap_face_x_2d(u2, nx + 1, ny, NXP, NYP, NG, bc%periodic_x, bc%periodic_y)
       call ocean_periodic_wrap_face_y_2d(v2, nx, ny + 1, NXP, NYP, NG, bc%periodic_x, bc%periodic_y)
       call fold_north_u_face(u2, nx + 1, ny, NXP, NYP, NG, negate=.false.)
       call fold_north_v_face(v2, nx, ny + 1, NXP, NYP, NG, negate=.false.)
-      !$acc update self(u, v, u2, v2)
-      !$acc exit data delete(u, v, u2, v2)
+      !$omp target update from(u, v, u2, v2)
+      !$omp target exit data map(delete: u, v, u2, v2)
       call check(error, all(u == u2) .and. all(v == v2), &
                  "ice_halo_faces(negate=.false.) differs from the scalar ocean fold kernels")
       if (allocated(error)) return
@@ -893,11 +893,11 @@ contains
       out = -7.0_wp
       ref = cm%ratiodxN*cm%ratiodxNr + cm%ratiodyE*cm%ratiodyEr + cm%epm + cm%npm + cm%uvm
       call cm%enter_data()
-      !$acc enter data copyin(out)
+      !$omp target enter data map(to: out)
       call ratio_kernel(nx, ny, cm%ratiodxN, cm%ratiodxNr, cm%ratiodyE, cm%ratiodyEr, &
                         cm%epm, cm%npm, cm%uvm, out)
-      !$acc update self(out)
-      !$acc exit data delete(out)
+      !$omp target update from(out)
+      !$omp target exit data map(delete: out)
       call cm%exit_data()
       ! Sum of products: GPU builds contract FMA, so compare to a tolerance.
       call check(error, maxval(abs(out - ref)) < 1.0e-13_wp, "device kernel disagrees with host")

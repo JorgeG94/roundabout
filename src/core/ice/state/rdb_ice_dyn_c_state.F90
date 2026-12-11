@@ -185,13 +185,13 @@ contains
       this%w%iceEmask = this%emask_r > 0.5_wp
       this%w%iceNmask = this%nmask_r > 0.5_wp
       call this%w%enter_data()
-      !$acc enter data copyin(this%p)
-      !$acc enter data copyin(this%ssh, this%fcorE, this%fcorN, this%strairxE, this%strairyN)
-      !$acc enter data copyin(this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
-      !$acc enter data copyin(this%wE, this%wN, this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
-      !$acc enter data copyin(this%ice_err)
+      !$omp target enter data map(to: this%p)
+      !$omp target enter data map(to: this%ssh, this%fcorE, this%fcorN, this%strairxE, this%strairyN)
+      !$omp target enter data map(to: this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
+      !$omp target enter data map(to: this%wE, this%wN, this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
+      !$omp target enter data map(to: this%ice_err)
       if (allocated(this%lam_u)) then
-         !$acc enter data copyin(this%lam_u, this%uref_u, this%lam_v, this%uref_v)
+         !$omp target enter data map(to: this%lam_u, this%uref_u, this%lam_v, this%uref_v)
       end if
    end subroutine dyn_c_enter_data
 
@@ -200,15 +200,15 @@ contains
       class(ice_dyn_c_t), intent(inout) :: this
 
       if (.not. this%is_init) return
-      !$acc exit data delete(this%ssh, this%fcorE, this%fcorN, this%strairxE, this%strairyN)
-      !$acc exit data delete(this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
-      !$acc exit data delete(this%wE, this%wN, this%ice_err)
-      !$acc exit data copyout(this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
-      !$acc exit data delete(this%p)
+      !$omp target exit data map(delete: this%ssh, this%fcorE, this%fcorN, this%strairxE, this%strairyN)
+      !$omp target exit data map(delete: this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
+      !$omp target exit data map(delete: this%wE, this%wN, this%ice_err)
+      !$omp target exit data map(from: this%strocnT_x, this%strocnT_y, this%emask_r, this%nmask_r)
+      !$omp target exit data map(delete: this%p)
       if (allocated(this%lam_u)) then
-         !$acc exit data copyout(this%lam_u, this%uref_u, this%lam_v, this%uref_v)
+         !$omp target exit data map(from: this%lam_u, this%uref_u, this%lam_v, this%uref_v)
       end if
-      !$acc update self(this%w%stresspT, this%w%stressmT, this%w%stress12U)
+      !$omp target update from(this%w%stresspT, this%w%stressmT, this%w%stress12U)
       call this%w%exit_data()
    end subroutine dyn_c_exit_data
 

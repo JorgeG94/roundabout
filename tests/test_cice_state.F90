@@ -164,7 +164,7 @@ contains
       real(wp), intent(inout) :: ai(nx_, ny_, nc), vi(nx_, ny_, nc), vs(nx_, ny_, nc), ts(nx_, ny_, nc)
       integer :: i, j, n
 
-      !$acc data present(c, hin_max, aicen, vicen, vsnon, Tsfcn, ai, vi, vs, ts)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:nc, j=1:ny_, i=1:nx_)
          ai(i, j, n) = aicen(i, j, n)
          vi(i, j, n) = 2.0_wp*aicen(i, j, n)
@@ -175,7 +175,7 @@ contains
          Tsfcn(i, j, n) = Tsfcn(i, j, n) + 1.0_wp
          aicen(i, j, n) = aicen(i, j, n) + 4.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary_3d
 
    subroutine canary_4d(nx_, ny_, nc, nl, ns, qicen, sicen, qsnon)
@@ -184,7 +184,7 @@ contains
       real(wp), intent(inout) :: qsnon(nx_, ny_, nc, ns)
       integer :: i, j, n, k
 
-      !$acc data present(qicen, sicen, qsnon)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(k=1:nl, n=1:nc, j=1:ny_, i=1:nx_)
          qicen(i, j, n, k) = qicen(i, j, n, k) + 2.0_wp*sicen(i, j, n, k)
          sicen(i, j, n, k) = sicen(i, j, n, k) + qsnon(i, j, n, 1)
@@ -192,7 +192,7 @@ contains
       do concurrent(n=1:nc, j=1:ny_, i=1:nx_)
          qsnon(i, j, n, 1) = qsnon(i, j, n, 1) + 5.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary_4d
 
    subroutine canary_2d(nx_, ny_, aice0, aice, vice, vsno, a_init, ice_err)
@@ -202,7 +202,7 @@ contains
       integer(int32), intent(inout) :: ice_err(nx_, ny_)
       integer :: i, j
 
-      !$acc data present(aice0, aice, vice, vsno, a_init, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny_, i=1:nx_)
          a_init(i, j) = aice0(i, j) + 1.0_wp
          aice(i, j) = aice0(i, j) + 10.0_wp
@@ -211,7 +211,7 @@ contains
          ice_err(i, j) = ice_err(i, j) + 1_int32
          aice0(i, j) = aice0(i, j)*0.5_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary_2d
 
    subroutine test_device_canary(error)
@@ -267,8 +267,8 @@ contains
       ! Scratch and `ice_err` are deleted by exit_data: pull them first.  The
       ! persistent state and the aggregates must come back through exit_data's
       ! copyout alone (no `update self` of them here).
-      !$acc update self(st%ice_err)
-      !$acc update self(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init, st%aice_init)
+      !$omp target update from(st%ice_err)
+      !$omp target update from(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init, st%aice_init)
       call st%exit_data()
       call check(error,.not. st%mapped, "exit_data unmaps")
 
@@ -356,7 +356,7 @@ contains
       call fill_random(st, 123456789_int64, 0.3_wp)
       call st%enter_data()
       call ice_update_state(st, .false.)
-      !$acc update self(st%aice, st%vice, st%vsno, st%aice0, st%ice_err)
+      !$omp target update from(st%aice, st%vice, st%vsno, st%aice0, st%ice_err)
       is = NG + 1
       ie = NG + NXP
       js = NG + 1
@@ -396,7 +396,7 @@ contains
       call check(error, differ_max - differ_min > 0.05_wp, "cells genuinely differ (test is not degenerate)")
       if (allocated(error)) return
       call ice_update_state(st, .true.)
-      !$acc update self(st%aice, st%vice, st%vsno, st%aice0)
+      !$omp target update from(st%aice, st%vice, st%vsno, st%aice0)
       do j = 1, NY
          do i = 1, NX
             a = 0.0_wp
@@ -437,7 +437,7 @@ contains
       st%aicen(1, 1, 1) = nan      ! ghost: outside the owned sweep and the reduction
       call st%enter_data()
       call ice_update_state(st, .false.)
-      !$acc update self(st%aice, st%aice0, st%ice_err)
+      !$omp target update from(st%aice, st%aice0, st%ice_err)
       nbad = 0
       do j = 1, NY
          do i = 1, NX
@@ -558,14 +558,14 @@ contains
       real(wp), intent(inout) :: o1(nx_, ny_, nc), o2(nx_, ny_, nc), o3(nx_, ny_, nc), o4(nx_, ny_, nc)
       integer :: i, j, n
 
-      !$acc data present(aicen, vicen, vsnon, qicen, sicen, o1, o2, o3, o4)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:nc, j=1:ny_, i=1:nx_)
          o1(i, j, n) = aicen(i, j, n)
          o2(i, j, n) = vicen(i, j, n)
          o3(i, j, n) = vsnon(i, j, n)
          o4(i, j, n) = qicen(i, j, n, nl) + sicen(i, j, n, 1)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine probe_device
 
    subroutine probe_device2(nx_, ny_, nc, Tsfcn, qsnon, aice0, aice, vice, vsno, ice_err, o1, o2, o3, o4)
@@ -576,14 +576,14 @@ contains
       real(wp), intent(inout) :: o1(nx_, ny_, nc), o2(nx_, ny_, nc), o3(nx_, ny_, nc), o4(nx_, ny_, nc)
       integer :: i, j, n
 
-      !$acc data present(Tsfcn, qsnon, aice0, aice, vice, vsno, ice_err, o1, o2, o3, o4)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:nc, j=1:ny_, i=1:nx_)
          o1(i, j, n) = Tsfcn(i, j, n)
          o2(i, j, n) = qsnon(i, j, n, 1)
          o3(i, j, n) = aice0(i, j) + 10.0_wp*aice(i, j)
          o4(i, j, n) = vice(i, j) + 100.0_wp*vsno(i, j) + real(ice_err(i, j), wp)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine probe_device2
 
    subroutine test_seed_device(error)
@@ -597,7 +597,7 @@ contains
       if (allocated(error)) return
       call st%enter_data()
       st%ice_err = 7_int32      ! stale device error words: the seed must clear them on the device
-      !$acc update device(st%ice_err)
+      !$omp target update to(st%ice_err)
       call ice_state_seed_uniform(st, 0.5_wp, 2.0_wp, 0.1_wp, -20.0_wp, -1.8_wp, ierr)
       call check(error, ierr, ICE_SEED_OK, "seed ok")
       if (allocated(error)) return
@@ -605,7 +605,7 @@ contains
       ! those back: stale device data (a missing `update device`) shows as zeros.
       call probe_device(NX, NY, NCAT, NILYR, st%aicen, st%vicen, st%vsnon, st%qicen, st%sicen, &
                         st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
-      !$acc update self(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
+      !$omp target update from(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
       call check(error, maxval(abs(st%aicen_init - st%aicen)) == 0.0_wp, "device aicen = seeded host aicen")
       if (allocated(error)) goto 900
       call check(error, maxval(abs(st%vicen_init - st%vicen)) == 0.0_wp, "device vicen = seeded host vicen")
@@ -618,7 +618,7 @@ contains
       call check(error, any(st%aicen_init /= 0.0_wp), "the seeded slab is non-zero on the device")
       call probe_device2(NX, NY, NCAT, st%Tsfcn, st%qsnon, st%aice0, st%aice, st%vice, st%vsno, st%ice_err, &
                          st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
-      !$acc update self(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
+      !$omp target update from(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init)
       if (allocated(error)) goto 900
       call check(error, maxval(abs(st%aicen_init - st%Tsfcn)) == 0.0_wp, "device Tsfcn = seeded host Tsfcn")
       if (allocated(error)) goto 900

@@ -88,7 +88,7 @@ contains
    pure function ice_qsat_surface(TsfK, rhoa) result(Qsfc)
       !! Saturated specific humidity [kg/kg] at the ice surface at `TsfK` [K]:
       !! `qqqice*exp(-TTTice/TsfK)/rhoa`.  The caller guarantees `TsfK > 0`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: TsfK, rhoa
       real(wp) :: Qsfc
       real(wp) :: qsat, tmpvar
@@ -100,7 +100,7 @@ contains
 
    pure function ice_dqsat_dTsf(TsfK, rhoa) result(dQsfc)
       !! `dQsfc/dTsf` [kg/kg/K]: `TTTice/TsfK^2 * qsat/rhoa`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: TsfK, rhoa
       real(wp) :: dQsfc
       real(wp) :: qsat, tmpvar
@@ -118,7 +118,7 @@ contains
       !! `potT` air potential temperature [K], `Qa` air specific humidity,
       !! `shcoef/lhcoef` bulk transfer coefficients [W/m2/K, W/m2 per kg/kg].
       !! `sf_0, dsf_dT` are read only for `sfc_kind = ICE_SFC_LINEAR`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: Tsf, fswsfc, rhoa, flw, potT, Qa, shcoef, lhcoef
       real(wp), intent(in) :: emissivity
       type(ice_constants_t), intent(in) :: c
@@ -155,7 +155,7 @@ contains
       !! Derivatives with respect to `Tsf` of the terms of `surface_heat_flux`
       !! (`dfsurfn_dTsf` is their sum).  Under `ICE_SFC_LINEAR` the total is
       !! `-dsf_dT` and the parts are zero.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: Tsf, rhoa, shcoef, lhcoef, emissivity
       type(ice_constants_t), intent(in) :: c
       integer, intent(in) :: sfc_kind
@@ -189,7 +189,7 @@ contains
       !! `z2(1:nlyr+1)` those of the new equal layers of thickness `hlyr`,
       !! `hn` the total thickness.  For `hn <= puny` the column is
       !! homogenised to its mean (zero for `hn <= 0`).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nlyr
       real(wp), intent(in) :: z1(nlyr + 1), z2(nlyr + 1)
       real(wp), intent(in) :: hlyr, hn

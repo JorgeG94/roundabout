@@ -98,7 +98,7 @@ contains
       !! at or below zero: only 0/0-type inputs give NaN; a zero product gives
       !! +Inf, clipped to `rside = 1`, and a negative one clips to 0.  The
       !! configuration must refuse `floediam <= 0` and `floeshape <= 0`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: dt, sst, Tf, floediam, floeshape, pi
       real(wp), intent(out) :: rside, wlat
       integer(int32), intent(inout) :: ierr
@@ -132,7 +132,7 @@ contains
       !! signs).  Area and the ice and snow volumes are scaled by `1 - rside`;
       !! the enthalpy arrays are read only (intensive, unchanged).  Category
       !! `n` is visited in order and the fluxes are added in upstream's order.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: rside, dt, rhoi, rhos, ice_ref_salinity, puny

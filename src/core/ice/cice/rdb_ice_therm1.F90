@@ -154,7 +154,7 @@ contains
       !! `freshn ... snoicen`, the three history outputs `thxn` (`ICE_TH_*`: ice and snow evaporation, snow melt), the stress `strairxn, strairyn` [N/m2, on the model
       !! axes, on the ice] and the category error word `ierr_n`.  A skipped or
       !! flagged category writes zeros to the flux outputs and leaves the state alone.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, conduct, nitermax, sfc_kind
       real(wp), intent(in) :: dt
@@ -430,11 +430,7 @@ contains
 
       integer :: i, j, n
 
-      !$acc data present(uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, fbot) &
-      !$acc& present(aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon) &
-      !$acc& present(fswsfcn, fswintn, fswthrun, Iswabsn, Sswabsn) &
-      !$acc& present(freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn) &
-      !$acc& present(melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, ice_err, ierr_n)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:ncat, j=js:je, i=is:ie)
          call ice_therm1_cell(i, j, n, nx, ny, ncat, nilyr, nslyr, dt, c, atm, &
                               conduct, l_brine, emissivity, ref_salinity, sw_redist, sw_frac, sw_dtemp, nitermax, &
@@ -445,7 +441,7 @@ contains
                               freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
                               melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, ice_err, ierr_n)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_therm1_impl
 
    pure subroutine ice_therm1_merge_impl(nx, ny, ncat, is, ie, js, je, aicen_init, strairxn, strairyn, ierr_n, &
@@ -466,7 +462,7 @@ contains
       integer(int32) :: w
       real(wp) :: a, sx, sy
 
-      !$acc data present(aicen_init, strairxn, strairyn, ierr_n, strair_x_T, strair_y_T, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, w, a, sx, sy)
          sx = 0.0_wp
          sy = 0.0_wp
@@ -483,7 +479,7 @@ contains
          if (.not. ieee_is_finite(sx + sy)) w = ior(w, ICE_ERR_NONFINITE)
          ice_err(i, j) = ior(ice_err(i, j), w)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_therm1_merge_impl
 
    subroutine ice_step_therm1(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p, sw_redist, zlvl, zlvs, &

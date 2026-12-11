@@ -67,7 +67,7 @@ contains
    pure subroutine ice_sw_band_split(sw, vis_frac, swv, swn)
       !! Visible and near-IR totals of the broadband downward shortwave `sw` [W m-2]:
       !! `swv = sw*vis_frac`, `swn = sw - swv`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sw
          !! Broadband downward shortwave (W/m2).
       real(wp), intent(in) :: vis_frac
@@ -86,7 +86,7 @@ contains
       !! `(i, j)`.  Reads the state in place and writes ONLY `(i, j, n[, k])` of the outputs,
       !! each exactly once.  The indices are passed BY VALUE (nvfortran `do concurrent`
       !! index-by-reference bug).
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr
       real(wp), intent(in) :: albicev, albicei, albsnowv, albsnowi
@@ -159,15 +159,14 @@ contains
       integer(int32), intent(inout) :: errn(nx, ny, ncat)
       integer :: i, j, n
 
-      !$acc data present(aicen, vicen, vsnon, tsfcn, sw_down, alvn, alin) &
-      !$acc&     present(fswsfcn, fswintn, fswthrun, iswabsn, errn)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:ncat, j=js:je, i=is:ie)
          call ice_radiation_cell(i, j, n, nx, ny, ncat, nilyr, &
                                  albicev, albicei, albsnowv, albsnowi, fhtan, snowpatch, vis_frac, &
                                  aicen, vicen, vsnon, tsfcn, sw_down, &
                                  alvn, alin, fswsfcn, fswintn, fswthrun, iswabsn, errn)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_step_radiation_impl
 
    subroutine ice_radiation_aggregate_impl(nx, ny, ncat, is, ie, js, je, aicen, alvn, alin, errn, &
@@ -186,7 +185,7 @@ contains
       real(wp) :: a, sv, si
       integer(int32) :: e
 
-      !$acc data present(aicen, alvn, alin, errn, alv_ai, ali_ai, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, a, sv, si, e)
          sv = 0.0_wp
          si = 0.0_wp
@@ -203,7 +202,7 @@ contains
          ali_ai(i, j) = si
          ice_err(i, j) = ior(ice_err(i, j), e)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_radiation_aggregate_impl
 
    subroutine ice_step_radiation(rad, swp, is, ie, js, je, nx, ny, ncat, nilyr, aicen, vicen, vsnon, &

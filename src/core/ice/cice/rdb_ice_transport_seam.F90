@@ -231,7 +231,7 @@ contains
       integer :: i, b, t, p, pm, ni
 
       ni = ie - is + 1
-      !$acc data present(mflx_n, mtflx_n)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(b=1:nb, i=is:ie) local(p, pm)
          p = i - is + 1
          pm = ni + 1 - p
@@ -252,7 +252,7 @@ contains
          end if
       end do
       end if
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine pair_fold_local
 
 end module rdb_ice_transport_seam

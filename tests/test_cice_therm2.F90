@@ -142,13 +142,13 @@ contains
 
    subroutine st_enter(st)
       type(st_t), intent(inout) :: st
-      !$acc enter data copyin(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
+      !$omp target enter data map(to: st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
    end subroutine st_enter
 
    subroutine st_exit(st)
       type(st_t), intent(inout) :: st
-      !$acc update self(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
-      !$acc exit data delete(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
+      !$omp target update from(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
+      !$omp target exit data map(delete: st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
    end subroutine st_exit
 
    subroutine st_set_cell(st, i, j, ai, vi, a, v, s, tr)
@@ -190,11 +190,11 @@ contains
       real(wp), intent(inout) :: fresh(nx, ny)
       integer :: i, j
 
-      !$acc data present(wet, frain, aice, fresh)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi)
          if (wet(i, j)) fresh(i, j) = fresh(i, j) + frain(i, j)*aice(i, j)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine rain_stage
 
    subroutine run_fused(st, p, dt, i_lo, i_hi, j_lo, j_hi, sal_in, fuse_bc)
@@ -211,12 +211,12 @@ contains
       sal = salinz_of(p, st%nilyr)
       if (present(sal_in)) sal = sal_in(1:st%nilyr)
       call st_enter(st)
-      !$acc enter data copyin(hin_l, sal)
+      !$omp target enter data map(to: hin_l, sal)
       call ice_step_therm2(st%nx, st%ny, NCAT, st%nilyr, 1, i_lo, i_hi, j_lo, j_hi, dt, p, hin_l, sal, st%wet, st%Tf, st%frz, &
                            st%frain, st%rside, st%bank, st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, &
                            st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, &
                            st%fv, st%ierr, fuse_bc)
-      !$acc exit data delete(hin_l, sal)
+      !$omp target exit data map(delete: hin_l, sal)
       call st_exit(st)
    end subroutine run_fused
 
@@ -232,9 +232,9 @@ contains
       hin_l = HIN
       sal = salinz_of(p, st%nilyr)
       call st_enter(st)
-      !$acc enter data copyin(hin_l, sal)
+      !$omp target enter data map(to: hin_l, sal)
       call staged_stages(st, p, dt, i_lo, i_hi, j_lo, j_hi, order, hin_l, sal)
-      !$acc exit data delete(hin_l, sal)
+      !$omp target exit data map(delete: hin_l, sal)
       call st_exit(st)
    end subroutine run_staged
 
@@ -1356,10 +1356,10 @@ contains
   real(wp), intent(in) :: q_s(nx, ny, NCAT, nilyr), si_s(nx, ny, NCAT, nilyr), qs_s(nx, ny, NCAT, 1), aice_s(nx, ny), bank_s(nx, ny)
       real(wp), intent(inout) :: fr(nx, ny), fs(nx, ny), fh(nx, ny), ml(nx, ny), fv(nx, ny)
 
-      !$acc kernels present(a, v, s, T, q, si, qs, aice, bank, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, aice_s, bank_s, fr, fs, fh, ml, fv)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels present(a, v, s, T, q, si, qs, aice, bank, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, aice_s, bank_s, fr, fs, fh, ml, fv)
       a = a_s; v = v_s; s = s_s; T = T_s; q = q_s; si = si_s; qs = qs_s; aice = aice_s; bank = bank_s
       fr = 0.0_wp; fs = 0.0_wp; fh = 0.0_wp; ml = 0.0_wp; fv = 0.0_wp
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine restore_state
 
    subroutine throughput(error, p, kind)
@@ -1385,7 +1385,7 @@ contains
       sal = salinz_of(p, nilyr)
       call st_enter(st)
       call st_enter(sv)
-      !$acc enter data copyin(hin_l, sal)
+      !$omp target enter data map(to: hin_l, sal)
       secs = 0.0_wp
       do v = 1, 3
          do k = 0, nrep
@@ -1400,12 +1400,12 @@ contains
                                     st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, &
                                     st%ml, st%fv, st%ierr, v == 2)
             end if
-            !$acc wait
+            ! [acc->omp] dropped CUDA-graph wrapper: wait
             t1 = wall_seconds()
             if (k > 0) secs(v) = secs(v) + (t1 - t0)
          end do
       end do
-      !$acc exit data delete(hin_l, sal)
+      !$omp target exit data map(delete: hin_l, sal)
       call st_exit(st)
       call st_exit(sv)
       nfatal = count(iand(st%ierr, ICE_ERR_FATAL_MASK) /= 0_int32)

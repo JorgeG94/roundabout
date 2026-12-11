@@ -173,7 +173,7 @@ contains
    subroutine in_enter_data_impl(this)
       type(ice_ocean_in_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%sst, this%sss, this%sss_ocn, this%Tf, this%frzmlt)
+      !$omp target enter data map(to: this%sst, this%sss, this%sss_ocn, this%Tf, this%frzmlt)
       this%mapped = .true.
    end subroutine in_enter_data_impl
 
@@ -189,7 +189,7 @@ contains
    subroutine in_exit_data_impl(this)
       type(ice_ocean_in_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%sst, this%sss, this%sss_ocn, this%Tf, this%frzmlt)
+      !$omp target exit data map(delete: this%sst, this%sss, this%sss_ocn, this%Tf, this%frzmlt)
       this%mapped = .false.
    end subroutine in_exit_data_impl
 
@@ -392,7 +392,7 @@ contains
       !! on the melt side (`frzmlt < 0`); the freezing side and a window that has taken
       !! no heat (`t_acc*min(acc_fhocn, 0) == 0`, in particular the first step) return
       !! `frzmlt` itself, bit for bit.  A non-finite `acc_fhocn` returns `nan`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: frzmlt, acc_fhocn, t_acc, dt, nan
       real(wp), intent(in) :: pend_fhocn, t_pend
          !! The pending hand-over (see `ice_flux_avg_t%t_pend`); `t_pend = 0` makes it inert (bitwise).

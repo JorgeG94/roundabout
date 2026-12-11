@@ -123,7 +123,7 @@ contains
       !! `frzmlt > 0` and no entry error occurs, and untouched otherwise.
       !! `aicen, vicen, Tsfcn, qicen, sicen` are updated in place,
       !! `fresh, fsalt, frazil_vol` are ADDED to.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr
       real(wp), intent(in) :: dt, frzmlt, Tf, hin_max1, rhoi, Lfresh, puny, hfrazilmin, ice_ref_salinity
@@ -291,7 +291,7 @@ contains
       integer(int32), intent(inout) :: ierr(nx, ny)
       integer :: i, j
 
-      !$acc data present(salinz, wet, frzmlt, bank, Tf, aicen, vicen, Tsfcn, qicen, sicen, aice0, fresh, fsalt, frazil_vol, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi)
          if (wet(i, j) .and. iand(ierr(i, j), ICE_ERR_FATAL_MASK) == 0_int32) then
             call ice_add_new_ice_cell(i, j, nx, ny, ncat, nilyr, dt, frzmlt(i, j), Tf(i, j), hin_max1, &
@@ -302,7 +302,7 @@ contains
             end if
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine new_ice_impl
 
 end module rdb_ice_new_ice

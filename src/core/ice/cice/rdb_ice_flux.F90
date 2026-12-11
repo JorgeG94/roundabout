@@ -64,11 +64,7 @@ contains
 
       integer :: i, j, n, m
 
-      !$acc data present(thx, thxn) &
-      !$acc& present(fresh, fsalt, fhocn, fswthru, fswthru_vis, evap, fsens, flat, flwout, fswabs) &
-      !$acc& present(frazil_vol, meltt, meltb, meltl, congel, snoice, dardg1dt, dardg2dt, dvirdgdt, opening) &
-      !$acc& present(freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn) &
-      !$acc& present(melttn, meltbn, congeln, snoicen)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx) local(n, m)
          fresh(i, j) = 0.0_wp
          fsalt(i, j) = 0.0_wp
@@ -114,7 +110,7 @@ contains
             snoicen(i, j, n) = 0.0_wp
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_flux_zero_impl
 
    pure subroutine ice_flux_merge_impl(nx, ny, ncat, is, ie, js, je, emis, puny, flw, aicen_init, &
@@ -147,10 +143,7 @@ contains
       integer :: i, j, n
       real(wp) :: a, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, chk, t1, t2, t3
 
-      !$acc data present(flw, aicen_init, freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn) &
-      !$acc& present(melttn, meltbn, congeln, snoicen, thxn, thx) &
-      !$acc& present(fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs) &
-      !$acc& present(meltt, meltb, congel, snoice, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, a, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, chk, t1, t2, t3)
          s1 = 0.0_wp
          s2 = 0.0_wp
@@ -206,7 +199,7 @@ contains
          chk = ((s1 + s2) + (s3 + s4)) + ((s5 + s6) + (s7 + s8)) + ((s9 + s10) + (s11 + s12)) + ((t1 + t2) + t3)
          if (.not. ieee_is_finite(chk)) ice_err(i, j) = ior(ice_err(i, j), ICE_ERR_NONFINITE)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_flux_merge_impl
 
    pure subroutine ice_save_init_impl(nx, ny, ncat, aicen, vicen, vsnon, Tsfcn, aice, &
@@ -221,7 +214,7 @@ contains
 
       integer :: i, j, n
 
-      !$acc data present(aicen, vicen, vsnon, Tsfcn, aice, aicen_init, vicen_init, vsnon_init, Tsfcn_init, aice_init)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx) local(n)
          aice_init(i, j) = aice(i, j)
          !$acc loop seq
@@ -232,7 +225,7 @@ contains
             Tsfcn_init(i, j, n) = Tsfcn(i, j, n)
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_save_init_impl
 
    pure subroutine ice_snap_thermo_impl(nx, ny, aice, vice, aice_th, vice_th)
@@ -244,12 +237,12 @@ contains
 
       integer :: i, j
 
-      !$acc data present(aice, vice, aice_th, vice_th)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx)
          aice_th(i, j) = aice(i, j)
          vice_th(i, j) = vice(i, j)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_snap_thermo_impl
 
 end module rdb_ice_flux

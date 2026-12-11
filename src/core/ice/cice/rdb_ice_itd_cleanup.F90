@@ -133,7 +133,7 @@ contains
 
    pure function bits_differ(x, ref) result(differ)
       !! `x` is not the bit pattern of `ref` (finite `x`, `ref`): different value or different sign of zero.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x, ref
       logical :: differ
 
@@ -144,7 +144,7 @@ contains
       !! Remove the snow of one category (packed column `trcr(ldt)`, first snow
       !! enthalpy at index `iqs`): `dfhocn += qsno*vsnon/nslyr/dt` per layer
       !! (negative), `dfresh += rhos*vsnon/dt`; the enthalpies and `vsnon` are zeroed.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nslyr, ldt, iqs
       real(wp), intent(in) :: dt, rhos
       real(wp), intent(inout) :: trcr(ldt)
@@ -166,7 +166,7 @@ contains
    pure subroutine itd_zap_snow_cell(i, j, n, nx, ny, ncat, nslyr, dt, rhos, vsnon, qsnon, dfresh, dfhocn)
       !! In-place twin of `itd_zap_snow` for category `n` of cell `(i, j)` of the
       !! SoA state `vsnon(nx,ny,ncat)`, `qsnon(nx,ny,ncat,nslyr)`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nslyr
       real(wp), intent(in) :: dt, rhos
@@ -193,7 +193,7 @@ contains
       !! return upstream's values (`aice0` raised by every removed area, `aice` the
       !! entry sum or 1 after a round-off scaling); `fresh`, `fsalt`, `fhocn` are
       !! incremented by the zap fluxes.  `ldt` is the leading extent of `trcrn`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: hin_max(0:ncat)
       real(wp), intent(in) :: dt, Tf, rhoi, rhos, Lfresh, cp_ice, hs_min, puny
@@ -351,7 +351,7 @@ contains
       !! and the true aggregates are written to `aice, vice, vsno, aice0 (i,j)`
       !! and the cell-mean tracers `Tsfc_c, qice_c, sice_c, qsno_c` (the packed
       !! order of `itd_aggregate_cell`).  See the module note for the errors.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       logical, value :: dorebin, limit_aice, do_aggregate
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
@@ -614,8 +614,7 @@ contains
       integer(int32), intent(inout) :: ierr(nx, ny)
       integer :: i, j
 
-      !$acc data present(hin_max, Tf, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0) &
-      !$acc& present(Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi)
          call ice_cleanup_itd_cell(i, j, nx, ny, ncat, nilyr, nslyr, hin_max, dt, Tf(i, j), rhoi, rhos, Lfresh, cp_ice, &
                                    hs_min, puny, area_min, mass_min, sref, dorebin, limit_aice, do_aggregate, &
@@ -623,7 +622,7 @@ contains
                                    aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c, &
                                    fresh, fsalt, fhocn, ierr)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine cleanup_itd_impl
 
 end module rdb_ice_itd_cleanup

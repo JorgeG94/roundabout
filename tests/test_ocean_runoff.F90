@@ -161,12 +161,12 @@ contains
       real(wp), allocatable, intent(inout) :: at(:, :)
       type(ocean_data_input_t), intent(inout) :: reader
 
-      !$acc enter data copyin(reader)
+      !$omp target enter data map(to: reader)
       call reader%enter_data()
-      !$acc enter data copyin(ms, sf)
+      !$omp target enter data map(to: ms, sf)
       call ms%enter_data()
       call sf%enter_data()
-      !$acc enter data copyin(at)
+      !$omp target enter data map(to: at)
    end subroutine map_all
 
    subroutine unmap_all(ms, sf, at, reader)
@@ -175,12 +175,12 @@ contains
       real(wp), allocatable, intent(inout) :: at(:, :)
       type(ocean_data_input_t), intent(inout) :: reader
 
-      !$acc exit data delete(at)
+      !$omp target exit data map(delete: at)
       call sf%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, sf)
+      !$omp target exit data map(delete: ms, sf)
       call reader%exit_data()
-      !$acc exit data delete(reader)
+      !$omp target exit data map(delete: reader)
    end subroutine unmap_all
 
    subroutine pull_state(ms, sf)
@@ -189,13 +189,13 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       integer :: it
 
-      !$acc update self(ms%h_layer)
+      !$omp target update from(ms%h_layer)
       do it = 1, size(ms%tracers)
          associate (cc => ms%tracers(it)%c)
-            !$acc update self(cc)
+            !$omp target update from(cc)
          end associate
       end do
-      !$acc update self(sf%fw_net, sf%Q_heat, sf%lrunoff, sf%frunoff, sf%q_fus_rof)
+      !$omp target update from(sf%fw_net, sf%Q_heat, sf%lrunoff, sf%frunoff, sf%q_fus_rof)
    end subroutine pull_state
 
    subroutine one_step(grid, ms, sf, ss, at, reader, df, t)
@@ -396,7 +396,7 @@ contains
       rn = 0.0_wp
       wet(NGHOST + 3, NGHOST + 2) = 0.0_wp
       wet(1, 1) = 0.0_wp
-      !$acc enter data copyin(wet, rn)
+      !$omp target enter data map(to: wet, rn)
 
       cases: block
          call runoff_land_count_impl(NX, NY, NGHOST, wet, rn, n)
@@ -404,25 +404,25 @@ contains
          if (allocated(error)) exit cases
 
          rn(NGHOST + 3, NGHOST + 2) = 1.0e-9_wp
-         !$acc update device(rn)
+         !$omp target update to(rn)
          call runoff_land_count_impl(NX, NY, NGHOST, wet, rn, n)
          call check(error, n == 1, "a tiny positive runoff on an owned land cell counts")
          if (allocated(error)) exit cases
 
          rn(1, 1) = 5.0_wp
          rn(NGHOST + 1, NGHOST + 1) = 7.0_wp
-         !$acc update device(rn)
+         !$omp target update to(rn)
          call runoff_land_count_impl(NX, NY, NGHOST, wet, rn, n)
          call check(error, n == 1, "a ghost land cell and a WET cell with runoff do not count")
          if (allocated(error)) exit cases
 
          wet(NGHOST + 2, NGHOST + 4) = 0.0_wp
          rn(NGHOST + 2, NGHOST + 4) = ieee_value(1.0_wp, ieee_quiet_nan)
-         !$acc update device(wet, rn)
+         !$omp target update to(wet, rn)
          call runoff_land_count_impl(NX, NY, NGHOST, wet, rn, n)
          call check(error, n == 2, "a NaN on an owned land cell counts")
       end block cases
-      !$acc exit data delete(wet, rn)
+      !$omp target exit data map(delete: wet, rn)
    end subroutine test_runoff_on_land_fatal
 
    ! -----------------------------------------------------------------
@@ -467,7 +467,7 @@ contains
       do n = 1, 4
          call ocean_data_input_update_all(reader, tq(n))
          call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, tq(n), wet_mask=ms%wet_mask)
-         !$acc update self(sf%lrunoff)
+         !$omp target update from(sf%lrunoff)
          call check(error, maxval(abs(sf%lrunoff(NGHOST + 1:NGHOST + NXP, NGHOST + 1:NGHOST + NYP) - want(n))) < 1.0e-15_wp, &
                     "cyclic linear blend (mid-record, year wrap, next period)")
          if (allocated(error)) exit
@@ -725,7 +725,7 @@ contains
       real(wp) :: m
 
       associate (ms => engine%state%multilayer, mt => engine%state%metrics, ng => engine%grid%nghost)
-         !$acc update self(ms%h_layer)
+         !$omp target update from(ms%h_layer)
          m = compute_total_h(ms%h_layer, mt%areaT, ng)*RHO_WATER
       end associate
    end function mass_now

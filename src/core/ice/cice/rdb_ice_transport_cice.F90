@@ -379,14 +379,14 @@ contains
          call this%rb%enter_data()
          call this%fw%enter_data()
       end if
-      !$acc enter data copyin(this%uE, this%vN)
+      !$omp target enter data map(to: this%uE, this%vN)
       this%mapped = .true.
    end subroutine tcw_enter_data
 
    subroutine tcw_exit_data(this)
       class(transport_cice_ws_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%uE, this%vN)
+      !$omp target exit data map(delete: this%uE, this%vN)
       if (this%remap) then
          call this%fw%exit_data()
          call this%rb%exit_data()
@@ -703,7 +703,7 @@ contains
 
       i = is
       j = js
-      !$acc serial present(ice_err)
+      !$acc serial
       ice_err(i, j) = ior(ice_err(i, j), bit)
       !$acc end serial
    end subroutine mark_first_cell
@@ -784,14 +784,14 @@ contains
       integer :: i, j
 
       nbad = 0
-      !$acc data present(u, v, uE, vN)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) reduce(+:nbad)
          uE(i, j) = u(i + 1, j)
          vN(i, j) = v(i, j + 1)
          if (.not. ieee_is_finite(uE(i, j))) nbad = nbad + 1
          if (.not. ieee_is_finite(vN(i, j))) nbad = nbad + 1
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine shift_faces
 
 end module rdb_ice_transport_cice

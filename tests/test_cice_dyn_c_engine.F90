@@ -367,17 +367,17 @@ contains
    subroutine pull_ice(engine)
       !! Device -> host of the component arrays the cases read.
       type(ocean_engine_t), intent(inout) :: engine
-      !$acc update self(engine%state%ice%u_ice, engine%state%ice%v_ice)
-      !$acc update self(engine%state%ice%tau_a_x, engine%state%ice%tau_a_y)
-      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$omp target update from(engine%state%ice%u_ice, engine%state%ice%v_ice)
+      !$omp target update from(engine%state%ice%tau_a_x, engine%state%ice%tau_a_y)
+      !$omp target update from(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
    end subroutine pull_ice
 
    subroutine pull_dync(engine)
       type(ocean_engine_t), intent(inout) :: engine
-      !$acc update self(engine%state%ice%dync%w%strocnxE, engine%state%ice%dync%w%strocnyN)
-      !$acc update self(engine%state%ice%dync%w%aiE, engine%state%ice%dync%w%aiN)
-      !$acc update self(engine%state%ice%dync%strocnT_x, engine%state%ice%dync%strocnT_y)
-      !$acc update self(engine%state%ice%dync%wE, engine%state%ice%dync%wN)
+      !$omp target update from(engine%state%ice%dync%w%strocnxE, engine%state%ice%dync%w%strocnyN)
+      !$omp target update from(engine%state%ice%dync%w%aiE, engine%state%ice%dync%w%aiN)
+      !$omp target update from(engine%state%ice%dync%strocnT_x, engine%state%ice%dync%strocnT_y)
+      !$omp target update from(engine%state%ice%dync%wE, engine%state%ice%dync%wN)
    end subroutine pull_dync
 
    ! ------------------------------------------------------------------
@@ -547,13 +547,13 @@ contains
             end do
          end do
          ! the slope goes into the top layer thickness (ssh = sum h - b)
-         !$acc update self(st%multilayer%h_layer)
+         !$omp target update from(st%multilayer%h_layer)
          do j = 1, ny
             do i = 1, nx
                st%multilayer%h_layer(i, j, nz) = st%multilayer%h_layer(i, j, nz) + dh(i, j)
             end do
          end do
-         !$acc update device(st%multilayer%h_layer)
+         !$omp target update to(st%multilayer%h_layer)
          g = st%ice%dync%p%c%gravit
          rhow = st%ice%dync%p%c%rhow
          cw = st%ice%dync%p%dyn%cdn_ocn
@@ -620,7 +620,7 @@ contains
          je = ng + gr%ny_phys
          st%multilayer%u_face_x_layer = UO
          st%multilayer%v_face_y_layer = VO
-         !$acc update device(st%multilayer%u_face_x_layer, st%multilayer%v_face_y_layer)
+         !$omp target update to(st%multilayer%u_face_x_layer, st%multilayer%v_face_y_layer)
          call ice_dyn_c_step(gr, st%metrics, st%coriolis_adv%f_corner, st%barotropic%b, st%ice_cgrid, &
                              st%ice, st%multilayer, st%bc, DT, err_summary=summ)
          call check(error, summ%mask == 0_int32, "step raised an error bit")
@@ -749,7 +749,7 @@ contains
          if (allocated(error)) return
          ! a NaN on an interior ice face
          st%ice%u_ice(ng + 8, ng + 5) = ieee_value(1.0_wp, ieee_quiet_nan)
-         !$acc update device(st%ice%u_ice)
+         !$omp target update to(st%ice%u_ice)
          call ice_dyn_c_step(gr, st%metrics, st%coriolis_adv%f_corner, st%barotropic%b, st%ice_cgrid, &
                              st%ice, st%multilayer, st%bc, DT, err_summary=summ)
          call check(error, iand(summ%mask, ICE_ERR_DYN_VEL) /= 0_int32, "a NaN velocity raises ICE_ERR_DYN_VEL")
@@ -774,9 +774,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             select case (en%rank)
             case (0)
@@ -872,7 +872,7 @@ contains
       call check(error, ok, "engine A failed after the checkpoint")
       if (allocated(error)) return
       call take_snapshot(ea, sa)
-      !$acc update self(ea%state%ice%u_ice)
+      !$omp target update from(ea%state%ice%u_ice)
       umax = maxval(abs(ea%state%ice%u_ice))
       call finish_engine(ea)
       call check(error, umax > 1.0e-6_wp, "the ice moves in the restart case")
@@ -940,7 +940,7 @@ contains
       call advance(engine, cfg, t, nsteps, ok)
       if (.not. ok) return
       call pull_ice(engine)
-      !$acc update self(engine%state%ice%vice, engine%state%ice%aice)
+      !$omp target update from(engine%state%ice%vice, engine%state%ice%aice)
       ng = engine%grid%nghost
       is = ng + 1
       ie = ng + engine%grid%nx_phys
@@ -1016,7 +1016,7 @@ contains
             end if
          end do
          call pull_ice(engine)
-         !$acc update self(st%ice%vice)
+         !$omp target update from(st%ice%vice)
          ng = gr%nghost
          is = ng + 1
          ie = ng + gr%nx_phys

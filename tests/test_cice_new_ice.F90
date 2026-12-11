@@ -181,11 +181,11 @@ contains
       ie(2, 1) = ICE_ERR_TBOT
       ie(3, 1) = ICE_ERR_REMAP_FALLBACK              ! counted, not fatal
       v_in = v
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target enter data map(to: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       call ice_new_ice_step(NX, 1, NC, NIL, 1, NX, 1, 1, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
                             a0, fr, fs, fz, ie)
-      !$acc update self(a, v, a0, fr, fs, fz, bank, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target update from(a, v, a0, fr, fs, fz, bank, ie)
+      !$omp target exit data map(delete: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       call check(error, ie(1, 1) == ICE_ERR_NONFINITE .and. bank(1, 1) == frz(1, 1)*DT .and. fz(1, 1) == 0.0_wp .and. &
                  all(v(1, 1, :) == v_in(1, 1, :)), "NaN enthalpy: bit set, bank kept, cell untouched")
       if (allocated(error)) return
@@ -520,11 +520,11 @@ contains
       c%q(1, 1, 4, 2) = -2.0e8_wp
       a1 = c%a; v1 = c%v; ts1 = c%ts; q1 = c%q; s1 = c%s; a01 = c%a0; fr1 = c%fr; fs1 = c%fs; fz1 = c%fz; ie1 = c%ie
       sal1 = c%sal
-      !$acc enter data copyin(a1, v1, ts1, q1, s1, sal1, a01, fr1, fs1, fz1, frz, bank, tf, ie1, wet)
+      !$omp target enter data map(to: a1, v1, ts1, q1, s1, sal1, a01, fr1, fs1, fz1, frz, bank, tf, ie1, wet)
       call ice_new_ice_step(1, 1, NC, 4, 1, 1, 1, 1, DT, p, hv, sal1, wet, frz, bank, tf, a1, v1, ts1, q1, s1, &
                             a01, fr1, fs1, fz1, ie1)
-      !$acc update self(fz1, bank)
-      !$acc exit data delete(a1, v1, ts1, q1, s1, sal1, a01, fr1, fs1, fz1, frz, bank, tf, ie1, wet)
+      !$omp target update from(fz1, bank)
+      !$omp target exit data map(delete: a1, v1, ts1, q1, s1, sal1, a01, fr1, fs1, fz1, frz, bank, tf, ie1, wet)
       call check(error, bank(1, 1) == 1.234e5_wp .and. fz1(1, 1) == 0.0_wp, "driver keeps the bank when frzmlt <= 0")
    end subroutine test_no_bank
 
@@ -547,11 +547,11 @@ contains
       bank = vol*p%c%rhoi*p%c%Lfresh                    ! J m-2 of cell
       frz = bank/DT
       wet(1, 1) = .false.; wet(2, 1) = .true.
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target enter data map(to: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       call ice_new_ice_step(NX, 1, NC, NIL, 1, NX, 1, 1, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
                             a0, fr, fs, fz, ie)
-      !$acc update self(a, v, ts, q, s, a0, fr, fs, fz, bank, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target update from(a, v, ts, q, s, a0, fr, fs, fz, bank, ie)
+      !$omp target exit data map(delete: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       call check(error, a(1, 1, 1) == 0.0_wp .and. v(1, 1, 1) == 0.0_wp .and. a0(1, 1) == 1.0_wp .and. &
                  fr(1, 1) == 0.0_wp .and. fz(1, 1) == 0.0_wp .and. bank(1, 1) == vol*p%c%rhoi*p%c%Lfresh, &
                  "dry cell: state untouched, bank retained")
@@ -987,11 +987,11 @@ contains
             if (frz(i, j) > 0.0_wp .and. ieh(i, j) == 0_int32) bankh(i, j) = 0.0_wp
          end do
       end do
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target enter data map(to: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       call ice_new_ice_step(NX, NY, NC, NIL, IS, IE_, JS, JE, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
                             a0, fr, fs, fz, ie)
-      !$acc update self(a, v, ts, q, s, a0, fr, fs, fz, bank, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target update from(a, v, ts, q, s, a0, fr, fs, fz, bank, ie)
+      !$omp target exit data map(delete: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       worst = 0.0_wp
       nspent = 0; nchg = 0; nring_bad = 0; nbank_bad = 0
       do j = 1, NY
@@ -1070,7 +1070,7 @@ contains
       bank = frz*DT
       fr = 0.0_wp; fs = 0.0_wp; fz = 0.0_wp; ie = 0_int32
       hv = 0.0_wp; hv(1) = HIN1
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target enter data map(to: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       call ice_new_ice_step(NX, NY, NC, NIL, 1, NX, 1, NY, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
                             a0, fr, fs, fz, ie)                                   ! warm-up
       t0 = wall_seconds()
@@ -1078,10 +1078,10 @@ contains
          call ice_new_ice_step(NX, NY, NC, NIL, 1, NX, 1, NY, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
                                a0, fr, fs, fz, ie)
       end do
-      !$acc wait
+      ! [acc->omp] dropped CUDA-graph wrapper: wait
       t1 = wall_seconds()
-      !$acc update self(a, v, ts, q, s, a0, fz, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$omp target update from(a, v, ts, q, s, a0, fz, ie)
+      !$omp target exit data map(delete: a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
       secs = (t1 - t0)/real(NREP, wp)
       write (output_unit, '(a,f9.3,a,es10.3,a,es10.3,a)') "  new ice driver sweep (512x512, ncat 5, nilyr 7): ", secs*1.0e3_wp, &
          " ms/sweep, ", real(NX*NY, wp)/secs, " cells/s, ", real(NX*NY*NC, wp)/secs, " cell-categories/s"

@@ -567,15 +567,15 @@ contains
          ierr_h(i) = ierr_l
       end do
 
-      !$acc enter data copyin(c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr) create(sh, lh, sx, sy, dt, dq)
+      !$omp target enter data map(to: c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr) map(alloc: sh, lh, sx, sy, dt, dq)
       do concurrent(i=1:N) local(ierr_l)
          ierr_l = 0_int32
          call ice_atm_boundary_ice(Tsf(i), potT(i), ua(i), va(i), ui(i), vi(i), wnd(i), 10.0_wp, 10.0_wp, Qa(i), &
                                    rho(i), c, atm, sh(i), lh(i), sx(i), sy(i), dt(i), dq(i), ierr_l)
          ierr(i) = ierr_l
       end do
-      !$acc update self(sh, lh, sx, sy, dt, dq, ierr)
-      !$acc exit data delete(c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr, sh, lh, sx, sy, dt, dq)
+      !$omp target update from(sh, lh, sx, sy, dt, dq, ierr)
+      !$omp target exit data map(delete: c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr, sh, lh, sx, sy, dt, dq)
 
       call check(error, all(ierr == 0_int32) .and. all(ierr_h == 0_int32), "no error bits")
       if (allocated(error)) return
@@ -670,7 +670,7 @@ contains
       dq = 0.0_wp
       ierr = 0_int32
 
-      !$acc enter data copyin(c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr) create(sh, lh, sx, sy, dt, dq)
+      !$omp target enter data map(to: c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr) map(alloc: sh, lh, sx, sy, dt, dq)
       call sweep_impl(NX, NY, NC, 1, NX, 1, NY, c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, sh, lh, sx, sy, dt, dq, ierr)
       t0 = wall_seconds()
       do k = 1, NREP
@@ -678,8 +678,8 @@ contains
                          ierr)
       end do
       t1 = wall_seconds()
-      !$acc update self(sh, lh, sx, sy, dt, dq, ierr)
-      !$acc exit data delete(c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr, sh, lh, sx, sy, dt, dq)
+      !$omp target update from(sh, lh, sx, sy, dt, dq, ierr)
+      !$omp target exit data map(delete: c, atm, Tsf, potT, ua, va, ui, vi, wnd, Qa, rho, ierr, sh, lh, sx, sy, dt, dq)
       secs = (t1 - t0)
       write (output_unit, '(a,f12.4,a,es11.3,a)') "atmo driver sweep: ", secs/real(NREP, wp)*1.0e3_wp, " ms/sweep, ", &
          real(NX*NY*NC, wp)*real(NREP, wp)/secs, " cell-categories/s"

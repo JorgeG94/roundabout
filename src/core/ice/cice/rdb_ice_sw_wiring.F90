@@ -66,13 +66,13 @@ contains
          call ice_sw_wiring_cleanup()
       end if
       allocate (sswabs_zero(nx, ny, ncat, nslyr), source=0.0_wp)
-      !$acc enter data copyin(sswabs_zero)
+      !$omp target enter data map(to: sswabs_zero)
    end subroutine ice_sw_wiring_workspace_ensure
 
    subroutine ice_sw_wiring_cleanup()
       !! Release the device copy and the array.
       if (allocated(sswabs_zero)) then
-         !$acc exit data delete(sswabs_zero)
+         !$omp target exit data map(delete: sswabs_zero)
          deallocate (sswabs_zero)
       end if
    end subroutine ice_sw_wiring_cleanup
@@ -83,7 +83,7 @@ contains
 
       ok = allocated(sswabs_zero)
       if (.not. ok) return
-      !$acc update self(sswabs_zero)
+      !$omp target update from(sswabs_zero)
       ok = all(sswabs_zero == 0.0_wp)
    end function ice_sw_wiring_zero_snow_ok
 
@@ -100,7 +100,7 @@ contains
       integer :: i, j, n
       real(wp) :: a, s
 
-      !$acc data present(aicen_init, fswthrun, fswabsn, fswthru, fswthru_vis)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, a, s)
          s = 0.0_wp
          do n = 1, ncat
@@ -110,7 +110,7 @@ contains
          fswthru(i, j) = fswthru(i, j) + s
          fswthru_vis(i, j) = fswthru_vis(i, j) + s
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_sw_thru_merge_impl
 
    subroutine ice_step_sw_therm1(rad, swp, nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p, sw_redist, zlvl, zlvs, &

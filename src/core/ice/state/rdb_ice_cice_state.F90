@@ -284,13 +284,13 @@ contains
       !! arrays only.  Restart reads and seeding land on the host first.
       type(ice_cice_state_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%p)
-      !$acc enter data copyin(this%aicen, this%vicen, this%vsnon, this%Tsfcn)
-      !$acc enter data copyin(this%qicen, this%sicen, this%qsnon)
-      !$acc enter data copyin(this%aice0, this%aice, this%vice, this%vsno)
-      !$acc enter data copyin(this%hin_max, this%ice_err)
-      !$acc enter data copyin(this%aice_init, this%aicen_init, this%vicen_init)
-      !$acc enter data copyin(this%vsnon_init, this%Tsfcn_init)
+      !$omp target enter data map(to: this%p)
+      !$omp target enter data map(to: this%aicen, this%vicen, this%vsnon, this%Tsfcn)
+      !$omp target enter data map(to: this%qicen, this%sicen, this%qsnon)
+      !$omp target enter data map(to: this%aice0, this%aice, this%vice, this%vsno)
+      !$omp target enter data map(to: this%hin_max, this%ice_err)
+      !$omp target enter data map(to: this%aice_init, this%aicen_init, this%vicen_init)
+      !$omp target enter data map(to: this%vsnon_init, this%Tsfcn_init)
       this%mapped = .true.
    end subroutine cice_state_enter_data_impl
 
@@ -308,13 +308,13 @@ contains
       !! inspection and the restart write read the host copy); `delete` the rest.
       type(ice_cice_state_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data copyout(this%aicen, this%vicen, this%vsnon, this%Tsfcn)
-      !$acc exit data copyout(this%qicen, this%sicen, this%qsnon)
-      !$acc exit data copyout(this%aice0, this%aice, this%vice, this%vsno)
-      !$acc exit data delete(this%hin_max, this%ice_err)
-      !$acc exit data delete(this%aice_init, this%aicen_init, this%vicen_init)
-      !$acc exit data delete(this%vsnon_init, this%Tsfcn_init)
-      !$acc exit data delete(this%p)
+      !$omp target exit data map(from: this%aicen, this%vicen, this%vsnon, this%Tsfcn)
+      !$omp target exit data map(from: this%qicen, this%sicen, this%qsnon)
+      !$omp target exit data map(from: this%aice0, this%aice, this%vice, this%vsno)
+      !$omp target exit data map(delete: this%hin_max, this%ice_err)
+      !$omp target exit data map(delete: this%aice_init, this%aicen_init, this%vicen_init)
+      !$omp target exit data map(delete: this%vsnon_init, this%Tsfcn_init)
+      !$omp target exit data map(delete: this%p)
       this%mapped = .false.
    end subroutine cice_state_exit_data_impl
 
@@ -408,9 +408,9 @@ contains
       this%aice0 = max(1.0_wp - aice_in, 0.0_wp)
       this%ice_err = 0_int32
       if (this%mapped) then
-         !$acc update device(this%aicen, this%vicen, this%vsnon, this%Tsfcn)
-         !$acc update device(this%qicen, this%sicen, this%qsnon)
-         !$acc update device(this%aice0, this%aice, this%vice, this%vsno, this%ice_err)
+         !$omp target update to(this%aicen, this%vicen, this%vsnon, this%Tsfcn)
+         !$omp target update to(this%qicen, this%sicen, this%qsnon)
+         !$omp target update to(this%aice0, this%aice, this%vice, this%vsno, this%ice_err)
       end if
    end subroutine ice_state_seed_uniform
 

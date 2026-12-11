@@ -1127,7 +1127,7 @@ contains
    pure subroutine chain(i, hi, Tsfc, Tl, Sl, c, xo, ierr)
       !! One column through the whole BL99 setup: profile -> conductivity ->
       !! matrix -> solve.  Used by the host reference and the device kernel.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i
       real(wp), intent(in) :: hi, Tsfc
       real(wp), intent(in) :: Tl(4), Sl(4)
@@ -1183,13 +1183,13 @@ contains
       xd = 0.0_wp
       ierr = 0_int32
 
-      !$acc enter data copyin(c, hi, Tsfc, S, T, ierr) create(xd)
+      !$omp target enter data map(to: c, hi, Tsfc, S, T, ierr) map(alloc: xd)
       do concurrent(i=1:N) local(ierr_l)
          call chain(i, hi(i), Tsfc(i), T(:, i), S(:, i), c, xd(:, i), ierr_l)
          ierr(i) = ierr_l
       end do
-      !$acc update self(xd, ierr)
-      !$acc exit data delete(c, hi, Tsfc, S, T, ierr, xd)
+      !$omp target update from(xd, ierr)
+      !$omp target exit data map(delete: c, hi, Tsfc, S, T, ierr, xd)
 
       call check(error, all(ierr == 0_int32) .and. all(ierr_h == 0_int32), "no error bits")
       if (allocated(error)) return

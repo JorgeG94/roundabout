@@ -41,7 +41,7 @@ contains
       !! `rdb_ice_snow%ice_snowfall_ocean_share` instead of being added
       !! as orphan snow (which would trip `rdb_ice_transport`'s
       !! fail-loud `mca_snow > 0` where `mca_ice <= 0` reduction).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first -- decl-order).
       real(wp), intent(inout) :: m_lay(0:nk)
@@ -65,7 +65,7 @@ contains
       !! `m_freeze = -bmelt/(enth_ocean - enth_freeze)`, mass-weighted
       !! mix of the bottom layer's enthalpy + salinity, `bmelt` reset
       !! to 0.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(inout) :: m_lay(0:nk)
@@ -112,7 +112,7 @@ contains
       !! takes `m_melt = melt_left/(enth_fr - enthalpy)`; any leftover melt energy (all layers exhausted)
       !! drains to `heat_to_ocn`.  Snow/pond-free path: `tmelt` is assumed already >= 0 on entry (the
       !! caller folds any negative top-melt into `bmelt` upstream).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(inout) :: m_lay(0:nk)
@@ -169,7 +169,7 @@ contains
       !! Bottom melt peel (Winton 2000; Hunke et al. 2015 melt-energy accounting).  Same peel as
       !! `ice_top_melt_peel` but from k=nk down to k=0.  The separate `ablation` return is dropped (it is
       !! `h2o_ice_to_ocn` restricted to this call).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(inout) :: m_lay(0:nk)
@@ -234,7 +234,7 @@ contains
       !! two-pointer drain loop follows the CICE-family/prototype branch
       !! order exactly, including the
       !! `(m_ice_avg - mlay_new(k2) > src_m(k1)) .or. (k2 == nk)` test.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(inout) :: m_lay(0:nk)
@@ -336,7 +336,7 @@ contains
       !! (<= -L_f ~ -3.34e5 J/kg) is far more negative than near-freezing seawater, so the new ice is too
       !! COLD; `S_snow == 0` means it is too FRESH.  `snow_to_ice` is diagnostic-only: flooding exchanges
       !! NOTHING with the ocean ("There are no further heat or mass losses or gains by the ice+snow").
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(inout) :: m_lay(0:nk)

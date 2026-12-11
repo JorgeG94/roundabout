@@ -354,27 +354,27 @@ contains
    subroutine work_enter_data(this)
       !! Map every array to the device (`copyin`: the zero state).
       class(ice_evp_c_work_t), intent(inout) :: this
-      !$acc enter data copyin(this%stresspT, this%stressmT, this%zetax2T, this%etax2T, this%stress12U)
-      !$acc enter data copyin(this%iceEmask, this%iceNmask, this%tmass, this%tmphm, this%iceTmask, this%iceUmask, this%imask)
-      !$acc enter data copyin(this%u2, this%v2)
-      !$acc enter data copyin(this%strength, this%strengthU, this%aiE, this%aiN, this%emassdti, this%nmassdti)
-      !$acc enter data copyin(this%fmE, this%fmN, this%forcexE, this%forceyN, this%uinit, this%vinit)
-      !$acc enter data copyin(this%uvelN, this%vvelE, this%uvelU, this%vvelU, this%shearU, this%deltaU)
-      !$acc enter data copyin(this%strintxE, this%strintyN, this%divu, this%shear, this%vort)
-      !$acc enter data copyin(this%rdg_conv, this%rdg_shear, this%strocnxE, this%strocnyN)
+      !$omp target enter data map(to: this%stresspT, this%stressmT, this%zetax2T, this%etax2T, this%stress12U)
+      !$omp target enter data map(to: this%iceEmask, this%iceNmask, this%tmass, this%tmphm, this%iceTmask, this%iceUmask, this%imask)
+      !$omp target enter data map(to: this%u2, this%v2)
+      !$omp target enter data map(to: this%strength, this%strengthU, this%aiE, this%aiN, this%emassdti, this%nmassdti)
+      !$omp target enter data map(to: this%fmE, this%fmN, this%forcexE, this%forceyN, this%uinit, this%vinit)
+      !$omp target enter data map(to: this%uvelN, this%vvelE, this%uvelU, this%vvelU, this%shearU, this%deltaU)
+      !$omp target enter data map(to: this%strintxE, this%strintyN, this%divu, this%shear, this%vort)
+      !$omp target enter data map(to: this%rdg_conv, this%rdg_shear, this%strocnxE, this%strocnyN)
       this%mapped = .true.
    end subroutine work_enter_data
 
    subroutine work_exit_data(this)
       class(ice_evp_c_work_t), intent(inout) :: this
-      !$acc exit data delete(this%stresspT, this%stressmT, this%zetax2T, this%etax2T, this%stress12U)
-      !$acc exit data delete(this%iceEmask, this%iceNmask, this%tmass, this%tmphm, this%iceTmask, this%iceUmask, this%imask)
-      !$acc exit data delete(this%u2, this%v2)
-      !$acc exit data delete(this%strength, this%strengthU, this%aiE, this%aiN, this%emassdti, this%nmassdti)
-      !$acc exit data delete(this%fmE, this%fmN, this%forcexE, this%forceyN, this%uinit, this%vinit)
-      !$acc exit data delete(this%uvelN, this%vvelE, this%uvelU, this%vvelU, this%shearU, this%deltaU)
-      !$acc exit data delete(this%strintxE, this%strintyN, this%divu, this%shear, this%vort)
-      !$acc exit data delete(this%rdg_conv, this%rdg_shear, this%strocnxE, this%strocnyN)
+      !$omp target exit data map(delete: this%stresspT, this%stressmT, this%zetax2T, this%etax2T, this%stress12U)
+      !$omp target exit data map(delete: this%iceEmask, this%iceNmask, this%tmass, this%tmphm, this%iceTmask, this%iceUmask, this%imask)
+      !$omp target exit data map(delete: this%u2, this%v2)
+      !$omp target exit data map(delete: this%strength, this%strengthU, this%aiE, this%aiN, this%emassdti, this%nmassdti)
+      !$omp target exit data map(delete: this%fmE, this%fmN, this%forcexE, this%forceyN, this%uinit, this%vinit)
+      !$omp target exit data map(delete: this%uvelN, this%vvelE, this%uvelU, this%vvelU, this%shearU, this%deltaU)
+      !$omp target exit data map(delete: this%strintxE, this%strintyN, this%divu, this%shear, this%vort)
+      !$omp target exit data map(delete: this%rdg_conv, this%rdg_shear, this%strocnxE, this%strocnyN)
       this%mapped = .false.
    end subroutine work_exit_data
 
@@ -443,7 +443,7 @@ contains
 
    pure function prep_cell_mass(hm, vice, vsno, rhoi, rhos) result(m)
       !! Ice + snow mass of a T cell (0 on land).  ONE text for `prep_tmass_impl` and the face fraction.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hm, vice, vsno, rhoi, rhos
       real(wp) :: m
 
@@ -457,7 +457,7 @@ contains
    pure function prep_face_mean(w1, w2, q1, q2) result(q)
       !! The two-point masked, area-weighted mean of the T cells either side of a face (0 when both
       !! weights are 0).  ONE text for the dynamics' face preparation and the face fraction.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: w1, w2, q1, q2
       real(wp) :: q, wt
 
@@ -468,7 +468,7 @@ contains
 
    pure function prep_face_has_ice(open_mask, a, m, amin, mmin) result(ice)
       !! The face carries ice: open face, concentration above `amin`, mass above `mmin`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: open_mask, a, m, amin, mmin
       logical :: ice
 

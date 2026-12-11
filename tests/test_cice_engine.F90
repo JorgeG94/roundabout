@@ -337,11 +337,11 @@ contains
    subroutine pull_cice(engine)
       !! Device -> host of the component arrays the cases read.
       type(ocean_engine_t), intent(inout) :: engine
-      !$acc update self(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
-      !$acc update self(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%vsno)
-      !$acc update self(engine%state%ice%cice%aice0, engine%state%ice%cice%aice_init, engine%state%ice%cice%ice_err)
-      !$acc update self(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno, engine%state%ice%aice0)
-      !$acc update self(engine%state%icec%flux%dardg1dt, engine%state%icec%work%niter)
+      !$omp target update from(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
+      !$omp target update from(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%vsno)
+      !$omp target update from(engine%state%ice%cice%aice0, engine%state%ice%cice%aice_init, engine%state%ice%cice%ice_err)
+      !$omp target update from(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno, engine%state%ice%aice0)
+      !$omp target update from(engine%state%icec%flux%dardg1dt, engine%state%icec%work%niter)
    end subroutine pull_cice
 
    function rho0_cp(engine) result(r)
@@ -411,9 +411,9 @@ contains
          if (.not. ok) return
          call pull_cice(engine)
          associate (c => engine%state%ice%cice, f => engine%state%icec%flux)
-            !$acc update self(f%fresh, f%fsalt, f%fhocn, f%fswthru)
-            !$acc update self(engine%state%ice%frazil_heat, engine%state%ice%frzmlt)
-            !$acc update self(engine%state%icec%oin%sss_ocn)
+            !$omp target update from(f%fresh, f%fsalt, f%fhocn, f%fswthru)
+            !$omp target update from(engine%state%ice%frazil_heat, engine%state%ice%frzmlt)
+            !$omp target update from(engine%state%icec%oin%sss_ocn)
             hext = 0.0_wp
             do j = js, je
                do i = is, ie
@@ -929,7 +929,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       ng = engine%grid%nghost
       nxp = engine%grid%nx_phys
       associate (c => engine%state%ice%cice)
-         !$acc update self(c%aicen, c%vicen, c%vsnon, c%aice0)
+         !$omp target update from(c%aicen, c%vicen, c%vsnon, c%aice0)
          do j = 1, c%ny
             do i = 1, c%nx
                ix = 1 + modulo(i - ng - 1 - k, nxp)
@@ -942,7 +942,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
                c%aice0(i, j) = 1.0_wp - sum(c%aicen(i, j, :))
             end do
          end do
-         !$acc update device(c%aicen, c%vicen, c%vsnon, c%aice0)
+         !$omp target update to(c%aicen, c%vicen, c%vsnon, c%aice0)
       end associate
       call ice_cice_post_enter(engine%state)
    end subroutine apply_shifted_feature
@@ -1021,7 +1021,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       if (.not. allocated(error)) then
          call take_snapshot(ea, sa)
          call take_snapshot(eb, sb)
-         !$acc update self(ea%state%ice%u_ice)
+         !$omp target update from(ea%state%ice%u_ice)
          umax = maxval(abs(ea%state%ice%u_ice))
          call check(error, umax > 1.0e-7_wp, "the ice moves in the equivariance case")
          if (.not. allocated(error)) call compare_shifted(error, sa, sb, k, ea%grid%nghost, ea%grid%nx_phys, trim(label))
@@ -1072,7 +1072,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       do n = 1, 5
          call one_step(engine, cfg, t, ok)
          if (.not. ok) exit
-         !$acc update self(engine%state%icec%flux%fhocn)
+         !$omp target update from(engine%state%icec%flux%fhocn)
          do j = ng + 1, ng + engine%grid%ny_phys
             do i = ng + 1, ng + engine%grid%nx_phys
                taken = taken - engine%state%icec%flux%fhocn(i, j)*DT*engine%state%metrics%areaT(i, j)
@@ -1205,7 +1205,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       call advance(ea, cfg, t, 3, ok)
       call check(error, ok, "3 ice-free steps")
       if (.not. allocated(error)) then
-         !$acc update self(ea%state%surface_stress%tau_x, ea%state%surface_stress%tau_y)
+         !$omp target update from(ea%state%surface_stress%tau_x, ea%state%surface_stress%tau_y)
          ng = ea%grid%nghost
          dx = 0.0_wp
          dy = 0.0_wp
@@ -1227,8 +1227,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       call advance(eb, cfg, t, 3, ok)
       call check(error, ok, "3 ice-covered steps")
       if (.not. allocated(error)) then
-         !$acc update self(eb%state%surface_stress%tau_x, eb%state%ice%tau_a_x, eb%state%ice%dync%w%strocnxE)
-         !$acc update self(eb%state%ice%dync%w%aiE, eb%state%metrics%wet_u)
+         !$omp target update from(eb%state%surface_stress%tau_x, eb%state%ice%tau_a_x, eb%state%ice%dync%w%strocnxE)
+         !$omp target update from(eb%state%ice%dync%w%aiE, eb%state%metrics%wet_u)
          ng = eb%grid%nghost
          dmax = 0.0_wp
          do j = ng + 1, ng + eb%grid%ny_phys
@@ -1284,7 +1284,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       if (.not. ok) return
       call ocean_state_restart_write(e%state, e%grid, e%decomp, FN, t, 4, ierr=ierr)
       ok = ierr == OCEAN_STATUS_OK
-      !$acc update self(e%state%ice%part_size, e%state%ice%m_ice, e%state%ice%m_snow)
+      !$omp target update from(e%state%ice%part_size, e%state%ice%m_ice, e%state%ice%m_snow)
       ng = e%grid%nghost
       do c = 1, ncat
          do j = ng + 1, ng + e%grid%ny_phys
@@ -1361,9 +1361,9 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             if (snap%n >= MAXF) error stop "test_cice_engine: raise MAXF"
             snap%n = snap%n + 1
@@ -1469,7 +1469,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       call check(error, ok, "engine A failed after the checkpoint")
       if (allocated(error)) return
       call take_snapshot(ea, sa)
-      !$acc update self(ea%state%ice%u_ice)
+      !$omp target update from(ea%state%ice%u_ice)
       umax = maxval(abs(ea%state%ice%u_ice))
       call finish_engine(ea)
       call check(error, umax > 1.0e-7_wp, "the ice moves in the restart case")

@@ -190,7 +190,7 @@ contains
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(out) :: eta(:, :)
       integer :: i, j, k
-      !$acc update self(engine%state%multilayer%h_layer, engine%state%barotropic%b)
+      !$omp target update from(engine%state%multilayer%h_layer, engine%state%barotropic%b)
       do j = 1, engine%grid%ny_total
          do i = 1, engine%grid%nx_total
             eta(i, j) = -engine%state%barotropic%b(i, j)

@@ -251,25 +251,25 @@ contains
       !! Map every array to the device (current host values).
       type(fx_t), intent(inout) :: fx
       call fx%w%enter_data()
-      !$acc enter data copyin(fx%dxE, fx%dyE, fx%dxN, fx%dyN, fx%dxU, fx%dyU, fx%dxT, fx%dyT)
-      !$acc enter data copyin(fx%uarea, fx%tarea, fx%tarear, fx%earea, fx%narea, fx%earear, fx%narear)
-      !$acc enter data copyin(fx%rdxN, fx%rdxNr, fx%rdyE, fx%rdyEr, fx%epm, fx%npm, fx%uvm, fx%hm)
-      !$acc enter data copyin(fx%aice, fx%vice, fx%vsno, fx%aice_init, fx%aice0, fx%aicen, fx%vicen)
-      !$acc enter data copyin(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
-      !$acc enter data copyin(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
-      !$acc enter data copyin(fx%p)
+      !$omp target enter data map(to: fx%dxE, fx%dyE, fx%dxN, fx%dyN, fx%dxU, fx%dyU, fx%dxT, fx%dyT)
+      !$omp target enter data map(to: fx%uarea, fx%tarea, fx%tarear, fx%earea, fx%narea, fx%earear, fx%narear)
+      !$omp target enter data map(to: fx%rdxN, fx%rdxNr, fx%rdyE, fx%rdyEr, fx%epm, fx%npm, fx%uvm, fx%hm)
+      !$omp target enter data map(to: fx%aice, fx%vice, fx%vsno, fx%aice_init, fx%aice0, fx%aicen, fx%vicen)
+      !$omp target enter data map(to: fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$omp target enter data map(to: fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
+      !$omp target enter data map(to: fx%p)
       fx%mapped = .true.
    end subroutine fx_map
 
    subroutine fx_unmap(fx)
       type(fx_t), intent(inout) :: fx
-      !$acc exit data delete(fx%dxE, fx%dyE, fx%dxN, fx%dyN, fx%dxU, fx%dyU, fx%dxT, fx%dyT)
-      !$acc exit data delete(fx%uarea, fx%tarea, fx%tarear, fx%earea, fx%narea, fx%earear, fx%narear)
-      !$acc exit data delete(fx%rdxN, fx%rdxNr, fx%rdyE, fx%rdyEr, fx%epm, fx%npm, fx%uvm, fx%hm)
-      !$acc exit data delete(fx%aice, fx%vice, fx%vsno, fx%aice_init, fx%aice0, fx%aicen, fx%vicen)
-      !$acc exit data delete(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
-      !$acc exit data delete(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
-      !$acc exit data delete(fx%p)
+      !$omp target exit data map(delete: fx%dxE, fx%dyE, fx%dxN, fx%dyN, fx%dxU, fx%dyU, fx%dxT, fx%dyT)
+      !$omp target exit data map(delete: fx%uarea, fx%tarea, fx%tarear, fx%earea, fx%narea, fx%earear, fx%narear)
+      !$omp target exit data map(delete: fx%rdxN, fx%rdxNr, fx%rdyE, fx%rdyEr, fx%epm, fx%npm, fx%uvm, fx%hm)
+      !$omp target exit data map(delete: fx%aice, fx%vice, fx%vsno, fx%aice_init, fx%aice0, fx%aicen, fx%vicen)
+      !$omp target exit data map(delete: fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$omp target exit data map(delete: fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
+      !$omp target exit data map(delete: fx%p)
       call fx%w%exit_data()
       fx%mapped = .false.
    end subroutine fx_unmap
@@ -277,29 +277,29 @@ contains
    subroutine fx_push_in(fx)
       !! Host -> device: the inputs and the velocity.
       type(fx_t), intent(inout) :: fx
-      !$acc update device(fx%aice, fx%vice, fx%vsno, fx%aice_init, fx%aice0, fx%aicen, fx%vicen)
-      !$acc update device(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
-      !$acc update device(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
+      !$omp target update to(fx%aice, fx%vice, fx%vsno, fx%aice_init, fx%aice0, fx%aicen, fx%vicen)
+      !$omp target update to(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$omp target update to(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
    end subroutine fx_push_in
 
    subroutine fx_push_w(fx)
       !! Host -> device: the persistent state and masks of the work type.
       type(fx_t), intent(inout) :: fx
-      !$acc update device(fx%w%stresspT, fx%w%stressmT, fx%w%zetax2T, fx%w%etax2T, fx%w%stress12U)
-      !$acc update device(fx%w%iceEmask, fx%w%iceNmask, fx%w%strength, fx%w%strengthU)
+      !$omp target update to(fx%w%stresspT, fx%w%stressmT, fx%w%zetax2T, fx%w%etax2T, fx%w%stress12U)
+      !$omp target update to(fx%w%iceEmask, fx%w%iceNmask, fx%w%strength, fx%w%strengthU)
    end subroutine fx_push_w
 
    subroutine fx_pull(fx)
       !! Device -> host: everything a test inspects.
       type(fx_t), intent(inout) :: fx
-      !$acc update self(fx%u, fx%v, fx%ice_err)
-      !$acc update self(fx%w%stresspT, fx%w%stressmT, fx%w%zetax2T, fx%w%etax2T, fx%w%stress12U)
-      !$acc update self(fx%w%iceEmask, fx%w%iceNmask, fx%w%tmass, fx%w%tmphm, fx%w%iceTmask, fx%w%iceUmask, fx%w%imask)
-      !$acc update self(fx%w%strength, fx%w%strengthU, fx%w%aiE, fx%w%aiN, fx%w%emassdti, fx%w%nmassdti)
-      !$acc update self(fx%w%fmE, fx%w%fmN, fx%w%forcexE, fx%w%forceyN, fx%w%uinit, fx%w%vinit)
-      !$acc update self(fx%w%uvelN, fx%w%vvelE, fx%w%uvelU, fx%w%vvelU, fx%w%shearU, fx%w%deltaU)
-      !$acc update self(fx%w%strintxE, fx%w%strintyN, fx%w%divu, fx%w%shear, fx%w%vort)
-      !$acc update self(fx%w%rdg_conv, fx%w%rdg_shear, fx%w%strocnxE, fx%w%strocnyN)
+      !$omp target update from(fx%u, fx%v, fx%ice_err)
+      !$omp target update from(fx%w%stresspT, fx%w%stressmT, fx%w%zetax2T, fx%w%etax2T, fx%w%stress12U)
+      !$omp target update from(fx%w%iceEmask, fx%w%iceNmask, fx%w%tmass, fx%w%tmphm, fx%w%iceTmask, fx%w%iceUmask, fx%w%imask)
+      !$omp target update from(fx%w%strength, fx%w%strengthU, fx%w%aiE, fx%w%aiN, fx%w%emassdti, fx%w%nmassdti)
+      !$omp target update from(fx%w%fmE, fx%w%fmN, fx%w%forcexE, fx%w%forceyN, fx%w%uinit, fx%w%vinit)
+      !$omp target update from(fx%w%uvelN, fx%w%vvelE, fx%w%uvelU, fx%w%vvelU, fx%w%shearU, fx%w%deltaU)
+      !$omp target update from(fx%w%strintxE, fx%w%strintyN, fx%w%divu, fx%w%shear, fx%w%vort)
+      !$omp target update from(fx%w%rdg_conv, fx%w%rdg_shear, fx%w%strocnxE, fx%w%strocnyN)
    end subroutine fx_pull
 
    subroutine fx_destroy(fx)
@@ -385,10 +385,10 @@ contains
       !! Overwrite the strength after `fx_prep` (uniform `pval` on the ice mask).
       type(fx_t), intent(inout) :: fx
       real(wp), intent(in) :: pval
-      !$acc update self(fx%w%iceTmask)
+      !$omp target update from(fx%w%iceTmask)
       fx%w%strength = 0.0_wp
       where (fx%w%iceTmask) fx%w%strength = pval
-      !$acc update device(fx%w%strength)
+      !$omp target update to(fx%w%strength)
    end subroutine fx_set_strength
 
    subroutine fx_strength_u(fx)
@@ -407,7 +407,7 @@ contains
                                                       + w3*fx%w%strength(i, j + 1) + w4*fx%w%strength(i + 1, j + 1))/wt
          end do
       end do
-      !$acc update device(fx%w%strengthU)
+      !$omp target update to(fx%w%strengthU)
    end subroutine fx_strength_u
 
    subroutine near(error, got, want, rtol, atol, msg)
@@ -2181,13 +2181,13 @@ contains
          fx%w%iceEmask = .true.; fx%w%iceNmask = .true.
          call fx_map(fx)
          call fx_step(fx, .false., .false.)                 ! warm-up
-         !$acc update self(fx%ice_err(1:1, 1:1))
+         !$omp target update from(fx%ice_err(1:1, 1:1))
          nrep = 3
          c0 = wall_seconds()
          do irep = 1, nrep
             call fx_step(fx, .false., .false.)
          end do
-         !$acc update self(fx%ice_err(1:1, 1:1))            ! synchronise (one element: no bulk transfer in the timing)
+         !$omp target update from(fx%ice_err(1:1, 1:1))            ! synchronise (one element: no bulk transfer in the timing)
          c1 = wall_seconds()
          call fx_pull(fx)
          tstep = (c1 - c0)/real(nrep, wp)

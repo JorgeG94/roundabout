@@ -80,7 +80,7 @@ contains
       !! See the module header.  `zqin`/`zqsn` [J/m3] are updated in place only
       !! where the profile repairs them; `zTin`, `zTsn`, `Tmlts` are outputs;
       !! `zSin(1:nilyr)` the prescribed layer salinities [ppt].
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: aicen, vicen, vsnon
       integer, intent(in) :: nilyr, nslyr
       type(ice_constants_t), intent(in) :: c

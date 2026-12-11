@@ -351,23 +351,23 @@ contains
    subroutine ice_cgrid_metrics_enter_data(this)
       !! Map every component array to the device (`copyin`).
       class(ice_cgrid_metrics_t), intent(inout) :: this
-      !$acc enter data copyin(this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
-      !$acc enter data copyin(this%uarea, this%earea, this%narea, this%earear, this%narear)
-      !$acc enter data copyin(this%HTE, this%HTN)
-      !$acc enter data copyin(this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
-      !$acc enter data copyin(this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
-      !$acc enter data copyin(this%epm, this%npm, this%uvm)
+      !$omp target enter data map(to: this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
+      !$omp target enter data map(to: this%uarea, this%earea, this%narea, this%earear, this%narear)
+      !$omp target enter data map(to: this%HTE, this%HTN)
+      !$omp target enter data map(to: this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
+      !$omp target enter data map(to: this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
+      !$omp target enter data map(to: this%epm, this%npm, this%uvm)
       this%mapped = .true.
    end subroutine ice_cgrid_metrics_enter_data
 
    subroutine ice_cgrid_metrics_exit_data(this)
       class(ice_cgrid_metrics_t), intent(inout) :: this
-      !$acc exit data delete(this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
-      !$acc exit data delete(this%uarea, this%earea, this%narea, this%earear, this%narear)
-      !$acc exit data delete(this%HTE, this%HTN)
-      !$acc exit data delete(this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
-      !$acc exit data delete(this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
-      !$acc exit data delete(this%epm, this%npm, this%uvm)
+      !$omp target exit data map(delete: this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
+      !$omp target exit data map(delete: this%uarea, this%earea, this%narea, this%earear, this%narear)
+      !$omp target exit data map(delete: this%HTE, this%HTN)
+      !$omp target exit data map(delete: this%dxT, this%dyT, this%tarea, this%tarear, this%hm)
+      !$omp target exit data map(delete: this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
+      !$omp target exit data map(delete: this%epm, this%npm, this%uvm)
       this%mapped = .false.
    end subroutine ice_cgrid_metrics_exit_data
 

@@ -119,7 +119,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_surface_flux_t), intent(inout) :: sf
 
-      !$acc enter data copyin(ms, sf)
+      !$omp target enter data map(to: ms, sf)
       call ms%enter_data()
       call sf%enter_data()
    end subroutine map_all
@@ -130,7 +130,7 @@ contains
 
       call sf%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, sf)
+      !$omp target exit data map(delete: ms, sf)
    end subroutine unmap_all
 
    pure function samp(step, i, j, base, slope) result(v)
@@ -172,19 +172,19 @@ contains
    subroutine push_components(sf)
       type(ocean_surface_flux_t), intent(inout) :: sf
 
-      !$acc update device(sf%q_sw, sf%q_lw, sf%q_lat, sf%q_sens, sf%q_fus, sf%q_fus_rof, sf%heat_added)
-      !$acc update device(sf%evap, sf%lprec, sf%fprec, sf%lrunoff, sf%frunoff, sf%salt_flux)
-      !$acc update device(sf%heat_content_lprec, sf%heat_content_fprec, sf%sw_ice)
+      !$omp target update to(sf%q_sw, sf%q_lw, sf%q_lat, sf%q_sens, sf%q_fus, sf%q_fus_rof, sf%heat_added)
+      !$omp target update to(sf%evap, sf%lprec, sf%fprec, sf%lrunoff, sf%frunoff, sf%salt_flux)
+      !$omp target update to(sf%heat_content_lprec, sf%heat_content_fprec, sf%sw_ice)
    end subroutine push_components
 
    subroutine pull_assembled(sf)
       type(ocean_surface_flux_t), intent(inout) :: sf
 
-      !$acc update self(sf%Q_heat, sf%Q_salt, sf%fw_net, sf%Q_salt_tracer, sf%sw_net, sf%salt_fw)
-      !$acc update self(sf%q_sw, sf%evap, sf%lprec)
+      !$omp target update from(sf%Q_heat, sf%Q_salt, sf%fw_net, sf%Q_salt_tracer, sf%sw_net, sf%salt_fw)
+      !$omp target update from(sf%q_sw, sf%evap, sf%lprec)
       ! `accum` is allocated only on a slot built with the interval mean on
       if (sf%accum_on) then
-         !$acc update self(sf%accum)
+         !$omp target update from(sf%accum)
       end if
    end subroutine pull_assembled
 
@@ -390,7 +390,7 @@ contains
       end do
       call assemble_all(grid, ms, sf)
       call pull_assembled(sf)
-      !$acc update self(sf%Q_heat)
+      !$omp target update from(sf%Q_heat)
 
       worst = 0.0_wp
       do j = NGHOST + 1, NGHOST + NYP
@@ -435,13 +435,13 @@ contains
          call push_components(sf)
          call ocean_surface_flux_accumulate(sf)
       end do
-      !$acc update self(sf%accum)
+      !$omp target update from(sf%accum)
       call check(error, sf%accum_n == real(NSTEP, wp), "the count is the number of accumulated steps")
       if (allocated(error)) return
       call check(error, maxval(abs(sf%accum)) > 0.0_wp, "non-vacuous: the sums are non-zero before the assembly")
       if (allocated(error)) return
       call assemble_all(grid, ms, sf)
-      !$acc update self(sf%accum)
+      !$omp target update from(sf%accum)
       call check(error, sf%accum_n == 0.0_wp, "the count is zero after the assembly")
       if (allocated(error)) return
       call check(error, all(sf%accum == 0.0_wp), "the sums are zero after the assembly")
@@ -662,8 +662,8 @@ contains
    subroutine pull_ms(ms)
       type(multilayer_state_t), intent(inout) :: ms
 
-      !$acc update self(ms%wet_mask)
-      !$acc update self(ms%tracers(ms%idx_salinity)%c)
+      !$omp target update from(ms%wet_mask)
+      !$omp target update from(ms%tracers(ms%idx_salinity)%c)
    end subroutine pull_ms
 
    subroutine engine_case(error, ratio, deferred, label)
@@ -902,7 +902,7 @@ contains
             sf%q_sw(i, j) = samp(step, i, j, 150.0_wp, 3.0_wp)
          end do
       end do
-      !$acc update device(sf%q_sw)
+      !$omp target update to(sf%q_sw)
    end subroutine set_qsw
 
    subroutine run_steps(engine, cfg, t, n_lo, n_hi, ok)

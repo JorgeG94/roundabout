@@ -892,21 +892,21 @@ contains
       dpy = 0.0_wp
       uc2 = -uc
       vc2 = -0.7_wp*vc
-      !$acc enter data copyin(uc, vc, uc2, vc2, dxU, dyU, dpx, dpy, ierr)
+      !$omp target enter data map(to: uc, vc, uc2, vc2, dxU, dyU, dpx, dpy, ierr)
       call remap_departure_points(N, N, 3, 3, 3, 3, 9000.0_wp, uc, vc, dxU, dyU, dpx, dpy, ierr)
-      !$acc update self(dpx, dpy, ierr)
+      !$omp target update from(dpx, dpy, ierr)
       call check_dp(error, dpx(2, 2), dpy(2, 2), 1)
       if (.not. allocated(error)) call check_dp(error, dpx(3, 2), dpy(3, 2), 2)
       if (.not. allocated(error)) call check_dp(error, dpx(2, 3), dpy(2, 3), 3)
       if (.not. allocated(error)) call check_dp(error, dpx(3, 3), dpy(3, 3), 4)
       call remap_departure_points(N, N, 3, 3, 3, 3, 9000.0_wp, uc2, vc2, dxU, dyU, dpx, dpy, ierr)
-      !$acc update self(dpx, dpy, ierr)
+      !$omp target update from(dpx, dpy, ierr)
       if (.not. allocated(error)) call check_dp(error, dpx(2, 2), dpy(2, 2), 5)
       vc2 = -vc2
-      !$acc update device(vc2)
+      !$omp target update to(vc2)
       call remap_departure_points(N, N, 3, 3, 3, 3, 9000.0_wp, uc2, vc2, dxU, dyU, dpx, dpy, ierr)
-      !$acc update self(dpx, dpy, ierr)
-      !$acc exit data delete(uc, vc, uc2, vc2, dxU, dyU, dpx, dpy, ierr)
+      !$omp target update from(dpx, dpy, ierr)
+      !$omp target exit data map(delete: uc, vc, uc2, vc2, dxU, dyU, dpx, dpy, ierr)
       if (.not. allocated(error)) call check_dp(error, dpx(3, 2), dpy(3, 2), 6)
       if (allocated(error)) return
       call check(error, all(ierr == 0_int32), "departure points of the transcript clean")
@@ -1032,7 +1032,7 @@ contains
    subroutine geo_map(g)
       type(geo_t), intent(inout) :: g
       if (g%mapped) return
-      !$acc enter data copyin(g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, g%narea, g%epm, g%npm, g%uvm, g%ierr)
+      !$omp target enter data map(to: g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, g%narea, g%epm, g%npm, g%uvm, g%ierr)
       call g%ws%enter_data()
       g%mapped = .true.
    end subroutine geo_map
@@ -1041,25 +1041,25 @@ contains
       type(geo_t), intent(inout) :: g
       if (.not. g%mapped) return
       call g%ws%exit_data()
-      !$acc exit data delete(g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, g%narea, g%epm, g%npm, g%uvm, g%ierr)
+      !$omp target exit data map(delete: g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, g%narea, g%epm, g%npm, g%uvm, g%ierr)
       g%mapped = .false.
    end subroutine geo_unmap
 
    subroutine geo_push(g)
       !! Host to device: the inputs and every workspace array the host may have edited.
       type(geo_t), intent(inout) :: g
-      !$acc update device(g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, g%narea, g%epm, g%npm, g%uvm, g%ierr)
-      !$acc update device(g%ws%uc, g%ws%vc, g%ws%dpx, g%ws%dpy, g%ws%edgearea_e, g%ws%edgearea_n)
-      !$acc update device(g%ws%xp_e, g%ws%yp_e, g%ws%area_e, g%ws%src_e, g%ws%icase_e)
-      !$acc update device(g%ws%xp_n, g%ws%yp_n, g%ws%area_n, g%ws%src_n, g%ws%icase_n)
+      !$omp target update to(g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, g%narea, g%epm, g%npm, g%uvm, g%ierr)
+      !$omp target update to(g%ws%uc, g%ws%vc, g%ws%dpx, g%ws%dpy, g%ws%edgearea_e, g%ws%edgearea_n)
+      !$omp target update to(g%ws%xp_e, g%ws%yp_e, g%ws%area_e, g%ws%src_e, g%ws%icase_e)
+      !$omp target update to(g%ws%xp_n, g%ws%yp_n, g%ws%area_n, g%ws%src_n, g%ws%icase_n)
    end subroutine geo_push
 
    subroutine geo_pull(g)
       type(geo_t), intent(inout) :: g
-      !$acc update self(g%ierr)
-      !$acc update self(g%ws%uc, g%ws%vc, g%ws%dpx, g%ws%dpy, g%ws%edgearea_e, g%ws%edgearea_n)
-      !$acc update self(g%ws%xp_e, g%ws%yp_e, g%ws%area_e, g%ws%src_e, g%ws%icase_e)
-      !$acc update self(g%ws%xp_n, g%ws%yp_n, g%ws%area_n, g%ws%src_n, g%ws%icase_n)
+      !$omp target update from(g%ierr)
+      !$omp target update from(g%ws%uc, g%ws%vc, g%ws%dpx, g%ws%dpy, g%ws%edgearea_e, g%ws%edgearea_n)
+      !$omp target update from(g%ws%xp_e, g%ws%yp_e, g%ws%area_e, g%ws%src_e, g%ws%icase_e)
+      !$omp target update from(g%ws%xp_n, g%ws%yp_n, g%ws%area_n, g%ws%src_n, g%ws%icase_n)
    end subroutine geo_pull
 
    subroutine geo_destroy(g)
@@ -2833,11 +2833,11 @@ contains
          end do
          ! caller-supplied corner velocities (the dynamics' own uvelU/vvelU) give the identical geometry
          call geo_map(g)
-         !$acc enter data copyin(ucin, vcin)
+         !$omp target enter data map(to: ucin, vcin)
          call geo_push(g)
          call remap_geometry(g%ws, g%is, g%ie, g%js, g%je, g%dt, efa, PUNY, g%u, g%v, g%dxU, g%dyU, g%HTE, g%HTN, g%earea, &
                              g%narea, g%epm, g%npm, g%uvm, g%ierr, ucin, vcin)
-         !$acc exit data delete(ucin, vcin)
+         !$omp target exit data map(delete: ucin, vcin)
          call geo_pull(g)
          do s = 1, REMAP_NSLOT
             if (any(g%ws%area_e(g%is - 1:g%ie, g%js:g%je, s) /= area_e0(g%is - 1:g%ie, g%js:g%je, s)) .or. &

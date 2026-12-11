@@ -727,7 +727,7 @@ contains
       this%wet = mask
       this%wet_set = .true.
       if (this%mapped) then
-         !$acc update device(this%wet)
+         !$omp target update to(this%wet)
       end if
    end subroutine work_set_wet
 
@@ -749,13 +749,13 @@ contains
       class(ice_step_work_t), intent(inout) :: this
 
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
-      !$acc enter data copyin(this%fsnow, this%frain, this%uvel, this%vvel, this%Tf, this%sst, this%frzmlt, this%bank)
-      !$acc enter data copyin(this%tau_x, this%tau_y, this%bank_ocean, this%wet, this%salinz)
-      !$acc enter data copyin(this%strair_x_T, this%strair_y_T, this%strairxn, this%strairyn)
-      !$acc enter data copyin(this%fbot, this%rside, this%wlat, this%ierr_n)
-      !$acc enter data copyin(this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
-      !$acc enter data copyin(this%rdg_conv, this%rdg_shear, this%niter)
+      !$omp target enter data map(to: this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
+      !$omp target enter data map(to: this%fsnow, this%frain, this%uvel, this%vvel, this%Tf, this%sst, this%frzmlt, this%bank)
+      !$omp target enter data map(to: this%tau_x, this%tau_y, this%bank_ocean, this%wet, this%salinz)
+      !$omp target enter data map(to: this%strair_x_T, this%strair_y_T, this%strairxn, this%strairyn)
+      !$omp target enter data map(to: this%fbot, this%rside, this%wlat, this%ierr_n)
+      !$omp target enter data map(to: this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
+      !$omp target enter data map(to: this%rdg_conv, this%rdg_shear, this%niter)
       this%mapped = .true.
    end subroutine work_enter_data
 
@@ -763,13 +763,13 @@ contains
       class(ice_step_work_t), intent(inout) :: this
 
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
-      !$acc exit data delete(this%fsnow, this%frain, this%uvel, this%vvel, this%Tf, this%sst, this%frzmlt, this%bank)
-      !$acc exit data delete(this%tau_x, this%tau_y, this%bank_ocean, this%wet, this%salinz)
-      !$acc exit data delete(this%strair_x_T, this%strair_y_T, this%strairxn, this%strairyn)
-      !$acc exit data delete(this%fbot, this%rside, this%wlat, this%ierr_n)
-      !$acc exit data delete(this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
-      !$acc exit data delete(this%rdg_conv, this%rdg_shear, this%niter)
+      !$omp target exit data map(delete: this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
+      !$omp target exit data map(delete: this%fsnow, this%frain, this%uvel, this%vvel, this%Tf, this%sst, this%frzmlt, this%bank)
+      !$omp target exit data map(delete: this%tau_x, this%tau_y, this%bank_ocean, this%wet, this%salinz)
+      !$omp target exit data map(delete: this%strair_x_T, this%strair_y_T, this%strairxn, this%strairyn)
+      !$omp target exit data map(delete: this%fbot, this%rside, this%wlat, this%ierr_n)
+      !$omp target exit data map(delete: this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
+      !$omp target exit data map(delete: this%rdg_conv, this%rdg_shear, this%niter)
       this%mapped = .false.
    end subroutine work_exit_data
 

@@ -134,7 +134,7 @@ contains
       !! One wet cell: the formulas of the module header on scalars.  `ok` is false on a
       !! non-finite input or a non-positive temperature/pressure, with every output the
       !! benign value.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: tas, huss, uas, vas, psl, rlds, prra, prsn, ca, sa, tair_offset
       real(wp), intent(out) :: potT, rhoa, wind, uatm, vatm, Qa, flw, fsnow, frain
       logical, intent(out) :: ok

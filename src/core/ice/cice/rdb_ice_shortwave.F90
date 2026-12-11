@@ -120,7 +120,7 @@ contains
    pure function ice_albedo_fhtan(ahmax) result(fhtan)
       !! `atan(4 ahmax)`, the normaliser of the thin-ice albedo ramp.  Constant per
       !! configuration: evaluate once on the host and pass it to `ice_albedos_ccsm3`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: ahmax
          !! Thickness above which the ice albedo is constant (m).
       real(wp) :: fhtan
@@ -131,7 +131,7 @@ contains
                                      alv_i, ali_i, alv_s, ali_s, asnow, alv, ali)
       !! Visible / near-IR albedos of the bare-ice part, the snow part and the category
       !! mean (direct == diffuse).  Briegleb et al. (2004).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hi
          !! Mean ice thickness over the ice area (m).
       real(wp), intent(in) :: hs
@@ -184,7 +184,7 @@ contains
       !! Shortwave absorbed at the surface, in the ice interior (per layer) and
       !! transmitted to the ocean.  Only visible light penetrates; the snow layer absorbs
       !! nothing internally (`Sswabs = 0` for this scheme, not returned).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr
          !! Number of ice layers (layer 1 is the top).
       real(wp), intent(in) :: hi

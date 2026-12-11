@@ -558,15 +558,15 @@ contains
       end do
       t1 = wall_seconds()
 
-      !$acc enter data copyin(c, hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, vicen, vsnon, ierr)
+      !$omp target enter data map(to: c, hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, vicen, vsnon, ierr)
       t2 = wall_seconds()
       do concurrent(n=1:NC, j=1:NY, i=1:NX)
          call cell_kernel(c, NX, NY, NC, NL, i, j, n, hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, &
                           vicen, vsnon, ierr)
       end do
       t3 = wall_seconds()
-      !$acc update self(hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, vicen, vsnon, ierr)
-      !$acc exit data delete(c, hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, vicen, vsnon, ierr)
+      !$omp target update from(hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, vicen, vsnon, ierr)
+      !$omp target exit data map(delete: c, hin, hsn, dzi, zqin, zqsn, snoice, dsnow, Tsf, aicen, vicen, vsnon, ierr)
       write (*, '(a,es10.3,a,es10.3,a)') "  thickness kernel throughput [cell-categories/s]: host serial ", &
          real(NX*NY*NC, wp)/((t1 - t0)), "  do concurrent ", &
          real(NX*NY*NC, wp)/(max(t3 - t2, tiny(1.0_wp))), ""
@@ -607,7 +607,7 @@ contains
       !! locals and scattered back: 2 x 7 x 8 B = 112 B of columns, plus the
       !! callee locals (relayer: zi1, zi2 9 x 8 B each, one more 7 x 8 B copy of
       !! the enthalpy; `adjust_enthalpy`: 7 x 8 B), about 350 B per call.
-      !$acc routine seq
+      !$omp declare target
       type(ice_constants_t), intent(in) :: c
       integer, intent(in) :: nx, ny, nc, nl
       integer, value :: i, j, n

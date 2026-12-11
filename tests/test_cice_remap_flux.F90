@@ -217,11 +217,11 @@ contains
    subroutine sim_map(s)
       type(sim_t), intent(inout) :: s
       if (s%mapped) return
-      !$acc enter data copyin(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
-      !$acc enter data copyin(s%dxU, s%dyU, s%earea, s%narea, s%uvm)
-      !$acc enter data copyin(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc enter data copyin(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc enter data copyin(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target enter data map(to: s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
+      !$omp target enter data map(to: s%dxU, s%dyU, s%earea, s%narea, s%uvm)
+      !$omp target enter data map(to: s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target enter data map(to: s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target enter data map(to: s%fresh, s%fsalt, s%fhocn, s%ice_err)
       call s%w%enter_data()
       s%mapped = .true.
    end subroutine sim_map
@@ -230,29 +230,29 @@ contains
       type(sim_t), intent(inout) :: s
       if (.not. s%mapped) return
       call s%w%exit_data()
-      !$acc exit data delete(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
-      !$acc exit data delete(s%dxU, s%dyU, s%earea, s%narea, s%uvm)
-      !$acc exit data delete(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc exit data delete(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc exit data delete(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target exit data map(delete: s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
+      !$omp target exit data map(delete: s%dxU, s%dyU, s%earea, s%narea, s%uvm)
+      !$omp target exit data map(delete: s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target exit data map(delete: s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target exit data map(delete: s%fresh, s%fsalt, s%fhocn, s%ice_err)
       s%mapped = .false.
    end subroutine sim_unmap
 
    subroutine sim_push(s)
       !! Host to device: every array the host may have edited.
       type(sim_t), intent(inout) :: s
-      !$acc update device(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
-      !$acc update device(s%dxU, s%dyU, s%earea, s%narea, s%uvm)
-      !$acc update device(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc update device(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc update device(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target update to(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
+      !$omp target update to(s%dxU, s%dyU, s%earea, s%narea, s%uvm)
+      !$omp target update to(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target update to(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target update to(s%fresh, s%fsalt, s%fhocn, s%ice_err)
    end subroutine sim_push
 
    subroutine sim_pull(s)
       type(sim_t), intent(inout) :: s
-      !$acc update self(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc update self(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc update self(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target update from(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target update from(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target update from(s%fresh, s%fsalt, s%fhocn, s%ice_err)
    end subroutine sim_pull
 
    subroutine sim_step(s, dt, res, wrap)
@@ -801,11 +801,11 @@ contains
    subroutine pull_remap_work(s)
       !! Device to host: the packed fields, the geometry, the reconstruction and the fluxes.
       type(sim_t), intent(inout) :: s
-      !$acc update self(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
-      !$acc update self(s%w%gw%src_e, s%w%gw%xp_e, s%w%gw%yp_e, s%w%gw%area_e, s%w%gw%icase_e)
-      !$acc update self(s%w%gw%src_n, s%w%gw%xp_n, s%w%gw%yp_n, s%w%gw%area_n, s%w%gw%icase_n)
-      !$acc update self(s%w%rb%mx, s%w%rb%my, s%w%rb%tc, s%w%rb%tx, s%w%rb%ty)
-      !$acc update self(s%w%fw%mflx_e, s%w%fw%mflx_n, s%w%fw%mtflx_e, s%w%fw%mtflx_n)
+      !$omp target update from(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
+      !$omp target update from(s%w%gw%src_e, s%w%gw%xp_e, s%w%gw%yp_e, s%w%gw%area_e, s%w%gw%icase_e)
+      !$omp target update from(s%w%gw%src_n, s%w%gw%xp_n, s%w%gw%yp_n, s%w%gw%area_n, s%w%gw%icase_n)
+      !$omp target update from(s%w%rb%mx, s%w%rb%my, s%w%rb%tc, s%w%rb%tx, s%w%rb%ty)
+      !$omp target update from(s%w%fw%mflx_e, s%w%fw%mflx_n, s%w%fw%mtflx_e, s%w%fw%mtflx_n)
    end subroutine pull_remap_work
 
    subroutine count_geometry(s, ncancel, nout, ncentre24, nedge)
@@ -1908,7 +1908,7 @@ contains
       call sim_step(s, 1000.0_wp, res)
       call check(error, res%stepped, "zero velocity: stepped")
       if (allocated(error)) return
-      !$acc update self(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
+      !$omp target update from(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
       wp_pack = 0.0_wp
       do j = s%js, s%je
          do i = s%is, s%ie
@@ -2178,11 +2178,11 @@ contains
          ea = -1.51604e-4_wp*fc
          s%w%gw%edgearea_e(i, j) = ea
          s%ice_err = 0_int32
-         !$acc update device(s%w%gw%dpx, s%w%gw%dpy, s%w%gw%edgearea_e, s%ice_err)
+         !$omp target update to(s%w%gw%dpx, s%w%gw%dpy, s%w%gw%edgearea_e, s%ice_err)
          call remap_locate_east(s%nx, s%ny, s%is, s%ie, s%js, s%je, 1, PUNY, s%w%gw%dpx, s%w%gw%dpy, s%dxU, s%dyU, s%earea, &
                                 s%narea, s%w%gw%edgearea_e, s%w%gw%xp_e, s%w%gw%yp_e, s%w%gw%area_e, s%w%gw%src_e, &
                                 s%w%gw%icase_e, s%ice_err)
-         !$acc update self(s%w%gw%area_e, s%ice_err)
+         !$omp target update from(s%w%gw%area_e, s%ice_err)
          if (any(s%ice_err /= 0_int32)) nbad = nbad + 1
          err = max(err, abs(sum(s%w%gw%area_e(i, j, :)) - ea)/fc)
       end do
@@ -2412,10 +2412,10 @@ write (error_unit, "(a,es10.3)") "  [remap] non-uniform metrics, constant tracer
          a = a0
          at = at0
          seam%fold = .true.
-         !$acc enter data copyin(a, at)
+         !$omp target enter data map(to: a, at)
          call seam_pair_fold_flux(seam, NXG, NYG, IS, ie, JE, NB, NT, a, at)
-         !$acc update self(a, at)
-         !$acc exit data delete(a, at)
+         !$omp target update from(a, at)
+         !$omp target exit data map(delete: a, at)
          nbad = 0
          do b = 1, NB
             do j = 1, NYG
@@ -2456,14 +2456,14 @@ write (error_unit, "(a,es10.3)") "  [remap] non-uniform metrics, constant tracer
          a = a0
          at = at0
          seam%fold = .false.
-         !$acc enter data copyin(a, at)
+         !$omp target enter data map(to: a, at)
          call seam_pair_fold_flux(seam, NXG, NYG, IS, ie, JE, NB, NT, a, at)
          seam%fold = .true.
          seam%pair_fold = .false.
          call seam_pair_fold_flux(seam, NXG, NYG, IS, ie, JE, NB, NT, a, at)
          seam%pair_fold = .true.
-         !$acc update self(a, at)
-         !$acc exit data delete(a, at)
+         !$omp target update from(a, at)
+         !$omp target exit data map(delete: a, at)
          call check(error, all(a == a0) .and. all(at == at0), "fold pairing: no fold / pairing off must change nothing")
          if (allocated(error)) return
       end do
@@ -2520,10 +2520,10 @@ write (error_unit, "(a,es10.3)") "  [remap] non-uniform metrics, constant tracer
                fw%mtflx_e(i0, j0, nt, b) = fa*a%trm(i0, j0, p, n)*a%trm(i0, j0, nt, n)
             end if
          end do
-         !$acc update device(a%aim, a%trm, fw%mflx_e, fw%mflx_n, fw%mtflx_e, fw%mtflx_n)
+         !$omp target update to(a%aim, a%trm, fw%mflx_e, fw%mflx_n, fw%mtflx_e, fw%mtflx_n)
          wo%aim = 0.0_wp
          wo%trm = 0.0_wp
-         !$acc update device(wo%aim, wo%trm)
+         !$omp target update to(wo%aim, wo%trm)
          call remap_update_impl(s%nx, s%ny, s%ncat, a%tab%ntrace, fw%nbatch, s%is, s%ie, s%js, s%je, nlo, nlo, PUNY, &
                                 a%tab%tracer_type(1:a%tab%ntrace), a%tab%depend(1:a%tab%ntrace), s%tarea, a%aim, a%trm, &
                                 fw%mflx_e, fw%mflx_n, fw%mtflx_e, fw%mtflx_n, wo%aim, wo%trm, nbad, nneg)
@@ -2531,11 +2531,11 @@ write (error_unit, "(a,es10.3)") "  [remap] non-uniform metrics, constant tracer
                                 a%tab%tracer_type(1:a%tab%ntrace), a%tab%depend(1:a%tab%ntrace), nq1, nq2, nqs, s%tarea, &
                                 a%aim, a%trm, fw%mflx_e, fw%mflx_n, fw%mtflx_e, fw%mtflx_n, nclip, lca, lvi, lvs, lei, les)
          fw%clip = 0.0_wp
-         !$acc update device(fw%clip)
+         !$omp target update to(fw%clip)
          call remap_ledger_cells_impl(s%nx, s%ny, s%ncat, a%tab%ntrace, fw%nbatch, s%is, s%ie, s%js, s%je, nlo, nlo, PUNY, &
                                       a%tab%tracer_type(1:a%tab%ntrace), a%tab%depend(1:a%tab%ntrace), nq1, nq2, nqs, &
                                       s%tarea, a%aim, a%trm, fw%mflx_e, fw%mflx_n, fw%mtflx_e, fw%mtflx_n, fw%clip)
-         !$acc update self(fw%clip, wo%aim, wo%trm)
+         !$omp target update from(fw%clip, wo%aim, wo%trm)
          call check(error, nbad == 0 .and. nneg == 0, "the update ran clean (the clip is inside [-puny, 0))")
          ! the record: one clipped cell, the area it created, the plain-sum twin
          do q = 1, REMAP_NCLIP
@@ -2645,12 +2645,12 @@ write (error_unit, "(a,es10.3)") "  [remap] non-uniform metrics, constant tracer
       s%p%ncat = 5
       ! a land mask that is not 0/1
       s%hm(8, 6) = 0.5_wp
-      !$acc update device(s%hm)
+      !$omp target update to(s%hm)
       call call_driver(s, s%is, s%ie, s%js, s%je, res, .true.)
       call check(error, res%cfg, TRANSPORT_CFG_REMAP, "a land mask other than 0/1 is refused")
       if (allocated(error)) return
       s%hm(8, 6) = 1.0_wp
-      !$acc update device(s%hm)
+      !$omp target update to(s%hm)
       call sim_pull(s)
       call state_diff(s, ref, worst, .false.)
       if (.not. (worst == 0.0_wp)) call test_failed(error, "refused calls leave the state alone")
@@ -2695,44 +2695,44 @@ write (error_unit, "(a,es10.3)") "  [remap] non-uniform metrics, constant tracer
 
       allocate (ierr(s%nx, s%ny))
       ierr = 0_int32
-      !$acc enter data copyin(ierr)
+      !$omp target enter data map(to: ierr)
       t0 = wall_seconds()
       do rep = 1, NREP
          call remap_geometry(s%w%gw, s%is, s%ie, s%js, s%je, 1000.0_wp, 1, PUNY, s%u, s%v, s%dxU, s%dyU, s%HTE, s%HTN, s%earea, &
                              s%narea, s%epm, s%npm, s%uvm, ierr)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
       end do
       t1 = wall_seconds()
       tg = (t1 - t0)/real(NREP, wp)*1000.0_wp
       t0 = wall_seconds()
       do rep = 1, NREP
          call remap_input_check(s%w%a, s%is, s%ie, s%js, s%je, s%hm, nbad, cfg)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
       end do
       t1 = wall_seconds()
       ti = (t1 - t0)/real(NREP, wp)*1000.0_wp
       t0 = wall_seconds()
       do rep = 1, NREP
          call remap_recon_batch(s%w%a, s%w%rb, s%is - 1, s%ie + 1, s%js - 1, s%je + 1, 2, 2, PUNY, s%hm, cfg)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
       end do
       t1 = wall_seconds()
       tc = (t1 - t0)/real(NREP, wp)*1000.0_wp
       t0 = wall_seconds()
       do rep = 1, NREP
          call remap_flux_integrals(s%w%a, s%w%gw, s%w%rb, s%w%fw, s%is, s%ie, s%js, s%je, 2, 2, PUNY)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
       end do
       t1 = wall_seconds()
       tf = (t1 - t0)/real(NREP, wp)*1000.0_wp
       t0 = wall_seconds()
       do rep = 1, NREP
          call remap_update(s%w%a, s%w%b, s%w%fw, s%is, s%ie, s%js, s%je, 2, 2, PUNY, s%tarea, nbad, nneg)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
       end do
       t1 = wall_seconds()
       tu = (t1 - t0)/real(NREP, wp)*1000.0_wp
-      !$acc exit data delete(ierr)
+      !$omp target exit data map(delete: ierr)
       write (error_unit, "(a,5(a,f8.2))") "  [remap] stage times [ms]:", " geometry ", tg, ", input check ", ti, &
          ", reconstruction (1 category) ", tc, ", fluxes e+n (1 category) ", tf, ", update (1 category) ", tu
    end subroutine stage_breakdown

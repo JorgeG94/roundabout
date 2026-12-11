@@ -130,16 +130,16 @@ contains
    subroutine fx_map(fx)
       type(fx_t), intent(inout) :: fx
       call fx%cm%enter_data()
-      !$acc enter data copyin(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
-      !$acc enter data copyin(fx%aice, fx%tau_a_x, fx%tau_a_y)
-      !$acc enter data copyin(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
-      !$acc enter data copyin(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
+      !$omp target enter data map(to: fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
+      !$omp target enter data map(to: fx%aice, fx%tau_a_x, fx%tau_a_y)
+      !$omp target enter data map(to: fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$omp target enter data map(to: fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
    end subroutine fx_map
 
    subroutine fx_push(fx)
       type(fx_t), intent(inout) :: fx
-      !$acc update device(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
-      !$acc update device(fx%aice, fx%tau_a_x, fx%tau_a_y)
+      !$omp target update to(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
+      !$omp target update to(fx%aice, fx%tau_a_x, fx%tau_a_y)
    end subroutine fx_push
 
    subroutine fx_run(fx)
@@ -151,16 +151,16 @@ contains
                             fx%cm%hm, fx%cm%tarea, fx%cm%earea, fx%cm%narea, fx%cm%epm, fx%cm%npm, &
                             fx%aice, fx%tau_a_x, fx%tau_a_y, fx%fcorE, fx%fcorN, fx%strairxE, &
                             fx%strairyN, fx%ss_tltxE, fx%ss_tltyN, fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
-      !$acc update self(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
-      !$acc update self(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
+      !$omp target update from(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$omp target update from(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
    end subroutine fx_run
 
    subroutine fx_destroy(fx)
       type(fx_t), intent(inout) :: fx
-      !$acc exit data delete(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
-      !$acc exit data delete(fx%aice, fx%tau_a_x, fx%tau_a_y)
-      !$acc exit data delete(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
-      !$acc exit data delete(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
+      !$omp target exit data map(delete: fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
+      !$omp target exit data map(delete: fx%aice, fx%tau_a_x, fx%tau_a_y)
+      !$omp target exit data map(delete: fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$omp target exit data map(delete: fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
       call fx%cm%exit_data()
       call fx%cm%destroy()
       call destroy_cartesian_metrics(fx%m)
@@ -507,9 +507,9 @@ contains
       aiN(:, fx%je) = 0.0_wp
       sy(:, fx%je) = 0.0_wp
       ln(:, fx%je) = .false.
-      !$acc enter data copyin(sx, sy, aiE, aiN, le, ln, wE, wN, er, nr, tx, ty)
+      !$omp target enter data map(to: sx, sy, aiE, aiN, le, ln, wE, wN, er, nr, tx, ty)
       call dync_post_impl(nx, ny, fx%is, fx%ie, fx%js, fx%je, puny, sx, sy, aiE, aiN, le, ln, wE, wN, er, nr)
-      !$acc update self(wE, wN, er, nr)
+      !$omp target update from(wE, wN, er, nr)
       ok = .true.
       do j = fx%js, fx%je
          do i = fx%is, fx%ie
@@ -537,10 +537,10 @@ contains
       wN = 0.0_wp
       wE(fx%is:fx%ie - 1, fx%js:fx%je) = uw
       wN(fx%is:fx%ie, fx%js:fx%je - 1) = -uw
-      !$acc update device(wE, wN)
+      !$omp target update to(wE, wN)
       call dync_strocnt_impl(nx, ny, fx%is, fx%ie, fx%js, fx%je, wE, wN, fx%cm%earea, fx%cm%narea, &
                              fx%cm%tarear, tx, ty)
-      !$acc update self(tx, ty)
+      !$omp target update from(tx, ty)
       worst = 0.0_wp
       do j = fx%js, fx%je
          do i = fx%is + 1, fx%ie - 1
@@ -567,10 +567,10 @@ contains
             wN(i, j) = frac(s) - 0.5_wp
          end do
       end do
-      !$acc update device(wE, wN)
+      !$omp target update to(wE, wN)
       call dync_strocnt_impl(nx, ny, fx%is, fx%ie, fx%js, fx%je, wE, wN, fx%cm%earea, fx%cm%narea, &
                              fx%cm%tarear, tx, ty)
-      !$acc update self(tx, ty)
+      !$omp target update from(tx, ty)
       lhs = 0.0_wp
       rhs = 0.0_wp
       rsum = 0.0_wp
@@ -583,7 +583,7 @@ contains
       end do
       call check(error, abs(lhs - rhs) <= 1.0e-13_wp*rsum, &
                  "sum(A_T strocnT_x) equals sum(A_E w_E) (flux-conserving map)")
-      !$acc exit data delete(sx, sy, aiE, aiN, le, ln, wE, wN, er, nr, tx, ty)
+      !$omp target exit data map(delete: sx, sy, aiE, aiN, le, ln, wE, wN, er, nr, tx, ty)
       call fx_destroy(fx)
    end subroutine test_post
 
@@ -630,13 +630,13 @@ contains
             ta_y(i, j) = 0.05_wp*frac(s)
          end do
       end do
-      !$acc enter data copyin(tau_x, tau_y, ta_x, ta_y, zx, zy, sx, sy, aiE, aiN, wu, wv)
+      !$omp target enter data map(to: tau_x, tau_y, ta_x, ta_y, zx, zy, sx, sy, aiE, aiN, wu, wv)
       ! ---- no wind: the ocean receives exactly -strocn, bitwise ----
       tau_x = 99.0_wp
       tau_y = 99.0_wp
-      !$acc update device(tau_x, tau_y)
+      !$omp target update to(tau_x, tau_y)
       call ice_ocean_stress_face_impl(nx, ny, tau_x, tau_y, zx, zy, sx, sy, aiE, aiN, wu, wv)
-      !$acc update self(tau_x, tau_y)
+      !$omp target update from(tau_x, tau_y)
       lhs = 0.0_wp
       rhs = 0.0_wp
       do j = 1, ny
@@ -658,9 +658,9 @@ contains
       call check(error, lhs == rhs, "sum(area tau_y) = -sum(area strocnyN) holds bitwise without wind")
       if (allocated(error)) return
       ! ---- with wind: the ice part is -strocn, the rest the unintercepted wind ----
-      !$acc update device(tau_x, tau_y)
+      !$omp target update to(tau_x, tau_y)
       call ice_ocean_stress_face_impl(nx, ny, tau_x, tau_y, ta_x, ta_y, sx, sy, aiE, aiN, wu, wv)
-      !$acc update self(tau_x, tau_y)
+      !$omp target update from(tau_x, tau_y)
       worst = 0.0_wp
       ok = .true.
       do j = 1, ny
@@ -685,16 +685,16 @@ contains
       wv(:, fx%js + 2) = 0.0_wp
       aiE = 1.0_wp
       aiN = 1.0_wp
-      !$acc update device(wu, wv, aiE, aiN)
+      !$omp target update to(wu, wv, aiE, aiN)
       call ice_ocean_stress_face_impl(nx, ny, tau_x, tau_y, ta_x, ta_y, sx, sy, aiE, aiN, wu, wv)
-      !$acc update self(tau_x, tau_y)
+      !$omp target update from(tau_x, tau_y)
       ok = all(tau_x(fx%is + 2, :) == 0.0_wp) .and. all(tau_y(:, fx%js + 2) == 0.0_wp)
       if (allocated(error)) return
       call check(error, ok, "closed faces carry no stress")
       if (allocated(error)) return
       call check(error, tau_x(fx%is + 3, fx%js) == -sx(fx%is + 2, fx%js) .and. &
                  tau_y(fx%is, fx%js + 3) == -sy(fx%is, fx%js + 2), "open faces are unmasked")
-      !$acc exit data delete(tau_x, tau_y, ta_x, ta_y, zx, zy, sx, sy, aiE, aiN, wu, wv)
+      !$omp target exit data map(delete: tau_x, tau_y, ta_x, ta_y, zx, zy, sx, sy, aiE, aiN, wu, wv)
       call fx_destroy_partial(fx)
    end subroutine test_handoff
 

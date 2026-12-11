@@ -174,9 +174,9 @@ contains
       call this%oin%enter_data()
       call this%tws%enter_data()
       call this%ledger%enter_data()
-      !$acc enter data copyin(this%cosA, this%sinA)
-      !$acc enter data copyin(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
-      !$acc enter data copyin(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
+      !$omp target enter data map(to: this%cosA, this%sinA)
+      !$omp target enter data map(to: this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
+      !$omp target enter data map(to: this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
       this%mapped = .true.
    end subroutine run_enter_data
 
@@ -184,9 +184,9 @@ contains
       class(ice_cice_run_t), intent(inout) :: this
 
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
-      !$acc exit data delete(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
-      !$acc exit data delete(this%cosA, this%sinA)
+      !$omp target exit data map(delete: this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
+      !$omp target exit data map(delete: this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
+      !$omp target exit data map(delete: this%cosA, this%sinA)
       call this%ledger%exit_data()
       call this%tws%exit_data()
       call this%oin%exit_data()

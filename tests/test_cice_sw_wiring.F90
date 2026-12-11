@@ -151,42 +151,42 @@ contains
 
    subroutine world_map(w)
       type(world_t), intent(inout) :: w
-      !$acc enter data copyin(w%p, w%sw, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel) &
-      !$acc& copyin(w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat) &
-      !$acc& copyin(w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%sx, w%sy, w%fbot, w%rside, w%wlat) &
-      !$acc& copyin(w%fswthru, w%fswthru_vis, w%ice_err, w%ierr_n, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn) &
-      !$acc& copyin(w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, w%melttn) &
-      !$acc& copyin(w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%sxn, w%syn, w%qicen, w%sicen, w%qsnon)
+      !$omp target enter data map(to: w%p, w%sw, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel) &
+      !$omp& map(to: w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat) &
+      !$omp& map(to: w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%sx, w%sy, w%fbot, w%rside, w%wlat) &
+      !$omp& map(to: w%fswthru, w%fswthru_vis, w%ice_err, w%ierr_n, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn) &
+      !$omp& map(to: w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, w%melttn) &
+      !$omp& map(to: w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%sxn, w%syn, w%qicen, w%sicen, w%qsnon)
       call w%rad%enter_data()
    end subroutine world_map
 
    subroutine world_unmap(w)
       type(world_t), intent(inout) :: w
       call w%rad%exit_data()
-      !$acc exit data delete(w%p, w%sw, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel) &
-      !$acc& delete(w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat) &
-      !$acc& delete(w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%sx, w%sy, w%fbot, w%rside, w%wlat) &
-      !$acc& delete(w%fswthru, w%fswthru_vis, w%ice_err, w%ierr_n, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn) &
-      !$acc& delete(w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, w%melttn) &
-      !$acc& delete(w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%sxn, w%syn, w%qicen, w%sicen, w%qsnon)
+      !$omp target exit data map(delete: w%p, w%sw, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel) &
+      !$omp& map(delete: w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat) &
+      !$omp& map(delete: w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%sx, w%sy, w%fbot, w%rside, w%wlat) &
+      !$omp& map(delete: w%fswthru, w%fswthru_vis, w%ice_err, w%ierr_n, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn) &
+      !$omp& map(delete: w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, w%melttn) &
+      !$omp& map(delete: w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%sxn, w%syn, w%qicen, w%sicen, w%qsnon)
    end subroutine world_unmap
 
    subroutine world_push(w)
       !! Host inputs (and the zeroed accumulators) to the device.
       type(world_t), intent(inout) :: w
-      !$acc update device(w%sw, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel) &
-      !$acc& device(w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat) &
-      !$acc& device(w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%fswthru, w%fswthru_vis, w%ice_err) &
-      !$acc& device(w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%sicen, w%qsnon)
+      !$omp target update to(w%sw, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel) &
+      !$omp& to(w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat) &
+      !$omp& to(w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%fswthru, w%fswthru_vis, w%ice_err) &
+      !$omp& to(w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%sicen, w%qsnon)
    end subroutine world_push
 
    subroutine world_pull(w)
       type(world_t), intent(inout) :: w
-      !$acc update self(w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, w%flwout, w%fswabs, w%meltt, w%meltb) &
-      !$acc& self(w%congel, w%snoice, w%sx, w%sy, w%fbot, w%rside, w%wlat, w%fswthru, w%fswthru_vis, w%ice_err, w%ierr_n) &
-      !$acc& self(w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%qsnon, w%freshn, w%fsaltn, w%fhocnn, w%evapn) &
-      !$acc& self(w%fsensn, w%flatn, w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%sxn, w%syn)
-      !$acc update self(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%rad%alvn, w%rad%alin, w%rad%errn)
+      !$omp target update from(w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, w%flwout, w%fswabs, w%meltt, w%meltb) &
+      !$omp& from(w%congel, w%snoice, w%sx, w%sy, w%fbot, w%rside, w%wlat, w%fswthru, w%fswthru_vis, w%ice_err, w%ierr_n) &
+      !$omp& from(w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%qsnon, w%freshn, w%fsaltn, w%fhocnn, w%evapn) &
+      !$omp& from(w%fsensn, w%flatn, w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%sxn, w%syn)
+      !$omp target update from(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%rad%alvn, w%rad%alin, w%rad%errn)
    end subroutine world_pull
 
    subroutine world_step(w, ierr, istat)
@@ -430,7 +430,7 @@ contains
       allocate (s4(w%nx, w%ny, w%ncat, 1), source=0.0_wp)
       call world_map(w)
       call world_map(r)
-      !$acc enter data copyin(z3, z3b, z3c, z4, s4)
+      !$omp target enter data map(to: z3, z3b, z3c, z4, s4)
       call world_step(w, ierr, istat)
       call world_zero_fluxes(r)
       call world_push(r)
@@ -442,7 +442,7 @@ contains
                          r%flwoutn, r%fswabsn, r%melttn, r%meltbn, r%congeln, r%snoicen, r%thxn, r%sxn, r%syn, r%sx, r%sy, r%fbot, &
                            r%rside, r%wlat, r%ierr_n, r%ice_err, ist2)
       call world_pull(r)
-      !$acc exit data delete(z3, z3b, z3c, z4, s4)
+      !$omp target exit data map(delete: z3, z3b, z3c, z4, s4)
       call world_unmap(w)
       call world_unmap(r)
       call check(error, ierr, ICE_RAD_OK, "radiation accepted")
@@ -863,7 +863,7 @@ contains
                                     w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%sxn, w%syn, w%sx, &
                                     w%sy, w%fbot, w%rside, w%wlat, w%ierr_n, w%ice_err, w%fswthru, w%fswthru_vis, ierr, istat)
          end do
-         !$acc update self(w%fswthru, w%ice_err)
+         !$omp target update from(w%fswthru, w%ice_err)
          t1 = wall_seconds()
          secs = (t1 - t0)
          write (output_unit, '(a,f8.1,a,es10.3,a)') "sw wiring 512x512x5x7: ", 1.0e3_wp*secs/real(NREP, wp), " ms/step, ", &
@@ -886,14 +886,14 @@ contains
       real(wp), intent(inout) :: flwout(nx, ny), fswabs(nx, ny), meltt(nx, ny), meltb(nx, ny), congel(nx, ny), snoice(nx, ny)
       real(wp), intent(inout) :: fswthru(nx, ny), fswthru_vis(nx, ny)
       integer :: i, j
-      !$acc data present(fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, fswthru, fswthru_vis)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx)
          fresh(i, j) = 0.0_wp; fsalt(i, j) = 0.0_wp; fhocn(i, j) = 0.0_wp; evap(i, j) = 0.0_wp
          fsens(i, j) = 0.0_wp; flat(i, j) = 0.0_wp; flwout(i, j) = 0.0_wp; fswabs(i, j) = 0.0_wp
          meltt(i, j) = 0.0_wp; meltb(i, j) = 0.0_wp; congel(i, j) = 0.0_wp; snoice(i, j) = 0.0_wp
          fswthru(i, j) = 0.0_wp; fswthru_vis(i, j) = 0.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine zero_fluxes_impl
 
 end module test_cice_sw_wiring

@@ -321,7 +321,7 @@ contains
       !! Device-map the state components and the workspace (component arrays only).
       type(transport_workspace_t), intent(inout) :: ws
       type(st_t), intent(inout) :: st
-      !$acc enter data copyin(st%aice0, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
+      !$omp target enter data map(to: st%aice0, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
       call ws%enter_data()
    end subroutine map_in
 
@@ -329,9 +329,9 @@ contains
       !! Pull the workspace and the state back and unmap.
       type(transport_workspace_t), intent(inout) :: ws
       type(st_t), intent(inout) :: st
-      !$acc update self(ws%aim, ws%trm)
-      !$acc update self(st%aice0, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
-      !$acc exit data delete(st%aice0, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
+      !$omp target update from(ws%aim, ws%trm)
+      !$omp target update from(st%aice0, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
+      !$omp target exit data map(delete: st%aice0, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon)
       call ws%exit_data()
    end subroutine map_out
 
@@ -937,11 +937,11 @@ contains
       call make_ws(ws, st, error)
       if (allocated(error)) return
       allocate (ie(st%nx, st%ny)); ie = 0_int32
-      !$acc enter data copyin(st%aicen, st%vicen, st%vsnon, ie)
+      !$omp target enter data map(to: st%aicen, st%vicen, st%vsnon, ie)
       call transport_check_slivers(st%nx, st%ny, st%nc, 1, st%nx, 1, st%ny, c%puny, st%aicen, st%vicen, &
                                    st%vsnon, ie, nsl, vi_d, vs_d)
-      !$acc update self(ie)
-      !$acc exit data delete(st%aicen, st%vicen, st%vsnon, ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: st%aicen, st%vicen, st%vsnon, ie)
       call run_pack(ws, c, st, 1, st%nx, 1, st%ny, ierr)
       allocate (area(st%nx, st%ny))
       do j = 1, st%ny
@@ -1056,22 +1056,22 @@ contains
       if (allocated(error)) return
       allocate (ie(st%nx, st%ny)); ie = 0_int32
       call ws%enter_data()
-      !$acc enter data copyin(ie)
+      !$omp target enter data map(to: ie)
       call transport_check_finite(st%nx, st%ny, st%nc, ws%ntrace, 1, st%nx, 1, st%ny, ws%aim, ws%trm, ie, nviol)
-      !$acc update self(ie)
+      !$omp target update from(ie)
       call check(error, nviol, 0, "clean: no cell flagged")
       if (allocated(error)) return
       call check(error, all(ie == 0_int32), "clean: no bit")
       if (allocated(error)) return
-      !$acc exit data delete(ie)
+      !$omp target exit data map(delete: ie)
       call ws%exit_data()
       ws%trm(5, 7, 3, 2) = nan
       ws%aim(9, 9, 0) = ieee_value(nan, ieee_positive_inf)
       call ws%enter_data()
-      !$acc enter data copyin(ie)
+      !$omp target enter data map(to: ie)
       call transport_check_finite(st%nx, st%ny, st%nc, ws%ntrace, 1, st%nx, 1, st%ny, ws%aim, ws%trm, ie, nviol)
-      !$acc update self(ie)
-      !$acc exit data delete(ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: ie)
       call ws%exit_data()
       call check(error, nviol, 2, "two cells flagged (NaN tracer, Inf open water)")
       if (allocated(error)) return
@@ -1100,10 +1100,10 @@ contains
       allocate (ie(st%nx, st%ny)); ie = 0_int32
       ws%aim = abs(ws%aim)
       call ws%enter_data()
-      !$acc enter data copyin(ie)
+      !$omp target enter data map(to: ie)
       call transport_check_neg_area(st%nx, st%ny, st%nc, 1, st%nx, 1, st%ny, c%puny, ws%aim, ie, nviol)
-      !$acc update self(ie)
-      !$acc exit data delete(ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: ie)
       call ws%exit_data()
       call check(error, nviol, 0, "non-negative: nothing flagged")
       if (allocated(error)) return
@@ -1113,10 +1113,10 @@ contains
       ws%aim(6, 6, 3) = -c%puny           ! exactly -puny: tolerated (the test is strict)
       ie = 0_int32
       call ws%enter_data()
-      !$acc enter data copyin(ie)
+      !$omp target enter data map(to: ie)
       call transport_check_neg_area(st%nx, st%ny, st%nc, 1, st%nx, 1, st%ny, c%puny, ws%aim, ie, nviol)
-      !$acc update self(ie)
-      !$acc exit data delete(ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: ie)
       call ws%exit_data()
       call check(error, nviol, 2, "two cells flagged")
       if (allocated(error)) return
@@ -1144,10 +1144,10 @@ contains
       dxT = 1.0e4_wp; dyT = 1.0e4_wp
       uE = 5.0_wp; vN = -4.0_wp                 ! 5 km and 4 km displacements: inside
       ie = 0_int32
-      !$acc enter data copyin(uE, vN, dxT, dyT, ie)
+      !$omp target enter data map(to: uE, vN, dxT, dyT, ie)
       call transport_check_cfl(NX, NY, 2, NX - 1, 2, NY - 1, dt, uE, vN, dxT, dyT, ie, nviol)
-      !$acc update self(ie)
-      !$acc exit data delete(uE, vN, dxT, dyT, ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: uE, vN, dxT, dyT, ie)
       call check(error, nviol, 0, "inside the CFL limit: clean")
       if (allocated(error)) return
       uE(5, 5) = -15.0_wp           ! westward, 15 km > 10 km: the one-sided reference test misses this
@@ -1157,10 +1157,10 @@ contains
       dxT(12, 3) = 2000.0_wp        ! narrow neighbour of the east face of cell (11, 3)
       uE(11, 3) = 5.0_wp
       ie = 0_int32
-      !$acc enter data copyin(uE, vN, dxT, dyT, ie)
+      !$omp target enter data map(to: uE, vN, dxT, dyT, ie)
       call transport_check_cfl(NX, NY, 2, NX - 1, 2, NY - 1, dt, uE, vN, dxT, dyT, ie, nviol)
-      !$acc update self(ie)
-      !$acc exit data delete(uE, vN, dxT, dyT, ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: uE, vN, dxT, dyT, ie)
       call check(error, nviol, 5, "five cells flagged")
       if (allocated(error)) return
       do j = 1, NY
@@ -1193,11 +1193,11 @@ contains
       call st_alloc(st, 20, 14, 4, 4)
       call fill_random(st, 5_int64, 0.1_wp, 0.2_wp, 0.2_wp)
       allocate (ie(st%nx, st%ny)); ie = 0_int32
-      !$acc enter data copyin(st%aicen, st%vicen, st%vsnon, ie)
+      !$omp target enter data map(to: st%aicen, st%vicen, st%vsnon, ie)
       call transport_check_slivers(st%nx, st%ny, st%nc, 1, st%nx, 1, st%ny, c%puny, st%aicen, st%vicen, &
                                    st%vsnon, ie, nsl, vi, vs)
-      !$acc update self(ie)
-      !$acc exit data delete(st%aicen, st%vicen, st%vsnon, ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: st%aicen, st%vicen, st%vsnon, ie)
       call check(error, nsl > 0 .and. vi > 0.0_wp, "slivers detected")
       if (allocated(error)) return
       call check(error, any(iand(ie, ICE_ERR_TRANSPORT_CONSERV) /= 0_int32), "bit set on sliver cells")
@@ -1212,11 +1212,11 @@ contains
          end do
       end do
       ie = 0_int32
-      !$acc enter data copyin(st%aicen, st%vicen, st%vsnon, ie)
+      !$omp target enter data map(to: st%aicen, st%vicen, st%vsnon, ie)
       call transport_check_slivers(st%nx, st%ny, st%nc, 1, st%nx, 1, st%ny, c%puny, st%aicen, st%vicen, &
                                    st%vsnon, ie, nsl, vi, vs)
-      !$acc update self(ie)
-      !$acc exit data delete(st%aicen, st%vicen, st%vsnon, ie)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: st%aicen, st%vicen, st%vsnon, ie)
       call check(error, nsl, 0, "zapped state: no slivers")
       if (allocated(error)) return
       call check(error, all(ie == 0_int32) .and. vi == 0.0_wp .and. vs == 0.0_wp, "zapped state: clean")
@@ -1337,10 +1337,10 @@ contains
       call cw%init(NX, NY, NC, ntrace, .false.)
       call cw%enter_data()
       call ws%enter_data()
-      !$acc enter data copyin(area)
+      !$omp target enter data map(to: area)
       call transport_conserved_sums(cw, NX, NY, NC, ntrace, is, ie, js, je, ws%tab%depend(1:ntrace), area, &
                                     ws%aim, ws%trm, s0, ok)
-      !$acc exit data delete(area)
+      !$omp target exit data map(delete: area)
       call ws%exit_data()
       call check(error, ok, "sums computed")
       if (allocated(error)) return
@@ -1384,10 +1384,10 @@ contains
          end do
       end do
       call ws%enter_data()
-      !$acc enter data copyin(ar2, aim2, trm2)
+      !$omp target enter data map(to: ar2, aim2, trm2)
       call transport_conserved_sums(cw, NX, NY, NC, ntrace, is, ie, js, je, ws%tab%depend(1:ntrace), ar2, &
                                     aim2, trm2, sp, ok)
-      !$acc exit data delete(ar2, aim2, trm2)
+      !$omp target exit data map(delete: ar2, aim2, trm2)
       call ws%exit_data()
       do q = 1, nq
          if (efp_to_real(sp(q)) /= efp_to_real(s0(q))) call test_failed(error, "totals bitwise order independent")
@@ -1437,10 +1437,10 @@ contains
          allocate (aa(NX, NY, 0:NC), tt(NX, NY, ntrace, NC), ww(NX, NY))
          aa = a_; tt = t_; ww = area
          call ws%enter_data()
-         !$acc enter data copyin(aa, tt, ww)
+         !$omp target enter data map(to: aa, tt, ww)
          call transport_conserved_sums(cw, NX, NY, NC, ntrace, is, ie, js, je, ws%tab%depend(1:ntrace), ww, &
                                        aa, tt, out_, ok)
-         !$acc exit data delete(aa, tt, ww)
+         !$omp target exit data map(delete: aa, tt, ww)
          call ws%exit_data()
       end subroutine sums_of
    end subroutine test_chk_conservation
@@ -1504,12 +1504,12 @@ contains
       allocate (ie(NX, NY)); ie = 0_int32
       call ws%enter_data()
       call cw%enter_data()
-      !$acc enter data copyin(ie)
+      !$omp target enter data map(to: ie)
       call transport_bounds(cw, NX, NY, NC, ntrace, is, iee, js, je, c%puny, ws%tab%tracer_type(1:ntrace), &
                             ws%tab%depend(1:ntrace), ws%aim, ws%trm, okb)
       call check(error, okb, "bounds run")
       if (allocated(error)) return
-      !$acc update self(cw%tmin, cw%tmax)
+      !$omp target update from(cw%tmin, cw%tmax)
       do n = 1, NC
          do nt = 1, ntrace
             do j = js, je
@@ -1525,10 +1525,10 @@ contains
       ! unchanged field: inside its own bounds
       call transport_check_monotone(cw, NX, NY, NC, ntrace, is, iee, js, je, c%puny, ws%tab%tracer_type(1:ntrace), &
                                     ws%tab%depend(1:ntrace), ws%aim, ws%trm, ie, nviol, okb)
-      !$acc update self(ie)
+      !$omp target update from(ie)
       call check(error, nviol, 0, "unchanged field is monotone")
       if (allocated(error)) return
-      !$acc exit data delete(ie)
+      !$omp target exit data map(delete: ie)
       ! excursions on a COPY of the packed field
       allocate (trm2(NX, NY, ntrace, NC))
       trm2 = ws%trm
@@ -1541,11 +1541,11 @@ contains
       w = max(1.0_wp, abs(qmax(i, 10, 4, 1)))
       trm2(i, 10, 4, 1) = qmax(i, 10, 4, 1) + 0.5_wp*w*c%puny    ! inside the round-off allowance
       ie = 0_int32
-      !$acc enter data copyin(ie, trm2)
+      !$omp target enter data map(to: ie, trm2)
       call transport_check_monotone(cw, NX, NY, NC, ntrace, is, iee, js, je, c%puny, ws%tab%tracer_type(1:ntrace), &
                                     ws%tab%depend(1:ntrace), ws%aim, trm2, ie, nviol, okb)
-      !$acc update self(ie)
-      !$acc exit data delete(ie, trm2)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: ie, trm2)
       call check(error, nviol, 0, "within the allowance: not flagged")
       if (allocated(error)) return
       trm2(i, 10, 4, 1) = qmax(i, 10, 4, 1) + 2.0_wp*w*c%puny + 1.0_wp  ! beyond
@@ -1556,11 +1556,11 @@ contains
       if (allocated(error)) return
       trm2(i, j2, 3, 1) = ieee_value(x, ieee_quiet_nan)                  ! NaN where ice is present
       ie = 0_int32
-      !$acc enter data copyin(ie, trm2)
+      !$omp target enter data map(to: ie, trm2)
       call transport_check_monotone(cw, NX, NY, NC, ntrace, is, iee, js, je, c%puny, ws%tab%tracer_type(1:ntrace), &
                                     ws%tab%depend(1:ntrace), ws%aim, trm2, ie, nviol, okb)
-      !$acc update self(ie)
-      !$acc exit data delete(ie, trm2)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: ie, trm2)
       call check(error, ie(i, 10), ICE_ERR_TRANSPORT_CONSERV, "excursion flagged with the conservation bit")
       if (allocated(error)) return
       call check(error, nviol >= 1, "counted")
@@ -1578,11 +1578,11 @@ contains
             end if
          end do
       end do
-      !$acc enter data copyin(ie, trm2)
+      !$omp target enter data map(to: ie, trm2)
       call transport_check_monotone(cw, NX, NY, NC, ntrace, is, iee, js, je, c%puny, ws%tab%tracer_type(1:ntrace), &
                                     ws%tab%depend(1:ntrace), ws%aim, trm2, ie, nviol, okb)
-      !$acc update self(ie)
-      !$acc exit data delete(ie, trm2)
+      !$omp target update from(ie)
+      !$omp target exit data map(delete: ie, trm2)
       call check(error, nviol, 0, "no ice, no check")
       call ws%exit_data()
       call cw%destroy()

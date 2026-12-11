@@ -73,7 +73,7 @@ contains
       !! RAW `s` (no max(0,s) clamp) — faithful to SIS2, which clamps
       !! only in enth_from_TS. Do not unify with ice_enth_from_ts's
       !! internal t_fr.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: s
          !! Ice bulk salinity (PSU).
       real(wp) :: t_fr
@@ -84,7 +84,7 @@ contains
    pure elemental function ice_enthalpy_liquid_freeze(s) result(enth)
       !! Enthalpy (J/kg) of liquid water at the freezing point for
       !! salinity `s` — SIS2 `enthalpy_liquid_freeze`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: s
          !! Ice bulk salinity (PSU).
       real(wp) :: enth
@@ -97,7 +97,7 @@ contains
       !! `enthalpy_liquid`. `s` is unused in
       !! this linear form; the argument is kept for SIS2 call-site
       !! parity (`enthalpy_liquid(T, S, ITV)`).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t
          !! Water temperature (degC).
       real(wp), intent(in) :: s
@@ -112,7 +112,7 @@ contains
       !! only here) the freezing point uses max(0, s), per SIS2.  The SIS2 `else` branch (Cp_brine /=
       !! Cp_ice, the T_fr*log(T_fr/T) form) is not ported: it is unreachable with ICE_CP_BRINE ==
       !! ICE_CP_ICE, and dropping it keeps the map closed-form-invertible.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t
          !! Ice temperature (degC).
       real(wp), intent(in) :: s
@@ -142,7 +142,7 @@ contains
       !! Cp_brine path only: the quadratic
       !!   ICE_CP_ICE*T**2 - 2*BB*T + ICE_LAT_FUS*t_fr = 0
       !! solved for its smaller root.  Uses RAW `s` for t_fr (no max), faithful to SIS2.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: en
          !! Ice specific enthalpy (J/kg).
       real(wp), intent(in) :: s

@@ -75,10 +75,10 @@ contains
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: ang(nx, ny)
       real(wp), intent(inout) :: cosA(nx, ny), sinA(nx, ny)
-      !$acc enter data copyin(ang, cosA, sinA)
+      !$omp target enter data map(to: ang, cosA, sinA)
       call ice_atm_grid_rotation(nx, ny, is, ie, js, je, ang, cosA, sinA)
-      !$acc update self(cosA, sinA)
-      !$acc exit data delete(ang, cosA, sinA)
+      !$omp target update from(cosA, sinA)
+      !$omp target exit data map(delete: ang, cosA, sinA)
    end subroutine d_rotation
 
    subroutine d_prepare(nx, ny, is, ie, js, je, off, hm, ang, tas, huss, uas, vas, psl, rlds, prra, prsn, &
@@ -94,13 +94,13 @@ contains
       cosA = 1.0_wp
       sinA = 0.0_wp
       call d_rotation(nx, ny, is, ie, js, je, ang, cosA, sinA)
-      !$acc enter data copyin(hm, cosA, sinA, tas, huss, uas, vas, psl, rlds, prra, prsn, potT, rhoa, wind, uatm, vatm, &
-      !$acc&  Qa, flw, fsn, frn, ice_err)
+      !$omp target enter data map(to: hm, cosA, sinA, tas, huss, uas, vas, psl, rlds, prra, prsn, potT, rhoa, wind, uatm, vatm, &
+      !$omp&  Qa, flw, fsn, frn, ice_err)
       call ice_atm_prepare_cell_inputs(nx, ny, is, ie, js, je, off, hm, cosA, sinA, tas, huss, uas, vas, psl, rlds, prra, &
                                        prsn, potT, rhoa, wind, uatm, vatm, Qa, flw, fsn, frn, ice_err)
-      !$acc update self(potT, rhoa, wind, uatm, vatm, Qa, flw, fsn, frn, ice_err)
-      !$acc exit data delete(hm, cosA, sinA, tas, huss, uas, vas, psl, rlds, prra, prsn, potT, rhoa, wind, uatm, vatm, &
-      !$acc&  Qa, flw, fsn, frn, ice_err)
+      !$omp target update from(potT, rhoa, wind, uatm, vatm, Qa, flw, fsn, frn, ice_err)
+      !$omp target exit data map(delete: hm, cosA, sinA, tas, huss, uas, vas, psl, rlds, prra, prsn, potT, rhoa, wind, uatm, vatm, &
+      !$omp&  Qa, flw, fsn, frn, ice_err)
    end subroutine d_prepare
 
    subroutine d_velocity(nx, ny, is, ie, js, je, amin, u, v, ea, na, ua, uvm, hm, ai, uT, vT, ice_err)
@@ -111,10 +111,10 @@ contains
       real(wp), dimension(nx, ny), intent(in) :: ea, na, ua, uvm, hm, ai
       real(wp), dimension(nx, ny), intent(inout) :: uT, vT
       integer(int32), intent(inout) :: ice_err(nx, ny)
-      !$acc enter data copyin(u, v, ea, na, ua, uvm, hm, ai, uT, vT, ice_err)
+      !$omp target enter data map(to: u, v, ea, na, ua, uvm, hm, ai, uT, vT, ice_err)
       call ice_atm_velocity_T(nx, ny, is, ie, js, je, amin, u, v, ea, na, ua, uvm, hm, ai, uT, vT, ice_err)
-      !$acc update self(uT, vT, ice_err)
-      !$acc exit data delete(u, v, ea, na, ua, uvm, hm, ai, uT, vT, ice_err)
+      !$omp target update from(uT, vT, ice_err)
+      !$omp target exit data map(delete: u, v, ea, na, ua, uvm, hm, ai, uT, vT, ice_err)
    end subroutine d_velocity
 
    subroutine d_faces(nx, ny, is, ie, js, je, sxT, syT, ta, ea, na, sxE, syN)
@@ -122,10 +122,10 @@ contains
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), dimension(nx, ny), intent(in) :: sxT, syT, ta, ea, na
       real(wp), dimension(nx, ny), intent(inout) :: sxE, syN
-      !$acc enter data copyin(sxT, syT, ta, ea, na, sxE, syN)
+      !$omp target enter data map(to: sxT, syT, ta, ea, na, sxE, syN)
       call ice_atm_stress_to_faces(nx, ny, is, ie, js, je, sxT, syT, ta, ea, na, sxE, syN)
-      !$acc update self(sxE, syN)
-      !$acc exit data delete(sxT, syT, ta, ea, na, sxE, syN)
+      !$omp target update from(sxE, syN)
+      !$omp target exit data map(delete: sxT, syT, ta, ea, na, sxE, syN)
    end subroutine d_faces
 
    subroutine cin(tas, huss, uas, vas, psl, rlds, prra, prsn, angle, off, potT, rhoa, wind, uatm, vatm, Qa, flw, fsn, frn, ok)
@@ -651,11 +651,11 @@ contains
          end do
       end do
 
-      !$acc enter data copyin(p, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-      !$acc&  fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, sx, sy, fbot, rside, &
-      !$acc&  wlat, ice_err, aicen_init, aicen, vicen, vsnon, Tsfcn, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, &
-      !$acc&  evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, thx, thxn, sxn, syn, ierr_n, qicen, sicen, &
-      !$acc&  Iswabsn, qsnon, Sswabsn)
+      !$omp target enter data map(to: p, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
+      !$omp&  fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, sx, sy, fbot, rside, &
+      !$omp&  wlat, ice_err, aicen_init, aicen, vicen, vsnon, Tsfcn, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, &
+      !$omp&  evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, thx, thxn, sxn, syn, ierr_n, qicen, sicen, &
+      !$omp&  Iswabsn, qsnon, Sswabsn)
       call ice_step_therm1(nx, ny, NC, NL, NS, 1, nx, 1, ny, 900.0_wp, p, .false., 10.0_wp, 10.0_wp, &
                            uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
                            aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
@@ -663,12 +663,12 @@ contains
                            fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, thx, &
                            freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
                            melttn, meltbn, congeln, snoicen, thxn, sxn, syn, sx, sy, fbot, rside, wlat, ierr_n, ice_err, istat)
-      !$acc update self(fresh, fsens, flat, flwout, fhocn, sx, sy, aicen, vicen, Tsfcn, ice_err)
-      !$acc exit data delete(p, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-      !$acc&  fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, sx, sy, fbot, rside, &
-      !$acc&  wlat, ice_err, aicen_init, aicen, vicen, vsnon, Tsfcn, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, &
-      !$acc&  evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, thx, thxn, sxn, syn, ierr_n, qicen, sicen, &
-      !$acc&  Iswabsn, qsnon, Sswabsn)
+      !$omp target update from(fresh, fsens, flat, flwout, fhocn, sx, sy, aicen, vicen, Tsfcn, ice_err)
+      !$omp target exit data map(delete: p, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
+      !$omp&  fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, sx, sy, fbot, rside, &
+      !$omp&  wlat, ice_err, aicen_init, aicen, vicen, vsnon, Tsfcn, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, &
+      !$omp&  evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, thx, thxn, sxn, syn, ierr_n, qicen, sicen, &
+      !$omp&  Iswabsn, qsnon, Sswabsn)
    end subroutine run_therm1
 
    subroutine test_therm1(error)
@@ -1034,8 +1034,8 @@ contains
       potT = 0.0_wp; rhoa = 0.0_wp; wind = 0.0_wp; uatm = 0.0_wp; vatm = 0.0_wp; Qa = 0.0_wp; flw = 0.0_wp
       fsn = 0.0_wp; frn = 0.0_wp; uT = 0.0_wp; vT = 0.0_wp; sxE = 0.0_wp; syN = 0.0_wp
       call d_rotation(NX, NY, 2, NX - 1, 2, NY - 1, ang, cA, sA)
-      !$acc enter data copyin(hm, cA, sA, tas, huss, uas, vas, psl, rlds, prra, prsn, ie, potT, rhoa, wind, uatm, vatm, Qa, &
-      !$acc&  flw, fsn, frn, ea, na, ua, uvm, ta, ai, u, v, uT, vT, sx, sy, sxE, syN)
+      !$omp target enter data map(to: hm, cA, sA, tas, huss, uas, vas, psl, rlds, prra, prsn, ie, potT, rhoa, wind, uatm, vatm, Qa, &
+      !$omp&  flw, fsn, frn, ea, na, ua, uvm, ta, ai, u, v, uT, vT, sx, sy, sxE, syN)
       call ice_atm_prepare_cell_inputs(NX, NY, 2, NX - 1, 2, NY - 1, 0.0_wp, hm, cA, sA, tas, huss, uas, vas, psl, rlds, prra, &
                                        prsn, potT, rhoa, wind, uatm, vatm, Qa, flw, fsn, frn, ie)
       t0 = wall_seconds()
@@ -1063,9 +1063,9 @@ contains
       sec = (t1 - t0)
       write (output_unit, '(a,es10.3,a)') "  ice_atm_stress_to_faces:     ", real(NX - 2, wp)*real(NY - 2, wp)*NREP/sec, &
          " cells/s (512x512)"
-      !$acc update self(potT, rhoa, wind, uT, sxE, ie)
-      !$acc exit data delete(hm, cA, sA, tas, huss, uas, vas, psl, rlds, prra, prsn, ie, potT, rhoa, wind, uatm, vatm, Qa, &
-      !$acc&  flw, fsn, frn, ea, na, ua, uvm, ta, ai, u, v, uT, vT, sx, sy, sxE, syN)
+      !$omp target update from(potT, rhoa, wind, uT, sxE, ie)
+      !$omp target exit data map(delete: hm, cA, sA, tas, huss, uas, vas, psl, rlds, prra, prsn, ie, potT, rhoa, wind, uatm, vatm, Qa, &
+      !$omp&  flw, fsn, frn, ea, na, ua, uvm, ta, ai, u, v, uT, vT, sx, sy, sxE, syN)
       call check(error, all(ieee_is_finite(potT)) .and. all(ieee_is_finite(rhoa)) .and. all(ieee_is_finite(sxE)) &
                  .and. all(ieee_is_finite(uT)), "finite results")
    end subroutine test_throughput

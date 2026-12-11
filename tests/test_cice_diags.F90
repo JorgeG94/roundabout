@@ -282,7 +282,7 @@ contains
       engine%state%icec%u_tas(i0 + 1:, :) = 278.0_wp
       engine%state%icec%u_rlds(i0 + 1:, :) = 320.0_wp
       engine%state%icec%u_rsds(i0 + 1:, :) = 250.0_wp
-      !$acc update device(engine%state%icec%u_tas, engine%state%icec%u_rlds, engine%state%icec%u_rsds)
+      !$omp target update to(engine%state%icec%u_tas, engine%state%icec%u_rlds, engine%state%icec%u_rsds)
    end subroutine warm_east
 
    subroutine ensure_comm()
@@ -376,22 +376,22 @@ contains
       end do
       if (kk == 0) error stop "test_cice_diags: "//trim(ID_NAME(id))//" is not registered (the engine needs the diagnostic stream)"
       allocate (buf(size(engine%state%metrics%areaT, 1), size(engine%state%metrics%areaT, 2), 1), source=-777.0_wp)
-      !$acc enter data copyin(buf)
+      !$omp target enter data map(to: buf)
       call engine%state%diag%vars(kk)%fill(engine%state, buf)
-      !$acc update self(buf)
-      !$acc exit data delete(buf)
+      !$omp target update from(buf)
+      !$omp target exit data map(delete: buf)
       a = buf(:, :, 1)
    end subroutine get_fill
 
    subroutine pull(engine)
       !! Device -> host of every array the cases read.
       type(ocean_engine_t), intent(inout) :: engine
-      !$acc update self(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%Tsfcn)
-      !$acc update self(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%aice_init)
-      !$acc update self(engine%state%ice%cice%vicen_init, engine%state%icec%work%Tf)
-      !$acc update self(engine%state%icec%flux%congel, engine%state%icec%flux%frazil_vol, engine%state%icec%flux%snoice)
-      !$acc update self(engine%state%icec%flux%meltt, engine%state%icec%flux%meltb, engine%state%icec%flux%meltl)
-      !$acc update self(engine%state%icec%flux%evap, engine%state%icec%flux%aice_th, engine%state%icec%flux%vice_th)
+      !$omp target update from(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%Tsfcn)
+      !$omp target update from(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%aice_init)
+      !$omp target update from(engine%state%ice%cice%vicen_init, engine%state%icec%work%Tf)
+      !$omp target update from(engine%state%icec%flux%congel, engine%state%icec%flux%frazil_vol, engine%state%icec%flux%snoice)
+      !$omp target update from(engine%state%icec%flux%meltt, engine%state%icec%flux%meltb, engine%state%icec%flux%meltl)
+      !$omp target update from(engine%state%icec%flux%evap, engine%state%icec%flux%aice_th, engine%state%icec%flux%vice_th)
    end subroutine pull
 
    function owned(engine, i, j) result(yes)
@@ -478,21 +478,21 @@ contains
          f%thx(:, :, 1) = -1.2e-6_wp
          f%thx(:, :, 2) = 2.0e-7_wp
          f%thx(:, :, 3) = 5.0e-3_wp
-         !$acc update device(f%congel, f%frazil_vol, f%snoice, f%meltt, f%meltb, f%meltl, f%fswabs, f%flwout)
-         !$acc update device(f%fsens, f%flat, f%fhocn, f%fswthru, f%fresh, f%fsalt, f%evap, f%aice_th, f%vice_th, f%thx)
+         !$omp target update to(f%congel, f%frazil_vol, f%snoice, f%meltt, f%meltb, f%meltl, f%fswabs, f%flwout)
+         !$omp target update to(f%fsens, f%flat, f%fhocn, f%fswthru, f%fresh, f%fsalt, f%evap, f%aice_th, f%vice_th, f%thx)
       end associate
       associate (c => engine%state%ice%cice)
          c%aice = 0.5_wp
          c%vice = 0.8_wp
          c%aice_init = 0.4_wp
          c%vicen_init = 0.1_wp
-         !$acc update device(c%aice, c%vice, c%aice_init, c%vicen_init)
+         !$omp target update to(c%aice, c%vice, c%aice_init, c%vicen_init)
       end associate
       engine%state%icec%work%sw_down = 300.0_wp
-      !$acc update device(engine%state%icec%work%sw_down)
+      !$omp target update to(engine%state%icec%work%sw_down)
       engine%state%icec%rad%alv_ai = 0.6_wp
       engine%state%icec%rad%ali_ai = 0.3_wp
-      !$acc update device(engine%state%icec%rad%alv_ai, engine%state%icec%rad%ali_ai)
+      !$omp target update to(engine%state%icec%rad%alv_ai, engine%state%icec%rad%ali_ai)
       r = CMD/DT
       want = 0.0_wp
       want(CD_CONGEL) = 1.0e-3_wp*r
@@ -841,10 +841,10 @@ contains
          c%aicen(ng + 6, ng + 5, 2) = 0.2_wp
          c%Tsfcn(ng + 6, ng + 5, 2) = -2.0_wp
          ! (ng+7, ng+5): no ice at all
-         !$acc update device(c%aicen, c%Tsfcn)
+         !$omp target update to(c%aicen, c%Tsfcn)
       end associate
       engine%state%icec%work%Tf = -1.8_wp
-      !$acc update device(engine%state%icec%work%Tf)
+      !$omp target update to(engine%state%icec%work%Tf)
       call get_fill(engine, CD_TSFC, a)
       call check(error, abs(a(ng + 5, ng + 5) - 0.0_wp) < 1.0e-14_wp, "0.3 of melting ice reads 0 degC (no open-water blend)")
       if (.not. allocated(error)) call check(error, abs(a(ng + 6, ng + 5) + 14.0_wp/3.0_wp) < 1.0e-14_wp, &
@@ -911,12 +911,12 @@ contains
       tot = 0.0_wp
       do n = 1, 8
          call pull(engine)
-         !$acc update self(engine%state%ice%cice%vsno)
+         !$omp target update from(engine%state%ice%cice%vsno)
          s0 = engine%state%ice%cice%vsno
          call one_step(engine, cfg, t, ok)
          call check(error, ok, "step ran")
          if (allocated(error)) exit
-         !$acc update self(engine%state%ice%cice%vsno)
+         !$omp target update from(engine%state%ice%cice%vsno)
          call get_fill(engine, CD_MELTS, ms)
          call get_fill(engine, CD_EVAPS, es)
          call get_fill(engine, CD_SNOICE, sn)
@@ -951,9 +951,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             if (snap%n >= MAXF) error stop "test_cice_diags: raise MAXF"
             snap%n = snap%n + 1

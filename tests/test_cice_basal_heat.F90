@@ -953,11 +953,11 @@ contains
                                                 a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fbh, rsh, wlh, ieh)
          end do
       end do
-      !$acc enter data copyin(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      !$omp target enter data map(to: a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
       call ice_basal_heat_step(NX, NY, NC, NIL, NSL, 2, NX - 1, 2, NY - 1, dt, p, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, &
                                fb, rs, wl, ie)
-      !$acc update self(fb, rs, wl, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      !$omp target update from(fb, rs, wl, ie)
+      !$omp target exit data map(delete: a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
       worst = 0.0_wp
       nmelt = 0; nzero = 0; nlim = 0
       do j = 1, NY
@@ -1025,19 +1025,19 @@ contains
          end do
       end do
       fb = 0.0_wp; rs = 0.0_wp; wl = 0.0_wp; ie = 0_int32
-      !$acc enter data copyin(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      !$omp target enter data map(to: a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
       call ice_basal_heat_step(NX, NY, NC, NIL, NSL, 1, NX, 1, NY, 1200.0_wp, p, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, &
                                fb, rs, wl, ie)                                ! warm-up
-      !$acc update self(fb)
+      !$omp target update from(fb)
       t0 = wall_seconds()
       do it = 1, NIT
          call ice_basal_heat_step(NX, NY, NC, NIL, NSL, 1, NX, 1, NY, 1200.0_wp, p, a, v, vs, qi, qs, frz, sst, Tf, tx, &
                                   ty, fb, rs, wl, ie)
       end do
-      !$acc update self(fb)
+      !$omp target update from(fb)
       t1 = wall_seconds()
-      !$acc update self(rs, wl, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      !$omp target update from(rs, wl, ie)
+      !$omp target exit data map(delete: a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
       secs = (t1 - t0)
       write (output_unit, '(a,f9.3,a,es10.3,a)') "basal_heat driver 512x512x5x7: ", 1.0e3_wp*secs/real(NIT, wp), &
          " ms/step, ", real(NX, wp)*real(NY, wp)*real(NIT, wp)/secs, " cells/s"

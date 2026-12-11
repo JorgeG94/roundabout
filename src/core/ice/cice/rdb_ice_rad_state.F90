@@ -172,10 +172,10 @@ contains
       !! `copyin` every component array (host zeros).  COMPONENT arrays only.
       type(ice_rad_state_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%alvn, this%alin)
-      !$acc enter data copyin(this%fswsfcn, this%fswintn, this%fswthrun)
-      !$acc enter data copyin(this%Iswabsn)
-      !$acc enter data copyin(this%alv_ai, this%ali_ai, this%errn)
+      !$omp target enter data map(to: this%alvn, this%alin)
+      !$omp target enter data map(to: this%fswsfcn, this%fswintn, this%fswthrun)
+      !$omp target enter data map(to: this%Iswabsn)
+      !$omp target enter data map(to: this%alv_ai, this%ali_ai, this%errn)
       this%mapped = .true.
    end subroutine rad_state_enter_data_impl
 
@@ -192,10 +192,10 @@ contains
       !! `delete` every component array (per-step scratch, nothing to copy out).
       type(ice_rad_state_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%alvn, this%alin)
-      !$acc exit data delete(this%fswsfcn, this%fswintn, this%fswthrun)
-      !$acc exit data delete(this%Iswabsn)
-      !$acc exit data delete(this%alv_ai, this%ali_ai, this%errn)
+      !$omp target exit data map(delete: this%alvn, this%alin)
+      !$omp target exit data map(delete: this%fswsfcn, this%fswintn, this%fswthrun)
+      !$omp target exit data map(delete: this%Iswabsn)
+      !$omp target exit data map(delete: this%alv_ai, this%ali_ai, this%errn)
       this%mapped = .false.
    end subroutine rad_state_exit_data_impl
 

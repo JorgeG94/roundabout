@@ -140,10 +140,10 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       real(wp), allocatable, intent(inout) :: at(:, :)
 
-      !$acc enter data copyin(ms, sf)
+      !$omp target enter data map(to: ms, sf)
       call ms%enter_data()
       call sf%enter_data()
-      !$acc enter data copyin(at)
+      !$omp target enter data map(to: at)
    end subroutine map_all
 
    subroutine unmap_all(ms, sf, at)
@@ -151,10 +151,10 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       real(wp), allocatable, intent(inout) :: at(:, :)
 
-      !$acc exit data delete(at)
+      !$omp target exit data map(delete: at)
       call sf%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, sf)
+      !$omp target exit data map(delete: ms, sf)
    end subroutine unmap_all
 
    subroutine pull_state(ms, sf)
@@ -163,14 +163,14 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       integer :: it
 
-      !$acc update self(ms%h_layer, ms%heat_budget_surface, ms%salt_budget_surface)
+      !$omp target update from(ms%h_layer, ms%heat_budget_surface, ms%salt_budget_surface)
       do it = 1, size(ms%tracers)
          associate (cc => ms%tracers(it)%c)
-            !$acc update self(cc)
+            !$omp target update from(cc)
          end associate
       end do
-      !$acc update self(sf%fw_net, sf%Q_salt, sf%Q_salt_tracer, sf%salt_fw, sf%Q_heat)
-      !$acc update self(ms%fw_dh, ms%fw_passdown)
+      !$omp target update from(sf%fw_net, sf%Q_salt, sf%Q_salt_tracer, sf%salt_fw, sf%Q_heat)
+      !$omp target update from(ms%fw_dh, ms%fw_passdown)
    end subroutine pull_state
 
    subroutine one_thermo_step(grid, ms, sf, at, weight)
@@ -224,7 +224,7 @@ contains
       sf%lprec = P
       sf%has_mass_flux = .true.
       call map_all(ms, sf, at)
-      !$acc update device(sf%lprec)
+      !$omp target update to(sf%lprec)
       do n = 1, NSTEP
          call one_thermo_step(grid, ms, sf, at)
       end do
@@ -299,7 +299,7 @@ contains
       sf%evap = E
       sf%has_mass_flux = .true.
       call map_all(ms, sf, at)
-      !$acc update device(sf%evap)
+      !$omp target update to(sf%evap)
       do n = 1, NSTEP
          call one_thermo_step(grid, ms, sf, at)
       end do
@@ -352,8 +352,8 @@ contains
       sf%evap = e_flux
       sf%has_mass_flux = .true.
       call map_all(ms, sf, at)
-      !$acc update device(ms%h_layer)
-      !$acc update device(sf%evap)
+      !$omp target update to(ms%h_layer)
+      !$omp target update to(sf%evap)
       call one_thermo_step(grid, ms, sf, at)
       call pull_state(ms, sf)
       call unmap_all(ms, sf, at)
@@ -425,11 +425,11 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       call map_all(ms, sf, at)
-      !$acc update device(ms%h_layer, sf%fw_net)
+      !$omp target update to(ms%h_layer, sf%fw_net)
       call fw_mass_column_impl(nx, ny, NZ, NGHOST, DT/sf%rho0, sf%fw_evap_cfl_limit, sf%fw_net, ms%wet_mask, &
                                ms%k_top, ms%h_layer, ms%tracers(ms%idx_temperature)%c, ms%heat_budget_surface, &
                                ms%fw_dh, ms%fw_passdown, ms%fw_dhT, n_thin, n_pd)
-      !$acc update self(ms%h_layer, ms%fw_dh)
+      !$omp target update from(ms%h_layer, ms%fw_dh)
       call unmap_all(ms, sf, at)
 
       call check(error, n_thin == NXP*NYP, "every OWNED column is counted (ghost columns are not)")
@@ -479,8 +479,8 @@ contains
          salt0 = sum(ms%h_layer(i, j, :)*ms%tracers(ms%idx_salinity)%c(i, j, :))
          vol0 = sum(ms%h_layer(i, j, :))
          call map_all(ms, sf, at)
-         !$acc update device(ms%h_layer)
-         !$acc update device(sf%evap)
+         !$omp target update to(ms%h_layer)
+         !$omp target update to(sf%evap)
          call one_thermo_step(grid, ms, sf, at)
          call pull_state(ms, sf)
          call unmap_all(ms, sf, at)
@@ -545,7 +545,7 @@ contains
       sf%lprec = P
       sf%has_mass_flux = .true.
       call map_all(ms, sf, at)
-      !$acc update device(sf%lprec)
+      !$omp target update to(sf%lprec)
       call one_thermo_step(grid, ms, sf, at)
       call one_thermo_step(grid, ms, sf, at)
       call pull_state(ms, sf)
@@ -585,8 +585,8 @@ contains
       call setup_column(grid, ms, sf, at, SURF_FW_MASS, extra_tracers=.true.)
       call fill_pattern(sf, 1.0e-3_wp, ms)
       call map_all(ms, sf, at)
-      !$acc update device(ms%h_layer)
-      !$acc update device(sf%lprec, sf%evap, sf%salt_flux)
+      !$omp target update to(ms%h_layer)
+      !$omp target update to(sf%lprec, sf%evap, sf%salt_flux)
       do n = 1, 6
          call one_thermo_step(grid, ms, sf, at)
       end do
@@ -653,19 +653,19 @@ contains
 
       call assemble_pattern(SURF_FW_VIRTUAL, grid, ms_v, sf_v, at_v)
       call map_all(ms_v, sf_v, at_v)
-      !$acc update device(sf_v%lprec, sf_v%fprec, sf_v%evap, sf_v%lrunoff, sf_v%salt_flux, sf_v%salt_ice)
-      !$acc update device(sf_v%salt_cavity, sf_v%q_sw, sf_v%q_lat, ms_v%tracers(ms_v%idx_salinity)%c)
+      !$omp target update to(sf_v%lprec, sf_v%fprec, sf_v%evap, sf_v%lrunoff, sf_v%salt_flux, sf_v%salt_ice)
+      !$omp target update to(sf_v%salt_cavity, sf_v%q_sw, sf_v%q_lat, ms_v%tracers(ms_v%idx_salinity)%c)
       call ocean_surface_flux_fw_virtual_step(grid, sf_v, ms_v)
       call ocean_surface_flux_assemble(grid, sf_v, ms_v)
-      !$acc update self(sf_v%Q_salt, sf_v%Q_heat, sf_v%salt_fw, sf_v%fw_net, sf_v%Q_salt_tracer)
+      !$omp target update from(sf_v%Q_salt, sf_v%Q_heat, sf_v%salt_fw, sf_v%fw_net, sf_v%Q_salt_tracer)
       allocate (qs_v, source=sf_v%Q_salt)
       allocate (qh_v, source=sf_v%Q_heat)
       call unmap_all(ms_v, sf_v, at_v)
 
       call assemble_pattern(SURF_FW_MASS, grid_m, ms_m, sf_m, at_m)
       call map_all(ms_m, sf_m, at_m)
-      !$acc update device(sf_m%lprec, sf_m%fprec, sf_m%evap, sf_m%lrunoff, sf_m%salt_flux, sf_m%salt_ice)
-      !$acc update device(sf_m%salt_cavity, sf_m%q_sw, sf_m%q_lat, ms_m%tracers(ms_m%idx_salinity)%c)
+      !$omp target update to(sf_m%lprec, sf_m%fprec, sf_m%evap, sf_m%lrunoff, sf_m%salt_flux, sf_m%salt_ice)
+      !$omp target update to(sf_m%salt_cavity, sf_m%q_sw, sf_m%q_lat, ms_m%tracers(ms_m%idx_salinity)%c)
       call ocean_surface_flux_fw_virtual_step(grid_m, sf_m, ms_m)
       call ocean_surface_flux_assemble(grid_m, sf_m, ms_m)
       call pull_state(ms_m, sf_m)
@@ -715,7 +715,7 @@ contains
          sf%lprec = p_rain
          sf%has_mass_flux = .true.
          call map_all(ms, sf, at)
-         !$acc update device(sf%lprec)
+         !$omp target update to(sf%lprec)
          call one_thermo_step(grid, ms, sf, at)
          call pull_state(ms, sf)
          call unmap_all(ms, sf, at)
@@ -773,12 +773,12 @@ contains
          allocate (garbage_net, source=sf%fw_net)
          allocate (garbage_tr, source=sf%Q_salt_tracer)
          call map_all(ms, sf, at)
-         !$acc update device(sf%lprec, sf%fprec, sf%evap, sf%heat_content_lprec, sf%heat_content_fprec)
-         !$acc update device(sf%heat_content_vprec, sf%heat_content_seaice_melt, sf%fw_net, sf%Q_salt_tracer)
-         !$acc update device(sf%q_lat, sf%q_sw, sf%salt_flux, sf%salt_ice, sf%salt_cavity)
+         !$omp target update to(sf%lprec, sf%fprec, sf%evap, sf%heat_content_lprec, sf%heat_content_fprec)
+         !$omp target update to(sf%heat_content_vprec, sf%heat_content_seaice_melt, sf%fw_net, sf%Q_salt_tracer)
+         !$omp target update to(sf%q_lat, sf%q_sw, sf%salt_flux, sf%salt_ice, sf%salt_cavity)
          call ocean_surface_flux_fw_virtual_step(grid, sf, ms)
          call ocean_surface_flux_assemble(grid, sf, ms)
-         !$acc update self(sf%salt_fw, sf%Q_salt, sf%Q_heat, sf%fw_net, sf%Q_salt_tracer)
+         !$omp target update from(sf%salt_fw, sf%Q_salt, sf%Q_heat, sf%fw_net, sf%Q_salt_tracer)
          call unmap_all(ms, sf, at)
 
          call check(error, all(sf%fw_net == garbage_net) .and. all(sf%Q_salt_tracer == garbage_tr), &
@@ -978,7 +978,7 @@ contains
             end do
          end if
          sf%has_mass_flux = .true.
-         !$acc update device(sf%lprec, sf%evap)
+         !$omp target update to(sf%lprec, sf%evap)
       end associate
    end subroutine set_forcing
 
@@ -1004,10 +1004,10 @@ contains
       type(efp_t) :: e
 
       associate (ms => engine%state%multilayer, mt => engine%state%metrics, ng => engine%grid%nghost)
-         !$acc update self(ms%h_layer, ms%heat_budget_surface, ms%salt_budget_surface)
-         !$acc update self(ms%heat_budget_horiz_adv, ms%heat_budget_hdiff, ms%salt_budget_horiz_adv, ms%salt_budget_hdiff)
+         !$omp target update from(ms%h_layer, ms%heat_budget_surface, ms%salt_budget_surface)
+         !$omp target update from(ms%heat_budget_horiz_adv, ms%heat_budget_hdiff, ms%salt_budget_horiz_adv, ms%salt_budget_hdiff)
          associate (cT => ms%tracers(ms%idx_temperature)%c, cS => ms%tracers(ms%idx_salinity)%c)
-            !$acc update self(cT, cS)
+            !$omp target update from(cT, cS)
          end associate
          bud_w = ocean_budget_stage_weight(engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
          total_mass = compute_total_h(ms%h_layer, mt%areaT, ng)*RHO_WATER
@@ -1204,7 +1204,7 @@ contains
             t = t + 300.0_wp
          end do
          associate (ms => engine%state%multilayer, ng => engine%grid%nghost)
-            !$acc update self(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
+            !$omp target update from(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
             umax = maxval(abs(ms%u_face_x_layer))
             vmax = maxval(abs(ms%v_face_y_layer))
             eta_min = huge(1.0_wp)
@@ -1256,7 +1256,7 @@ contains
       gate: block
          call set_forcing(engine, 1)
          engine%state%surface_flux%lprec = 4.0e-2_wp
-         !$acc update device(engine%state%surface_flux%lprec)
+         !$omp target update to(engine%state%surface_flux%lprec)
          t = 0.0_wp
          do n = 1, 6
             call advance(engine, cfg, t, ierr)
@@ -1265,7 +1265,7 @@ contains
             t = t + 300.0_wp
          end do
          associate (ms => engine%state%multilayer, ng => engine%grid%nghost)
-            !$acc update self(ms%h_layer)
+            !$omp target update from(ms%h_layer)
             worst = 0.0_wp
             do j = ng + 1, engine%grid%ny_total - ng
                do i = ng + 1, engine%grid%nx_total - ng
@@ -1341,10 +1341,10 @@ contains
             if (.not. allocated(error)) then
                allocate (buf(size(engine%state%metrics%areaT, 1), size(engine%state%metrics%areaT, 2), 1), &
                          source=-777.0_wp)
-               !$acc enter data copyin(buf)
+               !$omp target enter data map(to: buf)
                call engine%state%diag%vars(kk)%fill(engine%state, buf)
-               !$acc update self(buf)
-               !$acc exit data delete(buf)
+               !$omp target update from(buf)
+               !$omp target exit data map(delete: buf)
                call check(error, abs(buf(engine%grid%nghost + 2, engine%grid%nghost + 2, 1) - 5.0e-3_wp) < 1.0e-15_wp, &
                           "net_fw is the assembled snapshot (uniform rain 5e-3 kg m-2 s-1)")
             end if

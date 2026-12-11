@@ -119,7 +119,7 @@ contains
       !! `aicen` area, `hice` mean thickness, `hbL`/`hbR` category bounds, all
       !! [m] or 1.  Empty (`aicen <= puny`) or too narrow (`hbR - hbL <= puny`)
       !! categories give all four outputs 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: aicen, hice, hbL, hbR, puny
       real(wp), intent(out) :: g0, g1, hL, hR
 
@@ -167,7 +167,7 @@ contains
       !! Cell ice area `aice = sum aicen` and open water `aice0 = max(1-aice, 0)`.
       !! A non-finite `aicen` gives a non-finite `aice` and `aice0` (no clamp
       !! launders it).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       real(wp), intent(in) :: aicen(ncat)
       real(wp), intent(out) :: aice, aice0
@@ -197,7 +197,7 @@ contains
       !! into `ierr`.  `ntr > ldt` (an array too short for the layer counts) sets
       !! `ICE_ERR_NONFINITE`, makes every output non-finite and returns; no
       !! tracer is ever given a snow-volume weight by default.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: aicen(ncat), vicen(ncat), vsnon(ncat)
       real(wp), intent(in) :: trcrn(ldt, ncat)
@@ -276,7 +276,7 @@ contains
       !! `nslyr < 1` the packed tracer indices (and the array extents) do not exist.
       !! Outputs are written directly (no
       !! double buffering): after `ierr /= 0` they are unspecified.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
@@ -358,7 +358,7 @@ contains
       !! and the refreshed thickness `hicen`.  `ok = .false.` (increment outside
       !! its tolerance band): `aicen, vicen, vsnon` are untouched, `daice`, `dvice`
       !! may have been trimmed, and the other outputs are unspecified.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       real(wp), intent(in) :: puny
       integer, intent(in) :: donor(ncat)
@@ -454,7 +454,7 @@ contains
       !! (entries `ice_ntrcr(nilyr, nslyr)+1:ldt` are not touched).  `daice`,
       !! `dvice`, `dvsn`, `a0, v0, s0` are the outputs of `itd_shift_amounts`;
       !! `aicen, vicen, vsnon` the categories AFTER the transfer.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: puny, Tf, snow_offset
       integer, intent(in) :: donor(ncat)
@@ -518,7 +518,7 @@ contains
       !! is `2*ICE_NCAT_MAX` reals).  `aicen, vicen, vsnon` are the packed
       !! post-transfer category vectors of this cell.  Bitwise equal to the
       !! packed form on CPU builds.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: puny, Tf, snow_offset
@@ -583,7 +583,7 @@ contains
       !! Packed `shift_ice`: `itd_shift_amounts` then `itd_shift_tracers`.  A
       !! refused increment ORs `ICE_ERR_ITD_SHIFT_RANGE` into `ierr` and leaves
       !! the state untouched.  `hicen` is the refreshed thickness on success.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: puny, Tf, snow_offset
       integer, intent(in) :: donor(ncat)
@@ -612,7 +612,7 @@ contains
       !! gather of three `ncat` vectors), the tracers are the SoA arrays at
       !! `(i, j)`, updated in place.  On a refused increment `ierr` (the cell's word) gets
       !! `ICE_ERR_ITD_SHIFT_RANGE` and nothing is modified.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: puny, Tf, snow_offset
@@ -644,7 +644,7 @@ contains
       !! `ICE_ERR_ITD_SHIFT_RANGE` and returns with the earlier shifts applied (the state is
       !! then UNSPECIFIED).  The snow enthalpy of an emptied category is 0 after a rebin (no
       !! `rhos*Lfresh` offset, unlike the remapping).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: puny, Tf
       real(wp), intent(in) :: hin_max(0:ncat)
@@ -722,7 +722,7 @@ contains
       !! through `ice_trcr_get/set`.  Bitwise equal to the packed form on CPU
       !! builds.  On a refused shift `ierr(i, j)` gets `ICE_ERR_ITD_SHIFT_RANGE`
       !! and the cell state is UNSPECIFIED (the same as the packed form).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: puny, Tf

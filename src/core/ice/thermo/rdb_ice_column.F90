@@ -96,7 +96,7 @@ contains
       !! Per-layer implicit heat-budget solve for the new layer temperature -- SIS2 `laytemp_SIS2`
       !! (SIS2_ice_thm.F90:544-700), `ICE_CP_BRINE == ICE_CP_ICE` closed-form branches only (the
       !! Newton/false-position refinement at :625-692 is not ported).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: m
          !! Layer mass (kg/m²).
       real(wp), intent(in) :: t_fr
@@ -156,7 +156,7 @@ contains
       !!
       !! `temp_max` is optional in the SIS2 signature; here it is a `has_temp_max` logical + `temp_max`
       !! value pair (device-routine `optional` dummies are avoided).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: m_lay
          !! Layer mass (kg/m²).
       real(wp), intent(in) :: sice
@@ -290,7 +290,7 @@ contains
       !! == sum_sol + tflux_sfc + tflux_bot` (`tflux_bot` ADDED: already the signed contribution).
       !! `col_enth_out` is measured AFTER the conservative update but BEFORE the liq-lim clamp, which
       !! moves energy into tmelt/bmelt, outside this identity.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(in) :: m_snow
@@ -582,7 +582,7 @@ contains
       !! conduction (`ice_temp_sis2`), resize (snow add, bottom-freeze, top/bottom melt peel, rebalance),
       !! scatter (flip back).  `snow` is added inside step 4, AFTER optics and conduction ran on the
       !! PRE-snowfall `m_snow` (TRAP #6).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(inout) :: m_snow

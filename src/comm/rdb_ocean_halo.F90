@@ -342,10 +342,10 @@ contains
       allocate (oh_buf_send_west(cap_ew), oh_buf_recv_west(cap_ew))
       allocate (oh_buf_send_north(cap_ns), oh_buf_recv_north(cap_ns))
       allocate (oh_buf_send_south(cap_ns), oh_buf_recv_south(cap_ns))
-      !$acc enter data create(oh_buf_send_east, oh_buf_recv_east, &
-      !$acc&                  oh_buf_send_west, oh_buf_recv_west, &
-      !$acc&                  oh_buf_send_north, oh_buf_recv_north, &
-      !$acc&                  oh_buf_send_south, oh_buf_recv_south)
+      !$omp target enter data map(alloc: oh_buf_send_east, oh_buf_recv_east, &
+      !$omp&                  oh_buf_send_west, oh_buf_recv_west, &
+      !$omp&                  oh_buf_send_north, oh_buf_recv_north, &
+      !$omp&                  oh_buf_send_south, oh_buf_recv_south)
 
       oh_cap_ew = cap_ew
       oh_cap_ns = cap_ns
@@ -356,18 +356,18 @@ contains
       !! Release buffers and topology state.  Idempotent.
       if (.not. oh_initialised) return
 
-      !$acc exit data delete(oh_buf_send_east, oh_buf_recv_east, &
-      !$acc&                 oh_buf_send_west, oh_buf_recv_west, &
-      !$acc&                 oh_buf_send_north, oh_buf_recv_north, &
-      !$acc&                 oh_buf_send_south, oh_buf_recv_south)
+      !$omp target exit data map(delete: oh_buf_send_east, oh_buf_recv_east, &
+      !$omp&                 oh_buf_send_west, oh_buf_recv_west, &
+      !$omp&                 oh_buf_send_north, oh_buf_recv_north, &
+      !$omp&                 oh_buf_send_south, oh_buf_recv_south)
       deallocate (oh_buf_send_east, oh_buf_recv_east)
       deallocate (oh_buf_send_west, oh_buf_recv_west)
       deallocate (oh_buf_send_north, oh_buf_recv_north)
       deallocate (oh_buf_send_south, oh_buf_recv_south)
 
       if (allocated(oh_pk_send_east)) then
-         !$acc exit data delete(oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west, &
-         !$acc&                 oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
+         !$omp target exit data map(delete: oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west, &
+         !$omp&                 oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
          deallocate (oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west)
          deallocate (oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
       end if
@@ -467,27 +467,27 @@ contains
 
       ! Grow E/W if needed (exit-delete / dealloc / alloc / enter-create)
       if (need_ew > oh_cap_ew) then
-         !$acc exit data delete(oh_buf_send_east, oh_buf_recv_east, &
-         !$acc&                 oh_buf_send_west, oh_buf_recv_west)
+         !$omp target exit data map(delete: oh_buf_send_east, oh_buf_recv_east, &
+         !$omp&                 oh_buf_send_west, oh_buf_recv_west)
          deallocate (oh_buf_send_east, oh_buf_recv_east)
          deallocate (oh_buf_send_west, oh_buf_recv_west)
          allocate (oh_buf_send_east(need_ew), oh_buf_recv_east(need_ew))
          allocate (oh_buf_send_west(need_ew), oh_buf_recv_west(need_ew))
-         !$acc enter data create(oh_buf_send_east, oh_buf_recv_east, &
-         !$acc&                  oh_buf_send_west, oh_buf_recv_west)
+         !$omp target enter data map(alloc: oh_buf_send_east, oh_buf_recv_east, &
+         !$omp&                  oh_buf_send_west, oh_buf_recv_west)
          oh_cap_ew = need_ew
       end if
 
       ! Grow N/S if needed
       if (need_ns > oh_cap_ns) then
-         !$acc exit data delete(oh_buf_send_north, oh_buf_recv_north, &
-         !$acc&                 oh_buf_send_south, oh_buf_recv_south)
+         !$omp target exit data map(delete: oh_buf_send_north, oh_buf_recv_north, &
+         !$omp&                 oh_buf_send_south, oh_buf_recv_south)
          deallocate (oh_buf_send_north, oh_buf_recv_north)
          deallocate (oh_buf_send_south, oh_buf_recv_south)
          allocate (oh_buf_send_north(need_ns), oh_buf_recv_north(need_ns))
          allocate (oh_buf_send_south(need_ns), oh_buf_recv_south(need_ns))
-         !$acc enter data create(oh_buf_send_north, oh_buf_recv_north, &
-         !$acc&                  oh_buf_send_south, oh_buf_recv_south)
+         !$omp target enter data map(alloc: oh_buf_send_north, oh_buf_recv_north, &
+         !$omp&                  oh_buf_send_south, oh_buf_recv_south)
          oh_cap_ns = need_ns
       end if
 
@@ -525,27 +525,27 @@ contains
 
       ! Grow E/W buffers if needed
       if (need_ew > oh_cap_ew) then
-         !$acc exit data delete(oh_buf_send_east, oh_buf_recv_east, &
-         !$acc&                 oh_buf_send_west, oh_buf_recv_west)
+         !$omp target exit data map(delete: oh_buf_send_east, oh_buf_recv_east, &
+         !$omp&                 oh_buf_send_west, oh_buf_recv_west)
          deallocate (oh_buf_send_east, oh_buf_recv_east)
          deallocate (oh_buf_send_west, oh_buf_recv_west)
          allocate (oh_buf_send_east(need_ew), oh_buf_recv_east(need_ew))
          allocate (oh_buf_send_west(need_ew), oh_buf_recv_west(need_ew))
-         !$acc enter data create(oh_buf_send_east, oh_buf_recv_east, &
-         !$acc&                  oh_buf_send_west, oh_buf_recv_west)
+         !$omp target enter data map(alloc: oh_buf_send_east, oh_buf_recv_east, &
+         !$omp&                  oh_buf_send_west, oh_buf_recv_west)
          oh_cap_ew = need_ew
       end if
 
       ! Grow N/S buffers if needed
       if (need_ns > oh_cap_ns) then
-         !$acc exit data delete(oh_buf_send_north, oh_buf_recv_north, &
-         !$acc&                 oh_buf_send_south, oh_buf_recv_south)
+         !$omp target exit data map(delete: oh_buf_send_north, oh_buf_recv_north, &
+         !$omp&                 oh_buf_send_south, oh_buf_recv_south)
          deallocate (oh_buf_send_north, oh_buf_recv_north)
          deallocate (oh_buf_send_south, oh_buf_recv_south)
          allocate (oh_buf_send_north(need_ns), oh_buf_recv_north(need_ns))
          allocate (oh_buf_send_south(need_ns), oh_buf_recv_south(need_ns))
-         !$acc enter data create(oh_buf_send_north, oh_buf_recv_north, &
-         !$acc&                  oh_buf_send_south, oh_buf_recv_south)
+         !$omp target enter data map(alloc: oh_buf_send_north, oh_buf_recv_north, &
+         !$omp&                  oh_buf_send_south, oh_buf_recv_south)
          oh_cap_ns = need_ns
       end if
 
@@ -720,20 +720,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, strip_ew_3d, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, strip_ew_3d, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, strip_ew_3d, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, strip_ew_3d, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -834,20 +834,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, strip_ns_3d, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, strip_ns_3d, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, strip_ns_3d, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, strip_ns_3d, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then
@@ -1027,20 +1027,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, (ng + 1)*nyt*nz, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, ng*nyt*nz, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, ng*nyt*nz, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, (ng + 1)*nyt*nz, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -1142,20 +1142,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, nxt1*ng*nz, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, nxt1*ng*nz, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, nxt1*ng*nz, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, nxt1*ng*nz, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then
@@ -1330,20 +1330,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, ng*nyt1*nz, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, ng*nyt1*nz, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, ng*nyt1*nz, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, ng*nyt1*nz, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -1446,20 +1446,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, (ng + 1)*nxt*nz, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, ng*nxt*nz, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, ng*nxt*nz, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, (ng + 1)*nxt*nz, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then
@@ -1610,20 +1610,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, nu + nv, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, ng*nyt + nv, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, ng*nyt + nv, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, nu + nv, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -1676,20 +1676,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, nu + nv, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, nu + ng*nxt, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, nu + ng*nxt, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, nu + nv, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then
@@ -1812,26 +1812,26 @@ contains
                           "a mid-run device reallocation (breaks UCX IPC handle reuse).")
 
       if (need_ew > oh_cap_ew) then
-         !$acc exit data delete(oh_buf_send_east, oh_buf_recv_east, &
-         !$acc&                 oh_buf_send_west, oh_buf_recv_west)
+         !$omp target exit data map(delete: oh_buf_send_east, oh_buf_recv_east, &
+         !$omp&                 oh_buf_send_west, oh_buf_recv_west)
          deallocate (oh_buf_send_east, oh_buf_recv_east)
          deallocate (oh_buf_send_west, oh_buf_recv_west)
          allocate (oh_buf_send_east(need_ew), oh_buf_recv_east(need_ew))
          allocate (oh_buf_send_west(need_ew), oh_buf_recv_west(need_ew))
-         !$acc enter data create(oh_buf_send_east, oh_buf_recv_east, &
-         !$acc&                  oh_buf_send_west, oh_buf_recv_west)
+         !$omp target enter data map(alloc: oh_buf_send_east, oh_buf_recv_east, &
+         !$omp&                  oh_buf_send_west, oh_buf_recv_west)
          oh_cap_ew = need_ew
       end if
 
       if (need_ns > oh_cap_ns) then
-         !$acc exit data delete(oh_buf_send_north, oh_buf_recv_north, &
-         !$acc&                 oh_buf_send_south, oh_buf_recv_south)
+         !$omp target exit data map(delete: oh_buf_send_north, oh_buf_recv_north, &
+         !$omp&                 oh_buf_send_south, oh_buf_recv_south)
          deallocate (oh_buf_send_north, oh_buf_recv_north)
          deallocate (oh_buf_send_south, oh_buf_recv_south)
          allocate (oh_buf_send_north(need_ns), oh_buf_recv_north(need_ns))
          allocate (oh_buf_send_south(need_ns), oh_buf_recv_south(need_ns))
-         !$acc enter data create(oh_buf_send_north, oh_buf_recv_north, &
-         !$acc&                  oh_buf_send_south, oh_buf_recv_south)
+         !$omp target enter data map(alloc: oh_buf_send_north, oh_buf_recv_north, &
+         !$omp&                  oh_buf_send_south, oh_buf_recv_south)
          oh_cap_ns = need_ns
       end if
 
@@ -2054,20 +2054,20 @@ contains
          end if
          nreq = 0
          if (need_e) then
-            !$acc host_data use_device(oh_pk_send_east, oh_pk_recv_east)
+            !$omp target data use_device_addr(oh_pk_send_east, oh_pk_recv_east)
             nreq = nreq + 1
             call HALO_ISEND_N(comm, oh_pk_send_east, tot_e, rk_e, TAG_OC_W_TO_E, reqs(nreq))
             nreq = nreq + 1
             call HALO_IRECV_N(comm, oh_pk_recv_east, tot_w, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-            !$acc end host_data
+            !$omp end target data
          end if
          if (need_w) then
-            !$acc host_data use_device(oh_pk_send_west, oh_pk_recv_west)
+            !$omp target data use_device_addr(oh_pk_send_west, oh_pk_recv_west)
             nreq = nreq + 1
             call HALO_ISEND_N(comm, oh_pk_send_west, tot_w, rk_w, TAG_OC_E_TO_W, reqs(nreq))
             nreq = nreq + 1
             call HALO_IRECV_N(comm, oh_pk_recv_west, tot_e, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-            !$acc end host_data
+            !$omp end target data
          end if
          if (nreq > 0) then
             call oh_count_msgs(nreq/2)
@@ -2150,20 +2150,20 @@ contains
          end if
          nreq = 0
          if (need_n) then
-            !$acc host_data use_device(oh_pk_send_north, oh_pk_recv_north)
+            !$omp target data use_device_addr(oh_pk_send_north, oh_pk_recv_north)
             nreq = nreq + 1
             call HALO_ISEND_N(comm, oh_pk_send_north, tot_n, rk_n, TAG_OC_S_TO_N, reqs(nreq))
             nreq = nreq + 1
             call HALO_IRECV_N(comm, oh_pk_recv_north, tot_s, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-            !$acc end host_data
+            !$omp end target data
          end if
          if (need_s) then
-            !$acc host_data use_device(oh_pk_send_south, oh_pk_recv_south)
+            !$omp target data use_device_addr(oh_pk_send_south, oh_pk_recv_south)
             nreq = nreq + 1
             call HALO_ISEND_N(comm, oh_pk_send_south, tot_s, rk_s, TAG_OC_N_TO_S, reqs(nreq))
             nreq = nreq + 1
             call HALO_IRECV_N(comm, oh_pk_recv_south, tot_n, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-            !$acc end host_data
+            !$omp end target data
          end if
          if (nreq > 0) then
             call oh_count_msgs(nreq/2)
@@ -2213,8 +2213,8 @@ contains
       !! (Re)allocate the packed buffers to at least the given capacity.
       integer, intent(in) :: need_ew, need_ns
       if (allocated(oh_pk_send_east)) then
-         !$acc exit data delete(oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west, &
-         !$acc&                 oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
+         !$omp target exit data map(delete: oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west, &
+         !$omp&                 oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
          deallocate (oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west)
          deallocate (oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
       end if
@@ -2224,8 +2224,8 @@ contains
       allocate (oh_pk_send_west(oh_pk_cap_ew), oh_pk_recv_west(oh_pk_cap_ew))
       allocate (oh_pk_send_north(oh_pk_cap_ns), oh_pk_recv_north(oh_pk_cap_ns))
       allocate (oh_pk_send_south(oh_pk_cap_ns), oh_pk_recv_south(oh_pk_cap_ns))
-      !$acc enter data create(oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west, &
-      !$acc&                  oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
+      !$omp target enter data map(alloc: oh_pk_send_east, oh_pk_recv_east, oh_pk_send_west, oh_pk_recv_west, &
+      !$omp&                  oh_pk_send_north, oh_pk_recv_north, oh_pk_send_south, oh_pk_recv_south)
    end subroutine pk_alloc
 
    subroutine pk_ensure(ng)
@@ -2643,20 +2643,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, strip_ew, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, strip_ew, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, strip_ew, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, strip_ew, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -2746,20 +2746,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, strip_ns, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, strip_ns, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, strip_ns, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, strip_ns, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then
@@ -2887,20 +2887,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, (ng + 1)*nyt, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, ng*nyt, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, ng*nyt, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, (ng + 1)*nyt, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -2990,20 +2990,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, nxt1*ng, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, nxt1*ng, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, nxt1*ng, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, nxt1*ng, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then
@@ -3131,20 +3131,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_e) then
-               !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+               !$omp target data use_device_addr(oh_buf_send_east, oh_buf_recv_east)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_east, ng*nyt1, rk_e, TAG_OC_W_TO_E, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_east, ng*nyt1, rk_e, TAG_OC_E_TO_W, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_w) then
-               !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+               !$omp target data use_device_addr(oh_buf_send_west, oh_buf_recv_west)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_west, ng*nyt1, rk_w, TAG_OC_E_TO_W, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_west, ng*nyt1, rk_w, TAG_OC_W_TO_E, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_e) then
@@ -3234,20 +3234,20 @@ contains
          nreq = 0
          if (on_device) then
             if (need_n) then
-               !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+               !$omp target data use_device_addr(oh_buf_send_north, oh_buf_recv_north)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_north, (ng + 1)*nxt, rk_n, TAG_OC_S_TO_N, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_north, ng*nxt, rk_n, TAG_OC_N_TO_S, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
             if (need_s) then
-               !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+               !$omp target data use_device_addr(oh_buf_send_south, oh_buf_recv_south)
                nreq = nreq + 1
                call HALO_ISEND_N(comm, oh_buf_send_south, ng*nxt, rk_s, TAG_OC_N_TO_S, reqs(nreq))
                nreq = nreq + 1
                call HALO_IRECV_N(comm, oh_buf_recv_south, (ng + 1)*nxt, rk_s, TAG_OC_S_TO_N, reqs(nreq))
-               !$acc end host_data
+               !$omp end target data
             end if
          else
             if (need_n) then

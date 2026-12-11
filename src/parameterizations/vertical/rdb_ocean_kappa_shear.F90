@@ -260,19 +260,19 @@ contains
    subroutine ocean_kappa_shear_enter_data_impl(this)
       type(ocean_kappa_shear_t), intent(inout) :: this
       if (allocated(this%f_centre)) then
-         !$acc enter data copyin(this%f_centre)
+         !$omp target enter data map(to: this%f_centre)
       end if
       if (allocated(this%kd_int)) then
-         !$acc enter data copyin(this%kd_int)
+         !$omp target enter data map(to: this%kd_int)
       end if
       if (allocated(this%tke_int)) then
-         !$acc enter data copyin(this%tke_int)
+         !$omp target enter data map(to: this%tke_int)
       end if
       if (allocated(this%f_corner)) then
-         !$acc enter data copyin(this%f_corner)
+         !$omp target enter data map(to: this%f_corner)
       end if
       if (allocated(this%kd_corner)) then
-         !$acc enter data copyin(this%kd_corner)
+         !$omp target enter data map(to: this%kd_corner)
       end if
    end subroutine ocean_kappa_shear_enter_data_impl
 
@@ -287,19 +287,19 @@ contains
    subroutine ocean_kappa_shear_exit_data_impl(this)
       type(ocean_kappa_shear_t), intent(inout) :: this
       if (allocated(this%kd_corner)) then
-         !$acc exit data delete(this%kd_corner)
+         !$omp target exit data map(delete: this%kd_corner)
       end if
       if (allocated(this%f_corner)) then
-         !$acc exit data delete(this%f_corner)
+         !$omp target exit data map(delete: this%f_corner)
       end if
       if (allocated(this%tke_int)) then
-         !$acc exit data delete(this%tke_int)
+         !$omp target exit data map(delete: this%tke_int)
       end if
       if (allocated(this%kd_int)) then
-         !$acc exit data delete(this%kd_int)
+         !$omp target exit data map(delete: this%kd_int)
       end if
       if (allocated(this%f_centre)) then
-         !$acc exit data delete(this%f_centre)
+         !$omp target exit data map(delete: this%f_centre)
       end if
    end subroutine ocean_kappa_shear_exit_data_impl
 
@@ -620,7 +620,7 @@ contains
       !!   h   : 4-cell mask-weighted average (no thickness weight; it IS the thickness).
       !! Returns RAW h (no floor); the caller decides floor vs massless-merge as the column path
       !! does.  The (SW+NE)+(SE+NW) bracketing is reproducible-sum ordering: do not reassociate.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, nz, ic, jc
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: u_face(nx + 1, ny, nz)
@@ -885,7 +885,7 @@ contains
       result(ksrc)
       !! Shear-source function K_src at one interface (JHL08 eq. for the
       !! source term): nonzero only where N^2 < Ri_c * S^2.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature, n2, s2
       real(wp) :: ksrc
       real(wp) :: dnom
@@ -904,7 +904,7 @@ contains
       !! Build the thickness-derived interface grids that the iteration reuses: 1/h, the
       !! interface 1/dz, the harmonic-mean interface FV cell thicknesses h_Int (Sum h_Int =
       !! Sum h), and the inverse boundary length scale squared.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nz
       real(wp), intent(in) :: lz_rescale
       real(wp), intent(in) :: h_sd(NZL)
@@ -969,7 +969,7 @@ contains
       !! band [ks,ke], and recompute N^2/S^2 at interfaces (band edges blend mixed inside /
       !! original outside).  Backward-Euler tridiagonal; no-slip for u,v iff the band reaches
       !! the bed (ke==nz), insulating T,S.  N^2 floored at 0.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nz, ks, ke
       real(wp), intent(in) :: dt_now, vel_underflow
       real(wp), intent(in) :: dbuoy_t(NZLI), dbuoy_s(NZLI)
@@ -1111,7 +1111,7 @@ contains
       !! below the deepest active interface) with a kappa tridiagonal sweep (smooth truncation
       !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
       !! supplied by the caller to avoid double-allocating per-thread stack.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nz, max_inner_it
       real(wp), intent(in) :: tke_min, f2_val
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
@@ -1347,7 +1347,7 @@ contains
       !! Largest dt_test <= dt_rem such that, after mixing for 0.5*dt_test with `kappa_out_s`, the
       !! regenerated source stays within the tolerance bands of the accepted-state source: a
       !! halving pass followed by a 5-step refinement pass.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nz, itt_outer, max_substep_it, ks_kap, ke_kap
       real(wp), intent(in) :: dt_rem, ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: src_max_chg, tol_err, vel_underflow
@@ -1477,7 +1477,7 @@ contains
       !! bed for u,v; insulating T,S), frozen interface buoyancy derivatives, e1 tail recursion,
       !! then the adaptive predictor-corrector outer loop driving the Picard inner solve.
       !! Returns the time-mean diffusivity `kappa_avg_sd` and TKE `tke_avg_sd` over dt.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
       integer, intent(in) :: nz, max_inner_it, max_substep_it

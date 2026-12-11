@@ -195,25 +195,25 @@ contains
    subroutine pull_flux(fx)
       !! Component-array D->H pull (no-op on host builds).
       type(ice_flux_t), intent(inout) :: fx
-      !$acc update self(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
-      !$acc update self(fx%evap, fx%fsens, fx%flat, fx%flwout, fx%fswabs)
-      !$acc update self(fx%frazil_vol, fx%meltt, fx%meltb, fx%meltl, fx%congel)
-      !$acc update self(fx%snoice, fx%dardg1dt, fx%dardg2dt, fx%dvirdgdt, fx%opening)
-      !$acc update self(fx%freshn, fx%fsaltn, fx%fhocnn, fx%evapn, fx%fsensn)
-      !$acc update self(fx%flatn, fx%flwoutn, fx%fswabsn, fx%melttn, fx%meltbn)
-      !$acc update self(fx%congeln, fx%snoicen, fx%thx, fx%thxn)
+      !$omp target update from(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
+      !$omp target update from(fx%evap, fx%fsens, fx%flat, fx%flwout, fx%fswabs)
+      !$omp target update from(fx%frazil_vol, fx%meltt, fx%meltb, fx%meltl, fx%congel)
+      !$omp target update from(fx%snoice, fx%dardg1dt, fx%dardg2dt, fx%dvirdgdt, fx%opening)
+      !$omp target update from(fx%freshn, fx%fsaltn, fx%fhocnn, fx%evapn, fx%fsensn)
+      !$omp target update from(fx%flatn, fx%flwoutn, fx%fswabsn, fx%melttn, fx%meltbn)
+      !$omp target update from(fx%congeln, fx%snoicen, fx%thx, fx%thxn)
    end subroutine pull_flux
 
    subroutine push_flux(fx)
       !! Component-array H->D push (no-op on host builds).
       type(ice_flux_t), intent(inout) :: fx
-      !$acc update device(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
-      !$acc update device(fx%evap, fx%fsens, fx%flat, fx%flwout, fx%fswabs)
-      !$acc update device(fx%frazil_vol, fx%meltt, fx%meltb, fx%meltl, fx%congel)
-      !$acc update device(fx%snoice, fx%dardg1dt, fx%dardg2dt, fx%dvirdgdt, fx%opening)
-      !$acc update device(fx%freshn, fx%fsaltn, fx%fhocnn, fx%evapn, fx%fsensn)
-      !$acc update device(fx%flatn, fx%flwoutn, fx%fswabsn, fx%melttn, fx%meltbn)
-      !$acc update device(fx%congeln, fx%snoicen, fx%thx, fx%thxn)
+      !$omp target update to(fx%fresh, fx%fsalt, fx%fhocn, fx%fswthru, fx%fswthru_vis)
+      !$omp target update to(fx%evap, fx%fsens, fx%flat, fx%flwout, fx%fswabs)
+      !$omp target update to(fx%frazil_vol, fx%meltt, fx%meltb, fx%meltl, fx%congel)
+      !$omp target update to(fx%snoice, fx%dardg1dt, fx%dardg2dt, fx%dvirdgdt, fx%opening)
+      !$omp target update to(fx%freshn, fx%fsaltn, fx%fhocnn, fx%evapn, fx%fsensn)
+      !$omp target update to(fx%flatn, fx%flwoutn, fx%fswabsn, fx%melttn, fx%meltbn)
+      !$omp target update to(fx%congeln, fx%snoicen, fx%thx, fx%thxn)
    end subroutine push_flux
 
    subroutine fill_flux_random(fx, seed, scale)
@@ -335,10 +335,7 @@ contains
       real(wp), intent(inout) :: opening(nx_, ny_)
       integer :: i, j
 
-      !$acc data present(fresh, fsalt, fhocn, fswthru, fswthru_vis, evap) &
-      !$acc& present(fsens, flat, flwout, fswabs, frazil_vol, meltt) &
-      !$acc& present(meltb, meltl, congel, snoice, dardg1dt, dardg2dt) &
-      !$acc& present(dvirdgdt, opening)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny_, i=1:nx_)
          fresh(i, j) = 2.0_wp*fresh(i, j) + 1.0_wp
          fsalt(i, j) = 2.0_wp*fsalt(i, j) + 2.0_wp
@@ -361,7 +358,7 @@ contains
          dvirdgdt(i, j) = 2.0_wp*dvirdgdt(i, j) + 19.0_wp
          opening(i, j) = 2.0_wp*opening(i, j) + 20.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary_cell
 
    subroutine canary_cat(nx_, ny_, nc, freshn, fsaltn, fhocnn, evapn, fsensn, flatn, &
@@ -381,7 +378,7 @@ contains
       real(wp), intent(inout) :: snoicen(nx_, ny_, nc)
       integer :: i, j, n
 
-      !$acc data present(freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:nc, j=1:ny_, i=1:nx_)
          freshn(i, j, n) = 2.0_wp*freshn(i, j, n) + 1.0_wp
          fsaltn(i, j, n) = 2.0_wp*fsaltn(i, j, n) + 2.0_wp
@@ -396,7 +393,7 @@ contains
          congeln(i, j, n) = 2.0_wp*congeln(i, j, n) + 11.0_wp
          snoicen(i, j, n) = 2.0_wp*snoicen(i, j, n) + 12.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine canary_cat
 
    subroutine test_device_canary(error)
@@ -512,7 +509,7 @@ contains
          end do
       end do
       keep_aicen = 0.25_wp
-      !$acc update self(st%aicen)
+      !$omp target update from(st%aicen)
       call check(error, all(st%aicen == keep_aicen), "ice_flux_zero touches no state array")
       call fx%exit_data()
       call st%exit_data()
@@ -564,9 +561,9 @@ contains
 
    subroutine push_state(st)
       type(ice_cice_state_t), intent(inout) :: st
-      !$acc update device(st%aicen, st%vicen, st%vsnon, st%Tsfcn)
-      !$acc update device(st%qicen, st%sicen, st%qsnon)
-      !$acc update device(st%aice0, st%aice, st%vice, st%vsno, st%ice_err)
+      !$omp target update to(st%aicen, st%vicen, st%vsnon, st%Tsfcn)
+      !$omp target update to(st%qicen, st%sicen, st%qsnon)
+      !$omp target update to(st%aice0, st%aice, st%vice, st%vsno, st%ice_err)
    end subroutine push_state
 
    subroutine test_merge(error)
@@ -602,16 +599,16 @@ contains
       a_saved = st%aicen
       call st%enter_data()
       call fx%enter_data()
-      !$acc enter data copyin(flw)
+      !$omp target enter data map(to: flw)
       call ice_save_init(st)
       ! change the LIVE aicen after the snapshot: a merge weighted by it would fail below
       st%aicen = 0.37_wp*a_saved + 0.01_wp
-      !$acc update device(st%aicen)
+      !$omp target update to(st%aicen)
       call ice_flux_merge_categories(fx, st, flw, ierr_m)
       call check(error, ierr_m, 0, "merge accepted matching slots")
       if (allocated(error)) return
       call pull_flux(fx)
-      !$acc update self(st%ice_err)
+      !$omp target update from(st%ice_err)
       worst = 0.0_wp
       do k = 1, NCATF
          p => pt2(fx, MERGED(k))
@@ -642,7 +639,7 @@ contains
       end do
       call report("merge worst relative deviation", worst)
       call check(error, all(st%ice_err == 0_int32), "finite input sets no error bit")
-      !$acc exit data delete(flw)
+      !$omp target exit data map(delete: flw)
       call fx%exit_data()
       call st%exit_data()
    end subroutine test_merge
@@ -669,12 +666,12 @@ contains
       flw = 200.0_wp
       call st%enter_data()
       call fx%enter_data()
-      !$acc enter data copyin(flw)
+      !$omp target enter data map(to: flw)
       call ice_save_init(st)
       call ice_flux_merge_categories(fx, st, flw, ierr_m)
-      !$acc exit data delete(flw)
+      !$omp target exit data map(delete: flw)
       call pull_flux(fx)
-      !$acc update self(st%ice_err)
+      !$omp target update from(st%ice_err)
       call check(error,.not. ieee_is_finite(fx%fsalt(IB, JB)), "NaN reaches the cell accumulator")
       if (allocated(error)) goto 900
       call check(error,.not. ieee_is_finite(fx%meltt(IS, JS)), "Inf reaches the cell accumulator")
@@ -720,8 +717,8 @@ contains
       st%aicen_init = -7.0_wp   ! stale host values must not matter
       call st%enter_data()
       call ice_save_init(st)
-      !$acc update self(st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%aice)
-      !$acc update self(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init, st%aice_init)
+      !$omp target update from(st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%aice)
+      !$omp target update from(st%aicen_init, st%vicen_init, st%vsnon_init, st%Tsfcn_init, st%aice_init)
       call check(error, all(st%aicen_init == a0) .and. all(st%vicen_init == v0) .and. all(st%vsnon_init == s0) &
                  .and. all(st%Tsfcn_init == t0) .and. all(st%aice_init == ai0), "snapshots are exact copies, ghosts too")
       if (.not. allocated(error)) call check(error, all(st%aicen == a0) .and. all(st%vicen == v0) .and. &
@@ -895,14 +892,14 @@ contains
       end do
       call st%enter_data()
       call fx%enter_data()
-      !$acc enter data copyin(area)
+      !$omp target enter data map(to: area)
    end subroutine setup_ledger_case
 
    subroutine finish_ledger_case(st, fx, area)
       type(ice_cice_state_t), intent(inout) :: st
       type(ice_flux_t), intent(inout) :: fx
       real(wp), intent(inout) :: area(NX, NY)
-      !$acc exit data delete(area)
+      !$omp target exit data map(delete: area)
       call fx%exit_data()
       call st%exit_data()
    end subroutine finish_ledger_case
@@ -1113,7 +1110,7 @@ contains
       end do
       a_save = st%aicen
       call push_state(st)
-      !$acc enter data copyin(flw)
+      !$omp target enter data map(to: flw)
       call ice_flux_zero(fx)
       call ice_save_init(st)
       call led%open(st, area, DT, 1)
@@ -1186,7 +1183,7 @@ contains
                   max(led%rel_residual(ICE_LEDGER_WATER), led%rel_residual(ICE_LEDGER_HEAT)))
       call check(error, led%valid .and. led%closed(TOL), "water and heat close with upstream sign expressions")
       ierr = 0
-      !$acc exit data delete(flw)
+      !$omp target exit data map(delete: flw)
       call finish_ledger_case(st, fx, area)
    end subroutine test_ledger_icepack
 
@@ -1232,40 +1229,40 @@ contains
       if (allocated(error)) return
       call fill_state_random(st, 3_int64, 0.2_wp)
       FLW_BENCH = 250.0_wp
-      !$acc enter data copyin(FLW_BENCH)
+      !$omp target enter data map(to: FLW_BENCH)
       call st%enter_data()
       call fx%enter_data()
       cells = real(st%nx, wp)*real(st%ny, wp)*real(REPS, wp)
       call ice_save_init(st)
       call ice_flux_zero(fx)
       call ice_flux_merge_categories(fx, st, FLW_BENCH, ierr)   ! warm up
-      !$acc update self(fx%fresh)
+      !$omp target update from(fx%fresh)
       t0 = wall_seconds()
       do r = 1, REPS
          call ice_flux_zero(fx)
       end do
-      !$acc update self(fx%fresh)
+      !$omp target update from(fx%fresh)
       t1 = wall_seconds()
       t_zero = (t1 - t0)
       t0 = wall_seconds()
       do r = 1, REPS
          call ice_flux_merge_categories(fx, st, FLW_BENCH, ierr)
       end do
-      !$acc update self(fx%fresh)
+      !$omp target update from(fx%fresh)
       t1 = wall_seconds()
       t_merge = (t1 - t0)
       t0 = wall_seconds()
       do r = 1, REPS
          call ice_save_init(st)
       end do
-      !$acc update self(st%aicen_init)
+      !$omp target update from(st%aicen_init)
       t1 = wall_seconds()
       t_save = (t1 - t0)
       write (error_unit, "(a,i0,a,i0,a,i0)") "  [cice_flux] throughput on ", st%nx, " x ", st%ny, " x ncat ", NCAT
       write (error_unit, "(a,es10.3,a)") "  [cice_flux] ice_flux_zero             ", cells/t_zero, " cells/s"
       write (error_unit, "(a,es10.3,a)") "  [cice_flux] ice_flux_merge_categories ", cells/t_merge, " cells/s"
       write (error_unit, "(a,es10.3,a)") "  [cice_flux] ice_save_init             ", cells/t_save, " cells/s"
-      !$acc exit data delete(FLW_BENCH)
+      !$omp target exit data map(delete: FLW_BENCH)
       call fx%exit_data()
       call st%exit_data()
    end subroutine test_throughput

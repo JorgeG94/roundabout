@@ -489,33 +489,33 @@ contains
    subroutine pull_cice(engine)
       type(ocean_engine_t), intent(inout) :: engine
 
-      !$acc update self(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
-      !$acc update self(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%vsno)
-      !$acc update self(engine%state%ice%cice%aice0, engine%state%ice%cice%aice_init, engine%state%ice%cice%ice_err)
-      !$acc update self(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno, engine%state%ice%aice0)
-      !$acc update self(engine%state%icec%flux%dardg1dt, engine%state%icec%work%niter)
+      !$omp target update from(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
+      !$omp target update from(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%vsno)
+      !$omp target update from(engine%state%ice%cice%aice0, engine%state%ice%cice%aice_init, engine%state%ice%cice%ice_err)
+      !$omp target update from(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno, engine%state%ice%aice0)
+      !$omp target update from(engine%state%icec%flux%dardg1dt, engine%state%icec%work%niter)
    end subroutine pull_cice
 
    subroutine pull_ice_flux(engine)
       type(ocean_engine_t), intent(inout) :: engine
 
-      !$acc update self(engine%state%icec%flux%fresh, engine%state%icec%flux%fsalt)
-      !$acc update self(engine%state%icec%flux%fhocn, engine%state%icec%flux%fswthru)
-      !$acc update self(engine%state%icec%work%frain, engine%state%icec%work%fsnow, engine%state%icec%work%flw)
-      !$acc update self(engine%state%icec%oin%sss_ocn)
-      !$acc update self(engine%state%ice%frazil_heat, engine%state%ice%frzmlt, engine%state%ice%heat_budget_frazil)
-      !$acc update self(engine%state%icec%flux%fswabs, engine%state%icec%work%sw_down)
+      !$omp target update from(engine%state%icec%flux%fresh, engine%state%icec%flux%fsalt)
+      !$omp target update from(engine%state%icec%flux%fhocn, engine%state%icec%flux%fswthru)
+      !$omp target update from(engine%state%icec%work%frain, engine%state%icec%work%fsnow, engine%state%icec%work%flw)
+      !$omp target update from(engine%state%icec%oin%sss_ocn)
+      !$omp target update from(engine%state%ice%frazil_heat, engine%state%ice%frzmlt, engine%state%ice%heat_budget_frazil)
+      !$omp target update from(engine%state%icec%flux%fswabs, engine%state%icec%work%sw_down)
    end subroutine pull_ice_flux
 
    subroutine pull_sf(engine)
       type(ocean_engine_t), intent(inout) :: engine
 
       associate (sf => engine%state%surface_flux)
-         !$acc update self(sf%heat_ice, sf%sw_ice, sf%salt_ice, sf%Q_heat, sf%Q_salt)
-         !$acc update self(sf%q_sw, sf%q_lw, sf%q_lat, sf%q_sens, sf%q_fus, sf%evap, sf%lprec, sf%fprec)
-         !$acc update self(sf%heat_content_lprec, sf%heat_content_fprec)
-         !$acc update self(sf%fw_net, sf%seaice_melt, sf%Q_salt_tracer, sf%p_surf)
-         !$acc update self(sf%vprec, sf%lrunoff, sf%frunoff)
+         !$omp target update from(sf%heat_ice, sf%sw_ice, sf%salt_ice, sf%Q_heat, sf%Q_salt)
+         !$omp target update from(sf%q_sw, sf%q_lw, sf%q_lat, sf%q_sens, sf%q_fus, sf%evap, sf%lprec, sf%fprec)
+         !$omp target update from(sf%heat_content_lprec, sf%heat_content_fprec)
+         !$omp target update from(sf%fw_net, sf%seaice_melt, sf%Q_salt_tracer, sf%p_surf)
+         !$omp target update from(sf%vprec, sf%lrunoff, sf%frunoff)
       end associate
    end subroutine pull_sf
 
@@ -546,7 +546,7 @@ contains
       real(wp) :: m
       integer :: i, j, k, ng
 
-      !$acc update self(engine%state%multilayer%h_layer)
+      !$omp target update from(engine%state%multilayer%h_layer)
       ng = engine%grid%nghost
       m = 0.0_wp
       do k = 1, size(engine%state%multilayer%h_layer, 3)
@@ -631,8 +631,8 @@ contains
    subroutine pull_cat_state(engine)
       type(ocean_engine_t), intent(inout) :: engine
 
-      !$acc update self(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
-      !$acc update self(engine%state%ice%cice%qicen, engine%state%ice%cice%sicen, engine%state%ice%cice%qsnon)
+      !$omp target update from(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
+      !$omp target update from(engine%state%ice%cice%qicen, engine%state%ice%cice%sicen, engine%state%ice%cice%qsnon)
    end subroutine pull_cat_state
 
    subroutine init_clamp(engine, run)
@@ -641,7 +641,7 @@ contains
       type(stage_run_t), intent(inout) :: run
       integer :: i, j, ng
 
-      !$acc update self(engine%state%ice%heat_budget_frazil)
+      !$omp target update from(engine%state%ice%heat_budget_frazil)
       ng = engine%grid%nghost
       run%hb0 = 0.0_wp
       do j = ng + 1, ng + engine%grid%ny_phys
@@ -972,7 +972,7 @@ contains
          call pull_sf(engine)
          associate (f => engine%state%icec%flux, w => engine%state%icec%work, sf => engine%state%surface_flux, &
                     c => engine%state%ice%cice)
-            !$acc update self(f%fresh, f%fsalt, f%fhocn, f%fswthru)
+            !$omp target update from(f%fresh, f%fsalt, f%fhocn, f%fswthru)
             do j = js, je
                do i = is, ie
                   a_h(i, j) = a_h(i, j) + f%fhocn(i, j)
@@ -1187,11 +1187,11 @@ contains
          call pull_cice(engine)
          call pull_ice_flux(engine)
          call pull_sf(engine)
-         !$acc update self(engine%state%multilayer%fw_dhT)
-         !$acc update self(engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c)
-         !$acc update self(engine%state%ice%u_ice, engine%state%ice%v_ice)
+         !$omp target update from(engine%state%multilayer%fw_dhT)
+         !$omp target update from(engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c)
+         !$omp target update from(engine%state%ice%u_ice, engine%state%ice%v_ice)
          call accumulate_tab(engine, run)
-         !$acc update self(engine%state%icec%work%ierr_n)
+         !$omp target update from(engine%state%icec%work%ierr_n)
          nbits = nbits + count(iand(engine%state%icec%work%ierr_n(is:ie, js:je, :), ICE_ERR_THERMO_CONSERV) /= 0_int32)
          vmax = max(vmax, maxval(abs(engine%state%ice%u_ice)))
          ridge_max = max(ridge_max, maxval(engine%state%icec%flux%dardg1dt(is:ie, js:je)))
@@ -1829,7 +1829,7 @@ contains
       call check(error, ok, "engine setup failed")
       if (allocated(error)) return
       if (load) then
-         !$acc update self(engine%state%surface_flux%p_ice_load)
+         !$omp target update from(engine%state%surface_flux%p_ice_load)
          depression = maxval(engine%state%surface_flux%p_ice_load)/(engine%state%eos%rho0*engine%state%dyn%bt_work%g_bt)
       end if
       call pull_cice(engine)
@@ -1840,8 +1840,8 @@ contains
          call one_step(engine, cfg, t, ok)
          call check(error, ok, "step ran")
          if (allocated(error)) exit
-         !$acc update self(engine%state%multilayer%u_face_x_layer, engine%state%multilayer%v_face_y_layer)
-         !$acc update self(engine%state%icec%flux%evap)
+         !$omp target update from(engine%state%multilayer%u_face_x_layer, engine%state%multilayer%v_face_y_layer)
+         !$omp target update from(engine%state%icec%flux%evap)
          umax = max(umax, maxval(abs(engine%state%multilayer%u_face_x_layer)), &
                     maxval(abs(engine%state%multilayer%v_face_y_layer)))
          cum = cum + DT*abs(engine%state%icec%flux%evap)
@@ -2002,7 +2002,7 @@ contains
       js = engine%grid%nghost + 1
       je = engine%grid%nghost + engine%grid%ny_phys
       gri = engine%state%dyn%bt_work%g_bt*engine%state%ice%cice%p%c%rhoi
-      !$acc update self(engine%state%surface_flux%p_ice_load)
+      !$omp target update from(engine%state%surface_flux%p_ice_load)
       expect = engine%state%surface_flux%p_ice_load
       held = expect
       w_prev = expect
@@ -2014,7 +2014,7 @@ contains
          call check(error, ok, "step ran")
          if (allocated(error)) exit
          call pull_cice(engine)
-         !$acc update self(engine%state%surface_flux%p_ice_load, engine%state%icec%flux%vice_th)
+         !$omp target update from(engine%state%surface_flux%p_ice_load, engine%state%icec%flux%vice_th)
          call check(error, maxval(engine%state%ice%cice%vsnon) == 0.0_wp, "no snow in the test basin")
          if (allocated(error)) exit
          if (deliver) then
@@ -2077,10 +2077,10 @@ contains
       end do
       if (.not. allocated(error)) then
          call pull_sf(engine)
-         !$acc update self(engine%state%surface_flux%p_surf_atm, engine%state%surface_flux%p_surf)
-         !$acc update self(engine%state%p_surf%eta_ib)
+         !$omp target update from(engine%state%surface_flux%p_surf_atm, engine%state%surface_flux%p_surf)
+         !$omp target update from(engine%state%p_surf%eta_ib)
          if (mass) then
-            !$acc update self(engine%state%surface_flux%p_ice_load)
+            !$omp target update from(engine%state%surface_flux%p_ice_load)
          end if
          rho0g = engine%state%eos%rho0*engine%state%dyn%bt_work%g_bt
          seam = 0.0_wp
@@ -2186,7 +2186,7 @@ contains
          end if
       end do
       call pull_sf(ea)
-      !$acc update self(ea%state%surface_flux%p_ice_load)
+      !$omp target update from(ea%state%surface_flux%p_ice_load)
       call make_engine(eb, cfg_b, nml, ok, restart_file=FN_RT, t0=t0, step0=step0)
       call check(error, ok, "engine B (restart) setup failed")
       if (allocated(error)) then
@@ -2204,8 +2204,8 @@ contains
          end if
       end do
       call pull_sf(eb)
-      !$acc update self(eb%state%surface_flux%p_ice_load)
-      !$acc update self(ea%state%multilayer%h_layer, eb%state%multilayer%h_layer)
+      !$omp target update from(eb%state%surface_flux%p_ice_load)
+      !$omp target update from(ea%state%multilayer%h_layer, eb%state%multilayer%h_layer)
       call check(error, all(ea%state%surface_flux%p_surf == eb%state%surface_flux%p_surf), "p_surf is bitwise after the resume")
       if (.not. allocated(error)) call check(error, all(ea%state%surface_flux%p_ice_load == eb%state%surface_flux%p_ice_load), &
                                              "the carried ice load is bitwise after the resume")
@@ -2261,7 +2261,7 @@ contains
          if (allocated(error)) exit
          call pull_cice(engine)
          call pull_ice_flux(engine)
-         !$acc update self(engine%state%ice%u_ice, engine%state%ice%v_ice)
+         !$omp target update from(engine%state%ice%u_ice, engine%state%ice%v_ice)
          call accumulate_tab(engine, run)
          vmax = max(vmax, maxval(abs(engine%state%ice%u_ice)))
          ridge_max = max(ridge_max, maxval(engine%state%icec%flux%dardg1dt(is:ie, js:je)))
@@ -2393,9 +2393,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             if (snap%n >= MAXF) error stop "test_cice_closure: raise MAXF"
             snap%n = snap%n + 1
@@ -2720,10 +2720,10 @@ contains
       !! Host category state -> device (what a test edited).
       type(ocean_engine_t), intent(inout) :: engine
 
-      !$acc update device(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
-      !$acc update device(engine%state%ice%cice%qicen, engine%state%ice%cice%qsnon, engine%state%ice%cice%sicen)
-      !$acc update device(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%vsno)
-      !$acc update device(engine%state%ice%cice%aice0)
+      !$omp target update to(engine%state%ice%cice%aicen, engine%state%ice%cice%vicen, engine%state%ice%cice%vsnon)
+      !$omp target update to(engine%state%ice%cice%qicen, engine%state%ice%cice%qsnon, engine%state%ice%cice%sicen)
+      !$omp target update to(engine%state%ice%cice%aice, engine%state%ice%cice%vice, engine%state%ice%cice%vsno)
+      !$omp target update to(engine%state%ice%cice%aice0)
    end subroutine push_cat_state
 
    subroutine pull_cat_all(engine)
@@ -2731,7 +2731,7 @@ contains
       type(ocean_engine_t), intent(inout) :: engine
 
       call pull_cice(engine)
-      !$acc update self(engine%state%ice%cice%qicen, engine%state%ice%cice%qsnon, engine%state%ice%cice%sicen)
+      !$omp target update from(engine%state%ice%cice%qicen, engine%state%ice%cice%qsnon, engine%state%ice%cice%sicen)
    end subroutine pull_cat_all
 
    subroutine test_zap_booked(error)
@@ -2949,7 +2949,7 @@ contains
             ! the packed state by the transport's own routine, then ONLY this category of this cell kept
             call transport_pack(tw%a, c%p%c, c%nilyr, c%nslyr, 1, c%nx, 1, c%ny, c%aice0, c%aicen, c%vicen, c%vsnon, &
                                 c%Tsfcn, c%qicen, c%sicen, c%qsnon, ierr_p)
-            !$acc update self(tw%a%aim, tw%a%trm)
+            !$omp target update from(tw%a%aim, tw%a%trm)
             a0 = tw%a%aim(i, j, n)
             tr0 = tw%a%trm(i, j, :, n)
             tw%a%aim = 0.0_wp
@@ -2962,7 +2962,7 @@ contains
             tw%fw%mtflx_n = 0.0_wp
             tw%fw%mflx_e(i, j, 1) = (tw%a%aim(i, j, n) + 0.5_wp*puny)*ta
             tw%fw%clip = 0.0_wp
-            !$acc update device(tw%a%aim, tw%a%trm, tw%fw%mflx_e, tw%fw%mflx_n, tw%fw%mtflx_e, tw%fw%mtflx_n, tw%fw%clip)
+            !$omp target update to(tw%a%aim, tw%a%trm, tw%fw%mflx_e, tw%fw%mflx_n, tw%fw%mtflx_e, tw%fw%mtflx_n, tw%fw%clip)
             call remap_ledger_cells_impl(c%nx, c%ny, c%ncat, tw%a%tab%ntrace, tw%fw%nbatch, ng + 1, ng + engine%grid%nx_phys, &
                                          ng + 1, ng + engine%grid%ny_phys, n, n, puny, tw%a%tab%tracer_type(1:tw%a%tab%ntrace), &
                                          tw%a%tab%depend(1:tw%a%tab%ntrace), 4, nq2, nqs, engine%state%ice_cgrid%tarea, &

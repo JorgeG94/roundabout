@@ -108,7 +108,7 @@ contains
       !! `ncat` outside `1..ICE_NCAT_MAX` ORs `ICE_ERR_NONFINITE` and sets
       !! `remap = .false.`.  `ICE_ERR_ITD_HBNEW_ORDER` is OR-ed for a violated
       !! initial-thickness order.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       real(wp), intent(in) :: puny
       real(wp), intent(in) :: hin_max(0:ncat)
@@ -289,7 +289,7 @@ contains
       !! `aicen_init, vicen_init` the start-of-step values.  `aice`, `aice0` are
       !! the cell aggregates after the remap.  See the module note for the
       !! fallback and the error semantics.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: hin_max(0:ncat), aicen_init(ncat), vicen_init(ncat)
       real(wp), intent(inout) :: aicen(ncat), vicen(ncat), vsnon(ncat)
@@ -362,7 +362,7 @@ contains
       !! accessors; the area and volumes are gathered into three `ncat` vectors
       !! and written back once (only when the remap ran).  `ierr(nx, ny)` is the
       !! per-cell error word; `aice`, `aice0` the aggregates.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       logical, value :: rebin_fb
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr

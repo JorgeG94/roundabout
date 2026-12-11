@@ -192,7 +192,7 @@ contains
       !! (new snow), `fhocnn` [W/m2] (+ into the ocean), `evapn, evapsn, evapin`
       !! [kg/m2/s] (total, over snow, over ice; < 0 sublimation), `efinal`
       !! [J/m2] (the column energy after the step, for the conservation check).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       type(ice_constants_t), intent(in) :: c
       logical, intent(in) :: l_brine
@@ -473,7 +473,7 @@ contains
       !! the ocean).  Sets `ICE_ERR_THERMO_CONSERV` when `ferr = |efinal - einit -
       !! einp|/dt` [W/m2] exceeds `1.1 ferrmax`; a non-finite input sets
       !! `ICE_ERR_NONFINITE` and `ferr = 0`.
-      !$acc routine seq
+      !$omp declare target
       type(ice_constants_t), intent(in) :: c
       real(wp), intent(in) :: dt, fsurfn, flatn, fhocnn, fswint, fsnow, einit, efinal, ferrmax
       real(wp), intent(out) :: ferr
@@ -518,7 +518,7 @@ contains
       !! (`ICE_ERR_NONFINITE`, `ICE_ERR_TBOT`, `ICE_ERR_NEG_THICK`) is FATAL in
       !! `rdb_ice_errors` and the driver does not commit the column.  None of
       !! them may become a counted (non-fatal) bit without revisiting this routine.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       type(ice_constants_t), intent(in) :: c
@@ -590,7 +590,7 @@ contains
       !! The conservation check of one `(i, j, n)` column on the state arrays
       !! (`fsnow` per cell; the rest per category); `ferr(i, j, n)` [W/m2] is
       !! written and the error word OR-ed into `ierr(i, j, n)`.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat
       type(ice_constants_t), intent(in) :: c
@@ -616,7 +616,7 @@ contains
       !! `snoice` [m] and `dsnow` [m] are accumulated.  Bitwise no-op when the
       !! freeboard is not negative.  `dzs` is updated in place, so after an
       !! error return (the final finiteness check) it is unspecified.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       type(ice_constants_t), intent(in) :: c
       real(wp), intent(inout) :: hin, hsn
@@ -693,7 +693,7 @@ contains
       !! set to exactly 0 when not positive; `hilyr, hslyr` are the new layer
       !! thicknesses.  `zqin, zqsn` are relayered in place: after an error
       !! return they are unspecified (`hin, hsn, dzi, dzs` untouched).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       type(ice_constants_t), intent(in) :: c
       real(wp), intent(inout) :: dzi(nilyr), dzs(nslyr)
@@ -789,7 +789,7 @@ contains
       !! temperature [degC] (assigned to `Tsf` when the ice is gone), `hin,
       !! hsn` [m], `aicen` area fraction (unchanged except when the ice melted
       !! out, then 0), `vicen, vsnon` [m] outputs.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       real(wp), intent(in) :: Tf, hin, hsn
       real(wp), intent(inout) :: Tsf

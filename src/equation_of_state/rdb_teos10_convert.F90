@@ -114,7 +114,7 @@ contains
    pure elemental function sr_from_sp(sp) result(sr)
       !! Reference Salinity from Practical Salinity, with SA == SR (see the module header);
       !! TEOS-10 manual eq. 2.4.1 at global-mean composition.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sp  !! Practical Salinity (PSU).
       real(wp) :: sr  !! Reference Salinity (g/kg).
       sr = sp*SR_FACTOR
@@ -122,7 +122,7 @@ contains
 
    pure elemental function sp_from_sr(sr) result(sp)
       !! Inverse of `sr_from_sp`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sr  !! Reference Salinity (g/kg).
       real(wp) :: sp  !! Practical Salinity (PSU).
       sp = sr/SR_FACTOR
@@ -134,7 +134,7 @@ contains
       !! degree-7-in-sqrt(SA) surface polynomial evaluated at p = 0.
       !! `sa` is Reference (or Absolute) Salinity in g/kg, `pt`
       !! potential temperature in degC referenced to p = 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt  !! Potential temperature, p_ref=0 (degC).
       real(wp) :: ct  !! Conservative Temperature (degC).
@@ -183,7 +183,7 @@ contains
       !! `sa` is floored at a tiny positive value (not 0) only for the `dct_dsa` chain factor
       !! `CT_SFAC/(2x)`, a removable 0/0 at SA=0 (`dh_dx` is proportional to x near 0, so the ratio
       !! has a finite limit).  `ct` itself comes from `ct_from_pt` (own sa>=0 clamp, no floor).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt  !! Potential temperature, p_ref=0 (degC).
       real(wp), intent(out) :: ct  !! Conservative Temperature (degC).
@@ -236,7 +236,7 @@ contains
       !! g_TT(SA, pt0, 0) in J/(kg K²) (McDougall & Barker 2011; GSW
       !! `gsw_gibbs_pt0_pt0`) -- the one extra primitive the modified
       !! Newton-McDougall step in `pt_from_ct` needs beyond `ct_from_pt`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa   !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt0  !! Potential temperature, p_ref = 0 (degC).
       real(wp) :: g_tt  !! d²g/dT² at p = 0 (J/(kg K²)).
@@ -270,7 +270,7 @@ contains
       !! `dpt/dct` from the guess, then one more with the exact
       !! `dpt/dct = -cp0/((pt+T0)*gibbs_tt)` at the midpoint.  No data-dependent loop,
       !! so device-callable.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: ct  !! Conservative Temperature (degC).
       real(wp) :: pt  !! Potential temperature, p_ref=0 (degC).
@@ -307,7 +307,7 @@ contains
       !! exact chemical-potential solve.  `p` is SEA PRESSURE IN DBAR (the GSW convention; NOT the Pa
       !! convention of `rdb_eos`'s `p_ref`: a caller crossing that boundary must convert).
       !! `sat_frac` is the saturation fraction of dissolved air (0 = none, 1 = air-saturated).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: p  !! Sea pressure (dbar).
       real(wp), intent(in) :: sat_frac  !! Dissolved-air saturation fraction.
@@ -332,7 +332,7 @@ contains
       !! Potential-temperature freezing point:
       !! `pt_from_ct(sa, ct_freezing_poly(sa, p, sat_frac))` (GSW has no separate polynomial).
       !! Same pressure convention as `ct_freezing_poly` (sea pressure in DBAR).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa, p, sat_frac
       real(wp) :: pt_f
       pt_f = pt_from_ct(sa, ct_freezing_poly(sa, p, sat_frac))

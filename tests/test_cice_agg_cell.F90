@@ -319,13 +319,13 @@ contains
       ierr_d = 0_int32
       ai = 0.0_wp; vi = 0.0_wp; vs = 0.0_wp; a0 = 0.0_wp
       Tc = 0.0_wp; qc = 0.0_wp; sc = 0.0_wp; qsc = 0.0_wp
-      !$acc enter data copyin(aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, ierr_d) create(ai, vi, vs, a0, Tc, qc, sc, qsc)
+      !$omp target enter data map(to: aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, ierr_d) map(alloc: ai, vi, vs, a0, Tc, qc, sc, qsc)
       do concurrent(j=1:ny, i=1:nx)
          call itd_aggregate_cell(i, j, nx, ny, ncat, nilyr, nslyr, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
                                  TF, PUNY, ai(i, j), vi(i, j), vs(i, j), a0(i, j), Tc, qc, sc, qsc, ierr_d)
       end do
-      !$acc update self(ai, vi, vs, a0, Tc, qc, sc, qsc, ierr_d)
-      !$acc exit data delete(aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, ierr_d, ai, vi, vs, a0, Tc, qc, sc, qsc)
+      !$omp target update from(ai, vi, vs, a0, Tc, qc, sc, qsc, ierr_d)
+      !$omp target exit data map(delete: aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, ierr_d, ai, vi, vs, a0, Tc, qc, sc, qsc)
       do j = 1, ny
          do i = 1, nx
             ierr_p = 0_int32

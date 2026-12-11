@@ -139,7 +139,7 @@ contains
       ! RESTART state (`hvisc_du_visc`/`hvisc_dv_visc` in `ocean_state_build_restart_registry`)
       ! restored on the host BEFORE the map, and a zero-fill wipes them.  One H2D per buffer at
       ! setup; nothing per step.
-      !$acc enter data copyin(this%data)
+      !$omp target enter data map(to: this%data)
    end subroutine scratch_3d_buffer_enter_data_impl
 
    subroutine scratch_3d_buffer_exit_data(this)
@@ -156,7 +156,7 @@ contains
       !! intermediates.  No-op when never allocated.
       type(scratch_3d_buffer_t), intent(inout) :: this
       if (.not. allocated(this%data)) return
-      !$acc exit data delete(this%data)
+      !$omp target exit data map(delete: this%data)
    end subroutine scratch_3d_buffer_exit_data_impl
 
    pure function scratch_3d_buffer_bytes(this) result(nbytes)

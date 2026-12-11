@@ -401,7 +401,7 @@ contains
       class(ice_term_ledger_t), intent(inout) :: this
 
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%area, this%scr, this%scrs, this%scre)
+      !$omp target enter data map(to: this%area, this%scr, this%scrs, this%scre)
       this%mapped = .true.
    end subroutine tl_enter_data
 
@@ -409,7 +409,7 @@ contains
       class(ice_term_ledger_t), intent(inout) :: this
 
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%area, this%scr, this%scrs, this%scre)
+      !$omp target exit data map(delete: this%area, this%scr, this%scrs, this%scre)
       this%mapped = .false.
    end subroutine tl_exit_data
 
@@ -502,8 +502,8 @@ contains
       e6 = 0_int64
       ep = 0_int64
       ! acc-kept: EFP reproducing-sum path (maintainer rule: sums that must be bitwise reproducible keep the directive form)
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
-      !$acc&    private(v, d1, d2, d3, d4, d5, d6, dp) present(a, x)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
+      !$omp&    private(v, d1, d2, d3, d4, d5, d6, dp)
       do j = js, je
          do i = is, ie
             v = real(a(i, j)*x(i, j), real64)
@@ -540,8 +540,8 @@ contains
       e6 = 0_int64
       ep = 0_int64
       ! acc-kept: EFP reproducing-sum path (maintainer rule: sums that must be bitwise reproducible keep the directive form)
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
-      !$acc&    private(v, d1, d2, d3, d4, d5, d6, dp) present(x)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
+      !$omp&    private(v, d1, d2, d3, d4, d5, d6, dp)
       do j = js, je
          do i = is, ie
             v = real(x(i, j, q), real64)
@@ -571,7 +571,7 @@ contains
       integer :: i, j, n, k
       real(wp) :: vi, vs, e
 
-      !$acc data present(vicen, vsnon, qicen, qsnon, scr_m, scr_s, scr_e)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, k, vi, vs, e)
          vi = 0.0_wp
          vs = 0.0_wp
@@ -591,7 +591,7 @@ contains
          scr_s(i, j) = rhoi*vi*sref*1.0e-3_wp
          scr_e(i, j) = e
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine fill_state
 
    subroutine fill_atm(nx, ny, is, ie, js, je, Lvap, fswabs, flwout, fsens, evap, scr_rad, scr_lat)
@@ -602,12 +602,12 @@ contains
       real(wp), intent(inout) :: scr_rad(nx, ny), scr_lat(nx, ny)
       integer :: i, j
 
-      !$acc data present(fswabs, flwout, fsens, evap, scr_rad, scr_lat)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie)
          scr_rad(i, j) = (fswabs(i, j) + flwout(i, j)) + fsens(i, j)
          scr_lat(i, j) = Lvap*evap(i, j)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine fill_atm
 
    subroutine fill_prod(nx, ny, is, ie, js, je, x, y, scr)
@@ -617,11 +617,11 @@ contains
       real(wp), intent(inout) :: scr(nx, ny)
       integer :: i, j
 
-      !$acc data present(x, y, scr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie)
          scr(i, j) = x(i, j)*y(i, j)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine fill_prod
 
    subroutine fill_snow_reset(nx, ny, ncat, nslyr, is, ie, js, je, puny, hs_min, rhos, Lfresh, aicen, vsnon, qsnon, scr)
@@ -636,7 +636,7 @@ contains
       real(wp) :: e, rns, hslyr
 
       rns = real(nslyr, wp)
-      !$acc data present(aicen, vsnon, qsnon, scr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, k, e, hslyr)
          e = 0.0_wp
          !$acc loop seq
@@ -650,7 +650,7 @@ contains
          end do
          scr(i, j) = e
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine fill_snow_reset
 
    subroutine state_totals(this, cice, ixm)

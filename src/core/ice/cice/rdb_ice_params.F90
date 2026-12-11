@@ -529,21 +529,21 @@ contains
 
    pure function ice_nt_Tsfc() result(it)
       !! Index of the surface temperature in the packed column.
-      !$acc routine seq
+      !$omp declare target
       integer :: it
       it = 1
    end function ice_nt_Tsfc
 
    pure function ice_nt_qice() result(it)
       !! Index of the first ice-enthalpy layer (layers `it .. it+nilyr-1`).
-      !$acc routine seq
+      !$omp declare target
       integer :: it
       it = 2
    end function ice_nt_qice
 
    pure function ice_nt_qsno(nilyr) result(it)
       !! Index of the first snow-enthalpy layer.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr
       integer :: it
       it = 2 + nilyr
@@ -551,7 +551,7 @@ contains
 
    pure function ice_nt_sice(nilyr, nslyr) result(it)
       !! Index of the first ice-salinity layer.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       integer :: it
       it = 2 + nilyr + nslyr
@@ -559,7 +559,7 @@ contains
 
    pure function ice_ntrcr(nilyr, nslyr) result(n)
       !! Length of the packed tracer column.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       integer :: n
       n = 1 + 2*nilyr + nslyr
@@ -570,7 +570,7 @@ contains
       !! category `n` in cell `(i, j)`, read straight from the SoA state arrays,
       !! so no packed `(ntrcr, ncat)` column is ever gathered.  An index outside
       !! `1:ice_ntrcr(nilyr, nslyr)` returns NaN (never a silent 0).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: it
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
@@ -595,7 +595,7 @@ contains
       !! Store `v` as tracer `it` of category `n` in cell `(i, j)` (inverse of
       !! `ice_trcr_get`).  An index outside `1:ice_ntrcr(nilyr, nslyr)` is ignored
       !! BY DESIGN (writes nothing, no error): callers loop `1..ice_ntrcr`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: it
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
@@ -620,7 +620,7 @@ contains
       !! `Tsfc(nx,ny)`, `qice(nx,ny,nilyr)`, `qsno(nx,ny,nslyr)`, `sice(nx,ny,nilyr)`
       !! (the packed order of `ice_trcr_set`, no category axis).  An index outside
       !! `1:ice_ntrcr(nilyr, nslyr)` is ignored by design.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: it
       integer, intent(in) :: i, j
       integer, intent(in) :: nx, ny, nilyr, nslyr
@@ -642,7 +642,7 @@ contains
    pure function ice_trcr_depend(it, nilyr, nslyr) result(d)
       !! Weighting of tracer `it`: 0 area (Tsfc), 1 ice volume (qice, sice),
       !! 2 snow volume (qsno); -1 for an index outside the packed column.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: it, nilyr, nslyr
       integer :: d
 
@@ -661,7 +661,7 @@ contains
 
    pure function ice_trcr_base(depend) result(base)
       !! One-hot weights (area, ice volume, snow volume) for a `depend` code.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: depend
       real(wp) :: base(3)
 
@@ -676,7 +676,7 @@ contains
       !! `Tsfc`, 0 for other area tracers).  Volume tracers keep upstream's
       !! test, a strictly positive divisor, with no `puny` threshold: below
       !! it the result is 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: atr, aicen, vicen, vsnon, puny, empty_value
       integer, intent(in) :: depend
       real(wp) :: tr
@@ -744,7 +744,7 @@ contains
       !! (`ICE_TFRZ_LINEAR_SALT`: `-depressT*sss`; `_CONSTANT`: `Tocnfrz`;
       !! `_MINUS1P8`: -1.8).  An unknown option sets `bad = .true.` and
       !! `Tf = 0`; it never guesses a form.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sss, depressT, Tocnfrz
       integer, intent(in) :: tfrz_option
       real(wp), intent(out) :: Tf
@@ -775,7 +775,7 @@ contains
       !! `Tmlt = -depressT*S`.  `T` must be negative where `Tmlt /= 0`; with
       !! brine off (`l_brine = .false.`) `Tmlt = 0` and the fresh-ice form
       !! `q = rhoi*(cp_ice*T - Lfresh)` results.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T, S
       type(ice_constants_t), intent(in) :: c
       logical, intent(in) :: l_brine
@@ -803,7 +803,7 @@ contains
       !! Fresh ice (`l_brine = .false.`): `T = (Lfresh + q/rhoi)/cp_ice`.
       !! `bad = .true.` flags a negative discriminant or non-finite input
       !! (the caller ORs an error bit); `T` is then 0.  Never aborts.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: q, S
       type(ice_constants_t), intent(in) :: c
       logical, intent(in) :: l_brine
@@ -838,7 +838,7 @@ contains
       !! the temperature at the melting point: `q = -rhos*(Lfresh -
       !! cp_ice*min(0,T))`.  Use only to seed a state from a temperature; the
       !! thermodynamic update uses `ice_qsno_from_T` (no clamp).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T
       type(ice_constants_t), intent(in) :: c
       real(wp) :: q
@@ -851,7 +851,7 @@ contains
       !! and Lipscomb 1999), NO clamp: `q = -rhos*(Lfresh - cp_ice*T)`.  The
       !! snow temperature is already capped at the melting point by the
       !! solver, so a clamp here would hide a bug.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T
       type(ice_constants_t), intent(in) :: c
       real(wp) :: q
@@ -861,7 +861,7 @@ contains
 
    pure function ice_Tsno_from_q(q, c) result(T)
       !! Snow temperature [degC] from enthalpy: `T = (Lfresh + q/rhos)/cp_ice`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: q
       type(ice_constants_t), intent(in) :: c
       real(wp) :: T

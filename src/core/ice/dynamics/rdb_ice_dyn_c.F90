@@ -376,7 +376,7 @@ contains
    pure function wavg4(a1, a2, a3, a4, w1, w2, w3, w4) result(s)
       !! Area-weighted mean of four face values (0 when the weights sum to 0):
       !! the operands and their order of the solver's tangential interpolation.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a1, a2, a3, a4, w1, w2, w3, w4
       real(wp) :: s
       real(wp) :: wt
@@ -389,7 +389,7 @@ contains
       !! Surface layer of the x-face `(i,j)` (between the columns `i-1` and
       !! `i`): the first layer counting down from `k0` that is live (strictly
       !! above `H_VANISHED`) in BOTH columns; `k0` itself when none is.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, nz, k0
       integer, value :: i, j
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -407,7 +407,7 @@ contains
    pure function live_v(nx, ny, nz, h_layer, i, j, k0) result(kl)
       !! Surface layer of the y-face `(i,j)` (between the rows `j-1` and `j`),
       !! as `live_u`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, nz, k0
       integer, value :: i, j
       real(wp), intent(in) :: h_layer(nx, ny, nz)

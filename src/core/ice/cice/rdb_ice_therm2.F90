@@ -141,7 +141,7 @@ contains
       !! (`ICE_ERR_NONFINITE`, cell untouched), the rain term `fresh += frain*aice` with the ENTRY
       !! aggregate `aice(i, j)` (read only), then the linear remap where `do_linear_itd` and the area
       !! sum exceeds `puny`.  Skipped for a cell with a fatal bit.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       logical, intent(in) :: do_linear_itd
@@ -186,7 +186,7 @@ contains
                                           sicen, aice0, fresh, fsalt, frazil_vol, ierr)
       !! Stage B: new ice where `frzmlt > 0` (the bank is reset only when no fatal bit is left), skipped
       !! for a cell with a fatal bit.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr
       real(wp), intent(in) :: dt, rhoi, Lfresh, puny, sref, hfrazilmin
@@ -211,7 +211,7 @@ contains
    pure subroutine ice_therm2_lateral_cell(i, j, nx, ny, ncat, nilyr, nslyr, dt, rhoi, rhos, sref, puny, rside, &
                                            aicen, vicen, vsnon, qicen, qsnon, fresh, fsalt, fhocn, meltl, ierr)
       !! Stage C: lateral melt where `rside /= 0` and the cell holds anything, skipped for a fatal cell.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: dt, rhoi, rhos, sref, puny, rside
@@ -240,7 +240,7 @@ contains
                                            fresh, fsalt, fhocn, ierr)
       !! Stage D: the clean-up (rebin on, `limit_aice` on) and the one aggregate of the step, skipped for a
       !! fatal cell.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: hin_max(0:ncat)
@@ -316,11 +316,11 @@ contains
       integer(int32), intent(inout) :: ierr(nx, ny)
       integer :: i, j
 
-      !$acc data present(ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi)
          ierr(i, j) = ior(ierr(i, j), ICE_ERR_NONFINITE)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine flag_all
 
    subroutine therm2_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, do_linear_itd, fuse_bc, stg, &
@@ -347,9 +347,7 @@ contains
       integer(int32), intent(inout) :: ierr(nx, ny)
       integer :: i, j
 
-      !$acc data present(hin_max, salinz, wet, Tf, frzmlt, frain, rside, bank, aicen_init, vicen_init, aicen, vicen, vsnon) &
-      !$acc& present(Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c) &
-      !$acc& present(fresh, fsalt, fhocn, meltl, frazil_vol, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       ! A: finite check, rain, remap
       if (stg == ICE_THERM2_ALL .or. stg == ICE_THERM2_REMAP) then
          do concurrent(j=j_lo:j_hi, i=i_lo:i_hi)
@@ -403,7 +401,7 @@ contains
             end if
          end do
       end if
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine therm2_impl
 
 end module rdb_ice_therm2

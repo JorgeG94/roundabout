@@ -253,7 +253,7 @@ contains
       !! One column of `fw_mass_column_impl`.  `thin` is 1 when the column could not be satisfied
       !! (or carries a non-finite flux), `pd` is 1 when it drew from a layer below the first live
       !! one; the caller counts them over the owned cells only.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in), value :: nx, ny, nz, i, j
       real(wp), intent(in), value :: dt_over_rho0, cfl
       real(wp), intent(in) :: fw_net(nx, ny), wet_mask(nx, ny)
@@ -316,7 +316,7 @@ contains
       !! layer emptied to `hn <= H_DIV_EPS` would keep its `c` and lose `h0*c` (the reason
       !! `fw_evap_cfl_limit = 1` is refused).  A layer thinner than `2*H_VANISHED` gives nothing and
       !! the request passes down.  `fw_mass_column_impl` and `fw_mass_dilute_impl` both call it.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: left, cfl, h0
       real(wp) :: take
       take = max(0.0_wp, min(left, cfl*h0, h0 - 2.0_wp*H_VANISHED))
@@ -397,8 +397,8 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       epoison = 0_int64
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-      !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(dh, areaT)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
+      !$omp&         private(val, d1, d2, d3, d4, d5, d6, dpoison)
       do j = j_lo, j_hi
          do i = i_lo, i_hi
             val = real(scale, real64)*real(dh(i, j), real64)*real(areaT(i, j), real64)

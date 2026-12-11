@@ -348,24 +348,24 @@ contains
 
    subroutine world_map(w)
       type(world_t), intent(inout) :: w
-      !$acc enter data copyin(w%p, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
-      !$acc&  w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, &
-      !$acc&  w%flat, w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, &
-      !$acc&  w%fbot, w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, &
-      !$acc&  w%fswsfcn, w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, &
-      !$acc&  w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, &
-      !$acc&  w%ierr_n, w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      !$omp target enter data map(to: w%p, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
+      !$omp&  w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, &
+      !$omp&  w%flat, w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, &
+      !$omp&  w%fbot, w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, &
+      !$omp&  w%fswsfcn, w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, &
+      !$omp&  w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, &
+      !$omp&  w%ierr_n, w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
    end subroutine world_map
 
    subroutine world_unmap(w)
       type(world_t), intent(inout) :: w
-      !$acc exit data delete(w%p, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
-      !$acc&  w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, &
-      !$acc&  w%flat, w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, &
-      !$acc&  w%fbot, w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, &
-      !$acc&  w%fswsfcn, w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, &
-      !$acc&  w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, &
-      !$acc&  w%ierr_n, w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      !$omp target exit data map(delete: w%p, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
+      !$omp&  w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, &
+      !$omp&  w%flat, w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, &
+      !$omp&  w%fbot, w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, &
+      !$omp&  w%fswsfcn, w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, &
+      !$omp&  w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, &
+      !$omp&  w%ierr_n, w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
    end subroutine world_unmap
 
    subroutine world_step(w)
@@ -373,13 +373,13 @@ contains
       !! the BL99 test hook (`sfc_kind /= ICE_SFC_BULK`) the same four launches by hand.
       type(world_t), intent(inout) :: w
       integer :: istat
-      !$acc update device(w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, &
-      !$acc&  w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, &
-      !$acc&  w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, w%fbot, &
-      !$acc&  w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%fswsfcn, &
-      !$acc&  w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
-      !$acc&  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, w%ierr_n, &
-      !$acc&  w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      !$omp target update to(w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, &
+      !$omp&  w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, &
+      !$omp&  w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, w%fbot, &
+      !$omp&  w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%fswsfcn, &
+      !$omp&  w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
+      !$omp&  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, w%ierr_n, &
+      !$omp&  w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
       istat = 0
       if (w%sfc_kind == ICE_SFC_BULK .and. .not. w%manual) then
          call ice_step_therm1(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%p, w%sw_redist, &
@@ -413,13 +413,13 @@ contains
          call ice_therm1_merge_impl(w%nx, w%ny, w%ncat, w%is, w%ie, w%js, w%je, w%aicen_init, w%strairxn, &
                                     w%strairyn, w%ierr_n, w%strair_x_T, w%strair_y_T, w%ice_err)
       end if
-      !$acc update self(w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, w%Tf, &
-      !$acc&  w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, &
-      !$acc&  w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, w%fbot, &
-      !$acc&  w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%fswsfcn, &
-      !$acc&  w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
-      !$acc&  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, w%ierr_n, &
-      !$acc&  w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      !$omp target update from(w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, w%Tf, &
+      !$omp&  w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, &
+      !$omp&  w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, w%fbot, &
+      !$omp&  w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%fswsfcn, &
+      !$omp&  w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
+      !$omp&  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, w%ierr_n, &
+      !$omp&  w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
    end subroutine world_step
 
    subroutine set_column(w, i, j, n, a, hin, hsn, Tsfc, Ttop, Tbase, fresh_ice)
@@ -1789,7 +1789,7 @@ contains
                                  w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, &
                                  w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%strairxn, w%strairyn, w%ice_err, w%ierr_n)
          end do
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          tdev = (t1 - t0)/5.0_wp
          write (output_unit, '(a,f8.4,a,es10.3,a,f8.3,a,es10.3,a)') "category launch alone (data resident): ", tdev, " s (", &
@@ -1812,7 +1812,7 @@ contains
                                  w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, &
                                  w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%strairxn, w%strairyn, w%ice_err, w%ierr_n)
          end do
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          tdev = (t1 - t0)/5.0_wp
          write (output_unit, '(a,f8.4,a,es10.3,a,i0)') "category launch alone, smooth state: ", tdev, " s (", &

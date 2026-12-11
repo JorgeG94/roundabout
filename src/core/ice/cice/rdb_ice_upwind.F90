@@ -120,7 +120,7 @@ contains
       !! Donor-cell flux through a face of length `h` with normal velocity
       !! `a` between a cell holding `y1` (behind the face) and one holding
       !! `y2` (ahead of it).  Scalars only: it inlines into the kernel.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: y1, y2, a, h, dt
       real(wp) :: f
 
@@ -189,7 +189,7 @@ contains
 
       nbad = 0
       nneg = 0
-      !$acc data present(depend, u, v, HTE, HTN, tarea, epm, npm, aim, trm, aimo, trmo)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=0:ncat, j=js:je, i=is:ie) local(ue, uw, vn, vs, he, hw, hn, hs_, tar, ac, ae, aw, an, as_, &
                                                       nfa, anew, nt, d, pc, pe, pw, pn, ps, nf, pnew, bnew, bnf, &
                                                       tnew, nf1, nf2, pn1, pn2) reduce(+:nbad, nneg)
@@ -278,7 +278,7 @@ contains
             end do
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine upwind_advect_impl
 
    subroutine upwind_empty_tsfc(nx, ny, ncat, is, ie, js, je, puny, Tf, hm, aicen, Tsfcn)
@@ -301,12 +301,12 @@ contains
       real(wp), intent(inout) :: Tsfcn(nx, ny, ncat)
       integer :: i, j, n
 
-      !$acc data present(Tf, hm, aicen, Tsfcn)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:ncat, j=js:je, i=is:ie)
          if (aicen(i, j, n) <= puny) Tsfcn(i, j, n) = Tf(i, j)
          if (hm(i, j) <= 0.5_wp) Tsfcn(i, j, n) = 0.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine upwind_empty_tsfc_impl
 
 end module rdb_ice_upwind

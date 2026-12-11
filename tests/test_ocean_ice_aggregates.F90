@@ -164,11 +164,11 @@ contains
       nx = size(state%ice%m_ice, 1)
       ny = size(state%ice%m_ice, 2)
       allocate (ref_a(nx, ny), ref_v(nx, ny), ref_s(nx, ny), source=0.0_wp)
-      !$acc enter data create(ref_a, ref_v, ref_s)
+      !$omp target enter data map(alloc: ref_a, ref_v, ref_s)
       call ref_gather(ncat, nx, ny, state%ice%part_size, state%ice%m_ice, state%ice%m_snow, &
                       ref_a, ref_v, ref_s)
-      !$acc update self(ref_a, ref_v, ref_s, state%ice%part_size)
-      !$acc exit data delete(ref_a, ref_v, ref_s)
+      !$omp target update from(ref_a, ref_v, ref_s, state%ice%part_size)
+      !$omp target exit data map(delete: ref_a, ref_v, ref_s)
       nbad = 0
       do j = 1, ny
          do i = 1, nx
@@ -244,7 +244,7 @@ contains
       checks: block
          call setup(grid, state, ncat)
          call ocean_state_enter_data(state)       ! fills the aggregates on the device
-         !$acc update self(state%ice%aice, state%ice%vice, state%ice%vsno, state%ice%aice0)
+         !$omp target update from(state%ice%aice, state%ice%vice, state%ice%vsno, state%ice%aice0)
          call compare_all(error, state, ncat)
          call ocean_state_exit_data(state)
       end block checks
@@ -279,9 +279,9 @@ contains
          state%ice%m_ice(:, :, 2) = 900.0_wp
          state%ice%m_snow(:, :, 1) = 33.0_wp
          state%ice%m_snow(:, :, 2) = 66.0_wp
-         !$acc update device(state%ice%part_size, state%ice%m_ice, state%ice%m_snow)
+         !$omp target update to(state%ice%part_size, state%ice%m_ice, state%ice%m_snow)
          call ice_aggregates_fill(state%ice)
-         !$acc update self(state%ice%aice, state%ice%vice, state%ice%vsno, state%ice%aice0)
+         !$omp target update from(state%ice%aice, state%ice%vice, state%ice%vsno, state%ice%aice0)
          call compare_all(error, state, 3)
          if (allocated(error)) exit checks
          call check(error, abs(state%ice%aice(3, 3) - 0.5_wp) < 1.0e-14_wp, "aice follows the state")
@@ -304,7 +304,7 @@ contains
       checks: block
          call setup(grid, state, 1)
          call ocean_state_enter_data(state)
-         !$acc update self(state%ice%aice, state%ice%aice0)
+         !$omp target update from(state%ice%aice, state%ice%aice0)
          ncovered = 0
          nbad = 0
          do j = 1, size(state%ice%aice, 2)
@@ -414,7 +414,7 @@ contains
             call check(error, ierr == OCEAN_STATUS_OK, "engine step")
             if (allocated(error)) exit checks
             t = t + dtl
-            !$acc update self(e%state%ice%aice, e%state%ice%vice, e%state%ice%vsno, e%state%ice%aice0)
+            !$omp target update from(e%state%ice%aice, e%state%ice%vice, e%state%ice%vsno, e%state%ice%aice0)
             call agg_mismatches(e%state, 5, nbad, ref_a, ref_v, ref_s)
             call check(error, nbad, 0, "aggregates equal a fresh recompute after every step")
             if (allocated(error)) exit checks

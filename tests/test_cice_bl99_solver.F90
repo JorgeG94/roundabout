@@ -1184,18 +1184,18 @@ contains
       t1 = wall_seconds()
       thost = (t1 - t0)
 
-      !$acc enter data copyin(c, gd%potT, gd%flw, gd%Qa, gd%hilyr, gd%hslyr, gd%einit, gd%S, gd%fsw, gd%fsi, gd%Ssw, gd%Isw, &
-      !$acc& gd%q, gd%T, gd%qsn, gd%Tsn, gd%Tsf, gd%fsens, gd%flat, gd%flwout, gd%fsurf, gd%fct, gd%fcb, gd%einex, gd%niter, &
-      !$acc& gd%ierr)
+      !$omp target enter data map(to: c, gd%potT, gd%flw, gd%Qa, gd%hilyr, gd%hslyr, gd%einit, gd%S, gd%fsw, gd%fsi, gd%Ssw, gd%Isw, &
+      !$omp& gd%q, gd%T, gd%qsn, gd%Tsn, gd%Tsf, gd%fsens, gd%flat, gd%flwout, gd%fsurf, gd%fct, gd%fcb, gd%einex, gd%niter, &
+      !$omp& gd%ierr)
       t1 = wall_seconds()
       call run_dc(gd, c)
       t2 = wall_seconds()
       tdev = (t2 - t1)
-      !$acc update self(gd%T, gd%q, gd%Isw, gd%Tsn, gd%qsn, gd%Ssw, gd%Tsf, gd%fsw, gd%fsi, gd%fsens, gd%flat, gd%flwout, &
-      !$acc& gd%fsurf, gd%fct, gd%fcb, gd%einex, gd%niter, gd%ierr)
-      !$acc exit data delete(c, gd%potT, gd%flw, gd%Qa, gd%hilyr, gd%hslyr, gd%einit, gd%S, gd%fsw, gd%fsi, gd%Ssw, gd%Isw, &
-      !$acc& gd%q, gd%T, gd%qsn, gd%Tsn, gd%Tsf, gd%fsens, gd%flat, gd%flwout, gd%fsurf, gd%fct, gd%fcb, gd%einex, gd%niter, &
-      !$acc& gd%ierr)
+      !$omp target update from(gd%T, gd%q, gd%Isw, gd%Tsn, gd%qsn, gd%Ssw, gd%Tsf, gd%fsw, gd%fsi, gd%fsens, gd%flat, gd%flwout, &
+      !$omp& gd%fsurf, gd%fct, gd%fcb, gd%einex, gd%niter, gd%ierr)
+      !$omp target exit data map(delete: c, gd%potT, gd%flw, gd%Qa, gd%hilyr, gd%hslyr, gd%einit, gd%S, gd%fsw, gd%fsi, gd%Ssw, gd%Isw, &
+      !$omp& gd%q, gd%T, gd%qsn, gd%Tsn, gd%Tsf, gd%fsens, gd%flat, gd%flwout, gd%fsurf, gd%fct, gd%fcb, gd%einex, gd%niter, &
+      !$omp& gd%ierr)
 
 write (output_unit, '(a,i0,a,f8.3,a,f10.0,a,f8.3,a,f10.0,a)') "  bl99 solver sweep, ", NX*NY*NC, " columns: do concurrent sweep ", &
          tdev, " s (", real(NX*NY*NC, wp)/tdev, " columns/s); serial host loop ", thost, " s (", real(NX*NY*NC, wp)/thost, &

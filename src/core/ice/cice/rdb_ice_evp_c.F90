@@ -178,7 +178,7 @@ contains
       !! `zeta2 = (1 + Ktens) tmp`, `P_rep = (1 - Ktens) tmp Delta`,
       !! `eta2 = zeta2 / e_plasticpot^2`.  A non-finite `Delta` is not
       !! capped (the cap would turn NaN into `Dmin`); it propagates.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: strength, dmin, delta, ktens, epp2i
       logical, value :: cap_max
       real(wp), intent(out) :: zetax2, etax2, rep_prs
@@ -203,7 +203,7 @@ contains
       result(f)
       !! x stress divergence at E(i,j) [N/m2] (Lemieux et al. 2024):
       !! `T(i+1)` is index 1, `T(i)` index 0, `U(i,j)` index 1, `U(i,j-1)` 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: dxE, dyE, dyT1, dyT0, dxU1, dxU0, sp1, sp0, sm1, sm0, s121, s120, arear, rheo
       real(wp) :: f
       f = rheo*arear*(0.5_wp*dyE*(sp1 - sp0) &
@@ -215,7 +215,7 @@ contains
       result(f)
       !! y stress divergence at N(i,j) [N/m2]: `T(j+1)` index 1, `T(j)` 0,
       !! `U(i,j)` 1, `U(i-1,j)` 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: dxN, dyN, dxT1, dxT0, dyU1, dyU0, sp1, sp0, sm1, sm0, s121, s120, arear, rheo
       real(wp) :: f
       f = rheo*arear*(0.5_wp*dxN*(sp1 - sp0) &
@@ -227,7 +227,7 @@ contains
       !! Area-weighted mean of four face values (0 when the weights sum to 0):
       !! the tangential velocity interpolation of the C grid, written once so the
       !! kernels that need it inline compute it with the same operands, same order.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a1, a2, a3, a4, w1, w2, w3, w4
       real(wp) :: s
       real(wp) :: wt
@@ -238,7 +238,7 @@ contains
 
    pure function evp_wavg2(a1, a2, w1, w2) result(s)
       !! Two-point version of `evp_wavg4` (corner velocities).
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a1, a2, w1, w2
       real(wp) :: s
       real(wp) :: wt
@@ -252,7 +252,7 @@ contains
       !! quotient everywhere else).  A face of zero length is a pole of the tripolar grid (the
       !! ocean closes it, `epm`/`npm` = 0, and it carries no normal velocity), so its `u/dy`
       !! or `v/dx` rate contribution is dropped instead of becoming 0/0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a, b
       real(wp) :: q
       if (b /= 0.0_wp) then

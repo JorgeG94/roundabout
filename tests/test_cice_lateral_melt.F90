@@ -1072,11 +1072,11 @@ contains
       dt = 900.0_wp
       a0 = a; v0 = v; vs0 = vs
       fr = 1.0_wp; fs = 2.0_wp; fh = -3.0_wp; ml = 0.5_wp; ie = 0_int32
-      !$acc enter data copyin(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
+      !$omp target enter data map(to: a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
       call ice_lateral_melt_step(NX, NY, NC, NIL, NSL, 2, NX - 1, 2, NY - 1, dt, p, rside, &
                                  a, v, vs, qi, qs, fr, fs, fh, ml, ie)
-      !$acc update self(a, v, vs, fr, fs, fh, ml, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
+      !$omp target update from(a, v, vs, fr, fs, fh, ml, ie)
+      !$omp target exit data map(delete: a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
       worst = 0.0_wp
       do j = 1, NY
          do i = 1, NX
@@ -1160,11 +1160,11 @@ contains
                                        p%thermo%ice_ref_salinity, p%c%puny, ah, vh, vsh, qi, qs, frh, fsh, fhh, mlh, ieh)
          end do
       end do
-      !$acc enter data copyin(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
+      !$omp target enter data map(to: a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
       call ice_lateral_melt_step(NX, NY, NC, NIL, NSL, 1, NX, 1, NY, dt, p, rside, &
                                  a, v, vs, qi, qs, fr, fs, fh, ml, ie)
-      !$acc update self(a, v, vs, fr, fs, fh, ml, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
+      !$omp target update from(a, v, vs, fr, fs, fh, ml, ie)
+      !$omp target exit data map(delete: a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
       worst = 0.0_wp
       nchg = 0
       do j = 1, NY

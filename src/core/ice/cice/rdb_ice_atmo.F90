@@ -121,7 +121,7 @@ contains
       !! Stable profile function (momentum and scalar alike), Holtslag and de
       !! Bruin (1988): `-(0.7 h + 0.75 (h - 14.3) exp(-0.35 h) + 10.7)`.
       !! Note `psi_stable(0) = +0.025`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hol
       real(wp) :: psi
 
@@ -133,7 +133,7 @@ contains
       !! `hol >= +0` (sign test as upstream, so `-0` is unstable) and Paulson's
       !! `ln((1+X(2+X))(1+X^2)/8) - 2 atan X + pi/2` otherwise, with
       !! `X = sqrt(max(sqrt|1 - 16 hol|, 1))`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hol
       real(wp) :: psi
       real(wp) :: stable, xd
@@ -151,7 +151,7 @@ contains
    pure function ice_psi_h(hol) result(psi)
       !! Scalar (heat and moisture) stability function: the stable form for
       !! `hol >= +0`, `2 ln((1 + X^2)/2)` otherwise.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hol
       real(wp) :: psi
       real(wp) :: stable, xd
@@ -170,7 +170,7 @@ contains
       !! `qden = 1/zvir + Qa` (formed once per call by the caller), clamped
       !! to `[-10, 10]`.  The caller guarantees finite inputs and `ustar > 0`
       !! (the clamp is a min/max select that would launder a NaN).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: zlvl, thva, ustar, tstar, qstar, qden
       type(ice_constants_t), intent(in) :: c
       real(wp) :: hol
@@ -188,7 +188,7 @@ contains
       !! `wind` [m/s] wind speed (read only without `highfreq`), `zlvl, zlvs`
       !! [m] momentum and scalar reference heights, `Qa` [kg/kg], `rhoa`
       !! [kg/m3].  Outputs as in the module header.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: Tsf, potT, uatm, vatm, uvel, vvel, wind, zlvl, zlvs, Qa, rhoa
       type(ice_constants_t), intent(in) :: c
       type(ice_atm_params_t), intent(in) :: atm

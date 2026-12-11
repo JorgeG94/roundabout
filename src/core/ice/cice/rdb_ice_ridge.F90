@@ -67,7 +67,7 @@ contains
    pure subroutine strength_at(nx, ny, ncat, i, j, rp, c, aice, vice, aice0, aicen, vicen, strength, ierr)
       !! One cell: gather the category column from the `(nx,ny,ncat)` arrays
       !! into fixed-size locals and call the cell kernel.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, ncat, i, j
       type(ice_ridge_params_t), intent(in) :: rp
       type(ice_constants_t), intent(in) :: c
@@ -180,9 +180,7 @@ contains
       real(wp) :: dtt
 
       dtt = real(ndtd, wp)*dt
-      !$acc data present(hin_max, wet_mask, Tf, rdg_conv, rdg_shear, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon) &
-      !$acc& present(aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn) &
-      !$acc& present(dardg1dt, dardg2dt, dvirdgdt, opening, niter, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(nit)
          niter(i, j) = 0
          if (wet_mask(i, j)) then
@@ -200,7 +198,7 @@ contains
             end if
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ridge_step_impl
 
 end module rdb_ice_ridge

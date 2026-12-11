@@ -831,50 +831,50 @@ contains
 
    subroutine ocean_surfflux_enter_data_impl(this)
       type(ocean_surface_flux_t), intent(inout) :: this
-      !$acc enter data copyin(this%Q_heat, this%Q_salt)
-      !$acc update device(this%Q_heat, this%Q_salt)
+      !$omp target enter data map(to: this%Q_heat, this%Q_salt)
+      !$omp target update to(this%Q_heat, this%Q_salt)
       if (allocated(this%sss_target)) then
-         !$acc enter data copyin(this%sss_target)
-         !$acc update device(this%sss_target)
+         !$omp target enter data map(to: this%sss_target)
+         !$omp target update to(this%sss_target)
       end if
-      !$acc enter data copyin(this%sw_frac, this%sw_kappa, this%sw_chl_field)
-      !$acc update device(this%sw_frac, this%sw_kappa, this%sw_chl_field)
+      !$omp target enter data map(to: this%sw_frac, this%sw_kappa, this%sw_chl_field)
+      !$omp target update to(this%sw_frac, this%sw_kappa, this%sw_chl_field)
       if (this%use_components) then
-         !$acc enter data copyin(this%q_sw, this%q_lw, this%q_lat, this%q_sens, this%q_fus, this%q_fus_rof, &
-         !$acc&                  this%heat_added, this%heat_cavity, this%evap, &
-         !$acc&                  this%heat_ice, this%salt_ice, this%sw_ice, this%sw_net, &
-         !$acc&                  this%lprec, this%fprec, &
-         !$acc&                  this%vprec, this%lrunoff, this%frunoff, this%seaice_melt, &
-         !$acc&                  this%heat_content_lprec, this%heat_content_fprec, &
-         !$acc&                  this%heat_content_vprec, this%heat_content_lrunoff, &
-         !$acc&                  this%heat_content_frunoff, this%heat_content_seaice_melt, &
-         !$acc&                  this%heat_content_massin, this%heat_content_massout, &
-         !$acc&                  this%salt_flux, this%salt_cavity, this%salt_fw, &
-         !$acc&                  this%fw_net, this%Q_salt_tracer, this%runoff, &
-         !$acc&                  this%p_surf_atm, this%p_surf)
-         !$acc update device(this%q_sw, this%q_lw, this%q_lat, this%q_sens, this%q_fus, this%q_fus_rof, &
-         !$acc&               this%heat_added, this%heat_cavity, this%evap, &
-         !$acc&               this%heat_ice, this%salt_ice, this%sw_ice, this%sw_net, &
-         !$acc&               this%lprec, this%fprec, &
-         !$acc&               this%vprec, this%lrunoff, this%frunoff, this%seaice_melt, &
-         !$acc&               this%heat_content_lprec, this%heat_content_fprec, &
-         !$acc&               this%heat_content_vprec, this%heat_content_lrunoff, &
-         !$acc&               this%heat_content_frunoff, this%heat_content_seaice_melt, &
-         !$acc&               this%heat_content_massin, this%heat_content_massout, &
-         !$acc&               this%salt_flux, this%salt_cavity, this%salt_fw, &
-         !$acc&               this%fw_net, this%Q_salt_tracer, this%runoff, &
-         !$acc&               this%p_surf_atm, this%p_surf)
+         !$omp target enter data map(to: this%q_sw, this%q_lw, this%q_lat, this%q_sens, this%q_fus, this%q_fus_rof, &
+         !$omp&                  this%heat_added, this%heat_cavity, this%evap, &
+         !$omp&                  this%heat_ice, this%salt_ice, this%sw_ice, this%sw_net, &
+         !$omp&                  this%lprec, this%fprec, &
+         !$omp&                  this%vprec, this%lrunoff, this%frunoff, this%seaice_melt, &
+         !$omp&                  this%heat_content_lprec, this%heat_content_fprec, &
+         !$omp&                  this%heat_content_vprec, this%heat_content_lrunoff, &
+         !$omp&                  this%heat_content_frunoff, this%heat_content_seaice_melt, &
+         !$omp&                  this%heat_content_massin, this%heat_content_massout, &
+         !$omp&                  this%salt_flux, this%salt_cavity, this%salt_fw, &
+         !$omp&                  this%fw_net, this%Q_salt_tracer, this%runoff, &
+         !$omp&                  this%p_surf_atm, this%p_surf)
+         !$omp target update to(this%q_sw, this%q_lw, this%q_lat, this%q_sens, this%q_fus, this%q_fus_rof, &
+         !$omp&               this%heat_added, this%heat_cavity, this%evap, &
+         !$omp&               this%heat_ice, this%salt_ice, this%sw_ice, this%sw_net, &
+         !$omp&               this%lprec, this%fprec, &
+         !$omp&               this%vprec, this%lrunoff, this%frunoff, this%seaice_melt, &
+         !$omp&               this%heat_content_lprec, this%heat_content_fprec, &
+         !$omp&               this%heat_content_vprec, this%heat_content_lrunoff, &
+         !$omp&               this%heat_content_frunoff, this%heat_content_seaice_melt, &
+         !$omp&               this%heat_content_massin, this%heat_content_massout, &
+         !$omp&               this%salt_flux, this%salt_cavity, this%salt_fw, &
+         !$omp&               this%fw_net, this%Q_salt_tracer, this%runoff, &
+         !$omp&               this%p_surf_atm, this%p_surf)
       end if
       if (allocated(this%ice_mass_pre)) then
-         !$acc enter data copyin(this%ice_mass_pre)
+         !$omp target enter data map(to: this%ice_mass_pre)
       end if
       if (allocated(this%p_ice_load)) then
-         !$acc enter data copyin(this%p_ice_load)
-         !$acc update device(this%p_ice_load)
+         !$omp target enter data map(to: this%p_ice_load)
+         !$omp target update to(this%p_ice_load)
       end if
       if (allocated(this%accum)) then
-         !$acc enter data copyin(this%accum)
-         !$acc update device(this%accum)
+         !$omp target enter data map(to: this%accum)
+         !$omp target update to(this%accum)
       end if
    end subroutine ocean_surfflux_enter_data_impl
 
@@ -889,33 +889,33 @@ contains
    subroutine ocean_surfflux_exit_data_impl(this)
       type(ocean_surface_flux_t), intent(inout) :: this
       if (this%use_components) then
-         !$acc exit data delete(this%q_sw, this%q_lw, this%q_lat, this%q_sens, this%q_fus, this%q_fus_rof, &
-         !$acc&                 this%heat_added, this%heat_cavity, this%evap, &
-         !$acc&                 this%heat_ice, this%salt_ice, this%sw_ice, this%sw_net, &
-         !$acc&                 this%lprec, this%fprec, &
-         !$acc&                 this%vprec, this%lrunoff, this%frunoff, this%seaice_melt, &
-         !$acc&                 this%heat_content_lprec, this%heat_content_fprec, &
-         !$acc&                 this%heat_content_vprec, this%heat_content_lrunoff, &
-         !$acc&                 this%heat_content_frunoff, this%heat_content_seaice_melt, &
-         !$acc&                 this%heat_content_massin, this%heat_content_massout, &
-         !$acc&                 this%salt_flux, this%salt_cavity, this%salt_fw, &
-         !$acc&                 this%fw_net, this%Q_salt_tracer, this%runoff, &
-         !$acc&                 this%p_surf_atm, this%p_surf)
+         !$omp target exit data map(delete: this%q_sw, this%q_lw, this%q_lat, this%q_sens, this%q_fus, this%q_fus_rof, &
+         !$omp&                 this%heat_added, this%heat_cavity, this%evap, &
+         !$omp&                 this%heat_ice, this%salt_ice, this%sw_ice, this%sw_net, &
+         !$omp&                 this%lprec, this%fprec, &
+         !$omp&                 this%vprec, this%lrunoff, this%frunoff, this%seaice_melt, &
+         !$omp&                 this%heat_content_lprec, this%heat_content_fprec, &
+         !$omp&                 this%heat_content_vprec, this%heat_content_lrunoff, &
+         !$omp&                 this%heat_content_frunoff, this%heat_content_seaice_melt, &
+         !$omp&                 this%heat_content_massin, this%heat_content_massout, &
+         !$omp&                 this%salt_flux, this%salt_cavity, this%salt_fw, &
+         !$omp&                 this%fw_net, this%Q_salt_tracer, this%runoff, &
+         !$omp&                 this%p_surf_atm, this%p_surf)
       end if
       if (allocated(this%ice_mass_pre)) then
-         !$acc exit data delete(this%ice_mass_pre)
+         !$omp target exit data map(delete: this%ice_mass_pre)
       end if
       if (allocated(this%p_ice_load)) then
-         !$acc exit data delete(this%p_ice_load)
+         !$omp target exit data map(delete: this%p_ice_load)
       end if
       if (allocated(this%accum)) then
-         !$acc exit data delete(this%accum)
+         !$omp target exit data map(delete: this%accum)
       end if
       if (allocated(this%sss_target)) then
-         !$acc exit data delete(this%sss_target)
+         !$omp target exit data map(delete: this%sss_target)
       end if
-      !$acc exit data delete(this%sw_frac, this%sw_kappa, this%sw_chl_field)
-      !$acc exit data delete(this%Q_heat, this%Q_salt)
+      !$omp target exit data map(delete: this%sw_frac, this%sw_kappa, this%sw_chl_field)
+      !$omp target exit data map(delete: this%Q_heat, this%Q_salt)
    end subroutine ocean_surfflux_exit_data_impl
 
    subroutine ocean_surfflux_set_const(this, q_heat_val, q_salt_val)
@@ -1011,7 +1011,7 @@ contains
       !! with the chlorophyll floored at `chl_floor` so the power is
       !! defined for zero / fill-value input.  `!$acc routine seq` for the
       !! device fill kernel.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: chl, a, b, p, chl_floor
       real(wp) :: kappa
       kappa = a + b*rdb_sm_pow(max(chl, chl_floor), p)
@@ -1023,7 +1023,7 @@ contains
       !! `T(0) = sum(frac) = 1`.  The chlorophyll-scheme twin of
       !! `sw_transmission`, shared by the deposition kernel and both
       !! boundary-layer consumers.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: i, j, nx, ny, nb
       real(wp), intent(in) :: d
       real(wp), intent(in) :: kappa(nx, ny, nb)
@@ -1662,7 +1662,7 @@ contains
       !! consumers cannot disagree about where the sunlight went.  Marked
       !! `!$acc routine seq` so it inlines into same-module device kernels
       !! and is callable from cross-module `do concurrent` kernels.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: d, R, zeta1, zeta2
       real(wp) :: trans
       trans = R*rdb_sm_exp(-d/zeta1) + (1.0_wp - R)*rdb_sm_exp(-d/zeta2)
@@ -1687,7 +1687,7 @@ contains
       !! branch `Phi ≈ (tau/6)·(1 - tau²/60)` is mandatory below the
       !! `tau = 1e-2` seam.  `!$acc routine seq` for cross-module device
       !! calls (the EPBL prep sweep).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: tau
       real(wp) :: phi
       real(wp) :: em1

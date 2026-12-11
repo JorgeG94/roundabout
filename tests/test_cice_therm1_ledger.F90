@@ -88,8 +88,8 @@ contains
 
       call st%enter_data()
       call fx%enter_data()
-      !$acc enter data copyin(area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
-      !$acc& copyin(sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
+      !$omp target enter data map(to: area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
+      !$omp& map(to: sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
       worst_w = 0.0_wp
       worst_s = 0.0_wp
       worst_h = 0.0_wp
@@ -120,12 +120,12 @@ contains
                Isw(:, :, n, k) = 0.08_wp*SWr*wk(k)/wsum
             end do
          end do
-         !$acc update device(potT, Qa, flw, fsnow, frzmlt, sst, fswsfcn, fswthrun, fswintn, Isw)
+         !$omp target update to(potT, Qa, flw, fsnow, frzmlt, sst, fswsfcn, fswthrun, fswintn, Isw)
 
          call ice_flux_zero(fx)
          call ice_save_init(st)
          call led%open(st, area_a, DT, 1)
-         !$acc update self(st%aicen_init)
+         !$omp target update from(st%aicen_init)
          call ice_step_therm1(st%nx, st%ny, NCAT, NIL, 1, IC, IC, JC, JC, DT, st%p, .true., 10.0_wp, 10.0_wp, &
                               uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
                               st%aicen_init, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon, &
@@ -147,11 +147,11 @@ contains
             end if
          end do
          fx%fswthru(IC, JC) = fthr
-         !$acc update device(fx%fswthru)
+         !$omp target update to(fx%fswthru)
          w_ext = DT*AREA*fsnow(IC, JC)*a0
          h_ext = DT*AREA*(a0*flw(IC, JC) - p%c%Lfresh*fsnow(IC, JC)*a0)
          call led%close(st, fx, area_a, w_ext, h_ext)
-         !$acc update self(st%ice_err)
+         !$omp target update from(st%ice_err)
          if (st%ice_err(IC, JC) /= 0_int32) then
             call test_failed(error, "error word raised during the season")
             exit
@@ -174,13 +174,13 @@ contains
          worst_h = max(worst_h, rh)
          bound = 1.1_wp*ICE_FERRMAX*DT*AREA*a0 + 1.0e-15_wp*led%scale(ICE_LEDGER_HEAT)
          worst_ratio = max(worst_ratio, abs(led%res(ICE_LEDGER_HEAT))/bound)
-         !$acc update self(fx%meltt)
+         !$omp target update from(fx%meltt)
          if (fx%meltt(IC, JC) > 1.0e-9_wp) nmelt = nmelt + 1
-         !$acc update self(st%vsnon)
+         !$omp target update from(st%vsnon)
          if (sum(st%vsnon(IC, JC, :)) > 0.0_wp) nsnow = nsnow + 1
       end do
-      !$acc exit data delete(area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
-      !$acc& delete(sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
+      !$omp target exit data map(delete: area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
+      !$omp& map(delete: sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
 900   continue
       call fx%exit_data()
       call st%exit_data()

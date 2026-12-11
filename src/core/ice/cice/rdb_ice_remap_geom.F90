@@ -349,18 +349,18 @@ contains
       !! Map the buffers once (`copyin`: the host values).
       class(remap_geom_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
-      !$acc enter data copyin(this%xp_e, this%yp_e, this%area_e, this%src_e, this%icase_e)
-      !$acc enter data copyin(this%xp_n, this%yp_n, this%area_n, this%src_n, this%icase_n)
+      !$omp target enter data map(to: this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
+      !$omp target enter data map(to: this%xp_e, this%yp_e, this%area_e, this%src_e, this%icase_e)
+      !$omp target enter data map(to: this%xp_n, this%yp_n, this%area_n, this%src_n, this%icase_n)
       this%mapped = .true.
    end subroutine workspace_enter_data
 
    subroutine workspace_exit_data(this)
       class(remap_geom_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
-      !$acc exit data delete(this%xp_e, this%yp_e, this%area_e, this%src_e, this%icase_e)
-      !$acc exit data delete(this%xp_n, this%yp_n, this%area_n, this%src_n, this%icase_n)
+      !$omp target exit data map(delete: this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
+      !$omp target exit data map(delete: this%xp_e, this%yp_e, this%area_e, this%src_e, this%icase_e)
+      !$omp target exit data map(delete: this%xp_n, this%yp_n, this%area_n, this%src_n, this%icase_n)
       this%mapped = .false.
    end subroutine workspace_exit_data
 
@@ -428,7 +428,7 @@ contains
 
    pure elemental function remap_src_di(code) result(di)
       !! `i` offset (-1:1) of the source cell encoded in `src` (code /= 0).
-      !$acc routine seq
+      !$omp declare target
       integer(int8), intent(in) :: code
       integer :: di
       di = mod(int(code) - 1, 3) - 1
@@ -436,7 +436,7 @@ contains
 
    pure elemental function remap_src_dj(code) result(dj)
       !! `j` offset (-1:1) of the source cell encoded in `src` (code /= 0).
-      !$acc routine seq
+      !$omp declare target
       integer(int8), intent(in) :: code
       integer :: dj
       dj = (int(code) - 1)/3 - 1
@@ -484,7 +484,7 @@ contains
       real(wp) :: uu, vv, ex, ey, sx, sy, mpx, mpy, mpxt, mpyt, ump, vmp, rx, ry
       integer(int32) :: bits
 
-      !$acc data present(uc, vc, dxU, dyU, dpx, dpy, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js - 1:je, i=is - 1:ie) local(uu, vv, ex, ey, sx, sy, mpx, mpy, mpxt, mpyt, ump, vmp, rx, ry, &
                                                     i2, j2, bits)
          uu = uc(i, j)
@@ -548,7 +548,7 @@ contains
          end if
          if (bits /= 0_int32) ierr(i, j) = ior(ierr(i, j), bits)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_departure_points
 
    ! ------------------------------------------------------------------
@@ -566,14 +566,14 @@ contains
       real(wp), intent(inout) :: edgearea_e(nx, ny), edgearea_n(nx, ny)
       integer :: i, j
 
-      !$acc data present(u, v, HTE, HTN, edgearea_e, edgearea_n)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is - 1:ie)
          edgearea_e(i, j) = u(i + 1, j)*HTE(i, j)*dt
       end do
       do concurrent(j=js - 1:je, i=is:ie)
          edgearea_n(i, j) = v(i, j + 1)*HTN(i, j)*dt
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_edge_areas
 
    ! ------------------------------------------------------------------
@@ -583,7 +583,7 @@ contains
    pure subroutine put_tri(px, py, af, lab, g, x1, y1, x2, y2, x3, y3, f, label)
       !! Store one triangle in slot `g` (vertices, positive area factor with
       !! its sign, source-cell label).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(inout) :: px(3, REMAP_NSLOT), py(3, REMAP_NSLOT), af(REMAP_NSLOT)
       integer, intent(inout) :: lab(REMAP_NSLOT)
       integer, intent(in) :: g, label
@@ -601,7 +601,7 @@ contains
 
    pure function tri_area(px, py, af, g) result(a)
       !! `0.5 cross((v2-v1), (v3-v1)) * af` of slot `g` (the reference's expression).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: px(3, REMAP_NSLOT), py(3, REMAP_NSLOT), af(REMAP_NSLOT)
       integer, intent(in) :: g
       real(wp) :: a
@@ -621,7 +621,7 @@ contains
       !! triangles that share the vertex then miss the prescribed area by up to `puny/8` cell areas per crossing
       !! (half a cell of abscissa times an ordinate of `puny/2`).  A flat segment strictly on one side (or along the
       !! axis) has no crossing and none is read: 0, as before.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: xa, ya, xb, yb, slope, puny
       real(wp) :: x
 
@@ -654,7 +654,7 @@ contains
       !! codes `sc(6)` (0 = unused), the branch code `icase`, the area sum
       !! `areasum` and the error bits `ibits`.  On `ibits /= 0` the other
       !! outputs are unspecified.
-      !$acc routine seq
+      !$omp declare target
       ! `iedge`/`efa` are plain `intent(in)`, NOT `value`: under nvfortran 26.5 `-O2`+ on the CPU, once this routine is
       ! inlined into `remap_edge_one` (which is itself `value`-dummied and inlined into the `do concurrent` caller) the
       ! copy-in of its `value` dummies is dropped and `iedge`/`efa` read stack garbage, so every edge returned
@@ -975,7 +975,7 @@ contains
    pure function scaled_disp(dp, d) result(s)
       !! `dp/d` for a corner length `d > 0`; a non-zero displacement on a corner
       !! without a length maps to 2 (beyond one cell: the edge routine flags it).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: dp, d
       real(wp) :: s
       if (dp == 0.0_wp) then
@@ -992,7 +992,7 @@ contains
       !! One edge: `remap_locate_edge` on fixed-size locals, then the stores at
       !! `(i, j)` (vertices only of the slots in use).  `edgearea(i,j)` is read
       !! with `efa /= 0` and written otherwise.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny
       integer, intent(in) :: iedge, efa
@@ -1048,7 +1048,7 @@ contains
       real(wp) :: dlx, dly, drx, dry
       logical :: active
 
-      !$acc data present(dpx, dpy, dxU, dyU, earea, narea, edgearea, xp, yp, area, src, icase, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js - 1:je, i=is:ie) local(dlx, dly, drx, dry, active, g)
          active = dpx(i - 1, j) /= 0.0_wp .or. dpy(i - 1, j) /= 0.0_wp .or. dpx(i, j) /= 0.0_wp .or. dpy(i, j) /= 0.0_wp
          if (efa /= 0) active = active .or. edgearea(i, j) /= 0.0_wp
@@ -1074,7 +1074,7 @@ contains
             if (efa == 0) edgearea(i, j) = 0.0_wp
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_locate_north
 
    subroutine remap_locate_east(nx, ny, is, ie, js, je, efa, puny, dpx, dpy, dxU, dyU, earea, narea, edgearea, &
@@ -1092,7 +1092,7 @@ contains
       real(wp) :: dlx, dly, drx, dry
       logical :: active
 
-      !$acc data present(dpx, dpy, dxU, dyU, earea, narea, edgearea, xp, yp, area, src, icase, ierr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is - 1:ie) local(dlx, dly, drx, dry, active, g)
          active = dpx(i, j - 1) /= 0.0_wp .or. dpy(i, j - 1) /= 0.0_wp .or. dpx(i, j) /= 0.0_wp .or. dpy(i, j) /= 0.0_wp
          if (efa /= 0) active = active .or. edgearea(i, j) /= 0.0_wp
@@ -1118,7 +1118,7 @@ contains
             if (efa == 0) edgearea(i, j) = 0.0_wp
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_locate_east
 
    ! ------------------------------------------------------------------

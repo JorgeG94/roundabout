@@ -754,11 +754,11 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       a_b = a; v_b = v; s_b = s; T_b = Tsfcn; q_b = qicen; si_b = sicen; qs_b = qsnon
       hin_loc = HIN
 
-      !$acc enter data copyin(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !$omp target enter data map(to: hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
       call ice_linear_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, &
                                qsnon, .false., aice, aice0, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
-      !$acc exit data delete(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !$omp target update from(a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !$omp target exit data map(delete: hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
 
       worst_a = 0.0_wp
       wv = 0.0_wp; ws = 0.0_wp; we = 0.0_wp; wq = 0.0_wp; wsl = 0.0_wp
@@ -1240,11 +1240,11 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       hin_loc = HIN
       Tf2 = TF
       aice = 0.0_wp; aice0 = 0.0_wp; ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !$omp target enter data map(to: hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
       call ice_linear_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, &
                                qsnon, rebin_fb, aice, aice0, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
-      !$acc exit data delete(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !$omp target update from(a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !$omp target exit data map(delete: hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
       ! the reference regenerates the INPUT state
       call compare_with_host(nx, ny, nilyr, seed, mode, rebin_fb, p, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, aice0, ierr, &
                              nbad, w_main, w_hl, w_dr, ndr)
@@ -1366,22 +1366,22 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       hin_loc = HIN
       Tf2 = TF
       aice = 0.0_wp; aice0 = 0.0_wp; ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+      !$omp target enter data map(to: hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
       secs = 0.0_wp
       do k = 0, nrep
          ! restore the input (device-side copy), time the sweep only
-         !$acc kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
          a = a_s; v = v_s; s = s_s; Tsfcn = T_s; qicen = q_s; sicen = si_s; qsnon = qs_s
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          t0 = wall_seconds()
          call ice_linear_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, &
                                   qsnon, .false., aice, aice0, ierr)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          if (k > 0) secs = secs + (t1 - t0)
       end do
-      !$acc update self(ierr, aice, aice0)
-      !$acc exit data delete(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+      !$omp target update from(ierr, aice, aice0)
+      !$omp target exit data map(delete: hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
       write (output_unit, '(a,f10.3,a,es11.3,a)') "linear_itd sweep 512x512x5x7: ", secs/real(nrep, wp)*1.0e3_wp, " ms/sweep, ", &
          real(nx*ny, wp)*real(nrep, wp)/secs, " cells/s"
       call check(error, all(iand(ierr, not(ICE_ERR_REMAP_FALLBACK)) == 0_int32), "no error bit but the counted fallback")

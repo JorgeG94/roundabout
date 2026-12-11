@@ -103,7 +103,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_surface_flux_t), intent(inout) :: sf
 
-      !$acc enter data copyin(ms, sf)
+      !$omp target enter data map(to: ms, sf)
       call ms%enter_data()
       call sf%enter_data()
    end subroutine map_all
@@ -114,7 +114,7 @@ contains
 
       call sf%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, sf)
+      !$omp target exit data map(delete: ms, sf)
    end subroutine unmap_all
 
    subroutine one_thermo_step(grid, ms, sf)
@@ -154,17 +154,17 @@ contains
       sf_c%heat_content_lprec = SEAWATER_CP*T0*P
 
       call map_all(ms, sf)
-      !$acc update device(sf%lprec, sf%heat_content_lprec)
+      !$omp target update to(sf%lprec, sf%heat_content_lprec)
       do n = 1, NSTEP
          call one_thermo_step(grid, ms, sf)
       end do
-      !$acc update self(ms%tracers(ms%idx_salinity)%c, ms%tracers(ms%idx_temperature)%c, ms%h_layer)
+      !$omp target update from(ms%tracers(ms%idx_salinity)%c, ms%tracers(ms%idx_temperature)%c, ms%h_layer)
       call unmap_all(ms, sf)
 
       call map_all(ms_c, sf_c)
-      !$acc update device(sf_c%lprec, sf_c%heat_content_lprec)
+      !$omp target update to(sf_c%lprec, sf_c%heat_content_lprec)
       call one_thermo_step(grid, ms_c, sf_c)
-      !$acc update self(ms_c%tracers(ms_c%idx_temperature)%c)
+      !$omp target update from(ms_c%tracers(ms_c%idx_temperature)%c)
       call unmap_all(ms_c, sf_c)
 
       ip = grid%nx_total/2
@@ -273,13 +273,13 @@ contains
       ms%h_layer(i_thin, j_thin, NZ) = 0.0_wp
 
       call map_all(ms, sf)
-      !$acc update device(ms%wet_mask, ms%h_layer)
-      !$acc update device(sf%lprec, sf%fprec, sf%evap, sf%lrunoff, sf%frunoff, sf%vprec, sf%seaice_melt)
-      !$acc update device(sf%heat_content_vprec, sf%heat_content_seaice_melt)
-      !$acc update device(sf%salt_flux, sf%salt_ice, sf%salt_cavity)
+      !$omp target update to(ms%wet_mask, ms%h_layer)
+      !$omp target update to(sf%lprec, sf%fprec, sf%evap, sf%lrunoff, sf%frunoff, sf%vprec, sf%seaice_melt)
+      !$omp target update to(sf%heat_content_vprec, sf%heat_content_seaice_melt)
+      !$omp target update to(sf%salt_flux, sf%salt_ice, sf%salt_cavity)
       call ocean_surface_flux_fw_virtual_step(grid, sf, ms)
       call ocean_surface_flux_assemble(grid, sf, ms)
-      !$acc update self(sf%salt_fw, sf%Q_salt, sf%Q_heat)
+      !$omp target update from(sf%salt_fw, sf%Q_salt, sf%Q_heat)
       call unmap_all(ms, sf)
 
       worst = 0.0_wp
@@ -402,22 +402,22 @@ contains
 
       c0 = owned_content(grid, ms)
       call map_all(ms, sf)
-      !$acc update device(sf%lprec, sf%evap, sf%fprec, sf%salt_ice)
+      !$omp target update to(sf%lprec, sf%evap, sf%fprec, sf%salt_ice)
       do n = 1, NSTEP
          call one_thermo_step(grid, ms, sf)
       end do
-      !$acc update self(ms%tracers(ms%idx_salinity)%c, ms%salt_budget_surface)
+      !$omp target update from(ms%tracers(ms%idx_salinity)%c, ms%salt_budget_surface)
       call unmap_all(ms, sf)
       c1 = owned_content(grid, ms)
       bud = owned_budget(grid, ms)
       dc = c1 - c0
 
       call map_all(ms_n, sf_n)
-      !$acc update device(sf_n%lprec, sf_n%evap, sf_n%fprec, sf_n%salt_ice)
+      !$omp target update to(sf_n%lprec, sf_n%evap, sf_n%fprec, sf_n%salt_ice)
       do n = 1, NSTEP
          call one_thermo_step(grid, ms_n, sf_n)
       end do
-      !$acc update self(ms_n%salt_budget_surface)
+      !$omp target update from(ms_n%salt_budget_surface)
       call unmap_all(ms_n, sf_n)
       bud_missing = owned_budget(grid, ms_n)
 
@@ -467,11 +467,11 @@ contains
       allocate (fw_before, source=sf%salt_fw)
 
       call map_all(ms, sf)
-      !$acc update device(sf%lprec, sf%fprec, sf%evap, sf%heat_content_lprec, sf%heat_content_fprec)
-      !$acc update device(sf%q_lat, sf%q_sw, sf%salt_flux, sf%salt_ice, sf%salt_cavity, sf%salt_fw)
+      !$omp target update to(sf%lprec, sf%fprec, sf%evap, sf%heat_content_lprec, sf%heat_content_fprec)
+      !$omp target update to(sf%q_lat, sf%q_sw, sf%salt_flux, sf%salt_ice, sf%salt_cavity, sf%salt_fw)
       call ocean_surface_flux_fw_virtual_step(grid, sf, ms)
       call ocean_surface_flux_assemble(grid, sf, ms)
-      !$acc update self(sf%salt_fw, sf%Q_salt, sf%Q_heat)
+      !$omp target update from(sf%salt_fw, sf%Q_salt, sf%Q_heat)
       call unmap_all(ms, sf)
 
       call check(error, all(sf%salt_fw == fw_before), "knob off: the writer does not touch the slot")
@@ -533,14 +533,14 @@ contains
       sf%heat_content_lprec = 999.0_wp   ! must not enter under the knob
 
       call map_all(ms, sf)
-      !$acc update device(sf%lprec, sf%evap, sf%salt_flux, sf%salt_cavity, sf%heat_cavity, sf%heat_content_vprec)
-      !$acc update device(sf%heat_content_seaice_melt, sf%q_sw, sf%heat_content_lprec)
+      !$omp target update to(sf%lprec, sf%evap, sf%salt_flux, sf%salt_cavity, sf%heat_cavity, sf%heat_content_vprec)
+      !$omp target update to(sf%heat_content_seaice_melt, sf%q_sw, sf%heat_content_lprec)
       call ocean_surface_flux_fw_virtual_step(grid, sf, ms)
       ! the cover twin reads `cover_frac` inside a `do concurrent`: a host-only allocatable is not device data
-      !$acc enter data copyin(cover)
+      !$omp target enter data map(to: cover)
       call ocean_surface_flux_assemble(grid, sf, ms, cover_frac=cover)
-      !$acc exit data delete(cover)
-      !$acc update self(sf%Q_salt, sf%Q_heat, sf%salt_fw)
+      !$omp target exit data map(delete: cover)
+      !$omp target update from(sf%Q_salt, sf%Q_heat, sf%salt_fw)
       call unmap_all(ms, sf)
 
       worst_s = 0.0_wp
@@ -810,10 +810,10 @@ contains
       if (ierr == OCEAN_STATUS_OK) then
          associate (sf => engine%state%surface_flux, ms => engine%state%multilayer, w => engine%state%icec%work, &
                     c => engine%state%ice%cice, o => engine%state%icec%oin)
-            !$acc update self(sf%salt_ice, sf%salt_fw, sf%Q_salt, sf%Q_heat, sf%lprec, sf%fprec, sf%evap)
-            !$acc update self(w%frain, c%aice_init, c%aice0, o%sss_ocn)
+            !$omp target update from(sf%salt_ice, sf%salt_fw, sf%Q_salt, sf%Q_heat, sf%lprec, sf%fprec, sf%evap)
+            !$omp target update from(w%frain, c%aice_init, c%aice0, o%sss_ocn)
             associate (cS => ms%tracers(ms%idx_salinity)%c)
-               !$acc update self(cS)
+               !$omp target update from(cS)
                allocate (s_top, source=cS(:, :, ms%nz_ml))
             end associate
             allocate (salt_ice, source=sf%salt_ice)
@@ -973,9 +973,9 @@ contains
       integer :: i, j, k, ng
 
       associate (cS => engine%state%multilayer%tracers(engine%state%multilayer%idx_salinity)%c)
-         !$acc update self(cS)
+         !$omp target update from(cS)
       end associate
-      !$acc update self(engine%state%multilayer%h_layer)
+      !$omp target update from(engine%state%multilayer%h_layer)
       ng = engine%grid%nghost
       c = 0.0_wp
       do k = 1, engine%state%multilayer%nz_ml
@@ -994,7 +994,7 @@ contains
       real(wp) :: b
       integer :: i, j, k, ng
 
-      !$acc update self(engine%state%multilayer%salt_budget_surface)
+      !$omp target update from(engine%state%multilayer%salt_budget_surface)
       ng = engine%grid%nghost
       b = 0.0_wp
       do k = 1, engine%state%multilayer%nz_ml

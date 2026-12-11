@@ -326,14 +326,14 @@ contains
       !! `copyin` every component array (host zeros).  COMPONENT arrays only.
       type(ice_flux_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%fresh, this%fsalt, this%fhocn, this%fswthru, this%fswthru_vis)
-      !$acc enter data copyin(this%evap, this%fsens, this%flat, this%flwout, this%fswabs)
-      !$acc enter data copyin(this%frazil_vol, this%meltt, this%meltb, this%meltl, this%congel)
-      !$acc enter data copyin(this%snoice, this%dardg1dt, this%dardg2dt, this%dvirdgdt, this%opening)
-      !$acc enter data copyin(this%freshn, this%fsaltn, this%fhocnn, this%evapn, this%fsensn)
-      !$acc enter data copyin(this%flatn, this%flwoutn, this%fswabsn, this%melttn, this%meltbn)
-      !$acc enter data copyin(this%congeln, this%snoicen)
-      !$acc enter data copyin(this%aice_th, this%vice_th, this%thx, this%thxn)
+      !$omp target enter data map(to: this%fresh, this%fsalt, this%fhocn, this%fswthru, this%fswthru_vis)
+      !$omp target enter data map(to: this%evap, this%fsens, this%flat, this%flwout, this%fswabs)
+      !$omp target enter data map(to: this%frazil_vol, this%meltt, this%meltb, this%meltl, this%congel)
+      !$omp target enter data map(to: this%snoice, this%dardg1dt, this%dardg2dt, this%dvirdgdt, this%opening)
+      !$omp target enter data map(to: this%freshn, this%fsaltn, this%fhocnn, this%evapn, this%fsensn)
+      !$omp target enter data map(to: this%flatn, this%flwoutn, this%fswabsn, this%melttn, this%meltbn)
+      !$omp target enter data map(to: this%congeln, this%snoicen)
+      !$omp target enter data map(to: this%aice_th, this%vice_th, this%thx, this%thxn)
       this%mapped = .true.
    end subroutine flux_enter_data_impl
 
@@ -351,14 +351,14 @@ contains
       !! inspect with `!$acc update self(...)` before this).
       type(ice_flux_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%fresh, this%fsalt, this%fhocn, this%fswthru, this%fswthru_vis)
-      !$acc exit data delete(this%evap, this%fsens, this%flat, this%flwout, this%fswabs)
-      !$acc exit data delete(this%frazil_vol, this%meltt, this%meltb, this%meltl, this%congel)
-      !$acc exit data delete(this%snoice, this%dardg1dt, this%dardg2dt, this%dvirdgdt, this%opening)
-      !$acc exit data delete(this%freshn, this%fsaltn, this%fhocnn, this%evapn, this%fsensn)
-      !$acc exit data delete(this%flatn, this%flwoutn, this%fswabsn, this%melttn, this%meltbn)
-      !$acc exit data delete(this%congeln, this%snoicen)
-      !$acc exit data delete(this%aice_th, this%vice_th, this%thx, this%thxn)
+      !$omp target exit data map(delete: this%fresh, this%fsalt, this%fhocn, this%fswthru, this%fswthru_vis)
+      !$omp target exit data map(delete: this%evap, this%fsens, this%flat, this%flwout, this%fswabs)
+      !$omp target exit data map(delete: this%frazil_vol, this%meltt, this%meltb, this%meltl, this%congel)
+      !$omp target exit data map(delete: this%snoice, this%dardg1dt, this%dardg2dt, this%dvirdgdt, this%opening)
+      !$omp target exit data map(delete: this%freshn, this%fsaltn, this%fhocnn, this%evapn, this%fsensn)
+      !$omp target exit data map(delete: this%flatn, this%flwoutn, this%fswabsn, this%melttn, this%meltbn)
+      !$omp target exit data map(delete: this%congeln, this%snoicen)
+      !$omp target exit data map(delete: this%aice_th, this%vice_th, this%thx, this%thxn)
       this%mapped = .false.
    end subroutine flux_exit_data_impl
 

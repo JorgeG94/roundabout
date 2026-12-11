@@ -96,7 +96,7 @@ contains
       !! that order; it is what makes the result match upstream bit for bit).
       !! `etotn` is read only inside the melt gate.  `rside` returned is the
       !! limited fraction applied to every category alike.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       real(wp), intent(in) :: dt, aice, frzmlt, sst, Tf, tau_x, tau_y
       real(wp), intent(in) :: ustar_min, floediam, floeshape, rhow, cp_ocn, pi, puny
@@ -169,7 +169,7 @@ contains
       !! `rside(i,j)`, `wlat(i,j)` (`Tbot = Tf` is not stored). `tau_x/tau_y` are the ice-ocean
       !! stress at the TRACER point per ICE area, previous step (module header, **Stress
       !! contract**). Call from one `do concurrent (j, i)` over owned cells.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: dt, ustar_min, floediam, floeshape, rhow, cp_ocn, pi, puny

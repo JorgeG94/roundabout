@@ -150,7 +150,7 @@ contains
       !! [`kredist = 0`] or `hrmin`, `hrexp` [`kredist = 1`]) that land in category `nr` of `ncat`, whose
       !! bounds are `hlo = hin_max(nr-1)` and `hhi = hin_max(nr)` (the top category's `hhi` is replaced by
       !! `RIDGE_BIG` here).  Over `nr = 1..ncat` each sums to 1.
-      !$acc routine seq
+      !$omp declare target
       ! plain `intent(in)`, not `value`: nvfortran 26.5 `-O2`+ on the CPU drops the copy-in of `value` dummies of a
       ! routine that is inlined into its caller AND itself inlines another function (`rdb_sm_exp`), so
       ! `kredist`/`nr`/`ncat` read garbage here and ridging never converged (ICE_ERR_RIDGE_NOCONV).
@@ -212,7 +212,7 @@ contains
       !! [1/s] the deformation rates.  The booked outputs are `fresh`, `fhocn` and the four diagnostics `dardg1dt`,
       !! `dardg2dt`, `dvirdgdt`, `opening` (all added to the `(nx,ny)` cell arrays) and `niter(i,j)`-style scalar
       !! `niter` (0 = early-out, else the number of passes run).  `ierr(i,j)` receives the bits.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: ndtd, itermax
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr

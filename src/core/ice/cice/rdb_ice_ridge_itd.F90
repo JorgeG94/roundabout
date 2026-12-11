@@ -108,7 +108,7 @@ contains
    pure function ice_asum_cell(ncat, aicen, aice0) result(asum)
       !! Ice plus open-water area `aice0 + sum aicen` (may exceed 1 after
       !! transport), summed in the upstream order.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       real(wp), intent(in) :: aice0
       real(wp), intent(in) :: aicen(ncat)
@@ -126,7 +126,7 @@ contains
       !! `hrmax` (`krdg_redist = 0`), `hrexp` (`krdg_redist = 1`), `krdg` of each
       !! category and `aksum` (see the module note).  `ncat <= ICE_NCAT_MAX`;
       !! inputs finite.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       type(ice_ridge_params_t), intent(in) :: rp
       real(wp), intent(in) :: puny, aice0
@@ -229,7 +229,7 @@ contains
       !! cell totals, `aice0` the open-water fraction, `aicen`/`vicen` the
       !! category area and volume; `c` supplies `puny` and the constants of `Cp`.  Non-finite input: `strength` is non-finite
       !! and `ICE_ERR_NONFINITE` is ORed into `ierr`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ncat
       type(ice_ridge_params_t), intent(in) :: rp
       type(ice_constants_t), intent(in) :: c

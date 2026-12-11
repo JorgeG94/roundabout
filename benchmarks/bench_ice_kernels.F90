@@ -70,7 +70,7 @@ contains
                             Tsfcn, Tsf_o, Tin_o, ierr_o)
       !! One category column through the BL99 pieces, the surface iteration mimicked by 6 passes of
       !! profile -> conductivity -> matrix -> solve.  Gather once, scatter once; outputs per category.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       type(ice_constants_t), intent(in) :: c
@@ -155,7 +155,7 @@ contains
    ! ------------------------------------------------------------------ 2. shortwave per (n, j, i)
    pure subroutine sw_cat(i, j, n, nx, ny, ncat, nilyr, c, albicev, albicei, albsnowv, albsnowi, fhtan, aicen, vicen, &
                           vsnon, Tsfcn, swv, swn, fsfc_o, fint_o, fthru_o, isw_o)
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr
       type(ice_constants_t), intent(in) :: c
@@ -203,7 +203,7 @@ contains
    pure subroutine agg_packed_cell(i, j, nx, ny, ncat, nilyr, nslyr, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
                                    Tf, puny, aice_o, vice_o, vsno_o, aice0_o, Tc, qc, sc, qsc, ierr_o)
       !! The packed-gather form: gathers the (ntrcr, ncat) block per cell, calls `itd_aggregate`, scatters.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr
       real(wp), intent(in) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
@@ -277,7 +277,7 @@ contains
    ! ------------------------------------------------------------------ 6. surface heat flux per (n, j, i)
    pure subroutine sfc_cat(i, j, n, nx, ny, ncat, c, emis, aicen, Tsfcn, fsw, rhoa, flw, potT, Qa, shc, lhc, &
                            fsurf_o, dfsurf_o, flat_o, fsens_o, ierr_o)
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat
       type(ice_constants_t), intent(in) :: c
@@ -466,9 +466,9 @@ program bench_ice_kernels
    a0h = aicen; v0h = vicen; vs0h = vsnon
    fresh_r = 0.0_wp; fsalt_r = 0.0_wp; fhocn_r = 0.0_wp; meltl_r = 0.0_wp
 
-   !$acc enter data copyin(c, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, swv, swn, rhoa, flw, potT, Qa, shc, lhc) &
-   !$acc copyin(rside, fresh, fsalt, fhocn, meltl, ierr_cell, ierr_cat, Tsf_o, Tin_o, fsfc, fint, fthru, isw) &
-   !$acc copyin(fsurf, dfsurf, flat, fsens)
+   !$omp target enter data map(to: c, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, swv, swn, rhoa, flw, potT, Qa, shc, lhc) &
+   !$omp map(to: rside, fresh, fsalt, fhocn, meltl, ierr_cell, ierr_cat, Tsf_o, Tin_o, fsfc, fint, fthru, isw) &
+   !$omp map(to: fsurf, dfsurf, flat, fsens)
    call map_agg(op); call map_agg(oc)
 
    nact = count(aicen > c%puny)
@@ -520,9 +520,9 @@ program bench_ice_kernels
    write (output_unit, '(a)') "(Mcell-cat/s = launch items per second: nx*ny*ncat for per-(n,j,i) loops, nx*ny for per-(j,i) loops;"
    write (output_unit, '(a)') " ns/(i,j,n) divides every loop by nx*ny*ncat so the loops are comparable.)"
 
-   !$acc exit data delete(c, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, swv, swn, rhoa, flw, potT, Qa, shc, lhc) &
-   !$acc delete(rside, fresh, fsalt, fhocn, meltl, ierr_cell, ierr_cat, Tsf_o, Tin_o, fsfc, fint, fthru, isw) &
-   !$acc delete(fsurf, dfsurf, flat, fsens)
+   !$omp target exit data map(delete: c, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, swv, swn, rhoa, flw, potT, Qa, shc, lhc) &
+   !$omp map(delete: rside, fresh, fsalt, fhocn, meltl, ierr_cell, ierr_cat, Tsf_o, Tin_o, fsfc, fint, fthru, isw) &
+   !$omp map(delete: fsurf, dfsurf, flat, fsens)
    call unmap_agg(op); call unmap_agg(oc)
    if (.not. ok) then
       write (error_unit, '(a)') "bench_ice_kernels: VERIFICATION FAILED"
@@ -545,13 +545,13 @@ contains
    subroutine map_agg(o)
       type(agg_out_t), intent(inout) :: o
 
-      !$acc enter data copyin(o%aice, o%vice, o%vsno, o%aice0, o%Tsfc, o%qice, o%sice, o%qsno, o%ierr)
+      !$omp target enter data map(to: o%aice, o%vice, o%vsno, o%aice0, o%Tsfc, o%qice, o%sice, o%qsno, o%ierr)
    end subroutine map_agg
 
    subroutine unmap_agg(o)
       type(agg_out_t), intent(inout) :: o
 
-      !$acc exit data delete(o%aice, o%vice, o%vsno, o%aice0, o%Tsfc, o%qice, o%sice, o%qsno, o%ierr)
+      !$omp target exit data map(delete: o%aice, o%vice, o%vsno, o%aice0, o%Tsfc, o%qice, o%sice, o%qsno, o%ierr)
    end subroutine unmap_agg
 
    subroutine launch(which)
@@ -580,7 +580,7 @@ contains
          call sfc_impl(nx, ny, NCAT, c, emis, c%puny, aicen, Tsfcn, fsfc, rhoa, flw, potT, Qa, shc, lhc, fsurf, dfsurf, &
                        flat, fsens, ierr_cat)
       end select
-      !$acc wait
+      ! [acc->omp] dropped CUDA-graph wrapper: wait
    end subroutine launch
 
    subroutine time_loop(which)
@@ -642,7 +642,7 @@ contains
       nbad = 0
       select case (which)
       case (1)
-         !$acc update self(Tsf_o, Tin_o, ierr_cat)
+         !$omp target update from(Tsf_o, Tin_o, ierr_cat)
          do nn = 1, NCAT
             do jj = 1, nv
                do ii = 1, nx
@@ -667,7 +667,7 @@ contains
          ! the device result must also not be the initial (unwritten) state
          if (count(Tin_o(:, 1:nv, :, 1) /= 0.0_wp) == 0) call fail("bl99 wrote nothing")
       case (2)
-         !$acc update self(fsfc, fint, fthru, isw)
+         !$omp target update from(fsfc, fint, fthru, isw)
          do nn = 1, NCAT
             do jj = 1, nv
                do ii = 1, nx
@@ -698,7 +698,7 @@ contains
       case (5)
          ! host reference on the INITIAL state (the verification launch above applied exactly one melt)
          fresh_r = 0.0_wp; fsalt_r = 0.0_wp; fhocn_r = 0.0_wp; meltl_r = 0.0_wp; ie2_r = 0_int32
-         !$acc update self(aicen, vicen, vsnon, fresh, fsalt, fhocn, meltl, ierr_cell)
+         !$omp target update from(aicen, vicen, vsnon, fresh, fsalt, fhocn, meltl, ierr_cell)
          do jj = 1, nv
             do ii = 1, nx
                call ice_lateral_melt_cell(ii, jj, nx, ny, NCAT, NILYR, NSLYR, rside(ii, jj), dt, c%rhoi, c%rhos, &
@@ -721,7 +721,7 @@ contains
       case (6)
          if (summary%mask /= 0_int32 .or. summary%first_idx /= 0_int64) nbad = nbad + 1
       case (7)
-         !$acc update self(fsurf, dfsurf, flat, fsens, ierr_cat)
+         !$omp target update from(fsurf, dfsurf, flat, fsens, ierr_cat)
          do nn = 1, NCAT
             do jj = 1, nv
                do ii = 1, nx
@@ -758,8 +758,8 @@ contains
       integer :: ii, jj, ntr, it
       real(wp) :: r(4)
 
-      !$acc update self(op%aice, op%vice, op%vsno, op%aice0, op%Tsfc, op%qice, op%sice, op%qsno, op%ierr)
-      !$acc update self(oc%aice, oc%vice, oc%vsno, oc%aice0, oc%Tsfc, oc%qice, oc%sice, oc%qsno, oc%ierr)
+      !$omp target update from(op%aice, op%vice, op%vsno, op%aice0, op%Tsfc, op%qice, op%sice, op%qsno, op%ierr)
+      !$omp target update from(oc%aice, oc%vice, oc%vsno, oc%aice0, oc%Tsfc, oc%qice, oc%sice, oc%qsno, oc%ierr)
       orf%ierr = 0_int32
       ntr = ice_ntrcr(NILYR, NSLYR)
       do jj = 1, nv
