@@ -26,7 +26,7 @@ module test_ocean_redi
                              ocean_redi_t, redi_calc_coeffs, redi_apply_flux, &
                              redi_max_cell_cfl, redi_limit_coef, redi_cfl_is_usable, &
                              redi_iteration_count, REDI_N_ITT_WARN
-   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, ieee_is_finite
    use rdb_decomp, only: decomp_t, decomp_init
    use rdb_ocean_halo, only: ocean_halo_init, ocean_halo_destroy, ocean_halo_centre
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
@@ -67,7 +67,9 @@ contains
                   new_unittest("redi_cfl_local_limit", test_cfl_local_limit), &
                   new_unittest("redi_cfl_subcycle_equivalence", test_cfl_subcycle_equiv), &
                   new_unittest("redi_cfl_subcycle_conserves", test_cfl_subcycle_conserves), &
-                  new_unittest("redi_cfl_subcycle_stability", test_cfl_subcycle_stability) &
+                  new_unittest("redi_cfl_subcycle_stability", test_cfl_subcycle_stability), &
+                  new_unittest("redi_nwork_invariance", test_nwork_invariance), &
+                  new_unittest("redi_deep_column", test_deep_column) &
                   ]
    end subroutine collect_ocean_redi_tests
 
@@ -1170,5 +1172,196 @@ contains
       call rd%destroy()
       call ms%destroy()
    end subroutine checker_run
+
+   ! --------------------------------------------------------------------------
+   ! The coefficient and flux kernels run `rd%nwork` persistent workers, each
+   ! reusing its lane of the column workspace `rd%ws` / `rd%iws` from one face
+   ! (or cell) to the next.  A slot read before it is written within a column
+   ! would leak the previous column's leftovers into this one, and only show
+   ! up when a worker visits more than one column.  So: the same heterogeneous
+   ! domain (per-column tilt, a cross-isopycnal S gradient, vanished bed
+   ! layers in some columns) with the default worker count, with ONE worker
+   ! (every face and cell in sequence through one lane) and with 7 (uneven
+   ! striding).  Every Phase-A coefficient and both tracers after Phase B must
+   ! agree BITWISE.
+   ! --------------------------------------------------------------------------
+   subroutine test_nwork_invariance(error)
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 12
+      integer, parameter :: NW_TRY(2) = [1, 7]
+      real(wp), allocatable :: t_ref(:, :, :), s_ref(:, :, :), t_new(:, :, :), s_new(:, :, :)
+      real(wp), allocatable :: cr_ref(:, :, :, :), cr_new(:, :, :, :)
+      integer, allocatable :: ci_ref(:, :, :, :), ci_new(:, :, :, :)
+      real(wp) :: t_change
+      integer :: it, nw_default
+      checks: block
+         call nwork_run(NZ, 0, t_ref, s_ref, cr_ref, ci_ref, nw_default, t_change)
+         call check(error, nw_default > 7, "the default worker count must exceed the tried ones")
+         if (allocated(error)) exit checks
+         ! Non-triviality: the flux genuinely moved T, else agreement is vacuous.
+         call check(error, t_change > 1.0e-8_wp, "the heterogeneous case must move T")
+         if (allocated(error)) exit checks
+         do it = 1, size(NW_TRY)
+            call nwork_run(NZ, NW_TRY(it), t_new, s_new, cr_new, ci_new, nw_default, t_change)
+            call check(error, all(cr_new == cr_ref) .and. all(ci_new == ci_ref), &
+                       "Phase-A coefficients must not depend on the worker count")
+            if (allocated(error)) exit checks
+            call check(error, all(t_new == t_ref) .and. all(s_new == s_ref), &
+                       "Phase-B tracers must not depend on the worker count")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+   end subroutine test_nwork_invariance
+
+   ! --------------------------------------------------------------------------
+   ! A column deeper than the compile-time `NZ_STACK_MAX` (128): the kernels'
+   ! scratch is the runtime-sized workspace, so `nz = 200` runs, conserves
+   ! both tracers in the closed basin and moves S down its cross-isopycnal
+   ! gradient.  (Before the workspace, `init` refused any `nz + 1 > NZ_STACK_MAX`.)
+   ! --------------------------------------------------------------------------
+   subroutine test_deep_column(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      type(ocean_redi_t) :: rd
+      type(eos_t) :: eos
+      integer, parameter :: NX = 5, NY = 4, NZ = 200
+      real(wp), parameter :: DX = 1000.0_wp, DZ = 2.0_wp
+      real(wp), parameter :: GZ = 2.5e-3_wp, GX = 5.0e-5_wp, GSX = 1.0e-5_wp
+      real(wp) :: z_c, x_c, tsum0, tsum1, ssum0, ssum1, s_change
+      real(wp), allocatable :: s0f(:, :, :)
+      integer :: i, j, k, ni, nj
+      checks: block
+         call make_grid(grid, NX, NY, DX)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_redi(rd, grid, NZ, khtr=100.0_wp)
+         call make_eos(eos)
+         ni = grid%nx_total
+         nj = grid%ny_total
+         ms%h_layer = DZ
+         ms%u_face_x_layer = 0.0_wp
+         ms%v_face_y_layer = 0.0_wp
+         do k = 1, NZ
+            z_c = (real(k, wp) - 0.5_wp)*DZ
+            do j = 1, nj
+               do i = 1, ni
+                  x_c = real(i, wp)*DX
+                  ms%tracers(ms%idx_temperature)%c(i, j, k) = T0 + GZ*z_c + GX*x_c
+                  ms%tracers(ms%idx_salinity)%c(i, j, k) = S0 + GSX*x_c
+               end do
+            end do
+         end do
+         tsum0 = sum(ms%tracers(ms%idx_temperature)%c(1:ni, 1:nj, :))
+         ssum0 = sum(ms%tracers(ms%idx_salinity)%c(1:ni, 1:nj, :))
+         s0f = ms%tracers(ms%idx_salinity)%c
+
+         call map_in(ms, metrics, grid, rd, eos)
+         call run_redi(grid, metrics, eos, rd, ms)
+         call map_out(ms, metrics, rd)
+
+         tsum1 = sum(ms%tracers(ms%idx_temperature)%c(1:ni, 1:nj, :))
+         ssum1 = sum(ms%tracers(ms%idx_salinity)%c(1:ni, 1:nj, :))
+         s_change = maxval(abs(ms%tracers(ms%idx_salinity)%c - s0f))
+         call check(error, all(ieee_is_finite(ms%tracers(ms%idx_salinity)%c)) .and. &
+                    all(ieee_is_finite(ms%tracers(ms%idx_temperature)%c)), &
+                    "a 200-layer column must stay finite")
+         if (allocated(error)) exit checks
+         call check(error, abs(tsum1 - tsum0) < 1.0e-12_wp*abs(tsum0), &
+                    "a 200-layer column must conserve Sum(h*T)")
+         if (allocated(error)) exit checks
+         call check(error, abs(ssum1 - ssum0) < 1.0e-12_wp*abs(ssum0), &
+                    "a 200-layer column must conserve Sum(h*S)")
+         if (allocated(error)) exit checks
+         call check(error, s_change > 1.0e-10_wp, &
+                    "the cross-isopycnal S flux must be non-zero on a 200-layer column")
+      end block checks
+      call rd%destroy()
+      call ms%destroy()
+   end subroutine test_deep_column
+
+   subroutine nwork_run(nz, nwork, t_out, s_out, coef_r, coef_i, nw_default, t_change)
+      !! One `redi_calc_coeffs` + `redi_apply_flux` on the heterogeneous
+      !! `test_nwork_invariance` domain with `rd%nwork` lowered to `nwork`
+      !! (`0` keeps the default).  Returns both tracers, every Phase-A face
+      !! array (real ones stacked in `coef_r`, the `Ko` in `coef_i`), the
+      !! default worker count and the largest change of T.
+      integer, intent(in) :: nz, nwork
+      real(wp), allocatable, intent(out) :: t_out(:, :, :), s_out(:, :, :)
+      real(wp), allocatable, intent(out) :: coef_r(:, :, :, :)
+      integer, allocatable, intent(out) :: coef_i(:, :, :, :)
+      integer, intent(out) :: nw_default
+      real(wp), intent(out) :: t_change
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      type(ocean_redi_t) :: rd
+      type(eos_t) :: eos
+      integer, parameter :: NX = 7, NY = 6
+      real(wp), parameter :: DX = 1000.0_wp, DZ = 40.0_wp, GZ = 0.02_wp
+      real(wp), parameter :: GX = 5.0e-5_wp, GY = 2.0e-5_wp, GSX = 1.0e-5_wp
+      real(wp), parameter :: H_FILL = 1.0e-6_wp
+      real(wp), allocatable :: t0f(:, :, :)
+      real(wp) :: z_c, x_c, y_c
+      integer :: i, j, k, ni, nj, ns
+
+      call make_grid(grid, NX, NY, DX)
+      ms%nz_ml = nz
+      call ms%init(grid)
+      call setup_redi(rd, grid, nz, khtr=100.0_wp)
+      nw_default = rd%nwork
+      if (nwork > 0) rd%nwork = nwork
+      call make_eos(eos)
+      ni = grid%nx_total
+      nj = grid%ny_total
+      ms%u_face_x_layer = 0.0_wp
+      ms%v_face_y_layer = 0.0_wp
+      do k = 1, nz
+         z_c = (real(k, wp) - 0.5_wp)*DZ
+         do j = 1, nj
+            y_c = real(j, wp)*DX
+            do i = 1, ni
+               x_c = real(i, wp)*DX
+               ! Per-column tilt, and a bed-filler run of 0..2 layers.
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = T0 + GZ*z_c &
+                                                           + GX*x_c*(1.0_wp + 0.3_wp*real(mod(i + 2*j, 3), wp)) &
+                                                           + GY*y_c
+               ms%tracers(ms%idx_salinity)%c(i, j, k) = S0 + GSX*x_c - GSX*y_c*real(mod(i, 2), wp)
+               if (k <= mod(i + j, 3)) then
+                  ms%h_layer(i, j, k) = H_FILL
+               else
+                  ms%h_layer(i, j, k) = DZ
+               end if
+            end do
+         end do
+      end do
+      t0f = ms%tracers(ms%idx_temperature)%c
+
+      call map_in(ms, metrics, grid, rd, eos)
+      call run_redi(grid, metrics, eos, rd, ms)
+      !$acc update self(rd%uPoL, rd%uPoR, rd%uKoL, rd%uKoR, rd%uhEff)
+      !$acc update self(rd%vPoL, rd%vPoR, rd%vKoL, rd%vKoR, rd%vhEff)
+      call map_out(ms, metrics, rd)
+
+      ns = rd%nsurf
+      allocate (coef_r(ni + 1, nj + 1, ns, 6), source=0.0_wp)
+      allocate (coef_i(ni + 1, nj + 1, ns, 4), source=0)
+      coef_r(1:ni + 1, 1:nj, :, 1) = rd%uPoL
+      coef_r(1:ni + 1, 1:nj, :, 2) = rd%uPoR
+      coef_r(1:ni + 1, 1:nj, 1:ns - 1, 3) = rd%uhEff
+      coef_r(1:ni, 1:nj + 1, :, 4) = rd%vPoL
+      coef_r(1:ni, 1:nj + 1, :, 5) = rd%vPoR
+      coef_r(1:ni, 1:nj + 1, 1:ns - 1, 6) = rd%vhEff
+      coef_i(1:ni + 1, 1:nj, :, 1) = rd%uKoL
+      coef_i(1:ni + 1, 1:nj, :, 2) = rd%uKoR
+      coef_i(1:ni, 1:nj + 1, :, 3) = rd%vKoL
+      coef_i(1:ni, 1:nj + 1, :, 4) = rd%vKoR
+      t_out = ms%tracers(ms%idx_temperature)%c
+      s_out = ms%tracers(ms%idx_salinity)%c
+      t_change = maxval(abs(t_out - t0f))
+      call rd%destroy()
+      call ms%destroy()
+   end subroutine nwork_run
 
 end module test_ocean_redi

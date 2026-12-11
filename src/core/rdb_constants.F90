@@ -100,10 +100,11 @@ module rdb_constants
 #endif
    integer, parameter :: NZ_STACK_MAX = RDB_NZ_STACK_MAX
       !! Maximum vertical layers for per-column stack workspace inside `do concurrent`.
-      !! Stack arrays in the BPG, Redi, GM, wave-speed, min-thickness and diag-remap kernels, and
-      !! the scratch of the plain 1-D `rdb_remap_column` entry points, are dimensioned by this
-      !! constant so the compiler can emit fixed-size thread-local storage on GPU.  The ALE
-      !! remap kernels (`rdb_ocean_remap`) and kappa-shear no longer use it (see `WS_LANES`).
+      !! Stack arrays in the BPG, GM, wave-speed, min-thickness and diag-remap kernels, and
+      !! the scratch of the plain 1-D `rdb_remap_column` / Redi column entry points, are
+      !! dimensioned by this constant so the compiler can emit fixed-size thread-local storage on
+      !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), kappa-shear and the Redi kernels no
+      !! longer use it (see `WS_LANES`).
       !!
       !! **The requirement is `NZ_STACK_MAX >= nz + 1`** (see `nz_stack_required`), enforced
       !! fail-loud by `validate_config`. It is kept small because the driver reserves CUDA
@@ -119,12 +120,15 @@ module rdb_constants
    integer, parameter :: WS_LANES = 1
 #endif
       !! Lane width of a WARP-BLOCKED column workspace, the replacement for `NZ_STACK_MAX`-sized
-      !! per-thread arrays (users: `rdb_ocean_kappa_shear`, `rdb_ocean_remap`).  A kernel runs `nwork`
-      !! persistent workers over its columns and keeps their scratch in one device array
+      !! per-thread arrays (users: `rdb_ocean_kappa_shear`, `rdb_ocean_remap`, `rdb_ocean_redi`).
+      !! A kernel runs `nwork` persistent workers over its columns and keeps their scratch in one
+      !! device array
       !! `ws(WS_LANES, nz+1, nslot, nwork/WS_LANES + 1)`: worker `w` owns lane
       !! `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`, so a warp touches 32 adjacent words
       !! (coalesced, like hardware local memory), and a column array is a `x(WS_LANES, nz + 1)`
-      !! dummy indexed `x(1, k)`.  It follows the RUNTIME nz, and costs `nwork` columns instead
+      !! dummy indexed `x(1, k)` (`rdb_ocean_redi`, with many arrays live at once, puts the slot
+      !! inside the layer index, `ws(WS_LANES, nslot, nz+1, ...)`, so its slots sit at constant
+      !! offsets; see FORTRAN_STYLE.md).  It follows the RUNTIME nz, and costs `nwork` columns instead
       !! of the CUDA local-memory reservation (largest frame x 2048 threads x every SM).  The
       !! lane width should be a compile-time constant: a runtime leading dimension cost ~50 % more
       !! instructions in the kappa-shear column solve (V100).  The `rdb_remap_column` cores take
@@ -260,9 +264,7 @@ contains
       !! Interface-indexed column workspaces (a tridiagonal over layer interfaces, the remap
       !! 1-D wrappers' `z_old`/`q_L`/`q_R`/`q6` scratch, `rdb_ocean_diag_fills` `z_iface`
       !! needing `n_bin + 2` with `n_bin <= NZ_STACK_MAX - 1`) run to `nz + 1` in an array
-      !! declared with plain `NZ_STACK_MAX`. The Redi neutral-surface locals are declared
-      !! `2*NZ_STACK_MAX + 2`, so they scale with the constant and need only
-      !! `NZ_STACK_MAX >= nz`.
+      !! declared with plain `NZ_STACK_MAX`.
       integer, intent(in) :: nz
       integer :: req
 
