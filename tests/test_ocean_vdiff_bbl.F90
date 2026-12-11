@@ -83,6 +83,7 @@ contains
                   new_unittest("hvel_upwind_gate", test_hvel_upwind_gate), &
                   new_unittest("set_viscous_bbl_unstratified_rotation", test_set_bbl_unstratified), &
                   new_unittest("set_viscous_bbl_stratified_hN", test_set_bbl_stratified), &
+                  new_unittest("set_viscous_bbl_deep_column", test_set_bbl_deep), &
                   new_unittest("glue_quadratic_single_layer_piston", &
                                test_glue_quadratic_single_layer), &
                   new_unittest("collapsed_interior_layer_gamma_finite", &
@@ -643,6 +644,67 @@ contains
       call vd%destroy()
       call ms%destroy()
    end subroutine test_set_bbl_stratified
+
+   subroutine test_set_bbl_deep(error)
+      !! The two analytic limits above on 150 layers (no compile-time bound on
+      !! nz).  Unstratified and rotating, 149 x 2 m under a 3 m top layer: the
+      !! stratification limit takes every layer, top one included, `h_N = 301 m`.  Stratified, a
+      !! 100 m bed layer at 0 degC under 149 x 1 m at 10 degC: `h_N =
+      !! h1*sqrt(ustarsq/dfn)`.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 150
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vdiff_t) :: vd
+      type(eos_t) :: eos
+      real(wp), allocatable :: f_c(:, :)
+      real(wp), parameter :: CD = 3.0e-3_wp, BG = 0.1_wp, U0 = 0.2_wp, F0 = 1.0e-4_wp
+      real(wp) :: hp(NZ), tp(NZ), ustar, ustarsq, thick, kv, drdt, drds, dfn, h_n
+      integer :: i, j
+
+      i = 0
+      j = 0
+      hp = 2.0_wp
+      hp(NZ) = 3.0_wp
+      tp = 5.0_wp
+      call bbl_case(grid, ms, vd, eos, f_c, NZ, hp, tp, U0, F0, BBL_FORM_QUADRATIC, CD, 0.0_wp, BG)
+      call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
+      !$acc update self(vd%kv_bbl_u, vd%bbl_thick_u)
+      ustar = sqrt(CD)*sqrt(U0*U0 + BG*BG)
+      thick = 301.0_wp/(0.5_wp + sqrt(0.25_wp + (301.0_wp*2.0_wp*F0/ustar)**2))
+      kv = sqrt(CD)*ustar*thick
+      i = 2 + grid%nghost
+      j = 1 + grid%nghost
+      call check(error, abs(vd%bbl_thick_u(i, j) - thick)/thick < 1.0e-12_wp .and. &
+                 abs(vd%kv_bbl_u(i, j) - kv)/kv < 1.0e-12_wp, &
+                 "deep unstratified: bbl_thick_u / kv_bbl_u /= the KW99 rotation limit of 301 m")
+      !$acc exit data delete(f_c)
+      call map_out(ms, vd)
+      call vd%destroy()
+      call ms%destroy()
+      deallocate (f_c)
+      if (allocated(error)) return
+
+      hp = 1.0_wp
+      hp(1) = 100.0_wp
+      tp = 10.0_wp
+      tp(1) = 0.0_wp
+      call bbl_case(grid, ms, vd, eos, f_c, NZ, hp, tp, 0.0_wp, 0.0_wp, BBL_FORM_QUADRATIC, CD, &
+                    0.0_wp, BG)
+      call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
+      !$acc update self(vd%bbl_thick_u)
+      ustar = sqrt(CD)*BG
+      ustarsq = 400.0_wp*RHO0/GRAVITY*ustar*ustar
+      call eos_density_derivs(eos, 0.0_wp, 35.0_wp, RHO0*GRAVITY*249.0_wp, drdt, drds)
+      dfn = drdt*(0.0_wp - 10.0_wp)*100.0_wp
+      h_n = 100.0_wp*sqrt(ustarsq/dfn)
+      call check(error, abs(vd%bbl_thick_u(i, j) - h_n)/h_n < 1.0e-10_wp, &
+                 "deep stratified: bbl_thick_u /= h1*sqrt(ustarsq/dfn)")
+      !$acc exit data delete(f_c)
+      call map_out(ms, vd)
+      call vd%destroy()
+      call ms%destroy()
+   end subroutine test_set_bbl_deep
 
    subroutine test_glue_quadratic_single_layer(error)
       !! End to end: configure -> `vdiff_set_viscous_bbl` -> the momentum
