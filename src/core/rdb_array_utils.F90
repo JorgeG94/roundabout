@@ -3,11 +3,14 @@ module rdb_array_utils
    !! `fill_gpu(arr, val)` replaces `allocate(arr, source=val)` (serial host
    !! zero-fill) with a `do concurrent` kernel. Generic over rank 1D/2D/3D;
    !! uses `lbound`/`ubound` so any lower bound works (e.g. `z_ref(0:nz,...)`).
-   use rdb_constants, only: wp
+   !! `ws_default_nwork(ncol)` is the worker count of a warp-blocked column
+   !! workspace (`rdb_constants :: WS_LANES`).
+   use rdb_constants, only: wp, WS_LANES
    implicit none
    private
 
    public :: fill_gpu
+   public :: ws_default_nwork
 
    interface fill_gpu
       module procedure fill_gpu_1d
@@ -16,6 +19,24 @@ module rdb_array_utils
    end interface fill_gpu
 
 contains
+
+   pure function ws_default_nwork(ncol) result(nwork)
+      !! Worker count of a warp-blocked column workspace for `ncol` columns:
+      !! every column its own worker up to a cap, rounded up to whole
+      !! `WS_LANES` blocks.  GPU cap 32768: the column kernels hold hundreds
+      !! of registers, so a V100 keeps only ~20 000 threads resident and more
+      !! workers buy no parallelism, only workspace memory.  CPU cap 1024: a
+      !! few columns per core keeps the load balanced and the workspace in
+      !! cache.  The workspace is `ws(WS_LANES, nz+1, nslot, nwork/WS_LANES + 1)`
+      !! (one spare block, so a lane of the last block is a conforming
+      !! explicit-shape actual argument).
+      integer, intent(in) :: ncol
+      integer :: nwork
+      integer, parameter :: NWORK_CAP = merge(32768, 1024, WS_LANES > 1)
+
+      nwork = min(max(ncol, 1), NWORK_CAP)
+      nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+   end function ws_default_nwork
 
    pure subroutine fill_gpu_1d(arr, val)
       ! assumed-shape-ok: generic fill utility; must accept any rank-1 slice

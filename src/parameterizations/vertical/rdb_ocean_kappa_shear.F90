@@ -31,6 +31,7 @@ module rdb_ocean_kappa_shear
 #endif
    use rdb_massless, only: massless_build_maps, massless_merge_fields, &
                            massless_interp_back
+   use rdb_array_utils, only: ws_default_nwork
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_specvol_derivs
@@ -267,7 +268,7 @@ module rdb_ocean_kappa_shear
       integer :: nwork = 0
          !! Persistent workers the column kernels run; worker `w` solves
          !! columns `w, w + nwork, ...`.  0 before `init`, which sizes it
-         !! (and `ws`) by `ks_default_nwork`.  May be LOWERED afterwards
+         !! (and `ws`) by `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
          !! (the answer does not depend on it -- `kshear_nwork_invariance`),
          !! never raised past the allocation.
       real(wp), allocatable :: ws(:, :, :, :)
@@ -323,28 +324,12 @@ contains
       ! as an explicit-shape `(KS_WL, nz + 1)` (or whole-view) dummy, and
       ! sequence association needs that many elements after the passed one
       ! -- lanes 2..KS_WL of the last real block would otherwise be short.
-      this%nwork = ks_default_nwork(nx*ny)
+      this%nwork = ws_default_nwork(nx*ny)
       allocate (this%ws(KS_WL, nz + 1, KS_NSLOT, this%nwork/KS_WL + 1), source=0.0_wp)
       allocate (this%iws(KS_WL, nz + 1, this%nwork/KS_WL + 1), source=0)
 
       this%is_init = .true.
    end subroutine ocean_kappa_shear_init
-
-   pure function ks_default_nwork(ncol) result(nwork)
-      !! Worker count for `ncol` columns: every column its own worker up
-      !! to a cap, rounded up to whole lane blocks.  GPU cap 32768 (the
-      !! column solve holds ~250 registers, so a V100 keeps only ~20 000
-      !! threads resident -- more workers buy no parallelism, only
-      !! memory: 32768 workers x 51 interfaces x 73 slots x 8 B = 0.98 GB
-      !! at nz = 50).  CPU cap 1024: a few columns per core keeps the
-      !! load balanced and the workspace in cache.
-      integer, intent(in) :: ncol
-      integer :: nwork
-      integer, parameter :: NWORK_CAP = merge(32768, 1024, KS_WL > 1)
-
-      nwork = min(max(ncol, 1), NWORK_CAP)
-      nwork = ((nwork + KS_WL - 1)/KS_WL)*KS_WL
-   end function ks_default_nwork
 
    subroutine ocean_kappa_shear_init_vertex(this, grid, nz_ml)
       !! Allocate the vertex-mode corner fields and set `at_vertex`.  Called at CONFIGURE time

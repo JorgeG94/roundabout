@@ -1,9 +1,10 @@
 !! Unit tests for the vertical remapping kernel
 module test_remap
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM
+   use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM
    use rdb_remap_column, only: remap_column, remap_column_pcm, remap_column_plm, &
-                               remap_column_ppm
+                               remap_column_ppm, remap_column_l, remap_close_column, &
+                               remap_close_column_l, REMAP_NSLOT
    implicit none
    private
 
@@ -33,7 +34,8 @@ contains
                   new_unittest("monotonicity_ppm", test_monotonicity_ppm), &
                   new_unittest("step_function_ppm", test_step_function_ppm), &
                   new_unittest("ppm_less_diffusive_than_pcm", test_ppm_less_diffusive), &
-                  new_unittest("dispatch_ppm", test_dispatch_ppm) &
+                  new_unittest("dispatch_ppm", test_dispatch_ppm), &
+                  new_unittest("lane_strided_matches_plain_column", test_lane_matches_plain) &
                   ]
    end subroutine collect_remap_tests
 
@@ -460,5 +462,92 @@ contains
          if (allocated(error)) return
       end do
    end subroutine test_dispatch_ppm
+
+   subroutine test_lane_matches_plain(error)
+      !! The lane-strided cores (`remap_column_l`, `remap_close_column_l`) on
+      !! ONE lane of a strided workspace give the plain 1-D entry points' bits,
+      !! for every method and both closure options, and touch no other lane.
+      !! The kernels hand the cores lane `lane` of `ws(WS_LANES, nzw, ...)`;
+      !! this runs the same indexing with `LD = 4` on any build (a CPU build
+      !! has `WS_LANES = 1`, where a stride bug could not show), with the
+      !! other lanes and the unused slot tail holding a sentinel and the slot
+      !! length longer than `nz + 1`.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 9, LD = 4, LANE = 3, NZW = NZ + 3
+      real(wp), parameter :: SENT = -7777.0_wp
+      integer, parameter :: METHODS(5) = [REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM]
+      real(wp) :: dz_old(NZ), dz_new(NZ), q_old(NZ), q_ref(NZ), dzc_ref(NZ)
+      ! One spare interface row so the last lane is a conforming actual argument.
+      real(wp) :: col_o(LD, NZ + 1), col_n(LD, NZ + 1), col_q(LD, NZ + 1), col_r(LD, NZ + 1)
+      real(wp) :: wsl(LD, NZW, REMAP_NSLOT + 1)
+      real(wp) :: s_old, s_new
+      logical :: be, nu, others_ok
+      integer :: im, ib, iu, k, l
+
+      ! Equal totals (exact in binary), one empty source and one empty target layer.
+      dz_old = [4.0_wp, 0.0_wp, 6.5_wp, 2.25_wp, 8.0_wp, 1.5_wp, 3.75_wp, 5.0_wp, 2.0_wp]
+      dz_new = [3.0_wp, 3.0_wp, 3.0_wp, 6.0_wp, 0.0_wp, 7.0_wp, 4.0_wp, 4.25_wp, 2.75_wp]
+      do k = 1, NZ
+         q_old(k) = 10.0_wp + 3.0_wp*real(k, wp) + 2.0_wp*real(mod(k*7, 5), wp)
+      end do
+
+      checks: do im = 1, size(METHODS)
+         do ib = 0, 1
+            do iu = 0, 1
+               be = ib == 1
+               nu = iu == 1
+               call remap_column(METHODS(im), NZ, dz_old, dz_new, q_old, q_ref, be, nu)
+               col_o = SENT
+               col_n = SENT
+               col_q = SENT
+               col_r = SENT
+               wsl = SENT
+               do k = 1, NZ
+                  col_o(LANE, k) = dz_old(k)
+                  col_n(LANE, k) = dz_new(k)
+                  col_q(LANE, k) = q_old(k)
+               end do
+               call remap_column_l(METHODS(im), LD, NZ, NZW, col_o(LANE, 1), col_n(LANE, 1), &
+                                   col_q(LANE, 1), col_r(LANE, 1), be, nu, wsl(LANE, 1, 1))
+               call check(error, all(col_r(LANE, 1:NZ) == q_ref), &
+                          "remap_column_l differs from remap_column on a strided lane")
+               if (allocated(error)) exit checks
+               others_ok = .true.
+               do l = 1, LD
+                  if (l == LANE) cycle
+                  others_ok = others_ok .and. all(col_r(l, :) == SENT) .and. all(wsl(l, :, :) == SENT)
+               end do
+               others_ok = others_ok .and. all(wsl(LANE, :, REMAP_NSLOT + 1) == SENT)
+               call check(error, others_ok, "remap_column_l wrote outside its lane or slots")
+               if (allocated(error)) exit checks
+            end do
+         end do
+      end do checks
+      if (allocated(error)) return
+
+      ! Target closure: a short target (top layer 1 ulp-ish thin) is closed to the same bits.
+      dzc_ref = dz_new
+      dzc_ref(NZ) = dzc_ref(NZ) - 4.0_wp*spacing(dzc_ref(NZ))
+      col_o = SENT
+      col_n = SENT
+      wsl = SENT
+      do k = 1, NZ
+         col_o(LANE, k) = dz_old(k)
+         col_n(LANE, k) = dzc_ref(k)
+      end do
+      call remap_close_column(NZ, dz_old, dzc_ref, 0)
+      call remap_close_column_l(LD, NZ, col_o(LANE, 1), col_n(LANE, 1), 0, wsl(LANE, 1, 1), wsl(LANE, 1, 2))
+      call check(error, all(col_n(LANE, 1:NZ) == dzc_ref), &
+                 "remap_close_column_l differs from remap_close_column on a strided lane")
+      if (allocated(error)) return
+      ! The closure is exact in the overlap sweep's own (sequential) order.
+      s_old = 0.0_wp
+      s_new = 0.0_wp
+      do k = 1, NZ
+         s_old = s_old + dz_old(k)
+         s_new = s_new + dzc_ref(k)
+      end do
+      call check(error, s_new == s_old, "close: target total not restored")
+   end subroutine test_lane_matches_plain
 
 end module test_remap
