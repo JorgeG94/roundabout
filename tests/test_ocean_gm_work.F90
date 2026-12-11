@@ -39,6 +39,7 @@
 !!                              spelling stops at the schema parse).
 module test_ocean_gm_work
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -82,7 +83,9 @@ contains
                   new_unittest("gm_work_sign_front", test_sign_front), &
                   new_unittest("gm_work_vs_local_small", test_vs_local_small), &
                   new_unittest("gm_work_fgnv_sensitive", test_fgnv_sensitive), &
-                  new_unittest("gm_work_config", test_config) &
+                  new_unittest("gm_work_config", test_config), &
+                  new_unittest("gm_nwork_invariance", test_nwork_invariance), &
+                  new_unittest("gm_deep_column", test_deep_column) &
                   ]
    end subroutine collect_ocean_gm_work_tests
 
@@ -109,7 +112,7 @@ contains
       real(wp), intent(out) :: src(2, 1)
       type(eos_t) :: eos
       real(wp) :: areaT(2, 1), h(2, 1, 2), bathy(2, 1), t(2, 1, 2), s(2, 1, 2)
-      real(wp) :: uhD(3, 1, 2), vhD(2, 2, 2), ou(3, 1, 2), ov(2, 2, 2)
+      real(wp) :: uhD(3, 1, 2), vhD(2, 2, 2), ou(3, 1, 2), ov(2, 2, 2), e_int(2, 1, 3)
       integer :: k
       call make_eos(eos)
       areaT = AREA
@@ -127,9 +130,11 @@ contains
       uhD(2, 1, 1) = -flux_top
       src = 0.0_wp
       !$acc enter data copyin(areaT, h, bathy, t, s, uhD, vhD, ou, ov, src)
+      !$acc enter data create(e_int)
       call gm_work_source_impl(2, 1, 2, eos, RHO0, .false., areaT, h, bathy, t, s, &
-                               uhD, vhD, ou, ov, src)
+                               uhD, vhD, ou, ov, src, e_int)
       !$acc update self(src)
+      !$acc exit data delete(e_int)
       !$acc exit data delete(areaT, h, bathy, t, s, uhD, vhD, ou, ov, src)
    end subroutine two_column_src
 
@@ -240,12 +245,19 @@ contains
    ! ------------------------------------------------------------------
    ! Real-GM harness (8x6 cells, tilted stable front)
    ! ------------------------------------------------------------------
-   subroutine run_gm(nz, gx, gy, khth, use_fgnv, cg1_val, src_work, src, nxt, nyt)
+   subroutine run_gm(nz, gx, gy, khth, use_fgnv, cg1_val, src_work, src, nxt, nyt, &
+                     nwork, h_var, uh, vh)
       integer, intent(in) :: nz
       real(wp), intent(in) :: gx, gy, khth, cg1_val
       logical, intent(in) :: use_fgnv, src_work
       real(wp), allocatable, intent(out) :: src(:, :)
       integer, intent(out) :: nxt, nyt
+      integer, intent(in), optional :: nwork
+         !! Override the face kernels' worker count (`ocean_gm_t%nwork`).
+      logical, intent(in), optional :: h_var
+         !! Vary the layer thicknesses from column to column (an uneven bed).
+      real(wp), allocatable, intent(out), optional :: uh(:, :, :), vh(:, :, :)
+         !! The bolus transports.
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
       type(ocean_metrics_t) :: metrics
@@ -267,6 +279,7 @@ contains
       sl%kd_smooth = 0.0_wp
       sl%min_dz_for_n2 = 1.0_wp
       call gm%init(grid, nz_ml=nz)
+      if (present(nwork)) gm%nwork = nwork
       gm%enable = .true.
       gm%khth = khth
       gm%khth_max_cfl = 1.0e6_wp
@@ -277,6 +290,17 @@ contains
       gm%src_work = src_work
       call make_eos(eos)
       ms%h_layer = DZ
+      if (present(h_var)) then
+         if (h_var) then
+            do k = 1, nz
+               do j = 1, nyt
+                  do i = 1, nxt
+                     ms%h_layer(i, j, k) = DZ*(1.0_wp + 0.15_wp*real(mod(i + 2*j + 3*k, 5) - 2, wp))
+                  end do
+               end do
+            end do
+         end if
+      end if
       ms%u_face_x_layer = 0.0_wp
       ms%v_face_y_layer = 0.0_wp
       do k = 1, nz
@@ -306,8 +330,10 @@ contains
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
       end if
       call gm_work_source(grid, metrics, eos, gm, sl, ms)
-      !$acc update self(gm%gm_src)
+      !$acc update self(gm%gm_src, gm%uhD, gm%vhD)
       src = gm%gm_src
+      if (present(uh)) uh = gm%uhD
+      if (present(vh)) vh = gm%vhD
 
       !$acc exit data delete(cg1)
       call gm%exit_data()
@@ -404,6 +430,60 @@ contains
       call validate_config(cfg, ierr=ierr)
       ok = (ierr == OCEAN_STATUS_OK)
    end function validates
+
+   ! ------------------------------------------------------------------
+   ! The face kernels' worker count must not change any answer: 1, 7 and the
+   ! default worker counts agree bitwise (FGNV, the work source, an uneven
+   ! bed so the bottom-blocking limiter and the h_avail caps bite).
+   ! ------------------------------------------------------------------
+   subroutine test_nwork_invariance(error)
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), allocatable :: s0(:, :), s1(:, :), uh0(:, :, :), vh0(:, :, :), uh1(:, :, :), vh1(:, :, :)
+      integer :: nxt, nyt, iw
+      integer, parameter :: NW(2) = [1, 7]
+      checks: block
+         call run_gm(12, 2.0e-5_wp, 1.0e-5_wp, 300.0_wp, .true., 0.4_wp, .true., s0, nxt, nyt, &
+                     h_var=.true., uh=uh0, vh=vh0)
+         call check(error, maxval(abs(uh0)) > 0.0_wp .and. maxval(abs(vh0)) > 0.0_wp, &
+                    "nwork: the fixture must drive transports on both face sets")
+         if (allocated(error)) exit checks
+         do iw = 1, size(NW)
+            call run_gm(12, 2.0e-5_wp, 1.0e-5_wp, 300.0_wp, .true., 0.4_wp, .true., s1, nxt, nyt, &
+                        nwork=NW(iw), h_var=.true., uh=uh1, vh=vh1)
+            call check(error, all(uh1 == uh0) .and. all(vh1 == vh0), &
+                       "nwork: the bolus transports must not depend on the worker count")
+            if (allocated(error)) exit checks
+            call check(error, all(s1 == s0), &
+                       "nwork: the work source must not depend on the worker count")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+   end subroutine test_nwork_invariance
+
+   ! ------------------------------------------------------------------
+   ! A 200-layer column (no compile-time bound on nz): every face closes
+   ! (Sum_k uhD = 0), the answers are finite and GM still releases PE.
+   ! ------------------------------------------------------------------
+   subroutine test_deep_column(error)
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), allocatable :: src(:, :), uh(:, :, :), vh(:, :, :)
+      integer :: nxt, nyt
+      checks: block
+         call run_gm(200, 2.0e-5_wp, 1.0e-5_wp, 100.0_wp, .true., 0.4_wp, .true., src, nxt, nyt, &
+                     uh=uh, vh=vh)
+         call check(error, all(ieee_is_finite(uh)) .and. all(ieee_is_finite(vh)) .and. &
+                    all(ieee_is_finite(src)), "deep column: transports and source must be finite")
+         if (allocated(error)) exit checks
+         call check(error, maxval(abs(sum(uh, dim=3))) <= 1.0e-12_wp*maxval(abs(uh)) .and. &
+                    maxval(abs(sum(vh, dim=3))) <= 1.0e-12_wp*maxval(abs(vh)), &
+                    "deep column: every face column must close (Sum_k uhD = 0)")
+         if (allocated(error)) exit checks
+         call check(error, maxval(abs(uh)) > 0.0_wp, "deep column: GM must move water")
+         if (allocated(error)) exit checks
+         call check(error, minval(src(3:nxt - 2, 3:nyt - 2)) > 0.0_wp, &
+                    "deep column: GM must release PE in every interior cell")
+      end block checks
+   end subroutine test_deep_column
 
    subroutine test_config(error)
       type(error_type), allocatable, intent(out) :: error
