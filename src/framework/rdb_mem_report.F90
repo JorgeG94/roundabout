@@ -62,7 +62,7 @@ module rdb_mem_report
       !! against the measured mapping; a state array added without a `bytes()` term makes the map
       !! exceed the count and announces the drift.
       module procedure arr_bytes_r1, arr_bytes_r2, arr_bytes_r3, arr_bytes_r4
-      module procedure arr_bytes_i1, arr_bytes_i2, arr_bytes_i3
+      module procedure arr_bytes_i1, arr_bytes_i2, arr_bytes_i3, arr_bytes_i4
       module procedure arr_bytes_l1, arr_bytes_l2, arr_bytes_l3
    end interface arr_bytes
 
@@ -262,6 +262,13 @@ contains
       b = 0_int64
       if (allocated(a)) b = size(a, kind=int64)*int(storage_size(0)/8, int64)
    end function arr_bytes_i3
+
+   pure function arr_bytes_i4(a) result(b)
+      integer, allocatable, intent(in) :: a(:, :, :, :)
+      integer(int64) :: b
+      b = 0_int64
+      if (allocated(a)) b = size(a, kind=int64)*int(storage_size(0)/8, int64)
+   end function arr_bytes_i4
 
    pure function arr_bytes_l1(a) result(b)
       logical, allocatable, intent(in) :: a(:)

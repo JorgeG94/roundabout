@@ -740,10 +740,18 @@ end do
   frame x 2048 threads x every SM (kappa-shear's 75 KB frame alone held ~7 GB
   on a V100 at 128). For new column scratch use the warp-blocked workspace
   instead (`rdb_constants :: WS_LANES`; worked examples
-  `rdb_ocean_kappa_shear` and the ALE remap kernels in `rdb_ocean_remap`): `nwork` persistent workers, one device array
+  `rdb_ocean_kappa_shear`, the ALE remap kernels in `rdb_ocean_remap` and
+  `rdb_ocean_redi`): `nwork` persistent workers, one device array
   `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES)` mapped in `enter_data`, helper
   dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and read
-  `x(1, k)`. It follows the runtime `nz`, is coalesced like hardware local
+  `x(1, k)`. When a kernel keeps many column arrays live at once, put the
+  slot INSIDE the layer index instead, `ws(WS_LANES, nslot, nz + 1, nblk)`
+  read through `x(WS_LANES*nslot, nz + 1)` (`rdb_ocean_redi`): every slot of
+  a lane is then one base plus a compile-time offset. With the slot outside,
+  the slots sit a runtime `nz` apart and each live array holds its own base
+  pointer; Redi's coefficient kernel went to 255 registers and the Redi
+  kernels ran 14 % slower than their stack frames, slot-inside 1 % faster
+  (V100, bit-identical). It follows the runtime `nz`, is coalesced like hardware local
   memory, and measured bit-identical and time-neutral on kappa-shear. Keep the
   lane width a compile-time constant where you can (a runtime leading
   dimension cost ~50 % more instructions in kappa-shear). Shared column
