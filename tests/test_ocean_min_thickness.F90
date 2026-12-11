@@ -13,7 +13,7 @@ module test_ocean_min_thickness
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_min_thickness, only: ocean_apply_conservative_min_thickness, &
-                                      min_thickness_target_column
+                                      min_thickness_target_column, min_thickness_set_nwork
 
    implicit none
    private
@@ -34,7 +34,9 @@ contains
                   new_unittest("field_conserves_h_mom_tracers", &
                                test_field_conservation), &
                   new_unittest("thick_column_is_byte_noop", &
-                               test_thick_noop) &
+                               test_thick_noop), &
+                  new_unittest("field_nwork_invariance_deep", &
+                               test_nwork_invariance_deep) &
                   ]
    end subroutine collect_ocean_min_thickness_tests
 
@@ -244,6 +246,100 @@ contains
    end subroutine test_field_conservation
 
    ! ---- Test 3: strict no-op when every layer already meets the floor ---------
+   subroutine run_deep_field(nzd, nwork, borrow, h, u, v, sal)
+      !! A deep field with a grounded layer in every third column, borrowed
+      !! (`borrow`) with `nwork` remap workers (0 = the default), or returned as built.
+      integer, intent(in) :: nzd, nwork
+      logical, intent(in) :: borrow
+      real(wp), allocatable, intent(out) :: h(:, :, :), u(:, :, :), v(:, :, :), sal(:, :, :)
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      real(wp), allocatable :: h_new(:, :, :), gmask(:, :, :)
+      integer :: nx, ny, i, j, k
+
+      call grid%init(6, 5, NGHOST, 1.0_wp, 1.0_wp)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      ms%nz_ml = nzd
+      call ms%init(grid)
+      allocate (h_new(nx, ny, nzd), gmask(nx, ny, 1))
+      do k = 1, nzd
+         do j = 1, ny
+            do i = 1, nx
+               ms%h_layer(i, j, k) = 2.0_wp + 0.25_wp*real(mod(i + 2*j + k, 7), wp)
+               if (mod(i + j, 3) == 0 .and. mod(k + i, 37) == 5) ms%h_layer(i, j, k) = 0.01_wp
+               ms%tracers(ms%idx_salinity)%c(i, j, k) = 35.0_wp + 0.01_wp*real(k + i - j, wp)
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = 4.0_wp + 0.05_wp*real(k, wp)
+            end do
+         end do
+      end do
+      do k = 1, nzd
+         do j = 1, ny
+            do i = 1, nx + 1
+               ms%u_face_x_layer(i, j, k) = 0.01_wp*real(mod(3*k + i, 11), wp) - 0.05_wp
+            end do
+         end do
+         do j = 1, ny + 1
+            do i = 1, nx
+               ms%v_face_y_layer(i, j, k) = 0.02_wp*real(mod(k + 5*j, 9), wp) - 0.08_wp
+            end do
+         end do
+      end do
+      call ms%enter_data()
+      !$acc enter data create(h_new, gmask)
+      if (borrow) then
+         call min_thickness_set_nwork(nwork)
+         call ocean_apply_conservative_min_thickness(grid, ms, h_new, gmask, FLOOR)
+         call min_thickness_set_nwork(0)
+      end if
+      !$acc exit data delete(h_new, gmask)
+      call ms%exit_data()
+      h = ms%h_layer
+      u = ms%u_face_x_layer
+      v = ms%v_face_y_layer
+      sal = ms%tracers(ms%idx_salinity)%c
+      call ms%destroy()
+   end subroutine run_deep_field
+
+   subroutine test_nwork_invariance_deep(error)
+      !! No compile-time bound on nz, and the remap kernels' worker count
+      !! changes no answer: 1, 7 and the default workers agree bitwise, and
+      !! the deep grounded columns conserve thickness and salt and meet the floor.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZD = 150
+      real(wp), allocatable :: h0(:, :, :), u0(:, :, :), v0(:, :, :), s0(:, :, :)
+      real(wp), allocatable :: h1(:, :, :), u1(:, :, :), v1(:, :, :), s1(:, :, :)
+      real(wp), allocatable :: hi(:, :, :), ui(:, :, :), vi(:, :, :), si(:, :, :)
+      integer :: iw, i, j
+      integer, parameter :: NW(2) = [1, 7]
+      real(wp) :: worst_h, worst_s
+
+      call run_deep_field(NZD, 0, .false., hi, ui, vi, si)
+      call run_deep_field(NZD, 0, .true., h0, u0, v0, s0)
+      call check(error, any(h0 /= hi), "deep: the fixture must ground some columns")
+      if (allocated(error)) return
+      call check(error, minval(h0) >= FLOOR - 1.0e-12_wp, "deep: every layer meets the floor")
+      if (allocated(error)) return
+      worst_h = 0.0_wp
+      worst_s = 0.0_wp
+      do j = 1, size(h0, 2)
+         do i = 1, size(h0, 1)
+            worst_h = max(worst_h, abs(sum(h0(i, j, :)) - sum(hi(i, j, :)))/sum(hi(i, j, :)))
+            worst_s = max(worst_s, abs(sum(h0(i, j, :)*s0(i, j, :)) - sum(hi(i, j, :)*si(i, j, :))) &
+                          /sum(hi(i, j, :)*si(i, j, :)))
+         end do
+      end do
+      call check(error, worst_h <= 1.0e-13_wp .and. worst_s <= 1.0e-12_wp, &
+                 "deep: every column conserves thickness and salt")
+      if (allocated(error)) return
+      do iw = 1, size(NW)
+         call run_deep_field(NZD, NW(iw), .true., h1, u1, v1, s1)
+         call check(error, all(h1 == h0) .and. all(u1 == u0) .and. all(v1 == v0) .and. &
+                    all(s1 == s0), "deep: the answers must not depend on the worker count")
+         if (allocated(error)) return
+      end do
+   end subroutine test_nwork_invariance_deep
+
    subroutine test_thick_noop(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

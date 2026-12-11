@@ -100,6 +100,9 @@ module rdb_remap_column
    public :: remap_column_ppm
    public :: remap_column_ppm_h4
    public :: remap_column_pqm
+   public :: remap_column_pcm_l, remap_column_plm_l, remap_column_ppm_l, remap_column_ppm_h4_l
+      !! The per-method lane-strided cores, for a kernel that remaps with one known method
+      !! (e.g. `rdb_ocean_min_thickness`) and keeps only that method's scratch slots.
 
 #include "rdb_remap_column_consts.inc"
 
