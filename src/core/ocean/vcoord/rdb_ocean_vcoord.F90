@@ -6,19 +6,11 @@ module rdb_ocean_vcoord
    !! tracer and EOS state. Lagrangian coordinates retain the current
    !! layer thicknesses, while other targets are built from geometry,
    !! bathymetry, and free-surface state as required by the family.
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, WS_LANES, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
                             VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
                             VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, REMAP_PPM, H_VANISHED, WS_LANES, &
-                            VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
-                            VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
-                            VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
-                            VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_vcoord, only: STRETCH_UNIFORM, STRETCH_LOG, parse_vcoord_type
    use rdb_eos, only: eos_t, eos_density_point
@@ -28,12 +20,6 @@ module rdb_ocean_vcoord
    use rdb_array_utils, only: ws_balanced_nwork
    implicit none
    private
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_vcoord_t
    integer, parameter, public :: REMAP_WS_NCOL = 6
@@ -48,9 +34,14 @@ module rdb_ocean_vcoord
       !! V100, so an even split loses little to the last wave; the workspace
       !! costs `REMAP_WS_NSLOT*(nz+1)*8` bytes a worker (0.6 GB at `nz = 50`).
       !! CPU: 1024, a few columns a core.
+   ! Slots of `remap_ws` the RHO / HYCOM target kernel uses (it runs before,
+   ! never during, the remap kernels that own the rest of the layout).
+   ! `R_HNEW` reuses the inversion's left-edge slot, dead by then.
+   integer, parameter :: R_HC = 1, R_RHOC = 2, R_RTGT = 3, R_ZNEW = 4, R_RL = 5, R_RR = 6
+   integer, parameter :: R_EDGE = 7, R_ZOLD = 8, R_HNEW = R_RL
    public :: ocean_remap_nwork
    public :: parse_ocean_vcoord_type
-   public :: invert_density_targets
+   public :: invert_density_targets_l
    public :: ocean_vcoord_z_fixed_target
    public :: ocean_vcoord_z_fixed_target_uniform
    public :: ocean_vcoord_zstar_target
@@ -2021,9 +2012,9 @@ contains
    pure subroutine ocean_vcoord_compute_target_h_rho_impl(this, total_h, eta, T, S, eos, hybrid)
       !! Isopycnal regrid: place layer interfaces on the prescribed
       !! `rho_target(0:nz)` potential-density surfaces.  ONE
-      !! `do concurrent(j,i)` over columns, each running the full
-      !! density-space inversion on `NZ_STACK_MAX` fixed-size locals —
-      !! no host loop, no per-call allocate.
+      !! `do concurrent` of persistent workers over the columns, each running
+      !! the full density-space inversion in its lane of `remap_ws` — no host
+      !! loop, no per-call allocate.
       !!
       !! Algorithm (clean-room from Bleck 2002 / White & Adcroft 2008;
       !! MOM6 `coord_rho` is the behavioural oracle), per the spec:
@@ -2159,13 +2150,16 @@ contains
                                    this%target_h, this%remap_h_old, total_h, eta, &
                                    T, S, this%dsig, this%z_fixed_dz, this%rho_target, eos, &
                                    this%rho_ref_pressure, this%zstar_h_min, &
-                                   h_floor_eff, hybrid, floor_mode, h_nominal)
+                                   h_floor_eff, hybrid, floor_mode, h_nominal, &
+                                   this%remap_nwork, size(this%remap_ws, 2), &
+                                   size(this%remap_ws, 4), this%remap_ws)
    end subroutine ocean_vcoord_compute_target_h_rho_impl
 
    pure subroutine ocean_vcoord_rho_target(nx, ny, nz, target_h, remap_h_old, &
                                            total_h, eta, t_conc, s_conc, dsig, &
                                            floor_dz, rho_target, eos, p_ref, h_min, &
-                                           h_floor_eff, hybrid, floor_mode, h_nominal)
+                                           h_floor_eff, hybrid, floor_mode, h_nominal, &
+                                           nwork, nzw, nblk, ws)
       !! Column kernel of the RHO / HYCOM regrid (algorithm: see
       !! `ocean_vcoord_compute_target_h_rho_impl`).  Flat on purpose:
       !! every array is an explicit-shape dummy and every knob a scalar
@@ -2225,30 +2219,51 @@ contains
          !! (`dsig·H`, the unconfigured-slot fallback).
       real(wp), intent(in), value :: h_nominal
          !! Uniform z* nominal thickness (m) for `HYCOM_FLOOR_UNIFORM`.
+      integer, intent(in), value :: nwork
+         !! Workers (`remap_nwork`).
+      integer, intent(in), value :: nzw, nblk
+         !! Extents of `ws` (`size(remap_ws, 2)`, `size(remap_ws, 4)`).
+      real(wp), intent(inout) :: ws(WS_LANES, nzw, REMAP_WS_NSLOT, nblk)
+         !! The column-remap workspace `remap_ws`; a worker keeps its column in
+         !! lane `ws(lane, :, R_*, blk)`.
 
-      integer :: i, j
+      integer :: w, lane, blk, cell, i, j
 
-      ! One column per thread: the whole column walk is the same-module
-      ! `!$acc routine seq` `ocean_vcoord_rho_target_column`, so its
-      ! NZ_STACK_MAX work arrays are thread-private and no inner loop is
-      ! spread across threads.  (Inlined, nvfortran 26.5 auto-collapsed the
-      ! (j,i) nest, promoted the work arrays AND `nk` to shared memory and
-      ! vectorised the inner loops with shared-memory reductions whose
-      ! scratch fell outside the kernel's shared allocation —
-      ! compute-sanitizer: invalid `__shared__` write in the `donate`
-      ! reduction, every RHO/HYCOM run, both EOS.)
-      do concurrent(j=1:ny, i=1:nx)
-         call ocean_vcoord_rho_target_column(i, j, nx, ny, nz, target_h, remap_h_old, &
-                                             total_h, eta, t_conc, s_conc, dsig, &
-                                             floor_dz, rho_target, eos, p_ref, h_min, &
-                                             h_floor_eff, hybrid, floor_mode, h_nominal)
+      if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
+         error stop "ocean_vcoord_rho_target: workspace smaller than nz+1 levels x nwork workers"
+      end if
+      ! `nwork` workers walk the columns, each in its own lane; the whole
+      ! column walk is the same-module `!$acc routine seq`
+      ! `ocean_vcoord_rho_target_column`, so no inner loop is spread across
+      ! threads.  (Inlined into a (j,i) `do concurrent`, nvfortran 26.5
+      ! auto-collapsed the nest, promoted the then per-thread work arrays AND
+      ! `nk` to shared memory and vectorised the inner loops with
+      ! shared-memory reductions whose scratch fell outside the kernel's
+      ! shared allocation — compute-sanitizer: invalid `__shared__` write in
+      ! the `donate` reduction, every RHO/HYCOM run, both EOS.)
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            call ocean_vcoord_rho_target_column(i, j, nx, ny, nz, target_h, remap_h_old, &
+                                                total_h, eta, t_conc, s_conc, dsig, &
+                                                floor_dz, rho_target, eos, p_ref, h_min, &
+                                                h_floor_eff, hybrid, floor_mode, h_nominal, &
+                                                nzw, ws(lane, 1, 1, blk))
+         end do
       end do
+      !$acc end data
    end subroutine ocean_vcoord_rho_target
 
    pure subroutine ocean_vcoord_rho_target_column(i, j, nx, ny, nz, target_h, remap_h_old, &
                                                   total_h, eta, t_conc, s_conc, dsig, &
                                                   floor_dz, rho_target, eos, p_ref, h_min, &
-                                                  h_floor_eff, hybrid, floor_mode, h_nominal)
+                                                  h_floor_eff, hybrid, floor_mode, h_nominal, &
+                                                  nzw, wsl)
       !! One column of the RHO / HYCOM regrid (steps 0-5 of
       !! `ocean_vcoord_compute_target_h_rho_impl`) — the per-thread body of
       !! `ocean_vcoord_rho_target`.  Same module as its caller (the
@@ -2300,33 +2315,27 @@ contains
          !! (`dsig·H`, the unconfigured-slot fallback).
       real(wp), intent(in), value :: h_nominal
          !! Uniform z* nominal thickness (m) for `HYCOM_FLOOR_UNIFORM`.
+      integer, intent(in), value :: nzw
+         !! Levels of a workspace slot (`>= nz + 1`).
+      real(wp), intent(inout) :: wsl(WS_LANES, nzw, REMAP_WS_NSLOT)
+         !! The worker's lane of `remap_ws` (`ws(lane, 1, 1, blk)`), indexed
+         !! `(1, k, slot)`: the compacted column `R_HC` / `R_RHOC`, the interior
+         !! targets `R_RTGT`, the interfaces `R_ZNEW`, the thicknesses `R_HNEW`
+         !! and the inversion's scratch.
 
-      integer :: k, kk, nk, ns, idx_thick, src, ii
-      integer :: mapping(NZ_STACK_MAX)
-      real(wp) :: h_col(NZ_STACK_MAX), t_col(NZ_STACK_MAX), s_col(NZ_STACK_MAX)
-      real(wp) :: hc(NZ_STACK_MAX), rhoc(NZ_STACK_MAX), rtgt(NZ_STACK_MAX)
-      real(wp) :: z_new(NZ_STACK_MAX + 1), h_new(NZ_STACK_MAX)
+      integer :: k, kk, nk, ns, idx_thick, ii
       real(wp) :: col_extent, donate
       real(wp) :: total_need, thick_max, excess, frac
       real(wp) :: nominal_z, stretching, h_ref_col
 
-      ! One column per (j,i).  NZ_STACK_MAX fixed-size locals; no name
-      ! shadows a Fortran intrinsic; cross-module pure EOS helper carries
-      ! its own `!$acc routine seq`.
+      ! No name shadows a Fortran intrinsic; the cross-module pure EOS
+      ! helper carries its own `!$acc routine seq`.
 
-      ! --- gather TOP-DOWN: working index 1 = surface = state k=nz ---
-      ! Source thicknesses come from the remap snapshot the
-      ! orchestrator placed in `remap_h_old` (the live, pre-remap
-      ! `h_layer`); T/S are the layer-mean concentrations.  Flip the
-      ! bottom-up state index (k=nz surface) into the top-down work
-      ! frame (work index 1 = surface).
+      ! Work frame is TOP-DOWN: working index 1 = surface = state k=nz.
+      ! Source thicknesses come from the remap snapshot the orchestrator
+      ! placed in `remap_h_old` (the live, pre-remap `h_layer`); T/S are the
+      ! layer-mean concentrations, read in place at the flipped index.
       col_extent = max(total_h(i, j) + eta(i, j), 0.0_wp)
-      do k = 1, nz
-         ii = nz - k + 1                 ! state (bottom-up) index
-         h_col(k) = remap_h_old(i, j, ii)
-         t_col(k) = t_conc(i, j, ii)
-         s_col(k) = s_conc(i, j, ii)
-      end do
 
       ! --- too-thin column: cannot carry the coordinate, keep h_old ---
       ! A column thinner than `nz*h_floor_eff` (land / dry columns hold
@@ -2348,12 +2357,15 @@ contains
       end if
 
       ! --- step 0: pre-compaction (strip h <= h_min, donate) ---
+      ! Each survivor's potential density (step 1) is formed here, from the
+      ! layer it came from; the donation below changes only its thickness.
       nk = 0
       do k = 1, nz
-         if (h_col(k) > h_min) then
+         ii = nz - k + 1                 ! state (bottom-up) index
+         if (remap_h_old(i, j, ii) > h_min) then
             nk = nk + 1
-            mapping(nk) = k
-            hc(nk) = h_col(k)
+            wsl(1, nk, R_HC) = remap_h_old(i, j, ii)
+            wsl(1, nk, R_RHOC) = eos_density_point(eos, t_conc(i, j, ii), s_conc(i, j, ii), p_ref)
          end if
       end do
       if (nk <= 1) then
@@ -2369,21 +2381,15 @@ contains
       ! Donate the stripped volume to the thickest survivor.
       donate = col_extent
       do kk = 1, nk
-         donate = donate - hc(kk)
+         donate = donate - wsl(1, kk, R_HC)
       end do
       if (donate > 0.0_wp) then
          idx_thick = 1
          do kk = 2, nk
-            if (hc(kk) > hc(idx_thick)) idx_thick = kk
+            if (wsl(1, kk, R_HC) > wsl(1, idx_thick, R_HC)) idx_thick = kk
          end do
-         hc(idx_thick) = hc(idx_thick) + donate
+         wsl(1, idx_thick, R_HC) = wsl(1, idx_thick, R_HC) + donate
       end if
-
-      ! --- step 1: layer potential densities on the compacted column ---
-      do kk = 1, nk
-         src = mapping(kk)
-         rhoc(kk) = eos_density_point(eos, t_col(src), s_col(src), p_ref)
-      end do
 
       ! --- step 1b (HYCOM only): bottom-up density monotonize ---
       ! Work frame is top-down (index 1 = surface, nk = bed): cap each
@@ -2392,7 +2398,7 @@ contains
       ! and stays bit-identical to the merged RHO regrid.
       if (hybrid) then
          do kk = nk - 1, 1, -1
-            rhoc(kk) = min(rhoc(kk), rhoc(kk + 1))
+            wsl(1, kk, R_RHOC) = min(wsl(1, kk, R_RHOC), wsl(1, kk + 1, R_RHOC))
          end do
       end if
 
@@ -2400,15 +2406,16 @@ contains
       !     density to an interface depth + monotone interfaces.  Shared
       !     density-space inversion (also used by the DENSITY diagnostic
       !     remap, `rdb_ocean_diag_fills`) — single source of truth for
-      !     the bracket + fixed-iter-Newton solve.  Copy the interior
-      !     targets into a stack array so the device call passes a whole
-      !     fixed-size local (no derived-type section descriptor in the
-      !     hot per-column kernel).  For HYCOM the rhoc fed in was
+      !     the bracket + fixed-iter-Newton solve.  The interior targets are
+      !     copied into the lane so every column the inversion reads has
+      !     the workspace stride.  For HYCOM the rhoc fed in was
       !     monotonized above; the z* floor below then lifts the result.
       do kk = 1, nz - 1
-         rtgt(kk) = rho_target(kk)
+         wsl(1, kk, R_RTGT) = rho_target(kk)
       end do
-      call invert_density_targets(nk, hc, rhoc, nz - 1, rtgt, z_new)
+      call invert_density_targets_l(WS_LANES, nk, nz - 1, wsl(1, 1, R_HC), wsl(1, 1, R_RHOC), &
+                                    wsl(1, 1, R_RTGT), wsl(1, 1, R_ZNEW), wsl(1, 1, R_RL), &
+                                    wsl(1, 1, R_RR), wsl(1, 1, R_EDGE), wsl(1, 1, R_ZOLD))
 
       ! --- step 4b (HYCOM only): z* nominal-floor sweep ---
       ! Surface-side minimum-depth floor on the isopycnal interfaces
@@ -2444,47 +2451,47 @@ contains
             case default
                nominal_z = nominal_z + dsig(nz - kk + 2)*h_ref_col*stretching
             end select
-            if (z_new(kk) < nominal_z) z_new(kk) = nominal_z
-            if (z_new(kk) > col_extent) z_new(kk) = col_extent
+            if (wsl(1, kk, R_ZNEW) < nominal_z) wsl(1, kk, R_ZNEW) = nominal_z
+            if (wsl(1, kk, R_ZNEW) > col_extent) wsl(1, kk, R_ZNEW) = col_extent
          end do
          do kk = 2, nz + 1
-            if (z_new(kk) < z_new(kk - 1)) z_new(kk) = z_new(kk - 1)
+            if (wsl(1, kk, R_ZNEW) < wsl(1, kk - 1, R_ZNEW)) wsl(1, kk, R_ZNEW) = wsl(1, kk - 1, R_ZNEW)
          end do
       end if
       do kk = 1, nz
-         h_new(kk) = z_new(kk + 1) - z_new(kk)
+         wsl(1, kk, R_HNEW) = wsl(1, kk + 1, R_ZNEW) - wsl(1, kk, R_ZNEW)
       end do
 
       ! --- step 5: MOM6 min-thickness inflation (floor h_floor_eff) ---
       ns = 0
       do kk = 1, nz
-         if (h_new(kk) > h_floor_eff) ns = ns + 1
+         if (wsl(1, kk, R_HNEW) > h_floor_eff) ns = ns + 1
       end do
       if (ns == nz) then
          ! all OK
       else if (ns == 0) then
          do kk = 1, nz
-            h_new(kk) = h_floor_eff
+            wsl(1, kk, R_HNEW) = h_floor_eff
          end do
       else
          total_need = 0.0_wp
          do kk = 1, nz
-            if (h_new(kk) <= h_floor_eff) then
-               total_need = total_need + (h_floor_eff - h_new(kk))
-               h_new(kk) = h_floor_eff
+            if (wsl(1, kk, R_HNEW) <= h_floor_eff) then
+               total_need = total_need + (h_floor_eff - wsl(1, kk, R_HNEW))
+               wsl(1, kk, R_HNEW) = h_floor_eff
             end if
          end do
          ! debit the single thickest layer once
          idx_thick = 1
-         thick_max = h_new(1)
+         thick_max = wsl(1, 1, R_HNEW)
          do kk = 2, nz
-            if (h_new(kk) > thick_max) then
-               thick_max = h_new(kk)
+            if (wsl(1, kk, R_HNEW) > thick_max) then
+               thick_max = wsl(1, kk, R_HNEW)
                idx_thick = kk
             end if
          end do
          if (thick_max - total_need >= h_floor_eff) then
-            h_new(idx_thick) = h_new(idx_thick) - total_need
+            wsl(1, idx_thick, R_HNEW) = wsl(1, idx_thick, R_HNEW) - total_need
          else
             ! The thickest layer alone cannot pay (several comparably thin
             ! survivors): debit EVERY above-floor layer in proportion to its
@@ -2495,13 +2502,13 @@ contains
             ! the floor, or negative.
             excess = 0.0_wp
             do kk = 1, nz
-               if (h_new(kk) > h_floor_eff) excess = excess + (h_new(kk) - h_floor_eff)
+               if (wsl(1, kk, R_HNEW) > h_floor_eff) excess = excess + (wsl(1, kk, R_HNEW) - h_floor_eff)
             end do
             if (excess > 0.0_wp) then
                frac = total_need/excess
                do kk = 1, nz
-                  if (h_new(kk) > h_floor_eff) then
-                     h_new(kk) = h_new(kk) - frac*(h_new(kk) - h_floor_eff)
+                  if (wsl(1, kk, R_HNEW) > h_floor_eff) then
+                     wsl(1, kk, R_HNEW) = wsl(1, kk, R_HNEW) - frac*(wsl(1, kk, R_HNEW) - h_floor_eff)
                   end if
                end do
             end if
@@ -2510,7 +2517,7 @@ contains
 
       ! --- assignment: FLIP top-down working -> bottom-up state ---
       do k = 1, nz
-         target_h(i, j, k) = h_new(nz - k + 1)
+         target_h(i, j, k) = wsl(1, nz - k + 1, R_HNEW)
       end do
    end subroutine ocean_vcoord_rho_target_column
 
@@ -2526,10 +2533,12 @@ contains
       code = parse_vcoord_type(name, default_code=VCOORD_EULERIAN_Z)
    end function parse_ocean_vcoord_type
 
-   pure subroutine invert_density_targets(nk, hc, rhoc, n_int, rho_tgt, z_new)
+   pure subroutine invert_density_targets_l(ld, nk, n_int, hc, rhoc, rho_tgt, z_new, rhoL, &
+                                            rhoR, edge, z_old)
       !! Density-space interface inversion — the single source of truth
       !! for the RHO vcoord regrid (`ocean_vcoord_compute_target_h_rho_impl`)
-      !! AND the DENSITY diagnostic remap (`rdb_ocean_diag_fills`).
+      !! AND the DENSITY diagnostic remap (`rdb_ocean_diag_fills`), on columns of layer
+      !! stride `ld` (`WS_LANES` for a workspace lane) with caller-owned scratch.
       !!
       !! Given a TOP-DOWN compacted column of `nk` layers with thicknesses
       !! `hc(1:nk)` (index 1 = surface, depth positive-down) and layer-mean
@@ -2560,71 +2569,76 @@ contains
       !! target maps to the surface (index 2), densest to the bed (the
       !! surface→bed ordering the callers FLIP into the bottom-up state).
       !$acc routine seq
+      integer, intent(in)  :: ld
+         !! Layer stride of every array (1 for plain columns, `WS_LANES` for
+         !! workspace slots).
       integer, intent(in)  :: nk
       integer, intent(in)  :: n_int
-      real(wp), intent(in)  :: hc(nk)
-      real(wp), intent(in)  :: rhoc(nk)
-      real(wp), intent(in)  :: rho_tgt(n_int)
-      real(wp), intent(out) :: z_new(n_int + 2)
+      real(wp), intent(in)  :: hc(ld, nk)
+      real(wp), intent(in)  :: rhoc(ld, nk)
+      real(wp), intent(in)  :: rho_tgt(ld, n_int)
+      real(wp), intent(out) :: z_new(ld, n_int + 2)
+      real(wp), intent(out) :: rhoL(ld, nk), rhoR(ld, nk)
+         !! Scratch: limited PPM left / right edges.
+      real(wp), intent(out) :: edge(ld, nk + 1), z_old(ld, nk + 1)
+         !! Scratch: unlimited edges, source interface depths.
       integer  :: kk, ii, k
-      real(wp) :: rhoL(NZ_STACK_MAX), rhoR(NZ_STACK_MAX)
-      real(wp) :: edge(NZ_STACK_MAX + 1), z_old(NZ_STACK_MAX + 1)
       real(wp) :: tgt, lo, hi, q6, xi, fval, df, delta, grad, ww
       real(wp) :: rho_light, rho_dense, dd, six
       logical  :: placed
 
       ! --- step 1: PPM (Colella-Woodward) edges on the compacted column ---
-      edge(1) = rhoc(1)
-      edge(nk + 1) = rhoc(nk)
+      edge(1, 1) = rhoc(1, 1)
+      edge(1, nk + 1) = rhoc(1, nk)
       do kk = 2, nk
-         ww = hc(kk - 1) + hc(kk)
+         ww = hc(1, kk - 1) + hc(1, kk)
          ! Floor guards an uncompacted caller (the DENSITY diagnostic remap
          ! passes the raw column) where a vanished layer pair sums to ~0;
          ! the RHO regrid pre-compacts so ww is always >> the floor there
          ! (this branch is inert for it — bit-identical).
          if (ww < 1.0e-30_wp) ww = 1.0e-30_wp
-         edge(kk) = (hc(kk)*rhoc(kk - 1) + hc(kk - 1)*rhoc(kk))/ww
+         edge(1, kk) = (hc(1, kk)*rhoc(1, kk - 1) + hc(1, kk - 1)*rhoc(1, kk))/ww
       end do
       do kk = 1, nk
-         rhoL(kk) = edge(kk)
-         rhoR(kk) = edge(kk + 1)
+         rhoL(1, kk) = edge(1, kk)
+         rhoR(1, kk) = edge(1, kk + 1)
          ! CW monotonic limiter
-         if ((rhoR(kk) - rhoc(kk))*(rhoc(kk) - rhoL(kk)) <= 0.0_wp) then
-            rhoL(kk) = rhoc(kk)
-            rhoR(kk) = rhoc(kk)
+         if ((rhoR(1, kk) - rhoc(1, kk))*(rhoc(1, kk) - rhoL(1, kk)) <= 0.0_wp) then
+            rhoL(1, kk) = rhoc(1, kk)
+            rhoR(1, kk) = rhoc(1, kk)
          else
-            dd = rhoR(kk) - rhoL(kk)
-            six = 6.0_wp*(rhoc(kk) - 0.5_wp*(rhoL(kk) + rhoR(kk)))
+            dd = rhoR(1, kk) - rhoL(1, kk)
+            six = 6.0_wp*(rhoc(1, kk) - 0.5_wp*(rhoL(1, kk) + rhoR(1, kk)))
             if (dd*six > dd*dd) then
-               rhoL(kk) = 3.0_wp*rhoc(kk) - 2.0_wp*rhoR(kk)
+               rhoL(1, kk) = 3.0_wp*rhoc(1, kk) - 2.0_wp*rhoR(1, kk)
             else if (dd*six < -dd*dd) then
-               rhoR(kk) = 3.0_wp*rhoc(kk) - 2.0_wp*rhoL(kk)
+               rhoR(1, kk) = 3.0_wp*rhoc(1, kk) - 2.0_wp*rhoL(1, kk)
             end if
          end if
       end do
 
       ! Cumulative compacted-grid interface depths (top-down, 0..H).
-      z_old(1) = 0.0_wp
+      z_old(1, 1) = 0.0_wp
       do kk = 1, nk
-         z_old(kk + 1) = z_old(kk) + hc(kk)
+         z_old(1, kk + 1) = z_old(1, kk) + hc(1, kk)
       end do
-      rho_light = rhoL(1)
-      rho_dense = rhoR(nk)
+      rho_light = rhoL(1, 1)
+      rho_dense = rhoR(1, nk)
 
       ! --- step 2: invert each interior target interface (top-down) ---
-      z_new(1) = 0.0_wp
-      z_new(n_int + 2) = z_old(nk + 1)     ! total compacted depth (= col extent)
+      z_new(1, 1) = 0.0_wp
+      z_new(1, n_int + 2) = z_old(1, nk + 1)     ! total compacted depth (= col extent)
       do kk = 2, n_int + 1                  ! interior interfaces
-         tgt = rho_tgt(kk - 1)
+         tgt = rho_tgt(1, kk - 1)
          if (tgt <= rho_light) then
-            z_new(kk) = 0.0_wp              ! lighter than column -> surface
+            z_new(1, kk) = 0.0_wp              ! lighter than column -> surface
          else if (tgt >= rho_dense) then
-            z_new(kk) = z_old(nk + 1)       ! denser than column -> bed
+            z_new(1, kk) = z_old(1, nk + 1)       ! denser than column -> bed
          else
             placed = .false.
             do ii = 1, nk
-               lo = rhoL(ii)
-               hi = rhoR(ii)
+               lo = rhoL(1, ii)
+               hi = rhoR(1, ii)
                ! Discontinuous jump at the TOP interface of cell ii
                ! (between cell ii-1's right edge and cell ii's left
                ! edge).  Checked FIRST and independent of whether the
@@ -2632,8 +2646,8 @@ contains
                ! both cells, and a target inside the jump must still
                ! land on the interface (MOM6 coord_rho behaviour).
                if (ii > 1) then
-                  if (rhoR(ii - 1) <= tgt .and. tgt <= rhoL(ii)) then
-                     z_new(kk) = z_old(ii)
+                  if (rhoR(1, ii - 1) <= tgt .and. tgt <= rhoL(1, ii)) then
+                     z_new(1, kk) = z_old(1, ii)
                      placed = .true.
                      exit
                   end if
@@ -2642,7 +2656,7 @@ contains
                   ! Flat (limiter-collapsed) cell: only an exact match
                   ! places here; otherwise advance to the next cell.
                   if (abs(tgt - lo) < NR_TOL) then
-                     z_new(kk) = z_old(ii)
+                     z_new(1, kk) = z_old(1, ii)
                      placed = .true.
                      exit
                   end if
@@ -2650,7 +2664,7 @@ contains
                end if
                if ((lo - tgt)*(hi - tgt) <= 0.0_wp) then
                   ! Newton on xi in [0,1]: ppm(xi) - tgt = 0
-                  q6 = 6.0_wp*rhoc(ii) - 3.0_wp*(lo + hi)
+                  q6 = 6.0_wp*rhoc(1, ii) - 3.0_wp*(lo + hi)
                   xi = 0.5_wp
                   do k = 1, NR_ITERS
                      fval = lo + xi*((hi - lo) + q6*(1.0_wp - xi)) - tgt
@@ -2673,23 +2687,23 @@ contains
                      end if
                      if (abs(delta) < NR_TOL) exit
                   end do
-                  z_new(kk) = z_old(ii) + xi*hc(ii)
+                  z_new(1, kk) = z_old(1, ii) + xi*hc(1, ii)
                   placed = .true.
                   exit
                end if
             end do
             if (.not. placed) then
                ! masked fallback: previous interface (no FATAL in a DC)
-               z_new(kk) = z_new(kk - 1)
+               z_new(1, kk) = z_new(1, kk - 1)
             end if
          end if
       end do
 
       ! --- step 3: monotone non-decreasing interfaces ---
       do kk = 2, n_int + 2
-         if (z_new(kk) < z_new(kk - 1)) z_new(kk) = z_new(kk - 1)
+         if (z_new(1, kk) < z_new(1, kk - 1)) z_new(1, kk) = z_new(1, kk - 1)
       end do
-   end subroutine invert_density_targets
+   end subroutine invert_density_targets_l
 
    pure function ocean_vcoord_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the vertical coordinate slot

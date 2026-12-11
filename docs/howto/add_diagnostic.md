@@ -110,7 +110,7 @@ not before) and a time-op test.
   `is_extensive`: intensive remaps the value as a cell-average; extensive divides
   in / multiplies out by thickness so the column integral is preserved. `z_out`
   carries target INTERFACE depths (implicit 0 surface) clipped to the column total;
-  density targets reuse the RHO `invert_density_targets` bracket+Newton solve.
+  density targets reuse the RHO `invert_density_targets_l` bracket+Newton solve.
 - **MPI I/O-server hand-off is pending.** The current writer emits one
   `output_rank_NNNNNN.nc` per process with no gather -- merge offline with
   `tools/merge_output.py`. The manager has the design hooks; a gathering

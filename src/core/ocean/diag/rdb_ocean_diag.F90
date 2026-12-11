@@ -21,27 +21,16 @@ module rdb_ocean_diag
    !!   3. **Vanished layers are missing, not zero** (NaN in the buffer,
    !!      excluded from console min/max/mean, zero weight in a remap); see
    !!      the consumer table in `rdb_vanished_layer.inc`.
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_ocean_diag_mask, only: diag_mask_t, diag_mask_destroy
    use pic_logger, only: logger => global_logger
    use, intrinsic :: iso_fortran_env, only: int64, real32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
    implicit none
    private
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_diag_t, diag_var_t, diag_fill_proc, diag_remap_proc
    public :: diag_emit_proc, ocean_diag_nc_stream_t
@@ -888,18 +877,10 @@ contains
       class(ocean_diag_t), intent(inout) :: this
       real(wp), intent(in) :: z(:)
       integer, intent(out), optional :: ierr
-          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`) when `size(z) > NZ_STACK_MAX`, when present;
-          !! absent ⇒ `error stop`.
+          !! Always `OCEAN_STATUS_OK`: any number of levels is accepted (the remaps size their
+          !! column workspace from it).  Kept for the callers' status plumbing.
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%is_init) return
-      ! The conservative remap pads to max(nz, nz_out) in NZ_STACK_MAX-sized per-column stack
-      ! buffers; more output levels would overrun them (silent device illegal-address).
-      if (size(z) > NZ_STACK_MAX) then
-         call fail("set_output_z_levels: number of z-levels exceeds "// &
-                   "NZ_STACK_MAX; raise NZ_STACK_MAX or use fewer levels", &
-                   ierr, OCEAN_STATUS_ERR_SETUP)
-         return
-      end if
       if (allocated(this%z_out)) deallocate (this%z_out)
       this%nz_out = size(z)
       allocate (this%z_out(this%nz_out), source=z)
@@ -915,12 +896,6 @@ contains
       integer, intent(out), optional :: ierr
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%is_init) return
-      if (size(rho) > NZ_STACK_MAX) then
-         call fail("set_output_density_levels: number of density bins "// &
-                   "exceeds NZ_STACK_MAX; raise NZ_STACK_MAX or use fewer bins", &
-                   ierr, OCEAN_STATUS_ERR_SETUP)
-         return
-      end if
       if (allocated(this%rho_out)) deallocate (this%rho_out)
       this%n_rho_out = size(rho)
       allocate (this%rho_out(this%n_rho_out), source=rho)
@@ -936,12 +911,6 @@ contains
       integer, intent(out), optional :: ierr
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%is_init) return
-      if (size(sigma) > NZ_STACK_MAX) then
-         call fail("set_output_sigma_levels: number of sigma levels "// &
-                   "exceeds NZ_STACK_MAX; raise NZ_STACK_MAX or use fewer levels", &
-                   ierr, OCEAN_STATUS_ERR_SETUP)
-         return
-      end if
       if (allocated(this%sigma_out)) deallocate (this%sigma_out)
       this%n_sigma_out = size(sigma)
       allocate (this%sigma_out(this%n_sigma_out), source=sigma)
@@ -958,12 +927,6 @@ contains
       integer, intent(out), optional :: ierr
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%is_init) return
-      if (size(zstar) > NZ_STACK_MAX) then
-         call fail("set_output_zstar_levels: number of z* levels "// &
-                   "exceeds NZ_STACK_MAX; raise NZ_STACK_MAX or use fewer levels", &
-                   ierr, OCEAN_STATUS_ERR_SETUP)
-         return
-      end if
       if (allocated(this%zstar_out)) deallocate (this%zstar_out)
       this%n_zstar_out = size(zstar)
       allocate (this%zstar_out(this%n_zstar_out), source=zstar)
