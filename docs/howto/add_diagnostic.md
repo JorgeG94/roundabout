@@ -33,8 +33,9 @@ as `do concurrent`. (See `fill_ke` / `fill_ke_impl` for the cleanest example.)
    `rdb_ocean_diag_fills.F90` (always-on default):
    - a shim `fill_<name>` (host `select type`) + a `pure fill_<name>_impl`
      (`do concurrent`), modelled on an existing derived fill;
-   - explicit-shape args, `local()` + fixed-size `NZ_STACK_MAX` for any column
-     scratch;
+   - explicit-shape args; column scratch in a warp-blocked workspace (the
+     `diag_col_ws` pattern in `rdb_ocean_diag_fills`) or read in place through
+     a strided core, never a per-thread column array;
    - add it to the module `public ::` list;
    - for a derived field, add a `CATALOG` entry in `ensure_catalog_initialised`
      (name/units/long_name/standard_name/`is_layered`) and bump the count.

@@ -16,8 +16,7 @@ module rdb_constants
    public :: LAND_DEPTH_THRESHOLD
    public :: FROUDE_CAP
    public :: PI, TWO_PI, DEG2RAD, RAD2DEG
-   public :: NZ_STACK_MAX, WS_LANES
-   public :: nz_stack_required, nz_stack_is_sufficient
+   public :: WS_LANES
    public :: VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
              VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
              VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, VCOORD_Z_FIXED, &
@@ -95,33 +94,15 @@ module rdb_constants
       !! If |u|/sqrt(g*h) exceeds this, momentum is rescaled.
       !! Physical flows rarely exceed Fr=3; Fr=10 is very permissive.
 
-#ifndef RDB_NZ_STACK_MAX
-#define RDB_NZ_STACK_MAX 128
-#endif
-   integer, parameter :: NZ_STACK_MAX = RDB_NZ_STACK_MAX
-      !! Maximum vertical layers for per-column stack workspace inside `do concurrent`.
-      !! The scratch of the plain 1-D `rdb_remap_column` / Redi column entry points is
-      !! dimensioned by this constant so the compiler can emit fixed-size thread-local storage on
-      !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), the RHO / HYCOM density target,
-      !! kappa-shear, Redi, GM, the min-thickness borrow, the wave speed, the diagnostic remaps,
-      !! the MLE, the slopes' vertical fill, the tidal and BBL mixing and the vdiff viscous BBL
-      !! no longer use it (see `WS_LANES`).
-      !!
-      !! **The requirement is `NZ_STACK_MAX >= nz + 1`** (see `nz_stack_required`), enforced
-      !! fail-loud by `validate_config`. It is kept small because the driver reserves CUDA
-      !! per-thread local memory at each kernel's first launch and never returns it. 128 covers
-      !! the largest shipped case (nz=90, `acc_channel_kitchensink_xl.toml`) and the largest
-      !! test (nz=100).
-      !!
-      !! Heap-allocated workspace arrays (PPM snapshots, remap snapshots) have no such limit.
-
 #ifdef RDB_GPU_OFFLOAD
    integer, parameter :: WS_LANES = 32
 #else
    integer, parameter :: WS_LANES = 1
 #endif
-      !! Lane width of a WARP-BLOCKED column workspace, the replacement for `NZ_STACK_MAX`-sized
-      !! per-thread arrays (users: `rdb_ocean_kappa_shear`, `rdb_ocean_remap`, `rdb_ocean_redi`,
+      !! Lane width of a WARP-BLOCKED column workspace: per-column scratch of a `do concurrent`
+      !! kernel lives here (or in a 3-D field it can overwrite), never in a per-thread array sized
+      !! by a compile-time layer bound, so no kernel limits `nz` (users: `rdb_ocean_kappa_shear`,
+      !! `rdb_ocean_remap`, `rdb_ocean_redi`,
       !! `rdb_ocean_gm`, `rdb_ocean_min_thickness`, `rdb_ocean_wave_speed`, `rdb_ocean_vcoord`,
       !! `rdb_ocean_diag_fills`, `rdb_ocean_tidal_mixing`, `rdb_ocean_bbl_mixing`).
       !! A kernel runs `nwork` persistent workers over its columns and keeps their scratch in one
@@ -259,29 +240,5 @@ contains
          scheme = fallback
       end select
    end function parse_frhat_scheme
-
-   pure function nz_stack_required(nz) result(req)
-      !! Smallest `NZ_STACK_MAX` that safely covers a run of `nz` layers.
-      !! Smallest `NZ_STACK_MAX` that safely covers a run of `nz` layers: `nz + 1`.
-      !!
-      !! Interface-indexed column workspaces (a tridiagonal over layer interfaces, the remap
-      !! 1-D wrappers' `z_old`/`q_L`/`q_R`/`q6` scratch, `rdb_ocean_diag_fills` `z_iface`
-      !! needing `n_bin + 2` with `n_bin <= NZ_STACK_MAX - 1`) run to `nz + 1` in an array
-      !! declared with plain `NZ_STACK_MAX`.
-      integer, intent(in) :: nz
-      integer :: req
-
-      req = nz + 1
-   end function nz_stack_required
-
-   pure function nz_stack_is_sufficient(nz) result(ok)
-      !! `.true.` when the COMPILED `NZ_STACK_MAX` covers `nz` layers.
-      !! Callers that get `.false.` must refuse the run — the overflow is
-      !! a silent thread-local-storage overrun, not a crash.
-      integer, intent(in) :: nz
-      logical :: ok
-
-      ok = nz_stack_required(nz) <= NZ_STACK_MAX
-   end function nz_stack_is_sufficient
 
 end module rdb_constants

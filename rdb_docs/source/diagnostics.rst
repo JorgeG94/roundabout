@@ -244,8 +244,8 @@ On every **remapped** grid, output index 1 is the **shallowest** (or
 lightest) cell. That is the opposite of native layers. The file has no
 vertical coordinate variable, so keep your level list with the output.
 
-You can give at most ``NZ_STACK_MAX`` levels. This is a CMake option,
-``RDB_NZ_STACK_MAX``, and defaults to 128.
+You can give at most 128 levels per list (the input's storage bound,
+``MAX_OCEAN_DIAG_Z_LEVELS``).
 
 The remap redistributes thickness-integrated fields (``umo``, ``vmo``) so the
 column sum is preserved. It averages every other field. The reconstruction is

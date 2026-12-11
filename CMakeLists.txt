@@ -67,10 +67,6 @@ if(RDB_BUILD_BENCHMARKS)
   list(APPEND RDB_COMPILE_DEFS RDB_BENCHMARK_API)
 endif()
 
-# Per-column stack-workspace bound (NZ_STACK_MAX in rdb_constants). Plumbed as a
-# preprocessor define so it is build-configurable without editing source.
-list(APPEND RDB_COMPILE_DEFS RDB_NZ_STACK_MAX=${RDB_NZ_STACK_MAX})
-
 # Core library — built via an OBJECT library so the same compiled objects back
 # BOTH an always-static core AND, on request, a shared core, without a second
 # compile.

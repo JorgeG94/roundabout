@@ -26,7 +26,7 @@
 !!     conserved, the `*_budget_remap` contributor telescopes to zero per
 !!     column, and a uniform tracer stays uniform in every layer.
 module test_ocean_remap_vanished
-   use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, H_VANISHED, NZ_STACK_MAX, &
+   use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, H_VANISHED, &
                             VCOORD_ZSTAR_FULL
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -288,7 +288,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 10, NTRIAL = 40
       real(wp) :: h_old(NZ), h_new(NZ), c(NZ), c_ref(NZ), clamp(NZ)
-      real(wp) :: c_old(NZ_STACK_MAX), c_new(NZ_STACK_MAX)
+      real(wp) :: c_old(NZ), c_new(NZ)
       real(wp) :: r
       integer :: seed, trial, k
       logical :: identical, clamp_recorded

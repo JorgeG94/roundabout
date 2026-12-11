@@ -849,7 +849,7 @@ contains
    end subroutine test_nwork_invariance
 
    subroutine test_deep_column(error)
-      !! 200 layers -- past the old `NZ_STACK_MAX = 128` cap the kernel's
+      !! 200 layers -- past the old 128-layer compile-time cap the kernel's
       !! per-thread arrays used to impose.  The workspace follows the
       !! runtime nz, so the solve runs, stays finite and keeps the
       !! activation structure (exact 0 at bed and surface, an interior

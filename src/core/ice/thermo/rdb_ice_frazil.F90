@@ -23,7 +23,7 @@ module rdb_ice_frazil
    !! Runs ONCE per outer step on the FINAL (post-RK2-average, post-remap) tracer state: clamping
    !! inside the RK2 stages would not bound the averaged result.  Gated at the driver on
    !! `state%ice%enable`.
-   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY, NZ_STACK_MAX
+   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_freezing_point

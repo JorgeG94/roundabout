@@ -27,7 +27,7 @@ module rdb_ocean_vmix
    !! systems, so large convective diffusivities are stable. The final
    !! assembly gate applies `kd_max`; values below `kd_conv` cap the
    !! convective coefficient.
-   use rdb_constants, only: H_DIV_EPS, wp, GRAVITY, PI, H_VANISHED, DEG2RAD, NZ_STACK_MAX
+   use rdb_constants, only: H_DIV_EPS, wp, GRAVITY, PI, H_VANISHED, DEG2RAD
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t

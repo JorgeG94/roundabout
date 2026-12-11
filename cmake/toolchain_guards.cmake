@@ -44,15 +44,3 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "LFortran")
       "LFortran: forcing the static core (no shared .dylib — lfortran lacks the macOS -install_name flag)"
   )
 endif()
-
-# Flang/AMD offload advisory: the per-work-item device stack frame of the heavy
-# per-column solvers (e.g. kappa-shear) scales with NZ_STACK_MAX and can exceed
-# the AMDGPU static stack-frame limit on some targets (MI250X / gfx90a).
-if(CMAKE_Fortran_COMPILER_ID MATCHES "Flang") # matches "Flang" and "LLVMFlang"
-  message(
-    STATUS
-      "Flang detected: NZ_STACK_MAX=${RDB_NZ_STACK_MAX}. If a GPU-offload device "
-      "link reports 'stack frame size exceeds limit', reconfigure with a smaller "
-      "-DRDB_NZ_STACK_MAX=<n> (must stay >= nz + 1 for your vertical layer count)."
-  )
-endif()

@@ -43,7 +43,7 @@ module rdb_ice_frazil_uptake
    !! Mirrors the outer-shim + flat-impl + `!$acc routine seq`
    !! column-worker structure of `rdb_ice_frazil` /
    !! `rdb_ice_column%ice_thermo_columns`.
-   use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_freezing_point, TS_CONS_ABS

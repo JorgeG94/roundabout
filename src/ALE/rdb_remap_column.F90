@@ -21,8 +21,9 @@ module rdb_remap_column
    !! sized at compile time; `remap_column_l` dispatches them on a
    !! `REMAP_NSLOT`-slot workspace.  The 1-D routines (`remap_column`,
    !! `remap_column_ppm`, ...) keep their plain-column interface for callers
-   !! that hold one: each declares only its own method's scratch as an
-   !! `NZ_STACK_MAX` stack array and calls its core with `ld = 1`.  The cores
+   !! that hold one on the HOST (tests, setup): each declares only its own
+   !! method's scratch, sized by `nz`, and calls its core with `ld = 1`.  They
+   !! are not device routines: a kernel calls a core on a workspace lane.  The cores
    !! themselves are the shared include `rdb_remap_column_core.inc`: a GPU
    !! kernel module includes its own copy so they inline into its kernels
    !! (`rdb_ocean_remap`); called across modules they stay a device call with
@@ -55,22 +56,10 @@ module rdb_remap_column
    !! PPM_H4 and PQM already carry thickness-weighted stencils and are
    !! unaffected except through their small-`nz` fallbacks.  Default
    !! `.false.` everywhere ⇒ bit-identical.
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, REMAP_PCM, REMAP_PLM, REMAP_PPM, &
                             REMAP_PPM_H4, REMAP_PQM
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_DIV_EPS, H_VANISHED, REMAP_PCM, REMAP_PLM, &
-                            REMAP_PPM, REMAP_PPM_H4, REMAP_PQM
-#endif
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: remap_column
    public :: remap_column_l
@@ -161,20 +150,18 @@ contains
    end function remap_column_preconditions_ok
 
    pure subroutine remap_close_column(nz, dz_old, dz_new, k_hint)
-      !$acc routine seq
-      !! 1-D entry point of `remap_close_column_l` (`ld = 1`, scratch on the stack): for callers
+      !! 1-D entry point of `remap_close_column_l` (`ld = 1`, scratch sized by `nz`): for HOST callers
       !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
       !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
       real(wp), intent(in) :: dz_old(nz)
       real(wp), intent(inout) :: dz_new(nz)
       integer, intent(in) :: k_hint
-      real(wp) :: wsl(1, NZ_STACK_MAX + 1, REMAP_CLOSE_NSLOT)
+      real(wp) :: wsl(1, nz + 1, REMAP_CLOSE_NSLOT)
       call remap_close_column_l(1, nz, dz_old(1), dz_new(1), k_hint, wsl(1, 1, 1), wsl(1, 1, 2))
    end subroutine remap_close_column
 
    pure subroutine remap_column(method, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
-      !$acc routine seq
       !! Dispatch to the requested remapping method.
       integer, intent(in) :: method
          !! REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, or REMAP_PQM
@@ -223,8 +210,7 @@ contains
    end subroutine remap_column
 
    pure subroutine remap_column_pcm(nz, dz_old, dz_new, q_old, q_new)
-      !$acc routine seq
-      !! 1-D entry point of `remap_column_pcm_l` (`ld = 1`, scratch on the stack): for callers
+      !! 1-D entry point of `remap_column_pcm_l` (`ld = 1`, scratch sized by `nz`): for HOST callers
       !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
       !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
@@ -232,14 +218,13 @@ contains
       real(wp), intent(in) :: dz_new(nz)
       real(wp), intent(in) :: q_old(nz)
       real(wp), intent(out) :: q_new(nz)
-      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PCM_NSLOT)
+      real(wp) :: wsl(1, nz + 1, PCM_NSLOT)
       call remap_column_pcm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), wsl(1, 1, 1), &
                               wsl(1, 1, 2))
    end subroutine remap_column_pcm
 
    pure subroutine remap_column_plm(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
-      !$acc routine seq
-      !! 1-D entry point of `remap_column_plm_l` (`ld = 1`, scratch on the stack): for callers
+      !! 1-D entry point of `remap_column_plm_l` (`ld = 1`, scratch sized by `nz`): for HOST callers
       !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
       !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
@@ -249,14 +234,13 @@ contains
       real(wp), intent(out) :: q_new(nz)
       logical, intent(in), optional :: bnd_extrap
       logical, intent(in), optional :: nonunif
-      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PLM_NSLOT)
+      real(wp) :: wsl(1, nz + 1, PLM_NSLOT)
       call remap_column_plm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
                               nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3))
    end subroutine remap_column_plm
 
    pure subroutine remap_column_ppm(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
-      !$acc routine seq
-      !! 1-D entry point of `remap_column_ppm_l` (`ld = 1`, scratch on the stack): for callers
+      !! 1-D entry point of `remap_column_ppm_l` (`ld = 1`, scratch sized by `nz`): for HOST callers
       !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
       !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
@@ -266,15 +250,14 @@ contains
       real(wp), intent(out) :: q_new(nz)
       logical, intent(in), optional :: bnd_extrap
       logical, intent(in), optional :: nonunif
-      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PPM_NSLOT)
+      real(wp) :: wsl(1, nz + 1, PPM_NSLOT)
       call remap_column_ppm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
                               nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
                               wsl(1, 1, 5), wsl(1, 1, 6))
    end subroutine remap_column_ppm
 
    pure subroutine remap_column_ppm_h4(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
-      !$acc routine seq
-      !! 1-D entry point of `remap_column_ppm_h4_l` (`ld = 1`, scratch on the stack): for callers
+      !! 1-D entry point of `remap_column_ppm_h4_l` (`ld = 1`, scratch sized by `nz`): for HOST callers
       !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
       !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
@@ -284,15 +267,14 @@ contains
       real(wp), intent(out) :: q_new(nz)
       logical, intent(in), optional :: bnd_extrap
       logical, intent(in), optional :: nonunif
-      real(wp) :: wsl(1, NZ_STACK_MAX + 1, PPM_H4_NSLOT)
+      real(wp) :: wsl(1, nz + 1, PPM_H4_NSLOT)
       call remap_column_ppm_h4_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
                                  nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), &
                                  wsl(1, 1, 4), wsl(1, 1, 5))
    end subroutine remap_column_ppm_h4
 
    pure subroutine remap_column_pqm(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)
-      !$acc routine seq
-      !! 1-D entry point of `remap_column_pqm_l` (`ld = 1`, scratch on the stack): for callers
+      !! 1-D entry point of `remap_column_pqm_l` (`ld = 1`, scratch sized by `nz`): for HOST callers
       !! that hold a plain column.  A kernel with a warp-blocked workspace calls the
       !! core directly; the arithmetic is the core's, so both give the same bits.
       integer, intent(in) :: nz
@@ -302,7 +284,7 @@ contains
       real(wp), intent(out) :: q_new(nz)
       logical, intent(in), optional :: bnd_extrap
       logical, intent(in), optional :: nonunif
-      real(wp) :: wsl(1, NZ_STACK_MAX + 1, REMAP_NSLOT)
+      real(wp) :: wsl(1, nz + 1, REMAP_NSLOT)
       call remap_column_pqm_l(1, nz, dz_old(1), dz_new(1), q_old(1), q_new(1), bnd_extrap, &
                               nonunif, wsl(1, 1, 1), wsl(1, 1, 2), wsl(1, 1, 3), wsl(1, 1, 4), &
                               wsl(1, 1, 5), wsl(1, 1, 6), wsl(1, 1, 7), wsl(1, 1, 8), &

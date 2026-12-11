@@ -34,7 +34,7 @@ module rdb_ocean_sss_restore
    !! is owned and mapped by `ms` / `sf` / `metrics`.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: H_DIV_EPS, H_VANISHED, NZ_STACK_MAX, wp
+   use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t

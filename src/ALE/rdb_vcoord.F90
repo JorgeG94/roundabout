@@ -11,35 +11,17 @@ module rdb_vcoord
    !!                    sum(dz)=H and relative spacing is preserved as eta changes.
    !!   - ZSTAR_FULL  -- per-column z_ref from local bathymetry (vanishing layers).
    !!   - ZSTAR_SIGMA -- smoothstep blend of sigma (shallow) and z*-lite (deep).
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_VANISHED, &
-                            nz_stack_required, nz_stack_is_sufficient, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, &
                             VCOORD_ZSTAR, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
                             VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM, &
                             REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_VANISHED, &
-                            nz_stack_required, nz_stack_is_sufficient, &
-                            VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
-                            VCOORD_SIGMA, VCOORD_ZSIGMA, &
-                            VCOORD_ZSTAR, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
-                            VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM, &
-                            REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM
-#endif
    use rdb_safe_math, only: safe_tanh
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: vcoord_t
    public :: vcoord_target_dz_column
@@ -236,21 +218,6 @@ contains
                            ". Valid options are 'sigma', 'zsigma', and 'zstar'.")
          error stop "vcoord_init: unknown coord_type"
       end select
-
-      ! Defence in depth.  `validate_config` refuses this outright, so a
-      ! input-driven run never reaches here; this catches the FFI /
-      ! two-phase `rdb_create` paths that build a vcoord without going
-      ! through config validation.  Threshold is `nz + 1` — see
-      ! `nz_stack_required`.
-      if (.not. nz_stack_is_sufficient(nz)) then
-         call logger%warning("nz = "//to_string(nz)//" needs NZ_STACK_MAX >= "// &
-                             to_string(nz_stack_required(nz))//" but this binary was "// &
-                             "compiled with NZ_STACK_MAX = "//to_string(NZ_STACK_MAX)// &
-                             ". Per-column stack kernels (BPG, remap) will overrun "// &
-                             "thread-local storage and silently produce wrong answers. "// &
-                             "Rebuild with -DRDB_NZ_STACK_MAX="// &
-                             to_string(nz_stack_required(nz))//" (or larger).")
-      end if
    end subroutine vcoord_init
 
    pure logical function vcoord_needs_remap(self) result(needs_remap)

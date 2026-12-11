@@ -6,7 +6,8 @@ module test_remap_pqm
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, REMAP_PQM, REMAP_PPM
-   use rdb_remap_column, only: remap_column, remap_column_pqm, remap_column_ppm
+   use rdb_remap_column, only: remap_column, remap_column_pqm, remap_column_ppm, &
+                               remap_column_l, REMAP_NSLOT
    use rdb_vcoord, only: parse_remap_method
    implicit none
    private
@@ -318,7 +319,9 @@ contains
 
    ! ----------------------------------------------------------------------
    ! T7 — on-device: run a batch of PQM remaps inside `do concurrent` on the
-   !      NVHPC build; output must be finite and conservative per column.
+   !      NVHPC build through the device entry `remap_column_l` (one heap
+   !      scratch column per remap, `ld = 1`); output must be finite and
+   !      conservative per column.
    ! ----------------------------------------------------------------------
    subroutine test_pqm_on_device(error)
       type(error_type), allocatable, intent(out) :: error
@@ -327,6 +330,7 @@ contains
       real(wp) :: q_in(nz, ncol), q_out(nz, ncol)
       real(wp) :: mass_in(ncol), mass_out(ncol)
       real(wp) :: zc, z_mid, rel
+      real(wp), allocatable :: ws(:, :, :)
       integer :: i, k
       logical :: ok
 
@@ -342,10 +346,12 @@ contains
          end do
       end do
 
-      !$acc data copyin(dz_old, dz_new, q_in) copyout(q_out)
+      allocate (ws(nz + 1, REMAP_NSLOT, ncol), source=0.0_wp)
+      !$acc data copyin(dz_old, dz_new, q_in) copyout(q_out) create(ws)
       !$acc parallel loop gang vector
       do concurrent(i=1:ncol)
-         call remap_column_pqm(nz, dz_old, dz_new, q_in(:, i), q_out(:, i))
+         call remap_column_l(REMAP_PQM, 1, nz, nz + 1, dz_old(1), dz_new(1), q_in(1, i), &
+                             q_out(1, i), .false., .false., ws(1, 1, i))
       end do
       !$acc end data
 

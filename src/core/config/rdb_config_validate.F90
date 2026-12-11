@@ -150,34 +150,6 @@ contains
          end if
       end if
 
-      ! Per-column stack-workspace bound.  FAIL LOUD, both regimes.
-      !
-      ! Every layered kernel (BPG, ALE remap, kappa-shear, Redi, the
-      ! diag-remap fills) carries fixed-size `NZ_STACK_MAX` thread-local
-      ! column arrays.  Overrunning them corrupts thread-local storage
-      ! SILENTLY — wrong answers, no crash — so this must refuse the run,
-      ! not warn.  It replaces a warning-only check that additionally
-      ! never fired on the ocean path: no ocean input sets
-      ! `use_multilayer` (it defaults .false.), so the ocean regime had no
-      ! nz guard at all beyond the wavespeed- and Redi-specific ones.
-      !
-      ! The requirement is `nz + 1` — see `nz_stack_required`.
-      if (cfg%use_multilayer .or. trim(cfg%sim_type) == "ocean") then
-         if (.not. nz_stack_is_sufficient(cfg%nz_layers)) then
-            call logger%error("nz_layers = "//to_string(cfg%nz_layers)// &
-                              " needs NZ_STACK_MAX >= "// &
-                              to_string(nz_stack_required(cfg%nz_layers))// &
-                              " but this binary was compiled with NZ_STACK_MAX = "// &
-                              to_string(NZ_STACK_MAX)// &
-                              ". Per-column stack kernels (BPG, ALE remap, kappa-shear, "// &
-                              "Redi, diag remap) would overrun thread-local storage and "// &
-                              "silently produce wrong answers. Rebuild with "// &
-                              "-DRDB_NZ_STACK_MAX="// &
-                              to_string(nz_stack_required(cfg%nz_layers))//" (or larger).")
-            has_error = .true.
-         end if
-      end if
-
       ! tracer_advection_scheme = ppm_h3 also drives the windowed drain
       ! (ratio > 1), where it REPLACES the drain reconstruction; combining
       ! it with a WENO tracer_recon would silently ignore one of the two.

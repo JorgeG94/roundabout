@@ -74,7 +74,7 @@ module rdb_ice_import_ocean
    !! under `scheme = "sis2"` nothing is allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-   use rdb_constants, only: wp, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t

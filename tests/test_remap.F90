@@ -35,7 +35,8 @@ contains
                   new_unittest("step_function_ppm", test_step_function_ppm), &
                   new_unittest("ppm_less_diffusive_than_pcm", test_ppm_less_diffusive), &
                   new_unittest("dispatch_ppm", test_dispatch_ppm), &
-                  new_unittest("lane_strided_matches_plain_column", test_lane_matches_plain) &
+                  new_unittest("lane_strided_matches_plain_column", test_lane_matches_plain), &
+                  new_unittest("plain_entry_deep_column", test_plain_deep) &
                   ]
    end subroutine collect_remap_tests
 
@@ -549,5 +550,57 @@ contains
       end do
       call check(error, s_new == s_old, "close: target total not restored")
    end subroutine test_lane_matches_plain
+
+   subroutine test_plain_deep(error)
+      !! The plain 1-D entry points on 300 layers (no compile-time bound on nz):
+      !! every method and closure option gives the strided core's bits on a
+      !! heap workspace sized `nz + 1`, and conserves the column content.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 300
+      integer, parameter :: METHODS(5) = [REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM]
+      real(wp) :: dz_old(NZ), dz_new(NZ), q_old(NZ), q_ref(NZ), q_l(NZ + 1), dzc(NZ), dzc_l(NZ + 1)
+      real(wp) :: dzo_l(NZ + 1), dzn_l(NZ + 1), qo_l(NZ + 1)
+      real(wp), allocatable :: wsl(:, :, :)
+      real(wp) :: s_old, s_new
+      logical :: be, nu
+      integer :: im, ib, iu, k
+
+      do k = 1, NZ
+         dz_old(k) = 1.0_wp + real(mod(7*k, 11), wp)*0.25_wp
+         q_old(k) = 4.0_wp + 0.02_wp*real(k, wp) + real(mod(k*k, 9), wp)*0.1_wp
+      end do
+      dz_new = sum(dz_old)/real(NZ, wp)
+      dz_new(NZ) = sum(dz_old) - sum(dz_new(1:NZ - 1))
+      allocate (wsl(1, NZ + 1, REMAP_NSLOT), source=0.0_wp)
+      dzo_l(1:NZ) = dz_old
+      dzn_l(1:NZ) = dz_new
+      qo_l(1:NZ) = q_old
+      s_old = sum(dz_old*q_old)
+      checks: do im = 1, size(METHODS)
+         do ib = 0, 1
+            do iu = 0, 1
+               be = ib == 1
+               nu = iu == 1
+               call remap_column(METHODS(im), NZ, dz_old, dz_new, q_old, q_ref, be, nu)
+               call remap_column_l(METHODS(im), 1, NZ, NZ + 1, dzo_l(1), dzn_l(1), qo_l(1), &
+                                   q_l(1), be, nu, wsl(1, 1, 1))
+               call check(error, all(q_l(1:NZ) == q_ref), &
+                          "deep: remap_column differs from its strided core")
+               if (allocated(error)) exit checks
+               s_new = sum(dz_new*q_ref)
+               call check(error, abs(s_new - s_old) <= 1.0e-12_wp*abs(s_old), &
+                          "deep: remap_column must conserve the column content")
+               if (allocated(error)) exit checks
+            end do
+         end do
+      end do checks
+      if (allocated(error)) return
+      dzc = dz_new
+      dzc(NZ) = dzc(NZ) - 4.0_wp*spacing(dzc(NZ))
+      dzc_l(1:NZ) = dzc
+      call remap_close_column(NZ, dz_old, dzc, 0)
+      call remap_close_column_l(1, NZ, dzo_l(1), dzc_l(1), 0, wsl(1, 1, 1), wsl(1, 1, 2))
+      call check(error, all(dzc_l(1:NZ) == dzc), "deep: remap_close_column differs from its core")
+   end subroutine test_plain_deep
 
 end module test_remap

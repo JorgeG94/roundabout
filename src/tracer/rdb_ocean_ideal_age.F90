@@ -31,7 +31,7 @@ module rdb_ocean_ideal_age
    !!     followed by `ALE_main`; here the reset follows the ALE remap explicitly (idempotent,
    !!     exact, a hard Dirichlet condition rather than a relaxation).
    use rdb_safe_math, only: safe_exp
-   use rdb_constants, only: H_VANISHED, H_DIV_EPS, NZ_STACK_MAX, wp
+   use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    implicit none
