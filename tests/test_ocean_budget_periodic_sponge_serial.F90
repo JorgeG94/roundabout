@@ -45,7 +45,7 @@
 !! the bug's own signature.  Measured directly while calibrating this file
 !! (gfortran default flags vs nvfortran `-gpu=cc70`, otherwise IDENTICAL
 !! input and step count, EFP-reduced `mass_out` via
-!! `ocean_console_stats_report`'s `budget_out`):
+!! `ocean_console_stats_report`'s `snapshot%budget`):
 !!
 !! | build              | fixed        | broken       |
 !! |--------------------|-------------:|-------------:|
@@ -80,7 +80,7 @@ module test_ocean_budget_periodic_sponge_serial
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_finalize, &
                                engine_exit_data, engine_teardown
-   use rdb_console_stats, only: console_stats_t, conservation_budget_t
+   use rdb_console_stats, only: console_stats_t, console_snapshot_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report
    use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
@@ -193,7 +193,7 @@ contains
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       type(console_stats_t) :: cstats
-      type(conservation_budget_t) :: bud
+      type(console_snapshot_t) :: csnap
       integer :: ierr, n
       real(wp) :: t
 
@@ -223,8 +223,8 @@ contains
                                          compute_rank=0, reproducing_sums=.true., &
                                          budget_stage_weight=ocean_budget_stage_weight( &
                                          engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR), &
-                                         budget_out=bud)
-         mass_out = bud%mass_out
+                                         snapshot=csnap)
+         mass_out = csnap%budget%mass_out
          ok = ieee_is_finite(mass_out)
       end if
       call engine_exit_data(engine)

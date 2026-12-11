@@ -298,7 +298,7 @@ program test_ocean_decomp_bitid_mpi
                            comm_env_rank, comm_env_size, comm_env_compute_comm, &
                            comm_env_push_compute_comm, comm_env_pop_compute_comm
    use pic_mpi_lib, only: comm_t, allreduce, MPI_SUM, MPI_MAX, MPI_MIN
-   use rdb_console_stats, only: console_stats_t, conservation_budget_t
+   use rdb_console_stats, only: console_stats_t, conservation_budget_t, console_snapshot_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report
    use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
@@ -3992,6 +3992,7 @@ contains
       integer, intent(in) :: csize, crank
       type(snap_t), intent(out) :: snap
       logical, intent(out) :: ok
+      type(console_snapshot_t) :: csnap
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(console_stats_t) :: cstats
@@ -4098,7 +4099,7 @@ contains
          ! counts -- the periodic-seam / sponge-seam-ghost regression this test
          ! case exists for (see `compare_budget` and
          ! `check_periodic_sponge_serial_out`).  A fresh `cstats` per call is
-         ! fine: `budget_out` is computed independently of the t=0 reference
+         ! fine: `snapshot%budget` is computed independently of the t=0 reference
          ! `cstats` latches internally.
          !
          ! HAZARD (found in review, fixed by the comm_env push/pop seam):
@@ -4144,7 +4145,9 @@ contains
                                          budget_stage_weight=ocean_budget_stage_weight( &
                                          engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR), &
                                          ice_aice=engine%state%ice%aice, ice_vice=engine%state%ice%vice, &
-                                         budget_out=snap%bud, ice_totals_out=snap%ice_tot)
+                                         snapshot=csnap)
+         snap%bud = csnap%budget
+         snap%ice_tot = csnap%ice_totals
          if (pushed_self_comm) then
             call comm_env_pop_compute_comm()
             call self_comm%finalize()

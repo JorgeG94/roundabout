@@ -18,7 +18,7 @@ module rdb_ocean_console_stats
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_console_stats, only: console_stats_t, console_stats_report, &
-                                console_snapshot_t, conservation_budget_t
+                                console_snapshot_t
    use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
    use rdb_ocean_halo_counters, only: oh_counters_format
    use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_src, ocean_budget_out, &
@@ -77,11 +77,10 @@ module rdb_ocean_console_stats
 contains
 
    subroutine ocean_console_stats_report(this, grid, metrics, ms, t, dt, step, &
-                                         horiz_adv_budget_valid, &
                                          cfl_vanish_tol, heat_budget_frazil, &
                                          ice_aice, ice_vice, &
                                          compute_rank, reproducing_sums, &
-                                         budget_stage_weight, budget_out, ice_totals_out, snapshot)
+                                         budget_stage_weight, snapshot)
        !! Gather, combine, derive and emit: compute current totals + means + max-CFL and print a
        !! MOM6-style console block via the shared `console_stats_report` formatter.
        !!
@@ -93,9 +92,6 @@ contains
        !! Reductions run on device; the tracer registry indirection is dereferenced on the host
        !! shim before each flat-impl helper.
        !!
-       !! Optional `horiz_adv_budget_valid`: salt/heat closed-budget fall-back gate (see
-       !! `ocean_budget_is_active`). Absent ⇒ budget active.
-       !!
        !! Optional `cfl_vanish_tol`: when present AND > 0 the LOCAL MaxCFL reduction excludes
        !! cells with `h_layer <= vanish_tol` before the global `allreduce_max`. Absent or
        !! `<= 0` ⇒ un-gated.
@@ -105,9 +101,6 @@ contains
       type(multilayer_state_t), intent(in) :: ms
       real(wp), intent(in) :: t, dt
       integer, intent(in) :: step
-      logical, intent(in), optional :: horiz_adv_budget_valid
-          !! When `.false.` the horizontal-advection accumulator is incomplete; revert to raw drift
-          !! for salt/heat.
       real(wp), intent(in), optional :: cfl_vanish_tol
           !! When present and > 0: vanish-gated MaxCFL. Absent or `<= 0` ⇒ un-gated.
       real(wp), intent(in), optional :: heat_budget_frazil(:, :, :)
@@ -138,40 +131,25 @@ contains
           !! `ocean_budget_stage_weight(is_pc)`. Absent ⇒ 0.5. MUST be 1.0 under
           !! `[ocean.bt] split_scheme="pred_corr"`, whose single prognostic tracer update fills the
           !! accumulators once per step; otherwise the reported `src`/`out` are exactly half.
-      real(wp), intent(out), optional :: ice_totals_out(3)
-          !! The global ice sums behind the console line, `[wet area, ice-covered area, ice
-          !! volume]` (m2, m2, m3; zero without ice arrays): the test seam that lets a
-          !! decomposition test compare them bitwise with the serial run.
-      type(conservation_budget_t), intent(out), optional :: budget_out
-          !! Hands the computed closed-budget totals (`mass_out`/`salt_out`/`heat_out`/`*_src`/
-          !! `*_active`) back to the caller instead of only formatting them into the
-          !! console line. Absent ⇒ inert. Consumer: `tests/mpi/test_ocean_decomp_bitid_mpi`, which
-          !! asserts they are bit-identical across every `px x py` factorisation
-          !! (`compare_budget`) and, on `periodic_sponge`, against the serial reference
-          !! (`check_periodic_sponge_serial_out`); the EFP `reproducing_sums` path makes the
-          !! boundary `out` terms order-invariant across rank counts.
-
       type(console_snapshot_t), intent(out), optional :: snapshot
-          !! The full derived snapshot handed to the formatter (see `console_snapshot_t`).
+          !! The full derived snapshot handed to the formatter (see `console_snapshot_t`): the
+          !! closed-budget totals (`%budget`) and the global ice sums (`%ice_totals`), which the
+          !! decomposition tests compare bitwise across rank counts. Absent => inert.
 
       type(console_sums_t) :: loc, glob
       type(console_snapshot_t) :: snap
-      logical :: hav, use_efp
+      logical :: use_efp
       real(wp) :: bud_w
 
       use_efp = .false.
       if (present(reproducing_sums)) use_efp = reproducing_sums
-      hav = .true.
-      if (present(horiz_adv_budget_valid)) hav = horiz_adv_budget_valid
       bud_w = RK2_STAGE_WEIGHT
       if (present(budget_stage_weight)) bud_w = budget_stage_weight
 
-      call console_gather(grid, metrics, ms, dt, use_efp, hav, loc, &
+      call console_gather(grid, metrics, ms, dt, use_efp, loc, &
                           cfl_vanish_tol, heat_budget_frazil, ice_aice, ice_vice)
       call console_combine(loc, glob)
       snap = console_derive(glob, t, step, bud_w)
-      if (present(budget_out)) budget_out = snap%budget
-      if (present(ice_totals_out)) ice_totals_out = snap%ice_totals
       if (present(snapshot)) snapshot = snap
 
       ! COLLECTIVE: all ranks call the formatter (its NaN/CFL panic error-stops on every rank);
@@ -182,7 +160,7 @@ contains
       if (compute_rank == 0) call logger%info("    "//trim(oh_counters_format()))
    end subroutine ocean_console_stats_report
 
-   subroutine console_gather(grid, metrics, ms, dt, use_efp, hav, loc, &
+   subroutine console_gather(grid, metrics, ms, dt, use_efp, loc, &
                              cfl_vanish_tol, heat_budget_frazil, ice_aice, ice_vice)
       !! Rank-local sums behind one console block, into `loc` (EFP bins on the EFP path, plain
       !! FP otherwise). Reductions run on device; the tracer registry indirection is
@@ -195,8 +173,6 @@ contains
       real(wp), intent(in) :: dt
       logical, intent(in) :: use_efp
          !! `reproducing_sums`.
-      logical, intent(in) :: hav
-         !! Horizontal-advection budget validity (see `ocean_budget_is_active`).
       type(console_sums_t), intent(out) :: loc
       real(wp), intent(in), optional :: cfl_vanish_tol
       real(wp), intent(in), optional :: heat_budget_frazil(:, :, :)
@@ -213,8 +189,8 @@ contains
       loc%has_age = ms%idx_age > 0
       loc%ice_on = present(ice_aice) .and. present(ice_vice)
       loc%mass_active = ms%mass_out_tracked
-      loc%salt_active = ocean_budget_is_active(ms%idx_salinity, hav)
-      loc%heat_active = ocean_budget_is_active(ms%idx_temperature, hav)
+      loc%salt_active = ocean_budget_is_active(ms%idx_salinity, .true.)
+      loc%heat_active = ocean_budget_is_active(ms%idx_temperature, .true.)
 
       ! Physical integrals are area-weighted: `compute_total_*` fold areaT so `total_h` is
       ! Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on a seam). The vanish gate applies to
