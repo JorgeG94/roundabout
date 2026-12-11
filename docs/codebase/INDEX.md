@@ -133,6 +133,8 @@ ocean_state_enter_data           map state to the GPU (once)
                                  (or ocean_dyn_step, unsplit)
     ice_* (frazil / EVP / thermo / transport)   when [ocean.ice] enable
     diag / restart               at their cadences
+    console%due → console%report conservation block, status line (sim_clock_t
+                                 carries t, dt, step, wall timer)
 
 ocean_state_exit_data            map back from the GPU (once)
 diag close / finalize

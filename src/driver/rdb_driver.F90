@@ -5,18 +5,15 @@ module rdb_driver
    use rdb_constants, only: wp
    use rdb_config, only: config_t
    use rdb_ocean_state, only: ocean_state_restart_write, ocean_state_restart_read
-   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window, SPLIT_SCHEME_PRED_CORR
+   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
    ! Setup and stepping are shared with the API and bench through rdb_ocean_engine.
-   use rdb_ice_cice_hooks, only: ice_cice_ledger_report
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_ice, engine_step_finalize, &
                                engine_exit_data, engine_teardown, diag_vgrid_from_name
    use rdb_ocean_status, only: OCEAN_STATUS_OK
-   use rdb_console_stats, only: console_stats_t
-   use rdb_ocean_console_stats, only: ocean_console_stats_report
-   use rdb_ocean_budgets, only: ocean_budget_stage_weight
+   use rdb_ocean_console, only: ocean_console_t
+   use rdb_sim_clock, only: sim_clock_t
    use rdb_io_netcdf, only: output_rank_filename
-   use rdb_halo, only: halo_allreduce_sum
    use pic_logger, only: logger => global_logger, &
                          debug_level, verbose_level, info_level, &
                          performance_level, warning_level, error_level
@@ -131,20 +128,19 @@ contains
 
       type(ocean_engine_t) :: engine
          !! Shared setup, state, and teardown context.
-      type(timer_type) :: wall_timer, setup_timer, t_enter_data
-      type(console_stats_t) :: console_stats
-         !! Conserved quantities and mean values for status reports.
+      type(timer_type) :: setup_timer, t_enter_data
+      type(ocean_console_t) :: console
+         !! Console cadence and reports.
+      type(sim_clock_t) :: clock
+         !! Loop state: time, step, and the wall timer.
       type(mpi_info_t) :: mpi_info
          !! This rank's world and compute ranks.
 
-      real(wp) :: t_current, dt, wall_elapsed
-      real(wp) :: next_status_time
+      real(wp) :: wall_elapsed
       real(wp) :: next_restart_time, t_restart
-      integer :: n_steps, step_restart
+      integer :: step_restart
       logical :: use_restart_output
       character(len=512) :: restart_filename
-      integer :: ntrunc_last_report
-      integer(int64) :: n_limited_last_report
       integer(int64) :: rss0, rss1
       integer :: setup_ierr, step_ierr
          !! Engine status codes.
@@ -232,189 +228,69 @@ contains
          call logger%info("  -------  ------------  ------------  -----------  -------------")
       end if
 
-      t_current = t_restart
-      n_steps = step_restart
-      ntrunc_last_report = 0
-      n_limited_last_report = 0
-      if (cfg%status_interval > 0.0_wp) then
-         next_status_time = t_current + cfg%status_interval
-      end if
+      clock%t = t_restart
+      clock%step = step_restart
+      clock%dt = cfg%dt_fixed
+      clock%t_end = cfg%t_end
 
       ! Configure restart cadence.
       use_restart_output = (cfg%restart_interval > 0.0_wp)
       if (use_restart_output) then
-         next_restart_time = t_current + cfg%restart_interval
+         next_restart_time = clock%t + cfg%restart_interval
       end if
 
       ! Bind engine components to the names used by the time loop.
       associate (ocean_state => engine%state, grid => engine%grid, geo => engine%geo, &
-                 decomp => engine%decomp, evp_params => engine%evp_params, &
-                 cfl_vtol => engine%cfl_vtol)
+                 decomp => engine%decomp, evp_params => engine%evp_params)
 
-         ! Capture the first conservation snapshot. Thermodynamics controls
-         ! whether salt and heat are reported.
+         ! Capture the first conservation snapshot. This collective runs on all ranks.
+         call console%init(cfg, engine, mpi_info%compute_rank)
+         call console%report(engine, clock)
 
-         console_stats%report_thermodynamics = cfg%ocean%thermo%enable_thermodynamics
-
-         ! Report conservation and ice budgets. This collective runs on all ranks.
-         call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                         ocean_state%multilayer, &
-                                         t_current, cfg%dt_fixed, n_steps, &
-                                         cfl_vanish_tol=cfl_vtol, &
-                                         heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                         ice_aice=ocean_state%ice%aice, &
-                                         ice_vice=ocean_state%ice%vice, &
-                                         compute_rank=mpi_info%compute_rank, &
-                                         budget_stage_weight= &
-                                         ocean_budget_stage_weight( &
-                                         ocean_state%dyn%split_scheme == &
-                                         SPLIT_SCHEME_PRED_CORR), &
-                                         reproducing_sums=cfg%ocean%diag%reproducing_sums)
-
-         if (mpi_info%is_coordinator()) call wall_timer%start()
+         if (mpi_info%is_coordinator()) call clock%wall%start()
 
          call profiler_start("time_loop")
 
-         do while (t_current < cfg%t_end)
-            dt = min(cfg%dt_fixed, cfg%t_end - t_current)
+         do while (clock%t < cfg%t_end)
+            clock%dt = min(cfg%dt_fixed, cfg%t_end - clock%t)
 
             ! Update forcings and advance the dynamical core.
-            call engine_step(engine, dt, t_current, ierr=step_ierr)
+            call engine_step(engine, clock%dt, clock%t, ierr=step_ierr)
             if (step_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
 
             ! Advance sea-ice physics when enabled.
-            call engine_step_ice(engine, cfg, dt, t_current, ierr=step_ierr)
+            call engine_step_ice(engine, cfg, clock%dt, clock%t, ierr=step_ierr)
             if (step_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
 
             ! Assemble surface forcing and advance diagnostics after the ice step.
-            call engine_step_finalize(engine, dt, t_current, ierr=step_ierr)
+            call engine_step_finalize(engine, clock%dt, clock%t, ierr=step_ierr)
             if (step_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
 
-            t_current = t_current + dt
-            n_steps = n_steps + 1
+            clock%t = clock%t + clock%dt
+            clock%step = clock%step + 1
 
             ! Write a per-rank restart at the requested cadence.
-            if (use_restart_output .and. t_current >= next_restart_time) then
+            if (use_restart_output .and. clock%t >= next_restart_time) then
                ! Drain a partial tracer window before checkpointing.
                call ocean_dyn_flush_tracer_window(grid, ocean_state%metrics, &
                                                   ocean_state%dyn, ocean_state%continuity, &
                                                   ocean_state%multilayer, bc=ocean_state%bc)
                restart_filename = output_rank_filename(trim(cfg%output_dir), "restart", mpi_info%rank)
                call ocean_state_restart_write(ocean_state, grid, decomp, &
-                                              trim(restart_filename), t_current, n_steps)
+                                              trim(restart_filename), clock%t, clock%step)
                next_restart_time = next_restart_time + cfg%restart_interval
             end if
 
-            if (cfg%status_interval > 0.0_wp .and. t_current >= next_status_time) then
-               ! Compute status collectively; print on the root rank.
-               call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                               ocean_state%multilayer, &
-                                               t_current, dt, n_steps, &
-                                               cfl_vanish_tol=cfl_vtol, &
-                                               heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                               ice_aice=ocean_state%ice%aice, &
-                                               ice_vice=ocean_state%ice%vice, &
-                                               compute_rank=mpi_info%compute_rank, &
-                                               budget_stage_weight= &
-                                               ocean_budget_stage_weight( &
-                                               ocean_state%dyn%split_scheme == &
-                                               SPLIT_SCHEME_PRED_CORR), &
-                                               reproducing_sums=cfg%ocean%diag%reproducing_sums)
-               call ice_cice_ledger_report(ocean_state, mpi_info%compute_rank)
-               ! Sum CFL truncations across ranks.
-               block
-                  real(wp) :: nt_l, nt_g
-                  nt_l = real(ocean_state%dyn%ntrunc_total, wp)
-                  call halo_allreduce_sum(nt_l, nt_g)
-                  if (mpi_info%is_coordinator()) then
-                     call print_status_line(n_steps, t_current, dt, &
-                                            real(wall_timer%get_elapsed_time(), wp), &
-                                            cfg%t_end)
-                     if (nint(nt_g) > ntrunc_last_report) then
-                        call logger%info("CFL truncations:  "// &
-                                         to_string(nint(nt_g) - ntrunc_last_report)// &
-                                         " this report ("//to_string(nint(nt_g))// &
-                                         " total)")
-                        ntrunc_last_report = nint(nt_g)
-                     end if
-                     ! Warn once if device memory grew beyond its baseline.
-                     call mem_log_device_growth("ocean status", quiet=.true.)
-                  end if
-               end block
-               ! Sum positive-definite limiter events across ranks.
-               block
-                  real(wp) :: nl_l, nl_g
-                  nl_l = real(ocean_state%continuity%n_limited_total, wp)
-                  call halo_allreduce_sum(nl_l, nl_g)
-                  if (mpi_info%is_coordinator()) then
-                     if (nint(nl_g, int64) > n_limited_last_report) then
-                        call logger%info("positive-definite limiter:  "// &
-                                         to_string(nint(nl_g, int64) - n_limited_last_report)// &
-                                         " faces limited this report ("//to_string(nint(nl_g, int64))// &
-                                         " total)")
-                        n_limited_last_report = nint(nl_g, int64)
-                     end if
-                  end if
-               end block
-               next_status_time = next_status_time + cfg%status_interval
-            else if (cfg%status_interval <= 0.0_wp .and. mod(n_steps, 100) == 0) then
-               ! Print periodic status collectively.
-               call ocean_console_stats_report(console_stats, grid, ocean_state%metrics, &
-                                               ocean_state%multilayer, &
-                                               t_current, dt, n_steps, &
-                                               cfl_vanish_tol=cfl_vtol, &
-                                               heat_budget_frazil=ocean_state%ice%heat_budget_frazil, &
-                                               ice_aice=ocean_state%ice%aice, &
-                                               ice_vice=ocean_state%ice%vice, &
-                                               compute_rank=mpi_info%compute_rank, &
-                                               budget_stage_weight= &
-                                               ocean_budget_stage_weight( &
-                                               ocean_state%dyn%split_scheme == &
-                                               SPLIT_SCHEME_PRED_CORR), &
-                                               reproducing_sums=cfg%ocean%diag%reproducing_sums)
-               call ice_cice_ledger_report(ocean_state, mpi_info%compute_rank)
-               ! Sum CFL truncations across ranks.
-               block
-                  real(wp) :: nt_l, nt_g
-                  nt_l = real(ocean_state%dyn%ntrunc_total, wp)
-                  call halo_allreduce_sum(nt_l, nt_g)
-                  if (mpi_info%is_coordinator()) then
-                     call print_status_line(n_steps, t_current, dt, &
-                                            real(wall_timer%get_elapsed_time(), wp), cfg%t_end)
-                     if (nint(nt_g) > ntrunc_last_report) then
-                        call logger%info("CFL truncations:  "// &
-                                         to_string(nint(nt_g) - ntrunc_last_report)// &
-                                         " this report ("//to_string(nint(nt_g))// &
-                                         " total)")
-                        ntrunc_last_report = nint(nt_g)
-                     end if
-                  end if
-               end block
-               ! Sum positive-definite limiter events across ranks.
-               block
-                  real(wp) :: nl_l, nl_g
-                  nl_l = real(ocean_state%continuity%n_limited_total, wp)
-                  call halo_allreduce_sum(nl_l, nl_g)
-                  if (mpi_info%is_coordinator()) then
-                     if (nint(nl_g, int64) > n_limited_last_report) then
-                        call logger%info("positive-definite limiter:  "// &
-                                         to_string(nint(nl_g, int64) - n_limited_last_report)// &
-                                         " faces limited this report ("//to_string(nint(nl_g, int64))// &
-                                         " total)")
-                        n_limited_last_report = nint(nl_g, int64)
-                     end if
-                  end if
-               end block
-            end if
+            if (console%due(clock)) call console%report(engine, clock)
          end do
          call profiler_stop("time_loop")
 
          if (mpi_info%is_coordinator()) then
-            wall_elapsed = wall_timer%get_elapsed_time()
+            wall_elapsed = clock%wall%get_elapsed_time()
             call logger%info("")
-            call logger%info("Solver complete: "//to_string(n_steps)//" steps in "// &
+            call logger%info("Solver complete: "//to_string(clock%step)//" steps in "// &
                              to_string(wall_elapsed)//" s")
-            call report_throughput(real(cfg%nx, wp)*real(cfg%ny, wp), n_steps, &
+            call report_throughput(real(cfg%nx, wp)*real(cfg%ny, wp), clock%step, &
                                    wall_elapsed, mpi_info%compute_size, mpi_info%compute_rank)
             ! Check device memory growth from lazy workspaces.
             call mem_log_device_growth("ocean end of run")
@@ -429,7 +305,7 @@ contains
          if (use_restart_output) then
             restart_filename = output_rank_filename(trim(cfg%output_dir), "restart", mpi_info%rank)
             call ocean_state_restart_write(ocean_state, grid, decomp, &
-                                           trim(restart_filename), t_current, n_steps)
+                                           trim(restart_filename), clock%t, clock%step)
          end if
 
          ! Unmap device state, then tear down I/O and engine resources.
@@ -438,10 +314,10 @@ contains
          call profiler_stop("ocean_exit_data")
 
          if (mpi_info%is_coordinator()) then
-            call wall_timer%stop()
-            call logger%info("Total steps: "//to_string(n_steps))
+            call clock%wall%stop()
+            call logger%info("Total steps: "//to_string(clock%step))
             call logger%info("Total wall time: "// &
-                             to_string(wall_timer%get_elapsed_time())//" s")
+                             to_string(clock%wall%get_elapsed_time())//" s")
          end if
 
          call profiler_start("xd_ocean_halo", nvtx_only=.true.)
@@ -460,25 +336,6 @@ contains
    end subroutine driver_run_ocean
 
    ! Private helper subroutines.
-
-   subroutine print_status_line(step, t, dt, wall, t_end)
-      !! Print status and estimated remaining time.
-      integer, intent(in) :: step
-      real(wp), intent(in) :: t, dt, wall, t_end
-
-      real(wp) :: remaining
-      character(len=256) :: line
-
-      if (t > 0.0_wp) then
-         remaining = wall*(t_end - t)/t
-      else
-         remaining = 0.0_wp
-      end if
-
-      write (line, "(I9,F14.2,F14.4,13X,F13.2,F15.2)") &
-         step, t, dt, wall, remaining
-      call logger%info("  "//trim(line))
-   end subroutine print_status_line
 
    subroutine configure_log_level(level_str)
       !! Set logger verbosity from string
