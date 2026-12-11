@@ -34,13 +34,23 @@ module rdb_ocean_min_thickness
    !! nz+1, nblk)` (slot inside the layer index; FORTRAN_STYLE.md), sized on first use by
    !! `min_thickness_workspace_ensure` and released by `min_thickness_workspace_cleanup`
    !! (engine teardown).  No compile-time bound on `nz`.
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
+#else
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp, WS_LANES
+#endif
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_remap_column, only: remap_column_ppm_l
    use rdb_array_utils, only: ws_balanced_nwork
 
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: ocean_apply_conservative_min_thickness

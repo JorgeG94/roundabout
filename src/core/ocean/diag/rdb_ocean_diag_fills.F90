@@ -10,8 +10,12 @@ module rdb_ocean_diag_fills
    !! `[ocean.ice] enable`; conditionally the ten `atm_*` prescribed-
    !! forcing passthroughs (tas/huss/uas/vas/psl/rlds/rsds/prra/prsn/cosz)
    !! when `[ocean.atm_forcing] enable`.
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, H_VANISHED, REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4
+#else
    use rdb_constants, only: wp, WS_LANES, H_VANISHED, &
                             REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4
+#endif
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
@@ -23,7 +27,11 @@ module rdb_ocean_diag_fills
                              DIAG_MISSING_VALUE
    use rdb_eos, only: eos_t, eos_density_point, TS_CONS_ABS
    use rdb_ocean_vcoord, only: invert_density_targets_l
+#ifdef LFORTRAN_PASSING
+   use rdb_remap_column, only: remap_column_l
+#else
    use rdb_remap_column, only: remap_column_l, REMAP_NSLOT
+#endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
@@ -32,6 +40,15 @@ module rdb_ocean_diag_fills
                                       CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, &
                                 CD_FHOCN, CD_FSWTHRU, CD_FRESH, CD_FSALT, CD_EVAP, CD_ALBSNI, CD_EVAPI, CD_EVAPS, CD_MELTS, CD_FSWDN
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: REMAP_NSLOT = 17
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_remap_column :: REMAP_NSLOT`.
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: fill_ssh, fill_temperature, fill_salinity

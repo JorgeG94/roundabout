@@ -5,8 +5,18 @@ module rdb_array_utils
    !! uses `lbound`/`ubound` so any lower bound works (e.g. `z_ref(0:nz,...)`).
    !! `ws_default_nwork(ncol)` is the worker count of a warp-blocked column
    !! workspace (`rdb_constants :: WS_LANES`).
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp
+#else
    use rdb_constants, only: wp, WS_LANES
+#endif
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: fill_gpu

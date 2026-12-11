@@ -47,8 +47,12 @@ module rdb_ocean_tidal_mixing
    !! surface, both exactly 0.  Layers are bottom-up (k=1 bed, k=nz surface); the exp-decay
    !! anchors at the bed and the sweep runs k=1 -> nz.  The per-layer `Kd_add(k)` is split 50/50
    !! across the layer's two bounding interfaces (divergence note D2).
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, GRAVITY, OMEGA_EARTH, H_VANISHED, H_DIV_EPS
+#else
    use rdb_constants, only: wp, GRAVITY, OMEGA_EARTH, &
                             H_VANISHED, H_DIV_EPS, WS_LANES
+#endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -57,6 +61,12 @@ module rdb_ocean_tidal_mixing
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: ocean_tidal_mixing_t
