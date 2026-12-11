@@ -1,0 +1,848 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_state_build_restart_registry &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_state_build_restart_registry
+      <small>Interface</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">121 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_state.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_state.f90.html'>rdb_ocean_state.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_state.html'>rdb_ocean_state</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_state_build_restart_registry</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+    <em>None</em>
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+      <h2>interface</h2>
+      
+      <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: interface~~ocean_state_build_restart_registry~~CallsGraph Pages: 1 -->
+<svg id="interfaceocean_state_build_restart_registryCallsGraph" width="641pt" height="186pt"
+ viewBox="0.00 0.00 641.00 186.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph" class="graph" transform="scale(0.599149 0.599149) rotate(0) translate(4 305.68)">
+<title>interface~~ocean_state_build_restart_registry~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-305.68 1065.85,-305.68 1065.85,4 -4,4"/>
+<!-- interface~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node1" class="node">
+<title>interface~ocean_state_build_restart_registry</title>
+<polygon fill="none" stroke="black" points="192.27,-163.27 0,-163.27 0,-139 192.27,-139 192.27,-163.27"/>
+<text xml:space="preserve" text-anchor="middle" x="96.13" y="-147.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_state_build_restart_registry</text>
+</g>
+<!-- proc~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node2" class="node">
+<title>proc~ocean_state_build_restart_registry</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node2"><a xlink:href="../proc/ocean_state_build_restart_registry.html" xlink:title="ocean_state_build_restart_registry">
+<polygon fill="#d9534f" stroke="#d9534f" points="420.54,-163.27 228.27,-163.27 228.27,-139 420.54,-139 420.54,-163.27"/>
+<text xml:space="preserve" text-anchor="middle" x="324.4" y="-147.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_build_restart_registry</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_state_build_restart_registry&#45;&gt;proc~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge1" class="edge">
+<title>interface~ocean_state_build_restart_registry&#45;&gt;proc~ocean_state_build_restart_registry</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M192.77,-151.13C200.72,-151.13 208.79,-151.13 216.81,-151.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.6,-154.64 226.6,-151.14 216.6,-147.64 216.6,-154.64"/>
+</g>
+<!-- proc~cice_state_register_restart -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node3" class="node">
+<title>proc~cice_state_register_restart</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node3"><a xlink:href="../proc/cice_state_register_restart.html" xlink:title="ice_cice_state_t%cice_state_register_restart">
+<polygon fill="#d9534f" stroke="#d9534f" points="699.81,-142.27 456.54,-142.27 456.54,-118 699.81,-118 699.81,-142.27"/>
+<text xml:space="preserve" text-anchor="middle" x="578.17" y="-126.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_state_t%cice_state_register_restart</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~cice_state_register_restart -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~cice_state_register_restart</title>
+<path fill="none" stroke="#ff0000" d="M420.95,-143.17C428.8,-142.51 436.81,-141.84 444.86,-141.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="445.07,-144.67 454.74,-140.35 444.49,-137.69 445.07,-144.67"/>
+</g>
+<!-- proc~register_full_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node4" class="node">
+<title>proc~register_full_3d</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node4"><a xlink:href="../proc/register_full_3d.html" xlink:title="register_full_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="624.43,-226.27 531.91,-226.27 531.91,-202 624.43,-202 624.43,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="578.17" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">register_full_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~register_full_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~register_full_3d</title>
+<path fill="none" stroke="#ff0000" d="M360.1,-163.69C386.32,-172.82 423.34,-184.97 456.54,-193.13 477.17,-198.21 500.08,-202.52 520.34,-205.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="519.69,-209.33 530.12,-207.48 520.81,-202.42 519.69,-209.33"/>
+</g>
+<!-- proc~register_full_3d_opt -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node5" class="node">
+<title>proc~register_full_3d_opt</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node5"><a xlink:href="../proc/register_full_3d_opt.html" xlink:title="register_full_3d_opt">
+<polygon fill="#d9534f" stroke="#d9534f" points="635.68,-184.27 520.66,-184.27 520.66,-160 635.68,-160 635.68,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="578.17" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">register_full_3d_opt</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~register_full_3d_opt -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~register_full_3d_opt</title>
+<path fill="none" stroke="#ff0000" d="M420.95,-159.1C450.28,-161.55 481.95,-164.19 509.06,-166.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="508.62,-169.93 518.87,-167.27 509.2,-162.95 508.62,-169.93"/>
+</g>
+<!-- proc~registry_clear -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node6" class="node">
+<title>proc~registry_clear</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node6"><a xlink:href="../proc/registry_clear.html" xlink:title="restart_registry_t%registry_clear">
+<polygon fill="#d9534f" stroke="#d9534f" points="669.06,-24.27 487.29,-24.27 487.29,0 669.06,0 669.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="578.17" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">restart_registry_t%registry_clear</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_clear -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_clear</title>
+<path fill="none" stroke="#ff0000" d="M335.89,-138.67C356.45,-115.08 404.61,-63.98 456.54,-38.13 464.52,-34.17 473.09,-30.8 481.84,-27.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="482.58,-31.38 491.15,-25.15 480.56,-24.68 482.58,-31.38"/>
+</g>
+<!-- proc~registry_register_2d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node7" class="node">
+<title>proc~registry_register_2d</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node7"><a xlink:href="../proc/registry_register_2d.html" xlink:title="restart_registry_t%registry_register_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="959.2,-64.27 745.18,-64.27 745.18,-40 959.2,-40 959.2,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="852.19" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">restart_registry_t%registry_register_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_register_2d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_register_2d</title>
+<path fill="none" stroke="#ff0000" d="M344.9,-138.54C369.72,-123.21 414.45,-97.92 456.54,-86.13 547.46,-60.67 654.37,-52.74 733.97,-50.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="733.57,-54.37 743.5,-50.67 733.43,-47.37 733.57,-54.37"/>
+</g>
+<!-- proc~registry_register_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node8" class="node">
+<title>proc~registry_register_3d</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node8"><a xlink:href="../proc/registry_register_3d.html" xlink:title="restart_registry_t%registry_register_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="959.2,-186.27 745.18,-186.27 745.18,-162 959.2,-162 959.2,-186.27"/>
+<text xml:space="preserve" text-anchor="middle" x="852.19" y="-170.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">restart_registry_t%registry_register_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_register_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_register_3d</title>
+<path fill="none" stroke="#ff0000" d="M338.99,-163.69C361.43,-183.47 408.54,-221.08 456.54,-235.13 560.3,-265.52 593.67,-255.72 699.81,-235.13 742.49,-226.86 788.38,-206.6 818.31,-191.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="819.52,-195 826.85,-187.35 816.35,-188.76 819.52,-195"/>
+</g>
+<!-- proc~registry_register_scalar -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node9" class="node">
+<title>proc~registry_register_scalar</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CallsGraph_node9"><a xlink:href="../proc/registry_register_scalar.html" xlink:title="restart_registry_t%registry_register_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="968.58,-106.27 735.81,-106.27 735.81,-82 968.58,-82 968.58,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="852.19" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">restart_registry_t%registry_register_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_register_scalar -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;proc~registry_register_scalar</title>
+<path fill="none" stroke="#ff0000" d="M356.33,-138.59C382.53,-128.61 421.34,-115.32 456.54,-109.13 545.04,-93.58 646.36,-90.02 724.18,-90.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="723.95,-93.75 733.97,-90.3 723.99,-86.75 723.95,-93.75"/>
+</g>
+<!-- to_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node10" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="1061.85,-147.27 1004.58,-147.27 1004.58,-123 1061.85,-123 1061.85,-147.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1033.21" y="-131.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_state_build_restart_registry&#45;&gt;to_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_state_build_restart_registry&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M335.28,-163.67C355.15,-187.75 402.68,-239.81 456.54,-259.13 672.41,-336.59 766.75,-304.06 968.58,-195.13 986.6,-185.41 1003.3,-169.28 1015.06,-156.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1017.49,-158.73 1021.38,-148.87 1012.2,-154.15 1017.49,-158.73"/>
+</g>
+<!-- proc~cice_state_register_restart&#45;&gt;proc~registry_register_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge10" class="edge">
+<title>proc~cice_state_register_restart&#45;&gt;proc~registry_register_3d</title>
+<path fill="none" stroke="#ff0000" d="M657.13,-142.74C689.85,-148.04 728.09,-154.22 761.94,-159.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="761.31,-163.14 771.74,-161.28 762.43,-156.23 761.31,-163.14"/>
+</g>
+<!-- proc~cice_state_register_restart&#45;&gt;proc~registry_register_scalar -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge11" class="edge">
+<title>proc~cice_state_register_restart&#45;&gt;proc~registry_register_scalar</title>
+<path fill="none" stroke="#ff0000" d="M674.31,-117.54C697.09,-114.53 721.56,-111.29 744.81,-108.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="745.15,-111.7 754.61,-106.92 744.24,-104.76 745.15,-111.7"/>
+</g>
+<!-- proc~cice_state_register_restart&#45;&gt;to_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge12" class="edge">
+<title>proc~cice_state_register_restart&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M700.28,-131.47C797.75,-132.55 928.73,-133.99 993.13,-134.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="992.81,-138.2 1002.84,-134.81 992.88,-131.2 992.81,-138.2"/>
+</g>
+<!-- proc~register_full_3d&#45;&gt;proc~registry_register_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge13" class="edge">
+<title>proc~register_full_3d&#45;&gt;proc~registry_register_3d</title>
+<path fill="none" stroke="#ffbf00" d="M624.71,-207.44C659.91,-202.26 709.9,-194.91 753.97,-188.43"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="754.45,-191.9 763.84,-186.98 753.43,-184.97 754.45,-191.9"/>
+</g>
+<!-- proc~register_full_3d_opt&#45;&gt;proc~registry_register_3d -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge14" class="edge">
+<title>proc~register_full_3d_opt&#45;&gt;proc~registry_register_3d</title>
+<path fill="none" stroke="#7fff00" d="M635.87,-172.55C664.2,-172.76 699.58,-173.02 733.43,-173.27"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="733.3,-176.77 743.32,-173.34 733.35,-169.77 733.3,-176.77"/>
+</g>
+<!-- proc~registry_register_2d&#45;&gt;to_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge16" class="edge">
+<title>proc~registry_register_2d&#45;&gt;to_string</title>
+<path fill="none" stroke="#00ffff" d="M950.31,-64.75C956.67,-67.1 962.82,-69.87 968.58,-73.13 989.68,-85.08 986.84,-97.6 1004.58,-114.13 1004.97,-114.49 1005.36,-114.85 1005.75,-115.21"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1003.45,-117.85 1013.37,-121.57 1007.94,-112.48 1003.45,-117.85"/>
+</g>
+<!-- error -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_node11" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="1060.21,-105.27 1006.21,-105.27 1006.21,-81 1060.21,-81 1060.21,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1033.21" y="-89.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~registry_register_2d&#45;&gt;error -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge15" class="edge">
+<title>proc~registry_register_2d&#45;&gt;error</title>
+<path fill="none" stroke="#00ffff" d="M930.13,-64.76C943.03,-67.27 956.23,-70.08 968.58,-73.13 977.18,-75.26 986.32,-77.9 994.91,-80.56"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="993.76,-83.87 1004.35,-83.56 995.89,-77.2 993.76,-83.87"/>
+</g>
+<!-- proc~registry_register_3d&#45;&gt;to_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge18" class="edge">
+<title>proc~registry_register_3d&#45;&gt;to_string</title>
+<path fill="none" stroke="#003fff" d="M910.82,-161.58C937.7,-155.72 968.99,-148.91 993.07,-143.66"/>
+<polygon fill="#003fff" stroke="#003fff" points="993.76,-147.09 1002.79,-141.55 992.27,-140.26 993.76,-147.09"/>
+</g>
+<!-- proc~registry_register_3d&#45;&gt;error -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge17" class="edge">
+<title>proc~registry_register_3d&#45;&gt;error</title>
+<path fill="none" stroke="#003fff" d="M880.77,-161.66C911.48,-147.76 961.27,-125.23 995.32,-109.83"/>
+<polygon fill="#003fff" stroke="#003fff" points="996.73,-113.03 1004.39,-105.72 993.84,-106.66 996.73,-113.03"/>
+</g>
+<!-- proc~registry_register_scalar&#45;&gt;to_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge20" class="edge">
+<title>proc~registry_register_scalar&#45;&gt;to_string</title>
+<path fill="none" stroke="#7f00ff" d="M909.56,-106.72C928.34,-110.94 949.37,-115.71 968.58,-120.13 976.55,-121.97 985.07,-123.96 993.21,-125.88"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="992.34,-129.27 1002.88,-128.16 993.95,-122.45 992.34,-129.27"/>
+</g>
+<!-- proc~registry_register_scalar&#45;&gt;error -->
+<g id="interface~~ocean_state_build_restart_registry~~CallsGraph_edge19" class="edge">
+<title>proc~registry_register_scalar&#45;&gt;error</title>
+<path fill="none" stroke="#7f00ff" d="M968.85,-93.49C977.98,-93.44 986.72,-93.39 994.63,-93.34"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="994.45,-96.85 1004.43,-93.29 994.41,-89.85 994.45,-96.85"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var paninterfaceocean_state_build_restart_registryCallsGraph = svgPanZoom('#interfaceocean_state_build_restart_registryCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: interface~~ocean_state_build_restart_registry~~CalledByGraph Pages: 1 -->
+<svg id="interfaceocean_state_build_restart_registryCalledByGraph" width="641pt" height="66pt"
+ viewBox="0.00 0.00 641.00 66.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph" class="graph" transform="scale(0.569085 0.569085) rotate(0) translate(4 112.27)">
+<title>interface~~ocean_state_build_restart_registry~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 1122.37,-112.27 1122.37,4 -4,4"/>
+<!-- interface~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node1" class="node">
+<title>interface~ocean_state_build_restart_registry</title>
+<polygon fill="none" stroke="black" points="1118.37,-67.27 926.1,-67.27 926.1,-43 1118.37,-43 1118.37,-67.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1022.24" y="-51.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_state_build_restart_registry</text>
+</g>
+<!-- proc~ocean_state_restart_read -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node2" class="node">
+<title>proc~ocean_state_restart_read</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node2"><a xlink:href="../proc/ocean_state_restart_read.html" xlink:title="ocean_state_restart_read">
+<polygon fill="#d9534f" stroke="#d9534f" points="860.1,-67.27 715.08,-67.27 715.08,-43 860.1,-43 860.1,-67.27"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-51.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_restart_read</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_restart_read&#45;&gt;interface~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_state_restart_read&#45;&gt;interface~ocean_state_build_restart_registry</title>
+<path fill="none" stroke="#ff0000" d="M860.29,-55.13C877.43,-55.13 896.09,-55.13 914.43,-55.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="914.28,-58.64 924.28,-55.14 914.28,-51.64 914.28,-58.64"/>
+</g>
+<!-- proc~ocean_state_restart_write -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node3" class="node">
+<title>proc~ocean_state_restart_write</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node3"><a xlink:href="../proc/ocean_state_restart_write.html" xlink:title="ocean_state_restart_write">
+<polygon fill="#d9534f" stroke="#d9534f" points="649.08,-108.27 501.81,-108.27 501.81,-84 649.08,-84 649.08,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_restart_write</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_restart_write&#45;&gt;interface~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge2" class="edge">
+<title>proc~ocean_state_restart_write&#45;&gt;interface~ocean_state_build_restart_registry</title>
+<path fill="none" stroke="#ff0000" d="M649.5,-93.45C713.18,-90.63 807.95,-85.31 890.1,-76.13 906.02,-74.36 922.95,-72 939.18,-69.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="939.45,-73 948.79,-68 938.37,-66.09 939.45,-73"/>
+</g>
+<!-- proc~ocean_state_restart_write_drop_field -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node4" class="node">
+<title>proc~ocean_state_restart_write_drop_field</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node4"><a xlink:href="../proc/ocean_state_restart_write_drop_field.html" xlink:title="ocean_state_restart_write_drop_field">
+<polygon fill="#d9534f" stroke="#d9534f" points="890.1,-25.27 685.08,-25.27 685.08,-1 890.1,-1 890.1,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_restart_write_drop_field</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_restart_write_drop_field&#45;&gt;interface~ocean_state_build_restart_registry -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge3" class="edge">
+<title>proc~ocean_state_restart_write_drop_field&#45;&gt;interface~ocean_state_build_restart_registry</title>
+<path fill="none" stroke="#ff0000" d="M858.39,-25.74C884.16,-30.39 913.57,-35.7 940.24,-40.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="939.53,-43.94 949.99,-42.27 940.77,-37.05 939.53,-43.94"/>
+</g>
+<!-- interface~ocean_state_restart_read -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node5" class="node">
+<title>interface~ocean_state_restart_read</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node5"><a xlink:href="../interface/ocean_state_restart_read.html" xlink:title="ocean_state_restart_read">
+<polygon fill="#a7506f" stroke="#a7506f" points="647.96,-66.27 502.94,-66.27 502.94,-42 647.96,-42 647.96,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_restart_read</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_state_restart_read&#45;&gt;proc~ocean_state_restart_read -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge4" class="edge">
+<title>interface~ocean_state_restart_read&#45;&gt;proc~ocean_state_restart_read</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M648.18,-54.48C666,-54.56 685.25,-54.65 703.56,-54.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="703.29,-58.24 713.31,-54.79 703.33,-51.24 703.29,-58.24"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node6" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node6"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.79,-108.27 225.27,-108.27 225.27,-84 329.79,-84 329.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~ocean_state_restart_write -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge5" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~ocean_state_restart_write</title>
+<path fill="none" stroke="#00ff00" d="M330.07,-96.13C374.1,-96.13 438.31,-96.13 489.86,-96.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="489.81,-99.64 499.81,-96.14 489.81,-92.64 489.81,-99.64"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node8" class="node">
+<title>proc~engine_setup</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node8"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="465.81,-66.27 383.04,-66.27 383.04,-42 465.81,-42 465.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="424.43" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_setup -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge9" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ffff" d="M322,-83.53C337.72,-78.98 355.61,-73.79 371.94,-69.06"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="372.87,-72.43 381.5,-66.29 370.92,-65.71 372.87,-72.43"/>
+</g>
+<!-- proc~driver_run -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node7" class="node">
+<title>proc~driver_run</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node7"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="119.14,-108.27 52.87,-108.27 52.87,-84 119.14,-84 119.14,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge7" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#00ffff" d="M119.59,-96.13C145.42,-96.13 182.28,-96.13 213.78,-96.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="213.61,-99.64 223.61,-96.14 213.61,-92.64 213.61,-99.64"/>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~ocean_state_restart_read -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge6" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~ocean_state_restart_read</title>
+<path fill="none" stroke="#ff0000" d="M466.15,-54.13C473.99,-54.13 482.48,-54.13 491.12,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="491.03,-57.64 501.03,-54.14 491.03,-50.64 491.03,-57.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node9" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node9"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.04,-66.27 208.02,-66.27 208.02,-42 347.04,-42 347.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge8" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ffff" d="M347.16,-54.13C355.22,-54.13 363.35,-54.13 371.14,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="371.13,-57.64 381.13,-54.14 371.13,-50.64 371.13,-57.64"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node10" class="node">
+<title>proc~driver_validate</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node10"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="323.04,-24.27 232.02,-24.27 232.02,0 323.04,0 323.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge10" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ffff" d="M322,-24.74C337.72,-29.29 355.61,-34.48 371.94,-39.21"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="370.92,-42.56 381.5,-41.98 372.87,-35.84 370.92,-42.56"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node11" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node11"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.14,-66.27 10.87,-66.27 10.87,-42 161.14,-42 161.14,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge11" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M161.64,-54.13C172.98,-54.13 184.73,-54.13 196.19,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.01,-57.64 206.01,-54.14 196.01,-50.64 196.01,-57.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_node12" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_interface~~ocean_state_build_restart_registry~~CalledByGraph_node12"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-24.27 0,-24.27 0,0 172.02,0 172.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="interface~~ocean_state_build_restart_registry~~CalledByGraph_edge12" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M143.87,-24.74C164.2,-29.24 187.32,-34.37 208.5,-39.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="207.71,-42.47 218.23,-41.22 209.22,-35.63 207.71,-42.47"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var paninterfaceocean_state_build_restart_registryCalledByGraph = svgPanZoom('#interfaceocean_state_build_restart_registryCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+      <h2>public module subroutine ocean_state_build_restart_registry(state, grid, reg)  
+    <a href="../proc/ocean_state_build_restart_registry.html"><button type="button" class="btn btn-info depwarn">Implementation &rarr;</button></a>
+</h2>
+
+    
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-state~14"></span>
+              type(<a href='../type/ocean_state_t.html'>ocean_state_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              target
+            </td>
+            <td>::</td>
+            <td><strong>state</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~54"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-reg~3"></span>
+              type(<a href='../type/restart_registry_t.html'>restart_registry_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>reg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h3>Description</h3>
+    <p>See submodule <a href="../module/rdb_ocean_state_restart.html">rdb_ocean_state_restart</a>.</p>
+    <br>
+
+ </div>
+</div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

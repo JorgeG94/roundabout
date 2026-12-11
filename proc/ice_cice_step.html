@@ -1,0 +1,1908 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_cice_step &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_cice_step
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">11 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_cice_hooks.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_cice_hooks.f90.html'>rdb_ice_cice_hooks.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_cice_hooks.html'>rdb_ice_cice_hooks</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_cice_step</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_cice_step.html#variable-res~15">res</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_cice_step.html#src">ice_cice_step</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ice_cice_step(dt, thermo_step, istep)  
+</h2>
+    
+
+    <p>One ice step.  A refusal or a stage failure stops the run with the stage named; a fatal cell error bit
+aborts through <code>ice_err_enforce</code> (first offender dumped) on EVERY rank: the summary is the combined one.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~142"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-thermo_step~4"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>thermo_step</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-istep~4"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>istep</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_cice_step~~CallsGraph Pages: 1 -->
+<svg id="procice_cice_stepCallsGraph" width="641pt" height="617pt"
+ viewBox="0.00 0.00 641.00 617.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_cice_step~~CallsGraph" class="graph" transform="scale(0.496845 0.496845) rotate(0) translate(4 1237.75)">
+<title>proc~~ice_cice_step~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1237.75 1286.14,-1237.75 1286.14,4 -4,4"/>
+<!-- proc~ice_cice_step -->
+<g id="proc~~ice_cice_step~~CallsGraph_node1" class="node">
+<title>proc~ice_cice_step</title>
+<polygon fill="none" stroke="black" points="82.02,-1022.27 0,-1022.27 0,-998 82.02,-998 82.02,-1022.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.01" y="-1006.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_cice_step</text>
+</g>
+<!-- error -->
+<g id="proc~~ice_cice_step~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="624.57,-1226.27 570.57,-1226.27 570.57,-1202 624.57,-1202 624.57,-1226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-1210.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~ice_cice_step&#45;&gt;error -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge1" class="edge">
+<title>proc~ice_cice_step&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M45,-1022.66C52.33,-1050.59 73.92,-1118.24 118.02,-1153.13 250.52,-1257.97 471.35,-1235.46 559.03,-1221.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="559.49,-1224.68 568.76,-1219.56 558.32,-1217.78 559.49,-1224.68"/>
+</g>
+<!-- proc~ice_cice_step_result -->
+<g id="proc~~ice_cice_step~~CallsGraph_node3" class="node">
+<title>proc~ice_cice_step_result</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node3"><a xlink:href="../proc/ice_cice_step_result.html" xlink:title="ice_cice_step_result">
+<polygon fill="#d9534f" stroke="#d9534f" points="234.54,-715.27 118.02,-715.27 118.02,-691 234.54,-691 234.54,-715.27"/>
+<text xml:space="preserve" text-anchor="middle" x="176.28" y="-699.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_step_result</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step&#45;&gt;proc~ice_cice_step_result -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge2" class="edge">
+<title>proc~ice_cice_step&#45;&gt;proc~ice_cice_step_result</title>
+<path fill="none" stroke="#ff0000" d="M47.4,-997.72C67.57,-951.25 138.83,-787.1 165.29,-726.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="168.45,-727.66 169.22,-717.09 162.03,-724.87 168.45,-727.66"/>
+</g>
+<!-- proc~ice_err_enforce -->
+<g id="proc~~ice_cice_step~~CallsGraph_node4" class="node">
+<title>proc~ice_err_enforce</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node4"><a xlink:href="../proc/ice_err_enforce.html" xlink:title="ice_err_enforce">
+<polygon fill="#d9534f" stroke="#d9534f" points="223.29,-1144.27 129.27,-1144.27 129.27,-1120 223.29,-1120 223.29,-1144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="176.28" y="-1128.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_enforce</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step&#45;&gt;proc~ice_err_enforce -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge3" class="edge">
+<title>proc~ice_cice_step&#45;&gt;proc~ice_err_enforce</title>
+<path fill="none" stroke="#ff0000" d="M55.77,-1022.73C78.93,-1043.94 125.89,-1086.92 153.55,-1112.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="150.94,-1114.6 160.68,-1118.77 155.66,-1109.43 150.94,-1114.6"/>
+</g>
+<!-- proc~ice_stage_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_node5" class="node">
+<title>proc~ice_stage_name</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node5"><a xlink:href="../proc/ice_stage_name.html" xlink:title="ice_stage_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="864.6,-1024.27 766.83,-1024.27 766.83,-1000 864.6,-1000 864.6,-1024.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-1008.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_stage_name</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step&#45;&gt;proc~ice_stage_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge4" class="edge">
+<title>proc~ice_cice_step&#45;&gt;proc~ice_stage_name</title>
+<path fill="none" stroke="#ff0000" d="M82.47,-1010.24C210.03,-1010.57 604.28,-1011.59 755.15,-1011.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="754.91,-1015.48 764.92,-1012.01 754.93,-1008.48 754.91,-1015.48"/>
+</g>
+<!-- to_string -->
+<g id="proc~~ice_cice_step~~CallsGraph_node6" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="204.91,-673.27 147.64,-673.27 147.64,-649 204.91,-649 204.91,-673.27"/>
+<text xml:space="preserve" text-anchor="middle" x="176.28" y="-657.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ice_cice_step&#45;&gt;to_string -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge5" class="edge">
+<title>proc~ice_cice_step&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M43.32,-997.62C49.22,-943.62 74.87,-730.98 118.02,-682.13 123.06,-676.43 129.78,-672.27 136.85,-669.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="137.59,-672.69 145.86,-666.07 135.27,-666.09 137.59,-672.69"/>
+</g>
+<!-- proc~ice_err_bind_comm -->
+<g id="proc~~ice_cice_step~~CallsGraph_node7" class="node">
+<title>proc~ice_err_bind_comm</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node7"><a xlink:href="../proc/ice_err_bind_comm.html" xlink:title="ice_err_bind_comm">
+<polygon fill="#d9534f" stroke="#d9534f" points="430.94,-117.27 315.17,-117.27 315.17,-93 430.94,-93 430.94,-117.27"/>
+<text xml:space="preserve" text-anchor="middle" x="373.05" y="-101.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_bind_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step_result&#45;&gt;proc~ice_err_bind_comm -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge6" class="edge">
+<title>proc~ice_cice_step_result&#45;&gt;proc~ice_err_bind_comm</title>
+<path fill="none" stroke="#cbff00" d="M225.62,-690.57C229.01,-688.22 232.06,-685.44 234.54,-682.13 306.01,-586.79 201.03,-243.92 270.54,-147.13 279.01,-135.35 291.41,-126.85 304.66,-120.74"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="305.6,-124.14 313.51,-117.09 302.93,-117.67 305.6,-124.14"/>
+</g>
+<!-- proc~ice_step_cice -->
+<g id="proc~~ice_cice_step~~CallsGraph_node10" class="node">
+<title>proc~ice_step_cice</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node10"><a xlink:href="../proc/ice_step_cice.html" xlink:title="ice_step_cice">
+<polygon fill="#d9534f" stroke="#d9534f" points="414.06,-736.27 332.04,-736.27 332.04,-712 414.06,-712 414.06,-736.27"/>
+<text xml:space="preserve" text-anchor="middle" x="373.05" y="-720.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step_result&#45;&gt;proc~ice_step_cice -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge7" class="edge">
+<title>proc~ice_cice_step_result&#45;&gt;proc~ice_step_cice</title>
+<path fill="none" stroke="#cbff00" d="M234.93,-709.35C261.99,-712.27 294,-715.72 320.29,-718.55"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="319.72,-722.01 330.04,-719.61 320.47,-715.05 319.72,-722.01"/>
+</g>
+<!-- proc~ice_transport_seam_bind_reductions -->
+<g id="proc~~ice_cice_step~~CallsGraph_node11" class="node">
+<title>proc~ice_transport_seam_bind_reductions</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node11"><a xlink:href="../proc/ice_transport_seam_bind_reductions.html" xlink:title="ice_transport_seam_bind_reductions">
+<polygon fill="#d9534f" stroke="#d9534f" points="475.56,-180.27 270.54,-180.27 270.54,-156 475.56,-156 475.56,-180.27"/>
+<text xml:space="preserve" text-anchor="middle" x="373.05" y="-164.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_transport_seam_bind_reductions</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step_result&#45;&gt;proc~ice_transport_seam_bind_reductions -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge8" class="edge">
+<title>proc~ice_cice_step_result&#45;&gt;proc~ice_transport_seam_bind_reductions</title>
+<path fill="none" stroke="#cbff00" d="M224.13,-690.53C227.98,-688.19 231.54,-685.42 234.54,-682.13 302.98,-607.23 355.21,-282.42 368.66,-191.73"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="372.1,-192.44 370.08,-182.03 365.17,-191.42 372.1,-192.44"/>
+</g>
+<!-- proc~ocean_halo_nranks -->
+<g id="proc~~ice_cice_step~~CallsGraph_node12" class="node">
+<title>proc~ocean_halo_nranks</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node12"><a xlink:href="../proc/ocean_halo_nranks.html" xlink:title="ocean_halo_nranks">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="430.19,-694.27 315.92,-694.27 315.92,-670 430.19,-670 430.19,-694.27"/>
+<text xml:space="preserve" text-anchor="middle" x="373.05" y="-678.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_nranks</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step_result&#45;&gt;proc~ocean_halo_nranks -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge9" class="edge">
+<title>proc~ice_cice_step_result&#45;&gt;proc~ocean_halo_nranks</title>
+<path fill="none" stroke="#cbff00" d="M234.93,-696.92C256.71,-694.57 281.7,-691.88 304.32,-689.44"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="304.49,-692.94 314.05,-688.39 303.74,-685.98 304.49,-692.94"/>
+</g>
+<!-- proc~ice_err_dump -->
+<g id="proc~~ice_cice_step~~CallsGraph_node8" class="node">
+<title>proc~ice_err_dump</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node8"><a xlink:href="../proc/ice_err_dump.html" xlink:title="ice_err_dump">
+<polygon fill="#d9534f" stroke="#d9534f" points="415.19,-1184.27 330.92,-1184.27 330.92,-1160 415.19,-1160 415.19,-1184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="373.05" y="-1168.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_dump</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_enforce&#45;&gt;proc~ice_err_dump -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge10" class="edge">
+<title>proc~ice_err_enforce&#45;&gt;proc~ice_err_dump</title>
+<path fill="none" stroke="#00ff66" d="M223.44,-1141.61C252.27,-1147.53 289.46,-1155.17 319.43,-1161.33"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="318.55,-1164.72 329.05,-1163.3 319.96,-1157.86 318.55,-1164.72"/>
+</g>
+<!-- proc~ice_err_is_fatal -->
+<g id="proc~~ice_cice_step~~CallsGraph_node9" class="node">
+<title>proc~ice_err_is_fatal</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node9"><a xlink:href="../proc/ice_err_is_fatal.html" xlink:title="ice_err_is_fatal">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="861.23,-1192.27 770.21,-1192.27 770.21,-1168 861.23,-1168 861.23,-1192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-1176.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_is_fatal</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_enforce&#45;&gt;proc~ice_err_is_fatal -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge11" class="edge">
+<title>proc~ice_err_enforce&#45;&gt;proc~ice_err_is_fatal</title>
+<path fill="none" stroke="#00ff66" d="M223.58,-1131.08C312.94,-1129.66 515.21,-1129.45 683.58,-1151.13 699.84,-1153.23 703.58,-1155.59 719.58,-1159.13 732.22,-1161.94 745.82,-1164.94 758.66,-1167.77"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="757.71,-1171.15 768.23,-1169.89 759.22,-1164.31 757.71,-1171.15"/>
+</g>
+<!-- proc~ice_err_set_combine -->
+<g id="proc~~ice_cice_step~~CallsGraph_node17" class="node">
+<title>proc~ice_err_set_combine</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node17"><a xlink:href="../proc/ice_err_set_combine.html" xlink:title="ice_err_set_combine">
+<polygon fill="#d9534f" stroke="#d9534f" points="658.08,-64.27 537.06,-64.27 537.06,-40 658.08,-40 658.08,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_set_combine</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_bind_comm&#45;&gt;proc~ice_err_set_combine -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge12" class="edge">
+<title>proc~ice_err_bind_comm&#45;&gt;proc~ice_err_set_combine</title>
+<path fill="none" stroke="#ff0000" d="M427.07,-92.51C458.71,-84.97 499.11,-75.35 532.53,-67.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="533.19,-70.83 542.1,-65.11 531.56,-64.02 533.19,-70.83"/>
+</g>
+<!-- proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~ice_cice_step~~CallsGraph_node27" class="node">
+<title>proc~ocean_halo_is_decomposed_x</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node27"><a xlink:href="../proc/ocean_halo_is_decomposed_x.html" xlink:title="ocean_halo_is_decomposed_x">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="683.58,-106.27 511.56,-106.27 511.56,-82 683.58,-82 683.58,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_decomposed_x</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_bind_comm&#45;&gt;proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge13" class="edge">
+<title>proc~ice_err_bind_comm&#45;&gt;proc~ocean_halo_is_decomposed_x</title>
+<path fill="none" stroke="#ff0000" d="M431.35,-102.3C452.27,-101.27 476.54,-100.07 499.94,-98.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="500,-102.41 509.82,-98.42 499.66,-95.42 500,-102.41"/>
+</g>
+<!-- proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~ice_cice_step~~CallsGraph_node28" class="node">
+<title>proc~ocean_halo_is_decomposed_y</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node28"><a xlink:href="../proc/ocean_halo_is_decomposed_y.html" xlink:title="ocean_halo_is_decomposed_y">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="683.58,-148.27 511.56,-148.27 511.56,-124 683.58,-124 683.58,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_decomposed_y</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_bind_comm&#45;&gt;proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge14" class="edge">
+<title>proc~ice_err_bind_comm&#45;&gt;proc~ocean_halo_is_decomposed_y</title>
+<path fill="none" stroke="#ff0000" d="M431.35,-113.12C452.27,-116.03 476.54,-119.41 499.94,-122.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="499.44,-126.14 509.83,-124.05 500.41,-119.2 499.44,-126.14"/>
+</g>
+<!-- proc~ice_err_dump&#45;&gt;error -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge15" class="edge">
+<title>proc~ice_err_dump&#45;&gt;error</title>
+<path fill="none" stroke="#ffff00" d="M415.64,-1179.99C456.77,-1187.75 519.15,-1199.52 558.87,-1207.02"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="558.21,-1210.46 568.69,-1208.87 559.51,-1203.58 558.21,-1210.46"/>
+</g>
+<!-- proc~ice_err_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_node16" class="node">
+<title>proc~ice_err_name</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node16"><a xlink:href="../proc/ice_err_name.html" xlink:title="ice_err_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="639.71,-1184.27 555.44,-1184.27 555.44,-1160 639.71,-1160 639.71,-1184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-1168.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_name</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_dump&#45;&gt;proc~ice_err_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge16" class="edge">
+<title>proc~ice_err_dump&#45;&gt;proc~ice_err_name</title>
+<path fill="none" stroke="#ffff00" d="M415.64,-1172.13C451.86,-1172.13 504.55,-1172.13 543.74,-1172.13"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="543.67,-1175.64 553.67,-1172.14 543.67,-1168.64 543.67,-1175.64"/>
+</g>
+<!-- proc~check_envelope -->
+<g id="proc~~ice_cice_step~~CallsGraph_node13" class="node">
+<title>proc~check_envelope</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node13"><a xlink:href="../proc/check_envelope.html" xlink:title="check_envelope">
+<polygon fill="#d9534f" stroke="#d9534f" points="646.46,-982.27 548.69,-982.27 548.69,-958 646.46,-958 646.46,-982.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-966.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_envelope</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~check_envelope -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge17" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~check_envelope</title>
+<path fill="none" stroke="#00ffff" d="M378.22,-736.51C391.43,-773.81 435.98,-886.14 511.56,-944.13 519.22,-950.01 528.2,-954.57 537.42,-958.1"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="536.24,-961.39 546.84,-961.3 538.5,-954.77 536.24,-961.39"/>
+</g>
+<!-- proc~enforce -->
+<g id="proc~~ice_cice_step~~CallsGraph_node14" class="node">
+<title>proc~enforce</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node14"><a xlink:href="../proc/enforce.html" xlink:title="enforce">
+<polygon fill="#d9534f" stroke="#d9534f" points="624.57,-1062.27 570.57,-1062.27 570.57,-1038 624.57,-1038 624.57,-1062.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-1046.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">enforce</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~enforce -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge18" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~enforce</title>
+<path fill="none" stroke="#00ffff" d="M378,-736.56C391.33,-777.03 438,-907.24 511.56,-991.13 525.92,-1007.51 545.74,-1021.6 562.63,-1031.91"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="560.47,-1034.7 570.86,-1036.76 564.02,-1028.67 560.47,-1034.7"/>
+</g>
+<!-- proc~ice_err_clear -->
+<g id="proc~~ice_cice_step~~CallsGraph_node15" class="node">
+<title>proc~ice_err_clear</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node15"><a xlink:href="../proc/ice_err_clear.html" xlink:title="ice_err_clear">
+<polygon fill="#d9534f" stroke="#d9534f" points="637.83,-854.27 557.31,-854.27 557.31,-830 637.83,-830 637.83,-854.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-838.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_clear</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_err_clear -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge19" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_err_clear</title>
+<path fill="none" stroke="#00ffff" d="M389.23,-736.49C413.67,-755.86 463.82,-793.47 511.56,-816.13 522.44,-821.3 534.59,-825.73 546.22,-829.4"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="545.13,-832.73 555.71,-832.25 547.14,-826.02 545.13,-832.73"/>
+</g>
+<!-- proc~ice_flux_zero -->
+<g id="proc~~ice_cice_step~~CallsGraph_node18" class="node">
+<title>proc~ice_flux_zero</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node18"><a xlink:href="../proc/ice_flux_zero.html" xlink:title="ice_flux_zero">
+<polygon fill="#d9534f" stroke="#d9534f" points="637.46,-358.27 557.69,-358.27 557.69,-334 637.46,-334 637.46,-358.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-342.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_flux_zero</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_flux_zero -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge20" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_flux_zero</title>
+<path fill="none" stroke="#00ffff" d="M414.46,-726.37C435.69,-725.24 460.38,-719.86 475.56,-703.13 576.47,-591.9 412.79,-480.28 511.56,-367.13 520.3,-357.13 532.98,-351.5 545.89,-348.44"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="546.51,-351.88 555.71,-346.63 545.25,-345 546.51,-351.88"/>
+</g>
+<!-- proc~ice_save_init -->
+<g id="proc~~ice_cice_step~~CallsGraph_node19" class="node">
+<title>proc~ice_save_init</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node19"><a xlink:href="../proc/ice_save_init.html" xlink:title="ice_save_init">
+<polygon fill="#d9534f" stroke="#d9534f" points="637.08,-232.27 558.06,-232.27 558.06,-208 637.08,-208 637.08,-232.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-216.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_save_init</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_save_init -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge21" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_save_init</title>
+<path fill="none" stroke="#00ffff" d="M414.4,-726.55C435.74,-725.5 460.57,-720.15 475.56,-703.13 543.64,-625.87 444.97,-319.68 511.56,-241.13 520.39,-230.72 533.5,-225.02 546.78,-222.02"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="547.16,-225.51 556.41,-220.35 545.96,-218.62 547.16,-225.51"/>
+</g>
+<!-- proc~ice_snap_thermo -->
+<g id="proc~~ice_cice_step~~CallsGraph_node20" class="node">
+<title>proc~ice_snap_thermo</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node20"><a xlink:href="../proc/ice_snap_thermo.html" xlink:title="ice_snap_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="648.71,-1104.27 546.44,-1104.27 546.44,-1080 648.71,-1080 648.71,-1104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-1088.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_snap_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_snap_thermo -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge22" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_snap_thermo</title>
+<path fill="none" stroke="#00ffff" d="M375.01,-736.54C379.58,-786.77 403.69,-976.94 511.56,-1071.13 518.32,-1077.04 526.49,-1081.34 535.05,-1084.46"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="534,-1087.8 544.59,-1087.37 536.05,-1081.1 534,-1087.8"/>
+</g>
+<!-- proc~ice_step_plan_build -->
+<g id="proc~~ice_cice_step~~CallsGraph_node21" class="node">
+<title>proc~ice_step_plan_build</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node21"><a xlink:href="../proc/ice_step_plan_build.html" xlink:title="ice_step_plan_build">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="655.08,-274.27 540.06,-274.27 540.06,-250 655.08,-250 655.08,-274.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-258.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_plan_build</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_step_plan_build -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge23" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_step_plan_build</title>
+<path fill="none" stroke="#00ffff" d="M414.35,-726.51C435.68,-725.44 460.5,-720.09 475.56,-703.13 537.76,-633.09 450.71,-354.35 511.56,-283.13 516.47,-277.39 522.68,-273.08 529.5,-269.87"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="530.34,-273.3 538.43,-266.46 527.84,-266.76 530.34,-273.3"/>
+</g>
+<!-- proc~ice_step_sw_therm1 -->
+<g id="proc~~ice_cice_step~~CallsGraph_node22" class="node">
+<title>proc~ice_step_sw_therm1</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node22"><a xlink:href="../proc/ice_step_sw_therm1.html" xlink:title="ice_step_sw_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="656.58,-562.27 538.56,-562.27 538.56,-538 656.58,-538 656.58,-562.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-546.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_sw_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_step_sw_therm1 -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge24" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_step_sw_therm1</title>
+<path fill="none" stroke="#00ffff" d="M414.47,-723.72C434.56,-721.67 458.18,-716.26 475.56,-703.13 503.16,-682.29 491.01,-661.96 511.56,-634.13 529.57,-609.75 554.71,-585.84 572.98,-569.81"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="574.9,-572.77 580.18,-563.59 570.33,-567.47 574.9,-572.77"/>
+</g>
+<!-- proc~ice_step_therm2 -->
+<g id="proc~~ice_cice_step~~CallsGraph_node23" class="node">
+<title>proc~ice_step_therm2</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node23"><a xlink:href="../proc/ice_step_therm2.html" xlink:title="ice_step_therm2">
+<polygon fill="#d9534f" stroke="#d9534f" points="647.21,-400.27 547.94,-400.27 547.94,-376 647.21,-376 647.21,-400.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-384.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_therm2</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_step_therm2 -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge25" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_step_therm2</title>
+<path fill="none" stroke="#00ffff" d="M414.36,-726.28C435.56,-725.12 460.26,-719.75 475.56,-703.13 564.74,-606.31 424.24,-507.65 511.56,-409.13 518.23,-401.61 527.12,-396.58 536.65,-393.24"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="537.45,-396.65 546.13,-390.57 535.55,-389.91 537.45,-396.65"/>
+</g>
+<!-- proc~ice_update_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_node24" class="node">
+<title>proc~ice_update_state</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node24"><a xlink:href="../proc/ice_update_state.html" xlink:title="ice_update_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="648.33,-316.27 546.81,-316.27 546.81,-292 648.33,-292 648.33,-316.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-300.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_update_state</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_update_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge26" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_update_state</title>
+<path fill="none" stroke="#00ffff" d="M414.54,-726.44C435.79,-725.33 460.48,-719.95 475.56,-703.13 531.89,-640.31 456.44,-389.03 511.56,-325.13 517.91,-317.77 526.4,-312.78 535.55,-309.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="536.46,-312.81 545.07,-306.63 534.49,-306.09 536.46,-312.81"/>
+</g>
+<!-- proc~note_exec -->
+<g id="proc~~ice_cice_step~~CallsGraph_node25" class="node">
+<title>proc~note_exec</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node25"><a xlink:href="../proc/note_exec.html" xlink:title="note_exec">
+<polygon fill="#d9534f" stroke="#d9534f" points="848.48,-940.27 782.96,-940.27 782.96,-916 848.48,-916 848.48,-940.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-924.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">note_exec</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~note_exec -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge27" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~note_exec</title>
+<path fill="none" stroke="#00ffff" d="M399.89,-736.66C427.15,-749.47 471.6,-769.29 511.56,-782.13 586.19,-806.13 623.55,-770.71 683.58,-821.13 715.31,-847.79 687.78,-880.57 719.58,-907.13 733.96,-919.14 753.7,-924.69 771.47,-927.12"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="770.98,-930.59 781.29,-928.15 771.7,-923.63 770.98,-930.59"/>
+</g>
+<!-- proc~refuse -->
+<g id="proc~~ice_cice_step~~CallsGraph_node29" class="node">
+<title>proc~refuse</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node29"><a xlink:href="../proc/refuse.html" xlink:title="refuse">
+<polygon fill="#d9534f" stroke="#d9534f" points="842.72,-982.27 788.72,-982.27 788.72,-958 842.72,-958 842.72,-982.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-966.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refuse</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~refuse -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge28" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~refuse</title>
+<path fill="none" stroke="#00ffff" d="M379.27,-736.66C394.23,-770.87 440.74,-866.29 511.56,-911.13 522.78,-918.24 698.13,-949.67 776.91,-963.53"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="776.29,-966.98 786.75,-965.26 777.5,-960.08 776.29,-966.98"/>
+</g>
+<!-- proc~run_hook -->
+<g id="proc~~ice_cice_step~~CallsGraph_node30" class="node">
+<title>proc~run_hook</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node30"><a xlink:href="../proc/run_hook.html" xlink:title="run_hook">
+<polygon fill="#d9534f" stroke="#d9534f" points="628.08,-902.27 567.06,-902.27 567.06,-878 628.08,-878 628.08,-902.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-886.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_hook</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~run_hook -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge29" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~run_hook</title>
+<path fill="none" stroke="#00ffff" d="M382.9,-736.5C402.81,-763.44 453.94,-827.88 511.56,-863.13 525.03,-871.38 541.26,-877.34 555.92,-881.53"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="554.72,-884.83 565.28,-884.01 556.51,-878.06 554.72,-884.83"/>
+</g>
+<!-- proc~seam_max_one -->
+<g id="proc~~ice_cice_step~~CallsGraph_node31" class="node">
+<title>proc~seam_max_one</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node31"><a xlink:href="../proc/seam_max_one.html" xlink:title="seam_max_one">
+<polygon fill="#d9534f" stroke="#d9534f" points="863.1,-898.27 768.33,-898.27 768.33,-874 863.1,-874 863.1,-898.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-882.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_max_one</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~seam_max_one -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge30" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~seam_max_one</title>
+<path fill="none" stroke="#00ffff" d="M414.52,-730.43C493.55,-743.02 662.56,-771.53 683.58,-788.13 713.22,-811.56 690.1,-841.52 719.58,-865.13 730.2,-873.64 743.55,-878.88 756.85,-882.06"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="755.98,-885.45 766.48,-883.97 757.35,-878.59 755.98,-885.45"/>
+</g>
+<!-- proc~tl_begin -->
+<g id="proc~~ice_cice_step~~CallsGraph_node32" class="node">
+<title>proc~tl_begin</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node32"><a xlink:href="../proc/tl_begin.html" xlink:title="ice_term_ledger_t%tl_begin">
+<polygon fill="#d9534f" stroke="#d9534f" points="676.83,-442.27 518.31,-442.27 518.31,-418 676.83,-418 676.83,-442.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-426.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_term_ledger_t%tl_begin</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~tl_begin -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge31" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~tl_begin</title>
+<path fill="none" stroke="#00ffff" d="M414.35,-725.75C435.27,-724.38 459.72,-718.98 475.56,-703.13 531.4,-647.29 476.73,-600.01 511.56,-529.13 526.81,-498.1 554.09,-468.88 573.64,-450.35"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="575.93,-453 580.89,-443.64 571.18,-447.86 575.93,-453"/>
+</g>
+<!-- proc~tl_end -->
+<g id="proc~~ice_cice_step~~CallsGraph_node33" class="node">
+<title>proc~tl_end</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node33"><a xlink:href="../proc/tl_end.html" xlink:title="ice_term_ledger_t%tl_end">
+<polygon fill="#d9534f" stroke="#d9534f" points="671.96,-736.27 523.19,-736.27 523.19,-712 671.96,-712 671.96,-736.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-720.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_term_ledger_t%tl_end</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~tl_end -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge32" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~tl_end</title>
+<path fill="none" stroke="#00ffff" d="M414.35,-724.13C441.46,-724.13 478.24,-724.13 511.65,-724.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="511.31,-727.64 521.31,-724.14 511.31,-720.64 511.31,-727.64"/>
+</g>
+<!-- proc~tl_probe -->
+<g id="proc~~ice_cice_step~~CallsGraph_node34" class="node">
+<title>proc~tl_probe</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node34"><a xlink:href="../proc/tl_probe.html" xlink:title="ice_term_ledger_t%tl_probe">
+<polygon fill="#d9534f" stroke="#d9534f" points="677.21,-667.27 517.94,-667.27 517.94,-643 677.21,-643 677.21,-667.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-651.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_term_ledger_t%tl_probe</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~tl_probe -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge33" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~tl_probe</title>
+<path fill="none" stroke="#00ffff" d="M414.47,-717.44C433.23,-713.91 455.73,-709.07 475.56,-703.13 504.1,-694.59 535.33,-682.12 558.92,-672.03"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="560,-675.38 567.79,-668.19 557.22,-668.95 560,-675.38"/>
+</g>
+<!-- proc~ocean_fold_is_distributed -->
+<g id="proc~~ice_cice_step~~CallsGraph_node26" class="node">
+<title>proc~ocean_fold_is_distributed</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node26"><a xlink:href="../proc/ocean_fold_is_distributed.html" xlink:title="ocean_fold_is_distributed">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="670.46,-190.27 524.69,-190.27 524.69,-166 670.46,-166 670.46,-190.27"/>
+<text xml:space="preserve" text-anchor="middle" x="597.57" y="-174.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_is_distributed</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_transport_seam_bind_reductions&#45;&gt;proc~ocean_fold_is_distributed -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge34" class="edge">
+<title>proc~ice_transport_seam_bind_reductions&#45;&gt;proc~ocean_fold_is_distributed</title>
+<path fill="none" stroke="#0000ff" d="M475.87,-172.71C488.27,-173.27 500.83,-173.83 512.92,-174.38"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="512.7,-177.87 522.84,-174.82 513.01,-170.88 512.7,-177.87"/>
+</g>
+<!-- proc~ice_transport_seam_bind_reductions&#45;&gt;proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge35" class="edge">
+<title>proc~ice_transport_seam_bind_reductions&#45;&gt;proc~ocean_halo_is_decomposed_x</title>
+<path fill="none" stroke="#0000ff" d="M403.44,-155.57C431.03,-144.07 473.61,-127.08 511.56,-115.13 517.69,-113.2 524.12,-111.34 530.57,-109.57"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="531.18,-113.03 539.95,-107.08 529.39,-106.26 531.18,-113.03"/>
+</g>
+<!-- proc~ice_transport_seam_bind_reductions&#45;&gt;proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge36" class="edge">
+<title>proc~ice_transport_seam_bind_reductions&#45;&gt;proc~ocean_halo_is_decomposed_y</title>
+<path fill="none" stroke="#0000ff" d="M461.68,-155.53C474.28,-153.72 487.31,-151.85 500.08,-150.01"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="500.31,-153.51 509.71,-148.63 499.31,-146.59 500.31,-153.51"/>
+</g>
+<!-- proc~check_envelope&#45;&gt;proc~ice_stage_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge38" class="edge">
+<title>proc~check_envelope&#45;&gt;proc~ice_stage_name</title>
+<path fill="none" stroke="#ff0000" d="M646.81,-979.51C678.89,-985.74 721.24,-993.97 755.39,-1000.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="754.65,-1004.03 765.14,-1002.5 755.99,-997.16 754.65,-1004.03"/>
+</g>
+<!-- proc~check_envelope&#45;&gt;proc~refuse -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge39" class="edge">
+<title>proc~check_envelope&#45;&gt;proc~refuse</title>
+<path fill="none" stroke="#ff0000" d="M646.81,-970.13C686.04,-970.13 740.64,-970.13 776.8,-970.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="776.79,-973.64 786.79,-970.14 776.79,-966.64 776.79,-973.64"/>
+</g>
+<!-- proc~ice_slots_agree -->
+<g id="proc~~ice_cice_step~~CallsGraph_node49" class="node">
+<title>proc~ice_slots_agree</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node49"><a xlink:href="../proc/ice_slots_agree.html" xlink:title="ice_slots_agree">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="861.98,-1066.27 769.46,-1066.27 769.46,-1042 861.98,-1042 861.98,-1066.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-1050.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_slots_agree</text>
+</a>
+</g>
+</g>
+<!-- proc~check_envelope&#45;&gt;proc~ice_slots_agree -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge37" class="edge">
+<title>proc~check_envelope&#45;&gt;proc~ice_slots_agree</title>
+<path fill="none" stroke="#ff0000" d="M618.38,-982.53C641.75,-996.66 682.18,-1019.54 719.58,-1033.13 731.75,-1037.56 745.15,-1041.22 757.96,-1044.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="757.02,-1047.54 767.54,-1046.26 758.51,-1040.71 757.02,-1047.54"/>
+</g>
+<!-- proc~enforce&#45;&gt;proc~ice_stage_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge42" class="edge">
+<title>proc~enforce&#45;&gt;proc~ice_stage_name</title>
+<path fill="none" stroke="#ff4500" d="M624.64,-1045.55C656.8,-1039.9 712.46,-1030.11 755.26,-1022.59"/>
+<polygon fill="#ff4500" stroke="#ff4500" points="755.67,-1026.07 764.91,-1020.89 754.46,-1019.18 755.67,-1026.07"/>
+</g>
+<!-- proc~enforce&#45;&gt;proc~ice_err_is_fatal -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge40" class="edge">
+<title>proc~enforce&#45;&gt;proc~ice_err_is_fatal</title>
+<path fill="none" stroke="#ff4500" d="M624.8,-1050.56C643.22,-1052.18 667.36,-1057.12 683.58,-1071.13 715.56,-1098.75 687.26,-1131.92 719.58,-1159.13 730.61,-1168.42 744.83,-1173.85 758.91,-1176.96"/>
+<polygon fill="#ff4500" stroke="#ff4500" points="758.15,-1180.38 768.61,-1178.72 759.4,-1173.49 758.15,-1180.38"/>
+</g>
+<!-- proc~enforce&#45;&gt;proc~refuse -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge43" class="edge">
+<title>proc~enforce&#45;&gt;proc~refuse</title>
+<path fill="none" stroke="#ff4500" d="M620.2,-1037.64C643.9,-1024.42 683.39,-1003.75 719.58,-991.13 738.18,-984.65 759.55,-979.72 777.32,-976.27"/>
+<polygon fill="#ff4500" stroke="#ff4500" points="777.73,-979.75 786.92,-974.49 776.45,-972.87 777.73,-979.75"/>
+</g>
+<!-- proc~ice_err_reduce -->
+<g id="proc~~ice_cice_step~~CallsGraph_node43" class="node">
+<title>proc~ice_err_reduce</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node43"><a xlink:href="../proc/ice_err_reduce.html" xlink:title="ice_err_reduce">
+<polygon fill="#d9534f" stroke="#d9534f" points="860.85,-1108.27 770.58,-1108.27 770.58,-1084 860.85,-1084 860.85,-1108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-1092.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_reduce</text>
+</a>
+</g>
+</g>
+<!-- proc~enforce&#45;&gt;proc~ice_err_reduce -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge41" class="edge">
+<title>proc~enforce&#45;&gt;proc~ice_err_reduce</title>
+<path fill="none" stroke="#ff4500" d="M624.64,-1055.68C657.73,-1062.72 715.69,-1075.06 758.93,-1084.26"/>
+<polygon fill="#ff4500" stroke="#ff4500" points="758.15,-1087.68 768.66,-1086.33 759.61,-1080.83 758.15,-1087.68"/>
+</g>
+<!-- proc~ice_flux_zero_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node44" class="node">
+<title>proc~ice_flux_zero_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node44"><a xlink:href="../proc/ice_flux_zero_impl.html" xlink:title="ice_flux_zero_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="869.85,-150.27 761.58,-150.27 761.58,-126 869.85,-126 869.85,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_flux_zero_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_flux_zero&#45;&gt;proc~ice_flux_zero_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge44" class="edge">
+<title>proc~ice_flux_zero&#45;&gt;proc~ice_flux_zero_impl</title>
+<path fill="none" stroke="#a2ff00" d="M637.74,-345.27C653.96,-342.89 671.71,-337.35 683.58,-325.13 736.19,-271 666.3,-212.61 719.58,-159.13 727.9,-150.78 738.75,-145.42 750.13,-142.04"/>
+<polygon fill="#a2ff00" stroke="#a2ff00" points="750.77,-145.49 759.66,-139.73 749.12,-138.68 750.77,-145.49"/>
+</g>
+<!-- proc~ice_save_init_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node48" class="node">
+<title>proc~ice_save_init_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node48"><a xlink:href="../proc/ice_save_init_impl.html" xlink:title="ice_save_init_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="869.48,-24.27 761.96,-24.27 761.96,0 869.48,0 869.48,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_save_init_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_save_init&#45;&gt;proc~ice_save_init_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge45" class="edge">
+<title>proc~ice_save_init&#45;&gt;proc~ice_save_init_impl</title>
+<path fill="none" stroke="#5cff00" d="M637.31,-219.33C653.64,-216.99 671.61,-211.45 683.58,-199.13 736.19,-145 666.3,-86.61 719.58,-33.13 727.99,-24.69 738.98,-19.3 750.5,-15.93"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="751.24,-19.35 760.15,-13.63 749.62,-12.54 751.24,-19.35"/>
+</g>
+<!-- proc~ice_snap_thermo&#45;&gt;proc~ice_slots_agree -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge46" class="edge">
+<title>proc~ice_snap_thermo&#45;&gt;proc~ice_slots_agree</title>
+<path fill="none" stroke="#17ff00" d="M648.97,-1083.27C681.59,-1077.54 724.11,-1070.06 757.92,-1064.12"/>
+<polygon fill="#17ff00" stroke="#17ff00" points="758.29,-1067.61 767.53,-1062.43 757.08,-1060.71 758.29,-1067.61"/>
+</g>
+<!-- proc~ice_snap_thermo_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node50" class="node">
+<title>proc~ice_snap_thermo_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node50"><a xlink:href="../proc/ice_snap_thermo_impl.html" xlink:title="ice_snap_thermo_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="881.1,-1150.27 750.33,-1150.27 750.33,-1126 881.1,-1126 881.1,-1150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-1134.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_snap_thermo_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_snap_thermo&#45;&gt;proc~ice_snap_thermo_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge47" class="edge">
+<title>proc~ice_snap_thermo&#45;&gt;proc~ice_snap_thermo_impl</title>
+<path fill="none" stroke="#17ff00" d="M648.97,-1102.86C677.3,-1108.89 713.11,-1116.51 744.19,-1123.13"/>
+<polygon fill="#17ff00" stroke="#17ff00" points="743.41,-1126.54 753.92,-1125.2 744.87,-1119.69 743.41,-1126.54"/>
+</g>
+<!-- proc~hooks_installed -->
+<g id="proc~~ice_cice_step~~CallsGraph_node41" class="node">
+<title>proc~hooks_installed</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node41"><a xlink:href="../proc/hooks_installed.html" xlink:title="ice_step_hooks_t%hooks_installed">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="911.85,-66.27 719.58,-66.27 719.58,-42 911.85,-42 911.85,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_hooks_t%hooks_installed</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_plan_build&#45;&gt;proc~hooks_installed -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge48" class="edge">
+<title>proc~ice_step_plan_build&#45;&gt;proc~hooks_installed</title>
+<path fill="none" stroke="#00ff2e" d="M655.37,-257.35C665.89,-254.08 675.95,-248.98 683.58,-241.13 736.19,-187 666.3,-128.61 719.58,-75.13 720.08,-74.63 720.6,-74.13 721.12,-73.65"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="723.21,-76.46 729.06,-67.63 718.98,-70.88 723.21,-76.46"/>
+</g>
+<!-- proc~ice_step_radiation -->
+<g id="proc~~ice_cice_step~~CallsGraph_node51" class="node">
+<title>proc~ice_step_radiation</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node51"><a xlink:href="../proc/ice_step_radiation.html" xlink:title="ice_step_radiation">
+<polygon fill="#d9534f" stroke="#d9534f" points="869.85,-562.27 761.58,-562.27 761.58,-538 869.85,-538 869.85,-562.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-546.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_radiation</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_radiation -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge49" class="edge">
+<title>proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_radiation</title>
+<path fill="none" stroke="#00ff73" d="M657.06,-550.13C685.76,-550.13 720.41,-550.13 749.91,-550.13"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="749.85,-553.64 759.85,-550.14 749.85,-546.64 749.85,-553.64"/>
+</g>
+<!-- proc~ice_step_therm1 -->
+<g id="proc~~ice_cice_step~~CallsGraph_node52" class="node">
+<title>proc~ice_step_therm1</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node52"><a xlink:href="../proc/ice_step_therm1.html" xlink:title="ice_step_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="865.35,-520.27 766.08,-520.27 766.08,-496 865.35,-496 865.35,-520.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-504.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_therm1 -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge50" class="edge">
+<title>proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_therm1</title>
+<path fill="none" stroke="#00ff73" d="M657.06,-538.77C687.35,-532.88 724.27,-525.71 754.76,-519.78"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="755.05,-523.29 764.2,-517.95 753.72,-516.42 755.05,-523.29"/>
+</g>
+<!-- proc~ice_sw_thru_merge_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node53" class="node">
+<title>proc~ice_sw_thru_merge_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node53"><a xlink:href="../proc/ice_sw_thru_merge_impl.html" xlink:title="ice_sw_thru_merge_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="886.73,-318.27 744.71,-318.27 744.71,-294 886.73,-294 886.73,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_sw_thru_merge_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_sw_therm1&#45;&gt;proc~ice_sw_thru_merge_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge51" class="edge">
+<title>proc~ice_step_sw_therm1&#45;&gt;proc~ice_sw_thru_merge_impl</title>
+<path fill="none" stroke="#00ff73" d="M612.41,-537.75C631.16,-520.23 664.5,-486.4 683.58,-451.13 710.89,-400.66 677.7,-366.37 719.58,-327.13 723.87,-323.12 728.74,-319.81 733.97,-317.08"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="735.24,-320.34 743,-313.13 732.43,-313.93 735.24,-320.34"/>
+</g>
+<!-- proc~ice_sw_wiring_workspace_ensure -->
+<g id="proc~~ice_cice_step~~CallsGraph_node54" class="node">
+<title>proc~ice_sw_wiring_workspace_ensure</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node54"><a xlink:href="../proc/ice_sw_wiring_workspace_ensure.html" xlink:title="ice_sw_wiring_workspace_ensure">
+<polygon fill="#d9534f" stroke="#d9534f" points="909.23,-604.27 722.21,-604.27 722.21,-580 909.23,-580 909.23,-604.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-588.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_sw_wiring_workspace_ensure</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_sw_therm1&#45;&gt;proc~ice_sw_wiring_workspace_ensure -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge52" class="edge">
+<title>proc~ice_step_sw_therm1&#45;&gt;proc~ice_sw_wiring_workspace_ensure</title>
+<path fill="none" stroke="#00ff73" d="M657.06,-561.5C682.11,-566.37 711.7,-572.12 738.44,-577.31"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="737.74,-580.74 748.22,-579.21 739.07,-573.87 737.74,-580.74"/>
+</g>
+<!-- proc~flag_all -->
+<g id="proc~~ice_cice_step~~CallsGraph_node40" class="node">
+<title>proc~flag_all</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node40"><a xlink:href="../proc/flag_all.html" xlink:title="flag_all">
+<polygon fill="#d9534f" stroke="#d9534f" points="842.72,-192.27 788.72,-192.27 788.72,-168 842.72,-168 842.72,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">flag_all</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm2&#45;&gt;proc~flag_all -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge53" class="edge">
+<title>proc~ice_step_therm2&#45;&gt;proc~flag_all</title>
+<path fill="none" stroke="#00ffb9" d="M647.42,-385.47C660.71,-382.46 674.04,-376.95 683.58,-367.13 736.19,-313 666.3,-254.61 719.58,-201.13 734.48,-186.18 757.46,-180.82 777.11,-179.25"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="777.16,-182.75 786.99,-178.78 776.84,-175.75 777.16,-182.75"/>
+</g>
+<!-- proc~therm2_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node58" class="node">
+<title>proc~therm2_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node58"><a xlink:href="../proc/therm2_impl.html" xlink:title="therm2_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="855.23,-360.27 776.21,-360.27 776.21,-336 855.23,-336 855.23,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">therm2_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm2&#45;&gt;proc~therm2_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge54" class="edge">
+<title>proc~ice_step_therm2&#45;&gt;proc~therm2_impl</title>
+<path fill="none" stroke="#00ffb9" d="M647.62,-379.06C682.68,-372.57 729.71,-363.87 764.94,-357.35"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="765.25,-360.85 774.44,-355.59 763.97,-353.97 765.25,-360.85"/>
+</g>
+<!-- proc~ice_aggregate_state_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node42" class="node">
+<title>proc~ice_aggregate_state_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node42"><a xlink:href="../proc/ice_aggregate_state_impl.html" xlink:title="ice_aggregate_state_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="889.35,-108.27 742.08,-108.27 742.08,-84 889.35,-84 889.35,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_aggregate_state_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_update_state&#45;&gt;proc~ice_aggregate_state_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge55" class="edge">
+<title>proc~ice_update_state&#45;&gt;proc~ice_aggregate_state_impl</title>
+<path fill="none" stroke="#00ffff" d="M648.75,-301.16C661.59,-298.08 674.36,-292.62 683.58,-283.13 736.19,-229 666.3,-170.61 719.58,-117.13 723.17,-113.53 727.23,-110.49 731.59,-107.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="732.79,-111.23 740.23,-103.68 729.71,-104.94 732.79,-111.23"/>
+</g>
+<!-- proc~run_hook&#45;&gt;proc~ice_stage_name -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge56" class="edge">
+<title>proc~run_hook&#45;&gt;proc~ice_stage_name</title>
+<path fill="none" stroke="#a200ff" d="M619.58,-902.59C637.49,-913.69 663.45,-930.96 683.58,-949.13 701.83,-965.61 698.49,-978.5 719.58,-991.13 730.47,-997.66 743.14,-1002.16 755.62,-1005.27"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="754.5,-1008.6 765.01,-1007.33 756,-1001.76 754.5,-1008.6"/>
+</g>
+<!-- proc~run_hook&#45;&gt;proc~note_exec -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge57" class="edge">
+<title>proc~run_hook&#45;&gt;proc~note_exec</title>
+<path fill="none" stroke="#a200ff" d="M628.17,-895.34C665.24,-901.86 729.03,-913.07 771.54,-920.54"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="770.71,-923.95 781.17,-922.24 771.93,-917.06 770.71,-923.95"/>
+</g>
+<!-- proc~run_hook&#45;&gt;proc~refuse -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge58" class="edge">
+<title>proc~run_hook&#45;&gt;proc~refuse</title>
+<path fill="none" stroke="#a200ff" d="M628.21,-895.78C645.18,-899.83 666.43,-906.33 683.58,-916.13 702.42,-926.91 700.32,-939.12 719.58,-949.13 737.31,-958.35 758.93,-963.54 777.08,-966.44"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="776.54,-969.9 786.93,-967.84 777.52,-962.97 776.54,-969.9"/>
+</g>
+<!-- proc~run_hook&#45;&gt;proc~seam_max_one -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge59" class="edge">
+<title>proc~run_hook&#45;&gt;proc~seam_max_one</title>
+<path fill="none" stroke="#a200ff" d="M628.17,-889.59C661.14,-888.98 715.26,-887.98 756.74,-887.21"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="756.63,-890.71 766.56,-887.03 756.5,-883.71 756.63,-890.71"/>
+</g>
+<!-- proc~seam_min_one -->
+<g id="proc~~ice_cice_step~~CallsGraph_node55" class="node">
+<title>proc~seam_min_one</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node55"><a xlink:href="../proc/seam_min_one.html" xlink:title="seam_min_one">
+<polygon fill="#d9534f" stroke="#d9534f" points="1078.25,-898.27 986.48,-898.27 986.48,-874 1078.25,-874 1078.25,-898.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-882.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_min_one</text>
+</a>
+</g>
+</g>
+<!-- proc~seam_max_one&#45;&gt;proc~seam_min_one -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge60" class="edge">
+<title>proc~seam_max_one&#45;&gt;proc~seam_min_one</title>
+<path fill="none" stroke="#e700ff" d="M863.55,-886.13C896.25,-886.13 940.06,-886.13 974.72,-886.13"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="974.58,-889.64 984.58,-886.14 974.58,-882.64 974.58,-889.64"/>
+</g>
+<!-- proc~efp_sum_prod -->
+<g id="proc~~ice_cice_step~~CallsGraph_node35" class="node">
+<title>proc~efp_sum_prod</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node35"><a xlink:href="../proc/efp_sum_prod.html" xlink:title="efp_sum_prod">
+<polygon fill="#d9534f" stroke="#d9534f" points="1075.25,-442.27 989.48,-442.27 989.48,-418 1075.25,-418 1075.25,-442.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-426.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_sum_prod</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_begin&#45;&gt;proc~efp_sum_prod -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge61" class="edge">
+<title>proc~tl_begin&#45;&gt;proc~efp_sum_prod</title>
+<path fill="none" stroke="#ff00d0" d="M677.2,-430.13C764.35,-430.13 902.55,-430.13 977.96,-430.13"/>
+<polygon fill="#ff00d0" stroke="#ff00d0" points="977.55,-433.64 987.55,-430.14 977.55,-426.64 977.55,-433.64"/>
+</g>
+<!-- proc~fill_prod -->
+<g id="proc~~ice_cice_step~~CallsGraph_node38" class="node">
+<title>proc~fill_prod</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node38"><a xlink:href="../proc/fill_prod.html" xlink:title="fill_prod">
+<polygon fill="#d9534f" stroke="#d9534f" points="842.72,-276.27 788.72,-276.27 788.72,-252 842.72,-252 842.72,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_prod</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_begin&#45;&gt;proc~fill_prod -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge62" class="edge">
+<title>proc~tl_begin&#45;&gt;proc~fill_prod</title>
+<path fill="none" stroke="#ff00d0" d="M672.27,-417.55C676.36,-415.18 680.18,-412.4 683.58,-409.13 724.97,-369.38 677.7,-324.37 719.58,-285.13 734.88,-270.8 757.68,-265.42 777.11,-263.69"/>
+<polygon fill="#ff00d0" stroke="#ff00d0" points="777.09,-267.2 786.88,-263.13 776.69,-260.21 777.09,-267.2"/>
+</g>
+<!-- proc~fill_snow_reset -->
+<g id="proc~~ice_cice_step~~CallsGraph_node39" class="node">
+<title>proc~fill_snow_reset</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node39"><a xlink:href="../proc/fill_snow_reset.html" xlink:title="fill_snow_reset">
+<polygon fill="#d9534f" stroke="#d9534f" points="859.73,-234.27 771.71,-234.27 771.71,-210 859.73,-210 859.73,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_snow_reset</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_begin&#45;&gt;proc~fill_snow_reset -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge63" class="edge">
+<title>proc~tl_begin&#45;&gt;proc~fill_snow_reset</title>
+<path fill="none" stroke="#ff00d0" d="M672.92,-417.58C676.8,-415.2 680.4,-412.41 683.58,-409.13 736.19,-355 666.3,-296.61 719.58,-243.13 730.33,-232.35 745.29,-226.55 760.16,-223.57"/>
+<polygon fill="#ff00d0" stroke="#ff00d0" points="760.62,-227.04 769.96,-222.03 759.54,-220.12 760.62,-227.04"/>
+</g>
+<!-- proc~ice_lt_ix_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_node47" class="node">
+<title>proc~ice_lt_ix_state</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node47"><a xlink:href="../proc/ice_lt_ix_state.html" xlink:title="ice_lt_ix_state">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="858.23,-688.27 773.21,-688.27 773.21,-664 858.23,-664 858.23,-688.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-672.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_lt_ix_state</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_begin&#45;&gt;proc~ice_lt_ix_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge64" class="edge">
+<title>proc~tl_begin&#45;&gt;proc~ice_lt_ix_state</title>
+<path fill="none" stroke="#ff00d0" d="M612.43,-442.51C631.21,-460.02 664.57,-493.83 683.58,-529.13 711.19,-580.42 677.16,-615.23 719.58,-655.13 730.98,-665.86 746.57,-671.58 761.83,-674.5"/>
+<polygon fill="#ff00d0" stroke="#ff00d0" points="760.91,-677.9 771.32,-675.94 761.96,-670.98 760.91,-677.9"/>
+</g>
+<!-- proc~state_totals -->
+<g id="proc~~ice_cice_step~~CallsGraph_node57" class="node">
+<title>proc~state_totals</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node57"><a xlink:href="../proc/state_totals.html" xlink:title="state_totals">
+<polygon fill="#d9534f" stroke="#d9534f" points="851.85,-402.27 779.58,-402.27 779.58,-378 851.85,-378 851.85,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">state_totals</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_begin&#45;&gt;proc~state_totals -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge65" class="edge">
+<title>proc~tl_begin&#45;&gt;proc~state_totals</title>
+<path fill="none" stroke="#ff00d0" d="M666.66,-417.53C699.65,-411.43 738.43,-404.25 768.02,-398.78"/>
+<polygon fill="#ff00d0" stroke="#ff00d0" points="768.6,-402.23 777.8,-396.97 767.33,-395.35 768.6,-402.23"/>
+</g>
+<!-- proc~efp_to_real -->
+<g id="proc~~ice_cice_step~~CallsGraph_node36" class="node">
+<title>proc~efp_to_real</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node36"><a xlink:href="../proc/efp_to_real.html" xlink:title="efp_to_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="850.73,-814.27 780.71,-814.27 780.71,-790 850.73,-790 850.73,-814.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-798.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_to_real</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_end&#45;&gt;proc~efp_to_real -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge66" class="edge">
+<title>proc~tl_end&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#ff008b" d="M651.66,-736.66C662.56,-740.24 673.71,-744.7 683.58,-750.13 702.07,-760.33 700.7,-771.68 719.58,-781.13 734.94,-788.82 753.09,-793.72 769.39,-796.82"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="768.39,-800.2 778.84,-798.44 769.57,-793.3 768.39,-800.2"/>
+</g>
+<!-- proc~ice_lt_ix_clip -->
+<g id="proc~~ice_cice_step~~CallsGraph_node45" class="node">
+<title>proc~ice_lt_ix_clip</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node45"><a xlink:href="../proc/ice_lt_ix_clip.html" xlink:title="ice_lt_ix_clip">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="854.48,-856.27 776.96,-856.27 776.96,-832 854.48,-832 854.48,-856.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-840.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_lt_ix_clip</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_end&#45;&gt;proc~ice_lt_ix_clip -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge67" class="edge">
+<title>proc~tl_end&#45;&gt;proc~ice_lt_ix_clip</title>
+<path fill="none" stroke="#ff008b" d="M661.1,-736.69C669.22,-740.14 677,-744.54 683.58,-750.13 711.14,-773.57 691.11,-800.81 719.58,-823.13 732.54,-833.3 749.4,-838.77 765.33,-841.64"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="764.79,-845.1 775.19,-843.09 765.8,-838.18 764.79,-845.1"/>
+</g>
+<!-- proc~ice_lt_ix_flux -->
+<g id="proc~~ice_cice_step~~CallsGraph_node46" class="node">
+<title>proc~ice_lt_ix_flux</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node46"><a xlink:href="../proc/ice_lt_ix_flux.html" xlink:title="ice_lt_ix_flux">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="854.85,-730.27 776.58,-730.27 776.58,-706 854.85,-706 854.85,-730.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-714.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_lt_ix_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_end&#45;&gt;proc~ice_lt_ix_flux -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge68" class="edge">
+<title>proc~tl_end&#45;&gt;proc~ice_lt_ix_flux</title>
+<path fill="none" stroke="#ff008b" d="M672.35,-722.09C702.85,-721.24 737.41,-720.28 764.84,-719.52"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="764.72,-723.02 774.62,-719.25 764.52,-716.03 764.72,-723.02"/>
+</g>
+<!-- proc~tl_end&#45;&gt;proc~ice_lt_ix_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge69" class="edge">
+<title>proc~tl_end&#45;&gt;proc~ice_lt_ix_state</title>
+<path fill="none" stroke="#ff008b" d="M654.9,-711.54C675.27,-706.99 698.46,-701.82 719.58,-697.13 733.39,-694.07 748.33,-690.77 762.19,-687.71"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="762.54,-691.21 771.55,-685.64 761.04,-684.38 762.54,-691.21"/>
+</g>
+<!-- proc~seam_sum_efp -->
+<g id="proc~~ice_cice_step~~CallsGraph_node56" class="node">
+<title>proc~seam_sum_efp</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node56"><a xlink:href="../proc/seam_sum_efp.html" xlink:title="seam_sum_efp">
+<polygon fill="#d9534f" stroke="#d9534f" points="861.23,-772.27 770.21,-772.27 770.21,-748 861.23,-748 861.23,-772.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-756.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_sum_efp</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_end&#45;&gt;proc~seam_sum_efp -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge70" class="edge">
+<title>proc~tl_end&#45;&gt;proc~seam_sum_efp</title>
+<path fill="none" stroke="#ff008b" d="M672.35,-736.42C700.58,-741.13 732.29,-746.41 758.61,-750.79"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="757.98,-754.23 768.42,-752.42 759.13,-747.33 757.98,-754.23"/>
+</g>
+<!-- proc~tl_probe&#45;&gt;proc~efp_sum_prod -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge71" class="edge">
+<title>proc~tl_probe&#45;&gt;proc~efp_sum_prod</title>
+<path fill="none" stroke="#ff0045" d="M614.51,-642.66C633.11,-627.44 663.84,-600.11 683.58,-571.13 706.45,-537.57 687.83,-512.46 719.58,-487.13 739.51,-471.24 893.91,-448.49 977.69,-437.14"/>
+<polygon fill="#ff0045" stroke="#ff0045" points="978.08,-440.62 987.53,-435.82 977.15,-433.68 978.08,-440.62"/>
+</g>
+<!-- proc~fill_atm -->
+<g id="proc~~ice_cice_step~~CallsGraph_node37" class="node">
+<title>proc~fill_atm</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node37"><a xlink:href="../proc/fill_atm.html" xlink:title="fill_atm">
+<polygon fill="#d9534f" stroke="#d9534f" points="842.72,-646.27 788.72,-646.27 788.72,-622 842.72,-622 842.72,-646.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-630.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_atm</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_probe&#45;&gt;proc~fill_atm -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge72" class="edge">
+<title>proc~tl_probe&#45;&gt;proc~fill_atm</title>
+<path fill="none" stroke="#ff0045" d="M677.52,-647.46C711.45,-644.17 749.52,-640.47 776.93,-637.81"/>
+<polygon fill="#ff0045" stroke="#ff0045" points="777.24,-641.29 786.85,-636.84 776.56,-634.33 777.24,-641.29"/>
+</g>
+<!-- proc~tl_probe&#45;&gt;proc~ice_lt_ix_flux -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge73" class="edge">
+<title>proc~tl_probe&#45;&gt;proc~ice_lt_ix_flux</title>
+<path fill="none" stroke="#ff0045" d="M631.37,-667.68C655.52,-676.64 689.3,-688.57 719.58,-697.13 734.37,-701.32 750.64,-705.18 765.48,-708.41"/>
+<polygon fill="#ff0045" stroke="#ff0045" points="764.51,-711.79 775.02,-710.45 765.97,-704.94 764.51,-711.79"/>
+</g>
+<!-- proc~tl_probe&#45;&gt;proc~ice_lt_ix_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge74" class="edge">
+<title>proc~tl_probe&#45;&gt;proc~ice_lt_ix_state</title>
+<path fill="none" stroke="#ff0045" d="M677.52,-662.81C705.55,-665.53 736.4,-668.53 761.74,-670.99"/>
+<polygon fill="#ff0045" stroke="#ff0045" points="761.16,-674.45 771.45,-671.93 761.84,-667.48 761.16,-674.45"/>
+</g>
+<!-- proc~tl_probe&#45;&gt;proc~state_totals -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge75" class="edge">
+<title>proc~tl_probe&#45;&gt;proc~state_totals</title>
+<path fill="none" stroke="#ff0045" d="M615.39,-642.75C634.55,-627.8 665.51,-600.94 683.58,-571.13 711.78,-524.61 687.15,-497.82 719.58,-454.13 734.16,-434.49 756.67,-418.96 776.14,-408.11"/>
+<polygon fill="#ff0045" stroke="#ff0045" points="777.75,-411.22 784.93,-403.44 774.46,-405.04 777.75,-411.22"/>
+</g>
+<!-- proc~efp_carry -->
+<g id="proc~~ice_cice_step~~CallsGraph_node61" class="node">
+<title>proc~efp_carry</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node61"><a xlink:href="../proc/efp_carry.html" xlink:title="efp_carry">
+<polygon fill="#d9534f" stroke="#d9534f" points="1248.39,-484.27 1186.62,-484.27 1186.62,-460 1248.39,-460 1248.39,-484.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1217.51" y="-468.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_carry</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_sum_prod&#45;&gt;proc~efp_carry -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge76" class="edge">
+<title>proc~efp_sum_prod&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#ff0000" d="M1075.38,-439.77C1105.44,-446.66 1145.69,-455.9 1175.51,-462.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1174.39,-466.07 1184.92,-464.89 1175.95,-459.24 1174.39,-466.07"/>
+</g>
+<!-- proc~efp_decompose_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node62" class="node">
+<title>proc~efp_decompose_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node62"><a xlink:href="../proc/efp_decompose_impl.html" xlink:title="efp_decompose_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1279.89,-442.27 1155.12,-442.27 1155.12,-418 1279.89,-418 1279.89,-442.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1217.51" y="-426.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_decompose_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_sum_prod&#45;&gt;proc~efp_decompose_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge77" class="edge">
+<title>proc~efp_sum_prod&#45;&gt;proc~efp_decompose_impl</title>
+<path fill="none" stroke="#ff0000" d="M1075.38,-430.13C1095.62,-430.13 1120.48,-430.13 1143.66,-430.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1143.37,-433.64 1153.37,-430.14 1143.37,-426.64 1143.37,-433.64"/>
+</g>
+<!-- proc~efp_summands_guard -->
+<g id="proc~~ice_cice_step~~CallsGraph_node64" class="node">
+<title>proc~efp_summands_guard</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node64"><a xlink:href="../proc/efp_summands_guard.html" xlink:title="efp_summands_guard">
+<polygon fill="#d9534f" stroke="#d9534f" points="1282.14,-400.27 1152.87,-400.27 1152.87,-376 1282.14,-376 1282.14,-400.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1217.51" y="-384.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_summands_guard</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_sum_prod&#45;&gt;proc~efp_summands_guard -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge78" class="edge">
+<title>proc~efp_sum_prod&#45;&gt;proc~efp_summands_guard</title>
+<path fill="none" stroke="#ff0000" d="M1075.38,-420.5C1097.64,-415.39 1125.49,-409.01 1150.56,-403.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1151.04,-406.74 1160,-401.09 1149.48,-399.92 1151.04,-406.74"/>
+</g>
+<!-- proc~efp_regularize -->
+<g id="proc~~ice_cice_step~~CallsGraph_node63" class="node">
+<title>proc~efp_regularize</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node63"><a xlink:href="../proc/efp_regularize.html" xlink:title="efp_regularize">
+<polygon fill="#d9534f" stroke="#d9534f" points="1076,-814.27 988.73,-814.27 988.73,-790 1076,-790 1076,-814.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-798.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_regularize</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_to_real&#45;&gt;proc~efp_regularize -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge79" class="edge">
+<title>proc~efp_to_real&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#ff3f00" d="M851.2,-802.13C885.18,-802.13 937.59,-802.13 977.14,-802.13"/>
+<polygon fill="#ff3f00" stroke="#ff3f00" points="976.94,-805.64 986.94,-802.14 976.94,-798.64 976.94,-805.64"/>
+</g>
+<!-- local -->
+<g id="proc~~ice_cice_step~~CallsGraph_node59" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="1059.36,-150.27 1005.36,-150.27 1005.36,-126 1059.36,-126 1059.36,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~fill_snow_reset&#45;&gt;local -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge80" class="edge">
+<title>proc~fill_snow_reset&#45;&gt;local</title>
+<path fill="none" stroke="#ffff00" d="M860.04,-215.12C876.54,-211.79 895.33,-207.19 911.85,-201.13 944.08,-189.33 978.52,-170.43 1002.1,-156.41"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="1003.77,-159.49 1010.52,-151.33 1000.15,-153.5 1003.77,-159.49"/>
+</g>
+<!-- proc~ice_aggregate_state_impl&#45;&gt;local -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge81" class="edge">
+<title>proc~ice_aggregate_state_impl&#45;&gt;local</title>
+<path fill="none" stroke="#3fff00" d="M881.12,-108.74C917.91,-115.94 962.76,-124.71 993.83,-130.79"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="993.04,-134.2 1003.53,-132.69 994.39,-127.33 993.04,-134.2"/>
+</g>
+<!-- proc~combine_across_ranks -->
+<g id="proc~~ice_cice_step~~CallsGraph_node60" class="node">
+<title>proc~combine_across_ranks</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node60"><a xlink:href="../proc/combine_across_ranks.html" xlink:title="combine_across_ranks">
+<polygon fill="#d9534f" stroke="#d9534f" points="1098.12,-1045.27 966.6,-1045.27 966.6,-1021 1098.12,-1021 1098.12,-1045.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-1029.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">combine_across_ranks</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_reduce&#45;&gt;proc~combine_across_ranks -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge82" class="edge">
+<title>proc~ice_err_reduce&#45;&gt;proc~combine_across_ranks</title>
+<path fill="none" stroke="#00ff00" d="M861.13,-1089.3C877.42,-1086.03 895.78,-1081.42 911.85,-1075.13 929.1,-1068.39 930.7,-1061.13 947.85,-1054.13 952.41,-1052.27 957.18,-1050.55 962.03,-1048.94"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="962.76,-1052.38 971.28,-1046.09 960.7,-1045.69 962.76,-1052.38"/>
+</g>
+<!-- proc~fetch_word -->
+<g id="proc~~ice_cice_step~~CallsGraph_node65" class="node">
+<title>proc~fetch_word</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node65"><a xlink:href="../proc/fetch_word.html" xlink:title="fetch_word">
+<polygon fill="#d9534f" stroke="#d9534f" points="1067.37,-1171.27 997.35,-1171.27 997.35,-1147 1067.37,-1147 1067.37,-1171.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-1155.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fetch_word</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_reduce&#45;&gt;proc~fetch_word -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge83" class="edge">
+<title>proc~ice_err_reduce&#45;&gt;proc~fetch_word</title>
+<path fill="none" stroke="#00ff00" d="M861.13,-1102.97C877.42,-1106.24 895.78,-1110.85 911.85,-1117.13 929.1,-1123.88 930.7,-1131.14 947.85,-1138.13 959.83,-1143.02 973.25,-1147 985.76,-1150.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="984.93,-1153.53 995.47,-1152.42 986.54,-1146.72 984.93,-1153.53"/>
+</g>
+<!-- proc~reduce_count4 -->
+<g id="proc~~ice_cice_step~~CallsGraph_node78" class="node">
+<title>proc~reduce_count4</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node78"><a xlink:href="../proc/reduce_count4.html" xlink:title="reduce_count4">
+<polygon fill="#d9534f" stroke="#d9534f" points="1077.5,-1129.27 987.23,-1129.27 987.23,-1105 1077.5,-1105 1077.5,-1129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-1113.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce_count4</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_reduce&#45;&gt;proc~reduce_count4 -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge84" class="edge">
+<title>proc~ice_err_reduce&#45;&gt;proc~reduce_count4</title>
+<path fill="none" stroke="#00ff00" d="M861.19,-1100.49C894.43,-1103.74 940.09,-1108.21 975.75,-1111.69"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="975.14,-1115.15 985.44,-1112.64 975.82,-1108.18 975.14,-1115.15"/>
+</g>
+<!-- proc~reduce_mask_first -->
+<g id="proc~~ice_cice_step~~CallsGraph_node79" class="node">
+<title>proc~reduce_mask_first</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node79"><a xlink:href="../proc/reduce_mask_first.html" xlink:title="reduce_mask_first">
+<polygon fill="#d9534f" stroke="#d9534f" points="1086.12,-1087.27 978.6,-1087.27 978.6,-1063 1086.12,-1063 1086.12,-1087.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-1071.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce_mask_first</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_reduce&#45;&gt;proc~reduce_mask_first -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge85" class="edge">
+<title>proc~ice_err_reduce&#45;&gt;proc~reduce_mask_first</title>
+<path fill="none" stroke="#00ff00" d="M861.19,-1091.78C891.75,-1088.79 932.81,-1084.78 966.93,-1081.44"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="967.1,-1084.94 976.71,-1080.48 966.42,-1077.97 967.1,-1084.94"/>
+</g>
+<!-- proc~ice_flux_zero_impl&#45;&gt;local -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge86" class="edge">
+<title>proc~ice_flux_zero_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff3f" d="M870.33,-138.13C908.76,-138.13 959.57,-138.13 993.75,-138.13"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="993.59,-141.64 1003.59,-138.14 993.59,-134.64 993.59,-141.64"/>
+</g>
+<!-- proc~ice_save_init_impl&#45;&gt;local -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge87" class="edge">
+<title>proc~ice_save_init_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00bfff" d="M869.69,-18.92C883.88,-22.03 898.87,-26.56 911.85,-33.13 953.36,-54.17 991.99,-92.99 1013.56,-117.08"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="1010.74,-119.18 1019.96,-124.39 1016,-114.56 1010.74,-119.18"/>
+</g>
+<!-- proc~ice_radiation_aggregate_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node69" class="node">
+<title>proc~ice_radiation_aggregate_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node69"><a xlink:href="../proc/ice_radiation_aggregate_impl.html" xlink:title="ice_radiation_aggregate_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1116.87,-694.27 947.85,-694.27 947.85,-670 1116.87,-670 1116.87,-694.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-678.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_radiation_aggregate_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_radiation&#45;&gt;proc~ice_radiation_aggregate_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge88" class="edge">
+<title>proc~ice_step_radiation&#45;&gt;proc~ice_radiation_aggregate_impl</title>
+<path fill="none" stroke="#0000ff" d="M870.2,-552.75C885.04,-555.76 900.24,-561.28 911.85,-571.13 944.7,-599.01 915.41,-632.78 947.85,-661.13 948.81,-661.97 949.79,-662.78 950.8,-663.55"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="948.91,-666.49 959.23,-668.89 952.66,-660.58 948.91,-666.49"/>
+</g>
+<!-- proc~ice_step_radiation_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node70" class="node">
+<title>proc~ice_step_radiation_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node70"><a xlink:href="../proc/ice_step_radiation_impl.html" xlink:title="ice_step_radiation_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1100.75,-652.27 963.98,-652.27 963.98,-628 1100.75,-628 1100.75,-652.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-636.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_radiation_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_radiation&#45;&gt;proc~ice_step_radiation_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge89" class="edge">
+<title>proc~ice_step_radiation&#45;&gt;proc~ice_step_radiation_impl</title>
+<path fill="none" stroke="#0000ff" d="M870.18,-555.09C884.53,-558.19 899.48,-563.17 911.85,-571.13 934.27,-585.58 925.64,-604.37 947.85,-619.13 949.72,-620.38 951.65,-621.54 953.64,-622.64"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="952.07,-625.77 962.6,-626.93 955.09,-619.46 952.07,-625.77"/>
+</g>
+<!-- proc~ice_basal_heat_step -->
+<g id="proc~~ice_cice_step~~CallsGraph_node67" class="node">
+<title>proc~ice_basal_heat_step</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node67"><a xlink:href="../proc/ice_basal_heat_step.html" xlink:title="ice_basal_heat_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="1091.37,-526.27 973.35,-526.27 973.35,-502 1091.37,-502 1091.37,-526.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-510.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_basal_heat_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_basal_heat_step -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge90" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_basal_heat_step</title>
+<path fill="none" stroke="#3f00ff" d="M865.69,-509.5C894.12,-510.3 930.4,-511.31 961.76,-512.19"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="961.46,-515.68 971.55,-512.46 961.65,-508.69 961.46,-515.68"/>
+</g>
+<!-- proc~ice_flux_merge_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node68" class="node">
+<title>proc~ice_flux_merge_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node68"><a xlink:href="../proc/ice_flux_merge_impl.html" xlink:title="ice_flux_merge_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1092.87,-484.27 971.85,-484.27 971.85,-460 1092.87,-460 1092.87,-484.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-468.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_flux_merge_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_flux_merge_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge91" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_flux_merge_impl</title>
+<path fill="none" stroke="#3f00ff" d="M865.69,-499.92C893.68,-495.23 929.28,-489.26 960.3,-484.05"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="960.72,-487.53 970,-482.43 959.56,-480.63 960.72,-487.53"/>
+</g>
+<!-- proc~ice_therm1_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node72" class="node">
+<title>proc~ice_therm1_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node72"><a xlink:href="../proc/ice_therm1_impl.html" xlink:title="ice_therm1_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1082.37,-610.27 982.35,-610.27 982.35,-586 1082.37,-586 1082.37,-610.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-594.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm1_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_therm1_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge92" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_therm1_impl</title>
+<path fill="none" stroke="#3f00ff" d="M865.75,-512.19C881.41,-515.19 898.2,-520.34 911.85,-529.13 934.27,-543.58 925.64,-562.37 947.85,-577.13 954.95,-581.85 963.03,-585.51 971.3,-588.35"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="970.18,-591.67 980.76,-591.19 972.19,-584.96 970.18,-591.67"/>
+</g>
+<!-- proc~ice_therm1_merge_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_node73" class="node">
+<title>proc~ice_therm1_merge_impl</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node73"><a xlink:href="../proc/ice_therm1_merge_impl.html" xlink:title="ice_therm1_merge_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1102.62,-568.27 962.1,-568.27 962.1,-544 1102.62,-544 1102.62,-568.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-552.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm1_merge_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_therm1_merge_impl -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge93" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_therm1_merge_impl</title>
+<path fill="none" stroke="#3f00ff" d="M865.61,-518.88C880.46,-522.16 896.83,-525.78 911.85,-529.13 928.96,-532.96 947.45,-537.12 964.65,-541"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="963.74,-544.38 974.26,-543.18 965.28,-537.56 963.74,-544.38"/>
+</g>
+<!-- proc~ice_sw_thru_merge_impl&#45;&gt;local -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge94" class="edge">
+<title>proc~ice_sw_thru_merge_impl&#45;&gt;local</title>
+<path fill="none" stroke="#7f00ff" d="M886.87,-298.83C895.94,-295.63 904.58,-291.21 911.85,-285.13 943.65,-258.57 922.18,-231.66 947.85,-199.13 961.52,-181.82 981.31,-167.07 998.19,-156.42"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="999.7,-159.59 1006.43,-151.41 996.07,-153.61 999.7,-159.59"/>
+</g>
+<!-- proc~ice_sw_wiring_cleanup -->
+<g id="proc~~ice_cice_step~~CallsGraph_node71" class="node">
+<title>proc~ice_sw_wiring_cleanup</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node71"><a xlink:href="../proc/ice_sw_wiring_cleanup.html" xlink:title="ice_sw_wiring_cleanup">
+<polygon fill="#d9534f" stroke="#d9534f" points="1098.12,-736.27 966.6,-736.27 966.6,-712 1098.12,-712 1098.12,-736.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-720.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_sw_wiring_cleanup</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_sw_wiring_workspace_ensure&#45;&gt;proc~ice_sw_wiring_cleanup -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge95" class="edge">
+<title>proc~ice_sw_wiring_workspace_ensure&#45;&gt;proc~ice_sw_wiring_cleanup</title>
+<path fill="none" stroke="#bf00ff" d="M899.19,-604.66C903.71,-607.05 907.98,-609.85 911.85,-613.13 944.7,-641.01 915.41,-674.78 947.85,-703.13 950.47,-705.42 953.3,-707.47 956.28,-709.3"/>
+<polygon fill="#bf00ff" stroke="#bf00ff" points="954.42,-712.27 964.91,-713.73 957.62,-706.05 954.42,-712.27"/>
+</g>
+<!-- proc~state_totals&#45;&gt;proc~efp_sum_prod -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge96" class="edge">
+<title>proc~state_totals&#45;&gt;proc~efp_sum_prod</title>
+<path fill="none" stroke="#ff007f" d="M852.16,-396.74C886.41,-403.12 938.72,-412.87 978,-420.19"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="977.27,-423.61 987.74,-422.01 978.55,-416.73 977.27,-423.61"/>
+</g>
+<!-- proc~fill_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_node66" class="node">
+<title>proc~fill_state</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node66"><a xlink:href="../proc/fill_state.html" xlink:title="fill_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1060.25,-400.27 1004.48,-400.27 1004.48,-376 1060.25,-376 1060.25,-400.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-384.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_state</text>
+</a>
+</g>
+</g>
+<!-- proc~state_totals&#45;&gt;proc~fill_state -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge97" class="edge">
+<title>proc~state_totals&#45;&gt;proc~fill_state</title>
+<path fill="none" stroke="#ff007f" d="M852.16,-389.8C890.87,-389.44 952.68,-388.87 992.64,-388.5"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="992.57,-392 1002.53,-388.4 992.5,-385 992.57,-392"/>
+</g>
+<!-- proc~ice_therm2_cleanup_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_node74" class="node">
+<title>proc~ice_therm2_cleanup_cell</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node74"><a xlink:href="../proc/ice_therm2_cleanup_cell.html" xlink:title="ice_therm2_cleanup_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="1104.12,-316.27 960.6,-316.27 960.6,-292 1104.12,-292 1104.12,-316.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-300.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm2_cleanup_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~therm2_impl&#45;&gt;proc~ice_therm2_cleanup_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge98" class="edge">
+<title>proc~therm2_impl&#45;&gt;proc~ice_therm2_cleanup_cell</title>
+<path fill="none" stroke="#ff003f" d="M855.59,-340.17C884.36,-334.27 924.41,-326.06 959.02,-318.96"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="959.46,-322.45 968.56,-317.01 958.06,-315.59 959.46,-322.45"/>
+</g>
+<!-- proc~ice_therm2_lateral_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_node75" class="node">
+<title>proc~ice_therm2_lateral_cell</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node75"><a xlink:href="../proc/ice_therm2_lateral_cell.html" xlink:title="ice_therm2_lateral_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="1100,-274.27 964.73,-274.27 964.73,-250 1100,-250 1100,-274.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-258.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm2_lateral_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~therm2_impl&#45;&gt;proc~ice_therm2_lateral_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge99" class="edge">
+<title>proc~therm2_impl&#45;&gt;proc~ice_therm2_lateral_cell</title>
+<path fill="none" stroke="#ff003f" d="M855.49,-345.45C873.67,-342.78 894.99,-337.5 911.85,-327.13 933.38,-313.9 926.52,-296.68 947.85,-283.13 949.87,-281.85 951.97,-280.65 954.12,-279.52"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="955.53,-282.72 963.16,-275.37 952.61,-276.35 955.53,-282.72"/>
+</g>
+<!-- proc~ice_therm2_newice_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_node76" class="node">
+<title>proc~ice_therm2_newice_cell</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node76"><a xlink:href="../proc/ice_therm2_newice_cell.html" xlink:title="ice_therm2_newice_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="1101.5,-232.27 963.23,-232.27 963.23,-208 1101.5,-208 1101.5,-232.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-216.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm2_newice_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~therm2_impl&#45;&gt;proc~ice_therm2_newice_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge100" class="edge">
+<title>proc~therm2_impl&#45;&gt;proc~ice_therm2_newice_cell</title>
+<path fill="none" stroke="#ff003f" d="M855.55,-347.67C874.39,-345.57 896.27,-340.15 911.85,-327.13 943.65,-300.57 916.44,-268.16 947.85,-241.13 949.55,-239.67 951.34,-238.31 953.2,-237.04"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="954.75,-240.18 961.7,-232.18 951.28,-234.1 954.75,-240.18"/>
+</g>
+<!-- proc~ice_therm2_remap_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_node77" class="node">
+<title>proc~ice_therm2_remap_cell</title>
+<g id="a_proc~~ice_cice_step~~CallsGraph_node77"><a xlink:href="../proc/ice_therm2_remap_cell.html" xlink:title="ice_therm2_remap_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="1100,-358.27 964.73,-358.27 964.73,-334 1100,-334 1100,-358.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1032.36" y="-342.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm2_remap_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~therm2_impl&#45;&gt;proc~ice_therm2_remap_cell -->
+<g id="proc~~ice_cice_step~~CallsGraph_edge101" class="edge">
+<title>proc~therm2_impl&#45;&gt;proc~ice_therm2_remap_cell</title>
+<path fill="none" stroke="#ff003f" d="M855.59,-347.77C882.83,-347.52 920.17,-347.17 953.43,-346.86"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="953.06,-350.36 963.02,-346.77 952.99,-343.37 953.06,-350.36"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_cice_stepCallsGraph = svgPanZoom('#procice_cice_stepCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_cice_step~~CalledByGraph Pages: 1 -->
+<svg id="procice_cice_stepCalledByGraph" width="466pt" height="74pt"
+ viewBox="0.00 0.00 466.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_cice_step~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>proc~~ice_cice_step~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 461.83,-70.27 461.83,4 -4,4"/>
+<!-- proc~ice_cice_step -->
+<g id="proc~~ice_cice_step~~CalledByGraph_node1" class="node">
+<title>proc~ice_cice_step</title>
+<polygon fill="none" stroke="black" points="457.83,-45.27 375.81,-45.27 375.81,-21 457.83,-21 457.83,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="416.82" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_cice_step</text>
+</g>
+<!-- proc~engine_step_ice -->
+<g id="proc~~ice_cice_step~~CalledByGraph_node2" class="node">
+<title>proc~engine_step_ice</title>
+<g id="a_proc~~ice_cice_step~~CalledByGraph_node2"><a xlink:href="../proc/engine_step_ice.html" xlink:title="engine_step_ice">
+<polygon fill="#d9534f" stroke="#d9534f" points="339.81,-45.27 242.79,-45.27 242.79,-21 339.81,-21 339.81,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="291.3" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step_ice&#45;&gt;proc~ice_cice_step -->
+<g id="proc~~ice_cice_step~~CalledByGraph_edge1" class="edge">
+<title>proc~engine_step_ice&#45;&gt;proc~ice_cice_step</title>
+<path fill="none" stroke="#ff0000" d="M340.06,-33.13C347.9,-33.13 356.06,-33.13 364,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="363.9,-36.64 373.9,-33.14 363.9,-29.64 363.9,-36.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ice_cice_step~~CalledByGraph_node3" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ice_cice_step~~CalledByGraph_node3"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="206.79,-66.27 102.27,-66.27 102.27,-42 206.79,-42 206.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~ice_cice_step~~CalledByGraph_edge2" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#ff0000" d="M207.25,-46.08C215.12,-44.85 223.29,-43.58 231.31,-42.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.64,-45.82 240.98,-40.82 230.56,-38.9 231.64,-45.82"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ice_cice_step~~CalledByGraph_node4" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ice_cice_step~~CalledByGraph_node4"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="202.29,-24.27 106.77,-24.27 106.77,0 202.29,0 202.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~ice_cice_step~~CalledByGraph_edge3" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#ff0000" d="M202.67,-19.48C211.94,-20.92 221.78,-22.46 231.39,-23.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.59,-27.37 241.01,-25.45 231.67,-20.46 230.59,-27.37"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ice_cice_step~~CalledByGraph_node5" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ice_cice_step~~CalledByGraph_node5"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-66.27 0,-66.27 0,-42 66.27,-42 66.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ice_cice_step~~CalledByGraph_edge4" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.76,-54.13C74.26,-54.13 82.48,-54.13 90.79,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.58,-57.64 100.58,-54.14 90.58,-50.64 90.58,-57.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-res~15"></span>
+              type(<a href='../type/ice_step_result_t.html'>ice_step_result_t</a>),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>res</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_cice_step</span><span class="p">(</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">thermo_step</span><span class="p">,</span><span class="w"> </span><span class="n">istep</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! One ice step.  A refusal or a stage failure stops the run with the stage named; a fatal cell error bit</span>
+<span class="w">      </span><span class="c">!! aborts through `ice_err_enforce` (first offender dumped) on EVERY rank: the summary is the combined one.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">thermo_step</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">istep</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_step_result_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">res</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">ice_cice_step_result</span><span class="p">(</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">thermo_step</span><span class="p">,</span><span class="w"> </span><span class="n">istep</span><span class="p">,</span><span class="w"> </span><span class="n">res</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">status</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ICE_STEP_OK</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">status</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ICE_STEP_FATAL</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">ice_err_enforce</span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">summary</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cice</span><span class="p">%</span><span class="n">nx_global</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_FATAL_MASK</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice_step_cice: step "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">istep</span><span class="p">)</span><span class="o">//</span><span class="s2">" stopped, status "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">status</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                        </span><span class="s2">", stage '"</span><span class="o">//</span><span class="nb">trim</span><span class="p">(</span><span class="n">ice_stage_name</span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">stage</span><span class="p">))</span><span class="o">//</span><span class="s2">"' (raw status "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                        </span><span class="n">to_string</span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">stage_status</span><span class="p">)</span><span class="o">//</span><span class="s2">"): "</span><span class="o">//</span><span class="nb">trim</span><span class="p">(</span><span class="n">res</span><span class="p">%</span><span class="n">message</span><span class="p">))</span>
+<span class="w">      </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"ice_step_cice: the ice step failed (see the log)"</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_cice_step</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

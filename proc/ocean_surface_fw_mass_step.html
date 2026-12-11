@@ -1,0 +1,1537 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_surface_fw_mass_step &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_surface_fw_mass_step
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">50 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_surface_fw_mass.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_surface_fw_mass.f90.html'>rdb_ocean_surface_fw_mass.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_surface_fw_mass.html'>rdb_ocean_surface_fw_mass</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_surface_fw_mass_step</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-count_radix">COUNT_RADIX</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-dt_over_rho0">dt_over_rho0</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-glob~5">glob</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-idx_s">idx_s</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-idx_t">idx_t</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-it~46">it</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-loc~4">loc</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-n_pd">n_pd</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-n_thin~2">n_thin</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-nx~313">nx</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-ny~313">ny</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-nz~274">nz</a>
+            <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#variable-tot~4">tot</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_surface_fw_mass_step.html#src">ocean_surface_fw_mass_step</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ocean_surface_fw_mass_step(grid, sf, ms, areaT, dt, weight, active)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_error_ring.html'>rdb_error_ring</a></li>
+                  <li class="list-inline-item">pic_strings</li>
+                  <li class="list-inline-item">pic_logger</li>
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_status.html'>rdb_ocean_status</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_surface_fw_mass_step~~UsesGraph Pages: 1 -->
+<svg id="prococean_surface_fw_mass_stepUsesGraph" width="419pt" height="154pt"
+ viewBox="0.00 0.00 419.00 154.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 150.27)">
+<title>proc~~ocean_surface_fw_mass_step~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-150.27 415.06,-150.27 415.06,4 -4,4"/>
+<!-- proc~ocean_surface_fw_mass_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_node1" class="node">
+<title>proc~ocean_surface_fw_mass_step</title>
+<polygon fill="none" stroke="black" points="411.06,-84.27 243.54,-84.27 243.54,-60 411.06,-60 411.06,-84.27"/>
+<text xml:space="preserve" text-anchor="middle" x="327.3" y="-68.54" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_surface_fw_mass_step</text>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_node2" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~UsesGraph_node2"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="198.91,-146.27 111.65,-146.27 111.65,-122 198.91,-122 198.91,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="155.28" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_edge1" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M291.89,-84.68C265.82,-94.19 229.77,-107.34 201.39,-117.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="200.54,-114.27 192.35,-120.98 202.94,-120.84 200.54,-114.27"/>
+</g>
+<!-- module~rdb_ocean_status -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_node3" class="node">
+<title>module~rdb_ocean_status</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~UsesGraph_node3"><a xlink:href="../module/rdb_ocean_status.html" xlink:title="rdb_ocean_status">
+<polygon fill="#337ab7" stroke="#337ab7" points="207.54,-104.27 103.02,-104.27 103.02,-80 207.54,-80 207.54,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="155.28" y="-88.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_edge2" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M243.28,-81.9C235.13,-82.86 226.95,-83.82 219.04,-84.75"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.72,-81.27 209.2,-85.91 219.54,-88.22 218.72,-81.27"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_node4" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="67.02,-105.27 0,-105.27 0,-81 67.02,-81 67.02,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.51" y="-89.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;pic_logger -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_edge3" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M243.12,-65.49C200.91,-63.71 148.98,-63.94 103.02,-71.14 94.7,-72.44 86.02,-74.58 77.74,-77.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="76.68,-73.69 68.21,-80.05 78.8,-80.36 76.68,-73.69"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_node5" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="189.16,-24.27 121.4,-24.27 121.4,0 189.16,0 189.16,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="155.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;pic_strings -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_edge4" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M290.66,-59.56C264.35,-50.27 228.4,-37.59 200.3,-27.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="201.59,-24.41 190.99,-24.38 199.26,-31.01 201.59,-24.41"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="proc~~ocean_surface_fw_mass_step~~UsesGraph_edge5" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M117.69,-121.61C105.12,-117.31 90.92,-112.44 77.86,-107.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="79.24,-104.75 68.64,-104.82 76.97,-111.37 79.24,-104.75"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>The real fresh-water mass update, once per thermo application of the surface fluxes,
+immediately after <code>ocean_surface_flux_apply_tracers</code> (see the module docstring).</p>
+<p>NON-<code>pure</code>: it logs, fails loud, writes <code>ms%mass_src_efp</code> and the counters of <code>ms</code>, and
+issues ONE integer reduction.  Its kernels are <code>pure</code>.  <code>mem:separate</code>: every array is
+mapped by its owning slot; the tracer-registry derefs stay on the host before each
+kernel (outer-shim rule).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~174"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sf~16"></span>
+              type(<a href='../type/ocean_surface_flux_t.html'>ocean_surface_flux_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sf</strong></td>
+            <td>
+                <p>Reads <code>fw_net</code>, <code>fw_evap_cfl_limit</code>, <code>rho0</code> (read-only: the dynamics hand it down so).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~100"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                <p>Writes <code>h_layer</code>, the tracer loads, <code>heat_budget_surface</code>, <code>mass_src_efp</code>,
+<code>fw_dh</code>, <code>fw_passdown</code> and the counters.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-areat~26"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>areaT</strong>(grid%nx_total,grid%ny_total)</td>
+            <td>
+                <p>Cell area <code>metrics%areaT</code> (explicit-shape from <code>grid</code>, so no repack copy can
+sit between the device-resident array and the reduction&rsquo;s <code>present</code> clause).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~125"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                <p>Thermo timestep (s): the one <code>ocean_surface_flux_apply_tracers</code> was given.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-weight~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>weight</strong></td>
+            <td>
+                <p>Per-call weight of the <code>mass_src</code> accumulator (<code>ocean_accumulate_mass_out</code>&rsquo;s).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-active~10"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>active</strong></td>
+            <td>
+                <p>Thermo-cadence gate; present-and-false =&gt; early return.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_surface_fw_mass_step~~CallsGraph Pages: 1 -->
+<svg id="prococean_surface_fw_mass_stepCallsGraph" width="641pt" height="349pt"
+ viewBox="0.00 0.00 641.00 349.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph" class="graph" transform="scale(0.778763 0.778763) rotate(0) translate(4 444.27)">
+<title>proc~~ocean_surface_fw_mass_step~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-444.27 819.1,-444.27 819.1,4 -4,4"/>
+<!-- proc~ocean_surface_fw_mass_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node1" class="node">
+<title>proc~ocean_surface_fw_mass_step</title>
+<polygon fill="none" stroke="black" points="167.52,-264.27 0,-264.27 0,-240 167.52,-240 167.52,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="83.76" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_surface_fw_mass_step</text>
+</g>
+<!-- error -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="462.68,-440.27 408.68,-440.27 408.68,-416 462.68,-416 462.68,-440.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-424.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;error -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M89.97,-264.59C103.5,-295.15 142.96,-373.75 203.52,-407.13 264.68,-440.85 348.98,-438.54 397.05,-433.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="397.42,-437.01 406.95,-432.39 396.62,-430.06 397.42,-437.01"/>
+</g>
+<!-- proc~efp_carry -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node3" class="node">
+<title>proc~efp_carry</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node3"><a xlink:href="../proc/efp_carry.html" xlink:title="efp_carry">
+<polygon fill="#d9534f" stroke="#d9534f" points="466.56,-356.27 404.79,-356.27 404.79,-332 466.56,-332 466.56,-356.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-340.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_carry</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~efp_carry -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#ff0000" d="M100.53,-264.77C122.26,-281.4 163.32,-310.05 203.52,-323.13 267.46,-343.95 346.25,-346.55 393.37,-345.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="393.2,-349.34 403.12,-345.63 393.05,-342.35 393.2,-349.34"/>
+</g>
+<!-- proc~fail -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node4" class="node">
+<title>proc~fail</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node4"><a xlink:href="../proc/fail.html" xlink:title="fail">
+<polygon fill="#d9534f" stroke="#d9534f" points="295.53,-398.27 241.53,-398.27 241.53,-374 295.53,-374 295.53,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="268.53" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fail</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~fail -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#ff0000" d="M96.25,-264.47C116.4,-285.57 160.09,-329.01 203.52,-357.13 211.91,-362.57 221.49,-367.5 230.63,-371.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="229.12,-374.84 239.68,-375.64 231.92,-368.43 229.12,-374.84"/>
+</g>
+<!-- proc~fw_mass_column_impl -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node5" class="node">
+<title>proc~fw_mass_column_impl</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node5"><a xlink:href="../proc/fw_mass_column_impl.html" xlink:title="fw_mass_column_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.54,-224.27 203.52,-224.27 203.52,-200 333.54,-200 333.54,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="268.53" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fw_mass_column_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_column_impl -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_column_impl</title>
+<path fill="none" stroke="#ff0000" d="M142.34,-239.53C160.27,-235.61 180.23,-231.24 198.84,-227.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.43,-230.62 208.45,-225.07 197.93,-223.78 199.43,-230.62"/>
+</g>
+<!-- proc~fw_mass_dilute_impl -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node6" class="node">
+<title>proc~fw_mass_dilute_impl</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node6"><a xlink:href="../proc/fw_mass_dilute_impl.html" xlink:title="fw_mass_dilute_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="495.81,-234.27 375.54,-234.27 375.54,-210 495.81,-210 495.81,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fw_mass_dilute_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_dilute_impl -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_dilute_impl</title>
+<path fill="none" stroke="#ff0000" d="M167.74,-246.47C216.14,-242.99 278.33,-238.24 333.54,-233.13 343.31,-232.23 353.61,-231.2 363.75,-230.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="364,-233.63 373.57,-229.1 363.26,-226.67 364,-233.63"/>
+</g>
+<!-- proc~fw_mass_thin_is_fatal -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node7" class="node">
+<title>proc~fw_mass_thin_is_fatal</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node7"><a xlink:href="../proc/fw_mass_thin_is_fatal.html" xlink:title="fw_mass_thin_is_fatal">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="330.91,-182.27 206.14,-182.27 206.14,-158 330.91,-158 330.91,-182.27"/>
+<text xml:space="preserve" text-anchor="middle" x="268.53" y="-166.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fw_mass_thin_is_fatal</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_thin_is_fatal -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_thin_is_fatal</title>
+<path fill="none" stroke="#ff0000" d="M106.59,-239.6C130.04,-226.45 168.66,-205.7 203.52,-191.13 207.3,-189.55 211.25,-188.01 215.25,-186.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.19,-189.91 224.43,-183.26 213.84,-183.32 216.19,-189.91"/>
+</g>
+<!-- proc~fw_mass_volume_efp -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node8" class="node">
+<title>proc~fw_mass_volume_efp</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node8"><a xlink:href="../proc/fw_mass_volume_efp.html" xlink:title="fw_mass_volume_efp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="330.54,-314.27 206.52,-314.27 206.52,-290 330.54,-290 330.54,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="268.53" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fw_mass_volume_efp</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_volume_efp -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~fw_mass_volume_efp</title>
+<path fill="none" stroke="#ff0000" d="M130.88,-264.75C155.02,-271.35 184.79,-279.5 210.37,-286.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.4,-289.86 219.96,-289.12 211.24,-283.11 209.4,-289.86"/>
+</g>
+<!-- proc~grid_allreduce_sum_i8 -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node9" class="node">
+<title>proc~grid_allreduce_sum_i8</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node9"><a xlink:href="../proc/grid_allreduce_sum_i8.html" xlink:title="grid_allreduce_sum_i8">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.54,-119.27 203.52,-119.27 203.52,-95 333.54,-95 333.54,-119.27"/>
+<text xml:space="preserve" text-anchor="middle" x="268.53" y="-103.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_allreduce_sum_i8</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;proc~grid_allreduce_sum_i8 -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;proc~grid_allreduce_sum_i8</title>
+<path fill="none" stroke="#ff0000" d="M97.81,-239.79C119.16,-219.82 163.25,-179.59 203.52,-149.13 214.23,-141.03 226.46,-132.78 237.34,-125.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="239.04,-128.83 245.6,-120.51 235.28,-122.93 239.04,-128.83"/>
+</g>
+<!-- to_string -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node10" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="297.16,-77.27 239.89,-77.27 239.89,-53 297.16,-53 297.16,-77.27"/>
+<text xml:space="preserve" text-anchor="middle" x="268.53" y="-61.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_surface_fw_mass_step&#45;&gt;to_string -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_surface_fw_mass_step&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M90.26,-239.67C104.44,-208.93 145.25,-128.92 203.52,-86.14 210.94,-80.68 219.86,-76.6 228.64,-73.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="229.58,-76.93 238.13,-70.67 227.54,-70.23 229.58,-76.93"/>
+</g>
+<!-- proc~fail&#45;&gt;error -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge10" class="edge">
+<title>proc~fail&#45;&gt;error</title>
+<path fill="none" stroke="#aaff00" d="M295.7,-392.79C323.16,-399.77 366.56,-410.81 397.55,-418.69"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="396.34,-422 406.89,-421.07 398.06,-415.21 396.34,-422"/>
+</g>
+<!-- proc~error_ring_push -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node13" class="node">
+<title>proc~error_ring_push</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node13"><a xlink:href="../proc/error_ring_push.html" xlink:title="error_ring_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="483.06,-398.27 388.29,-398.27 388.29,-374 483.06,-374 483.06,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error_ring_push</text>
+</a>
+</g>
+</g>
+<!-- proc~fail&#45;&gt;proc~error_ring_push -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge11" class="edge">
+<title>proc~fail&#45;&gt;proc~error_ring_push</title>
+<path fill="none" stroke="#aaff00" d="M295.7,-386.13C317.44,-386.13 349.18,-386.13 376.84,-386.13"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="376.49,-389.64 386.49,-386.14 376.49,-382.64 376.49,-389.64"/>
+</g>
+<!-- local -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node11" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="645.57,-276.27 591.57,-276.27 591.57,-252 645.57,-252 645.57,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~fw_mass_column_impl&#45;&gt;local -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge12" class="edge">
+<title>proc~fw_mass_column_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff00" d="M303.77,-224.76C322.87,-231.29 347.24,-238.79 369.54,-243.13 443.21,-257.5 531.08,-262.04 579.98,-263.47"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="579.64,-266.96 589.73,-263.73 579.83,-259.97 579.64,-266.96"/>
+</g>
+<!-- proc~fw_mass_column_cell -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node14" class="node">
+<title>proc~fw_mass_column_cell</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node14"><a xlink:href="../proc/fw_mass_column_cell.html" xlink:title="fw_mass_column_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="498.44,-150.27 372.92,-150.27 372.92,-126 498.44,-126 498.44,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fw_mass_column_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~fw_mass_column_impl&#45;&gt;proc~fw_mass_column_cell -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge13" class="edge">
+<title>proc~fw_mass_column_impl&#45;&gt;proc~fw_mass_column_cell</title>
+<path fill="none" stroke="#00ff00" d="M315.63,-199.56C321.83,-197.14 327.96,-194.34 333.54,-191.13 352.1,-180.46 350.95,-169.76 369.54,-159.13 372.02,-157.72 374.61,-156.38 377.27,-155.12"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="378.54,-158.38 386.37,-151.24 375.8,-151.94 378.54,-158.38"/>
+</g>
+<!-- reduce -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node21" class="node">
+<title>reduce</title>
+<polygon fill="#777777" stroke="#777777" points="462.68,-192.27 408.68,-192.27 408.68,-168 462.68,-168 462.68,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce</text>
+</g>
+<!-- proc~fw_mass_column_impl&#45;&gt;reduce -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge14" class="edge">
+<title>proc~fw_mass_column_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#00ff00" d="M333.85,-199.67C355.2,-195.53 378.26,-191.07 396.94,-187.45"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="397.59,-190.89 406.74,-185.55 396.26,-184.01 397.59,-190.89"/>
+</g>
+<!-- proc~fw_mass_dilute_impl&#45;&gt;local -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge15" class="edge">
+<title>proc~fw_mass_dilute_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ffa9" d="M490.95,-234.74C519.83,-241.44 554.6,-249.51 580.39,-255.5"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="579.55,-258.9 590.08,-257.75 581.13,-252.08 579.55,-258.9"/>
+</g>
+<!-- proc~fw_mass_take -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node15" class="node">
+<title>proc~fw_mass_take</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node15"><a xlink:href="../proc/fw_mass_take.html" xlink:title="fw_mass_take">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="661.08,-192.27 576.06,-192.27 576.06,-168 661.08,-168 661.08,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fw_mass_take</text>
+</a>
+</g>
+</g>
+<!-- proc~fw_mass_dilute_impl&#45;&gt;proc~fw_mass_take -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge16" class="edge">
+<title>proc~fw_mass_dilute_impl&#45;&gt;proc~fw_mass_take</title>
+<path fill="none" stroke="#00ffa9" d="M490.95,-209.53C514.29,-204.11 541.48,-197.8 564.67,-192.42"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="565.27,-195.87 574.22,-190.2 563.69,-189.05 565.27,-195.87"/>
+</g>
+<!-- rdb_conc_add_source_mass -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node18" class="node">
+<title>rdb_conc_add_source_mass</title>
+<polygon fill="#777777" stroke="#777777" points="698.21,-234.27 538.94,-234.27 538.94,-210 698.21,-210 698.21,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_conc_add_source_mass</text>
+</g>
+<!-- proc~fw_mass_dilute_impl&#45;&gt;rdb_conc_add_source_mass -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge17" class="edge">
+<title>proc~fw_mass_dilute_impl&#45;&gt;rdb_conc_add_source_mass</title>
+<path fill="none" stroke="#00ffa9" d="M496.16,-222.13C506.14,-222.13 516.69,-222.13 527.25,-222.13"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="527.16,-225.64 537.16,-222.14 527.16,-218.64 527.16,-225.64"/>
+</g>
+<!-- rdb_vl_first_live -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node19" class="node">
+<title>rdb_vl_first_live</title>
+<polygon fill="#777777" stroke="#777777" points="665.21,-150.27 571.94,-150.27 571.94,-126 665.21,-126 665.21,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_first_live</text>
+</g>
+<!-- proc~fw_mass_dilute_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge18" class="edge">
+<title>proc~fw_mass_dilute_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#00ffa9" d="M485.72,-209.62C491.37,-207.23 496.86,-204.43 501.81,-201.13 522.28,-187.52 516.98,-172.19 537.81,-159.13 544.82,-154.74 552.72,-151.27 560.76,-148.51"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="561.73,-151.87 570.29,-145.62 559.71,-145.17 561.73,-151.87"/>
+</g>
+<!-- rdb_vl_is_live -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node20" class="node">
+<title>rdb_vl_is_live</title>
+<polygon fill="#777777" stroke="#777777" points="659.21,-108.27 577.94,-108.27 577.94,-84 659.21,-84 659.21,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_is_live</text>
+</g>
+<!-- proc~fw_mass_dilute_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge19" class="edge">
+<title>proc~fw_mass_dilute_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#00ffa9" d="M489.71,-209.52C494.09,-207.18 498.21,-204.42 501.81,-201.13 531.83,-173.78 507.05,-143.66 537.81,-117.14 546.02,-110.06 556.35,-105.33 566.82,-102.18"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="567.4,-105.64 576.25,-99.8 565.69,-98.85 567.4,-105.64"/>
+</g>
+<!-- proc~fw_mass_volume_efp&#45;&gt;proc~efp_carry -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge20" class="edge">
+<title>proc~fw_mass_volume_efp&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#0000ff" d="M319.08,-314.74C342.81,-320.77 370.9,-327.92 393.45,-333.65"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="392.33,-336.98 402.89,-336.05 394.06,-330.19 392.33,-336.98"/>
+</g>
+<!-- proc~efp_decompose_impl -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node12" class="node">
+<title>proc~efp_decompose_impl</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node12"><a xlink:href="../proc/efp_decompose_impl.html" xlink:title="efp_decompose_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="498.06,-314.27 373.29,-314.27 373.29,-290 498.06,-290 498.06,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_decompose_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~fw_mass_volume_efp&#45;&gt;proc~efp_decompose_impl -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge21" class="edge">
+<title>proc~fw_mass_volume_efp&#45;&gt;proc~efp_decompose_impl</title>
+<path fill="none" stroke="#0000ff" d="M331.02,-302.13C340.95,-302.13 351.32,-302.13 361.49,-302.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="361.34,-305.64 371.34,-302.14 361.34,-298.64 361.34,-305.64"/>
+</g>
+<!-- proc~grid_is_tiled -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node16" class="node">
+<title>proc~grid_is_tiled</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node16"><a xlink:href="../proc/grid_is_tiled.html" xlink:title="grid_is_tiled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="472.94,-108.27 398.42,-108.27 398.42,-84 472.94,-84 472.94,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_is_tiled</text>
+</a>
+</g>
+</g>
+<!-- proc~grid_allreduce_sum_i8&#45;&gt;proc~grid_is_tiled -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge22" class="edge">
+<title>proc~grid_allreduce_sum_i8&#45;&gt;proc~grid_is_tiled</title>
+<path fill="none" stroke="#aa00ff" d="M333.85,-102.85C351.51,-101.67 370.35,-100.42 386.9,-99.32"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="386.69,-102.84 396.44,-98.68 386.23,-95.85 386.69,-102.84"/>
+</g>
+<!-- proc~halo_allreduce_sum_i8 -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node17" class="node">
+<title>proc~halo_allreduce_sum_i8</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node17"><a xlink:href="../proc/halo_allreduce_sum_i8.html" xlink:title="halo_allreduce_sum_i8">
+<polygon fill="#d9534f" stroke="#d9534f" points="501.81,-66.27 369.54,-66.27 369.54,-42 501.81,-42 501.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="435.68" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_sum_i8</text>
+</a>
+</g>
+</g>
+<!-- proc~grid_allreduce_sum_i8&#45;&gt;proc~halo_allreduce_sum_i8 -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge23" class="edge">
+<title>proc~grid_allreduce_sum_i8&#45;&gt;proc~halo_allreduce_sum_i8</title>
+<path fill="none" stroke="#aa00ff" d="M308.67,-94.57C331.41,-87.27 360.31,-78 384.69,-70.18"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="385.64,-73.55 394.09,-67.16 383.5,-66.88 385.64,-73.55"/>
+</g>
+<!-- proc~fw_mass_column_cell&#45;&gt;proc~fw_mass_take -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge24" class="edge">
+<title>proc~fw_mass_column_cell&#45;&gt;proc~fw_mass_take</title>
+<path fill="none" stroke="#5cff00" d="M490.95,-150.74C514.29,-156.16 541.48,-162.47 564.67,-167.85"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="563.69,-171.22 574.22,-170.07 565.27,-164.4 563.69,-171.22"/>
+</g>
+<!-- proc~fw_mass_column_cell&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge25" class="edge">
+<title>proc~fw_mass_column_cell&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#5cff00" d="M498.93,-138.13C518.74,-138.13 540.56,-138.13 560.02,-138.13"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="559.98,-141.64 569.98,-138.14 559.98,-134.64 559.98,-141.64"/>
+</g>
+<!-- proc~fw_mass_column_cell&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge26" class="edge">
+<title>proc~fw_mass_column_cell&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#5cff00" d="M490.95,-125.53C514.92,-119.97 542.94,-113.46 566.53,-107.99"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="567.29,-111.4 576.24,-105.73 565.7,-104.58 567.29,-111.4"/>
+</g>
+<!-- allreduce -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node22" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="649.08,-24.27 588.06,-24.27 588.06,0 649.08,0 649.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_sum_i8&#45;&gt;allreduce -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge27" class="edge">
+<title>proc~halo_allreduce_sum_i8&#45;&gt;allreduce</title>
+<path fill="none" stroke="#00b9ff" d="M490.95,-41.53C518.48,-35.14 551.35,-27.51 576.71,-21.62"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="577.36,-25.07 586.31,-19.39 575.77,-18.25 577.36,-25.07"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node23" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CallsGraph_node23"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="699.33,-66.27 537.81,-66.27 537.81,-42 699.33,-42 699.33,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="618.57" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_sum_i8&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge28" class="edge">
+<title>proc~halo_allreduce_sum_i8&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#00b9ff" d="M502.24,-54.13C510,-54.13 518.04,-54.13 526.08,-54.13"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="525.91,-57.64 535.91,-54.14 525.91,-50.64 525.91,-57.64"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_node24" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="815.1,-66.27 735.33,-66.27 735.33,-42 815.1,-42 815.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="775.22" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~ocean_surface_fw_mass_step~~CallsGraph_edge29" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#00ffff" d="M699.61,-54.13C707.83,-54.13 716.01,-54.13 723.78,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="723.69,-57.64 733.69,-54.14 723.69,-50.64 723.69,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_surface_fw_mass_stepCallsGraph = svgPanZoom('#prococean_surface_fw_mass_stepCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_surface_fw_mass_step~~CalledByGraph Pages: 1 -->
+<svg id="prococean_surface_fw_mass_stepCalledByGraph" width="641pt" height="55pt"
+ viewBox="0.00 0.00 641.00 55.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph" class="graph" transform="scale(0.7433 0.7433) rotate(0) translate(4 70.27)">
+<title>proc~~ocean_surface_fw_mass_step~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 858.37,-70.27 858.37,4 -4,4"/>
+<!-- proc~ocean_surface_fw_mass_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node1" class="node">
+<title>proc~ocean_surface_fw_mass_step</title>
+<polygon fill="none" stroke="black" points="854.37,-45.27 686.85,-45.27 686.85,-21 854.37,-21 854.37,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="770.61" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_surface_fw_mass_step</text>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node2" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node2"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="650.85,-66.27 514.83,-66.27 514.83,-42 650.85,-42 650.85,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="582.84" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~ocean_surface_fw_mass_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge1" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~ocean_surface_fw_mass_step</title>
+<path fill="none" stroke="#ff0000" d="M651.17,-46.52C659.09,-45.63 667.29,-44.7 675.49,-43.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="675.62,-47.28 685.16,-42.68 674.83,-40.33 675.62,-47.28"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node3" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node3"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="628.35,-24.27 537.33,-24.27 537.33,0 628.35,0 628.35,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="582.84" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_surface_fw_mass_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge2" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_surface_fw_mass_step</title>
+<path fill="none" stroke="#ff0000" d="M628.81,-17.22C642.94,-18.82 659.12,-20.64 675.34,-22.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="674.73,-25.93 685.06,-23.58 675.52,-18.98 674.73,-25.93"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node4" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node4"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="478.83,-45.27 354.81,-45.27 354.81,-21 478.83,-21 478.83,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="416.82" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge3" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M478.89,-40.95C486.76,-41.96 494.89,-43 502.99,-44.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="502.51,-47.51 512.87,-45.31 503.4,-40.56 502.51,-47.51"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge4" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#00ffff" d="M478.89,-25.32C494.21,-23.35 510.57,-21.26 525.63,-19.33"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="525.89,-22.83 535.36,-18.09 525,-15.88 525.89,-22.83"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node5" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node5"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="318.81,-45.27 242.79,-45.27 242.79,-21 318.81,-21 318.81,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="280.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge5" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M319.13,-33.13C326.69,-33.13 334.89,-33.13 343.2,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343.04,-36.64 353.04,-33.14 343.04,-29.64 343.04,-36.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node6" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node6"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="206.79,-66.27 102.27,-66.27 102.27,-42 206.79,-42 206.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge6" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M207.15,-45.41C215.13,-44.06 223.34,-42.68 231.25,-41.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.77,-44.8 241.05,-39.68 230.61,-37.9 231.77,-44.8"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node7" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node7"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="202.29,-24.27 106.77,-24.27 106.77,0 202.29,0 202.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge7" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M202.51,-20.07C211.89,-21.66 221.77,-23.33 231.2,-24.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.49,-28.35 240.94,-26.57 231.66,-21.45 230.49,-28.35"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_node8" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ocean_surface_fw_mass_step~~CalledByGraph_node8"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-66.27 0,-66.27 0,-42 66.27,-42 66.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ocean_surface_fw_mass_step~~CalledByGraph_edge8" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.76,-54.13C74.26,-54.13 82.48,-54.13 90.79,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.58,-57.64 100.58,-54.14 90.58,-50.64 90.58,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_surface_fw_mass_stepCalledByGraph = svgPanZoom('#prococean_surface_fw_mass_stepCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-count_radix"></span>
+              integer(kind=int64),
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>COUNT_RADIX</strong></td>
+<td> =</td>
+                <td>4294967296_int64</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt_over_rho0"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt_over_rho0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-glob~5"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>glob</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-idx_s"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>idx_s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-idx_t"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>idx_t</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-it~46"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>it</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-loc~4"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>loc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_pd"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_pd</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_thin~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_thin</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~313"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~313"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~274"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tot~4"></span>
+              type(<a href='../type/efp_t.html'>efp_t</a>),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tot</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_surface_fw_mass_step</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">areaT</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">weight</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! The real fresh-water mass update, once per thermo application of the surface fluxes,</span>
+<span class="w">      </span><span class="c">!! immediately after `ocean_surface_flux_apply_tracers` (see the module docstring).</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! NON-`pure`: it logs, fails loud, writes `ms%mass_src_efp` and the counters of `ms`, and</span>
+<span class="w">      </span><span class="c">!! issues ONE integer reduction.  Its kernels are `pure`.  `mem:separate`: every array is</span>
+<span class="w">      </span><span class="c">!! mapped by its owning slot; the tracer-registry derefs stay on the host before each</span>
+<span class="w">      </span><span class="c">!! kernel (outer-shim rule).</span>
+<span class="w">      </span><span class="k">use </span><span class="n">pic_logger</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">global_logger</span>
+<span class="w">      </span><span class="k">use </span><span class="n">pic_strings</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">to_string</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_error_ring</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">fail</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_status</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">OCEAN_STATUS_ERR_SETUP</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_surface_flux_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sf</span>
+<span class="w">         </span><span class="c">!! Reads `fw_net`, `fw_evap_cfl_limit`, `rho0` (read-only: the dynamics hand it down so).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">         </span><span class="c">!! Writes `h_layer`, the tracer loads, `heat_budget_surface`, `mass_src_efp`,</span>
+<span class="w">         </span><span class="c">!! `fw_dh`, `fw_passdown` and the counters.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">areaT</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Cell area `metrics%areaT` (explicit-shape from `grid`, so no repack copy can</span>
+<span class="w">         </span><span class="c">!! sit between the device-resident array and the reduction's `present` clause).</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<span class="w">         </span><span class="c">!! Thermo timestep (s): the one `ocean_surface_flux_apply_tracers` was given.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">weight</span>
+<span class="w">         </span><span class="c">!! Per-call weight of the `mass_src` accumulator (`ocean_accumulate_mass_out`'s).</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">active</span>
+<span class="w">         </span><span class="c">!! Thermo-cadence gate; present-and-false =&gt; early return.</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">idx_t</span><span class="p">,</span><span class="w"> </span><span class="n">idx_s</span><span class="p">,</span><span class="w"> </span><span class="n">it</span><span class="p">,</span><span class="w"> </span><span class="n">n_thin</span><span class="p">,</span><span class="w"> </span><span class="n">n_pd</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt_over_rho0</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">efp_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tot</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="nb">loc</span><span class="p">,</span><span class="w"> </span><span class="n">glob</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">COUNT_RADIX</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4294967296_int64</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">fw_mass</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">use_components</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">active</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">active</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      </span><span class="n">idx_t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span>
+<span class="w">      </span><span class="n">idx_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">idx_t</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">idx_s</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="k">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span>
+<span class="w">      </span><span class="n">dt_over_rho0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dt</span><span class="o">/</span><span class="n">sf</span><span class="p">%</span><span class="n">rho0</span>
+
+<span class="w">      </span><span class="c">! Every dissolved tracer first (they need the pre-source thickness): S, the pseudo-salt</span>
+<span class="w">      </span><span class="c">! mirror, passive tracers, ideal age.  Temperature is not diluted (see the docstring).</span>
+<span class="w">      </span><span class="k">do </span><span class="n">it</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">it</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">idx_t</span><span class="p">)</span><span class="w"> </span><span class="k">cycle</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">it</span><span class="p">)%</span><span class="n">c</span><span class="p">))</span><span class="w"> </span><span class="k">cycle</span>
+<span class="k">         call </span><span class="n">fw_mass_dilute_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">dt_over_rho0</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">fw_evap_cfl_limit</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">fw_net</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">ms</span><span class="p">%</span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">k_top</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">it</span><span class="p">)%</span><span class="n">c</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      call </span><span class="n">fw_mass_column_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="n">dt_over_rho0</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">fw_evap_cfl_limit</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">sf</span><span class="p">%</span><span class="n">fw_net</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">k_top</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">idx_t</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">heat_budget_surface</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_dh</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_passdown</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_dhT</span><span class="p">,</span><span class="w"> </span><span class="n">n_thin</span><span class="p">,</span><span class="w"> </span><span class="n">n_pd</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! The tracked source: APPLIED volume x weight x RHO_WATER, EFP over owned cells.</span>
+<span class="w">      </span><span class="n">tot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fw_mass_volume_efp</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="n">weight</span><span class="o">*</span><span class="n">RHO_WATER</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_dh</span><span class="p">,</span><span class="w"> </span><span class="n">areaT</span><span class="p">)</span>
+<span class="w">      </span><span class="n">ms</span><span class="p">%</span><span class="n">mass_src_efp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">mass_src_efp</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">tot</span><span class="p">%</span><span class="n">v</span>
+<span class="w">      </span><span class="n">ms</span><span class="p">%</span><span class="n">mass_src_efp_poison</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">mass_src_efp_poison</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">tot</span><span class="p">%</span><span class="n">poison</span>
+<span class="w">      </span><span class="k">call </span><span class="n">efp_carry</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">mass_src_efp</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Rank-uniform verdict, one packed reduction (each count is far below 2**32).</span>
+<span class="w">      </span><span class="nb">loc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">n_thin</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">n_pd</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span><span class="o">*</span><span class="n">COUNT_RADIX</span>
+<span class="w">      </span><span class="k">call </span><span class="n">grid_allreduce_sum_i8</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="nb">loc</span><span class="p">,</span><span class="w"> </span><span class="n">glob</span><span class="p">)</span>
+<span class="w">      </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_thin_step</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">modulo</span><span class="p">(</span><span class="n">glob</span><span class="p">,</span><span class="w"> </span><span class="n">COUNT_RADIX</span><span class="p">)</span>
+<span class="w">      </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_passdown_step</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">glob</span><span class="o">/</span><span class="n">COUNT_RADIX</span>
+<span class="w">      </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_passdown_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_passdown_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_passdown_step</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fw_mass_thin_is_fatal</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_thin_step</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">global_logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"surface fresh-water mass: "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_thin_step</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="s2">" column(s) could not give up the requested thickness"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">fail</span><span class="p">(</span><span class="s2">"[ocean.forcing] freshwater='mass': "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">fw_n_thin_step</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">" column(s) cannot supply the evaporative withdrawal from their whole live "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"stack at fw_evap_cfl_limit (or carry a non-finite fresh-water flux).  The "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"withdrawal was clamped so the state stays finite, but a clamped withdrawal "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"no longer matches the tracked mass source.  Use thicker layers, a shorter "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"dt, or a smaller evaporation."</span><span class="p">,</span><span class="w"> </span><span class="n">code</span><span class="o">=</span><span class="n">OCEAN_STATUS_ERR_SETUP</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">ocean_surface_fw_mass_step</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

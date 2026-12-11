@@ -1,0 +1,1014 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ice_cice_restart.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ice_cice_restart.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for source files.">201 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_cice_restart.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ice_cice_restart.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_cice_restart.html">rdb_ice_cice_restart</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ice_cice_restart.f90.html#src">rdb_ice_cice_restart.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Start-up read path of the CICE-port ice state: v2 read, SIS2 convert, or cold start (roundabout-original).</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ice_cice_restartf90EfferentGraph" width="641pt" height="277pt"
+ viewBox="0.00 0.00 641.00 277.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph" class="graph" transform="scale(0.662108 0.662108) rotate(0) translate(4 414.03)">
+<title>sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-414.03 964.12,-414.03 964.12,4 -4,4"/>
+<!-- sourcefile~rdb_ice_cice_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ice_cice_restart.f90</title>
+<polygon fill="none" stroke="black" points="960.12,-221.38 820.35,-221.38 820.35,-197.11 960.12,-197.11 960.12,-221.38"/>
+<text xml:space="preserve" text-anchor="middle" x="890.23" y="-205.65" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_cice_restart.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-221.38 0,-221.38 0,-197.11 108.27,-197.11 108.27,-221.38"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-205.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M704.09,-389.25C557.67,-439.65 510.25,-379.99 355.67,-389.25"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ice_cice_state.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ice_cice_state.f90.html" xlink:title="rdb_ice_cice_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="770.85,-231.38 639.33,-231.38 639.33,-207.11 770.85,-207.11 770.85,-231.38"/>
+<text xml:space="preserve" text-anchor="middle" x="705.09" y="-215.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M820,-213.03C807.74,-213.7 794.92,-214.4 782.48,-215.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="782.5,-211.57 772.71,-215.61 782.88,-218.56 782.5,-211.57"/>
+</g>
+<!-- sourcefile~rdb_ice_restart_convert.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ice_restart_convert.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ice_restart_convert.f90.html" xlink:title="rdb_ice_restart_convert.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="784.35,-121.38 625.83,-121.38 625.83,-97.11 784.35,-97.11 784.35,-121.38"/>
+<text xml:space="preserve" text-anchor="middle" x="705.09" y="-105.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_restart_convert.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ice_restart_convert.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ice_restart_convert.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M866.41,-196.79C834.33,-179.27 775.73,-147.27 738.95,-127.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="740.99,-124.32 730.53,-122.6 737.63,-130.46 740.99,-124.32"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ice_seed.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ice_seed.f90.html" xlink:title="rdb_ice_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="572.95,-121.38 469.18,-121.38 469.18,-97.11 572.95,-97.11 572.95,-121.38"/>
+<text xml:space="preserve" text-anchor="middle" x="521.07" y="-105.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ice_seed.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M843.11,-196.69C776.05,-178.42 651.76,-144.57 579.07,-124.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="580.33,-121.49 569.76,-122.24 578.49,-128.24 580.33,-121.49"/>
+</g>
+<!-- sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ocean_restart.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ocean_restart.f90.html" xlink:title="rdb_ocean_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="586.08,-361.38 456.06,-361.38 456.06,-337.11 586.08,-337.11 586.08,-361.38"/>
+<text xml:space="preserve" text-anchor="middle" x="521.07" y="-345.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M882.19,-221.64C861.14,-257.17 794.61,-358.78 706.09,-389.25"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M704.09,-389.25C679.57,-397.69 614.4,-379.88 569.1,-365.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="570.36,-362.11 559.77,-362.35 568.19,-368.77 570.36,-362.11"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M638.86,-224.56C568.81,-229.46 454.29,-235.16 355.67,-229.25"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M353.67,-229.25C286.23,-225.16 269.22,-229.69 201.65,-229.25"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_seed.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M667.28,-206.75C653.41,-200.94 638.05,-193.11 625.83,-183.25 605.08,-166.5 611.11,-151.32 589.83,-135.25 585.53,-132 580.78,-129.12 575.84,-126.56"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="577.46,-123.45 566.92,-122.4 574.51,-129.8 577.46,-123.45"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M693.27,-231.76C674.26,-253.1 632.76,-296.79 589.83,-323.25 584.53,-326.51 578.76,-329.49 572.89,-332.16"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="571.54,-328.93 563.7,-336.05 574.27,-335.38 571.54,-328.93"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="239.79,-301.38 161.52,-301.38 161.52,-277.11 239.79,-277.11 239.79,-301.38"/>
+<text xml:space="preserve" text-anchor="middle" x="200.65" y="-285.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M687.51,-231.67C665.99,-247.27 626.81,-273.97 589.83,-290.25 561.2,-302.85 552.07,-300.39 522.07,-309.25"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M520.07,-309.25C427.87,-336.49 314.31,-317.59 250.75,-302.61"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="251.87,-299.28 241.33,-300.32 250.22,-306.08 251.87,-299.28"/>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ice_aggregate.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ice_aggregate.f90.html" xlink:title="rdb_ice_aggregate.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="587.58,-281.38 454.56,-281.38 454.56,-257.11 587.58,-257.11 587.58,-281.38"/>
+<text xml:space="preserve" text-anchor="middle" x="521.07" y="-265.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_aggregate.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_aggregate.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_aggregate.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M658.16,-231.87C634.12,-238.47 604.47,-246.61 578.99,-253.61"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="578.16,-250.21 569.45,-256.24 580.02,-256.96 578.16,-250.21"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ice_itd_params.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ice_itd_params.f90.html" xlink:title="rdb_ice_itd_params.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="589.83,-201.38 452.31,-201.38 452.31,-177.11 589.83,-177.11 589.83,-201.38"/>
+<text xml:space="preserve" text-anchor="middle" x="521.07" y="-185.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_itd_params.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_itd_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_itd_params.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M638.89,-208.5C626.79,-206.51 614.02,-204.4 601.54,-202.35"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="602.12,-198.9 591.69,-200.72 600.98,-205.8 602.12,-198.9"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ice_params.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ice_params.f90.html" xlink:title="rdb_ice_params.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="414.06,-161.38 295.29,-161.38 295.29,-137.11 414.06,-137.11 414.06,-161.38"/>
+<text xml:space="preserve" text-anchor="middle" x="354.67" y="-145.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_params.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M676.44,-206.63C644.09,-191.9 594.34,-169.4 589.83,-168.25 535.8,-154.43 472.69,-149.95 425.62,-148.78"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="425.89,-145.29 415.82,-148.59 425.75,-152.29 425.89,-145.29"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node13" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node13"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="415.93,-361.38 293.41,-361.38 293.41,-337.11 415.93,-337.11 415.93,-361.38"/>
+<text xml:space="preserve" text-anchor="middle" x="354.67" y="-345.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M520.07,-309.25C488.97,-318.44 454.12,-327.14 424.54,-334.07"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="423.91,-330.62 414.96,-336.29 425.49,-337.44 423.91,-330.62"/>
+</g>
+<!-- sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M657.72,-96.71C621.17,-87.39 568.76,-75.3 522.07,-69.25"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M520.07,-69.25C467.46,-62.43 467.6,-23.81 416.31,-10.25 322.49,14.56 289.72,-9.47 201.65,-50.25"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M199.65,-50.25C135.75,-78.68 87.93,-150.75 66.92,-187.29"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="64.05,-185.24 62.22,-195.68 70.16,-188.66 64.05,-185.24"/>
+</g>
+<!-- sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_seed.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M625.58,-109.25C611.88,-109.25 597.81,-109.25 584.62,-109.25"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="584.8,-105.75 574.8,-109.25 584.8,-112.75 584.8,-105.75"/>
+</g>
+<!-- sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ice_dims.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ice_dims.f90.html" xlink:title="rdb_ice_dims.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="252.54,-121.38 148.77,-121.38 148.77,-97.11 252.54,-97.11 252.54,-121.38"/>
+<text xml:space="preserve" text-anchor="middle" x="200.65" y="-105.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dims.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M520.07,-69.25C427.47,-56.9 319.56,-77.89 256.13,-93.84"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="255.48,-90.4 246.67,-96.28 257.22,-97.18 255.48,-90.4"/>
+</g>
+<!-- sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ice_enthalpy.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ice_enthalpy.f90.html" xlink:title="rdb_ice_enthalpy.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="416.31,-43.38 293.04,-43.38 293.04,-19.11 416.31,-19.11 416.31,-43.38"/>
+<text xml:space="preserve" text-anchor="middle" x="354.67" y="-27.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_enthalpy.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M520.07,-69.25C483.19,-64.33 442.43,-54.94 410.73,-46.72"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="411.94,-43.42 401.38,-44.26 410.15,-50.19 411.94,-43.42"/>
+</g>
+<!-- sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ice_restart_convert.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M520.07,-69.25C489.07,-65.12 479.42,-72.65 452.31,-88.25 432.97,-99.38 434.88,-110.87 416.31,-123.25 411.61,-126.39 406.46,-129.28 401.22,-131.91"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="400.07,-128.58 392.49,-135.99 403.03,-134.93 400.07,-128.58"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M468.86,-111.73C436.36,-112.7 393.46,-112.84 355.67,-109.25"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M353.67,-109.25C281.52,-102.4 267.42,-19.8 201.65,-50.25"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M353.67,-109.25C324.36,-106.47 291.73,-106.11 264.23,-106.59"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="264.22,-103.09 254.3,-106.81 264.38,-110.09 264.22,-103.09"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M468.96,-121.69C452.87,-125.6 434.93,-129.97 418.15,-134.05"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="417.68,-130.56 408.79,-136.32 419.34,-137.36 417.68,-130.56"/>
+</g>
+<!-- sourcefile~rdb_ocean_restart.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_restart.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M484.4,-361.85C451.47,-372.53 400.98,-386.54 355.67,-389.25"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M353.67,-389.25C286.23,-393.29 264.42,-414.26 201.65,-389.25"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M177.07,-276.75C153,-263.42 114.66,-242.2 87.41,-227.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="89.33,-224.18 78.88,-222.4 85.94,-230.3 89.33,-224.18"/>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M484.4,-256.65C451.47,-245.97 400.98,-231.96 355.67,-229.25"/>
+</g>
+<!-- sourcefile~rdb_ice_errors.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ice_errors.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ice_errors.f90.html" xlink:title="rdb_ice_errors.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="409.56,-281.38 299.79,-281.38 299.79,-257.11 409.56,-257.11 409.56,-281.38"/>
+<text xml:space="preserve" text-anchor="middle" x="354.67" y="-265.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_errors.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_ice_errors.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_ice_errors.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M454.15,-269.25C443.39,-269.25 432.25,-269.25 421.49,-269.25"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="421.52,-265.75 411.52,-269.25 421.52,-272.75 421.52,-265.75"/>
+</g>
+<!-- sourcefile~rdb_ice_enthalpy.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ice_enthalpy.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M292.87,-30.41C264.07,-32.08 229.89,-37.17 201.65,-50.25"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M353.67,-191.25C284.1,-188.21 271.3,-229.7 201.65,-229.25"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M199.65,-229.25C173.41,-229.08 144.73,-225.77 119.89,-221.89"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="120.69,-218.48 110.26,-220.32 119.57,-225.39 120.69,-218.48"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M452.06,-191.78C422.44,-192.44 387.33,-192.63 355.67,-191.25"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M353.67,-191.25C302,-189 250.94,-152.55 223.13,-129.01"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="225.6,-126.52 215.76,-122.59 221,-131.8 225.6,-126.52"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M468.51,-176.7C452.52,-172.81 434.72,-168.48 418.08,-164.43"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="419.35,-161.14 408.81,-162.18 417.7,-167.94 419.35,-161.14"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node15" class="node">
+<title>sourcefile~rdb_safe_math.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_node15"><a xlink:href="../sourcefile/rdb_safe_math.f90.html" xlink:title="rdb_safe_math.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="257.04,-201.38 144.27,-201.38 144.27,-177.11 257.04,-177.11 257.04,-201.38"/>
+<text xml:space="preserve" text-anchor="middle" x="200.65" y="-185.65" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M353.67,-191.25C325.88,-190.04 295.2,-189.48 268.73,-189.25"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="268.81,-185.75 258.79,-189.18 268.76,-192.75 268.81,-185.75"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M294.97,-149.27C252.47,-150.56 194,-154.98 144.27,-168.25 124.24,-173.6 103.1,-183.13 86.44,-191.66"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="85.25,-188.33 78.03,-196.09 88.51,-194.52 85.25,-188.33"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M305.99,-136.7C291.49,-132.89 275.38,-128.65 260.24,-124.67"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="261.46,-121.37 250.89,-122.21 259.67,-128.14 261.46,-121.37"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M305.99,-161.8C291.49,-165.61 275.38,-169.85 260.24,-173.83"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="259.67,-170.36 250.89,-176.29 261.46,-177.13 259.67,-170.36"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M323.34,-361.77C285.66,-376.53 223.65,-398.01 201.65,-389.25"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M199.65,-389.25C128.36,-360.84 82.86,-274.21 64.46,-232.36"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="67.71,-231.06 60.58,-223.23 61.27,-233.8 67.71,-231.06"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~EfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M143.78,-196.98C135.9,-198.07 127.74,-199.2 119.71,-200.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="119.41,-196.82 109.99,-201.66 120.37,-203.75 119.41,-196.82"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ice_cice_restartf90EfferentGraph = svgPanZoom('#sourcefilerdb_ice_cice_restartf90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ice_cice_restartf90AfferentGraph" width="345pt" height="32pt"
+ viewBox="0.00 0.00 345.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 341.29,-28.27 341.29,4 -4,4"/>
+<!-- sourcefile~rdb_ice_cice_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ice_cice_restart.f90</title>
+<polygon fill="none" stroke="black" points="139.77,-24.27 0,-24.27 0,0 139.77,0 139.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="69.89" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_cice_restart.F90</text>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="337.29,-24.27 175.77,-24.27 175.77,0 337.29,0 337.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="256.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ice_cice_restart.f90 -->
+<g id="sourcefile~~rdb_ice_cice_restart.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ice_cice_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M175.35,-12.13C167.44,-12.13 159.4,-12.13 151.49,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="151.51,-8.64 141.51,-12.14 151.51,-15.64 151.51,-8.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Start-up read path of the CICE-port ice state: v2 read, SIS2 convert, or cold start (roundabout-original).</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">rdb_ice_cice_restart</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">   </span><span class="c">!! The three ways a `scheme = "cice"` run can start, decided from which restart variables the file</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! really had (`restart_registry_t%entry_found`), never from "which values look non-zero":</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!!  1. EVERY v2 tag found (`ice_state_version == ICE_STATE_VERSION`, the structure scalars</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!!     `ice_ncat/nilyr/nslyr` equal to the slot's, and all arrays) -&gt; already read into the slot</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!!     (`ICE_RESUME_V2`).</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!!  2. no v2 tag at all and EVERY SIS2 tag found (`ice_part_size`, `ice_m_ice`, `ice_m_snow`, every</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">!!     `ice_enth_ice_k&lt;k&gt;`/`ice_sal_ice_k&lt;k&gt;` for the `legacy` layer count, `ice_enth_snow_k1`, and NO</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">!!     layer beyond that count) -&gt; the SIS2 state read into `ice_legacy_t` is converted ONCE by</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">!!     `ice_restart_convert_sis2` (`ICE_RESUME_CONVERTED`), mass (exact, with the dropped mass) and</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">!!     heat (relative change) logged.  One-way: every later write carries version 2 only</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!!     (`st%state_version` is reset).</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">!!  3. no ice tag of either kind -&gt; cold start: the empty-ice seed (`ICE_RESUME_COLD`), logged.</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">!!  4. anything else -- a PARTIAL set of either kind, a version other than `ICE_STATE_VERSION`, a</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="c">!!     structure mismatch, legacy extents (`nx`, `ny`, `nghost`) different from the slot's -- is</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="c">!!     REFUSED (`ICE_RESUME_FAILED`, reason logged); a half-read file is never silently accepted.</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="c">!! HOST code on host arrays before `enter_data` (the copyin then carries the result up).  Usage by</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="c">!! the engine (`resume_cice_ice`): `legacy%init(...)`; register `st%register_restart(reg)` in the RUN</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">   </span><span class="c">!! registry and `legacy%register_restart(reg_legacy)` in a SEPARATE, short-lived, read-only registry;</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">   </span><span class="c">!! read the file into both; `ice_cice_restart_resume`; then `legacy%destroy()` and drop `reg_legacy`</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">   </span><span class="c">!! (the legacy tags must never enter the run registry: their pointers dangle after `destroy`);</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">   </span><span class="c">!! `enter_data`; and `ice_update_state(.true.)` (the aggregates are not restart state).  The SIS2</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">   </span><span class="c">!! counts are `[ocean.ice] ncat` / `nk_ice` (a SIS2 file must have been written with the same ones),</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">   </span><span class="c">!! and `Tf = -depressT*S_ref` of the EOS reference salinity.</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_logger</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">logger</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">global_logger</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_strings</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">to_string</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ocean_restart</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">restart_registry_t</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_restart_convert</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ice_restart_convert_sis2</span><span class="p">,</span><span class="w"> </span><span class="n">ice_convert_report_t</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_CONV_OK</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_seed</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ICE_SEED_OK</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_cice_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ice_cice_state_t</span><span class="p">,</span><span class="w"> </span><span class="n">ice_state_seed_uniform</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_STATE_VERSION</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="k">   private</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ice_legacy_t</span><span class="p">,</span><span class="w"> </span><span class="n">ice_cice_restart_resume</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ICE_RESUME_V2</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_RESUME_CONVERTED</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_RESUME_COLD</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_RESUME_FAILED</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ICE_RESUME_V2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">      </span><span class="c">!! The v2 tags were read; the slot is already the restart state.</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ICE_RESUME_CONVERTED</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">      </span><span class="c">!! A SIS2 checkpoint was converted.</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ICE_RESUME_COLD</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">      </span><span class="c">!! No ice state in the file: empty cold start.</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ICE_RESUME_FAILED</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">      </span><span class="c">!! Refused (partial or mismatched file, bad version, extent mismatch,</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="c">!! non-finite or negative input).  The caller must abort.</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">   </span><span class="k">type</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ice_legacy_t</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">      </span><span class="c">!! Short-lived host-only copy of the SIS2 restart variables (same tags and</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">      </span><span class="c">!! array conventions as `rdb_ice_state`; `scheme = "cice"` allocates no SIS2</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">      </span><span class="c">!! slot, so the file is read into this).  Defaults mirror the SIS2 init</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="c">!! (open water, zero ice, bulk salinity 4 ppt) so an absent variable is inert.</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">      </span><span class="c">!! Register it in a registry of its OWN, never the run registry.</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">nghost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">part_size</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">    </span><span class="c">!! (nx,ny,0:ncat)</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">m_ice</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">        </span><span class="c">!! (nx,ny,ncat) kg/m2</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">m_snow</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">       </span><span class="c">!! (nx,ny,ncat) kg/m2</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">enth_ice</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">  </span><span class="c">!! (nx,ny,ncat,nk) J/kg, bottom-up</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sal_ice</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">   </span><span class="c">!! (nx,ny,ncat,nk) ppt, bottom-up</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">enth_snow</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">  </span><span class="c">!! (nx,ny,ncat,1) J/kg</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">probe</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">        </span><span class="c">!! (nx,ny,ncat) sink for tags BEYOND `nk`</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">   </span><span class="k">contains</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="k">      procedure</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">init</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">legacy_init</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">      </span><span class="k">procedure</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">destroy</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">legacy_destroy</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="k">procedure</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">register_restart</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">legacy_register_restart</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">   </span><span class="k">end type </span><span class="n">ice_legacy_t</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="k">contains</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="k">   subroutine </span><span class="n">legacy_init</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nk</span><span class="p">,</span><span class="w"> </span><span class="n">nghost</span><span class="p">)</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">      </span><span class="c">!! Allocate the legacy arrays for the SIS2 structure `ncat` x `nk` on an</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">      </span><span class="c">!! `nx` x `ny` tile (ghosts included, `nghost` wide).</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ice_legacy_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nk</span><span class="p">,</span><span class="w"> </span><span class="n">nghost</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">destroy</span><span class="p">()</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ny</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ncat</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nk</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nghost</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">part_size</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">:</span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">part_size</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0_wp</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">m_ice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">m_snow</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">enth_ice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nk</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">sal_ice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nk</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">4.0_wp</span><span class="p">)</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">enth_snow</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">probe</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">legacy_init</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">legacy_destroy</span><span class="p">(</span><span class="n">this</span><span class="p">)</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ice_legacy_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">part_size</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">part_size</span><span class="p">)</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">m_ice</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">m_ice</span><span class="p">)</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">m_snow</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">m_snow</span><span class="p">)</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">enth_ice</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">enth_ice</span><span class="p">)</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">sal_ice</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">sal_ice</span><span class="p">)</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">enth_snow</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">enth_snow</span><span class="p">)</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">probe</span><span class="p">))</span><span class="w"> </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">probe</span><span class="p">)</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">legacy_destroy</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">legacy_register_restart</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">reg</span><span class="p">)</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="c">!! Register the SIS2 tags (`ice_part_size`, `ice_m_ice`, `ice_m_snow`,</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="c">!! `ice_enth_ice_k&lt;n&gt;`, `ice_sal_ice_k&lt;n&gt;`, `ice_enth_snow_k1`), all</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">      </span><span class="c">!! `optional`, `device_mapped = .false.`, in the caller's LEGACY registry,</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="c">!! plus the PROBE tags `ice_enth_ice_k&lt;nk+1&gt;` / `ice_sal_ice_k&lt;nk+1&gt;` whose</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">      </span><span class="c">!! only job is to reveal a file with more layers than `nk`.</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ice_legacy_t</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reg</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">part_size</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="k">      call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_part_size"</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">part_size</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">                           </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">      </span><span class="k">call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_m_ice"</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">m_ice</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">                           </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a><span class="w">      </span><span class="k">call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_m_snow"</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">m_snow</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">                           </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nk</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">         </span><span class="k">call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_enth_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">enth_ice</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="w">         </span><span class="k">call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_sal_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">sal_ice</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="k">      call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_enth_snow_k1"</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">enth_snow</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="w">                           </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="w">      </span><span class="k">call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_enth_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nk</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">probe</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">                           </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="w">      </span><span class="k">call </span><span class="n">reg</span><span class="p">%</span><span class="n">register_3d</span><span class="p">(</span><span class="s2">"ice_sal_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nk</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">probe</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">                           </span><span class="k">optional</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">device_mapped</span><span class="o">=</span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">legacy_register_restart</span>
+<a id="ln-142" name="ln-142" href="#ln-142"></a>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">count_v2</span><span class="p">(</span><span class="n">st</span><span class="p">,</span><span class="w"> </span><span class="n">reg</span><span class="p">,</span><span class="w"> </span><span class="n">nfound</span><span class="p">,</span><span class="w"> </span><span class="n">ntotal</span><span class="p">)</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a><span class="w">      </span><span class="c">!! How many of the slot's v2 tags (version, structure scalars, arrays) the</span>
+<a id="ln-145" name="ln-145" href="#ln-145"></a><span class="w">      </span><span class="c">!! file had.</span>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_cice_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">st</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reg</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nfound</span><span class="p">,</span><span class="w"> </span><span class="n">ntotal</span>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="w">      </span><span class="n">nfound</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-152" name="ln-152" href="#ln-152"></a><span class="w">      </span><span class="n">ntotal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-153" name="ln-153" href="#ln-153"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_state_version"</span><span class="p">)</span>
+<a id="ln-154" name="ln-154" href="#ln-154"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_ncat"</span><span class="p">)</span>
+<a id="ln-155" name="ln-155" href="#ln-155"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_nilyr"</span><span class="p">)</span>
+<a id="ln-156" name="ln-156" href="#ln-156"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_nslyr"</span><span class="p">)</span>
+<a id="ln-157" name="ln-157" href="#ln-157"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_aicen"</span><span class="p">)</span>
+<a id="ln-158" name="ln-158" href="#ln-158"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_vicen"</span><span class="p">)</span>
+<a id="ln-159" name="ln-159" href="#ln-159"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_vsnon"</span><span class="p">)</span>
+<a id="ln-160" name="ln-160" href="#ln-160"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_Tsfcn"</span><span class="p">)</span>
+<a id="ln-161" name="ln-161" href="#ln-161"></a><span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nilyr</span>
+<a id="ln-162" name="ln-162" href="#ln-162"></a><span class="w">         </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_qicen_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<a id="ln-163" name="ln-163" href="#ln-163"></a><span class="w">         </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_sicen_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<a id="ln-164" name="ln-164" href="#ln-164"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-165" name="ln-165" href="#ln-165"></a><span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nslyr</span>
+<a id="ln-166" name="ln-166" href="#ln-166"></a><span class="w">         </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_qsnon_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<a id="ln-167" name="ln-167" href="#ln-167"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-168" name="ln-168" href="#ln-168"></a><span class="k">   contains</span>
+<a id="ln-169" name="ln-169" href="#ln-169"></a><span class="k">      subroutine </span><span class="n">tally</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
+<a id="ln-170" name="ln-170" href="#ln-170"></a><span class="w">         </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-171" name="ln-171" href="#ln-171"></a><span class="w">         </span><span class="n">ntotal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ntotal</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-172" name="ln-172" href="#ln-172"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">reg</span><span class="p">%</span><span class="n">entry_found</span><span class="p">(</span><span class="n">tag</span><span class="p">))</span><span class="w"> </span><span class="n">nfound</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nfound</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-173" name="ln-173" href="#ln-173"></a><span class="w">      </span><span class="k">end subroutine </span><span class="n">tally</span>
+<a id="ln-174" name="ln-174" href="#ln-174"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">count_v2</span>
+<a id="ln-175" name="ln-175" href="#ln-175"></a>
+<a id="ln-176" name="ln-176" href="#ln-176"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">count_sis2</span><span class="p">(</span><span class="n">legacy</span><span class="p">,</span><span class="w"> </span><span class="n">reg_legacy</span><span class="p">,</span><span class="w"> </span><span class="n">nfound</span><span class="p">,</span><span class="w"> </span><span class="n">ntotal</span><span class="p">,</span><span class="w"> </span><span class="n">beyond</span><span class="p">)</span>
+<a id="ln-177" name="ln-177" href="#ln-177"></a><span class="w">      </span><span class="c">!! How many SIS2 tags the file had, and whether it has a layer beyond `nk`.</span>
+<a id="ln-178" name="ln-178" href="#ln-178"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_legacy_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">legacy</span>
+<a id="ln-179" name="ln-179" href="#ln-179"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reg_legacy</span>
+<a id="ln-180" name="ln-180" href="#ln-180"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nfound</span><span class="p">,</span><span class="w"> </span><span class="n">ntotal</span>
+<a id="ln-181" name="ln-181" href="#ln-181"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">beyond</span>
+<a id="ln-182" name="ln-182" href="#ln-182"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-183" name="ln-183" href="#ln-183"></a>
+<a id="ln-184" name="ln-184" href="#ln-184"></a><span class="w">      </span><span class="n">nfound</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-185" name="ln-185" href="#ln-185"></a><span class="w">      </span><span class="n">ntotal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-186" name="ln-186" href="#ln-186"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_part_size"</span><span class="p">)</span>
+<a id="ln-187" name="ln-187" href="#ln-187"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_m_ice"</span><span class="p">)</span>
+<a id="ln-188" name="ln-188" href="#ln-188"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_m_snow"</span><span class="p">)</span>
+<a id="ln-189" name="ln-189" href="#ln-189"></a><span class="w">      </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_enth_snow_k1"</span><span class="p">)</span>
+<a id="ln-190" name="ln-190" href="#ln-190"></a><span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">nk</span>
+<a id="ln-191" name="ln-191" href="#ln-191"></a><span class="w">         </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_enth_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<a id="ln-192" name="ln-192" href="#ln-192"></a><span class="w">         </span><span class="k">call </span><span class="n">tally</span><span class="p">(</span><span class="s2">"ice_sal_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<a id="ln-193" name="ln-193" href="#ln-193"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-194" name="ln-194" href="#ln-194"></a><span class="k">      </span><span class="n">beyond</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">reg_legacy</span><span class="p">%</span><span class="n">entry_found</span><span class="p">(</span><span class="s2">"ice_enth_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">nk</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-195" name="ln-195" href="#ln-195"></a><span class="w">               </span><span class="n">reg_legacy</span><span class="p">%</span><span class="n">entry_found</span><span class="p">(</span><span class="s2">"ice_sal_ice_k"</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">nk</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<a id="ln-196" name="ln-196" href="#ln-196"></a><span class="w">   </span><span class="k">contains</span>
+<a id="ln-197" name="ln-197" href="#ln-197"></a><span class="k">      subroutine </span><span class="n">tally</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
+<a id="ln-198" name="ln-198" href="#ln-198"></a><span class="w">         </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-199" name="ln-199" href="#ln-199"></a><span class="w">         </span><span class="n">ntotal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ntotal</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-200" name="ln-200" href="#ln-200"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">reg_legacy</span><span class="p">%</span><span class="n">entry_found</span><span class="p">(</span><span class="n">tag</span><span class="p">))</span><span class="w"> </span><span class="n">nfound</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nfound</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-201" name="ln-201" href="#ln-201"></a><span class="w">      </span><span class="k">end subroutine </span><span class="n">tally</span>
+<a id="ln-202" name="ln-202" href="#ln-202"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">count_sis2</span>
+<a id="ln-203" name="ln-203" href="#ln-203"></a>
+<a id="ln-204" name="ln-204" href="#ln-204"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_cice_restart_resume</span><span class="p">(</span><span class="n">st</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">,</span><span class="w"> </span><span class="n">reg</span><span class="p">,</span><span class="w"> </span><span class="n">reg_legacy</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="n">rep</span><span class="p">)</span>
+<a id="ln-205" name="ln-205" href="#ln-205"></a><span class="w">      </span><span class="c">!! After `reg` (the run registry holding `st%register_restart`) and</span>
+<a id="ln-206" name="ln-206" href="#ln-206"></a><span class="w">      </span><span class="c">!! `reg_legacy` (a separate registry holding `legacy%register_restart`) have</span>
+<a id="ln-207" name="ln-207" href="#ln-207"></a><span class="w">      </span><span class="c">!! been READ from the same file, decide which start applies (module</span>
+<a id="ln-208" name="ln-208" href="#ln-208"></a><span class="w">      </span><span class="c">!! docstring), do it, and log it.  `Tf` [degC] is the ocean freezing point</span>
+<a id="ln-209" name="ln-209" href="#ln-209"></a><span class="w">      </span><span class="c">!! for empty categories / cold start.  `status` is `ICE_RESUME_*`; `rep` is</span>
+<a id="ln-210" name="ln-210" href="#ln-210"></a><span class="w">      </span><span class="c">!! filled on a conversion.  Host arrays, before `enter_data`.  On a refusal</span>
+<a id="ln-211" name="ln-211" href="#ln-211"></a><span class="w">      </span><span class="c">!! raised BEFORE the conversion (structure, extents, partial SIS2 set) the</span>
+<a id="ln-212" name="ln-212" href="#ln-212"></a><span class="w">      </span><span class="c">!! state arrays are untouched.</span>
+<a id="ln-213" name="ln-213" href="#ln-213"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_cice_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">st</span>
+<a id="ln-214" name="ln-214" href="#ln-214"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_legacy_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">legacy</span>
+<a id="ln-215" name="ln-215" href="#ln-215"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reg</span><span class="p">,</span><span class="w"> </span><span class="n">reg_legacy</span>
+<a id="ln-216" name="ln-216" href="#ln-216"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">Tf</span>
+<a id="ln-217" name="ln-217" href="#ln-217"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">status</span>
+<a id="ln-218" name="ln-218" href="#ln-218"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_convert_report_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rep</span>
+<a id="ln-219" name="ln-219" href="#ln-219"></a>
+<a id="ln-220" name="ln-220" href="#ln-220"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">nf2</span><span class="p">,</span><span class="w"> </span><span class="n">nt2</span><span class="p">,</span><span class="w"> </span><span class="n">nf1</span><span class="p">,</span><span class="w"> </span><span class="n">nt1</span>
+<a id="ln-221" name="ln-221" href="#ln-221"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">beyond</span><span class="p">,</span><span class="w"> </span><span class="n">have_legacy</span>
+<a id="ln-222" name="ln-222" href="#ln-222"></a>
+<a id="ln-223" name="ln-223" href="#ln-223"></a><span class="w">      </span><span class="n">rep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ice_convert_report_t</span><span class="p">()</span>
+<a id="ln-224" name="ln-224" href="#ln-224"></a><span class="w">      </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_RESUME_FAILED</span>
+<a id="ln-225" name="ln-225" href="#ln-225"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">is_init</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-226" name="ln-226" href="#ln-226"></a><span class="k">      call </span><span class="n">count_v2</span><span class="p">(</span><span class="n">st</span><span class="p">,</span><span class="w"> </span><span class="n">reg</span><span class="p">,</span><span class="w"> </span><span class="n">nf2</span><span class="p">,</span><span class="w"> </span><span class="n">nt2</span><span class="p">)</span>
+<a id="ln-227" name="ln-227" href="#ln-227"></a><span class="w">      </span><span class="n">have_legacy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">part_size</span><span class="p">)</span>
+<a id="ln-228" name="ln-228" href="#ln-228"></a><span class="w">      </span><span class="n">nf1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-229" name="ln-229" href="#ln-229"></a><span class="w">      </span><span class="n">nt1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-230" name="ln-230" href="#ln-230"></a><span class="w">      </span><span class="n">beyond</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-231" name="ln-231" href="#ln-231"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">have_legacy</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">count_sis2</span><span class="p">(</span><span class="n">legacy</span><span class="p">,</span><span class="w"> </span><span class="n">reg_legacy</span><span class="p">,</span><span class="w"> </span><span class="n">nf1</span><span class="p">,</span><span class="w"> </span><span class="n">nt1</span><span class="p">,</span><span class="w"> </span><span class="n">beyond</span><span class="p">)</span>
+<a id="ln-232" name="ln-232" href="#ln-232"></a>
+<a id="ln-233" name="ln-233" href="#ln-233"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nf2</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-234" name="ln-234" href="#ln-234"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">nf2</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">nt2</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-235" name="ln-235" href="#ln-235"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: PARTIAL CICE-port tag set ("</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">nf2</span><span class="p">)</span><span class="o">//</span><span class="s2">" of "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-236" name="ln-236" href="#ln-236"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">nt2</span><span class="p">)</span><span class="o">//</span><span class="s2">" found); refusing"</span><span class="p">)</span>
+<a id="ln-237" name="ln-237" href="#ln-237"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-238" name="ln-238" href="#ln-238"></a><span class="k">         end if</span>
+<a id="ln-239" name="ln-239" href="#ln-239"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">state_version</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ICE_STATE_VERSION</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-240" name="ln-240" href="#ln-240"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: ice_state_version "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">state_version</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-241" name="ln-241" href="#ln-241"></a><span class="w">                              </span><span class="s2">" is not the supported "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">ICE_STATE_VERSION</span><span class="p">)</span><span class="o">//</span><span class="s2">"; refusing"</span><span class="p">)</span>
+<a id="ln-242" name="ln-242" href="#ln-242"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-243" name="ln-243" href="#ln-243"></a><span class="k">         end if</span>
+<a id="ln-244" name="ln-244" href="#ln-244"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">ncat_tag</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="kt">real</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nilyr_tag</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="kt">real</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-245" name="ln-245" href="#ln-245"></a><span class="w">             </span><span class="n">st</span><span class="p">%</span><span class="n">nslyr_tag</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="kt">real</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-246" name="ln-246" href="#ln-246"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: file structure (ncat, nilyr, nslyr) = "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-247" name="ln-247" href="#ln-247"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">ncat_tag</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nilyr_tag</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-248" name="ln-248" href="#ln-248"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nslyr_tag</span><span class="p">)</span><span class="o">//</span><span class="s2">" differs from the run's "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">ncat</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-249" name="ln-249" href="#ln-249"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nilyr</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nslyr</span><span class="p">)</span><span class="o">//</span><span class="s2">"; refusing"</span><span class="p">)</span>
+<a id="ln-250" name="ln-250" href="#ln-250"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-251" name="ln-251" href="#ln-251"></a><span class="k">         end if</span>
+<a id="ln-252" name="ln-252" href="#ln-252"></a><span class="k">         </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_RESUME_V2</span>
+<a id="ln-253" name="ln-253" href="#ln-253"></a><span class="w">         </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">info</span><span class="p">(</span><span class="s2">"ice restart: CICE-port state (version "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">state_version</span><span class="p">))</span><span class="o">//</span><span class="s2">") read"</span><span class="p">)</span>
+<a id="ln-254" name="ln-254" href="#ln-254"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-255" name="ln-255" href="#ln-255"></a><span class="k">      end if</span>
+<a id="ln-256" name="ln-256" href="#ln-256"></a>
+<a id="ln-257" name="ln-257" href="#ln-257"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">nf1</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-258" name="ln-258" href="#ln-258"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">nf1</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">nt1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-259" name="ln-259" href="#ln-259"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: PARTIAL SIS2 tag set ("</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">nf1</span><span class="p">)</span><span class="o">//</span><span class="s2">" of "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-260" name="ln-260" href="#ln-260"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">nt1</span><span class="p">)</span><span class="o">//</span><span class="s2">" found; masses, a layer or part_size missing); refusing"</span><span class="p">)</span>
+<a id="ln-261" name="ln-261" href="#ln-261"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-262" name="ln-262" href="#ln-262"></a><span class="k">         end if</span>
+<a id="ln-263" name="ln-263" href="#ln-263"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">beyond</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-264" name="ln-264" href="#ln-264"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: the SIS2 file has more than "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">nk</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-265" name="ln-265" href="#ln-265"></a><span class="w">                              </span><span class="s2">" ice layers; refusing"</span><span class="p">)</span>
+<a id="ln-266" name="ln-266" href="#ln-266"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-267" name="ln-267" href="#ln-267"></a><span class="k">         end if</span>
+<a id="ln-268" name="ln-268" href="#ln-268"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nghost</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-269" name="ln-269" href="#ln-269"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: legacy extents (nx, ny, nghost) = "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">nx</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-270" name="ln-270" href="#ln-270"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">legacy</span><span class="p">%</span><span class="n">nghost</span><span class="p">)</span><span class="o">//</span><span class="s2">" differ from the slot's "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-271" name="ln-271" href="#ln-271"></a><span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nx</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nghost</span><span class="p">)</span><span class="o">//</span><span class="s2">"; refusing"</span><span class="p">)</span>
+<a id="ln-272" name="ln-272" href="#ln-272"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-273" name="ln-273" href="#ln-273"></a><span class="k">         end if</span>
+<a id="ln-274" name="ln-274" href="#ln-274"></a><span class="k">         call </span><span class="n">ice_restart_convert_sis2</span><span class="p">(</span><span class="n">st</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">nk</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-275" name="ln-275" href="#ln-275"></a><span class="w">                                       </span><span class="n">st</span><span class="p">%</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">hin_max</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">part_size</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">m_ice</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">m_snow</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-276" name="ln-276" href="#ln-276"></a><span class="w">                                       </span><span class="n">legacy</span><span class="p">%</span><span class="n">enth_ice</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">sal_ice</span><span class="p">,</span><span class="w"> </span><span class="n">legacy</span><span class="p">%</span><span class="n">enth_snow</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-277" name="ln-277" href="#ln-277"></a><span class="w">                                       </span><span class="n">st</span><span class="p">%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-278" name="ln-278" href="#ln-278"></a><span class="w">                                       </span><span class="n">rep</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-279" name="ln-279" href="#ln-279"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ICE_CONV_OK</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-280" name="ln-280" href="#ln-280"></a><span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: SIS2 -&gt; CICE conversion refused, code "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span>
+<a id="ln-281" name="ln-281" href="#ln-281"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-282" name="ln-282" href="#ln-282"></a><span class="k">         end if</span>
+<a id="ln-283" name="ln-283" href="#ln-283"></a><span class="k">         </span><span class="n">st</span><span class="p">%</span><span class="n">state_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_STATE_VERSION</span>
+<a id="ln-284" name="ln-284" href="#ln-284"></a><span class="w">         </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_RESUME_CONVERTED</span>
+<a id="ln-285" name="ln-285" href="#ln-285"></a><span class="w">         </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">info</span><span class="p">(</span><span class="s2">"ice restart: converted a SIS2 checkpoint (one-way). ice mass in/out/dropped "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-286" name="ln-286" href="#ln-286"></a><span class="w">                          </span><span class="s2">"[kg/m2 summed] "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">mass_ice_in</span><span class="p">)</span><span class="o">//</span><span class="s2">" / "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">mass_ice_out</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-287" name="ln-287" href="#ln-287"></a><span class="w">                          </span><span class="s2">" / "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">mass_ice_dropped</span><span class="p">)</span><span class="o">//</span><span class="s2">", snow mass in/out/dropped "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-288" name="ln-288" href="#ln-288"></a><span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">mass_snow_in</span><span class="p">)</span><span class="o">//</span><span class="s2">" / "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">mass_snow_out</span><span class="p">)</span><span class="o">//</span><span class="s2">" / "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-289" name="ln-289" href="#ln-289"></a><span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">mass_snow_dropped</span><span class="p">)</span><span class="o">//</span><span class="s2">"; heat relative change "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-290" name="ln-290" href="#ln-290"></a><span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">heat_rel_change</span><span class="p">)</span><span class="o">//</span><span class="s2">"; cells rescaled "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">n_rescaled</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-291" name="ln-291" href="#ln-291"></a><span class="w">                          </span><span class="s2">", categories dropped "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">n_dropped</span><span class="p">)</span><span class="o">//</span><span class="s2">", layers T-capped "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-292" name="ln-292" href="#ln-292"></a><span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">rep</span><span class="p">%</span><span class="n">n_t_capped</span><span class="p">))</span>
+<a id="ln-293" name="ln-293" href="#ln-293"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-294" name="ln-294" href="#ln-294"></a><span class="k">      end if</span>
+<a id="ln-295" name="ln-295" href="#ln-295"></a><span class="k">      call </span><span class="n">ice_state_seed_uniform</span><span class="p">(</span><span class="n">st</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">%</span><span class="n">p</span><span class="p">%</span><span class="n">c</span><span class="p">%</span><span class="n">Timelt</span><span class="p">),</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-296" name="ln-296" href="#ln-296"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ICE_SEED_OK</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-297" name="ln-297" href="#ln-297"></a><span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"ice restart: cold-start seed refused, code "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span>
+<a id="ln-298" name="ln-298" href="#ln-298"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-299" name="ln-299" href="#ln-299"></a><span class="k">      end if</span>
+<a id="ln-300" name="ln-300" href="#ln-300"></a><span class="k">      </span><span class="n">st</span><span class="p">%</span><span class="n">state_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_STATE_VERSION</span>
+<a id="ln-301" name="ln-301" href="#ln-301"></a><span class="w">      </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_RESUME_COLD</span>
+<a id="ln-302" name="ln-302" href="#ln-302"></a><span class="w">      </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">info</span><span class="p">(</span><span class="s2">"ice restart: no ice state in the file; cold start from [ocean.ice_ic]"</span><span class="p">)</span>
+<a id="ln-303" name="ln-303" href="#ln-303"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_cice_restart_resume</span>
+<a id="ln-304" name="ln-304" href="#ln-304"></a>
+<a id="ln-305" name="ln-305" href="#ln-305"></a><span class="k">end module </span><span class="n">rdb_ice_cice_restart</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

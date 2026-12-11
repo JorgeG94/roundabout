@@ -1,0 +1,918 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_state_seed_uniform &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_state_seed_uniform
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">19 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_cice_state.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_cice_state.f90.html'>rdb_ice_cice_state.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_cice_state.html'>rdb_ice_cice_state</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_state_seed_uniform</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_state_seed_uniform.html#src">ice_state_seed_uniform</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ice_state_seed_uniform(this, aice_in, hi, hs, Tsfc, Tf, ierr)  
+</h2>
+    
+
+    <p>Seed every cell (ghosts included) with one uniform slab: concentration
+<code>aice_in</code>, mean ice thickness <code>hi</code> [m] and snow depth <code>hs</code> [m] over the
+ice, surface temperature <code>Tsfc</code> [degC], ocean freezing point <code>Tf</code> [degC]
+at the ice base.  The slab goes into the category whose bounds contain
+<code>hi</code>; profiles are documented in <code>rdb_ice_seed</code>.  <code>ierr</code> is <code>ICE_SEED_*</code>.</p>
+<p>HOST code, by design: it runs once at setup, evaluates a few column
+profiles and broadcasts them, so a kernel would add a launch and a
+device-presence requirement for nothing.  Called before <code>enter_data</code> the
+copyin carries the values up; called on a mapped slot it follows the host
+write with <code>!$acc update device</code> of the COMPONENT arrays.  The aggregates
+are set here on the host from the closed forms (<code>aice = aice_in</code>, &hellip;), so
+no device kernel is needed to make the slot consistent.  Not <code>pure</code>: the
+device update is a directive.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~9"></span>
+              type(<a href='../type/ice_cice_state_t.html'>ice_cice_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aice_in"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aice_in</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hi"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hs"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hs</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tsfc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tsfc</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tf"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tf</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~2"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_state_seed_uniform~~CallsGraph Pages: 1 -->
+<svg id="procice_state_seed_uniformCallsGraph" width="641pt" height="109pt"
+ viewBox="0.00 0.00 641.00 109.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_state_seed_uniform~~CallsGraph" class="graph" transform="scale(0.796649 0.796649) rotate(0) translate(4 133.27)">
+<title>proc~~ice_state_seed_uniform~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-133.27 800.62,-133.27 800.62,4 -4,4"/>
+<!-- proc~ice_state_seed_uniform -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node1" class="node">
+<title>proc~ice_state_seed_uniform</title>
+<polygon fill="none" stroke="black" points="136.77,-87.27 0,-87.27 0,-63 136.77,-63 136.77,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="68.38" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">ice_state_seed_uniform</text>
+</g>
+<!-- proc~ice_seed_uniform_impl -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node2" class="node">
+<title>proc~ice_seed_uniform_impl</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node2"><a xlink:href="../proc/ice_seed_uniform_impl.html" xlink:title="ice_seed_uniform_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="306.54,-87.27 172.77,-87.27 172.77,-63 306.54,-63 306.54,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="239.65" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_seed_uniform_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_state_seed_uniform&#45;&gt;proc~ice_seed_uniform_impl -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge1" class="edge">
+<title>proc~ice_state_seed_uniform&#45;&gt;proc~ice_seed_uniform_impl</title>
+<path fill="none" stroke="#ff0000" d="M137.26,-75.14C145.04,-75.14 153.03,-75.14 160.93,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="160.91,-78.64 170.91,-75.14 160.91,-71.64 160.91,-78.64"/>
+</g>
+<!-- proc~ice_q_from_t -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node3" class="node">
+<title>proc~ice_q_from_t</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node3"><a xlink:href="../proc/ice_q_from_t.html" xlink:title="ice_q_from_T">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="444.06,-129.27 362.79,-129.27 362.79,-105 444.06,-105 444.06,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.42" y="-113.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_q_from_T</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_seed_uniform_impl&#45;&gt;proc~ice_q_from_t -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge2" class="edge">
+<title>proc~ice_seed_uniform_impl&#45;&gt;proc~ice_q_from_t</title>
+<path fill="none" stroke="#ff0000" d="M289.19,-87.74C308.81,-92.83 331.47,-98.71 351.34,-103.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="350.34,-107.23 360.9,-106.35 352.1,-100.45 350.34,-107.23"/>
+</g>
+<!-- proc~ice_qsno_init_from_t -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node4" class="node">
+<title>proc~ice_qsno_init_from_t</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node4"><a xlink:href="../proc/ice_qsno_init_from_t.html" xlink:title="ice_qsno_init_from_T">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="464.31,-87.27 342.54,-87.27 342.54,-63 464.31,-63 464.31,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.42" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_qsno_init_from_T</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_seed_uniform_impl&#45;&gt;proc~ice_qsno_init_from_t -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge3" class="edge">
+<title>proc~ice_seed_uniform_impl&#45;&gt;proc~ice_qsno_init_from_t</title>
+<path fill="none" stroke="#ff0000" d="M306.92,-75.14C314.78,-75.14 322.82,-75.14 330.75,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="330.73,-78.64 340.73,-75.14 330.73,-71.64 330.73,-78.64"/>
+</g>
+<!-- proc~ice_salinity_profile -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node5" class="node">
+<title>proc~ice_salinity_profile</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node5"><a xlink:href="../proc/ice_salinity_profile.html" xlink:title="ice_salinity_profile">
+<polygon fill="#d9534f" stroke="#d9534f" points="457.93,-45.27 348.91,-45.27 348.91,-21 457.93,-21 457.93,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.42" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_salinity_profile</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_seed_uniform_impl&#45;&gt;proc~ice_salinity_profile -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge4" class="edge">
+<title>proc~ice_seed_uniform_impl&#45;&gt;proc~ice_salinity_profile</title>
+<path fill="none" stroke="#ff0000" d="M289.19,-62.53C306.07,-58.15 325.19,-53.19 342.86,-48.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343.66,-52.01 352.46,-46.11 341.9,-45.23 343.66,-52.01"/>
+</g>
+<!-- proc~ice_salinity_at -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node6" class="node">
+<title>proc~ice_salinity_at</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node6"><a xlink:href="../proc/ice_salinity_at.html" xlink:title="ice_salinity_at">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="586.08,-45.27 500.31,-45.27 500.31,-21 586.08,-21 586.08,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="543.19" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_salinity_at</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_salinity_profile&#45;&gt;proc~ice_salinity_at -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge5" class="edge">
+<title>proc~ice_salinity_profile&#45;&gt;proc~ice_salinity_at</title>
+<path fill="none" stroke="#0000ff" d="M458.08,-33.13C468.08,-33.13 478.52,-33.13 488.51,-33.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="488.47,-36.64 498.47,-33.14 488.47,-29.64 488.47,-36.64"/>
+</g>
+<!-- proc~safe_cos -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node7" class="node">
+<title>proc~safe_cos</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node7"><a xlink:href="../proc/safe_cos.html" xlink:title="safe_cos">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="681.23,-66.27 623.96,-66.27 623.96,-42 681.23,-42 681.23,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="652.59" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_cos</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_salinity_at&#45;&gt;proc~safe_cos -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge6" class="edge">
+<title>proc~ice_salinity_at&#45;&gt;proc~safe_cos</title>
+<path fill="none" stroke="#ff0000" d="M586.33,-41.37C594.9,-43.05 603.87,-44.8 612.33,-46.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="611.49,-49.86 621.98,-48.34 612.84,-42.99 611.49,-49.86"/>
+</g>
+<!-- proc~safe_pow -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node8" class="node">
+<title>proc~safe_pow</title>
+<g id="a_proc~~ice_state_seed_uniform~~CallsGraph_node8"><a xlink:href="../proc/safe_pow.html" xlink:title="safe_pow">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="683.1,-24.27 622.08,-24.27 622.08,0 683.1,0 683.1,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="652.59" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_pow</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_salinity_at&#45;&gt;proc~safe_pow -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge7" class="edge">
+<title>proc~ice_salinity_at&#45;&gt;proc~safe_pow</title>
+<path fill="none" stroke="#ff0000" d="M586.33,-24.9C594.31,-23.34 602.64,-21.71 610.58,-20.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="611.22,-23.6 620.36,-18.24 609.87,-16.73 611.22,-23.6"/>
+</g>
+<!-- rdb_sm_cos -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node9" class="node">
+<title>rdb_sm_cos</title>
+<polygon fill="#777777" stroke="#777777" points="794.75,-66.27 720.98,-66.27 720.98,-42 794.75,-42 794.75,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="757.86" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_cos</text>
+</g>
+<!-- proc~safe_cos&#45;&gt;rdb_sm_cos -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge8" class="edge">
+<title>proc~safe_cos&#45;&gt;rdb_sm_cos</title>
+<path fill="none" stroke="#ff0000" d="M681.54,-54.13C690.11,-54.13 699.81,-54.13 709.31,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="709.22,-57.64 719.22,-54.14 709.22,-50.64 709.22,-57.64"/>
+</g>
+<!-- rdb_sm_pow -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_node10" class="node">
+<title>rdb_sm_pow</title>
+<polygon fill="#777777" stroke="#777777" points="796.62,-24.27 719.1,-24.27 719.1,0 796.62,0 796.62,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="757.86" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_pow</text>
+</g>
+<!-- proc~safe_pow&#45;&gt;rdb_sm_pow -->
+<g id="proc~~ice_state_seed_uniform~~CallsGraph_edge9" class="edge">
+<title>proc~safe_pow&#45;&gt;rdb_sm_pow</title>
+<path fill="none" stroke="#00ffff" d="M683.46,-12.13C690.99,-12.13 699.28,-12.13 707.49,-12.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="707.44,-15.64 717.44,-12.14 707.44,-8.64 707.44,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_state_seed_uniformCallsGraph = svgPanZoom('#procice_state_seed_uniformCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_state_seed_uniform~~CalledByGraph Pages: 1 -->
+<svg id="procice_state_seed_uniformCalledByGraph" width="641pt" height="77pt"
+ viewBox="0.00 0.00 641.00 77.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph" class="graph" transform="scale(0.486007 0.486007) rotate(0) translate(4 154.27)">
+<title>proc~~ice_state_seed_uniform~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 1314.91,-154.27 1314.91,4 -4,4"/>
+<!-- proc~ice_state_seed_uniform -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node1" class="node">
+<title>proc~ice_state_seed_uniform</title>
+<polygon fill="none" stroke="black" points="1310.91,-66.27 1174.14,-66.27 1174.14,-42 1310.91,-42 1310.91,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1242.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_state_seed_uniform</text>
+</g>
+<!-- proc~ice_cice_ic_apply -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node2" class="node">
+<title>proc~ice_cice_ic_apply</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node2"><a xlink:href="../proc/ice_cice_ic_apply.html" xlink:title="ice_cice_ic_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="806.85,-87.27 703.83,-87.27 703.83,-63 806.85,-63 806.85,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="755.34" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_ic_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_ic_apply&#45;&gt;proc~ice_state_seed_uniform -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_cice_ic_apply&#45;&gt;proc~ice_state_seed_uniform</title>
+<path fill="none" stroke="#ff0000" d="M807.35,-72.93C892.04,-69.26 1062.25,-61.89 1162.56,-57.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1162.48,-61.06 1172.32,-57.13 1162.18,-54.07 1162.48,-61.06"/>
+</g>
+<!-- proc~ice_cice_restart_resume -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node3" class="node">
+<title>proc~ice_cice_restart_resume</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node3"><a xlink:href="../proc/ice_cice_restart_resume.html" xlink:title="ice_cice_restart_resume">
+<polygon fill="#d9534f" stroke="#d9534f" points="1138.14,-46.27 999.12,-46.27 999.12,-22 1138.14,-22 1138.14,-46.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1068.63" y="-30.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_restart_resume</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_restart_resume&#45;&gt;proc~ice_state_seed_uniform -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_cice_restart_resume&#45;&gt;proc~ice_state_seed_uniform</title>
+<path fill="none" stroke="#ff0000" d="M1138.56,-42.15C1146.43,-43.07 1154.5,-44.01 1162.49,-44.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1161.86,-48.39 1172.2,-46.07 1162.67,-41.44 1161.86,-48.39"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node4" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node4"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="465.81,-66.27 383.04,-66.27 383.04,-42 465.81,-42 465.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="424.43" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~ice_cice_ic_apply -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge3" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~ice_cice_ic_apply</title>
+<path fill="none" stroke="#ff0000" d="M466.09,-56.73C522.79,-60.35 626.1,-66.95 692.41,-71.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="691.82,-74.65 702.02,-71.79 692.27,-67.66 691.82,-74.65"/>
+</g>
+<!-- interface~ocean_state_restart_read -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node10" class="node">
+<title>interface~ocean_state_restart_read</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node10"><a xlink:href="../interface/ocean_state_restart_read.html" xlink:title="ocean_state_restart_read">
+<polygon fill="#a7506f" stroke="#a7506f" points="646.83,-46.27 501.81,-46.27 501.81,-22 646.83,-22 646.83,-46.27"/>
+<text xml:space="preserve" text-anchor="middle" x="574.32" y="-30.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_restart_read</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~ocean_state_restart_read -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge13" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~ocean_state_restart_read</title>
+<path fill="none" stroke="#ff0000" d="M466.23,-48.62C473.75,-47.6 481.85,-46.5 490.11,-45.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="490.49,-48.87 499.93,-44.06 489.55,-41.93 490.49,-48.87"/>
+</g>
+<!-- proc~resume_cice_ice -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node5" class="node">
+<title>proc~resume_cice_ice</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node5"><a xlink:href="../proc/resume_cice_ice.html" xlink:title="resume_cice_ice">
+<polygon fill="#d9534f" stroke="#d9534f" points="963.12,-46.27 863.85,-46.27 863.85,-22 963.12,-22 963.12,-46.27"/>
+<text xml:space="preserve" text-anchor="middle" x="913.49" y="-30.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">resume_cice_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~resume_cice_ice&#45;&gt;proc~ice_cice_restart_resume -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge4" class="edge">
+<title>proc~resume_cice_ice&#45;&gt;proc~ice_cice_restart_resume</title>
+<path fill="none" stroke="#00ffff" d="M963.36,-34.13C971.13,-34.13 979.33,-34.13 987.58,-34.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="987.33,-37.64 997.33,-34.14 987.33,-30.64 987.33,-37.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node6" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node6"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.04,-108.27 208.02,-108.27 208.02,-84 347.04,-84 347.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge5" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M322,-83.53C337.72,-78.98 355.61,-73.79 371.94,-69.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="372.87,-72.43 381.5,-66.29 370.92,-65.71 372.87,-72.43"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node7" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node7"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.79,-66.27 225.27,-66.27 225.27,-42 329.79,-42 329.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_setup -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge6" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M330.02,-54.13C343.36,-54.13 357.73,-54.13 371.11,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="371.05,-57.64 381.05,-54.14 371.05,-50.64 371.05,-57.64"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node8" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node8"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="323.04,-24.27 232.02,-24.27 232.02,0 323.04,0 323.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge7" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M322,-24.74C337.72,-29.29 355.61,-34.48 371.94,-39.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="370.92,-42.56 381.5,-41.98 372.87,-35.84 370.92,-42.56"/>
+</g>
+<!-- proc~ocean_state_restart_read -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node9" class="node">
+<title>proc~ocean_state_restart_read</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node9"><a xlink:href="../proc/ocean_state_restart_read.html" xlink:title="ocean_state_restart_read">
+<polygon fill="#d9534f" stroke="#d9534f" points="827.85,-45.27 682.83,-45.27 682.83,-21 827.85,-21 827.85,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="755.34" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_restart_read</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_restart_read&#45;&gt;proc~resume_cice_ice -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge8" class="edge">
+<title>proc~ocean_state_restart_read&#45;&gt;proc~resume_cice_ice</title>
+<path fill="none" stroke="#00ffff" d="M828.01,-33.59C836.09,-33.65 844.27,-33.7 852.18,-33.75"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="852.02,-37.25 862.04,-33.81 852.06,-30.25 852.02,-37.25"/>
+</g>
+<!-- interface~ocean_state_restart_read&#45;&gt;proc~ocean_state_restart_read -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge12" class="edge">
+<title>interface~ocean_state_restart_read&#45;&gt;proc~ocean_state_restart_read</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M647.1,-33.73C655.04,-33.69 663.16,-33.64 671.22,-33.6"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="671.05,-37.1 681.03,-33.54 671.01,-30.1 671.05,-37.1"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node11" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node11"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="119.14,-66.27 52.87,-66.27 52.87,-42 119.14,-42 119.14,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge11" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#7fff00" d="M119.59,-54.13C145.42,-54.13 182.28,-54.13 213.78,-54.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="213.61,-57.64 223.61,-54.14 213.61,-50.64 213.61,-57.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node12" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node12"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.14,-150.27 10.87,-150.27 10.87,-126 161.14,-126 161.14,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge9" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M143.87,-125.53C164.2,-121.03 187.32,-115.9 208.5,-111.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.22,-114.64 218.23,-109.05 207.71,-107.8 209.22,-114.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_node13" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~ice_state_seed_uniform~~CalledByGraph_node13"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-108.27 0,-108.27 0,-84 172.02,-84 172.02,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ice_state_seed_uniform~~CalledByGraph_edge10" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M172.34,-96.14C180.27,-96.14 188.28,-96.14 196.15,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.05,-99.64 206.05,-96.14 196.05,-92.64 196.05,-99.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_state_seed_uniformCalledByGraph = svgPanZoom('#procice_state_seed_uniformCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_state_seed_uniform</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">aice_in</span><span class="p">,</span><span class="w"> </span><span class="n">hi</span><span class="p">,</span><span class="w"> </span><span class="n">hs</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfc</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Seed every cell (ghosts included) with one uniform slab: concentration</span>
+<span class="w">      </span><span class="c">!! `aice_in`, mean ice thickness `hi` [m] and snow depth `hs` [m] over the</span>
+<span class="w">      </span><span class="c">!! ice, surface temperature `Tsfc` [degC], ocean freezing point `Tf` [degC]</span>
+<span class="w">      </span><span class="c">!! at the ice base.  The slab goes into the category whose bounds contain</span>
+<span class="w">      </span><span class="c">!! `hi`; profiles are documented in `rdb_ice_seed`.  `ierr` is `ICE_SEED_*`.</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! HOST code, by design: it runs once at setup, evaluates a few column</span>
+<span class="w">      </span><span class="c">!! profiles and broadcasts them, so a kernel would add a launch and a</span>
+<span class="w">      </span><span class="c">!! device-presence requirement for nothing.  Called before `enter_data` the</span>
+<span class="w">      </span><span class="c">!! copyin carries the values up; called on a mapped slot it follows the host</span>
+<span class="w">      </span><span class="c">!! write with `!$acc update device` of the COMPONENT arrays.  The aggregates</span>
+<span class="w">      </span><span class="c">!! are set here on the host from the closed forms (`aice = aice_in`, ...), so</span>
+<span class="w">      </span><span class="c">!! no device kernel is needed to make the slot consistent.  Not `pure`: the</span>
+<span class="w">      </span><span class="c">!! device update is a directive.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_cice_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aice_in</span><span class="p">,</span><span class="w"> </span><span class="n">hi</span><span class="p">,</span><span class="w"> </span><span class="n">hs</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfc</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+
+<span class="w">      </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_SEED_OK</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ICE_SEED_BAD_EXTENT</span><span class="w">   </span><span class="c">! no slot</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      call </span><span class="n">ice_seed_uniform_impl</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">this</span><span class="p">%</span><span class="n">hin_max</span><span class="p">,</span><span class="w"> </span><span class="n">aice_in</span><span class="p">,</span><span class="w"> </span><span class="n">hi</span><span class="p">,</span><span class="w"> </span><span class="n">hs</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfc</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">this</span><span class="p">%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">this</span><span class="p">%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ICE_SEED_OK</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">aice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aice_in</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">vice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aice_in</span><span class="o">*</span><span class="n">hi</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">vsno</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aice_in</span><span class="o">*</span><span class="n">hs</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">aice0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">aice_in</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ice_err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int32</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">mapped</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">         </span><span class="c">!$acc update device(this%aicen, this%vicen, this%vsnon, this%Tsfcn)</span>
+<span class="w">         </span><span class="c">!$acc update device(this%qicen, this%sicen, this%qsnon)</span>
+<span class="w">         </span><span class="c">!$acc update device(this%aice0, this%aice, this%vice, this%vsno, this%ice_err)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">ice_state_seed_uniform</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,3359 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_tidal_mixing &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_tidal_mixing
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.4% of total for modules and submodules.">417 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_tidal_mixing.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_tidal_mixing.f90.html'>rdb_ocean_tidal_mixing.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_tidal_mixing</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#variable-nzl~4">NZL</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#variable-nzli~3">NZLI</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#types-0"
+         aria-expanded="false" aria-controls="types-0">
+         <h4 class="card-header bg-primary text-white">Derived Types</h4>
+      </a>
+      <div id="types-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#type-ocean_tidal_mixing_t">ocean_tidal_mixing_t</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-polzin_stretched_scale">polzin_stretched_scale</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-tidal_mixing_is_inert">tidal_mixing_is_inert</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_bytes">ocean_tidal_mixing_bytes</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-column_layer_n2">column_layer_n2</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-tidal_mixing_compute">tidal_mixing_compute</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-tidal_mixing_fold_static_fields">tidal_mixing_fold_static_fields</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-tidal_mixing_merge_into_kt">tidal_mixing_merge_into_kt</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_destroy">ocean_tidal_mixing_destroy</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_enter_data">ocean_tidal_mixing_enter_data</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_enter_data_impl">ocean_tidal_mixing_enter_data_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_exit_data">ocean_tidal_mixing_exit_data</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_exit_data_impl">ocean_tidal_mixing_exit_data_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_init">ocean_tidal_mixing_init</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-ocean_tidal_mixing_set_e_uniform">ocean_tidal_mixing_set_e_uniform</a>
+            <a class="list-group-item" href="../module/rdb_ocean_tidal_mixing.html#proc-tidal_mixing_column_kernel">tidal_mixing_column_kernel</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Bottom-intensified internal-tide diapycnal diffusivity.  A fixed fraction of the
+barotropic-to-baroclinic tidal energy conversion <code>E(x,y)</code> [W m-2] dissipates locally above
+rough topography; the turbulent diffusivity decays exponentially upward from the bed with
+scale <code>zeta</code> and is converted to a per-layer <code>Kd</code> through the stratification
+(<code>1/(dz*(N^2+Omega^2))</code>).  An INTERIOR closure: ADDED to the other interior diffusivities
+(KPP/EPBL/PP81/kappa-shear) and passed through the single <code>vmix_assemble</code> gate.</p>
+<p>References:
+  * Jayne &amp; St Laurent (2001), GRL 28: the conversion <code>E = 0.5*rho*kappa*&lt;h^2&gt;*U_tide^2</code>.
+  * St Laurent, Simmons &amp; Garrett (2002), GRL 29: the local-dissipation fraction <code>q</code> and
+    the bottom-anchored exponential structure F(z) with decay scale <code>zeta</code>.
+  * Simmons, Jayne, St Laurent &amp; Weaver (2004), Ocean Modelling 6: the global
+    implementation combining the two.
+  * Melet, Hallberg, Legg &amp; Polzin (2013), J. Phys. Oceanogr. 43: the near-bed N^2
+    averaged over the roughness height (<code>n2_bot_rough_avg</code>) and the Polzin structure.
+  * Polzin (2009), Ocean Modelling 30: the algebraic WKB-stretched profile
+    <code>eps ~ (1 + z*/z_p*)^-2</code> (<code>profile = "polzin"</code>).
+Knob table: <code>docs/generated_nml_knobs.md</code>.</p>
+<p>Static fields: <code>tideamp_source</code>/<code>h2_source = "file"</code> read time-less 2-D fields
+(<code>load_static_2d_field</code>); <code>tidal_mixing_fold_static_fields</code> folds the wet mask, <code>min_zbot</code>
+and the <code>(frac_rough*D)^2</code> roughness cap into <code>c_e(x,y)</code> once at setup.
+<code>energy_limiter = "reinject"</code> and <code>bed_share = "lump"</code> make the power bookkeeping exact
+(OM3 parity); the defaults keep the discarding clamp and the dropped bed share.</p>
+<p>Polzin profile (<code>profile = "polzin"</code>): the remaining upward flux is
+  Phi(z<em>) = P_bot * I_p * z_p</em> / (z_p<em> + z</em>),   I_p = 1 + z_p<em>/H,
+in the WKB-stretched height <code>z*(z) = int_0^z N^2 dz' / Nbar^2</code> (<code>Nbar^2</code> the depth mean of
+<code>N^2</code> over the live column, so <code>z*(H) = H</code>), with the stretched scale
+  z_p</em> = f_d<em>nu</em>N_ref^2<em>U / (kappa^2</em><h^2><em>N_b</em>Nbar^2),
+capped at <code>f_max*H</code>; U = 0, <h^2> = 0, N_b = 0, Nbar^2 = 0 or a capped scale give
+<code>z_p* = f_max*H</code>.  The same deposit/limiter sweep as the exponential runs on <code>Phi</code>;
+<code>Phi(0) - Phi(H) = P_bot</code>.</p>
+<p>Discretization (conservative flux bookkeeping; St Laurent 2002): a downward TKE flux is
+tracked and the power dissipated IN each layer is converted to
+<code>Kd = TKE_lay / (rho*dz*(N^2+Omega^2))</code>.  With the Adcroft-reciprocal normalization
+<code>Inv_int = 1/(1-exp(-H/zeta))</code> the column-integrated deposited power is exactly <code>q*mu*E</code>
+to round-off.  The continuum equivalent is
+  Kd(z) = [q<em>mu</em>E/(rho<em>(N^2+Omega^2))] * exp(-z/zeta) / (zeta</em>(1-exp(-H/zeta))),
+z measured UPWARD from the bed.</p>
+<p>Interface convention (as <code>rdb_ocean_vmix</code> / EPBL / kappa-shear): <code>kd_int(:,:,K)</code> lives at
+the bottom interface of layer K; <code>kd_int(:,:,1)</code> is the bed and <code>kd_int(:,:,nz+1)</code> the free
+surface, both exactly 0.  Layers are bottom-up (k=1 bed, k=nz surface); the exp-decay
+anchors at the bed and the sweep runs k=1 -&gt; nz.  The per-layer <code>Kd_add(k)</code> is split 50/50
+across the layer&rsquo;s two bounding interfaces (divergence note D2).</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_multilayer_state.html'>rdb_multilayer_state</a></li>
+                  <li class="list-inline-item"><a href='rdb_eos.html'>rdb_eos</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_fortran_env'>iso_fortran_env</a></li>
+                  <li class="list-inline-item"><a href='rdb_mem_report.html'>rdb_mem_report</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+                  <li class="list-inline-item"><a href='rdb_grid.html'>rdb_grid</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/ieee_arithmetic'>ieee_arithmetic</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_tidal_mixing~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ocean_tidal_mixingUsesGraph" width="641pt" height="323pt"
+ viewBox="0.00 0.00 641.00 323.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph" class="graph" transform="scale(0.797393 0.797393) rotate(0) translate(4 400.45)">
+<title>module~~rdb_ocean_tidal_mixing~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-400.45 799.87,-400.45 799.87,4 -4,4"/>
+<!-- module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node1" class="node">
+<title>module~rdb_ocean_tidal_mixing</title>
+<polygon fill="none" stroke="black" points="795.87,-245.62 658.35,-245.62 658.35,-221.35 795.87,-221.35 795.87,-245.62"/>
+<text xml:space="preserve" text-anchor="middle" x="727.11" y="-229.88" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_tidal_mixing</text>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node2" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="331.93,-363.62 237.16,-363.62 237.16,-339.35 331.93,-339.35 331.93,-363.62"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-347.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M561.21,-351.48C500.65,-371.41 487.06,-387.19 423.44,-391.48"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M421.44,-391.48C403.48,-392.69 361.6,-379.43 329.04,-367.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="330.42,-364.63 319.83,-364.53 328.05,-371.22 330.42,-364.63"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node3" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node3"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="190.29,-326.62 97.02,-326.62 97.02,-302.35 190.29,-302.35 190.29,-326.62"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-310.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M421.44,-391.48C334.5,-397.35 307.93,-402.97 226.29,-372.48 203.55,-363.99 181.34,-347.51 165.84,-334.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="168.48,-331.95 158.67,-327.96 163.85,-337.2 168.48,-331.95"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node4" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node4"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="186.54,-105.62 100.77,-105.62 100.77,-81.35 186.54,-81.35 186.54,-105.62"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-89.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M561.21,-113.48C505.31,-88.5 484.52,-117.89 423.44,-113.48"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M421.44,-113.48C385.37,-110.88 378.68,-97.19 342.81,-92.48 291.46,-85.74 278.08,-92.16 226.29,-92.48 217.22,-92.54 207.59,-92.63 198.23,-92.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="198.5,-89.23 188.54,-92.85 198.58,-96.23 198.5,-89.23"/>
+</g>
+<!-- module~rdb_eos -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node5" class="node">
+<title>module~rdb_eos</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node5"><a xlink:href="../module/rdb_eos.html" xlink:title="rdb_eos">
+<polygon fill="#337ab7" stroke="#337ab7" points="449.44,-65.62 395.44,-65.62 395.44,-41.35 449.44,-41.35 449.44,-65.62"/>
+<text xml:space="preserve" text-anchor="middle" x="422.44" y="-49.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_eos -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M713.42,-221.05C687.53,-196.43 625.75,-141.43 563.21,-113.48"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M561.21,-113.48C527.15,-98.26 488.15,-81.32 460.36,-69.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="461.88,-66.18 451.31,-65.43 459.11,-72.6 461.88,-66.18"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node6" class="node">
+<title>module~rdb_grid</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node6"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="312.43,-125.62 256.66,-125.62 256.66,-101.35 312.43,-101.35 312.43,-125.62"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-109.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M421.44,-113.48C388.75,-111.12 351.52,-111.32 324.3,-112"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="324.33,-108.5 314.43,-112.28 324.53,-115.5 324.33,-108.5"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node7" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node7"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="334.56,-283.62 234.54,-283.62 234.54,-259.35 334.56,-259.35 334.56,-283.62"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-267.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M714.58,-246.05C689.87,-271.91 628.72,-330.46 563.21,-351.48"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M561.21,-351.48C550.26,-355 411.67,-311.81 335.28,-287.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="336.52,-284.19 325.93,-284.49 334.39,-290.86 336.52,-284.19"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node8" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node8"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="622.35,-245.62 502.08,-245.62 502.08,-221.35 622.35,-221.35 622.35,-245.62"/>
+<text xml:space="preserve" text-anchor="middle" x="562.21" y="-229.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M657.97,-233.48C650.12,-233.48 642.1,-233.48 634.22,-233.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="634.31,-229.98 624.31,-233.48 634.31,-236.98 634.31,-229.98"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node15" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-105.62 0,-105.62 0,-81.35 61.02,-81.35 61.02,-105.62"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-89.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge8" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M100.32,-93.48C91.28,-93.48 81.74,-93.48 72.74,-93.48"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="72.82,-89.98 62.82,-93.48 72.82,-96.98 72.82,-89.98"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge9" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M403.7,-41.04C388.38,-31.11 365.24,-17.98 342.81,-12.48 292.51,-0.16 274.17,7.24 226.29,-12.48 197.39,-24.39 173.31,-52.02 158.96,-71.7"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="156.27,-69.43 153.41,-79.63 162.01,-73.44 156.27,-69.43"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge10" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M395.24,-65.05C374.74,-74.1 345.94,-86.82 323,-96.94"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="321.72,-93.69 313.99,-100.93 324.55,-100.09 321.72,-93.69"/>
+</g>
+<!-- module~rdb_teos10_convert -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node11" class="node">
+<title>module~rdb_teos10_convert</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node11"><a xlink:href="../module/rdb_teos10_convert.html" xlink:title="rdb_teos10_convert">
+<polygon fill="#337ab7" stroke="#337ab7" points="342.81,-45.62 226.29,-45.62 226.29,-21.35 342.81,-21.35 342.81,-45.62"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-29.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_teos10_convert -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge11" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_teos10_convert</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M395.24,-49.62C383.44,-47.89 368.9,-45.75 354.31,-43.6"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="355.08,-40.18 344.68,-42.18 354.06,-47.1 355.08,-40.18"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge12" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M256.44,-109.58C239.86,-107.19 218.08,-104.05 198.16,-101.19"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="198.9,-97.76 188.51,-99.8 197.9,-104.68 198.9,-97.76"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge13" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M243,-284.03C228.17,-288.63 211.19,-293.88 195.57,-298.72"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="194.98,-295.24 186.46,-301.54 197.05,-301.93 194.98,-295.24"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge14" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M273.78,-258.96C250.32,-228.89 190.54,-152.29 161.29,-114.8"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="164.07,-112.67 155.16,-106.94 158.55,-116.98 164.07,-112.67"/>
+</g>
+<!-- pic_logger -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node13" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.16,-242.62 110.15,-242.62 110.15,-218.35 177.16,-218.35 177.16,-242.62"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-226.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge15" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M241.12,-258.96C224.37,-254.01 205.13,-248.33 188.26,-243.35"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="189.6,-240.1 179.02,-240.63 187.62,-246.81 189.6,-240.1"/>
+</g>
+<!-- pic_strings -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node14" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.54,-284.62 109.77,-284.62 109.77,-260.35 177.54,-260.35 177.54,-284.62"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-268.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge16" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M234.19,-271.84C219.42,-271.94 203.33,-272.06 188.91,-272.16"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="189.26,-268.66 179.28,-272.23 189.31,-275.66 189.26,-268.66"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge17" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M421.44,-273.48C359.28,-281.74 347.56,-302.14 285.55,-311.48"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge18" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M421.44,-151.48C364.3,-131.9 343.83,-169.37 285.55,-153.48"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M283.55,-153.48C257.68,-146.43 251.06,-144.75 226.29,-134.48 209.9,-127.69 192.25,-119.01 177.57,-111.38"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="179.28,-108.33 168.8,-106.76 176.02,-114.52 179.28,-108.33"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge21" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M545.35,-221C520.78,-202.42 471.37,-167.91 423.44,-151.48"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M421.44,-151.48C389,-140.36 351.4,-130.04 323.99,-122.97"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="324.93,-119.6 314.37,-120.52 323.2,-126.38 324.93,-119.6"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge22" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M421.44,-273.48C396.92,-276.74 369.69,-276.99 346.09,-276.16"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="346.47,-272.67 336.33,-275.73 346.17,-279.66 346.47,-272.67"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node9" class="node">
+<title>module~rdb_efp</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node9"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="449.44,-363.62 395.44,-363.62 395.44,-339.35 449.44,-339.35 449.44,-363.62"/>
+<text xml:space="preserve" text-anchor="middle" x="422.44" y="-347.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge19" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M546.47,-246.11C522.54,-266.6 475.07,-307.26 446.6,-331.65"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="444.55,-328.8 439.23,-337.96 449.1,-334.11 444.55,-328.8"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node10" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node10"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="466.08,-245.62 378.81,-245.62 378.81,-221.35 466.08,-221.35 466.08,-245.62"/>
+<text xml:space="preserve" text-anchor="middle" x="422.44" y="-229.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge20" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M501.59,-233.48C493.76,-233.48 485.78,-233.48 478.05,-233.48"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="478.07,-229.98 468.07,-233.48 478.07,-236.98 478.07,-229.98"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_node12" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsesGraph_node12"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="455.95,-203.62 388.93,-203.62 388.93,-179.35 455.95,-179.35 455.95,-203.62"/>
+<text xml:space="preserve" text-anchor="middle" x="422.44" y="-187.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge23" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M519.88,-220.88C503.23,-215.81 484.02,-209.95 467.15,-204.8"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="468.48,-201.55 457.89,-201.98 466.44,-208.25 468.48,-201.55"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge24" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M528.41,-246.04C500.87,-255.84 460.23,-268.59 423.44,-273.48"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M421.44,-273.48C405.78,-275.56 301.3,-232.79 285.55,-231.48"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge25" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M395.24,-351.48C380.56,-351.48 361.63,-351.48 343.64,-351.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343.82,-347.98 333.82,-351.48 343.82,-354.98 343.82,-347.98"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge26" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M399.74,-338.86C373.25,-324.93 326.89,-305.25 285.55,-311.48"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge27" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M378.53,-234.34C351.75,-234.5 316.59,-234.05 285.55,-231.48"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M283.55,-231.48C251.9,-228.86 216.06,-228.67 188.71,-229.1"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="188.99,-225.6 179.07,-229.29 189.13,-232.6 188.99,-225.6"/>
+</g>
+<!-- module~rdb_teos10_convert&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge28" class="edge">
+<title>module~rdb_teos10_convert&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M254.43,-46.06C234.06,-54.86 206.6,-66.72 184.25,-76.38"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="182.92,-73.14 175.12,-80.32 185.69,-79.57 182.92,-73.14"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge29" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M389.48,-204.09C385.59,-206.49 381.91,-209.28 378.81,-212.48 351.72,-240.53 371.76,-266.36 342.81,-292.48 322.9,-310.45 312.06,-307.49 285.55,-311.48"/>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M283.55,-311.48C256.87,-315.5 226.98,-316.58 201.79,-316.52"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="202.12,-313.03 192.09,-316.44 202.05,-320.03 202.12,-313.03"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge30" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M388.53,-182.15C361.02,-174.38 320.77,-163.08 285.55,-153.48"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge31" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M400.42,-179.11C393.47,-174.9 385.74,-170.09 378.81,-165.48 362.37,-154.56 359.88,-149.39 342.81,-139.48 336.61,-135.88 329.83,-132.42 323.17,-129.26"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="324.83,-126.18 314.28,-125.2 321.92,-132.54 324.83,-126.18"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsesGraph_edge32" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M393.28,-203.93C388.32,-206.52 383.31,-209.41 378.81,-212.48 360.89,-224.73 360.92,-233.51 342.81,-245.48 338.27,-248.48 333.32,-251.3 328.3,-253.9"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="326.83,-250.72 319.36,-258.23 329.89,-257.02 326.83,-250.72"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_tidal_mixingUsesGraph = svgPanZoom('#modulerdb_ocean_tidal_mixingUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_tidal_mixing~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ocean_tidal_mixingUsedByGraph" width="641pt" height="236pt"
+ viewBox="0.00 0.00 641.00 236.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph" class="graph" transform="scale(0.394833 0.394833) rotate(0) translate(4 594.27)">
+<title>module~~rdb_ocean_tidal_mixing~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-594.27 1619.47,-594.27 1619.47,4 -4,4"/>
+<!-- module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node1" class="node">
+<title>module~rdb_ocean_tidal_mixing</title>
+<polygon fill="none" stroke="black" points="137.52,-84.27 0,-84.27 0,-60 137.52,-60 137.52,-84.27"/>
+<text xml:space="preserve" text-anchor="middle" x="68.76" y="-68.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_tidal_mixing</text>
+</g>
+<!-- module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_bbl_mixing</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_bbl_mixing.html" xlink:title="rdb_ocean_bbl_mixing">
+<polygon fill="#337ab7" stroke="#337ab7" points="304.29,-104.27 173.52,-104.27 173.52,-80 304.29,-80 304.29,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.91" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bbl_mixing</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M173.38,-84.46C165.45,-83.52 157.27,-82.54 149.15,-81.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="149.59,-78.11 139.24,-80.4 148.76,-85.06 149.59,-78.11"/>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="565.08,-66.27 472.56,-66.27 472.56,-42 565.08,-42 565.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M472.33,-51.78C447.76,-50.93 416.91,-50.52 389.43,-52.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M387.43,-52.13C321.97,-55.99 304.98,-44.18 239.91,-52.13"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bbl_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M387.43,-52.13C350.9,-54.29 310.92,-65.72 281.81,-75.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="280.88,-72.44 272.64,-79.09 283.24,-79.03 280.88,-72.44"/>
+</g>
+<!-- module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_vdiff</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_vdiff.html" xlink:title="rdb_ocean_vdiff">
+<polygon fill="#337ab7" stroke="#337ab7" points="436.56,-104.27 340.29,-104.27 340.29,-80 436.56,-80 436.56,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="388.43" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vdiff</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge52" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M475.42,-66.68C464.9,-69.8 453.5,-73.17 442.54,-76.41"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="441.82,-72.98 433.23,-79.17 443.81,-79.69 441.82,-72.98"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node4" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node4"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1054.14,-66.27 921.12,-66.27 921.12,-42 1054.14,-42 1054.14,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M920.82,-41.59C853.48,-29.86 745.7,-14.14 651.71,-14.13 651.71,-14.13 651.71,-14.13 517.82,-14.13 393.15,-14.14 363.65,-37 239.91,-52.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M237.91,-52.13C208.99,-55.06 177.32,-58.71 149.35,-62.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="149.02,-58.6 139.51,-63.28 149.86,-65.55 149.02,-58.6"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="859.62,-188.27 757.35,-188.27 757.35,-164 859.62,-164 859.62,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="808.48" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M934.63,-66.74C928.37,-69.12 922.22,-71.9 916.62,-75.13 880.04,-96.26 846.05,-132.19 826.54,-155.01"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="824.04,-152.55 820.31,-162.47 829.41,-157.04 824.04,-152.55"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node5" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node5"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="700.35,-272.27 601.08,-272.27 601.08,-248 700.35,-248 700.35,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="650.71" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M517.82,-132.13C449.2,-98.03 248.37,-129.54 173.52,-113.13 149.89,-107.96 124.63,-98.08 104.94,-89.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="106.55,-86.2 96,-85.22 103.64,-92.56 106.55,-86.2"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M642.79,-247.78C628.72,-222.89 595.59,-165.05 565.08,-118.13 555.71,-103.73 544.58,-87.97 535.7,-75.69"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="538.74,-73.93 530.02,-67.91 533.09,-78.05 538.74,-73.93"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge54" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M641.38,-247.7C622.96,-221.35 575.96,-160.04 519.82,-132.13"/>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M517.82,-132.13C495.81,-121.19 470.19,-112.49 447.65,-106.03"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="448.89,-102.74 438.32,-103.44 447.02,-109.49 448.89,-102.74"/>
+</g>
+<!-- proc~validate_config -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node6" class="node">
+<title>proc~validate_config</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node6"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="285.17,-24.27 192.65,-24.27 192.65,0 285.17,0 285.17,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge5" class="edge">
+<title>proc~validate_config&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M202.66,-24.71C177.32,-33.75 142.94,-46.02 115.49,-55.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="114.63,-52.41 106.39,-59.06 116.98,-59 114.63,-52.41"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node7" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node7"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1487.32,-316.27 1421.05,-316.27 1421.05,-292 1487.32,-292 1487.32,-316.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1454.19" y="-300.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1451.85,-291.58C1446.42,-248.1 1421.64,-105.2 1328.54,-79.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1326.54,-79.13C1258.11,-59.97 1236.24,-93.52 1166.65,-79.13"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1420.76,-316.7C1367.43,-337.47 1258.03,-380.64 1166.65,-420.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1164.65,-420.13C1134.87,-432.49 1122.81,-423.45 1094.64,-439.13 1038.32,-470.5 1052.91,-533.27 988.63,-538.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M986.63,-538.13C908.12,-544.08 884.17,-563.05 809.48,-538.13"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node9" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node9"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1222.78,-273.27 1108.51,-273.27 1108.51,-249 1222.78,-249 1222.78,-273.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1165.65" y="-257.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1326.54,-79.13C1244.46,-56.15 1192.13,-183.63 1173.89,-237.74"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1170.57,-236.63 1170.81,-247.22 1177.23,-238.79 1170.57,-236.63"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1382.43,-316.27 1272.66,-316.27 1272.66,-292 1382.43,-292 1382.43,-316.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1327.54" y="-300.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1420.77,-304.13C1412.46,-304.13 1403.22,-304.13 1393.9,-304.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1394.04,-300.64 1384.04,-304.14 1394.04,-307.64 1394.04,-300.64"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node8" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node8"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1489.95,-434.27 1418.43,-434.27 1418.43,-410 1489.95,-410 1489.95,-434.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1454.19" y="-418.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1418.01,-413.43C1362.24,-401.44 1251.2,-385.06 1166.65,-420.13"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1435.45,-409.69C1429.86,-405.55 1423.76,-400.8 1418.43,-396.13 1392.33,-373.27 1364.8,-344.26 1347.19,-325"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1349.94,-322.82 1340.63,-317.76 1344.75,-327.52 1349.94,-322.82"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1123.69,-273.76C1113.8,-277.65 1103.53,-282.44 1094.64,-288.13 1075.85,-300.17 1078.03,-312.08 1058.64,-323.13 1030.63,-339.1 1020.87,-342.07 988.63,-342.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M986.63,-342.13C875.07,-342.37 840.84,-362.21 736.35,-323.13 711.6,-313.88 687.86,-295.04 671.86,-280.37"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="674.57,-278.12 664.91,-273.77 669.75,-283.19 674.57,-278.12"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1615.47,-414.27 1525.95,-414.27 1525.95,-390 1615.47,-390 1615.47,-414.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.71" y="-398.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1567.39,-389.52C1557.08,-337.69 1510.22,-140.31 1382.43,-65.13 1299.6,-16.4 1260.76,-98.59 1166.65,-79.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1164.65,-79.13C1109.18,-66.23 1113.08,-23.87 1058.64,-7.13 1050.18,-4.53 764.2,-6.52 736.35,-8.13 675.96,-11.64 659.87,-8.91 601.08,-23.13 586.6,-26.64 571.22,-32.04 557.78,-37.37"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="556.8,-33.98 548.87,-41.01 559.45,-40.46 556.8,-33.98"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1525.76,-409.81C1517.79,-411.2 1509.45,-412.66 1501.41,-414.06"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="1501.06,-410.57 1491.81,-415.74 1502.26,-417.47 1501.06,-410.57"/>
+</g>
+<!-- module~rdb_ocean_balance -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_balance</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_balance.html" xlink:title="rdb_ocean_balance">
+<polygon fill="#337ab7" stroke="#337ab7" points="1223.53,-472.27 1107.76,-472.27 1107.76,-448 1223.53,-448 1223.53,-472.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1165.65" y="-456.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1564.19,-414.43C1550.56,-443.04 1512.23,-513.64 1455.19,-540.13"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1453.19,-540.13C1446.59,-543.2 1335.65,-501.68 1328.54,-500.13"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1326.54,-500.13C1292.55,-492.73 1254.79,-483.34 1224.5,-475.52"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1225.72,-472.22 1215.16,-473.09 1223.96,-478.99 1225.72,-472.22"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1236.66,-354.27 1094.64,-354.27 1094.64,-330 1236.66,-330 1236.66,-354.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1165.65" y="-338.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1453.19,-382.13C1385.06,-365.87 1306.13,-355.45 1248.38,-349.34"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1248.93,-345.88 1238.63,-348.33 1248.21,-352.85 1248.93,-345.88"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="1047.39,-394.27 927.87,-394.27 927.87,-370 1047.39,-370 1047.39,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M1326.54,-500.13C1225.5,-478.13 1189.21,-522.97 1094.64,-481.13 1056.18,-464.12 1022.79,-427.18 1004.22,-403.55"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1007.18,-401.65 998.33,-395.83 1001.61,-405.9 1007.18,-401.65"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1525.67,-395.74C1504.27,-392.31 1478.26,-387.64 1455.19,-382.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1453.19,-382.13C1412.86,-372.51 1373.52,-343.69 1350.16,-323.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1352.72,-321.5 1342.88,-317.58 1348.12,-326.78 1352.72,-321.5"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1223.91,-590.27 1107.39,-590.27 1107.39,-566 1223.91,-566 1223.91,-590.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1165.65" y="-574.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1453.19,-540.13C1383.92,-572.31 1295.74,-579.66 1235.62,-580.33"/>
+<polygon fill="#009fff" stroke="#009fff" points="1235.85,-576.83 1225.87,-580.37 1235.89,-583.83 1235.85,-576.83"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1377.55,-552.27 1277.53,-552.27 1277.53,-528 1377.55,-528 1377.55,-552.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1327.54" y="-536.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M1453.19,-540.13C1433.65,-549.21 1410.46,-551.23 1389.4,-550.3"/>
+<polygon fill="#003fff" stroke="#003fff" points="1389.69,-546.81 1379.48,-549.62 1389.21,-553.8 1389.69,-546.81"/>
+</g>
+<!-- module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1154.94,-447.77C1137.79,-426.76 1100,-384.17 1058.64,-361.13 1030.47,-345.45 1020.87,-342.69 988.63,-342.13"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1094.41,-342.68C1062.18,-342.8 1023.46,-342.73 988.63,-342.13"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M1109.44,-354.68C1092.16,-358.61 1072.9,-362.98 1054.94,-367.07"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1054.4,-363.6 1045.42,-369.23 1055.95,-370.43 1054.4,-363.6"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M981.02,-394.71C961.52,-436.43 893.26,-566.08 809.48,-538.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M807.48,-538.13C699.45,-502.1 664.44,-344.25 654.87,-283.81"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="658.34,-283.34 653.42,-273.96 651.41,-284.36 658.34,-283.34"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="880.62,-394.27 736.35,-394.27 736.35,-370 880.62,-370 880.62,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="808.48" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#00ff9f" stroke-dasharray="5,2" d="M927.64,-382.13C916.28,-382.13 904.18,-382.13 892.22,-382.13"/>
+<polygon fill="#00ff9f" stroke="#00ff9f" points="892.35,-378.64 882.35,-382.14 892.35,-385.64 892.35,-378.64"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M762.55,-369.57C753.47,-365.99 744.28,-361.55 736.35,-356.13 706.89,-336.01 681.09,-303.36 665.95,-281.82"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="668.97,-280.04 660.44,-273.76 663.19,-283.99 668.97,-280.04"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1312.26,-291.59C1295.31,-277.29 1265.66,-254.09 1236.66,-240.13 1207.5,-226.1 1194.74,-236.21 1166.65,-220.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1164.65,-220.13C1154.28,-214.2 1068.96,-39.15 1058.64,-33.13 978.22,13.72 697.67,-24.88 576.39,-44.45"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="575.96,-40.98 566.66,-46.04 577.09,-47.89 575.96,-40.98"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1272.46,-306.22C1225.34,-308.49 1155.25,-312.94 1094.64,-321.13 1047.04,-327.57 1036.65,-342.96 988.63,-342.13"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1279.87,-291.58C1262.54,-286.92 1242.67,-281.58 1224.47,-276.68"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1225.41,-273.31 1214.85,-274.1 1223.6,-280.07 1225.41,-273.31"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1273.75,-316.68C1259.9,-319.97 1244.82,-323.56 1230.47,-326.97"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1230.06,-323.47 1221.14,-329.19 1231.68,-330.28 1230.06,-323.47"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M1296.6,-316.67C1288.56,-320.54 1280.05,-325.12 1272.66,-330.13 1254.69,-342.31 1256.57,-354.5 1236.66,-363.13 1180.49,-387.5 1110.46,-390.7 1059.15,-388.71"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1059.51,-385.23 1049.36,-388.25 1059.18,-392.22 1059.51,-385.23"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1321.07,-316.5C1307.91,-345.85 1272.9,-421.69 1236.66,-481.13 1220.18,-508.16 1198.5,-537.4 1183.66,-556.62"/>
+<polygon fill="#009fff" stroke="#009fff" points="1180.9,-554.47 1177.52,-564.51 1186.43,-558.77 1180.9,-554.47"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" stroke-dasharray="5,2" d="M1164.65,-220.13C1116.18,-193.56 971.25,-209.55 916.62,-201.13 900.44,-198.64 883.08,-195.02 867.15,-191.29"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="868.39,-187.99 857.85,-189.07 866.76,-194.8 868.39,-187.99"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1134.23,-565.5C1099.48,-552.41 1040.67,-534.35 988.63,-538.13"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1277.22,-537.43C1211.34,-534.36 1091.03,-530.7 988.63,-538.13"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1300.18,-527.55C1291.4,-523.33 1281.59,-518.56 1272.66,-514.13 1248.71,-502.26 1221.88,-488.59 1201.2,-477.97"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1202.84,-474.88 1192.34,-473.42 1199.63,-481.1 1202.84,-474.88"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1277.27,-551.85C1262.57,-555.34 1246.25,-559.22 1230.75,-562.9"/>
+<polygon fill="#009fff" stroke="#009fff" points="1230.04,-559.47 1221.12,-565.19 1231.66,-566.28 1230.04,-559.47"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M788.75,-163.56C760.4,-145.17 704.31,-111.27 651.71,-94.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M649.71,-94.13C624.54,-85.93 596.47,-77.24 572.89,-70.05"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="574.08,-66.76 563.5,-67.2 572.05,-73.46 574.08,-66.76"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M756.88,-188.66C749.83,-191.09 742.8,-193.91 736.35,-197.13 713.26,-208.67 689.95,-226.6 673.65,-240.38"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="671.79,-237.37 666.51,-246.55 676.37,-242.66 671.79,-237.37"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge53" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M649.71,-94.13C583.26,-72.49 502.11,-76.27 448.26,-82.65"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="447.85,-79.17 438.37,-83.9 448.73,-86.12 447.85,-79.17"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="877.99,-314.27 738.97,-314.27 738.97,-290 877.99,-290 877.99,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="808.48" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" d="M760.75,-289.53C744.58,-285.17 726.26,-280.23 709.32,-275.67"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="710.45,-272.35 699.88,-273.12 708.62,-279.1 710.45,-272.35"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="873.49,-272.27 743.47,-272.27 743.47,-248 873.49,-248 873.49,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="808.48" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" d="M743.23,-260.13C732.88,-260.13 722.19,-260.13 711.94,-260.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="712.1,-256.64 702.1,-260.14 712.1,-263.64 712.1,-256.64"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="872.74,-230.27 744.22,-230.27 744.22,-206 872.74,-206 872.74,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="808.48" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0066ff" d="M760.75,-230.74C744.58,-235.1 726.26,-240.04 709.32,-244.6"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="708.62,-241.17 699.88,-247.15 710.45,-247.92 708.62,-241.17"/>
+</g>
+<!-- module~rdb_ocean_vdiff&#45;&gt;module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_vdiff&#45;&gt;module~rdb_ocean_bbl_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M339.94,-92.13C332.32,-92.13 324.28,-92.13 316.19,-92.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="316.29,-88.64 306.29,-92.14 316.29,-95.64 316.29,-88.64"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1047.76,-108.27 927.49,-108.27 927.49,-84 1047.76,-84 1047.76,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M939.82,-108.67C931.97,-111.2 923.99,-114.04 916.62,-117.13 889.19,-128.65 859.71,-145.23 838.62,-157.88"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="837.01,-154.76 830.29,-162.95 840.65,-160.74 837.01,-154.76"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1046.64,-314.27 928.62,-314.27 928.62,-290 1046.64,-290 1046.64,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M928.96,-289.55C924.5,-287.21 920.31,-284.43 916.62,-281.13 886.32,-254.09 910.98,-224.11 880.62,-197.13 877.45,-194.32 873.92,-191.88 870.17,-189.76"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="871.75,-186.64 861.21,-185.55 868.77,-192.97 871.75,-186.64"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1057.14,-272.27 918.12,-272.27 918.12,-248 1057.14,-248 1057.14,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M943.71,-247.63C934.4,-243.99 924.88,-239.51 916.62,-234.13 897.39,-221.61 900.26,-208.99 880.62,-197.13 877.32,-195.14 873.83,-193.33 870.22,-191.69"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="871.83,-188.56 861.25,-188.03 869.19,-195.05 871.83,-188.56"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1051.89,-192.27 923.37,-192.27 923.37,-168 1051.89,-168 1051.89,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M923.18,-178.7C906.32,-178.32 888.14,-177.91 871.36,-177.53"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="871.6,-174.04 861.52,-177.31 871.44,-181.03 871.6,-174.04"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ocean_tidal_mixing~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1058.64,-150.27 916.62,-150.27 916.62,-126 1058.64,-126 1058.64,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="987.63" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_tidal_mixing~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M928.14,-150.68C909.86,-154.6 889.64,-158.94 871.15,-162.91"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="870.42,-159.48 861.38,-165 871.89,-166.33 870.42,-159.48"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_tidal_mixingUsedByGraph = svgPanZoom('#modulerdb_ocean_tidal_mixingUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzl~4"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>NZL</strong></td>
+<td> =</td>
+                <td>NZ_STACK_MAX</td>
+            <td>
+                <p>Maximum number of layers a single column kernel can solve.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzli~3"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>NZLI</strong></td>
+<td> =</td>
+                <td>NZ_STACK_MAX+1</td>
+            <td>
+                <p>Interface array dimension (= NZL + 1).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+        <section>
+          <h2>Derived Types</h2>
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-ocean_tidal_mixing_t"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bed_lump"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bed_lump</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p><code>bed_share = "lump"</code>: the bed layer&rsquo;s share of the dissipated power stays in the
+upward flux and is deposited in the first interior layer.  Default off = the share is
+discarded (the bed layer belongs to the bottom boundary layer).  OM3 parity value:
+<code>.true.</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_e"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>c_e</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Folded Jayne &amp; St Laurent coefficient <code>0.5*rho0*kappa_h2*kappa_itides*&lt;h^2&gt;*U^2</code>
+(kg s-2), (nx,ny), zero on dry cells and where the resting depth is below <code>min_zbot</code>.
+Read by the kernel only when <code>use_fields</code>; the per-step energy is <code>c_e*N_b</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_compute~2"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e_compute</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>State-dependent E: when on, <code>e_in = min(TKE_coef*N_bot, e_max)</code>.  Default off (uses
+the prescribed <code>e_uniform</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_in"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>e_in</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Bottom internal-tide energy input E (W m-2), (nx,ny).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_max~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e_max</strong></td>
+<td> =</td>
+                <td>1.0e3_wp</td>
+            <td>
+<p>TKE_itide_max cap on E (W m-2).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_uniform~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e_uniform</strong></td>
+<td> =</td>
+                <td>0.0_wp</td>
+            <td>
+<p>Uniform bottom energy input E (W m-2); default 0 is inert even when enabled.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-enable~40"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>enable</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Master switch.  Default off.  Requires <code>vmix%use_closure</code> + thermodynamics
+(validated at configure).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~31"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Value copy of <code>ocean_state%eos</code>, set at configure; the buoyancy derivatives use the
+SAME EOS the dyn-core runs.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-frac_rough~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>frac_rough</strong></td>
+<td> =</td>
+                <td>0.1_wp</td>
+            <td>
+<p>Roughness clamp: <h^2> &lt;= (frac_rough*H)^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-gamma~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>gamma</strong></td>
+<td> =</td>
+                <td>0.3333_wp</td>
+            <td>
+<p>Local-dissipation fraction <code>q</code> (GAMMA_ITIDES).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h2~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>h2</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Sub-grid roughness variance <h^2> (m^2), (nx,ny): the file field (after the
+<code>(frac_rough*D)^2</code> clamp, zeroed on dry cells) or the scalar <code>h2_rough</code> spread
+uniformly.  Filled at setup.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h2_rough~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h2_rough</strong></td>
+<td> =</td>
+                <td>0.0_wp</td>
+            <td>
+<p>Sub-grid topographic roughness variance <h^2> (m^2) for <code>e_compute</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is_init~31"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is_init</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>True between <code>init</code> and <code>destroy</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kappa_h2~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kappa_h2</strong></td>
+<td> =</td>
+                <td>1.0_wp</td>
+            <td>
+<p>KAPPA_H2_FACTOR for the <code>e_compute</code> E.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kappa_itides~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kappa_itides</strong></td>
+<td> =</td>
+                <td>6.2832e-4_wp</td>
+            <td>
+<p>Topographic wavenumber kappa (m^-1) for the <code>e_compute</code> E.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_int~5"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>kd_int</strong>(:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Tidal diffusivity at interfaces (m^2/s), (nx,ny,nz+1),
+global bottom-up: zero at bed (K=1) and surface (K=nz+1).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~7"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+<td> =</td>
+                <td>1.0e-2_wp</td>
+            <td>
+<p>Per-layer physical Kd cap (m^2/s); &lt; 0 =&gt; no cap.  Distinct from the <code>vmix_assemble</code>
+ceiling.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-limiter_reinject"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>limiter_reinject</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p><code>energy_limiter = "reinject"</code>: cap each interior layer&rsquo;s TKE at
+<code>rho0*h*(N^2+Omega^2)*kd_max</code> and offer the excess to the layer above
+(energy-conserving).  Default off = clip Kd and DISCARD the clipped power.  Only
+layers <code>kbed &lt; k &lt; nz</code> are limited and re-offered, and the surface layer <code>k = nz</code>
+takes no deposit, so the excess handed up from <code>k = nz - 1</code> is still DISCARDED.  OM3
+parity value: <code>.true.</code> (<code>kd_max = 0.1</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-min_zbot~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>min_zbot</strong></td>
+<td> =</td>
+                <td>0.0_wp</td>
+            <td>
+<p>Mask off where column depth H &lt; min_zbot (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mu~4"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mu</strong></td>
+<td> =</td>
+                <td>0.2_wp</td>
+            <td>
+<p>Mixing efficiency Gamma_mix (MU_ITIDES).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2_bot_rough_avg~2"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2_bot_rough_avg</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Near-bed N^2 = roughness-height average, imposed over that span (Melet et al. 2013).
+Default off = raw two-deepest-layer gradient.  OM3 parity value: <code>.true.</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2_mean_interfaces"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2_mean_interfaces</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p><code>n2_layer_form = "mean_interfaces"</code>: each layer&rsquo;s <code>N^2</code> is the mean of its two
+bounding interface density jumps over its own thickness (zero jump at the bed and
+surface interfaces).  Default off = the interface <code>N^2</code> is the layer value
+(bit-identical).  Always used under <code>polzin</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbotref_polzin~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbotref_polzin</strong></td>
+<td> =</td>
+                <td>9.61e-4_wp</td>
+            <td>
+<p>NBOTREF_POLZIN: reference bottom buoyancy frequency (s^-1).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nu_polzin~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nu_polzin</strong></td>
+<td> =</td>
+                <td>0.0697_wp</td>
+            <td>
+<p>NU_POLZIN: dimensionless constant in the decay scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2~4"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+<td> =</td>
+                <td>OMEGA_EARTH**2</td>
+            <td>
+<p>Rotation floor Omega^2 (s^-2) on N^2; physics, not merely a 1/0 guard.  Plain Omega^2
+(Melet et al. 2013 efficiency rescaling N^2/(N^2+Omega^2)), not (2*Omega)^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-polzin"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>polzin</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p><code>profile = "polzin"</code>: Polzin (2009) algebraic profile in WKB-stretched height instead
+of the St Laurent exponential.  Needs <code>e_compute</code> (the scale uses U and <h^2>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-polzin_decay_scale_factor~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>polzin_decay_scale_factor</strong></td>
+<td> =</td>
+                <td>1.0_wp</td>
+            <td>
+<p>POLZIN_DECAY_SCALE_FACTOR <code>f_d</code> on the decay scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-polzin_min_decay_scale~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>polzin_min_decay_scale</strong></td>
+<td> =</td>
+                <td>0.0_wp</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-polzin_scale_max_factor~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>polzin_scale_max_factor</strong></td>
+<td> =</td>
+                <td>1.0_wp</td>
+            <td>
+<p>POLZIN_SCALE_MAX_FACTOR <code>f_max</code>: scale capped at <code>f_max*H</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-prandtl_tidal~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>prandtl_tidal</strong></td>
+<td> =</td>
+                <td>1.0_wp</td>
+            <td>
+<p>Kv = prandtl_tidal * Kd into the momentum solve.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho0~31"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho0</strong></td>
+<td> =</td>
+                <td>1035.0_wp</td>
+            <td>
+<p>Boussinesq reference density (kg/m^3).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tideamp"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>tideamp</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>RMS barotropic tidal speed U (m/s), (nx,ny): the file field, or the scalar <code>utide</code>
+spread uniformly.  Filled at setup.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_fields"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_fields</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>True when <code>tideamp</code> and/or <code>h2</code> come from a file.  Then the <code>e_compute</code> coefficient is
+read from the setup-folded <code>c_e</code> (and the clamped <code>h2</code>) instead of the scalars.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-utide~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>utide</strong></td>
+<td> =</td>
+                <td>0.0_wp</td>
+            <td>
+<p>RMS barotropic tidal velocity amplitude (m/s) for <code>e_compute</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zeta~3"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zeta</strong></td>
+<td> =</td>
+                <td>500.0_wp</td>
+            <td>
+<p>Bottom decay scale (m) (INT_TIDE_DECAY_SCALE).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_tidal_mixing_t.html#boundprocedure-bytes~41'>bytes</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_tidal_mixing_bytes.html'>ocean_tidal_mixing_bytes</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_tidal_mixing_t.html#boundprocedure-destroy~34'>destroy</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_tidal_mixing_destroy.html'>ocean_tidal_mixing_destroy</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_tidal_mixing_t.html#boundprocedure-enter_data~31'>enter_data</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_tidal_mixing_enter_data.html'>ocean_tidal_mixing_enter_data</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_tidal_mixing_t.html#boundprocedure-exit_data~31'>exit_data</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_tidal_mixing_exit_data.html'>ocean_tidal_mixing_exit_data</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_tidal_mixing_t.html#boundprocedure-init~36'>init</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_tidal_mixing_init.html'>ocean_tidal_mixing_init</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_tidal_mixing_t.html#boundprocedure-set_e_uniform'>set_e_uniform</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_tidal_mixing_set_e_uniform.html'>ocean_tidal_mixing_set_e_uniform</a></td>
+                  <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-polzin_stretched_scale"></span> <h3>public pure function <a href='../proc/polzin_stretched_scale.html'>polzin_stretched_scale</a>(u, h2, n_b, nbar2, h, nu, n_ref, kappa, f_d, f_max, z_min) result(zp_st)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Polzin (2009) stretched decay scale
+  z_p<em> = z_p * N_b^2/Nbar^2,
+  z_p  = max(f_d</em>nu<em>N_ref^2</em>U / (kappa^2<em><h^2></em>N_b^3), z_min),
+capped at <code>f_max*h</code> (<code>h</code> the live column depth).  A degenerate
+column (U, <h^2>, N_b or Nbar^2 not positive) returns the cap.
+<code>!$acc routine seq</code> so the column kernel may call it on device.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u~37"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u</strong></td>
+            <td>
+<p>RMS tidal speed (m/s), roughness variance (m^2), near-bed N
+(s^-1), column-mean N^2 (s^-2), column depth (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h2~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h2</strong></td>
+            <td>
+<p>RMS tidal speed (m/s), roughness variance (m^2), near-bed N
+(s^-1), column-mean N^2 (s^-2), column depth (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_b"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_b</strong></td>
+            <td>
+<p>RMS tidal speed (m/s), roughness variance (m^2), near-bed N
+(s^-1), column-mean N^2 (s^-2), column depth (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbar2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbar2</strong></td>
+            <td>
+<p>RMS tidal speed (m/s), roughness variance (m^2), near-bed N
+(s^-1), column-mean N^2 (s^-2), column depth (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~28"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong></td>
+            <td>
+<p>RMS tidal speed (m/s), roughness variance (m^2), near-bed N
+(s^-1), column-mean N^2 (s^-2), column depth (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nu~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nu</strong></td>
+            <td>
+<p>NU_POLZIN, NBOTREF_POLZIN, topographic wavenumber, decay-scale
+factor, cap factor, floor on the unstretched scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_ref"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_ref</strong></td>
+            <td>
+<p>NU_POLZIN, NBOTREF_POLZIN, topographic wavenumber, decay-scale
+factor, cap factor, floor on the unstretched scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kappa~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kappa</strong></td>
+            <td>
+<p>NU_POLZIN, NBOTREF_POLZIN, topographic wavenumber, decay-scale
+factor, cap factor, floor on the unstretched scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_d"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_d</strong></td>
+            <td>
+<p>NU_POLZIN, NBOTREF_POLZIN, topographic wavenumber, decay-scale
+factor, cap factor, floor on the unstretched scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_max"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_max</strong></td>
+            <td>
+<p>NU_POLZIN, NBOTREF_POLZIN, topographic wavenumber, decay-scale
+factor, cap factor, floor on the unstretched scale.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_min"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_min</strong></td>
+            <td>
+<p>NU_POLZIN, NBOTREF_POLZIN, topographic wavenumber, decay-scale
+factor, cap factor, floor on the unstretched scale.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>real(kind=wp)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tidal_mixing_is_inert"></span> <h3>public pure function <a href='../proc/tidal_mixing_is_inert.html'>tidal_mixing_is_inert</a>(enable, e_uniform, e_compute) result(inert)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>.true.</code> iff tidal mixing is enabled but has no energy source: <code>enable .and.
+e_uniform &lt;= 0 .and. .not. e_compute</code>.  <code>Kd ∝ E</code>, so that makes <code>Kd ≡ 0</code> and the closure
+would run its whole flux sweep for nothing.  <code>e_compute = .true.</code> supplies E internally
+and is not inert.  Drives a configure abort.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-enable~41"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>enable</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_uniform~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e_uniform</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_compute~3"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e_compute</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_bytes"></span> <h3>private pure function <a href='../proc/ocean_tidal_mixing_bytes.html'>ocean_tidal_mixing_bytes</a>(this) result(nbytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Counted allocatable footprint of the tidal mixing slot (0 when unallocated).  One
+<code>arr_bytes</code> term per array: add a term here when a new allocatable joins the type.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~377"></span>
+              class(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer(kind=int64)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-column_layer_n2"></span> <h3>public pure subroutine <a href='../proc/column_layer_n2.html'>column_layer_n2</a>(eos, rho0, nz, h_col, t_col, s_col, n2_col)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Layer-centred squared buoyancy frequency of ONE column, shared by the internal-tide
+kernel and the law-of-the-wall BBL mixing (<code>rdb_ocean_bbl_mixing</code>) so both read the
+identical stratification.  <code>n2_col(k)</code> is the buoyancy gradient between the centres of
+layer <code>k</code> and the layer above (<code>k+1</code>), over their centre spacing <code>0.5*(h(k)+h(k+1))</code>:
+the N^2 at the TOP interface of layer <code>k</code> (interface <code>k+1</code>).  Pressure accumulates
+downward from the surface for the EOS in-situ derivatives.  The surface layer has no
+overlying layer, so <code>n2_col(nz) = 0</code>.  Clamped <code>&gt;= 0</code>.  <code>h_col</code> must already be floored
+at <code>H_VANISHED</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~32"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho0~32"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~290"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_col~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_col</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-t_col~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>t_col</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s_col~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>s_col</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2_col~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2_col</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tidal_mixing_compute"></span> <h3>public pure subroutine <a href='../proc/tidal_mixing_compute.html'>tidal_mixing_compute</a>(grid, this, ms, dt)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Run tidal mixing over the domain: fill <code>this%kd_int</code> (interface diffusivity).  Call at
+thermo cadence with the thermo dt.  Outer shim: dereferences the tracer-registry <code>c</code>
+arrays on the host (the array-of-DT indirection blocks NVHPC device codegen), then
+forwards to the column kernel.  <code>dt</code> is unused (the diagnostic Kd is steady) but kept
+for signature parity with the other interior closures.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~189"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~375"></span>
+              type(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~103"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~134"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tidal_mixing_fold_static_fields"></span> <h3>public pure subroutine <a href='../proc/tidal_mixing_fold_static_fields.html'>tidal_mixing_fold_static_fields</a>(this, nx, ny, depth, wet)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fold the setup-time masks and clamps into the static 2-D fields.  Call once on the host
+after <code>tideamp</code> and <code>h2</code> hold the raw (file or uniform) values and BEFORE <code>enter_data</code>.
+Per cell, with <code>D</code> the resting column depth:
+  * <code>U = tideamp</code> where wet and <code>D &gt;= min_zbot</code>, else 0;
+  * <code>&lt;h^2&gt; &lt;- min(&lt;h^2&gt;, (frac_rough*D)^2)</code>, 0 on dry cells (Jayne &amp; St Laurent 2001);
+  * <code>c_e = 0.5*rho0*kappa_h2*kappa_itides*&lt;h^2&gt;*U^2</code>  [kg s-2],
+    so the energy input is <code>E = min(c_e*N_b, e_max)</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~373"></span>
+              type(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~370"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~370"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-depth~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>depth</strong>(nx,ny)</td>
+            <td>
+<p>Column depth D (m), positive.  Setup passes <code>sum(h_layer)</code>, which equals the resting
+depth on a cold start but INCLUDES the free-surface displacement eta on a warm
+restart (so <code>min_zbot</code> and the <code>frac_rough*D</code> cap see D + eta).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet</strong>(nx,ny)</td>
+            <td>
+<p>Wet mask (1 wet, 0 land).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tidal_mixing_merge_into_kt"></span> <h3>public pure subroutine <a href='../proc/tidal_mixing_merge_into_kt.html'>tidal_mixing_merge_into_kt</a>(this, nx, ny, nzp1, kv, kt)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fold the tidal diffusivity into the vmix interface fields, ADDITIVELY (interior-
+diffusivity semantics, like kappa-shear).  Called EVERY stage (PP81 rewrites kv/kt each
+stage; <code>kd_int</code> itself refreshes at thermo cadence).  Interior interfaces only: K=1
+(bed) and K=nzp1 (surface) stay zero in both source and target.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~374"></span>
+              type(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~371"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+<p>Interface-field extents (explicit shape: assumed-shape dummies in a <code>do concurrent</code>
+kernel make NVHPC walk the descriptor with per-launch memcpys; this runs every stage).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~371"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+<p>Interface-field extents (explicit shape: assumed-shape dummies in a <code>do concurrent</code>
+kernel make NVHPC walk the descriptor with per-launch memcpys; this runs every stage).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzp1~4"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzp1</strong></td>
+            <td>
+<p>Interface-field extents (explicit shape: assumed-shape dummies in a <code>do concurrent</code>
+kernel make NVHPC walk the descriptor with per-launch memcpys; this runs every stage).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kv~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kv</strong>(nx,ny,nzp1)</td>
+            <td>
+<p>Momentum viscosity at interfaces; gets prandtl_tidal*kd.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kt~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kt</strong>(nx,ny,nzp1)</td>
+            <td>
+<p>Tracer diffusivity at interfaces; gets kd.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_destroy"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_destroy.html'>ocean_tidal_mixing_destroy</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~367"></span>
+              class(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_enter_data"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_enter_data.html'>ocean_tidal_mixing_enter_data</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~368"></span>
+              class(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_enter_data_impl"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_enter_data_impl.html'>ocean_tidal_mixing_enter_data_impl</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~369"></span>
+              type(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_exit_data"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_exit_data.html'>ocean_tidal_mixing_exit_data</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~370"></span>
+              class(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_exit_data_impl"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_exit_data_impl.html'>ocean_tidal_mixing_exit_data_impl</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~371"></span>
+              type(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_init"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_init.html'>ocean_tidal_mixing_init</a>(this, grid, nz_ml)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Allocate the persistent fields.  Always allocates (configure runs after init, so
+<code>enable</code> is not yet known); the off-cost is one 2D field + one interface field.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~366"></span>
+              class(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~188"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz_ml~28"></span>
+              integer,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz_ml</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_tidal_mixing_set_e_uniform"></span> <h3>private  subroutine <a href='../proc/ocean_tidal_mixing_set_e_uniform.html'>ocean_tidal_mixing_set_e_uniform</a>(this, e_value)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fill the bottom energy field <code>e_in</code> with a uniform value.
+Host loop (setup phase); call after <code>init</code>, before <code>enter_data</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~372"></span>
+              class(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e_value"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e_value</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tidal_mixing_column_kernel"></span> <h3>private pure subroutine <a href='../proc/tidal_mixing_column_kernel.html'>tidal_mixing_column_kernel</a>(grid, this, ms, hT, hS)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Per-column St-Laurent flux-bookkeeping sweep.  One <code>do concurrent (j, i)</code> over owned
+cells; each column is a serial upward sweep k=1(bed) -&gt; nz(surface) over fixed-size
+<code>local()</code> arrays (register-resident).  Bottom-up indexing throughout.</p><a href="../proc/tidal_mixing_column_kernel.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~190"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~376"></span>
+              type(<a href='../type/ocean_tidal_mixing_t.html'>ocean_tidal_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~104"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ht~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hT</strong>(:,:,:)</td>
+            <td>
+<p>Temperature concentration (degC), host-dereferenced.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hs~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hS</strong>(:,:,:)</td>
+            <td>
+<p>Salinity concentration (PSU), host-dereferenced.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

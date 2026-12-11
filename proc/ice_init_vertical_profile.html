@@ -1,0 +1,1144 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_init_vertical_profile &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_init_vertical_profile
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">139 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_vprofile.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_vprofile.f90.html'>rdb_ice_vprofile.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_vprofile.html'>rdb_ice_vprofile</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_init_vertical_profile</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-tmax">Tmax</a>
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-ts">Ts</a>
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-bad~17">bad</a>
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-ein">ein</a>
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-k~378">k</a>
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-qs~2">qs</a>
+            <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#variable-rnslyr">rnslyr</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_init_vertical_profile.html#src">ice_init_vertical_profile</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine ice_init_vertical_profile(aicen, vicen, vsnon, nilyr, nslyr, c, l_brine, zSin, zqin, zqsn, zTin, zTsn, Tmlts, hin, hilyr, hsn, hslyr, einit, ierr)  
+</h2>
+    
+
+    <p>See the module header.  <code>zqin</code>/<code>zqsn</code> [J/m3] are updated in place only
+where the profile repairs them; <code>zTin</code>, <code>zTsn</code>, <code>Tmlts</code> are outputs;
+<code>zSin(1:nilyr)</code> the prescribed layer salinities [ppt].</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aicen~38"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aicen</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vicen~38"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vicen</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vsnon~31"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vsnon</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nilyr~50"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nilyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nslyr~39"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nslyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c~121"></span>
+              type(<a href='../type/ice_constants_t.html'>ice_constants_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-l_brine~6"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>l_brine</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zsin~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zSin</strong>(nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zqin~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zqin</strong>(nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zqsn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zqsn</strong>(nslyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ztin~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zTin</strong>(nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ztsn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zTsn</strong>(nslyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tmlts~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tmlts</strong>(nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hin"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hin</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hilyr~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hilyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hsn"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hsn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hslyr~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hslyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-einit~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>einit</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~212"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_init_vertical_profile~~CallsGraph Pages: 1 -->
+<svg id="procice_init_vertical_profileCallsGraph" width="275pt" height="74pt"
+ viewBox="0.00 0.00 275.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_init_vertical_profile~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>proc~~ice_init_vertical_profile~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 270.79,-70.27 270.79,4 -4,4"/>
+<!-- proc~ice_init_vertical_profile -->
+<g id="proc~~ice_init_vertical_profile~~CallsGraph_node1" class="node">
+<title>proc~ice_init_vertical_profile</title>
+<polygon fill="none" stroke="black" points="133.02,-45.27 0,-45.27 0,-21 133.02,-21 133.02,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="66.51" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_init_vertical_profile</text>
+</g>
+<!-- proc~ice_t_from_q -->
+<g id="proc~~ice_init_vertical_profile~~CallsGraph_node2" class="node">
+<title>proc~ice_t_from_q</title>
+<g id="a_proc~~ice_init_vertical_profile~~CallsGraph_node2"><a xlink:href="../proc/ice_t_from_q.html" xlink:title="ice_T_from_q">
+<polygon fill="#d9534f" stroke="#d9534f" points="258.54,-66.27 177.27,-66.27 177.27,-42 258.54,-42 258.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="217.91" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_T_from_q</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_init_vertical_profile&#45;&gt;proc~ice_t_from_q -->
+<g id="proc~~ice_init_vertical_profile~~CallsGraph_edge1" class="edge">
+<title>proc~ice_init_vertical_profile&#45;&gt;proc~ice_t_from_q</title>
+<path fill="none" stroke="#ff0000" d="M133.47,-42.41C144.26,-43.92 155.3,-45.48 165.67,-46.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="165.15,-50.39 175.54,-48.32 166.12,-43.46 165.15,-50.39"/>
+</g>
+<!-- proc~ice_tsno_from_q -->
+<g id="proc~~ice_init_vertical_profile~~CallsGraph_node3" class="node">
+<title>proc~ice_tsno_from_q</title>
+<g id="a_proc~~ice_init_vertical_profile~~CallsGraph_node3"><a xlink:href="../proc/ice_tsno_from_q.html" xlink:title="ice_Tsno_from_q">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="266.79,-24.27 169.02,-24.27 169.02,0 266.79,0 266.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="217.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_Tsno_from_q</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_init_vertical_profile&#45;&gt;proc~ice_tsno_from_q -->
+<g id="proc~~ice_init_vertical_profile~~CallsGraph_edge2" class="edge">
+<title>proc~ice_init_vertical_profile&#45;&gt;proc~ice_tsno_from_q</title>
+<path fill="none" stroke="#ff0000" d="M133.47,-23.86C141.45,-22.74 149.57,-21.6 157.45,-20.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="157.87,-23.97 167.29,-19.11 156.9,-17.04 157.87,-23.97"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_init_vertical_profile~~CalledByGraph Pages: 1 -->
+<svg id="procice_init_vertical_profileCalledByGraph" width="641pt" height="25pt"
+ viewBox="0.00 0.00 641.00 25.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph" class="graph" transform="scale(0.785664 0.785664) rotate(0) translate(4 28.27)">
+<title>proc~~ice_init_vertical_profile~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 811.87,-28.27 811.87,4 -4,4"/>
+<!-- proc~ice_init_vertical_profile -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_node1" class="node">
+<title>proc~ice_init_vertical_profile</title>
+<polygon fill="none" stroke="black" points="807.87,-24.27 674.85,-24.27 674.85,0 807.87,0 807.87,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="741.36" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_init_vertical_profile</text>
+</g>
+<!-- proc~ice_therm1_cell -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_node2" class="node">
+<title>proc~ice_therm1_cell</title>
+<g id="a_proc~~ice_init_vertical_profile~~CalledByGraph_node2"><a xlink:href="../proc/ice_therm1_cell.html" xlink:title="ice_therm1_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="638.85,-24.27 543.33,-24.27 543.33,0 638.85,0 638.85,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="591.09" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm1_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_therm1_cell&#45;&gt;proc~ice_init_vertical_profile -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_therm1_cell&#45;&gt;proc~ice_init_vertical_profile</title>
+<path fill="none" stroke="#ff0000" d="M639,-12.13C646.76,-12.13 654.98,-12.13 663.25,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="663,-15.64 673,-12.14 663,-8.64 663,-15.64"/>
+</g>
+<!-- proc~ice_therm1_impl -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_node3" class="node">
+<title>proc~ice_therm1_impl</title>
+<g id="a_proc~~ice_init_vertical_profile~~CalledByGraph_node3"><a xlink:href="../proc/ice_therm1_impl.html" xlink:title="ice_therm1_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="507.33,-24.27 407.31,-24.27 407.31,0 507.33,0 507.33,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.32" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm1_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_therm1_impl&#45;&gt;proc~ice_therm1_cell -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_therm1_impl&#45;&gt;proc~ice_therm1_cell</title>
+<path fill="none" stroke="#ff0000" d="M507.76,-12.13C515.51,-12.13 523.59,-12.13 531.52,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="531.48,-15.64 541.48,-12.14 531.48,-8.64 531.48,-15.64"/>
+</g>
+<!-- proc~ice_step_therm1 -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_node4" class="node">
+<title>proc~ice_step_therm1</title>
+<g id="a_proc~~ice_init_vertical_profile~~CalledByGraph_node4"><a xlink:href="../proc/ice_step_therm1.html" xlink:title="ice_step_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="371.31,-24.27 272.04,-24.27 272.04,0 371.31,0 371.31,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="321.67" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_therm1_impl -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_edge3" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_therm1_impl</title>
+<path fill="none" stroke="#ff0000" d="M371.68,-12.13C379.39,-12.13 387.44,-12.13 395.38,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="395.36,-15.64 405.36,-12.14 395.36,-8.64 395.36,-15.64"/>
+</g>
+<!-- proc~ice_step_sw_therm1 -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_node5" class="node">
+<title>proc~ice_step_sw_therm1</title>
+<g id="a_proc~~ice_init_vertical_profile~~CalledByGraph_node5"><a xlink:href="../proc/ice_step_sw_therm1.html" xlink:title="ice_step_sw_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.04,-24.27 118.02,-24.27 118.02,0 236.04,0 236.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="177.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_sw_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_therm1 -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_edge4" class="edge">
+<title>proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_therm1</title>
+<path fill="none" stroke="#ff0000" d="M236.46,-12.13C244.32,-12.13 252.39,-12.13 260.28,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="260.15,-15.64 270.15,-12.14 260.15,-8.64 260.15,-15.64"/>
+</g>
+<!-- proc~ice_step_cice -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_node6" class="node">
+<title>proc~ice_step_cice</title>
+<g id="a_proc~~ice_init_vertical_profile~~CalledByGraph_node6"><a xlink:href="../proc/ice_step_cice.html" xlink:title="ice_step_cice">
+<polygon fill="#d9534f" stroke="#d9534f" points="82.02,-24.27 0,-24.27 0,0 82.02,0 82.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_step_sw_therm1 -->
+<g id="proc~~ice_init_vertical_profile~~CalledByGraph_edge5" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_step_sw_therm1</title>
+<path fill="none" stroke="#ff0000" d="M82.22,-12.13C89.96,-12.13 98.27,-12.13 106.63,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="106.5,-15.64 116.5,-12.14 106.5,-8.64 106.5,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_init_vertical_profileCalledByGraph = svgPanZoom('#procice_init_vertical_profileCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tmax"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tmax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ts"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Ts</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bad~17"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bad</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ein"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ein</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~378"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qs~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qs</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rnslyr"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rnslyr</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_init_vertical_profile</span><span class="p">(</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">l_brine</span><span class="p">,</span><span class="w"> </span><span class="nb">zSin</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                             </span><span class="n">zqin</span><span class="p">,</span><span class="w"> </span><span class="n">zqsn</span><span class="p">,</span><span class="w"> </span><span class="n">zTin</span><span class="p">,</span><span class="w"> </span><span class="n">zTsn</span><span class="p">,</span><span class="w"> </span><span class="n">Tmlts</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                             </span><span class="n">hin</span><span class="p">,</span><span class="w"> </span><span class="n">hilyr</span><span class="p">,</span><span class="w"> </span><span class="n">hsn</span><span class="p">,</span><span class="w"> </span><span class="n">hslyr</span><span class="p">,</span><span class="w"> </span><span class="n">einit</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! See the module header.  `zqin`/`zqsn` [J/m3] are updated in place only</span>
+<span class="w">      </span><span class="c">!! where the profile repairs them; `zTin`, `zTsn`, `Tmlts` are outputs;</span>
+<span class="w">      </span><span class="c">!! `zSin(1:nilyr)` the prescribed layer salinities [ppt].</span>
+<span class="w">      </span><span class="c">!$acc routine seq</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_constants_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">l_brine</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="nb">zSin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">zqin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">nslyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">zTin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">zTsn</span><span class="p">(</span><span class="n">nslyr</span><span class="p">),</span><span class="w"> </span><span class="n">Tmlts</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hin</span><span class="p">,</span><span class="w"> </span><span class="n">hilyr</span><span class="p">,</span><span class="w"> </span><span class="n">hsn</span><span class="p">,</span><span class="w"> </span><span class="n">hslyr</span><span class="p">,</span><span class="w"> </span><span class="n">einit</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rnslyr</span><span class="p">,</span><span class="w"> </span><span class="n">Tmax</span><span class="p">,</span><span class="w"> </span><span class="n">ein</span><span class="p">,</span><span class="w"> </span><span class="n">qs</span><span class="p">,</span><span class="w"> </span><span class="n">Ts</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bad</span>
+
+<span class="w">      </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nilyr</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">nilyr</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ICE_NILYR_MAX</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">nslyr</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">nslyr</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ICE_NSLYR_MAX</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">aicen</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">vicen</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">vsnon</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">vicen</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NEG_THICK</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">))))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+
+<span class="k">      </span><span class="n">rnslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">real</span><span class="p">(</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">ein</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+
+<span class="w">      </span><span class="c">! Thicknesses.</span>
+<span class="w">      </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vicen</span><span class="o">/</span><span class="n">aicen</span>
+<span class="w">      </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vsnon</span><span class="o">/</span><span class="n">aicen</span>
+<span class="w">      </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hsn</span><span class="o">/</span><span class="n">rnslyr</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hin</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hsn</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! Snow: enthalpy of thin snow reset, temperature, bounds, round-off repair.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="n">qs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hslyr</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">hs_min</span><span class="o">/</span><span class="n">rnslyr</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">Tmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">qs</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="o">*</span><span class="n">rnslyr</span><span class="o">/</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span><span class="o">*</span><span class="n">vsnon</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">qs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">            </span><span class="n">Tmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">puny</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         </span><span class="n">Ts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ice_Tsno_from_q</span><span class="p">(</span><span class="n">qs</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Ts</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">Tmax</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">Ts</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">ICE_TMIN</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">Ts</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_TSN_RANGE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">Ts</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">Ts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">qs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">qs</span>
+<span class="w">         </span><span class="n">zTsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Ts</span>
+<span class="w">         </span><span class="n">ein</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ein</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hslyr</span><span class="o">*</span><span class="n">qs</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! Ice layers, top-down.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">min_salin</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_SIN_LOW</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         </span><span class="n">Tmlts</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">depressT</span>
+<span class="w">         </span><span class="k">call </span><span class="n">ice_T_from_q</span><span class="p">(</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">l_brine</span><span class="p">,</span><span class="w"> </span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">bad</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_QIN_SQRT</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">l_brine</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">Tmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Tmlts</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">Tmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="o">/</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span><span class="o">*</span><span class="n">vicen</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">Tmax</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">ICE_TMIN</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_TIN_RANGE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="o">-</span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">depressT</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">zTin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">depressT</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">puny</span>
+<span class="w">            </span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="nb">zSin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">depressT</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ocn</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         </span><span class="n">ein</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ein</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hilyr</span><span class="o">*</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">ein</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+
+<span class="k">      </span><span class="n">einit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ein</span>
+
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_init_vertical_profile</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

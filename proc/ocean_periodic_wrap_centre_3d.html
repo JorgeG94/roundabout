@@ -1,0 +1,2003 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_periodic_wrap_centre_3d &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_periodic_wrap_centre_3d
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">25 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_periodic.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_periodic.f90.html'>rdb_ocean_periodic.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_periodic.html'>rdb_ocean_periodic</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_periodic_wrap_centre_3d</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_periodic_wrap_centre_3d.html#variable-g~10">g</a>
+            <a class="list-group-item" href="../proc/ocean_periodic_wrap_centre_3d.html#variable-i~129">i</a>
+            <a class="list-group-item" href="../proc/ocean_periodic_wrap_centre_3d.html#variable-j~126">j</a>
+            <a class="list-group-item" href="../proc/ocean_periodic_wrap_centre_3d.html#variable-k~113">k</a>
+            <a class="list-group-item" href="../proc/ocean_periodic_wrap_centre_3d.html#variable-lwait~3">lwait</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_periodic_wrap_centre_3d.html#src">ocean_periodic_wrap_centre_3d</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ocean_periodic_wrap_centre_3d(fld, nx_total, ny_total, nz, nx_phys, ny_phys, nghost, wrap_x, wrap_y, no_wait)  
+</h2>
+    
+
+    <p>Fill ghost cells of a cell-centred 3D field (e.g. h_layer, c, T, S).
+<code>no_wait</code> (optional, default .false.): when .true., loops issue on
+OpenACC queue 1 and the routine returns WITHOUT syncing, so a batched
+caller can pipeline many tiny ghost-slab wraps and <code>!$acc wait(1)</code>
+once. Default ⇒ self-contained blocking wrap. Not <code>pure</code> (directives).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fld~25"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fld</strong>(nx_total,ny_total,nz)</td>
+            <td>
+                <p>Cell-centred field, shape (nx_total, ny_total, nz).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx_total~11"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx_total</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny_total~11"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny_total</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~112"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx_phys~20"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx_phys</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny_phys~20"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny_phys</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nghost~26"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nghost</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wrap_x~2"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wrap_x</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wrap_y~2"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wrap_y</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-no_wait~3"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>no_wait</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph Pages: 1 -->
+<svg id="prococean_periodic_wrap_centre_3dCalledByGraph" width="641pt" height="307pt"
+ viewBox="0.00 0.00 641.00 307.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph" class="graph" transform="scale(0.290839 0.290839) rotate(0) translate(4 1053.27)">
+<title>proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1053.27 2199.97,-1053.27 2199.97,4 -4,4"/>
+<!-- proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node1" class="node">
+<title>proc~ocean_periodic_wrap_centre_3d</title>
+<polygon fill="none" stroke="black" points="2195.97,-401.27 2013.45,-401.27 2013.45,-377 2195.97,-377 2195.97,-401.27"/>
+<text xml:space="preserve" text-anchor="middle" x="2104.71" y="-385.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_periodic_wrap_centre_3d</text>
+</g>
+<!-- none~refresh_flat -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node2" class="node">
+<title>none~refresh_flat</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node2"><a xlink:href="../proc/ice_halo_category_state.html#proc-refresh_flat" xlink:title="refresh_flat">
+<polygon fill="#d9534f" stroke="#d9534f" points="1604.16,-63.27 1533.39,-63.27 1533.39,-39 1604.16,-39 1604.16,-63.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-47.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refresh_flat</text>
+</a>
+</g>
+</g>
+<!-- none~refresh_flat&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge1" class="edge">
+<title>none~refresh_flat&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1604.43,-43.17C1680.27,-27.86 1863.29,-2.76 1977.45,-86.14 2071.35,-154.71 2095.77,-306.44 2101.82,-365.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2098.33,-365.45 2102.74,-375.08 2105.3,-364.8 2098.33,-365.45"/>
+</g>
+<!-- interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node10" class="node">
+<title>interface~ocean_halo_centre</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node10"><a xlink:href="../interface/ocean_halo_centre.html" xlink:title="ocean_halo_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="1810.68,-473.27 1698.66,-473.27 1698.66,-449 1810.68,-449 1810.68,-473.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1754.67" y="-457.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre</text>
+</a>
+</g>
+</g>
+<!-- none~refresh_flat&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge23" class="edge">
+<title>none~refresh_flat&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1604.5,-50.42C1624.06,-51.9 1647.52,-57.11 1662.66,-72.14 1715.35,-124.44 1743.56,-361.3 1751.39,-437.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1747.88,-437.53 1752.35,-447.13 1754.84,-436.83 1747.88,-437.53"/>
+</g>
+<!-- proc~continuity_gm_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node3" class="node">
+<title>proc~continuity_gm_apply</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node3"><a xlink:href="../proc/continuity_gm_apply.html" xlink:title="continuity_gm_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="1629.29,-747.27 1508.27,-747.27 1508.27,-723 1629.29,-723 1629.29,-747.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-731.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_gm_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_gm_apply&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge2" class="edge">
+<title>proc~continuity_gm_apply&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1626.95,-722.57C1639.04,-718.98 1651.5,-714.53 1662.66,-709.13 1840.08,-623.37 2020.79,-465.3 2081.96,-409.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2084.32,-411.98 2089.31,-402.63 2079.58,-406.82 2084.32,-411.98"/>
+</g>
+<!-- proc~continuity_gm_apply&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge27" class="edge">
+<title>proc~continuity_gm_apply&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1629.72,-727.45C1641.77,-723.56 1653.53,-717.76 1662.66,-709.13 1698.53,-675.27 1681.8,-650.5 1698.66,-604.13 1714.16,-561.51 1733.42,-512.23 1744.55,-484.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1747.67,-485.69 1748.1,-475.11 1741.16,-483.12 1747.67,-485.69"/>
+</g>
+<!-- proc~continuity_tracer_step_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node4" class="node">
+<title>proc~continuity_tracer_step_split</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node4"><a xlink:href="../proc/continuity_tracer_step_split.html" xlink:title="continuity_tracer_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="1646.91,-185.27 1490.64,-185.27 1490.64,-161 1646.91,-161 1646.91,-185.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-169.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_tracer_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_step_split&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge3" class="edge">
+<title>proc~continuity_tracer_step_split&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1633.18,-185.74C1643.14,-188.21 1653.24,-191.02 1662.66,-194.13 1819.87,-246.11 1997.41,-334.16 2070.04,-371.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2068.14,-374.49 2078.63,-375.97 2071.35,-368.27 2068.14,-374.49"/>
+</g>
+<!-- proc~continuity_tracer_step_split&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge28" class="edge">
+<title>proc~continuity_tracer_step_split&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1646.96,-183.75C1652.66,-186.52 1657.99,-189.93 1662.66,-194.13 1681.52,-211.09 1729.47,-375.49 1747.06,-437.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1743.66,-438.41 1749.75,-447.09 1750.4,-436.51 1743.66,-438.41"/>
+</g>
+<!-- proc~drain_wrap_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node5" class="node">
+<title>proc~drain_wrap_centre</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node5"><a xlink:href="../proc/drain_wrap_centre.html" xlink:title="drain_wrap_centre">
+<polygon fill="#d9534f" stroke="#d9534f" points="1623.66,-105.27 1513.89,-105.27 1513.89,-81 1623.66,-81 1623.66,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-89.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_wrap_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_centre&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge4" class="edge">
+<title>proc~drain_wrap_centre&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1624.07,-89.95C1721.58,-85.29 1921.42,-80.92 1977.45,-119.14 2063.52,-177.83 2092.3,-311.18 2100.67,-365.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2097.17,-365.75 2102.06,-375.15 2104.1,-364.76 2097.17,-365.75"/>
+</g>
+<!-- proc~drain_wrap_centre&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge29" class="edge">
+<title>proc~drain_wrap_centre&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1600.67,-105.76C1621.04,-115.58 1646.8,-131.08 1662.66,-152.13 1730.41,-242.06 1747.88,-381.64 1752.26,-437.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1748.76,-437.32 1752.95,-447.04 1755.74,-436.82 1748.76,-437.32"/>
+</g>
+<!-- proc~ocean_halo_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node6" class="node">
+<title>proc~ocean_halo_centre_3d</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node6"><a xlink:href="../proc/ocean_halo_centre_3d.html" xlink:title="ocean_halo_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1977.45,-437.27 1846.68,-437.27 1846.68,-413 1977.45,-413 1977.45,-437.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1912.07" y="-421.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1977.87,-412.9C1993.31,-409.98 2009.94,-406.84 2025.89,-403.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2026.14,-407.34 2035.32,-402.05 2024.84,-400.47 2026.14,-407.34"/>
+</g>
+<!-- proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node7" class="node">
+<title>proc~ocean_periodic_wrap_state</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node7"><a xlink:href="../proc/ocean_periodic_wrap_state.html" xlink:title="ocean_periodic_wrap_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1414.52,-431.27 1258.25,-431.27 1258.25,-407 1414.52,-407 1414.52,-431.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-415.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_state</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_periodic_wrap_state&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_periodic_wrap_state&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1374.94,-406.56C1397.02,-397.22 1423.52,-382.22 1438.89,-360.13 1492.47,-283.12 1403.12,-212.55 1474.89,-152.13 1591.98,-53.57 1976.1,-261.28 1977.45,-262.13 2023.57,-291.19 2065.74,-340.02 2087.74,-367.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2084.83,-369.87 2093.72,-375.63 2090.37,-365.58 2084.83,-369.87"/>
+</g>
+<!-- proc~redi_refresh_tracer_halos -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node8" class="node">
+<title>proc~redi_refresh_tracer_halos</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node8"><a xlink:href="../proc/redi_refresh_tracer_halos.html" xlink:title="redi_refresh_tracer_halos">
+<polygon fill="#d9534f" stroke="#d9534f" points="1641.29,-865.27 1496.27,-865.27 1496.27,-841 1641.29,-841 1641.29,-865.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-849.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_refresh_tracer_halos</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge7" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M1629.2,-840.57C1640.65,-837.03 1652.29,-832.6 1662.66,-827.13 1824.16,-741.94 1852.94,-696.7 1977.45,-563.13 2024.04,-513.16 2068.56,-445.68 2090.15,-411.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2092.98,-413.36 2095.29,-403.02 2087.04,-409.66 2092.98,-413.36"/>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge38" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1641.62,-841.61C1649.44,-837.98 1656.71,-833.26 1662.66,-827.13 1687.13,-801.94 1734.51,-561.89 1749.21,-484.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1752.64,-485.5 1751.07,-475.02 1745.77,-484.2 1752.64,-485.5"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node9" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node9"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="973.35,-675.27 882.33,-675.27 882.33,-651 973.35,-651 973.35,-675.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-659.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge8" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff0000" d="M940.69,-675.54C978.72,-714.34 1102.95,-833.27 1233.87,-874.13 1415.79,-930.92 1479.03,-925.09 1662.66,-874.13 1829.37,-827.87 1870.65,-781.25 1977.45,-645.13 2037.38,-568.76 2079.52,-459.37 2096.01,-412.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2099.22,-413.65 2099.15,-403.05 2092.6,-411.38 2099.22,-413.65"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge20" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_periodic_wrap_state</title>
+<path fill="none" stroke="#003fff" d="M933.31,-650.51C950.67,-602.32 1014.92,-431.28 1062.6,-402.13 1094.29,-382.77 1189.21,-393.44 1258.19,-404.66"/>
+<polygon fill="#003fff" stroke="#003fff" points="1257.53,-408.1 1267.96,-406.28 1258.67,-401.19 1257.53,-408.1"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge42" class="edge">
+<title>proc~run_stage_split&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M973.56,-670.86C1005.52,-676.25 1045.73,-682.72 1062.6,-684.13 1195.84,-695.31 1556.35,-721.22 1662.66,-640.13 1714.44,-600.64 1739.11,-523.49 1748.66,-484.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1752.06,-485.49 1750.91,-474.96 1745.24,-483.91 1752.06,-485.49"/>
+</g>
+<!-- proc~run_continuity_chain -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node18" class="node">
+<title>proc~run_continuity_chain</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node18"><a xlink:href="../proc/run_continuity_chain.html" xlink:title="run_continuity_chain">
+<polygon fill="#d9534f" stroke="#d9534f" points="1191.12,-675.27 1069.35,-675.27 1069.35,-651 1191.12,-651 1191.12,-675.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-659.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_continuity_chain</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~run_continuity_chain -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge56" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~run_continuity_chain</title>
+<path fill="none" stroke="#5c00ff" d="M973.81,-663.13C998.56,-663.13 1029.84,-663.13 1057.85,-663.13"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="1057.69,-666.64 1067.69,-663.14 1057.69,-659.64 1057.69,-666.64"/>
+</g>
+<!-- proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node37" class="node">
+<title>proc~ocean_halo_exchange_ml_state</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node37"><a xlink:href="../proc/ocean_halo_exchange_ml_state.html" xlink:title="ocean_halo_exchange_ml_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1426.52,-553.27 1246.25,-553.27 1246.25,-529 1426.52,-529 1426.52,-553.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-537.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_ml_state</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge96" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M951.38,-650.57C977.45,-636.51 1022,-613.89 1062.6,-600.13 1121.3,-580.25 1189.43,-565.51 1242.92,-555.73"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1243.39,-559.21 1252.62,-553.99 1242.16,-552.32 1243.39,-559.21"/>
+</g>
+<!-- proc~refresh_tracer_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node39" class="node">
+<title>proc~refresh_tracer_ghosts</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node39"><a xlink:href="../proc/refresh_tracer_ghosts.html" xlink:title="refresh_tracer_ghosts">
+<polygon fill="#d9534f" stroke="#d9534f" points="1399.14,-785.27 1273.62,-785.27 1273.62,-761 1399.14,-761 1399.14,-785.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-769.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refresh_tracer_ghosts</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~refresh_tracer_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge101" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~refresh_tracer_ghosts</title>
+<path fill="none" stroke="#ff0098" d="M955.73,-675.68C982.38,-687.7 1024.6,-705.67 1062.6,-717.13 1129.07,-737.19 1206.8,-752.37 1262.25,-761.83"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1261.44,-765.24 1271.88,-763.45 1262.6,-758.34 1261.44,-765.24"/>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge14" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1810.02,-448.54C1821.49,-445.89 1833.72,-443.05 1845.55,-440.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1846.32,-443.73 1855.27,-438.06 1844.74,-436.91 1846.32,-443.73"/>
+</g>
+<!-- proc~continuity_tracer_drain -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node11" class="node">
+<title>proc~continuity_tracer_drain</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node11"><a xlink:href="../proc/continuity_tracer_drain.html" xlink:title="continuity_tracer_drain">
+<polygon fill="#d9534f" stroke="#d9534f" points="995.1,-66.27 860.58,-66.27 860.58,-42 995.1,-42 995.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_tracer_drain</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge13" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_centre</title>
+<path fill="none" stroke="#00ff3f" d="M995.31,-57.14C1092.7,-61.69 1279.87,-70.99 1438.89,-82.14 1459.49,-83.58 1481.92,-85.41 1502.21,-87.15"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1501.79,-90.63 1512.05,-88.01 1502.39,-83.65 1501.79,-90.63"/>
+</g>
+<!-- proc~engine_refresh_n_inner -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node12" class="node">
+<title>proc~engine_refresh_n_inner</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node12"><a xlink:href="../proc/engine_refresh_n_inner.html" xlink:title="engine_refresh_n_inner">
+<polygon fill="#d9534f" stroke="#d9534f" points="1197.87,-435.27 1062.6,-435.27 1062.6,-411 1197.87,-411 1197.87,-435.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-419.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_refresh_n_inner</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_refresh_n_inner&#45;&gt;proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge15" class="edge">
+<title>proc~engine_refresh_n_inner&#45;&gt;proc~ocean_periodic_wrap_state</title>
+<path fill="none" stroke="#003fff" d="M1198.36,-421.82C1213.85,-421.52 1230.55,-421.19 1246.8,-420.87"/>
+<polygon fill="#003fff" stroke="#003fff" points="1246.5,-424.38 1256.43,-420.68 1246.36,-417.38 1246.5,-424.38"/>
+</g>
+<!-- proc~engine_refresh_n_inner&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge91" class="edge">
+<title>proc~engine_refresh_n_inner&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M1180.9,-435.66C1186.83,-438.05 1192.63,-440.86 1197.87,-444.13 1217.6,-456.47 1215.63,-467.7 1233.87,-482.13 1254.15,-498.18 1279.26,-512.82 1299.44,-523.5"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1297.65,-526.51 1308.14,-528.01 1300.88,-520.3 1297.65,-526.51"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node13" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node13"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="1171.62,-313.27 1088.85,-313.27 1088.85,-289 1171.62,-289 1171.62,-313.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-297.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge16" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~ocean_periodic_wrap_state</title>
+<path fill="none" stroke="#003fff" d="M1171.92,-308.36C1181.19,-311.45 1190.47,-315.86 1197.87,-322.13 1224.85,-345.02 1206.27,-370.99 1233.87,-393.13 1238.08,-396.51 1242.68,-399.46 1247.53,-402.03"/>
+<polygon fill="#003fff" stroke="#003fff" points="1245.84,-405.1 1256.38,-406.14 1248.79,-398.75 1245.84,-405.1"/>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge30" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1171.8,-310.32C1180.77,-313.31 1189.95,-317.18 1197.87,-322.13 1217.6,-334.47 1213.43,-349.03 1233.87,-360.13 1315.29,-404.39 1359.13,-350.95 1438.89,-398.13 1460.64,-411 1452.44,-430.54 1474.89,-442.13 1540.96,-476.25 1627.86,-476.32 1686.95,-470.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1687.28,-474.37 1696.88,-469.89 1686.58,-467.41 1687.28,-474.37"/>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge92" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M1172.06,-306.79C1181.66,-309.91 1191.06,-314.72 1197.87,-322.13 1247.2,-375.79 1190.76,-423.36 1233.87,-482.13 1247.46,-500.67 1268.77,-514.32 1288.36,-523.79"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1286.77,-526.92 1297.32,-527.88 1289.67,-520.55 1286.77,-526.92"/>
+</g>
+<!-- interface~configure_ocean_land_mask -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node41" class="node">
+<title>interface~configure_ocean_land_mask</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node41"><a xlink:href="../interface/configure_ocean_land_mask.html" xlink:title="configure_ocean_land_mask">
+<polygon fill="#a7506f" stroke="#a7506f" points="1417.52,-351.27 1255.25,-351.27 1255.25,-327 1417.52,-327 1417.52,-351.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-335.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_land_mask</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_land_mask -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge103" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_land_mask</title>
+<path fill="none" stroke="#ff0000" d="M1172.06,-308.73C1196.2,-313.23 1227.59,-319.07 1256.39,-324.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1255.74,-327.87 1266.21,-326.26 1257.02,-320.99 1255.74,-327.87"/>
+</g>
+<!-- proc~ocean_halo_exchange_ice_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node53" class="node">
+<title>proc~ocean_halo_exchange_ice_state</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node53"><a xlink:href="../proc/ocean_halo_exchange_ice_state.html" xlink:title="ocean_halo_exchange_ice_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1427.64,-309.27 1245.12,-309.27 1245.12,-285 1427.64,-285 1427.64,-309.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-293.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_ice_state</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~ocean_halo_exchange_ice_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge115" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~ocean_halo_exchange_ice_state</title>
+<path fill="none" stroke="#00ffe0" d="M1172.06,-300.34C1189.89,-299.99 1211.69,-299.56 1233.47,-299.13"/>
+<polygon fill="#00ffe0" stroke="#00ffe0" points="1233.4,-302.63 1243.33,-298.94 1233.26,-295.64 1233.4,-302.63"/>
+</g>
+<!-- proc~ice_halo_category_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node14" class="node">
+<title>proc~ice_halo_category_state</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node14"><a xlink:href="../proc/ice_halo_category_state.html" xlink:title="ice_halo_category_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1406.27,-28.27 1266.5,-28.27 1266.5,-4 1406.27,-4 1406.27,-28.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-12.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_halo_category_state</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_halo_category_state&#45;&gt;none~refresh_flat -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge9" class="edge">
+<title>proc~ice_halo_category_state&#45;&gt;none~refresh_flat</title>
+<path fill="none" stroke="#ff0000" d="M1406.51,-26.64C1443.85,-32.31 1488.94,-39.16 1521.93,-44.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1521.16,-47.59 1531.57,-45.63 1522.21,-40.67 1521.16,-47.59"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node15" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node15"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="759.71,-633.27 635.69,-633.27 635.69,-609 759.71,-609 759.71,-633.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-617.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge22" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#ff00bf" d="M760.13,-632.45C794.64,-638.8 837.37,-646.66 870.94,-652.84"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="869.98,-656.23 880.45,-654.6 871.25,-649.34 869.98,-656.23"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge34" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M760.17,-625.76C772.1,-629.03 783.77,-634.16 793.08,-642.13 826.42,-670.7 795.68,-705.63 829.08,-734.13 899.66,-794.36 1590.07,-840.91 1662.66,-783.13 1710.48,-745.08 1741.17,-552.07 1750.59,-484.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1754.01,-485.31 1751.89,-474.93 1747.08,-484.37 1754.01,-485.31"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~continuity_tracer_drain -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge45" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~continuity_tracer_drain</title>
+<path fill="none" stroke="#ff8b00" d="M702.82,-608.72C717.06,-565.48 764.83,-417.34 793.08,-292.13 814.6,-196.77 761.6,-145.88 829.08,-75.14 834.85,-69.09 841.9,-64.58 849.55,-61.23"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="850.65,-64.55 858.87,-57.87 848.28,-57.97 850.65,-64.55"/>
+</g>
+<!-- proc~run_gm_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node19" class="node">
+<title>proc~run_gm_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node19"><a xlink:href="../proc/run_gm_step.html" xlink:title="run_gm_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="1170.12,-633.27 1090.35,-633.27 1090.35,-609 1170.12,-609 1170.12,-633.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-617.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_gm_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_gm_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge57" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_gm_step</title>
+<path fill="none" stroke="#e700ff" d="M759.92,-621.13C845.56,-621.13 999.48,-621.13 1078.86,-621.13"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="1078.5,-624.64 1088.5,-621.14 1078.5,-617.64 1078.5,-624.64"/>
+</g>
+<!-- proc~apply_deferred_tracer_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node22" class="node">
+<title>proc~apply_deferred_tracer_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node22"><a xlink:href="../proc/apply_deferred_tracer_step.html" xlink:title="apply_deferred_tracer_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="1006.35,-905.27 849.33,-905.27 849.33,-881 1006.35,-881 1006.35,-905.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-889.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_tracer_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge60" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step</title>
+<path fill="none" stroke="#ff4c00" d="M760.09,-623.9C772.46,-627.22 784.33,-632.85 793.08,-642.13 862.5,-715.87 761.19,-791.99 829.08,-867.13 832.17,-870.56 835.66,-873.55 839.42,-876.16"/>
+<polygon fill="#ff4c00" stroke="#ff4c00" points="837.59,-879.15 847.99,-881.16 841.11,-873.1 837.59,-879.15"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~refresh_tracer_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge99" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~refresh_tracer_ghosts</title>
+<path fill="none" stroke="#ff0098" d="M759.81,-628.71C771.38,-631.78 783,-636.09 793.08,-642.13 814.16,-654.79 808.29,-671.02 829.08,-684.13 964.04,-769.28 1157.45,-778.9 1261.84,-776.97"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1261.76,-780.47 1271.68,-776.74 1261.6,-773.47 1261.76,-780.47"/>
+</g>
+<!-- proc~redi_apply_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node16" class="node">
+<title>proc~redi_apply_flux</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node16"><a xlink:href="../proc/redi_apply_flux.html" xlink:title="redi_apply_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="1381.89,-865.27 1290.87,-865.27 1290.87,-841 1381.89,-841 1381.89,-865.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-849.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_apply_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_refresh_tracer_halos -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge21" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_refresh_tracer_halos</title>
+<path fill="none" stroke="#7f00ff" d="M1382.35,-853.13C1411.54,-853.13 1450.45,-853.13 1485.09,-853.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1484.66,-856.64 1494.66,-853.14 1484.66,-849.64 1484.66,-856.64"/>
+</g>
+<!-- proc~refresh_seam_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node17" class="node">
+<title>proc~refresh_seam_ghosts</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node17"><a xlink:href="../proc/refresh_seam_ghosts.html" xlink:title="refresh_seam_ghosts">
+<polygon fill="#d9534f" stroke="#d9534f" points="1191.5,-355.27 1068.98,-355.27 1068.98,-331 1191.5,-331 1191.5,-355.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-339.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refresh_seam_ghosts</text>
+</a>
+</g>
+</g>
+<!-- proc~refresh_seam_ghosts&#45;&gt;proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge17" class="edge">
+<title>proc~refresh_seam_ghosts&#45;&gt;proc~ocean_periodic_wrap_state</title>
+<path fill="none" stroke="#003fff" d="M1167.48,-355.64C1177.52,-359.55 1188.29,-364.15 1197.87,-369.13 1214.93,-378.01 1216.31,-385.3 1233.87,-393.13 1242.68,-397.06 1252.2,-400.48 1261.75,-403.43"/>
+<polygon fill="#003fff" stroke="#003fff" points="1260.49,-406.71 1271.07,-406.14 1262.44,-399.98 1260.49,-406.71"/>
+</g>
+<!-- proc~refresh_seam_ghosts&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge93" class="edge">
+<title>proc~refresh_seam_ghosts&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M1149.27,-355.72C1163.89,-366.65 1184.22,-383.59 1197.87,-402.13 1220.98,-433.54 1207.77,-453.17 1233.87,-482.13 1249.95,-499.97 1272.73,-513.89 1292.64,-523.72"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1291.13,-526.87 1301.67,-527.97 1294.12,-520.54 1291.13,-526.87"/>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;proc~continuity_tracer_step_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge11" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;proc~continuity_tracer_step_split</title>
+<path fill="none" stroke="#7fff00" d="M1191.5,-651.47C1271.89,-634.6 1407.75,-601.12 1438.89,-562.13 1490.17,-497.93 1420.53,-255.75 1474.89,-194.13 1476.8,-191.97 1478.89,-189.99 1481.12,-188.21"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1482.62,-191.41 1489.06,-183 1478.78,-185.55 1482.62,-191.41"/>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge18" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;proc~ocean_periodic_wrap_state</title>
+<path fill="none" stroke="#003fff" d="M1187.9,-650.53C1191.6,-648.19 1194.99,-645.42 1197.87,-642.13 1258.06,-573.63 1170.28,-505.5 1233.87,-440.13 1237.96,-435.93 1242.66,-432.45 1247.74,-429.59"/>
+<polygon fill="#003fff" stroke="#003fff" points="1248.98,-432.87 1256.55,-425.46 1246.01,-426.54 1248.98,-432.87"/>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge40" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1191.45,-670.62C1296.28,-680.48 1515.18,-686.7 1662.66,-591.13 1703.25,-564.83 1730.97,-513.46 1744.39,-483.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1747.45,-485.52 1748.22,-474.95 1741.03,-482.73 1747.45,-485.52"/>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;proc~redi_apply_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge53" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;proc~redi_apply_flux</title>
+<path fill="none" stroke="#00b9ff" d="M1138.7,-675.6C1154.07,-700.5 1191.38,-757.14 1233.87,-794.13 1252.98,-810.78 1277.47,-825.17 1297.61,-835.57"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="1295.83,-838.6 1306.34,-839.96 1298.98,-832.34 1295.83,-838.6"/>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge94" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M1185.01,-650.64C1189.64,-648.28 1194.02,-645.47 1197.87,-642.13 1225.81,-617.91 1205.28,-590.59 1233.87,-567.13 1237.77,-563.93 1242.02,-561.12 1246.5,-558.65"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1247.76,-561.93 1255.25,-554.43 1244.72,-555.62 1247.76,-561.93"/>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;proc~refresh_tracer_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge100" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;proc~refresh_tracer_ghosts</title>
+<path fill="none" stroke="#ff0098" d="M1154.65,-675.75C1190.96,-695.31 1260.94,-733.02 1302.36,-755.34"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1300.44,-758.28 1310.9,-759.95 1303.76,-752.12 1300.44,-758.28"/>
+</g>
+<!-- proc~run_gm_step&#45;&gt;proc~continuity_gm_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge10" class="edge">
+<title>proc~run_gm_step&#45;&gt;proc~continuity_gm_apply</title>
+<path fill="none" stroke="#ffbf00" d="M1170.36,-631.35C1247.2,-651.42 1418.23,-696.08 1508.82,-719.74"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1507.7,-723.06 1518.26,-722.21 1509.47,-716.29 1507.7,-723.06"/>
+</g>
+<!-- proc~run_gm_step&#45;&gt;proc~ocean_periodic_wrap_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge19" class="edge">
+<title>proc~run_gm_step&#45;&gt;proc~ocean_periodic_wrap_state</title>
+<path fill="none" stroke="#003fff" d="M1136.66,-608.67C1153.08,-571.5 1202.99,-462.62 1233.87,-440.13 1238.03,-437.1 1242.53,-434.49 1247.24,-432.23"/>
+<polygon fill="#003fff" stroke="#003fff" points="1248.54,-435.48 1256.45,-428.42 1245.87,-429.01 1248.54,-435.48"/>
+</g>
+<!-- proc~run_gm_step&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge41" class="edge">
+<title>proc~run_gm_step&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1170.29,-623.87C1261.55,-628.6 1493.86,-631.01 1662.66,-549.13 1694.24,-533.82 1721.84,-503.36 1738.13,-482.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1740.81,-484.88 1744.08,-474.8 1735.24,-480.64 1740.81,-484.88"/>
+</g>
+<!-- proc~run_gm_step&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge95" class="edge">
+<title>proc~run_gm_step&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M1169.12,-608.54C1178.75,-604.75 1188.91,-600.23 1197.87,-595.13 1215.5,-585.12 1215.67,-576.06 1233.87,-567.13 1241.74,-563.28 1250.24,-559.95 1258.85,-557.09"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1259.82,-560.46 1268.34,-554.16 1257.76,-553.77 1259.82,-560.46"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node20" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node20"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="959.85,-108.27 895.83,-108.27 895.83,-84 959.85,-84 959.85,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~continuity_tracer_step_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge12" class="edge">
+<title>proc~run_stage&#45;&gt;proc~continuity_tracer_step_split</title>
+<path fill="none" stroke="#7fff00" d="M960.07,-94.09C1040.55,-89.59 1261.16,-82.09 1438.89,-121.14 1472.3,-128.47 1508.22,-143.63 1533.64,-155.69"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1531.96,-158.77 1542.49,-159.98 1535.01,-152.47 1531.96,-158.77"/>
+</g>
+<!-- none~refresh_one -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node21" class="node">
+<title>none~refresh_one</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node21"><a xlink:href="../proc/ice_halo_centre_pair.html#proc-refresh_one" xlink:title="refresh_one">
+<polygon fill="#d9534f" stroke="#d9534f" points="1605.66,-307.27 1531.89,-307.27 1531.89,-283 1605.66,-283 1605.66,-307.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-291.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refresh_one</text>
+</a>
+</g>
+</g>
+<!-- none~refresh_one&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge24" class="edge">
+<title>none~refresh_one&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1605.95,-296.79C1624.33,-299.16 1646.2,-304.48 1662.66,-316.13 1706.08,-346.89 1733.28,-405.54 1745.71,-438.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1742.38,-439.11 1749.1,-447.29 1748.95,-436.7 1742.38,-439.11"/>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_apply_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge52" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_apply_flux</title>
+<path fill="none" stroke="#00b9ff" d="M1006.59,-886.75C1060.35,-882.21 1133.5,-875.75 1197.87,-869.13 1224.72,-866.38 1254.47,-862.96 1279.42,-859.99"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="1279.5,-863.51 1289.01,-858.84 1278.67,-856.56 1279.5,-863.51"/>
+</g>
+<!-- proc~bulk_forcing_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node23" class="node">
+<title>proc~bulk_forcing_apply</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node23"><a xlink:href="../proc/bulk_forcing_apply.html" xlink:title="bulk_forcing_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="1624.04,-513.27 1513.52,-513.27 1513.52,-489 1624.04,-489 1624.04,-513.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-497.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bulk_forcing_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~bulk_forcing_apply&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge25" class="edge">
+<title>proc~bulk_forcing_apply&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1624.45,-489.24C1644.1,-484.97 1666.49,-480.1 1687.05,-475.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1687.74,-479.06 1696.77,-473.51 1686.26,-472.22 1687.74,-479.06"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node24" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node24"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.42,-441.27 208.4,-441.27 208.4,-417 347.42,-417 347.42,-441.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-425.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge47" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#5cff00" d="M345.94,-441.75C483.6,-464.04 803.95,-497.1 1026.6,-372.13 1050.48,-358.73 1040.41,-338.18 1062.6,-322.13 1067.27,-318.76 1072.51,-315.91 1077.93,-313.51"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1079.02,-316.84 1087.1,-309.98 1076.51,-310.31 1079.02,-316.84"/>
+</g>
+<!-- proc~balance_and_rebaseline -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node42" class="node">
+<title>proc~balance_and_rebaseline</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node42"><a xlink:href="../proc/balance_and_rebaseline.html" xlink:title="balance_and_rebaseline">
+<polygon fill="#d9534f" stroke="#d9534f" points="545.31,-283.27 404.79,-283.27 404.79,-259 545.31,-259 545.31,-283.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-267.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">balance_and_rebaseline</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~balance_and_rebaseline -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge104" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~balance_and_rebaseline</title>
+<path fill="none" stroke="#ff3d00" d="M305.38,-416.55C318.6,-409.77 334.57,-400.82 347.79,-391.13 389.51,-360.58 431.83,-317.31 455.33,-291.93"/>
+<polygon fill="#ff3d00" stroke="#ff3d00" points="457.91,-294.31 462.08,-284.57 452.75,-289.58 457.91,-294.31"/>
+</g>
+<!-- proc~engine_enter_data -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node44" class="node">
+<title>proc~engine_enter_data</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node44"><a xlink:href="../proc/engine_enter_data.html" xlink:title="engine_enter_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="530.69,-559.27 419.42,-559.27 419.42,-535 530.69,-535 530.69,-559.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-543.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_enter_data</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_enter_data -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge106" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_enter_data</title>
+<path fill="none" stroke="#ffb700" d="M288.73,-441.74C305.74,-462.67 342.81,-504.41 383.79,-526.13 391.3,-530.12 399.56,-533.35 407.93,-535.97"/>
+<polygon fill="#ffb700" stroke="#ffb700" points="406.92,-539.33 417.5,-538.67 408.82,-532.59 406.92,-539.33"/>
+</g>
+<!-- proc~configure_ocean_land_mask -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node25" class="node">
+<title>proc~configure_ocean_land_mask</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node25"><a xlink:href="../proc/configure_ocean_land_mask.html" xlink:title="configure_ocean_land_mask">
+<polygon fill="#d9534f" stroke="#d9534f" points="1649.91,-433.27 1487.64,-433.27 1487.64,-409 1649.91,-409 1649.91,-433.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-417.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_land_mask</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_land_mask&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge26" class="edge">
+<title>proc~configure_ocean_land_mask&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1627.71,-433.74C1646.54,-437.83 1667.59,-442.41 1687.01,-446.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1686.23,-450.05 1696.75,-448.75 1687.72,-443.21 1686.23,-450.05"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node26" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node26"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="330.17,-323.27 225.65,-323.27 225.65,-299 330.17,-299 330.17,-323.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-307.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_setup -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge48" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#5cff00" d="M330.5,-310.53C482.17,-308.74 925.48,-303.53 1077.43,-301.74"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1077.23,-305.25 1087.19,-301.63 1077.15,-298.25 1077.23,-305.25"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node28" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node28"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="513.06,-517.27 437.04,-517.27 437.04,-493 513.06,-493 513.06,-517.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-501.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge66" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ff19" d="M307.28,-323.67C320.36,-330.21 335.64,-338.96 347.79,-349.13 396.24,-389.71 439.41,-451.1 460.47,-483.44"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="457.34,-485.05 465.69,-491.58 463.24,-481.27 457.34,-485.05"/>
+</g>
+<!-- proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node33" class="node">
+<title>proc~ocean_dyn_flush_tracer_window</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node33"><a xlink:href="../proc/ocean_dyn_flush_tracer_window.html" xlink:title="ocean_dyn_flush_tracer_window">
+<polygon fill="#d9534f" stroke="#d9534f" points="566.31,-165.27 383.79,-165.27 383.79,-141 566.31,-141 566.31,-165.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-149.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_flush_tracer_window</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge74" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~ocean_dyn_flush_tracer_window</title>
+<path fill="none" stroke="#0066ff" d="M298.09,-298.71C313.11,-288.24 333.74,-272.11 347.79,-254.13 370.56,-225.01 355.55,-203.01 383.79,-179.13 387.61,-175.91 391.8,-173.08 396.23,-170.61"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="397.43,-173.92 404.88,-166.39 394.36,-167.62 397.43,-173.92"/>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_enter_data -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge107" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_enter_data</title>
+<path fill="none" stroke="#ffb700" d="M314.74,-323.66C326.93,-329.6 339.54,-337.91 347.79,-349.13 395.32,-413.83 327.82,-468.58 383.79,-526.13 390.56,-533.1 399.16,-537.95 408.35,-541.29"/>
+<polygon fill="#ffb700" stroke="#ffb700" points="407.29,-544.63 417.88,-544.12 409.29,-537.92 407.29,-544.63"/>
+</g>
+<!-- proc~engine_step_ice -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node46" class="node">
+<title>proc~engine_step_ice</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node46"><a xlink:href="../proc/engine_step_ice.html" xlink:title="engine_step_ice">
+<polygon fill="#d9534f" stroke="#d9534f" points="1178.75,-271.27 1081.73,-271.27 1081.73,-247 1178.75,-247 1178.75,-271.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-255.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge110" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#cbff00" d="M294.91,-298.7C309.14,-287.45 330.33,-270.24 347.79,-254.13 364.65,-238.58 362.65,-226.06 383.79,-217.13 515.39,-161.57 888.7,-179.85 1026.6,-217.13 1044.48,-221.97 1045.66,-230.64 1062.6,-238.13 1066.31,-239.78 1070.19,-241.35 1074.13,-242.84"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1072.62,-246.02 1083.21,-246.09 1074.97,-239.43 1072.62,-246.02"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node27" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node27"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="973.35,-363.27 882.33,-363.27 882.33,-339 973.35,-339 973.35,-363.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-347.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge49" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#5cff00" d="M973.81,-339.91C1004.57,-332.24 1045.43,-322.04 1077.54,-314.03"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1078.18,-317.48 1087.03,-311.67 1076.48,-310.69 1078.18,-317.48"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~engine_refresh_n_inner -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge46" class="edge">
+<title>proc~engine_step&#45;&gt;proc~engine_refresh_n_inner</title>
+<path fill="none" stroke="#e7ff00" d="M513.33,-500.98C635.07,-487.4 1013.84,-445.09 1026.6,-443.13 1036.68,-441.59 1047.28,-439.76 1057.68,-437.84"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1058.2,-441.31 1067.38,-436.02 1056.9,-434.43 1058.2,-441.31"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge51" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ffb9" d="M513.16,-510.31C529.91,-513.5 549.63,-518.5 566.31,-526.13 608.31,-545.35 650.31,-579.24 674.88,-600.92"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="672.5,-603.48 682.28,-607.56 677.18,-598.28 672.5,-603.48"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~bulk_forcing_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge61" class="edge">
+<title>proc~engine_step&#45;&gt;proc~bulk_forcing_apply</title>
+<path fill="none" stroke="#ff9900" d="M513.31,-505C672.41,-504.42 1296,-502.13 1501.61,-501.38"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1501.61,-504.88 1511.59,-501.34 1501.58,-497.88 1501.61,-504.88"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node34" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node34"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="746.21,-96.27 649.19,-96.27 649.19,-72 746.21,-72 746.21,-96.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-80.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge78" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#0019ff" d="M481.97,-492.54C499.6,-455.19 553.52,-341.97 602.31,-250.13 630.12,-197.79 665.12,-137.59 683.71,-106.04"/>
+<polygon fill="#0019ff" stroke="#0019ff" points="686.5,-108.19 688.58,-97.8 680.48,-104.63 686.5,-108.19"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node35" class="node">
+<title>proc~ocean_halo_exchange_centre_field</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node35"><a xlink:href="../proc/ocean_halo_exchange_centre_field.html" xlink:title="ocean_halo_exchange_centre_field">
+<polygon fill="#d9534f" stroke="#d9534f" points="1026.6,-947.27 829.08,-947.27 829.08,-923 1026.6,-923 1026.6,-947.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-931.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_centre_field</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge80" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M513.23,-504.68C531.65,-506.47 552.79,-511.91 566.31,-526.13 628.54,-591.59 539.04,-661.68 602.31,-726.13 662.87,-787.83 730.77,-704.21 793.08,-764.13 842.49,-811.66 780.02,-866.24 829.08,-914.13 829.71,-914.75 830.35,-915.35 831.01,-915.93"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="828.81,-918.66 838.94,-921.75 832.95,-913.01 828.81,-918.66"/>
+</g>
+<!-- proc~engine_ice_load_refresh -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node45" class="node">
+<title>proc~engine_ice_load_refresh</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node45"><a xlink:href="../proc/engine_ice_load_refresh.html" xlink:title="engine_ice_load_refresh">
+<polygon fill="#d9534f" stroke="#d9534f" points="767.58,-965.27 627.81,-965.27 627.81,-941 767.58,-941 767.58,-965.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-949.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_ice_load_refresh</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~engine_ice_load_refresh -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge109" class="edge">
+<title>proc~engine_step&#45;&gt;proc~engine_ice_load_refresh</title>
+<path fill="none" stroke="#fff400" d="M513.31,-504.15C531.99,-505.77 553.33,-511.2 566.31,-526.13 625.72,-594.51 542.57,-864.05 602.31,-932.13 606.53,-936.95 611.59,-940.79 617.14,-943.85"/>
+<polygon fill="#fff400" stroke="#fff400" points="615.65,-947.02 626.21,-947.92 618.52,-940.63 615.65,-947.02"/>
+</g>
+<!-- proc~ocean_data_forcing_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node52" class="node">
+<title>proc~ocean_data_forcing_apply</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node52"><a xlink:href="../proc/ocean_data_forcing_apply.html" xlink:title="ocean_data_forcing_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="772.83,-717.27 622.56,-717.27 622.56,-693 772.83,-693 772.83,-717.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-701.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_data_forcing_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_data_forcing_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge114" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_data_forcing_apply</title>
+<path fill="none" stroke="#00ffa3" d="M513.42,-504.99C531.66,-506.89 552.58,-512.34 566.31,-526.13 617.12,-577.18 551.25,-633.34 602.31,-684.13 605.34,-687.15 608.71,-689.78 612.31,-692.06"/>
+<polygon fill="#00ffa3" stroke="#00ffa3" points="610.51,-695.07 620.99,-696.62 613.77,-688.87 610.51,-695.07"/>
+</g>
+<!-- proc~ocean_seam_refresh_sw_net -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node56" class="node">
+<title>proc~ocean_seam_refresh_sw_net</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node56"><a xlink:href="../proc/ocean_seam_refresh_sw_net.html" xlink:title="ocean_seam_refresh_sw_net">
+<polygon fill="#d9534f" stroke="#d9534f" points="778.83,-797.27 616.56,-797.27 616.56,-773 778.83,-773 778.83,-797.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-781.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_seam_refresh_sw_net</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_seam_refresh_sw_net -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge120" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_seam_refresh_sw_net</title>
+<path fill="none" stroke="#0066ff" d="M513.38,-504.54C531.84,-506.3 552.96,-511.74 566.31,-526.13 637.56,-602.97 532.62,-680.89 602.31,-759.13 604.8,-761.93 607.55,-764.43 610.52,-766.68"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="608.35,-769.45 618.67,-771.85 612.1,-763.54 608.35,-769.45"/>
+</g>
+<!-- proc~sw_chl_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node65" class="node">
+<title>proc~sw_chl_apply</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node65"><a xlink:href="../proc/sw_chl_apply.html" xlink:title="sw_chl_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="737.96,-675.27 657.44,-675.27 657.44,-651 737.96,-651 737.96,-675.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-659.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sw_chl_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~sw_chl_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge122" class="edge">
+<title>proc~engine_step&#45;&gt;proc~sw_chl_apply</title>
+<path fill="none" stroke="#ff003d" d="M513.44,-505.48C531.46,-507.55 552.17,-512.99 566.31,-526.13 605.84,-562.9 562.61,-605.56 602.31,-642.13 614.13,-653.03 630.32,-658.71 645.95,-661.55"/>
+<polygon fill="#ff003d" stroke="#ff003d" points="645.26,-664.99 655.66,-662.94 646.26,-658.06 645.26,-664.99"/>
+</g>
+<!-- proc~ice_dyn_c_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node29" class="node">
+<title>proc~ice_dyn_c_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node29"><a xlink:href="../proc/ice_dyn_c_step.html" xlink:title="ice_dyn_c_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="1381.89,-187.27 1290.87,-187.27 1290.87,-163 1381.89,-163 1381.89,-187.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-171.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_dyn_c_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_dyn_c_step&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge31" class="edge">
+<title>proc~ice_dyn_c_step&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1382.27,-178.26C1400.76,-181.07 1421.8,-186.33 1438.89,-196.13 1459.63,-208.04 1454.12,-224.28 1474.89,-236.13 1548.83,-278.36 1595.33,-222.01 1662.66,-274.13 1716.48,-315.8 1740.38,-397.49 1749.25,-437.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1745.78,-438.16 1751.23,-447.24 1752.63,-436.74 1745.78,-438.16"/>
+</g>
+<!-- proc~ice_halo_centre_flat -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node30" class="node">
+<title>proc~ice_halo_centre_flat</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node30"><a xlink:href="../proc/ice_halo_centre_flat.html" xlink:title="ice_halo_centre_flat">
+<polygon fill="#d9534f" stroke="#d9534f" points="1627.41,-391.27 1510.14,-391.27 1510.14,-367 1627.41,-367 1627.41,-391.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-375.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_halo_centre_flat</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_halo_centre_flat&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge32" class="edge">
+<title>proc~ice_halo_centre_flat&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1627.81,-388.79C1639.59,-391.71 1651.73,-395.43 1662.66,-400.13 1687.28,-410.73 1712.37,-428.14 1729.95,-441.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1727.69,-444.33 1737.71,-447.76 1732.01,-438.83 1727.69,-444.33"/>
+</g>
+<!-- proc~ocean_balance_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node31" class="node">
+<title>proc~ocean_balance_apply</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node31"><a xlink:href="../proc/ocean_balance_apply.html" xlink:title="ocean_balance_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="761.21,-283.27 634.19,-283.27 634.19,-259 761.21,-259 761.21,-283.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-267.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~refresh_seam_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge54" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~refresh_seam_ghosts</title>
+<path fill="none" stroke="#002eff" d="M709.31,-283.58C729.73,-306.43 777.06,-354.34 829.08,-372.13 915.58,-401.72 1023.74,-377.45 1083.76,-359.03"/>
+<polygon fill="#002eff" stroke="#002eff" points="1084.46,-362.48 1092.94,-356.13 1082.36,-355.8 1084.46,-362.48"/>
+</g>
+<!-- proc~ocean_balance_velocity -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node32" class="node">
+<title>proc~ocean_balance_velocity</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node32"><a xlink:href="../proc/ocean_balance_velocity.html" xlink:title="ocean_balance_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="1638.29,-227.27 1499.27,-227.27 1499.27,-203 1638.29,-203 1638.29,-227.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-211.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge73" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity</title>
+<path fill="none" stroke="#00b2ff" d="M727.19,-258.58C787.57,-232.75 933.44,-174.39 1062.6,-154.13 1145.21,-141.18 1362.5,-120.12 1438.89,-154.13 1460.74,-163.87 1454.26,-182.04 1474.89,-194.13 1479.18,-196.65 1483.74,-198.86 1488.45,-200.81"/>
+<polygon fill="#00b2ff" stroke="#00b2ff" points="1486.95,-203.98 1497.54,-204.14 1489.36,-197.41 1486.95,-203.98"/>
+</g>
+<!-- proc~ocean_rebaseline_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node38" class="node">
+<title>proc~ocean_rebaseline_apply</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node38"><a xlink:href="../proc/ocean_rebaseline_apply.html" xlink:title="ocean_rebaseline_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="997.73,-283.27 857.96,-283.27 857.96,-259 997.73,-259 997.73,-283.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-267.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_rebaseline_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~ocean_rebaseline_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge97" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~ocean_rebaseline_apply</title>
+<path fill="none" stroke="#ff00e5" d="M761.64,-271.13C787.84,-271.13 818.57,-271.13 846.38,-271.13"/>
+<polygon fill="#ff00e5" stroke="#ff00e5" points="846.18,-274.64 856.18,-271.14 846.18,-267.64 846.18,-274.64"/>
+</g>
+<!-- proc~ocean_balance_velocity&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge33" class="edge">
+<title>proc~ocean_balance_velocity&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1638.43,-226.55C1647.26,-230.17 1655.65,-234.91 1662.66,-241.13 1722.43,-294.17 1743.83,-392.57 1750.72,-437.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1747.23,-437.85 1752.09,-447.26 1754.16,-436.87 1747.23,-437.85"/>
+</g>
+<!-- proc~ocean_dyn_flush_tracer_window&#45;&gt;proc~continuity_tracer_drain -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge43" class="edge">
+<title>proc~ocean_dyn_flush_tracer_window&#45;&gt;proc~continuity_tracer_drain</title>
+<path fill="none" stroke="#ff8b00" d="M488.22,-140.53C509.21,-119.78 554.58,-79.14 602.31,-63.13 683.14,-36.04 781.74,-37.82 848.9,-43.81"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="848.44,-47.28 858.72,-44.75 849.1,-40.31 848.44,-47.28"/>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~continuity_tracer_drain -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge44" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~continuity_tracer_drain</title>
+<path fill="none" stroke="#ff8b00" d="M746.52,-77.85C776.22,-73.94 815.09,-68.83 849.13,-64.35"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="849.51,-67.83 858.97,-63.06 848.6,-60.89 849.51,-67.83"/>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge58" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#ff008b" d="M746.52,-86.65C787.22,-88.79 845.15,-91.84 884.27,-93.9"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="883.84,-97.38 894.01,-94.41 884.21,-90.39 883.84,-97.38"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge35" class="edge">
+<title>proc~ocean_halo_exchange_centre_field&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M974.53,-947.73C1101.43,-979.7 1461.99,-1049.57 1662.66,-874.13 1722.21,-822.07 1745.99,-565.06 1752.03,-485"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1755.5,-485.46 1752.74,-475.23 1748.52,-484.95 1755.5,-485.46"/>
+</g>
+<!-- proc~ocean_halo_exchange_ice_fluxes -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node36" class="node">
+<title>proc~ocean_halo_exchange_ice_fluxes</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node36"><a xlink:href="../proc/ocean_halo_exchange_ice_fluxes.html" xlink:title="ocean_halo_exchange_ice_fluxes">
+<polygon fill="#d9534f" stroke="#d9534f" points="1662.66,-349.27 1474.89,-349.27 1474.89,-325 1662.66,-325 1662.66,-349.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1568.78" y="-333.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_ice_fluxes</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_ice_fluxes&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge36" class="edge">
+<title>proc~ocean_halo_exchange_ice_fluxes&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1644.89,-349.74C1651.1,-352.08 1657.11,-354.85 1662.66,-358.13 1696.64,-378.26 1724.72,-415.42 1740.33,-439.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1737.29,-440.9 1745.61,-447.46 1743.19,-437.14 1737.29,-440.9"/>
+</g>
+<!-- proc~ocean_halo_exchange_ml_state&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge37" class="edge">
+<title>proc~ocean_halo_exchange_ml_state&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1426.74,-548.37C1493.48,-550.83 1585.99,-547.92 1662.66,-522.13 1688.52,-513.44 1713.97,-495.34 1731.36,-481.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1733.61,-483.78 1738.98,-474.65 1729.08,-478.44 1733.61,-483.78"/>
+</g>
+<!-- proc~ocean_rebaseline_apply&#45;&gt;proc~refresh_seam_ghosts -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge55" class="edge">
+<title>proc~ocean_rebaseline_apply&#45;&gt;proc~refresh_seam_ghosts</title>
+<path fill="none" stroke="#002eff" d="M960.27,-283.72C987.25,-294.38 1027.27,-309.85 1062.6,-322.13 1067.3,-323.77 1072.21,-325.42 1077.14,-327.04"/>
+<polygon fill="#002eff" stroke="#002eff" points="1075.84,-330.3 1086.44,-330.05 1078,-323.64 1075.84,-330.3"/>
+</g>
+<!-- proc~refresh_tracer_ghosts&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge39" class="edge">
+<title>proc~refresh_tracer_ghosts&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#ff0000" d="M1399.56,-778.04C1482.4,-783.24 1623.13,-786.94 1662.66,-756.13 1706.66,-721.86 1739.27,-548.33 1749.93,-484.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1753.36,-485.36 1751.52,-474.92 1746.45,-484.22 1753.36,-485.36"/>
+</g>
+<!-- proc~wrap_category_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node40" class="node">
+<title>proc~wrap_category_state</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node40"><a xlink:href="../proc/wrap_category_state.html" xlink:title="wrap_category_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1191.12,-25.27 1069.35,-25.27 1069.35,-1 1191.12,-1 1191.12,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wrap_category_state</text>
+</a>
+</g>
+</g>
+<!-- proc~wrap_category_state&#45;&gt;proc~ice_halo_category_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge50" class="edge">
+<title>proc~wrap_category_state&#45;&gt;proc~ice_halo_category_state</title>
+<path fill="none" stroke="#00ff2e" d="M1191.38,-14.02C1211.32,-14.31 1233.84,-14.64 1255.05,-14.95"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="1254.77,-18.45 1264.82,-15.1 1254.88,-11.45 1254.77,-18.45"/>
+</g>
+<!-- interface~configure_ocean_land_mask&#45;&gt;proc~configure_ocean_land_mask -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge64" class="edge">
+<title>interface~configure_ocean_land_mask&#45;&gt;proc~configure_ocean_land_mask</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1406.69,-351.71C1417.85,-355.18 1428.97,-359.57 1438.89,-365.13 1458.35,-376.05 1455.27,-389.5 1474.89,-400.13 1477.75,-401.69 1480.72,-403.12 1483.77,-404.45"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1482.37,-407.67 1492.96,-408.03 1484.91,-401.14 1482.37,-407.67"/>
+</g>
+<!-- proc~balance_and_rebaseline&#45;&gt;proc~ocean_balance_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge72" class="edge">
+<title>proc~balance_and_rebaseline&#45;&gt;proc~ocean_balance_apply</title>
+<path fill="none" stroke="#00ffff" d="M545.56,-271.13C570.1,-271.13 597.77,-271.13 622.67,-271.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="622.38,-274.64 632.38,-271.14 622.38,-267.64 622.38,-274.64"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node43" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node43"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="119.15,-323.27 52.88,-323.27 52.88,-299 119.15,-299 119.15,-323.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-307.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge65" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#7fff00" d="M119.22,-311.13C145.05,-311.13 182.07,-311.13 213.76,-311.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="213.65,-314.64 223.65,-311.14 213.65,-307.64 213.65,-314.64"/>
+</g>
+<!-- proc~engine_enter_data&#45;&gt;proc~ocean_halo_exchange_ml_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge90" class="edge">
+<title>proc~engine_enter_data&#45;&gt;proc~ocean_halo_exchange_ml_state</title>
+<path fill="none" stroke="#cc00ff" d="M531.11,-546.75C672.82,-545.76 1051.75,-543.12 1234.31,-541.84"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1234.29,-545.34 1244.27,-541.77 1234.24,-538.34 1234.29,-545.34"/>
+</g>
+<!-- proc~ocean_seam_refresh_surface_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node55" class="node">
+<title>proc~ocean_seam_refresh_surface_flux</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node55"><a xlink:href="../proc/ocean_seam_refresh_surface_flux.html" xlink:title="ocean_seam_refresh_surface_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="793.08,-1007.27 602.31,-1007.27 602.31,-983 793.08,-983 793.08,-1007.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-991.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_seam_refresh_surface_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_enter_data&#45;&gt;proc~ocean_seam_refresh_surface_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge118" class="edge">
+<title>proc~engine_enter_data&#45;&gt;proc~ocean_seam_refresh_surface_flux</title>
+<path fill="none" stroke="#00a3ff" d="M480.42,-559.6C494.07,-598.72 536.73,-722.71 566.31,-827.13 584.64,-891.85 554.24,-927.08 602.31,-974.13 602.94,-974.75 603.58,-975.35 604.24,-975.94"/>
+<polygon fill="#00a3ff" stroke="#00a3ff" points="602.08,-978.69 612.22,-981.77 606.21,-973.04 602.08,-978.69"/>
+</g>
+<!-- proc~engine_ice_load_refresh&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge79" class="edge">
+<title>proc~engine_ice_load_refresh&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M768.08,-947.66C783.78,-946.42 800.82,-945.08 817.72,-943.74"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="817.58,-947.27 827.28,-942.99 817.03,-940.29 817.58,-947.27"/>
+</g>
+<!-- proc~engine_step_ice&#45;&gt;proc~ice_dyn_c_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge68" class="edge">
+<title>proc~engine_step_ice&#45;&gt;proc~ice_dyn_c_step</title>
+<path fill="none" stroke="#00ff66" d="M1178.97,-247.7C1185.6,-245.1 1192.1,-241.95 1197.87,-238.13 1218.38,-224.58 1212.7,-208.63 1233.87,-196.13 1247.53,-188.08 1263.81,-183.08 1279.29,-179.99"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1279.63,-183.48 1288.88,-178.32 1278.43,-176.58 1279.63,-183.48"/>
+</g>
+<!-- proc~engine_step_ice&#45;&gt;proc~ocean_halo_exchange_ice_fluxes -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge89" class="edge">
+<title>proc~engine_step_ice&#45;&gt;proc~ocean_halo_exchange_ice_fluxes</title>
+<path fill="none" stroke="#7f00ff" d="M1179.06,-250.98C1242.01,-242.59 1354.58,-235.76 1438.89,-276.13 1460.46,-286.46 1454.26,-304.04 1474.89,-316.13 1477.39,-317.6 1479.97,-318.96 1482.63,-320.23"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1481.2,-323.42 1491.77,-324.07 1483.91,-316.97 1481.2,-323.42"/>
+</g>
+<!-- proc~engine_step_ice&#45;&gt;proc~ocean_halo_exchange_ice_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge116" class="edge">
+<title>proc~engine_step_ice&#45;&gt;proc~ocean_halo_exchange_ice_state</title>
+<path fill="none" stroke="#00ffe0" d="M1179.1,-268.04C1202.2,-272.34 1230.51,-277.61 1256.67,-282.48"/>
+<polygon fill="#00ffe0" stroke="#00ffe0" points="1255.76,-285.87 1266.23,-284.26 1257.04,-278.99 1255.76,-285.87"/>
+</g>
+<!-- proc~hook_dynamics -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node47" class="node">
+<title>proc~hook_dynamics</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node47"><a xlink:href="../proc/hook_dynamics.html" xlink:title="hook_dynamics">
+<polygon fill="#d9534f" stroke="#d9534f" points="1177.25,-187.27 1083.23,-187.27 1083.23,-163 1177.25,-163 1177.25,-187.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-171.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_dynamics</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_dynamics&#45;&gt;proc~ice_dyn_c_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge69" class="edge">
+<title>proc~hook_dynamics&#45;&gt;proc~ice_dyn_c_step</title>
+<path fill="none" stroke="#00ff66" d="M1177.56,-175.13C1207.73,-175.13 1247.28,-175.13 1279.24,-175.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1279.13,-178.64 1289.13,-175.14 1279.13,-171.64 1279.13,-178.64"/>
+</g>
+<!-- proc~hook_halo_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node48" class="node">
+<title>proc~hook_halo_state</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node48"><a xlink:href="../proc/hook_halo_state.html" xlink:title="hook_halo_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="976.73,-24.27 878.96,-24.27 878.96,0 976.73,0 976.73,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="927.84" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_halo_state</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_halo_state&#45;&gt;proc~wrap_category_state -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge102" class="edge">
+<title>proc~hook_halo_state&#45;&gt;proc~wrap_category_state</title>
+<path fill="none" stroke="#ff004c" d="M977.09,-12.38C1001.31,-12.5 1031.13,-12.65 1057.93,-12.78"/>
+<polygon fill="#ff004c" stroke="#ff004c" points="1057.68,-16.28 1067.69,-12.83 1057.71,-9.28 1057.68,-16.28"/>
+</g>
+<!-- proc~hook_transport -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node49" class="node">
+<title>proc~hook_transport</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node49"><a xlink:href="../proc/hook_transport.html" xlink:title="hook_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="743.58,-923.27 651.81,-923.27 651.81,-899 743.58,-899 743.58,-923.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-907.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_transport&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge81" class="edge">
+<title>proc~hook_transport&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M744.04,-915.91C765.3,-918.14 791.65,-920.91 817.65,-923.65"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="816.94,-927.09 827.25,-924.66 817.67,-920.13 816.94,-927.09"/>
+</g>
+<!-- proc~ice_cice_apply_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node50" class="node">
+<title>proc~ice_cice_apply_window</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node50"><a xlink:href="../proc/ice_cice_apply_window.html" xlink:title="ice_cice_apply_window">
+<polygon fill="#d9534f" stroke="#d9534f" points="764.58,-1049.27 630.81,-1049.27 630.81,-1025 764.58,-1025 764.58,-1049.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-1033.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_apply_window</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_apply_window&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge82" class="edge">
+<title>proc~ice_cice_apply_window&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M765.03,-1025.26C774.6,-1022.72 784.2,-1019.7 793.08,-1016.13 833.29,-999.99 875.36,-972.49 901.33,-954.07"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="903.16,-957.07 909.24,-948.38 899.07,-951.39 903.16,-957.07"/>
+</g>
+<!-- proc~ice_halo_centre_pair -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node51" class="node">
+<title>proc~ice_halo_centre_pair</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node51"><a xlink:href="../proc/ice_halo_centre_pair.html" xlink:title="ice_halo_centre_pair">
+<polygon fill="#d9534f" stroke="#d9534f" points="1396.89,-229.27 1275.87,-229.27 1275.87,-205 1396.89,-205 1396.89,-229.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-213.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_halo_centre_pair</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_halo_centre_pair&#45;&gt;none~refresh_one -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge59" class="edge">
+<title>proc~ice_halo_centre_pair&#45;&gt;none~refresh_one</title>
+<path fill="none" stroke="#ff0000" d="M1397.19,-228.49C1411.23,-232.23 1425.88,-237.04 1438.89,-243.13 1456.76,-251.51 1457.11,-260.56 1474.89,-269.13 1489.07,-275.97 1505.37,-281.3 1520.31,-285.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1519.4,-288.67 1529.95,-287.72 1521.11,-281.88 1519.4,-288.67"/>
+</g>
+<!-- proc~ocean_data_forcing_apply&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge83" class="edge">
+<title>proc~ocean_data_forcing_apply&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M772.92,-716.67C780.46,-720.31 787.41,-725.03 793.08,-731.13 849.47,-791.89 770.98,-855.01 829.08,-914.13 829.57,-914.64 830.08,-915.13 830.59,-915.61"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="828.31,-918.27 838.36,-921.61 832.58,-912.73 828.31,-918.27"/>
+</g>
+<!-- proc~ocean_halo_exchange_ice_state&#45;&gt;proc~ice_halo_centre_flat -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge70" class="edge">
+<title>proc~ocean_halo_exchange_ice_state&#45;&gt;proc~ice_halo_centre_flat</title>
+<path fill="none" stroke="#00ffb2" d="M1420.72,-309.77C1427.06,-312.1 1433.19,-314.87 1438.89,-318.13 1459.63,-330.04 1454.26,-346.04 1474.89,-358.13 1482.23,-362.44 1490.37,-365.86 1498.69,-368.58"/>
+<polygon fill="#00ffb2" stroke="#00ffb2" points="1497.66,-371.92 1508.24,-371.34 1499.61,-365.2 1497.66,-371.92"/>
+</g>
+<!-- proc~ocean_halo_exchange_ice_transport -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node54" class="node">
+<title>proc~ocean_halo_exchange_ice_transport</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node54"><a xlink:href="../proc/ocean_halo_exchange_ice_transport.html" xlink:title="ocean_halo_exchange_ice_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="1438.89,-473.27 1233.87,-473.27 1233.87,-449 1438.89,-449 1438.89,-473.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.38" y="-457.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_ice_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_ice_transport&#45;&gt;proc~ice_halo_centre_flat -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge71" class="edge">
+<title>proc~ocean_halo_exchange_ice_transport&#45;&gt;proc~ice_halo_centre_flat</title>
+<path fill="none" stroke="#00ffb2" d="M1420.72,-448.5C1427.06,-446.17 1433.19,-443.4 1438.89,-440.13 1459.63,-428.23 1454.26,-412.23 1474.89,-400.13 1482.23,-395.83 1490.37,-392.41 1498.69,-389.69"/>
+<polygon fill="#00ffb2" stroke="#00ffb2" points="1499.61,-393.07 1508.24,-386.93 1497.66,-386.35 1499.61,-393.07"/>
+</g>
+<!-- proc~ocean_seam_refresh_surface_flux&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge84" class="edge">
+<title>proc~ocean_seam_refresh_surface_flux&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M758.25,-982.5C769.83,-979.87 781.86,-977.02 793.08,-974.13 820.41,-967.12 850.6,-958.4 875.37,-950.99"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="876.33,-954.35 884.9,-948.12 874.31,-947.65 876.33,-954.35"/>
+</g>
+<!-- proc~ocean_seam_refresh_sw_net&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge85" class="edge">
+<title>proc~ocean_seam_refresh_sw_net&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M778.97,-796.5C784.06,-799.13 788.84,-802.31 793.08,-806.13 830.65,-840.03 791.39,-880.38 829.08,-914.13 829.87,-914.84 830.68,-915.53 831.51,-916.2"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="829.44,-919.03 839.69,-921.7 833.35,-913.22 829.44,-919.03"/>
+</g>
+<!-- proc~rdb_ocean_balance_live -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node57" class="node">
+<title>proc~rdb_ocean_balance_live</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node57"><a xlink:href="../proc/rdb_ocean_balance_live.html" xlink:title="rdb_ocean_balance_live">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="347.79,-245.27 208.02,-245.27 208.02,-221 347.79,-221 347.79,-245.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-229.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_live</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_balance_live&#45;&gt;proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge75" class="edge">
+<title>proc~rdb_ocean_balance_live&#45;&gt;proc~ocean_dyn_flush_tracer_window</title>
+<path fill="none" stroke="#0066ff" d="M300.03,-220.7C320.81,-208.85 353.71,-191.08 383.79,-179.13 393.04,-175.46 403.01,-172.06 412.83,-169.02"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="413.78,-172.38 422.36,-166.16 411.77,-165.68 413.78,-172.38"/>
+</g>
+<!-- proc~rdb_ocean_balance_live&#45;&gt;proc~balance_and_rebaseline -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge105" class="edge">
+<title>proc~rdb_ocean_balance_live&#45;&gt;proc~balance_and_rebaseline</title>
+<path fill="none" stroke="#ff3d00" d="M343.61,-245.74C361.07,-249.13 380.12,-252.84 398.13,-256.35"/>
+<polygon fill="#ff3d00" stroke="#ff3d00" points="397.21,-259.74 407.7,-258.21 398.55,-252.87 397.21,-259.74"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node58" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node58"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.15,-462.27 10.88,-462.27 10.88,-438 161.15,-438 161.15,-462.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-446.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge62" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ffe500" d="M161.52,-441.9C173.17,-440.61 185.26,-439.27 197.02,-437.97"/>
+<polygon fill="#ffe500" stroke="#ffe500" points="197.13,-441.48 206.68,-436.9 196.36,-434.52 197.13,-441.48"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node59" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node59"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-420.27 0,-420.27 0,-396 172.02,-396 172.02,-420.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-404.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge63" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ffe500" d="M172.51,-417.59C180.61,-418.49 188.8,-419.39 196.84,-420.28"/>
+<polygon fill="#ffe500" stroke="#ffe500" points="196.26,-423.74 206.59,-421.36 197.03,-416.78 196.26,-423.74"/>
+</g>
+<!-- proc~rdb_ocean_rebaseline -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node60" class="node">
+<title>proc~rdb_ocean_rebaseline</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node60"><a xlink:href="../proc/rdb_ocean_rebaseline.html" xlink:title="rdb_ocean_rebaseline">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="342.17,-125.27 213.65,-125.27 213.65,-101 342.17,-101 342.17,-125.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-109.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_rebaseline</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_rebaseline&#45;&gt;proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge76" class="edge">
+<title>proc~rdb_ocean_rebaseline&#45;&gt;proc~ocean_dyn_flush_tracer_window</title>
+<path fill="none" stroke="#0066ff" d="M340.38,-125.74C359.71,-129.7 381.24,-134.11 401.27,-138.22"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="400.56,-141.64 411.06,-140.22 401.97,-134.79 400.56,-141.64"/>
+</g>
+<!-- proc~rdb_ocean_rebaseline&#45;&gt;proc~ocean_rebaseline_apply -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge98" class="edge">
+<title>proc~rdb_ocean_rebaseline&#45;&gt;proc~ocean_rebaseline_apply</title>
+<path fill="none" stroke="#ff00e5" d="M342.47,-111.88C401.22,-112 490.62,-115.45 566.31,-132.13 690.78,-159.58 829.1,-222.86 892.13,-253.66"/>
+<polygon fill="#ff00e5" stroke="#ff00e5" points="890.42,-256.72 900.94,-258 893.52,-250.44 890.42,-256.72"/>
+</g>
+<!-- proc~rdb_ocean_set_heat_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node61" class="node">
+<title>proc~rdb_ocean_set_heat_flux</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node61"><a xlink:href="../proc/rdb_ocean_set_heat_flux.html" xlink:title="rdb_ocean_set_heat_flux">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="769.08,-881.27 626.31,-881.27 626.31,-857 769.08,-857 769.08,-881.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-865.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_set_heat_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_set_heat_flux&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge86" class="edge">
+<title>proc~rdb_ocean_set_heat_flux&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M768.94,-881.71C777.22,-884.09 785.44,-886.87 793.08,-890.13 810.77,-897.68 811.37,-906.65 829.08,-914.13 833.44,-915.98 837.99,-917.67 842.62,-919.21"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="841.53,-922.54 852.12,-922.13 843.58,-915.85 841.53,-922.54"/>
+</g>
+<!-- proc~rdb_ocean_set_salt_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node62" class="node">
+<title>proc~rdb_ocean_set_salt_flux</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node62"><a xlink:href="../proc/rdb_ocean_set_salt_flux.html" xlink:title="rdb_ocean_set_salt_flux">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="766.46,-839.27 628.94,-839.27 628.94,-815 766.46,-815 766.46,-839.27"/>
+<text xml:space="preserve" text-anchor="middle" x="697.7" y="-823.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_set_salt_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_set_salt_flux&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge87" class="edge">
+<title>proc~rdb_ocean_set_salt_flux&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M766.78,-834.88C776.2,-838 785.3,-842.28 793.08,-848.13 819.78,-868.23 802.31,-894.14 829.08,-914.13 830.61,-915.28 832.19,-916.36 833.81,-917.39"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="831.72,-920.23 842.17,-921.95 835.07,-914.09 831.72,-920.23"/>
+</g>
+<!-- proc~rdb_ocean_set_tracer -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node63" class="node">
+<title>proc~rdb_ocean_set_tracer</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node63"><a xlink:href="../proc/rdb_ocean_set_tracer.html" xlink:title="rdb_ocean_set_tracer">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="341.04,-167.27 214.77,-167.27 214.77,-143 341.04,-143 341.04,-167.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-151.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_set_tracer</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_set_tracer&#45;&gt;proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge77" class="edge">
+<title>proc~rdb_ocean_set_tracer&#45;&gt;proc~ocean_dyn_flush_tracer_window</title>
+<path fill="none" stroke="#0066ff" d="M341.46,-154.49C351.28,-154.39 361.65,-154.29 372.09,-154.18"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="371.94,-157.68 381.9,-154.08 371.87,-150.68 371.94,-157.68"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node64" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node64"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="325.67,-382.27 230.15,-382.27 230.15,-358 325.67,-358 325.67,-382.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-366.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge67" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ff19" d="M303.66,-382.63C317.02,-389.65 333.62,-398.86 347.79,-408.13 385.32,-432.7 426,-465.1 450.76,-485.53"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="448.34,-488.06 458.27,-491.76 452.81,-482.68 448.34,-488.06"/>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge111" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#cbff00" d="M311.38,-357.64C324.03,-351.49 337.84,-343.03 347.79,-332.13 374.63,-302.75 350.47,-271.9 383.79,-250.13 443.59,-211.08 955.24,-247.01 1026.6,-250.13 1040.7,-250.75 1055.86,-251.84 1070.08,-253.06"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1069.48,-256.52 1079.75,-253.92 1070.1,-249.55 1069.48,-256.52"/>
+</g>
+<!-- proc~sw_chl_apply&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge88" class="edge">
+<title>proc~sw_chl_apply&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#3200ff" d="M738.16,-662.14C757.34,-663.82 779.18,-669.32 793.08,-684.13 863.88,-759.59 758.01,-838.94 829.08,-914.13 829.56,-914.65 830.06,-915.15 830.56,-915.64"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="828.22,-918.25 838.22,-921.74 832.58,-912.77 828.22,-918.25"/>
+</g>
+<!-- proc~engine_ice_load_start -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node66" class="node">
+<title>proc~engine_ice_load_start</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node66"><a xlink:href="../proc/engine_ice_load_start.html" xlink:title="engine_ice_load_start">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.56,-965.27 411.54,-965.27 411.54,-941 538.56,-941 538.56,-965.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-949.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_ice_load_start</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_ice_load_start&#45;&gt;proc~engine_ice_load_refresh -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge108" class="edge">
+<title>proc~engine_ice_load_start&#45;&gt;proc~engine_ice_load_refresh</title>
+<path fill="none" stroke="#fff400" d="M538.98,-953.13C562.95,-953.13 590.61,-953.13 616,-953.13"/>
+<polygon fill="#fff400" stroke="#fff400" points="615.97,-956.64 625.97,-953.14 615.97,-949.64 615.97,-956.64"/>
+</g>
+<!-- proc~engine_step_finalize -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node67" class="node">
+<title>proc~engine_step_finalize</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node67"><a xlink:href="../proc/engine_step_finalize.html" xlink:title="engine_step_finalize">
+<polygon fill="#d9534f" stroke="#d9534f" points="534.81,-860.27 415.29,-860.27 415.29,-836 534.81,-836 534.81,-860.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-844.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step_finalize&#45;&gt;proc~ocean_seam_refresh_surface_flux -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge119" class="edge">
+<title>proc~engine_step_finalize&#45;&gt;proc~ocean_seam_refresh_surface_flux</title>
+<path fill="none" stroke="#00a3ff" d="M490.59,-860.75C508.83,-876.79 540.81,-905.57 566.31,-932.13 583.34,-949.87 581.23,-961.48 602.31,-974.13 604.62,-975.52 607.01,-976.81 609.46,-978.02"/>
+<polygon fill="#00a3ff" stroke="#00a3ff" points="607.88,-981.15 618.44,-981.92 610.66,-974.73 607.88,-981.15"/>
+</g>
+<!-- proc~engine_step_finalize&#45;&gt;proc~ocean_seam_refresh_sw_net -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge121" class="edge">
+<title>proc~engine_step_finalize&#45;&gt;proc~ocean_seam_refresh_sw_net</title>
+<path fill="none" stroke="#0066ff" d="M510.59,-835.58C535.8,-826.68 570.92,-814.82 602.31,-806.13 609.54,-804.13 617.12,-802.19 624.71,-800.35"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="625.4,-803.78 634.32,-798.07 623.78,-796.97 625.4,-803.78"/>
+</g>
+<!-- proc~hook_ocean_handoff -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node68" class="node">
+<title>proc~hook_ocean_handoff</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node68"><a xlink:href="../proc/hook_ocean_handoff.html" xlink:title="hook_ocean_handoff">
+<polygon fill="#d9534f" stroke="#d9534f" points="536.31,-1049.27 413.79,-1049.27 413.79,-1025 536.31,-1025 536.31,-1049.27"/>
+<text xml:space="preserve" text-anchor="middle" x="475.05" y="-1033.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_ocean_handoff</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_ocean_handoff&#45;&gt;proc~ice_cice_apply_window -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge112" class="edge">
+<title>proc~hook_ocean_handoff&#45;&gt;proc~ice_cice_apply_window</title>
+<path fill="none" stroke="#00ff28" d="M536.63,-1037.13C562.09,-1037.13 592,-1037.13 619.04,-1037.13"/>
+<polygon fill="#00ff28" stroke="#00ff28" points="618.92,-1040.64 628.92,-1037.14 618.92,-1033.64 618.92,-1040.64"/>
+</g>
+<!-- proc~hook_stress_to_faces -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node69" class="node">
+<title>proc~hook_stress_to_faces</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node69"><a xlink:href="../proc/hook_stress_to_faces.html" xlink:title="hook_stress_to_faces">
+<polygon fill="#d9534f" stroke="#d9534f" points="1191.5,-229.27 1068.98,-229.27 1068.98,-205 1191.5,-205 1191.5,-229.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-213.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_stress_to_faces</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_stress_to_faces&#45;&gt;proc~ice_halo_centre_pair -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge113" class="edge">
+<title>proc~hook_stress_to_faces&#45;&gt;proc~ice_halo_centre_pair</title>
+<path fill="none" stroke="#00ff66" d="M1191.93,-217.13C1214.66,-217.13 1240.68,-217.13 1264.26,-217.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1264.11,-220.64 1274.11,-217.14 1264.11,-213.64 1264.11,-220.64"/>
+</g>
+<!-- proc~ice_transport_step -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node70" class="node">
+<title>proc~ice_transport_step</title>
+<g id="a_proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_node70"><a xlink:href="../proc/ice_transport_step.html" xlink:title="ice_transport_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="1184.75,-477.27 1075.73,-477.27 1075.73,-453 1184.75,-453 1184.75,-477.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1130.24" y="-461.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_transport_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_transport_step&#45;&gt;proc~ocean_halo_exchange_ice_transport -->
+<g id="proc~~ocean_periodic_wrap_centre_3d~~CalledByGraph_edge117" class="edge">
+<title>proc~ice_transport_step&#45;&gt;proc~ocean_halo_exchange_ice_transport</title>
+<path fill="none" stroke="#00e0ff" d="M1185.14,-464.08C1196.74,-463.85 1209.42,-463.6 1222.34,-463.35"/>
+<polygon fill="#00e0ff" stroke="#00e0ff" points="1222.29,-466.85 1232.22,-463.16 1222.15,-459.85 1222.29,-466.85"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_periodic_wrap_centre_3dCalledByGraph = svgPanZoom('#prococean_periodic_wrap_centre_3dCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g~10"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~129"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j~126"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~113"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lwait~3"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lwait</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_periodic_wrap_centre_3d</span><span class="p">(</span><span class="n">fld</span><span class="p">,</span><span class="w"> </span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">wrap_x</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_y</span><span class="p">,</span><span class="w"> </span><span class="n">no_wait</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Fill ghost cells of a cell-centred 3D field (e.g. h_layer, c, T, S).</span>
+<span class="w">      </span><span class="c">!! `no_wait` (optional, default .false.): when .true., loops issue on</span>
+<span class="w">      </span><span class="c">!! OpenACC queue 1 and the routine returns WITHOUT syncing, so a batched</span>
+<span class="w">      </span><span class="c">!! caller can pipeline many tiny ghost-slab wraps and `!$acc wait(1)`</span>
+<span class="w">      </span><span class="c">!! once. Default ⇒ self-contained blocking wrap. Not `pure` (directives).</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">nghost</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fld</span><span class="p">(</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Cell-centred field, shape (nx_total, ny_total, nz).</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wrap_x</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wrap_y</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">no_wait</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">g</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lwait</span>
+
+<span class="w">      </span><span class="n">lwait</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w">   </span><span class="c">! default: blocking (wait) — safe for non-batched callers</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">no_wait</span><span class="p">))</span><span class="w"> </span><span class="n">lwait</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">no_wait</span>
+
+<span class="w">      </span><span class="c">! X-wrap first, then Y-wrap in a separate loop.  Two passes needed</span>
+<span class="w">      </span><span class="c">! because the Y-wrap reads the x-ghost columns the X-pass just wrote.</span>
+<span class="w">      </span><span class="c">! Same queue ⇒ ordered ⇒ the X→Y dependency holds.</span>
+<span class="w">      </span><span class="c">!$acc kernels async(1)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">wrap_x</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nghost</span><span class="p">)</span>
+<span class="w">            </span><span class="n">fld</span><span class="p">(</span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fld</span><span class="p">(</span><span class="n">g</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">fld</span><span class="p">(</span><span class="n">nx_phys</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fld</span><span class="p">(</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">wrap_y</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nx_total</span><span class="p">)</span>
+<span class="w">            </span><span class="n">fld</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fld</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">fld</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fld</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">      end if</span>
+<span class="w">      </span><span class="c">!$acc end kernels</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lwait</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">         </span><span class="c">!$acc wait(1)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">ocean_periodic_wrap_centre_3d</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

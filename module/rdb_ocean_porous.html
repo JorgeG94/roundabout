@@ -1,0 +1,2802 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_porous &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_porous
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.4% of total for modules and submodules.">387 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_porous.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_porous.f90.html'>rdb_ocean_porous.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_porous</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#variable-porous_eta_arith">POROUS_ETA_ARITH</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#variable-porous_eta_harm">POROUS_ETA_HARM</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#variable-porous_eta_max">POROUS_ETA_MAX</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#variable-porous_eta_min">POROUS_ETA_MIN</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#variable-porous_source_file">POROUS_SOURCE_FILE</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#variable-porous_source_resolved">POROUS_SOURCE_RESOLVED</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-parse_porous_eta_interp">parse_porous_eta_interp</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-parse_porous_source">parse_porous_source</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_cum_area">porous_cum_area</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_eta_face">porous_eta_face</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_open_width">porous_open_width</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_stats_are_ordered">porous_stats_are_ordered</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-clamp_fraction">clamp_fraction</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-corner_is_wet">corner_is_wet</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-closed_faces_update_bt_widths">closed_faces_update_bt_widths</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_fill_stats_resolved">porous_fill_stats_resolved</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_narrow_3d">porous_narrow_3d</a>
+            <a class="list-group-item" href="../module/rdb_ocean_porous.html#proc-porous_update_face_areas">porous_update_face_areas</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Adcroft (2013) three-parameter porous-barrier fit for the ocean C-grid dyn-core.</p>
+<p>A model face is a straight segment of length <code>dy_cu</code> (u-face) or <code>dx_cv</code> (v-face), but the
+real seafloor along that segment is not flat: a strait or a sill leaves only PART of the
+segment open at a given depth.  Porous barriers replace the binary open/closed face with a
+depth-dependent OPEN FRACTION, so a deep sill blocks the bottom layers while the surface
+layers stay fully open.  The face stays a single C-grid degree of freedom; only the
+transport width narrows.</p>
+<p>The along-face seafloor is summarised by three numbers per face, all TOPOGRAPHIC HEIGHTS
+(positive up, negative below the sea surface) so they compare directly against interface
+heights.  NOTE the ocean path&rsquo;s <code>barotropic%b</code> has the opposite sign, a reference column
+DEPTH positive down (<code>SSH = sum(h_layer) - b</code>), so the caller negates it once when filling
+<code>metrics%por_bed</code>:
+  * <code>d_min</code> - deepest along-face point (most negative),
+  * <code>d_max</code> - shallowest along-face point (least negative),
+  * <code>d_avg</code> - mean along-face height, <code>d_min &lt;= d_avg &lt;= d_max</code>.</p>
+<p>Adcroft&rsquo;s fit picks the one-parameter family of monotone profiles that reproduces exactly
+those three numbers.  With
+  <code>m    = (d_avg - d_min) / (d_max - d_min)</code>   (nondim, in [0,1])
+  <code>zeta = (eta   - d_min) / (d_max - d_min)</code>   (nondim)
+  <code>a    = (1 - m) / m</code>
+the OPEN WIDTH FRACTION at an interface of height <code>eta</code> is
+  <code>w(eta) = 0</code>                        for <code>eta &lt;= d_min</code>,
+  <code>w(eta) = zeta**(1/a)</code>              for <code>m &lt; 1/2</code>,
+  <code>w(eta) = zeta</code>                     for <code>m = 1/2</code>,
+  <code>w(eta) = 1 - (1 - zeta)**a</code>        for <code>m &gt; 1/2</code>,
+  <code>w(eta) = 1</code>                        for <code>eta &gt; d_max</code>,
+and its vertical integral from the bottom (units of length) is
+  <code>A(eta) = 0</code>                                      <code>eta &lt;= d_min</code>,
+  <code>A(eta) = (d_max-d_min) * (1-m) * zeta**(1/(1-m))</code>   <code>m &lt; 1/2</code>,
+  <code>A(eta) = (d_max-d_min) * 0.5*zeta*zeta</code>             <code>m = 1/2</code>,
+  <code>A(eta) = (d_max-d_min) * (zeta - m + m*(1-zeta)**(1/m))</code>  <code>m &gt; 1/2</code>,
+  <code>A(eta) = eta - d_avg</code>                             <code>eta &gt; d_max</code>.
+<code>dA/d(eta) = w(eta)</code> identically, and both branches join continuously at <code>eta = d_max</code>
+where <code>A = (d_max-d_min)*(1-m)</code>.</p>
+<p>The LAYER-AVERAGED open AREA fraction of layer <code>k</code>, whose lower and upper interfaces sit at
+face heights <code>eta_lo</code> / <code>eta_hi</code>, is the mean of <code>w</code> over the layer, obtained exactly from
+the cumulative integral:
+  <code>por_face_area(k) = min(1, (A(eta_hi) - A(eta_lo))/(eta_hi - eta_lo))</code>
+with a zero fallback for a vanishing layer.  It multiplies the face width in the transport:
+<code>uh = u * h_face * dy_cu * por_face_area_u</code>.</p>
+<p>Reference: Adcroft, A. (2013), &ldquo;Representation of topography by porous barriers and
+objective interpolation of topographic data&rdquo;, Ocean Modelling 67, 13-27.  The discrete
+layer-averaging and the eta-at-velocity interpolation options follow MOM6&rsquo;s
+<code>MOM_porous_barriers</code>; the implementation is re-derived from the paper&rsquo;s fit.</p>
+<p>SUBGRID DATA CAVEAT.  The fit needs min/max/mean of the HIGH-RESOLUTION seafloor along each
+face, a statistic that can only come from a bathymetry dataset finer than the model grid
+(MOM6 reads an offline-generated <code>topog_edge.nc</code>).  The available source is
+<code>POROUS_SOURCE_RESOLVED</code>: min/max/mean of the RESOLVED bathymetry sampled at three
+along-face points (south corner, midpoint, north corner for a u-face).  That is a genuine
+along-face statistic of the data at hand, NOT true subgrid information: it captures
+along-face slope but cannot see structure below the grid scale.  <code>POROUS_SOURCE_FILE</code> is
+the MOM6-parity path and fails loud (no file-forcing backend; the barotropic wave-drag
+<code>form="file"</code> is gated the same way).</p>
+<p>WHAT THE PROXY ACTUALLY DOES.  All three samples are CELL-CENTRE AVERAGES, so the statistic
+only sees variation ALONG the face.
+  * Bathymetry uniform ALONG the face (a ridge or shelf break running parallel to it, the
+    common case) collapses all three samples onto one value.  The fit would then be a STEP
+    at the two-cell mean height: a hard wall on every layer below it, on a face the grid
+    already resolves as open.  That wall is manufactured by the fill routine, not
+    information, so <code>porous_update_face_areas</code> treats a DEGENERATE face (<code>d_max &lt;= d_min</code>)
+    as FULLY OPEN and blocks nothing.  A flat seafloor is the same degenerate case, which
+    makes the resolved source a literal no-op on a flat basin.
+  * Where the bathymetry DOES vary along the face, the narrowing is set by the spread of the
+    three corner-mean samples.  A face whose along-face spread is small compared with the
+    water depth still yields a near-step over that narrow spread.  Genuinely graded
+    narrowing needs real subgrid data (<code>source="file"</code>).</p>
+<p>WET-CELL GATING.  A corner sample averages four cells; if any is LAND its elevation would
+pull <code>d_max</code> up and manufacture blockage on a face the grid resolves as fully open.
+<code>porous_fill_stats_resolved</code> therefore drops a corner sample whose four-cell stencil is not
+entirely wet, falling back to the two-cell face midpoint for that sample.</p>
+<p>VANISHING-LAYER THRESHOLD.  A layer whose face thickness is at or below <code>H_VANISHED</code>
+(1.5e-4 m) is given <code>por = 0</code>.  MOM6 uses <code>Angstrom_Z</code> (1e-10 m), so a layer between the two
+thresholds gets a real open fraction there and zero here; <code>por_col</code> (the column-integrated
+fraction the barotropic width carries) is the thickness-weighted mean of the per-layer
+fractions only over the NON-vanished layers.  <code>H_VANISHED</code> is the repo-wide dynamic-vanish
+constant (<code>rdb_constants</code>), not a porous-barrier choice.</p>
+<p>NOT NARROWED.  <code>areaCu</code> / <code>areaCv</code> keep their full geometric value: only the TRANSPORT
+widths are narrowed (<code>dy_cu</code> / <code>dx_cv</code> per layer and <code>dy_cu_bt</code> / <code>dx_cv_bt</code> for the
+barotropic mode).  The barotropic Coriolis and KE terms therefore combine a narrowed
+transport with an un-narrowed cell area, as in MOM6; keep that in mind reading a BT energy
+budget under a strong barrier.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_safe_math.html'>rdb_safe_math</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/ieee_arithmetic'>ieee_arithmetic</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_porous~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ocean_porousUsesGraph" width="471pt" height="116pt"
+ viewBox="0.00 0.00 471.00 116.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_porous~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 112.27)">
+<title>module~~rdb_ocean_porous~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 467.08,-112.27 467.08,4 -4,4"/>
+<!-- module~rdb_ocean_porous -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_node1" class="node">
+<title>module~rdb_ocean_porous</title>
+<polygon fill="none" stroke="black" points="463.08,-66.27 354.06,-66.27 354.06,-42 463.08,-42 463.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="408.57" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_porous</text>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_node2" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_ocean_porous~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-108.27 97.02,-108.27 97.02,-84 191.79,-84 191.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_porous&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ocean_porous&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M358.53,-66.66C345.44,-69.72 331.26,-72.79 318.06,-75.14 280,-81.89 236.82,-87.14 203.17,-90.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="203.23,-87.18 193.65,-91.69 203.96,-94.14 203.23,-87.18"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_node3" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ocean_porous~~UsesGraph_node3"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-24.27 101.52,-24.27 101.52,0 187.29,0 187.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_porous&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ocean_porous&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M358.53,-41.61C345.44,-38.55 331.26,-35.48 318.06,-33.13 278.26,-26.07 232.87,-20.65 198.63,-17.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.27,-13.64 188.97,-16.1 198.56,-20.6 199.27,-13.64"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_node4" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_module~~rdb_ocean_porous~~UsesGraph_node4"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="318.06,-66.27 227.79,-66.27 227.79,-42 318.06,-42 318.06,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.92" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_porous&#45;&gt;module~rdb_safe_math -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_porous&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M353.6,-54.13C345.71,-54.13 337.58,-54.13 329.66,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="329.78,-50.64 319.78,-54.14 329.78,-57.64 329.78,-50.64"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_node6" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-24.27 0,-24.27 0,0 61.02,0 61.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge4" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M101.1,-12.13C91.79,-12.13 81.94,-12.13 72.67,-12.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="72.85,-8.64 62.85,-12.14 72.85,-15.64 72.85,-8.64"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge5" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M233.96,-66.74C221.45,-70.89 207.36,-75.57 194.16,-79.95"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="193.16,-76.59 184.77,-83.07 195.37,-83.24 193.16,-76.59"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge7" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M233.96,-41.53C221.45,-37.38 207.36,-32.7 194.16,-28.32"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="195.37,-25.03 184.77,-25.2 193.16,-31.68 195.37,-25.03"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_node5" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_ocean_porous~~UsesGraph_node5"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-66.27 97.77,-66.27 97.77,-42 191.04,-42 191.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_porous~~UsesGraph_edge6" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M227.32,-54.13C219.39,-54.13 211.03,-54.13 202.8,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="202.83,-50.64 192.83,-54.14 202.83,-57.64 202.83,-50.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_porous~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ocean_porousUsedByGraph" width="641pt" height="310pt"
+ viewBox="0.00 0.00 641.00 310.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_porous~~UsedByGraph" class="graph" transform="scale(0.388904 0.388904) rotate(0) translate(4 794.27)">
+<title>module~~rdb_ocean_porous~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-794.27 1644.22,-794.27 1644.22,4 -4,4"/>
+<!-- module~rdb_ocean_porous -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node1" class="node">
+<title>module~rdb_ocean_porous</title>
+<polygon fill="none" stroke="black" points="109.02,-500.27 0,-500.27 0,-476 109.02,-476 109.02,-500.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.51" y="-484.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_porous</text>
+</g>
+<!-- module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node2" class="node">
+<title>module~rdb_coriolis_adv</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node2"><a xlink:href="../module/rdb_coriolis_adv.html" xlink:title="rdb_coriolis_adv">
+<polygon fill="#337ab7" stroke="#337ab7" points="242.79,-500.27 145.02,-500.27 145.02,-476 242.79,-476 242.79,-500.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-484.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_coriolis_adv</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_coriolis_adv&#45;&gt;module~rdb_ocean_porous -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_coriolis_adv&#45;&gt;module~rdb_ocean_porous</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M144.85,-488.13C137.07,-488.13 128.89,-488.13 120.78,-488.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="120.92,-484.64 110.92,-488.14 120.92,-491.64 120.92,-484.64"/>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="569.58,-458.27 477.06,-458.27 477.06,-434 569.58,-434 569.58,-458.27"/>
+<text xml:space="preserve" text-anchor="middle" x="523.32" y="-442.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_porous -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_porous</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M481.79,-433.51C468.9,-430.08 454.5,-426.84 441.06,-425.13 369.52,-416.04 350.23,-415.25 278.79,-425.13 215.16,-433.94 144.15,-456.23 99.66,-471.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="98.62,-468.43 90.36,-475.07 100.96,-475.03 98.62,-468.43"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M509.71,-458.76C494.66,-473.11 468.11,-496.19 441.06,-509.13 408.04,-524.93 397.53,-527.96 360.93,-528.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M358.93,-528.13C316.53,-528.33 269.68,-515.54 236.94,-504.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="238.43,-501.18 227.84,-501.17 236.11,-507.79 238.43,-501.18"/>
+</g>
+<!-- module~rdb_barotropic_coupling -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node5" class="node">
+<title>module~rdb_barotropic_coupling</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node5"><a xlink:href="../module/rdb_barotropic_coupling.html" xlink:title="rdb_barotropic_coupling">
+<polygon fill="#337ab7" stroke="#337ab7" points="429.81,-340.27 290.04,-340.27 290.04,-316 429.81,-316 429.81,-340.27"/>
+<text xml:space="preserve" text-anchor="middle" x="359.93" y="-324.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_barotropic_coupling</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_barotropic_coupling -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_barotropic_coupling</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M514.64,-433.82C501.78,-414.17 474.03,-375.76 441.06,-354.13 435.65,-350.59 429.73,-347.49 423.62,-344.8"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="425.21,-341.67 414.63,-341.19 422.61,-348.16 425.21,-341.67"/>
+</g>
+<!-- module~rdb_ocean_bt_budget_probe -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_bt_budget_probe</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_bt_budget_probe.html" xlink:title="rdb_ocean_bt_budget_probe">
+<polygon fill="#337ab7" stroke="#337ab7" points="441.06,-500.27 278.79,-500.27 278.79,-476 441.06,-476 441.06,-500.27"/>
+<text xml:space="preserve" text-anchor="middle" x="359.93" y="-484.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bt_budget_probe</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bt_budget_probe -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bt_budget_probe</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M476.93,-457.95C459.4,-462.51 439.1,-467.79 420.43,-472.65"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="419.61,-469.25 410.82,-475.15 421.38,-476.02 419.61,-469.25"/>
+</g>
+<!-- module~rdb_ocean_ke_probe -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_ke_probe</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_ke_probe.html" xlink:title="rdb_ocean_ke_probe">
+<polygon fill="#337ab7" stroke="#337ab7" points="420.81,-458.27 299.04,-458.27 299.04,-434 420.81,-434 420.81,-458.27"/>
+<text xml:space="preserve" text-anchor="middle" x="359.93" y="-442.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ke_probe</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_ke_probe -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_ke_probe</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M476.93,-446.13C463.11,-446.13 447.57,-446.13 432.47,-446.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="432.55,-442.64 422.55,-446.14 432.55,-449.64 432.55,-442.64"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node4" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node4"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="864.12,-620.27 761.85,-620.27 761.85,-596 864.12,-596 864.12,-620.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-604.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_porous -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_porous</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M358.93,-608.13C323.18,-600.25 313.43,-600.95 278.79,-589.13 209.56,-565.51 132.61,-528.07 89.54,-506.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="91.18,-502.92 80.68,-501.45 87.97,-509.15 91.18,-502.92"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M761.43,-613.77C677.5,-621.88 504.4,-633.26 360.93,-608.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M358.93,-608.13C323.18,-600.25 309.89,-608.43 278.79,-589.13 247.04,-569.44 221.56,-533.57 207.34,-510.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="210.48,-508.74 202.38,-501.9 204.45,-512.3 210.48,-508.74"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M802.75,-595.65C775.71,-559.66 696.08,-457.91 656.22,-452.13"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="704.85,-268.27 605.58,-268.27 605.58,-244 704.85,-244 704.85,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="655.22" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M805.36,-595.76C792.36,-571.3 762.85,-514.9 740.85,-466.13 710.68,-399.24 679.5,-318.23 664.83,-279.27"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="668.15,-278.14 661.36,-270.01 661.59,-280.6 668.15,-278.14"/>
+</g>
+<!-- module~rdb_barotropic_coupling&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_barotropic_coupling&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M341.62,-340.54C324.88,-352.87 299.12,-372.69 278.79,-392.13 253.78,-416.07 228.02,-446.59 211.76,-466.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.04,-464.51 205.53,-474.51 214.51,-468.88 209.04,-464.51"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node6" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node6"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1512.08,-416.27 1445.81,-416.27 1445.81,-392 1512.08,-392 1512.08,-416.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1478.94" y="-400.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M811.99,-452.13C745.51,-432.78 724.67,-462.49 656.22,-452.13"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1397.06,-326.27 1287.29,-326.27 1287.29,-302 1397.06,-302 1397.06,-326.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1342.17" y="-310.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1459.2,-391.62C1436.37,-376.37 1397.58,-350.47 1371.2,-332.85"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="1373.27,-330.03 1363.01,-327.38 1369.38,-335.85 1373.27,-330.03"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1341.17,-414.13C1106.92,-396.54 1045.37,-492.67 813.99,-452.13"/>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M811.99,-452.13C730.04,-428.28 682.16,-325.7 664.3,-279.21"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="667.68,-278.26 660.92,-270.1 661.11,-280.69 667.68,-278.26"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node21" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node21"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1227.29,-348.27 1113.02,-348.27 1113.02,-324 1227.29,-324 1227.29,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1170.15" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M1445.53,-409.25C1418.23,-412.91 1378.15,-416.76 1343.17,-414.13"/>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M1341.17,-414.13C1286,-409.99 1228.95,-376.81 1196.97,-355.08"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="1199.33,-352.46 1189.12,-349.62 1195.33,-358.21 1199.33,-352.46"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node7" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node7"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1640.22,-346.27 1550.7,-346.27 1550.7,-322 1640.22,-322 1640.22,-346.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1595.46" y="-330.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1589.49,-346.49C1576.58,-376.82 1538.82,-455.06 1479.94,-490.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1477.94,-490.13C1419.37,-525.02 1239.33,-490.13 1171.15,-490.13 1171.15,-490.13 1171.15,-490.13 991.13,-490.13 879.38,-490.13 851.66,-480.6 740.85,-466.13 703.04,-461.2 693.91,-457.84 656.22,-452.13"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1550.45,-345.22C1529.28,-349.68 1503.45,-353.84 1479.94,-354.13"/>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1477.94,-354.13C1460.29,-354.35 1419.56,-341.55 1387.46,-330.38"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="1388.98,-327.2 1378.38,-327.18 1386.65,-333.8 1388.98,-327.2"/>
+</g>
+<!-- module~rdb_ocean_halo_width -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_halo_width</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_halo_width.html" xlink:title="rdb_ocean_halo_width">
+<polygon fill="#337ab7" stroke="#337ab7" points="1407.18,-542.27 1277.16,-542.27 1277.16,-518 1407.18,-518 1407.18,-542.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1342.17" y="-526.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_halo_width</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_halo_width -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_halo_width</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1477.94,-490.13C1459.89,-500.88 1438.75,-508.93 1418.63,-514.87"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1417.73,-511.49 1409.04,-517.55 1419.62,-518.23 1417.73,-511.49"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node20" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node20"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1514.7,-326.27 1443.18,-326.27 1443.18,-302 1514.7,-302 1514.7,-326.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1478.94" y="-310.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1550.51,-326.46C1542.54,-325.07 1534.2,-323.61 1526.16,-322.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1527.01,-318.8 1516.56,-320.53 1525.81,-325.7 1527.01,-318.8"/>
+</g>
+<!-- module~rdb_ocean_balance -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_balance</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_balance.html" xlink:title="rdb_ocean_balance">
+<polygon fill="#337ab7" stroke="#337ab7" points="870.87,-24.27 755.1,-24.27 755.1,0 870.87,0 870.87,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M1575.15,-321.66C1516.88,-285.18 1336.59,-181.01 1171.15,-176.13"/>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M1169.15,-176.13C1115.3,-168.75 1111.72,-139.52 1063.14,-115.13 986.1,-76.46 965.2,-70.06 885.12,-38.13 877.14,-34.95 868.59,-31.7 860.3,-28.62"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="861.61,-25.38 851.02,-25.22 859.2,-31.95 861.61,-25.38"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1241.16,-306.27 1099.14,-306.27 1099.14,-282 1241.16,-282 1241.16,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1170.15" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge52" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M1477.94,-354.13C1388.31,-355.25 1362.77,-361.69 1277.16,-335.13 1259.68,-329.71 1258.02,-322.25 1241.16,-315.13 1237.31,-313.51 1233.29,-311.96 1229.21,-310.48"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1230.37,-307.18 1219.77,-307.26 1228.1,-313.8 1230.37,-307.18"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="1051.89,-266.27 932.37,-266.27 932.37,-242 1051.89,-242 1051.89,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge54" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M1169.15,-176.13C1111.02,-174.42 1050.59,-211.07 1017.85,-234.73"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="1015.76,-231.92 1009.82,-240.69 1019.93,-237.53 1015.76,-231.92"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="871.25,-104.27 754.73,-104.27 754.73,-80 871.25,-80 871.25,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge58" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M1169.15,-176.13C1090.95,-173.83 1067.21,-201.27 993.13,-176.13"/>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M991.13,-176.13C960.6,-165.78 949.72,-172.02 921.12,-157.13 902.65,-147.52 902.59,-138.48 885.12,-127.13 875.34,-120.78 864.24,-114.8 853.76,-109.64"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="855.46,-106.57 844.93,-105.42 852.45,-112.89 855.46,-106.57"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1042.14,-148.27 942.12,-148.27 942.12,-124 1042.14,-124 1042.14,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge61" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M1169.15,-176.13C1124.63,-174.82 1075.29,-162.64 1040.21,-152.06"/>
+<polygon fill="#002eff" stroke="#002eff" points="1041.38,-148.76 1030.79,-149.15 1039.31,-155.45 1041.38,-148.76"/>
+</g>
+<!-- module~rdb_ocean_bt_budget_probe&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_bt_budget_probe&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M278.36,-488.13C270.39,-488.13 262.41,-488.13 254.72,-488.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="254.8,-484.64 244.8,-488.14 254.8,-491.64 254.8,-484.64"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1317.18,-326.66C1297.33,-336.47 1268.12,-349.68 1241.16,-357.13 1102.83,-395.39 1062.72,-376.75 921.12,-400.13 906.32,-402.58 671.06,-454.29 656.22,-452.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M654.22,-452.13C630.44,-448.54 603.97,-446.9 581.15,-446.2"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="581.53,-442.71 571.45,-445.97 581.36,-449.71 581.53,-442.71"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1326.57,-326.67C1307.65,-342.58 1273.26,-370.32 1241.16,-390.13 1106.34,-473.34 1061.15,-473.02 921.12,-547.13 895.11,-560.9 866.13,-577.48 844.88,-589.87"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="843.28,-586.75 836.42,-594.83 846.82,-592.8 843.28,-586.75"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1169.15,-254.13C1149.51,-250.09 1012.73,-289.9 993.13,-294.13"/>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M991.13,-294.13C937.56,-305.71 937.97,-342.62 885.12,-357.13 823.29,-374.12 798.95,-384.25 740.85,-357.13 706.18,-340.95 680.69,-302.81 667.18,-278.3"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="670.44,-276.99 662.68,-269.77 664.25,-280.25 670.44,-276.99"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M1286.91,-321.16C1271.51,-323.15 1254.56,-325.34 1238.49,-327.42"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="1238.5,-323.89 1229.03,-328.65 1239.4,-330.83 1238.5,-323.89"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge53" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M1286.91,-307.75C1275.93,-306.46 1264.17,-305.08 1252.5,-303.7"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1253.21,-300.26 1242.87,-302.57 1252.39,-307.22 1253.21,-300.26"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge56" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M1169.15,-254.13C1134.75,-247.04 1095.75,-246.32 1063.22,-247.68"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="1063.33,-244.17 1053.52,-248.16 1063.68,-251.16 1063.33,-244.17"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge59" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M1313.07,-301.52C1293.22,-292.88 1265.86,-281.51 1241.16,-273.13 1210.63,-262.78 1202.73,-260.65 1171.15,-254.13"/>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M1169.15,-254.13C1085.34,-236.86 1074.16,-203.62 993.13,-176.13"/>
+</g>
+<!-- module~rdb_ocean_halo_width&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_halo_width&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1276.7,-529.54C1206.84,-528.95 1092.08,-528.13 993.13,-528.13 993.13,-528.13 993.13,-528.13 654.22,-528.13 523.86,-528.13 491.27,-527.52 360.93,-528.13"/>
+</g>
+<!-- module~rdb_ocean_ke_probe&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_ke_probe&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M309.71,-458.74C292.29,-463.2 272.5,-468.27 254.31,-472.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="253.52,-469.51 244.7,-475.38 255.26,-476.29 253.52,-469.51"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1052.27,-790.27 932,-790.27 932,-766 1052.27,-766 1052.27,-790.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-774.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" d="M936.32,-765.61C930.95,-763.25 925.77,-760.45 921.12,-757.13 874.48,-723.88 840.5,-663.84 824.41,-631.04"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="827.58,-629.56 820.13,-622.03 821.26,-632.56 827.58,-629.56"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1051.14,-748.27 933.12,-748.27 933.12,-724 1051.14,-724 1051.14,-748.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-732.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" d="M938.67,-723.54C932.56,-721.17 926.57,-718.39 921.12,-715.13 883.43,-692.64 849.32,-653.96 830.16,-629.79"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="832.94,-627.66 824.05,-621.9 827.41,-631.95 832.94,-627.66"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1061.64,-706.27 922.62,-706.27 922.62,-682 1061.64,-682 1061.64,-706.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-690.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" d="M943.46,-681.62C935.87,-679.12 928.19,-676.28 921.12,-673.13 892.29,-660.32 861.74,-641.16 840.67,-626.96"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="842.9,-624.24 832.67,-621.49 838.95,-630.02 842.9,-624.24"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1056.39,-664.27 927.87,-664.27 927.87,-640 1056.39,-640 1056.39,-664.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-648.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" d="M940.37,-639.53C920.17,-634.51 896.75,-628.69 875.6,-623.44"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="876.47,-620.05 865.92,-621.03 874.78,-626.84 876.47,-620.05"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1063.14,-622.27 921.12,-622.27 921.12,-598 1063.14,-598 1063.14,-622.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-606.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" d="M920.86,-609.34C906,-609.17 890.42,-609 875.89,-608.83"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="876.05,-605.34 866.01,-608.72 875.97,-612.34 876.05,-605.34"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1058.64,-580.27 925.62,-580.27 925.62,-556 1058.64,-556 1058.64,-580.27"/>
+<text xml:space="preserve" text-anchor="middle" x="992.13" y="-564.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0000ff" d="M935.57,-580.68C916.57,-584.97 895.2,-589.8 875.74,-594.19"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="875,-590.77 866.02,-596.39 876.54,-597.6 875,-590.77"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M625.34,-268.7C543.03,-304.55 311.1,-406.05 278.79,-425.13 257.16,-437.91 234.49,-455.21 218.17,-468.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.02,-465.69 210.53,-474.74 220.47,-471.09 216.02,-465.69"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M650.48,-268.7C641.14,-298.29 614.3,-373.35 569.58,-420.13 567.15,-422.67 564.42,-425.04 561.54,-427.23"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="559.62,-424.3 553.24,-432.76 563.5,-430.12 559.62,-424.3"/>
+</g>
+<!-- proc~validate_config -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node19" class="node">
+<title>proc~validate_config</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node19"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="406.19,-580.27 313.67,-580.27 313.67,-556 406.19,-556 406.19,-580.27"/>
+<text xml:space="preserve" text-anchor="middle" x="359.93" y="-564.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;module~rdb_coriolis_adv -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge11" class="edge">
+<title>proc~validate_config&#45;&gt;module~rdb_coriolis_adv</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M313.21,-555.55C301.74,-551.79 289.63,-547.27 278.79,-542.13 258.31,-532.42 236.86,-518.53 220.77,-507.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="222.91,-504.5 212.73,-501.54 218.84,-510.2 222.91,-504.5"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1442.88,-314.13C1432.36,-314.13 1420.46,-314.13 1408.64,-314.13"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="1408.9,-310.64 1398.9,-314.14 1408.9,-317.64 1408.9,-310.64"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1443.48,-301.6C1397.78,-285.38 1314.35,-257.19 1241.16,-240.13 1100.95,-207.46 1048.13,-257.91 921.12,-190.13 900.31,-179.03 906.73,-160.6 885.12,-151.13 826.38,-125.42 798.69,-123.47 740.85,-151.13 705.34,-168.12 679.97,-208.08 666.73,-233.52"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="663.65,-231.86 662.34,-242.38 669.92,-234.97 663.65,-231.86"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1125.2,-323.55C1077.38,-310.19 1005.99,-291.36 993.13,-294.13"/>
+</g>
+<!-- module~rdb_ocean_balance&#45;&gt;module~rdb_barotropic_coupling -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_balance&#45;&gt;module~rdb_barotropic_coupling</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M778.24,-24.73C747.09,-35.41 699.27,-49.42 656.22,-52.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M654.22,-52.13C507.75,-61.38 404.3,-241.01 371.78,-305.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="368.66,-303.82 367.37,-314.34 374.94,-306.92 368.66,-303.82"/>
+</g>
+<!-- module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M761.01,-24.64C753.61,-28.1 746.58,-32.52 740.85,-38.13 685.18,-92.7 665.41,-188.04 659,-232.3"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="655.55,-231.72 657.7,-242.09 662.49,-232.64 655.55,-231.72"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1099.04,-287.38C1066.49,-285.96 1027.48,-286.71 993.13,-294.13"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge55" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M1113.94,-281.59C1096.66,-277.66 1077.4,-273.29 1059.44,-269.2"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="1060.45,-265.84 1049.92,-267.04 1058.9,-272.67 1060.45,-265.84"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M943.46,-266.75C925.34,-270.94 904.41,-275.07 885.12,-277.13 821.37,-283.97 804.5,-284.91 740.85,-277.13 730.59,-275.88 719.78,-273.8 709.44,-271.43"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="710.47,-268.08 699.93,-269.11 708.82,-274.88 710.47,-268.08"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="885.12,-348.27 740.85,-348.27 740.85,-324 885.12,-324 885.12,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge57" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M950.08,-266.73C940.3,-270.45 930.09,-274.93 921.12,-280.13 903.1,-290.58 903.17,-299.74 885.12,-310.13 879.14,-313.58 872.62,-316.71 866.03,-319.5"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="865.1,-316.1 857.1,-323.05 867.69,-322.61 865.1,-316.1"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M772.95,-323.6C762.34,-319.73 750.99,-315.15 740.85,-310.13 720.54,-300.09 699.03,-286.32 682.77,-275.2"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="684.84,-272.38 674.63,-269.54 680.85,-278.12 684.84,-272.38"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M763.7,-104.76C755.55,-108.25 747.57,-112.64 740.85,-118.13 702.65,-149.37 677.04,-202.67 664.72,-233.08"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="661.57,-231.52 661.2,-242.11 668.09,-234.06 661.57,-231.52"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_barotropic_coupling -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_barotropic_coupling</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M947.74,-123.64C938.55,-120.02 929.2,-115.55 921.12,-110.13 901.53,-97 905.31,-83.33 885.12,-71.13 857.11,-54.22 846.63,-49.92 813.99,-52.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M811.99,-52.13C742.91,-56.82 722.76,-33.03 656.22,-52.13"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M811.99,-52.13C779.34,-54.35 765.85,-50.02 740.85,-71.13 690.34,-113.8 668.45,-192.98 660.32,-232.47"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="656.92,-231.61 658.48,-242.1 663.8,-232.93 656.92,-231.61"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M942.48,-123.55C934.76,-120.07 927.3,-115.68 921.12,-110.13 894.49,-86.24 911.81,-61.96 885.12,-38.13 881.59,-34.98 877.64,-32.2 873.47,-29.75"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="875.26,-26.73 864.76,-25.3 872.07,-32.97 875.26,-26.73"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge60" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M941.79,-123.88C921.3,-118.79 897.3,-112.83 875.67,-107.46"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="876.62,-104.09 866.07,-105.07 874.94,-110.88 876.62,-104.09"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node28" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node28"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="882.5,-268.27 743.48,-268.27 743.48,-244 882.5,-244 882.5,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" d="M743.21,-256.13C734.25,-256.13 725.14,-256.13 716.34,-256.13"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="716.51,-252.64 706.51,-256.14 716.51,-259.64 716.51,-252.64"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node29" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node29"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="878,-226.27 747.98,-226.27 747.98,-202 878,-202 878,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" d="M765.25,-226.74C749.08,-231.1 730.76,-236.04 713.82,-240.6"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="713.12,-237.17 704.38,-243.15 714.95,-243.92 713.12,-237.17"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_node30" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ocean_porous~~UsedByGraph_node30"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="877.25,-184.27 748.73,-184.27 748.73,-160 877.25,-160 877.25,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.99" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_porous~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff00cb" d="M761.38,-184.66C754.33,-187.09 747.3,-189.91 740.85,-193.13 717.76,-204.67 694.45,-222.6 678.15,-236.38"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="676.29,-233.37 671.01,-242.55 680.87,-238.66 676.29,-233.37"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_porousUsedByGraph = svgPanZoom('#modulerdb_ocean_porousUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-porous_eta_arith"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>POROUS_ETA_ARITH</strong></td>
+<td> =</td>
+                <td>2</td>
+            <td>
+                <p>Arithmetic mean of the two adjacent interface heights.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-porous_eta_harm"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>POROUS_ETA_HARM</strong></td>
+<td> =</td>
+                <td>3</td>
+            <td>
+                <p>Harmonic mean of the two adjacent interface heights.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-porous_eta_max"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>POROUS_ETA_MAX</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p>Higher (shallower) of the two adjacent interface heights: the default and the LEAST
+blocking of the four rules (<code>w</code> is monotone increasing in the interface height, so raising
+both interfaces raises the layer-averaged open fraction).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-porous_eta_min"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>POROUS_ETA_MIN</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                <p>Lower (deeper) of the two adjacent interface heights: the MOST blocking rule, by the same
+monotonicity.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-porous_source_file"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>POROUS_SOURCE_FILE</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                <p>Offline subgrid-bathymetry file (MOM6 <code>topog_edge.nc</code>).  Not implemented; fails loud at
+configure.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-porous_source_resolved"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>POROUS_SOURCE_RESOLVED</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p>Along-face min/max/mean of the RESOLVED bathymetry (three samples: the two face corners +
+the face midpoint).  A proxy for true subgrid statistics (see the module caveat).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-parse_porous_eta_interp"></span> <h3>public pure function <a href='../proc/parse_porous_eta_interp.html'>parse_porous_eta_interp</a>(name) result(interp)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Map <code>[ocean.porous] eta_interp</code> onto <code>POROUS_ETA_*</code>.  An unrecognised string returns -1 so
+the caller can fail loud.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-name~69"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>name</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-parse_porous_source"></span> <h3>public pure function <a href='../proc/parse_porous_source.html'>parse_porous_source</a>(name) result(src)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Map <code>[ocean.porous] source</code> onto <code>POROUS_SOURCE_*</code>.  An unrecognised string returns -1 so
+the caller can fail loud.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-name~68"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>name</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_cum_area"></span> <h3>public pure function <a href='../proc/porous_cum_area.html'>porous_cum_area</a>(d_min, d_max, d_avg, eta) result(area)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Cumulative open area of a face from the deepest along-face point up to interface height
+<code>eta</code>, per unit face length (m; the vertical integral of <code>porous_open_width</code>).
+Layer-averaged open fractions are differences of this function divided by the layer
+thickness, exact (no quadrature error) because <code>d(area)/d(eta) = porous_open_width(eta)</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d_min~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d_min</strong></td>
+            <td>
+<p>Deepest along-face topographic height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d_max~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d_max</strong></td>
+            <td>
+<p>Shallowest along-face topographic height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d_avg~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d_avg</strong></td>
+            <td>
+<p>Mean along-face topographic height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eta~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eta</strong></td>
+            <td>
+<p>Interface height at the face (m, positive up).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>real(kind=wp)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_eta_face"></span> <h3>public pure function <a href='../proc/porous_eta_face.html'>porous_eta_face</a>(z_a, z_b, interp) result(eta)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Interface height at a velocity point from the two adjacent cell-centre interface heights
+(MOM6 <code>PORBAR_ETA_INTERP</code> options).  <code>POROUS_ETA_MAX</code> (the higher, i.e. shallower,
+interface) is the default and the LEAST blocking: the open width <code>w</code> is monotone
+increasing in the interface height, so the larger height leaves the most of the face
+open.  <code>POROUS_ETA_MIN</code> is the most blocking.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_a"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_a</strong></td>
+            <td>
+<p>Interface height in the first adjacent cell (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_b"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_b</strong></td>
+            <td>
+<p>Interface height in the second adjacent cell (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-interp~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>interp</strong></td>
+            <td>
+<p>One of the <code>POROUS_ETA_*</code> enum values.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>real(kind=wp)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_open_width"></span> <h3>public pure function <a href='../proc/porous_open_width.html'>porous_open_width</a>(d_min, d_max, d_avg, eta) result(w)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Open WIDTH fraction of a face at interface height <code>eta</code> (dimensionless, in <code>[0, 1]</code>).
+Zero when the interface is at or below the deepest along-face point, one when above the
+shallowest.  A degenerate face (<code>d_max &lt;= d_min</code>, a flat along-face seafloor) reduces to
+the binary open/closed step, so the fit never divides by zero.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d_min"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d_min</strong></td>
+            <td>
+<p>Deepest along-face topographic height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d_max"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d_max</strong></td>
+            <td>
+<p>Shallowest along-face topographic height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d_avg"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d_avg</strong></td>
+            <td>
+<p>Mean along-face topographic height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eta~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eta</strong></td>
+            <td>
+<p>Interface height at the face (m, positive up).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>real(kind=wp)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_stats_are_ordered"></span> <h3>public pure function <a href='../proc/porous_stats_are_ordered.html'>porous_stats_are_ordered</a>(n1, n2, dmin, dmax, davg) result(ok)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>.true.</code> iff every face satisfies <code>d_min &lt;= d_avg &lt;= d_max</code>, the invariant the whole fit
+rests on (<code>m = (d_avg-d_min)/(d_max-d_min)</code> must lie in <code>[0,1]</code>).</p><a href="../proc/porous_stats_are_ordered.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n1~27"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n1</strong></td>
+            <td>
+<p>Face-array extents.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2~35"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2</strong></td>
+            <td>
+<p>Face-array extents.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmin~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmin</strong>(n1,n2)</td>
+            <td>
+<p>Along-face deepest / shallowest / mean height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmax~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmax</strong>(n1,n2)</td>
+            <td>
+<p>Along-face deepest / shallowest / mean height (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-davg"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>davg</strong>(n1,n2)</td>
+            <td>
+<p>Along-face deepest / shallowest / mean height (m, positive up).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-clamp_fraction"></span> <h3>private pure function <a href='../proc/clamp_fraction.html'>clamp_fraction</a>(x) result(f)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Clamp an open-area fraction into <code>[0,1]</code>, NaN-safely.</p><a href="../proc/clamp_fraction.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x~42"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>real(kind=wp)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-corner_is_wet"></span> <h3>private pure function <a href='../proc/corner_is_wet.html'>corner_is_wet</a>(w1, w2, w3, w4) result(ok)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>.true.</code> iff all four cells contributing to a corner sample are wet.  The masks are real
+0/1 (<code>ocean_metrics_t%wet_T</code>), so the test is a mid-point comparison, not an equality.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w1~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w1</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w2~14"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w2</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w3~14"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w3</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w4~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w4</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-closed_faces_update_bt_widths"></span> <h3>public pure subroutine <a href='../proc/closed_faces_update_bt_widths.html'>closed_faces_update_bt_widths</a>(nx, ny, nz, use_por, dy_cu, dx_cv, h_layer, por_u, por_v, open_u, open_v, dy_cu_bt, dx_cv_bt)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Refresh the BAROTROPIC face widths from the LIVE layer thicknesses when
+<code>[vcoord] zfixed_closed_faces</code> is on.</p><a href="../proc/closed_faces_update_bt_widths.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~615"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~615"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~421"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_por~4"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_por</strong></td>
+            <td>
+<p>Porous barriers also active.  <code>.false.</code> =&gt; <code>por_u</code>/<code>por_v</code> are never indexed, and the
+caller must hand over a full-size, device-present stand-in rather than the <code>(1,1,1)</code>
+porous placeholder: nvfortran builds the <code>do concurrent</code> data clause from the LOOP
+BOUNDS, not from the descriptor, so a placeholder aborts under <code>mem:separate</code>
+(&ldquo;variable in data clause is partially present&rdquo;) even though the branch that indexes
+it is never taken.  <code>ocean_porous_refresh</code> passes <code>open_u</code>/<code>open_v</code> themselves (right
+shape, already mapped, <code>intent(in)</code> on both dummies so the double association is not
+aliasing).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dy_cu~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dy_cu</strong>(nx+1,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dx_cv~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dx_cv</strong>(nx,ny+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_layer~124"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_layer</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-por_u~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>por_u</strong>(nx+1,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-por_v~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>por_v</strong>(nx,ny+1,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-open_u~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>open_u</strong>(nx+1,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-open_v~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>open_v</strong>(nx,ny+1,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dy_cu_bt~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dy_cu_bt</strong>(nx+1,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dx_cv_bt~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dx_cv_bt</strong>(nx,ny+1)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_fill_stats_resolved"></span> <h3>public pure subroutine <a href='../proc/porous_fill_stats_resolved.html'>porous_fill_stats_resolved</a>(nx, ny, b, wet_t, dmin_u, dmax_u, davg_u, dmin_v, dmax_v, davg_v)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fill the per-face <code>d_min</code> / <code>d_max</code> / <code>d_avg</code> from the RESOLVED bottom elevation, sampled
+at three points ALONG each face: the two end corners and the midpoint.  A corner sample is
+the mean of the four cells around it, the midpoint the mean of the two cells the face
+separates; all three are genuine points on the resolved seafloor along the face segment.</p><a href="../proc/porous_fill_stats_resolved.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~613"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+<p><code>grid%nx_total</code>, <code>grid%ny_total</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~613"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+<p><code>grid%nx_total</code>, <code>grid%ny_total</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~58"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+<p>Bottom elevation at cell centres (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet_t~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet_t</strong>(nx,ny)</td>
+            <td>
+<p>T-cell wet (1) / land (0) mask (<code>ocean_metrics_t%wet_T</code>).
+All-ones on a run with no land, where every corner sample is
+kept and the statistic is the un-gated one.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmin_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmin_u</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmax_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmax_u</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-davg_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>davg_u</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmin_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmin_v</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmax_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmax_v</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-davg_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>davg_v</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_narrow_3d"></span> <h3>public pure subroutine <a href='../proc/porous_narrow_3d.html'>porous_narrow_3d</a>(n1, n2, nz, por, arr)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Multiply a face-staggered per-layer field by the open-area fraction: <code>arr &lt;- arr * por</code>.</p><a href="../proc/porous_narrow_3d.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n1~28"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n1</strong></td>
+            <td>
+<p>Face-array extents (<code>nx+1, ny, nz</code> for u; <code>nx, ny+1, nz</code> for v).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2~36"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2</strong></td>
+            <td>
+<p>Face-array extents (<code>nx+1, ny, nz</code> for u; <code>nx, ny+1, nz</code> for v).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~419"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+<p>Face-array extents (<code>nx+1, ny, nz</code> for u; <code>nx, ny+1, nz</code> for v).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-por~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>por</strong>(n1,n2,nz)</td>
+            <td>
+<p>Layer-averaged open-area fraction (nondim, <code>[0,1]</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-arr~15"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>arr</strong>(n1,n2,nz)</td>
+            <td>
+<p>Face-staggered field to narrow (a mass transport).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-porous_update_face_areas"></span> <h3>public pure subroutine <a href='../proc/porous_update_face_areas.html'>porous_update_face_areas</a>(nx, ny, nz, interp, mask_depth, b, h_layer, dmin_u, dmax_u, davg_u, dmin_v, dmax_v, davg_v, dy_cu, dx_cv, por_u, por_v, dy_cu_bt, dx_cv_bt)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Recompute the layer-averaged open-area fractions from the CURRENT layer thicknesses.
+Interface-height dependent, so this runs once per RK2 stage on the device.</p><a href="../proc/porous_update_face_areas.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~614"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+<p><code>grid%nx_total</code>, <code>grid%ny_total</code>, number of layers.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~614"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+<p><code>grid%nx_total</code>, <code>grid%ny_total</code>, number of layers.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~420"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+<p><code>grid%nx_total</code>, <code>grid%ny_total</code>, number of layers.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-interp~3"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>interp</strong></td>
+            <td>
+<p>Interface-at-velocity-point rule, a <code>POROUS_ETA_*</code> value.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mask_depth"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mask_depth</strong></td>
+            <td>
+<p>Gate height (m, positive up, <code>&lt;= 0</code>): faces with
+<code>d_avg &gt;= mask_depth</code> stay fully open.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~59"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+<p>Bottom elevation at cell centres (m, positive up).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_layer~123"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_layer</strong>(nx,ny,nz)</td>
+            <td>
+<p>Layer thicknesses (m), <code>k=1</code> the bed layer.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmin_u~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmin_u</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmax_u~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmax_u</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-davg_u~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>davg_u</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmin_v~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmin_v</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dmax_v~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dmax_v</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-davg_v~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>davg_v</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face along-face deepest / shallowest / mean height (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dy_cu~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dy_cu</strong>(nx+1,ny)</td>
+            <td>
+<p>Un-narrowed open u-face width for transport (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dx_cv~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dx_cv</strong>(nx,ny+1)</td>
+            <td>
+<p>Un-narrowed open v-face width for transport (m).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-por_u~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>por_u</strong>(nx+1,ny,nz)</td>
+            <td>
+<p>u-face layer-averaged open-area fraction (nondim, <code>[0,1]</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-por_v~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>por_v</strong>(nx,ny+1,nz)</td>
+            <td>
+<p>v-face layer-averaged open-area fraction (nondim, <code>[0,1]</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dy_cu_bt~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dy_cu_bt</strong>(nx+1,ny)</td>
+            <td>
+<p>u-face width the BAROTROPIC substep transports on (m):
+<code>dy_cu</code> scaled by the COLUMN-INTEGRATED open fraction.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dx_cv_bt~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dx_cv_bt</strong>(nx,ny+1)</td>
+            <td>
+<p>v-face twin (m).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

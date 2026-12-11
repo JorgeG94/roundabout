@@ -1,0 +1,1475 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_massless &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_massless
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for modules and submodules.">92 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_massless.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_massless.f90.html'>rdb_massless.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_massless</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_massless.html#variable-nzl">NZL</a>
+            <a class="list-group-item" href="../module/rdb_massless.html#variable-nzli">NZLI</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_massless.html#proc-massless_build_maps">massless_build_maps</a>
+            <a class="list-group-item" href="../module/rdb_massless.html#proc-massless_interp_back">massless_interp_back</a>
+            <a class="list-group-item" href="../module/rdb_massless.html#proc-massless_merge_fields">massless_merge_fields</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Pure column helpers that merge vanished (sub-<code>H_VANISHED</code>) layers into a
+&ldquo;massive&rdquo; grid (<code>nzc &lt;= nz</code>) so the column solver never divides by a
+vanished thickness: thickness-weighted means onto the merged grid, plus
+the inverse interpolation of an interface quantity back to the original
+interfaces. Reference: Jackson, Hallberg &amp; Legg (2008), JPO 38, 1033.</p>
+<p>ORDERING (load-bearing): LOCAL SURFACE-DOWN indices — local <code>k=1</code> =
+surface, <code>k=nz</code> = bed; interfaces <code>K=1</code> (surface) &hellip; <code>K=nz+1</code> (bed).
+The consumer does the global(bed-up) &lt;-&gt; local(surface-down) flip; the
+helper never sees global indices.</p>
+<p>MERGE DIRECTION (do not invent a symmetric rule): walking surface-down, a
+merged layer opens only when the current cluster already has mass AND the
+incoming layer is massive (&gt; h_min). So a vanished layer folds into the
+preceding (surfaceward) massive layer; a leading surface run folds into
+the first massive layer beneath; a trailing bed run folds into the last
+massive layer above.</p>
+<p>GPU NOTE: <code>!$acc routine seq</code>, callable cross-module from the kappa-shear <code>do concurrent</code>
+column kernel.  NVHPC will NOT inline across the module boundary, but these run once per
+column per compute (thermo cadence), so the call cost is acceptable.  All arrays are
+fixed-size <code>NZ_STACK_MAX</code>(+1) explicit-shape locals (no descriptor walk, no alloc).</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_massless~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_masslessUsesGraph" width="310pt" height="32pt"
+ viewBox="0.00 0.00 310.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_massless~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>module~~rdb_massless~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 305.56,-28.27 305.56,4 -4,4"/>
+<!-- module~rdb_massless -->
+<g id="module~~rdb_massless~~UsesGraph_node1" class="node">
+<title>module~rdb_massless</title>
+<polygon fill="none" stroke="black" points="301.56,-24.27 218.79,-24.27 218.79,0 301.56,0 301.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="260.17" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_massless</text>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_massless~~UsesGraph_node2" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_massless~~UsesGraph_node2"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="182.79,-24.27 97.02,-24.27 97.02,0 182.79,0 182.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_massless&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_massless~~UsesGraph_edge1" class="edge">
+<title>module~rdb_massless&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M218.47,-12.13C210.66,-12.13 202.37,-12.13 194.23,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.4,-8.64 184.4,-12.14 194.4,-15.64 194.4,-8.64"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_massless~~UsesGraph_node3" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-24.27 0,-24.27 0,0 61.02,0 61.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_massless~~UsesGraph_edge2" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M96.77,-12.13C88.79,-12.13 80.46,-12.13 72.52,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="72.77,-8.64 62.77,-12.14 72.77,-15.64 72.77,-8.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_massless~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_masslessUsedByGraph" width="641pt" height="274pt"
+ viewBox="0.00 0.00 641.00 274.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_massless~~UsedByGraph" class="graph" transform="scale(0.443001 0.443001) rotate(0) translate(4 614.12)">
+<title>module~~rdb_massless~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-614.12 1442.95,-614.12 1442.95,4 -4,4"/>
+<!-- module~rdb_massless -->
+<g id="module~~rdb_massless~~UsedByGraph_node1" class="node">
+<title>module~rdb_massless</title>
+<polygon fill="none" stroke="black" points="82.77,-197.27 0,-197.27 0,-173 82.77,-173 82.77,-197.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.38" y="-181.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_massless</text>
+</g>
+<!-- module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_massless~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_kappa_shear</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_kappa_shear.html" xlink:title="rdb_ocean_kappa_shear">
+<polygon fill="#337ab7" stroke="#337ab7" points="260.04,-197.27 118.77,-197.27 118.77,-173 260.04,-173 260.04,-197.27"/>
+<text xml:space="preserve" text-anchor="middle" x="189.4" y="-181.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_kappa_shear</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_kappa_shear&#45;&gt;module~rdb_massless -->
+<g id="module~~rdb_massless~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_kappa_shear&#45;&gt;module~rdb_massless</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M118.39,-185.13C110.32,-185.13 102.2,-185.13 94.43,-185.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="94.47,-181.64 84.47,-185.14 94.47,-188.64 94.47,-181.64"/>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_massless~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="388.56,-217.27 296.04,-217.27 296.04,-193 388.56,-193 388.56,-217.27"/>
+<text xml:space="preserve" text-anchor="middle" x="342.3" y="-201.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_massless~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_kappa_shear</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M295.62,-199.08C287.98,-198.07 279.87,-196.99 271.66,-195.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="272.31,-192.46 261.94,-194.62 271.4,-199.4 272.31,-192.46"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_node4" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node4"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="523.83,-177.27 424.56,-177.27 424.56,-153 523.83,-153 523.83,-177.27"/>
+<text xml:space="preserve" text-anchor="middle" x="474.19" y="-161.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_massless~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_kappa_shear</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.26,-168.6C382.32,-171.56 321.04,-175.9 271.74,-179.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="271.68,-175.88 261.96,-180.07 272.18,-182.86 271.68,-175.88"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_massless~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M432.45,-177.68C420.48,-181.37 407.23,-185.45 394.69,-189.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="393.87,-185.9 385.35,-192.19 395.93,-192.59 393.87,-185.9"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_massless~~UsedByGraph_node5" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node5"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1310.8,-295.27 1244.53,-295.27 1244.53,-271 1310.8,-271 1310.8,-295.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1277.67" y="-279.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_massless~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M988.13,-361.13C882.61,-399.14 967.82,-517.79 882.12,-590.13 857.48,-610.93 844.27,-611.47 812.11,-609.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M810.11,-609.13C635.35,-596.45 631.53,-480.26 475.19,-401.13"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1244.25,-292.99C1191.4,-308.83 1083.2,-340.28 990.13,-361.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M988.13,-361.13C907.28,-390.25 897.61,-289.76 812.11,-281.13"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_massless~~UsedByGraph_node7" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node7"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1046.26,-295.27 931.99,-295.27 931.99,-271 1046.26,-271 1046.26,-295.27"/>
+<text xml:space="preserve" text-anchor="middle" x="989.13" y="-279.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_massless~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M1244.08,-283.13C1199.04,-283.13 1116.7,-283.13 1057.99,-283.13"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="1058.09,-279.64 1048.09,-283.14 1058.09,-286.64 1058.09,-279.64"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_massless~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1205.91,-179.27 1096.14,-179.27 1096.14,-155 1205.91,-155 1205.91,-179.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1151.02" y="-163.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_massless~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00cbff" stroke-dasharray="5,2" d="M1263.33,-270.72C1241.87,-250.75 1199.48,-211.3 1173.65,-187.26"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="1176.08,-184.74 1166.38,-180.49 1171.31,-189.87 1176.08,-184.74"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_massless~~UsedByGraph_node6" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node6"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1313.43,-216.27 1241.91,-216.27 1241.91,-192 1313.43,-192 1313.43,-216.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1277.67" y="-200.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1257.11,-216.74C1220.33,-239.6 1137.59,-287.12 1060.14,-304.13 998.49,-317.68 980.88,-310.86 918.12,-304.13 870.18,-298.99 860.01,-286.62 812.11,-281.13"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_massless~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00cbff" stroke-dasharray="5,2" d="M1241.62,-193.73C1230.26,-190.36 1217.39,-186.54 1205.02,-182.87"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="1206.37,-179.62 1195.79,-180.13 1204.38,-186.33 1206.37,-179.62"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M931.66,-285.43C897.04,-286.11 851.88,-285.69 812.11,-281.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M810.11,-281.13C731.89,-272.17 709.97,-297.53 632.96,-281.13"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_massless~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1438.95,-216.27 1349.43,-216.27 1349.43,-192 1438.95,-192 1438.95,-216.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1394.19" y="-200.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_massless~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1385.18,-216.54C1371.89,-236.52 1343.73,-276.39 1313.43,-304.13 1121.1,-480.29 1072.14,-589.06 812.11,-609.13"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_massless~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M1349.24,-204.13C1341.36,-204.13 1333.12,-204.13 1325.17,-204.13"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1325.31,-200.64 1315.31,-204.14 1325.31,-207.64 1325.31,-200.64"/>
+</g>
+<!-- module~rdb_ocean_balance -->
+<g id="module~~rdb_massless~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_balance</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_balance.html" xlink:title="rdb_ocean_balance">
+<polygon fill="#337ab7" stroke="#337ab7" points="1047.01,-55.27 931.24,-55.27 931.24,-31 1047.01,-31 1047.01,-55.27"/>
+<text xml:space="preserve" text-anchor="middle" x="989.13" y="-39.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_massless~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1276.67,-127.14C1224.12,-109.59 1207.38,-129.18 1152.02,-127.14"/>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1150.02,-127.14C1101.27,-125.33 1104.04,-85.41 1060.14,-64.14 1056.89,-62.56 1053.49,-61.07 1050.02,-59.67"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="1051.49,-56.49 1040.89,-56.28 1049.05,-63.05 1051.49,-56.49"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_massless~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1060.14,-139.27 918.12,-139.27 918.12,-115 1060.14,-115 1060.14,-139.27"/>
+<text xml:space="preserve" text-anchor="middle" x="989.13" y="-123.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_massless~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1150.02,-127.14C1124.65,-126.2 1096.98,-125.93 1071.91,-125.97"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1072.1,-122.47 1062.11,-126.01 1072.12,-129.47 1072.1,-122.47"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_massless~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="870.87,-215.27 751.35,-215.27 751.35,-191 870.87,-191 870.87,-215.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-199.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_massless~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1150.02,-127.14C1109.03,-125.62 1100.14,-139.03 1060.14,-148.13 999.57,-161.93 930.57,-177.19 880.75,-188.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="880.28,-184.65 871.26,-190.21 881.78,-191.49 880.28,-184.65"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_massless~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00cbff" stroke-dasharray="5,2" d="M1276.67,-127.14C1260.28,-121.66 1219.38,-136.81 1188.87,-150"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="1187.69,-146.7 1179.95,-153.94 1190.52,-153.1 1187.69,-146.7"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_massless~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1047.39,-97.27 930.87,-97.27 930.87,-73 1047.39,-73 1047.39,-97.27"/>
+<text xml:space="preserve" text-anchor="middle" x="989.13" y="-81.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_massless~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1150.02,-127.14C1139.33,-126.74 1086.81,-112.54 1044.84,-100.77"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1045.91,-97.43 1035.33,-98.09 1044.01,-104.17 1045.91,-97.43"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_massless~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1201.03,-76.27 1101.01,-76.27 1101.01,-52 1201.03,-52 1201.03,-76.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1151.02" y="-60.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_massless~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1380.05,-191.72C1360.02,-173.67 1319.8,-140.87 1278.67,-127.14"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1276.67,-127.14C1242.66,-115.78 1206.35,-96.52 1181.75,-82.28"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1183.66,-79.34 1173.26,-77.29 1180.11,-85.38 1183.66,-79.34"/>
+</g>
+<!-- module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M940.49,-55.71C932.89,-58.2 925.21,-61.02 918.12,-64.14 867.94,-86.17 866.37,-119.44 812.11,-127.14"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M918,-122.63C885.62,-121.7 846.75,-122.22 812.11,-127.14"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_massless~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M959.06,-139.68C929.76,-152.34 884.33,-171.95 851.74,-186.02"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="850.4,-182.79 842.61,-189.97 853.18,-189.22 850.4,-182.79"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M774.23,-215.71C763.2,-219.77 751.07,-224.45 740.1,-229.13 691.43,-249.93 684.73,-292.16 632.96,-281.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M630.96,-281.13C571.49,-268.47 518.51,-216.08 492.38,-186.22"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="495.29,-184.24 486.14,-178.9 489.97,-188.78 495.29,-184.24"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_massless~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="704.1,-206.27 559.83,-206.27 559.83,-182 704.1,-182 704.1,-206.27"/>
+<text xml:space="preserve" text-anchor="middle" x="631.96" y="-190.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_massless~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M751.12,-200.14C739.76,-199.56 727.66,-198.95 715.7,-198.34"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="715.99,-194.85 705.82,-197.84 715.63,-201.84 715.99,-194.85"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M563.55,-181.58C554.08,-179.82 544.4,-178.02 535.08,-176.28"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="535.9,-172.88 525.42,-174.49 534.61,-179.76 535.9,-172.88"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_massless~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M988.13,-243.13C879.36,-271 847.62,-258.77 740.1,-291.13 709.58,-300.32 503.65,-415.49 475.19,-401.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M473.19,-401.13C402.95,-365.58 364.82,-272.35 350.29,-228.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="353.63,-227.48 347.26,-219.01 346.95,-229.6 353.63,-227.48"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1095.95,-164.45C1048.82,-161.69 978.73,-156.59 918.12,-148.13 870.55,-141.5 859.66,-120.39 812.11,-127.14"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_massless~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M1140.56,-179.59C1125.46,-198.69 1094.15,-235.3 1060.14,-257.13 1054.96,-260.46 1049.29,-263.45 1043.49,-266.11"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="1042.24,-262.84 1034.39,-269.96 1044.96,-269.29 1042.24,-262.84"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_massless~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1099.87,-154.59C1084.47,-150.74 1067.34,-146.45 1051.29,-142.43"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1052.4,-139.1 1041.85,-140.07 1050.7,-145.9 1052.4,-139.1"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_massless~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1130.97,-179.62C1113.16,-190.93 1085.57,-207.55 1060.14,-219.13 1030.21,-232.77 1021.98,-234.9 990.13,-243.13"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M988.13,-243.13C964.27,-249.31 903.27,-232.79 859.78,-219.14"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="860.89,-215.82 850.3,-216.11 858.77,-222.49 860.89,-215.82"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_massless~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1119.7,-154.61C1111.75,-150.76 1103.37,-146.2 1096.14,-141.13 1077.85,-128.34 1079.38,-117.44 1060.14,-106.14 1057.7,-104.7 1055.15,-103.36 1052.54,-102.1"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1054.14,-98.98 1043.57,-98.25 1051.38,-105.41 1054.14,-98.98"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="683.1,-413.27 580.83,-413.27 580.83,-389 683.1,-389 683.1,-413.27"/>
+<text xml:space="preserve" text-anchor="middle" x="631.96" y="-397.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M988.13,-243.13C956.92,-251.21 946.36,-246.58 918.12,-262.13 899.11,-272.61 900.98,-284.39 882.12,-295.13 824.82,-327.79 800.51,-311.68 740.1,-338.13 711.9,-350.48 681.86,-368.63 660.79,-382.28"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="658.91,-379.33 652.48,-387.75 662.76,-385.18 658.91,-379.33"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M945.16,-97.77C909.78,-107.59 858.15,-120.6 812.11,-127.14"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1129.88,-51.58C1112.24,-41.37 1085.53,-27.77 1060.14,-22.13 998.52,-8.45 976.49,1.88 918.12,-22.13 856.79,-47.37 877.71,-117.4 812.11,-127.14"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M810.11,-127.14C714.27,-140.75 602.44,-152.64 535.3,-159.34"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="535.23,-155.83 525.62,-160.31 535.92,-162.8 535.23,-155.83"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_massless~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1100.75,-57.66C1087.42,-55.91 1072.76,-53.99 1058.59,-52.13"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="1059.24,-48.68 1048.87,-50.85 1058.33,-55.62 1059.24,-48.68"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_massless~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1100.75,-70.61C1087.5,-72.35 1072.92,-74.26 1058.82,-76.11"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1058.61,-72.61 1049.15,-77.38 1059.52,-79.55 1058.61,-72.61"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_massless~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M580.6,-412.25C548.71,-416.69 507.55,-417.45 475.19,-401.13"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M622.59,-388.77C609.23,-369.03 582.32,-329.15 559.83,-295.13 534.9,-257.42 506.27,-213.27 489.52,-187.34"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="492.49,-185.5 484.13,-178.99 486.61,-189.29 492.49,-185.5"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_massless~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="701.47,-108.27 562.45,-108.27 562.45,-84 701.47,-84 701.47,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="631.96" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" d="M594.08,-108.67C582.96,-112.7 570.8,-117.36 559.83,-122.14 542.52,-129.67 523.75,-139.07 508.3,-147.16"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="506.72,-144.03 499.52,-151.8 510,-150.22 506.72,-144.03"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_massless~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="696.97,-66.27 566.95,-66.27 566.95,-42 696.97,-42 696.97,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="631.96" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" d="M577.19,-66.64C571.13,-69.02 565.2,-71.83 559.83,-75.14 530.94,-92.91 505.45,-123.06 490.18,-143.52"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="487.46,-141.31 484.43,-151.46 493.13,-145.42 487.46,-141.31"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_massless~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="696.22,-24.27 567.7,-24.27 567.7,0 696.22,0 696.22,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="631.96" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_massless~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" d="M574.37,-24.65C569.21,-27.01 564.26,-29.81 559.83,-33.13 521.77,-61.7 496.23,-112.8 483.85,-142.34"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="480.67,-140.87 480.19,-151.46 487.16,-143.48 480.67,-140.87"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_massless~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="871.24,-371.27 750.97,-371.27 750.97,-347 871.24,-347 871.24,-371.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-355.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" d="M756.96,-371.74C737.27,-376.41 714.78,-381.74 694.41,-386.57"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="693.74,-383.13 684.82,-388.84 695.35,-389.94 693.74,-383.13"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_massless~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="870.12,-581.27 752.1,-581.27 752.1,-557 870.12,-557 870.12,-581.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-565.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" d="M751.68,-556.81C747.44,-554.41 743.51,-551.55 740.1,-548.13 700.47,-508.42 742.54,-468 704.1,-427.13 700.86,-423.69 697.12,-420.69 693.09,-418.1"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="695.04,-415.17 684.58,-413.45 691.68,-421.32 695.04,-415.17"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_massless~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="880.62,-539.27 741.6,-539.27 741.6,-515 880.62,-515 880.62,-539.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-523.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" d="M752.86,-514.64C748.26,-512.28 743.92,-509.47 740.1,-506.13 711.02,-480.77 732.42,-453.35 704.1,-427.13 700.83,-424.11 697.18,-421.42 693.3,-419.05"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="695.11,-416.05 684.63,-414.47 691.84,-422.24 695.11,-416.05"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_massless~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="875.37,-497.27 746.85,-497.27 746.85,-473 875.37,-473 875.37,-497.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-481.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" d="M757.61,-472.62C751.5,-470.23 745.52,-467.43 740.1,-464.13 720.48,-452.24 723.36,-439.61 704.1,-427.13 698.93,-423.78 693.26,-420.79 687.46,-418.13"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="688.92,-414.95 678.34,-414.29 686.2,-421.4 688.92,-414.95"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_massless~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="882.12,-455.27 740.1,-455.27 740.1,-431 882.12,-431 882.12,-455.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-439.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" d="M756.96,-430.53C737.27,-425.86 714.78,-420.53 694.41,-415.7"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="695.35,-412.33 684.82,-413.43 693.74,-419.14 695.35,-412.33"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_massless~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_massless~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="877.62,-413.27 744.6,-413.27 744.6,-389 877.62,-389 877.62,-413.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.11" y="-397.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_massless~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#6500ff" d="M744.15,-401.13C728,-401.13 710.78,-401.13 694.83,-401.13"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="694.99,-397.64 684.99,-401.14 694.99,-404.64 694.99,-397.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_masslessUsedByGraph = svgPanZoom('#modulerdb_masslessUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzl"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>NZL</strong></td>
+<td> =</td>
+                <td>NZ_STACK_MAX</td>
+            <td>
+                <p>Layer-array dimension (must match the consumer&rsquo;s NZL).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzli"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>NZLI</strong></td>
+<td> =</td>
+                <td>NZ_STACK_MAX+1</td>
+            <td>
+                <p>Interface-array dimension (= NZL + 1).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-massless_build_maps"></span> <h3>public pure subroutine <a href='../proc/massless_build_maps.html'>massless_build_maps</a>(h, nz, h_min, nzc, hc, kc, kf)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Build the merged massive-layer grid and the maps <code>kc</code>, <code>kf</code>.
+<code>kc(k)</code> (k=1..nz) = merged-layer index original layer <code>k</code> folds into;
+<code>kc(nz+1) = nzc+1</code> is the bed sentinel. <code>kf(K)</code> = fractional position
+of original interface <code>K</code> inside merged layer <code>kc(K)</code> (0 = coincides
+with a merged interface -&gt; pure lookup; (0,1) = interior -&gt; linear
+blend in <code>massless_interp_back</code>).
+Identity case (no layer &lt; h_min): <code>nzc==nz</code>, <code>kc(k)==k</code>, <code>kf(k)==0</code>,
+<code>hc==h</code> bit-for-bit.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(NZL)</td>
+            <td>
+<p>Local surface-down layer thicknesses (m), &gt;= 0.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~4"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_min"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_min</strong></td>
+            <td>
+<p>Merge threshold (H_VANISHED).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzc"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzc</strong></td>
+            <td>
+<p>Number of merged massive layers (&lt;= nz).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hc</strong>(NZL)</td>
+            <td>
+<p>Merged thicknesses (m), valid 1..nzc.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kc"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kc</strong>(NZLI)</td>
+            <td>
+<p>Layer/interface -&gt; merged index, valid 1..nz+1 (sentinel at nz+1).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kf"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kf</strong>(NZLI)</td>
+            <td>
+<p>Fractional interface weight, valid 1..nz+1.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-massless_interp_back"></span> <h3>public pure subroutine <a href='../proc/massless_interp_back.html'>massless_interp_back</a>(qc, kc, kf, nz, q)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Inverse map: interpolate an interface quantity <code>qc(1:nzc+1)</code> on the
+merged grid back to the original <code>nz+1</code> interfaces. <code>kf==0</code> takes a
+pure lookup; interior interfaces take the linear blend between merged
+interfaces <code>kc(K)</code> and <code>kc(K)+1</code> (in range since <code>kf&gt;0</code> only when
+<code>kc(K) &lt; nzc+1</code>). Identity case: <code>kf==0</code> everywhere -&gt; <code>q==qc</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qc</strong>(NZLI)</td>
+            <td>
+<p>Interface quantity on the merged grid (valid 1..nzc+1).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kc~3"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kc</strong>(NZLI)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kf~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kf</strong>(NZLI)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~6"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q</strong>(NZLI)</td>
+            <td>
+<p>Interface quantity on the original grid (filled 1..nz+1).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-massless_merge_fields"></span> <h3>public pure subroutine <a href='../proc/massless_merge_fields.html'>massless_merge_fields</a>(h, kc, nz, nzc, u, v, t, s, uc, vc, tc, sc)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Thickness-weighted merged means for u, v, T, S — the solver receives
+MEANS, not integrals, and must not re-divide. Accumulation runs in the
+same surface-down <code>k</code> order as <code>massless_build_maps</code> so the
+column-integral conservation holds to round-off.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kc~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kc</strong>(NZLI)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~5"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzc~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzc</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-t"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>t</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>s</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-uc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>uc</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vc</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tc</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sc</strong>(NZL)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

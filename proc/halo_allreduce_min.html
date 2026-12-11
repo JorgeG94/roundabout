@@ -1,0 +1,1106 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>halo_allreduce_min &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>halo_allreduce_min
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">11 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_halo.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_halo.f90.html'>rdb_halo.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_halo.html'>rdb_halo</a></li>
+            <li class="breadcrumb-item active" aria-current="page">halo_allreduce_min</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/halo_allreduce_min.html#variable-comm~4">comm</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/halo_allreduce_min.html#src">halo_allreduce_min</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine halo_allreduce_min(local_val, global_val)  
+</h2>
+    
+
+    <p>MPI_Allreduce with MPI_MIN for global timestep</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-local_val"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>local_val</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-global_val"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>global_val</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~halo_allreduce_min~~CallsGraph Pages: 1 -->
+<svg id="prochalo_allreduce_minCallsGraph" width="436pt" height="74pt"
+ viewBox="0.00 0.00 436.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~halo_allreduce_min~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>proc~~halo_allreduce_min~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 432.31,-70.27 432.31,4 -4,4"/>
+<!-- proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_node1" class="node">
+<title>proc~halo_allreduce_min</title>
+<polygon fill="none" stroke="black" points="115.02,-45.27 0,-45.27 0,-21 115.02,-21 115.02,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="57.51" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">halo_allreduce_min</text>
+</g>
+<!-- allreduce -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_node2" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="262.29,-66.27 201.27,-66.27 201.27,-42 262.29,-42 262.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="231.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_min&#45;&gt;allreduce -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_edge1" class="edge">
+<title>proc~halo_allreduce_min&#45;&gt;allreduce</title>
+<path fill="none" stroke="#ff0000" d="M115.4,-40.07C139.65,-43.03 167.42,-46.41 189.64,-49.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="189.18,-52.59 199.53,-50.33 190.02,-45.64 189.18,-52.59"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_node3" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~halo_allreduce_min~~CallsGraph_node3"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="312.54,-24.27 151.02,-24.27 151.02,0 312.54,0 312.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="231.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_min&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_edge2" class="edge">
+<title>proc~halo_allreduce_min&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#ff0000" d="M115.4,-26.2C123.14,-25.26 131.25,-24.27 139.42,-23.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="139.57,-26.78 149.07,-22.1 138.72,-19.83 139.57,-26.78"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_node4" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="428.31,-24.27 348.54,-24.27 348.54,0 428.31,0 428.31,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="388.43" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~halo_allreduce_min~~CallsGraph_edge3" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#00ffff" d="M312.82,-12.13C321.04,-12.13 329.22,-12.13 336.99,-12.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="336.9,-15.64 346.9,-12.14 336.9,-8.64 336.9,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~halo_allreduce_min~~CalledByGraph Pages: 1 -->
+<svg id="prochalo_allreduce_minCalledByGraph" width="641pt" height="195pt"
+ viewBox="0.00 0.00 641.00 195.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~halo_allreduce_min~~CalledByGraph" class="graph" transform="scale(0.440199 0.440199) rotate(0) translate(4 439.27)">
+<title>proc~~halo_allreduce_min~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-439.27 1452.16,-439.27 1452.16,4 -4,4"/>
+<!-- proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node1" class="node">
+<title>proc~halo_allreduce_min</title>
+<polygon fill="none" stroke="black" points="1448.16,-209.27 1333.14,-209.27 1333.14,-185 1448.16,-185 1448.16,-209.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1390.65" y="-193.53" font-family="Helvetica,sans-Serif" font-size="10.50">halo_allreduce_min</text>
+</g>
+<!-- proc~check_wetdry_open_edge_depth -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node2" class="node">
+<title>proc~check_wetdry_open_edge_depth</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node2"><a xlink:href="../proc/check_wetdry_open_edge_depth.html" xlink:title="check_wetdry_open_edge_depth">
+<polygon fill="#d9534f" stroke="#d9534f" points="1297.14,-230.27 1112.37,-230.27 1112.37,-206 1297.14,-206 1297.14,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_wetdry_open_edge_depth</text>
+</a>
+</g>
+</g>
+<!-- proc~check_wetdry_open_edge_depth&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge1" class="edge">
+<title>proc~check_wetdry_open_edge_depth&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1297.43,-207.67C1305.53,-206.74 1313.64,-205.82 1321.49,-204.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1321.75,-208.41 1331.29,-203.8 1320.95,-201.46 1321.75,-208.41"/>
+</g>
+<!-- proc~comm_min_i -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node3" class="node">
+<title>proc~comm_min_i</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node3"><a xlink:href="../proc/comm_min_i.html" xlink:title="comm_min_i">
+<polygon fill="#d9534f" stroke="#d9534f" points="1244.27,-66.27 1165.25,-66.27 1165.25,-42 1244.27,-42 1244.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_min_i</text>
+</a>
+</g>
+</g>
+<!-- proc~comm_min_i&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge2" class="edge">
+<title>proc~comm_min_i&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1244.49,-59.61C1261.68,-63.38 1281.51,-69.68 1297.14,-80.13 1333.84,-104.68 1362.69,-148.43 1377.87,-174.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1374.7,-176.42 1382.61,-183.46 1380.82,-173.02 1374.7,-176.42"/>
+</g>
+<!-- proc~configure_ocean_bt_split -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node4" class="node">
+<title>proc~configure_ocean_bt_split</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node4"><a xlink:href="../proc/configure_ocean_bt_split.html" xlink:title="configure_ocean_bt_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="1276.14,-188.27 1133.37,-188.27 1133.37,-164 1276.14,-164 1276.14,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_bt_split</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_bt_split&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge3" class="edge">
+<title>proc~configure_ocean_bt_split&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1276.59,-184.22C1291.43,-185.92 1307.04,-187.7 1321.76,-189.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1320.99,-192.82 1331.32,-190.47 1321.78,-185.86 1320.99,-192.82"/>
+</g>
+<!-- proc~configure_ocean_lateral -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node5" class="node">
+<title>proc~configure_ocean_lateral</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node5"><a xlink:href="../proc/configure_ocean_lateral.html" xlink:title="configure_ocean_lateral">
+<polygon fill="#d9534f" stroke="#d9534f" points="1067,-267.27 927.23,-267.27 927.23,-243 1067,-243 1067,-267.27"/>
+<text xml:space="preserve" text-anchor="middle" x="997.11" y="-251.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_lateral</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_lateral&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge4" class="edge">
+<title>proc~configure_ocean_lateral&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1067.46,-258.64C1128.75,-260.04 1220.13,-257.97 1297.14,-239.13 1318.28,-233.97 1340.53,-224.02 1357.92,-215.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1359.52,-218.22 1366.72,-210.45 1356.24,-212.03 1359.52,-218.22"/>
+</g>
+<!-- proc~engine_refresh_n_inner -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node6" class="node">
+<title>proc~engine_refresh_n_inner</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node6"><a xlink:href="../proc/engine_refresh_n_inner.html" xlink:title="engine_refresh_n_inner">
+<polygon fill="#d9534f" stroke="#d9534f" points="1272.39,-146.27 1137.12,-146.27 1137.12,-122 1272.39,-122 1272.39,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_refresh_n_inner</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_refresh_n_inner&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge5" class="edge">
+<title>proc~engine_refresh_n_inner&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1268.16,-146.71C1277.95,-149.19 1287.89,-152.01 1297.14,-155.13 1316.93,-161.83 1338.2,-171.31 1355.36,-179.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1353.58,-182.6 1364.1,-183.87 1356.66,-176.32 1353.58,-182.6"/>
+</g>
+<!-- proc~global_lower_median -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node7" class="node">
+<title>proc~global_lower_median</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node7"><a xlink:href="../proc/global_lower_median.html" xlink:title="global_lower_median">
+<polygon fill="#d9534f" stroke="#d9534f" points="1267.14,-424.27 1142.37,-424.27 1142.37,-400 1267.14,-400 1267.14,-424.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-408.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">global_lower_median</text>
+</a>
+</g>
+</g>
+<!-- proc~global_lower_median&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge6" class="edge">
+<title>proc~global_lower_median&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1253.03,-399.58C1268.42,-393.74 1284.72,-385.51 1297.14,-374.13 1344.43,-330.81 1371.68,-257.68 1383.16,-220.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1386.43,-221.73 1385.91,-211.15 1379.72,-219.74 1386.43,-221.73"/>
+</g>
+<!-- proc~grid_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node8" class="node">
+<title>proc~grid_allreduce_min</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node8"><a xlink:href="../proc/grid_allreduce_min.html" xlink:title="grid_allreduce_min">
+<polygon fill="#d9534f" stroke="#d9534f" points="1261.14,-310.27 1148.37,-310.27 1148.37,-286 1261.14,-286 1261.14,-310.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-294.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_allreduce_min</text>
+</a>
+</g>
+</g>
+<!-- proc~grid_allreduce_min&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge7" class="edge">
+<title>proc~grid_allreduce_min&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1261.26,-286.22C1273.44,-282.56 1286.02,-277.92 1297.14,-272.13 1324.89,-257.72 1352.14,-234.15 1369.8,-217.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1371.86,-220.16 1376.57,-210.67 1366.97,-215.16 1371.86,-220.16"/>
+</g>
+<!-- proc~ice_err_combine_collective -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node9" class="node">
+<title>proc~ice_err_combine_collective</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node9"><a xlink:href="../proc/ice_err_combine_collective.html" xlink:title="ice_err_combine_collective">
+<polygon fill="#d9534f" stroke="#d9534f" points="1282.89,-24.27 1126.62,-24.27 1126.62,0 1282.89,0 1282.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.76" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_combine_collective</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_combine_collective&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge8" class="edge">
+<title>proc~ice_err_combine_collective&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1282.73,-24.65C1287.84,-27.02 1292.71,-29.82 1297.14,-33.13 1345.14,-68.99 1371.83,-137.57 1383.12,-173.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1379.72,-174.49 1385.93,-183.07 1386.43,-172.49 1379.72,-174.49"/>
+</g>
+<!-- proc~ok_all_ranks -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node10" class="node">
+<title>proc~ok_all_ranks</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node10"><a xlink:href="../proc/ok_all_ranks.html" xlink:title="ok_all_ranks">
+<polygon fill="#d9534f" stroke="#d9534f" points="1035.5,-106.27 958.73,-106.27 958.73,-82 1035.5,-82 1035.5,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="997.11" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ok_all_ranks</text>
+</a>
+</g>
+</g>
+<!-- proc~ok_all_ranks&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge9" class="edge">
+<title>proc~ok_all_ranks&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1035.8,-88.84C1094.34,-82.27 1209.47,-76.03 1297.14,-113.13 1328.87,-126.56 1356.84,-155.67 1373.5,-175.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1370.62,-177.82 1379.59,-183.45 1376.09,-173.45 1370.62,-177.82"/>
+</g>
+<!-- proc~refusals_clear -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node11" class="node">
+<title>proc~refusals_clear</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node11"><a xlink:href="../proc/refusals_clear.html" xlink:title="refusals_clear">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1039.62,-393.27 954.6,-393.27 954.6,-369 1039.62,-369 1039.62,-393.27"/>
+<text xml:space="preserve" text-anchor="middle" x="997.11" y="-377.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refusals_clear</text>
+</a>
+</g>
+</g>
+<!-- proc~refusals_clear&#45;&gt;proc~halo_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge10" class="edge">
+<title>proc~refusals_clear&#45;&gt;proc~halo_allreduce_min</title>
+<path fill="none" stroke="#ff0000" d="M1039.94,-381.46C1101.07,-380.07 1216.33,-370.16 1297.14,-319.13 1336.03,-294.58 1364.61,-247.48 1379.05,-219.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1382.04,-221.38 1383.37,-210.87 1375.78,-218.26 1382.04,-221.38"/>
+</g>
+<!-- interface~configure_ocean_bt_split -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node12" class="node">
+<title>interface~configure_ocean_bt_split</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node12"><a xlink:href="../interface/configure_ocean_bt_split.html" xlink:title="configure_ocean_bt_split">
+<polygon fill="#a7506f" stroke="#a7506f" points="873.98,-187.27 731.21,-187.27 731.21,-163 873.98,-163 873.98,-187.27"/>
+<text xml:space="preserve" text-anchor="middle" x="802.59" y="-171.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_bt_split</text>
+</a>
+</g>
+</g>
+<!-- interface~configure_ocean_bt_split&#45;&gt;proc~configure_ocean_bt_split -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge12" class="edge">
+<title>interface~configure_ocean_bt_split&#45;&gt;proc~configure_ocean_bt_split</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M874.21,-175.31C943.43,-175.48 1048.87,-175.75 1121.76,-175.93"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1121.65,-179.43 1131.66,-175.95 1121.66,-172.43 1121.65,-179.43"/>
+</g>
+<!-- interface~configure_ocean_lateral -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node13" class="node">
+<title>interface~configure_ocean_lateral</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node13"><a xlink:href="../interface/configure_ocean_lateral.html" xlink:title="configure_ocean_lateral">
+<polygon fill="#a7506f" stroke="#a7506f" points="872.48,-267.27 732.71,-267.27 732.71,-243 872.48,-243 872.48,-267.27"/>
+<text xml:space="preserve" text-anchor="middle" x="802.59" y="-251.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_lateral</text>
+</a>
+</g>
+</g>
+<!-- interface~configure_ocean_lateral&#45;&gt;proc~configure_ocean_lateral -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge13" class="edge">
+<title>interface~configure_ocean_lateral&#45;&gt;proc~configure_ocean_lateral</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M872.82,-255.13C886.69,-255.13 901.37,-255.13 915.58,-255.13"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="915.33,-258.64 925.33,-255.14 915.33,-251.64 915.33,-258.64"/>
+</g>
+<!-- proc~bottom_rest_scale -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node14" class="node">
+<title>proc~bottom_rest_scale</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node14"><a xlink:href="../proc/bottom_rest_scale.html" xlink:title="bottom_rest_scale">
+<polygon fill="#d9534f" stroke="#d9534f" points="1050.87,-435.27 943.35,-435.27 943.35,-411 1050.87,-411 1050.87,-435.27"/>
+<text xml:space="preserve" text-anchor="middle" x="997.11" y="-419.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bottom_rest_scale</text>
+</a>
+</g>
+</g>
+<!-- proc~bottom_rest_scale&#45;&gt;proc~global_lower_median -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge15" class="edge">
+<title>proc~bottom_rest_scale&#45;&gt;proc~global_lower_median</title>
+<path fill="none" stroke="#00ffff" d="M1051.34,-420.29C1075.49,-419 1104.45,-417.45 1130.6,-416.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1130.69,-419.55 1140.49,-415.52 1130.32,-412.56 1130.69,-419.55"/>
+</g>
+<!-- proc~configure_ocean_cavity -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node15" class="node">
+<title>proc~configure_ocean_cavity</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node15"><a xlink:href="../proc/configure_ocean_cavity.html" xlink:title="configure_ocean_cavity">
+<polygon fill="#d9534f" stroke="#d9534f" points="1065.5,-351.27 928.73,-351.27 928.73,-327 1065.5,-327 1065.5,-351.27"/>
+<text xml:space="preserve" text-anchor="middle" x="997.11" y="-335.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_cavity</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_cavity&#45;&gt;proc~grid_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge16" class="edge">
+<title>proc~configure_ocean_cavity&#45;&gt;proc~grid_allreduce_min</title>
+<path fill="none" stroke="#0066ff" d="M1061.21,-326.56C1085.16,-321.78 1112.51,-316.33 1136.81,-311.48"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1137.49,-314.92 1146.61,-309.53 1136.12,-308.05 1137.49,-314.92"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node16" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node16"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="665.21,-267.27 582.44,-267.27 582.44,-243 665.21,-243 665.21,-267.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-251.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~check_wetdry_open_edge_depth -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge11" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~check_wetdry_open_edge_depth</title>
+<path fill="none" stroke="#ff0000" d="M665.29,-244.82C682.98,-240.75 704.06,-236.49 723.33,-234.13 852.81,-218.3 1003.29,-215.84 1100.84,-216.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1100.64,-219.82 1110.66,-216.38 1100.69,-212.82 1100.64,-219.82"/>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_bt_split -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge20" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_bt_split</title>
+<path fill="none" stroke="#ff0000" d="M645.03,-242.64C664.57,-230.91 695.26,-213.37 723.33,-201.13 731.36,-197.64 740.02,-194.32 748.55,-191.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="749.47,-194.69 757.8,-188.15 747.2,-188.07 749.47,-194.69"/>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_lateral -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge21" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_lateral</title>
+<path fill="none" stroke="#ffaa00" d="M665.37,-255.13C681.99,-255.13 701.83,-255.13 721.16,-255.13"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="720.94,-258.64 730.94,-255.14 720.94,-251.64 720.94,-258.64"/>
+</g>
+<!-- interface~configure_ocean_cavity -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node21" class="node">
+<title>interface~configure_ocean_cavity</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node21"><a xlink:href="../interface/configure_ocean_cavity.html" xlink:title="configure_ocean_cavity">
+<polygon fill="#a7506f" stroke="#a7506f" points="870.98,-351.27 734.21,-351.27 734.21,-327 870.98,-327 870.98,-351.27"/>
+<text xml:space="preserve" text-anchor="middle" x="802.59" y="-335.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_cavity</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_cavity -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge32" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_cavity</title>
+<path fill="none" stroke="#ff0000" d="M641.01,-267.72C659.84,-281.81 692.31,-304.45 723.33,-318.13 727.16,-319.82 731.15,-321.41 735.23,-322.88"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="734.09,-326.19 744.69,-326.05 736.32,-319.55 734.09,-326.19"/>
+</g>
+<!-- interface~ocean_state_seed_from_cfg -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node22" class="node">
+<title>interface~ocean_state_seed_from_cfg</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node22"><a xlink:href="../interface/ocean_state_seed_from_cfg.html" xlink:title="ocean_state_seed_from_cfg">
+<polygon fill="#a7506f" stroke="#a7506f" points="881.85,-309.27 723.33,-309.27 723.33,-285 881.85,-285 881.85,-309.27"/>
+<text xml:space="preserve" text-anchor="middle" x="802.59" y="-293.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_seed_from_cfg</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~ocean_state_seed_from_cfg -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge33" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~ocean_state_seed_from_cfg</title>
+<path fill="none" stroke="#ffbf00" d="M665.37,-264.77C686.67,-269.83 713.26,-276.15 737.29,-281.86"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="736.47,-285.26 747.01,-284.17 738.09,-278.45 736.47,-285.26"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node17" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node17"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="661.83,-148.27 585.81,-148.27 585.81,-124 661.83,-124 661.83,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~engine_refresh_n_inner -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge14" class="edge">
+<title>proc~engine_step&#45;&gt;proc~engine_refresh_n_inner</title>
+<path fill="none" stroke="#00ff66" d="M661.92,-136.01C754.85,-135.69 999.21,-134.84 1125.58,-134.41"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1125.56,-137.91 1135.55,-134.37 1125.54,-130.91 1125.56,-137.91"/>
+</g>
+<!-- proc~ice_transport_step -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node18" class="node">
+<title>proc~ice_transport_step</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node18"><a xlink:href="../proc/ice_transport_step.html" xlink:title="ice_transport_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="857.1,-106.27 748.08,-106.27 748.08,-82 857.1,-82 857.1,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="802.59" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_transport_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_transport_step&#45;&gt;proc~ok_all_ranks -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge18" class="edge">
+<title>proc~ice_transport_step&#45;&gt;proc~ok_all_ranks</title>
+<path fill="none" stroke="#cc00ff" d="M857.47,-94.13C885.6,-94.13 919.76,-94.13 947.14,-94.13"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="946.9,-97.64 956.9,-94.14 946.9,-90.64 946.9,-97.64"/>
+</g>
+<!-- proc~ocean_balance_velocity -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node19" class="node">
+<title>proc~ocean_balance_velocity</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node19"><a xlink:href="../proc/ocean_balance_velocity.html" xlink:title="ocean_balance_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="872.1,-393.27 733.08,-393.27 733.08,-369 872.1,-369 872.1,-393.27"/>
+<text xml:space="preserve" text-anchor="middle" x="802.59" y="-377.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_velocity&#45;&gt;proc~refusals_clear -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge19" class="edge">
+<title>proc~ocean_balance_velocity&#45;&gt;proc~refusals_clear</title>
+<path fill="none" stroke="#ff0098" d="M872.55,-381.13C895.69,-381.13 921.12,-381.13 942.87,-381.13"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="942.69,-384.64 952.69,-381.14 942.69,-377.64 942.69,-384.64"/>
+</g>
+<!-- proc~ocean_balance_velocity&#45;&gt;proc~bottom_rest_scale -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge22" class="edge">
+<title>proc~ocean_balance_velocity&#45;&gt;proc~bottom_rest_scale</title>
+<path fill="none" stroke="#aaff00" d="M861.35,-393.74C883.63,-398.6 909.19,-404.17 932.03,-409.15"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="930.99,-412.51 941.51,-411.22 932.49,-405.67 930.99,-412.51"/>
+</g>
+<!-- proc~ocean_state_seed_from_cfg -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node20" class="node">
+<title>proc~ocean_state_seed_from_cfg</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node20"><a xlink:href="../proc/ocean_state_seed_from_cfg.html" xlink:title="ocean_state_seed_from_cfg">
+<polygon fill="#d9534f" stroke="#d9534f" points="1076.37,-309.27 917.85,-309.27 917.85,-285 1076.37,-285 1076.37,-309.27"/>
+<text xml:space="preserve" text-anchor="middle" x="997.11" y="-293.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_seed_from_cfg</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_seed_from_cfg&#45;&gt;proc~grid_allreduce_min -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge17" class="edge">
+<title>proc~ocean_state_seed_from_cfg&#45;&gt;proc~grid_allreduce_min</title>
+<path fill="none" stroke="#0066ff" d="M1076.74,-297.52C1096.55,-297.61 1117.63,-297.72 1136.81,-297.81"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1136.63,-301.31 1146.65,-297.86 1136.67,-294.31 1136.63,-301.31"/>
+</g>
+<!-- interface~configure_ocean_cavity&#45;&gt;proc~configure_ocean_cavity -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge23" class="edge">
+<title>interface~configure_ocean_cavity&#45;&gt;proc~configure_ocean_cavity</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M871.47,-339.13C886.22,-339.13 901.95,-339.13 917.09,-339.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="917.01,-342.64 927.01,-339.14 917.01,-335.64 917.01,-342.64"/>
+</g>
+<!-- interface~ocean_state_seed_from_cfg&#45;&gt;proc~ocean_state_seed_from_cfg -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge31" class="edge">
+<title>interface~ocean_state_seed_from_cfg&#45;&gt;proc~ocean_state_seed_from_cfg</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M882.17,-297.13C890.09,-297.13 898.17,-297.13 906.19,-297.13"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="905.95,-300.64 915.95,-297.14 905.95,-293.64 905.95,-300.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node23" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node23"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.41,-298.27 208.39,-298.27 208.39,-274 347.41,-274 347.41,-298.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.9" y="-282.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge24" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ffa9" d="M347.7,-277.92C359.72,-276.58 372.11,-275.27 383.79,-274.13 448.1,-267.9 522.29,-262.24 570.74,-258.75"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="570.95,-262.25 580.67,-258.04 570.45,-255.27 570.95,-262.25"/>
+</g>
+<!-- proc~balance_and_rebaseline -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node29" class="node">
+<title>proc~balance_and_rebaseline</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node29"><a xlink:href="../proc/balance_and_rebaseline.html" xlink:title="balance_and_rebaseline">
+<polygon fill="#d9534f" stroke="#d9534f" points="524.31,-371.27 383.79,-371.27 383.79,-347 524.31,-347 524.31,-371.27"/>
+<text xml:space="preserve" text-anchor="middle" x="454.05" y="-355.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">balance_and_rebaseline</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~balance_and_rebaseline -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge40" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~balance_and_rebaseline</title>
+<path fill="none" stroke="#ff0000" d="M308.84,-298.68C337.5,-310.7 380.94,-328.91 412.65,-342.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="410.95,-345.28 421.53,-345.92 413.66,-338.83 410.95,-345.28"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node24" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node24"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="506.31,-148.27 401.79,-148.27 401.79,-124 506.31,-124 506.31,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="454.05" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_setup -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge25" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ffa9" d="M472.69,-148.65C502.14,-169.54 561.51,-211.65 596.11,-236.19"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="593.75,-238.81 603.93,-241.74 597.8,-233.1 593.75,-238.81"/>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge27" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00a9ff" d="M506.76,-136.13C528.2,-136.13 552.96,-136.13 574.08,-136.13"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="573.88,-139.64 583.88,-136.14 573.88,-132.64 573.88,-139.64"/>
+</g>
+<!-- proc~engine_step_ice -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node26" class="node">
+<title>proc~engine_step_ice</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node26"><a xlink:href="../proc/engine_step_ice.html" xlink:title="engine_step_ice">
+<polygon fill="#d9534f" stroke="#d9534f" points="672.33,-106.27 575.31,-106.27 575.31,-82 672.33,-82 672.33,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge37" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#003fff" d="M505.39,-123.53C523.78,-118.93 544.76,-113.68 563.84,-108.9"/>
+<polygon fill="#003fff" stroke="#003fff" points="564.5,-112.34 573.35,-106.52 562.8,-105.55 564.5,-112.34"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node25" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node25"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="499.56,-307.27 408.54,-307.27 408.54,-283 499.56,-283 499.56,-307.27"/>
+<text xml:space="preserve" text-anchor="middle" x="454.05" y="-291.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge26" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ffa9" d="M500.01,-284.42C521.85,-279.21 548.21,-272.92 570.9,-267.51"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="571.66,-270.93 580.57,-265.21 570.03,-264.12 571.66,-270.93"/>
+</g>
+<!-- proc~engine_step_ice&#45;&gt;proc~ice_transport_step -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge29" class="edge">
+<title>proc~engine_step_ice&#45;&gt;proc~ice_transport_step</title>
+<path fill="none" stroke="#0000ff" d="M672.66,-94.13C692.24,-94.13 715.21,-94.13 736.3,-94.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="736.28,-97.64 746.28,-94.14 736.28,-90.64 736.28,-97.64"/>
+</g>
+<!-- proc~ocean_balance_apply -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node27" class="node">
+<title>proc~ocean_balance_apply</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node27"><a xlink:href="../proc/ocean_balance_apply.html" xlink:title="ocean_balance_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="687.33,-382.27 560.31,-382.27 560.31,-358 687.33,-358 687.33,-382.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-366.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge30" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity</title>
+<path fill="none" stroke="#aa00ff" d="M687.64,-374.04C698.58,-374.72 710.09,-375.44 721.42,-376.15"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="720.96,-379.62 731.16,-376.75 721.39,-372.64 720.96,-379.62"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node28" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node28"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="501.81,-106.27 406.29,-106.27 406.29,-82 501.81,-82 501.81,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="454.05" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge28" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00a9ff" d="M502.23,-105.95C524.78,-111.59 551.74,-118.34 574.45,-124.02"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="573.53,-127.4 584.08,-126.44 575.23,-120.61 573.53,-127.4"/>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge38" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#003fff" d="M502.23,-94.13C521.28,-94.13 543.47,-94.13 563.58,-94.13"/>
+<polygon fill="#003fff" stroke="#003fff" points="563.32,-97.64 573.32,-94.14 563.32,-90.64 563.32,-97.64"/>
+</g>
+<!-- proc~balance_and_rebaseline&#45;&gt;proc~ocean_balance_apply -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge39" class="edge">
+<title>proc~balance_and_rebaseline&#45;&gt;proc~ocean_balance_apply</title>
+<path fill="none" stroke="#7f00ff" d="M524.74,-363.7C532.61,-364.22 540.64,-364.75 548.56,-365.27"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="548.33,-368.76 558.53,-365.92 548.78,-361.77 548.33,-368.76"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node30" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node30"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="311.04,-148.27 244.77,-148.27 244.77,-124 311.04,-124 311.04,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.9" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge36" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#00ff3f" d="M311.25,-136.13C333.37,-136.13 363.41,-136.13 390.15,-136.13"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="389.86,-139.64 399.86,-136.14 389.86,-132.64 389.86,-139.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node31" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node31"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.14,-319.27 10.87,-319.27 10.87,-295 161.14,-295 161.14,-319.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-303.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge34" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M161.52,-298.9C173.17,-297.61 185.26,-296.27 197.02,-294.97"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="197.13,-298.48 206.68,-293.9 196.36,-291.52 197.13,-298.48"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node32" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node32"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-277.27 0,-277.27 0,-253 172.02,-253 172.02,-277.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-261.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge35" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M172.51,-274.59C180.61,-275.49 188.8,-276.39 196.84,-277.28"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="196.26,-280.74 206.59,-278.36 197.03,-273.78 196.26,-280.74"/>
+</g>
+<!-- proc~rdb_ocean_balance_live -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_node33" class="node">
+<title>proc~rdb_ocean_balance_live</title>
+<g id="a_proc~~halo_allreduce_min~~CalledByGraph_node33"><a xlink:href="../proc/rdb_ocean_balance_live.html" xlink:title="rdb_ocean_balance_live">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="347.79,-371.27 208.02,-371.27 208.02,-347 347.79,-347 347.79,-371.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.9" y="-355.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_live</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_balance_live&#45;&gt;proc~balance_and_rebaseline -->
+<g id="proc~~halo_allreduce_min~~CalledByGraph_edge41" class="edge">
+<title>proc~rdb_ocean_balance_live&#45;&gt;proc~balance_and_rebaseline</title>
+<path fill="none" stroke="#ff0000" d="M348.23,-359.13C356.01,-359.13 363.98,-359.13 371.89,-359.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="371.88,-362.64 381.88,-359.14 371.88,-355.64 371.88,-362.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprochalo_allreduce_minCalledByGraph = svgPanZoom('#prochalo_allreduce_minCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-comm~4"></span>
+              type(comm_t),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>comm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">halo_allreduce_min</span><span class="p">(</span><span class="n">local_val</span><span class="p">,</span><span class="w"> </span><span class="n">global_val</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! MPI_Allreduce with MPI_MIN for global timestep</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">local_val</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">global_val</span>
+
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">comm_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">comm</span>
+
+<span class="w">      </span><span class="n">comm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">comm_env_compute_comm</span><span class="p">()</span>
+<span class="w">      </span><span class="c">! Single rank: identity, no collective (pic-mpi's serial backend `error stop`s in `allreduce`).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">comm</span><span class="p">%</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">global_val</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_val</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      call </span><span class="n">allreduce</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">local_val</span><span class="p">,</span><span class="w"> </span><span class="n">global_val</span><span class="p">,</span><span class="w"> </span><span class="n">op</span><span class="o">=</span><span class="n">MPI_MIN</span><span class="p">)</span>
+
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">halo_allreduce_min</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,1348 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>itd_linear_plan &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>itd_linear_plan
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">143 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_itd_linear.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_itd_linear.f90.html'>rdb_ice_itd_linear.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_itd_linear.html'>rdb_ice_itd_linear</a></li>
+            <li class="breadcrumb-item active" aria-current="page">itd_linear_plan</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-da0">da0</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-damax">damax</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-dh0">dh0</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-dhicen">dhicen</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-etamax">etamax</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-etamin">etamin</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-g0~7">g0</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-g1">g1</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-hl~2">hL</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-hr~2">hR</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-hbnew">hbnew</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-hicen_init">hicen_init</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-n~41">n</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-nd">nd</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-slope~4">slope</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-wk1~2">wk1</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-wk2">wk2</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-x1~2">x1</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-x2~6">x2</a>
+            <a class="list-group-item" href="../proc/itd_linear_plan.html#variable-x3~2">x3</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/itd_linear_plan.html#src">itd_linear_plan</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine itd_linear_plan(ncat, hin_max, puny, aicen_init, vicen_init, aicen, vicen, hicen, remap, donor, daice, dvice, ierr)  
+</h2>
+    
+
+    <p>Boundary motion and transfers of the linear remapping on packed
+<code>ncat</code>-vectors (see the module note).  <code>aicen(1)</code> is reduced by the
+melt-area loss of category 1 (the only state it modifies); <code>hicen</code> is
+the post-thermo thickness (category 1 after that loss).  <code>remap =
+.false.</code>: nothing is to be shifted (<code>donor</code>, <code>daice</code>, <code>dvice</code> are 0).
+<code>ncat</code> outside <code>1..ICE_NCAT_MAX</code> ORs <code>ICE_ERR_NONFINITE</code> and sets
+<code>remap = .false.</code>.  <code>ICE_ERR_ITD_HBNEW_ORDER</code> is OR-ed for a violated
+initial-thickness order.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncat~36"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncat</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hin_max~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hin_max</strong>(0:ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-puny~22"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>puny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aicen_init~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aicen_init</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vicen_init~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vicen_init</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aicen~14"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aicen</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vicen~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vicen</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hicen"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hicen</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-remap"></span>
+              logical,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>remap</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-donor"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>donor</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-daice"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>daice</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dvice"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dvice</strong>(ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~62"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~itd_linear_plan~~CallsGraph Pages: 1 -->
+<svg id="procitd_linear_planCallsGraph" width="199pt" height="32pt"
+ viewBox="0.00 0.00 199.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~itd_linear_plan~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~itd_linear_plan~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.04,-28.27 195.04,4 -4,4"/>
+<!-- proc~itd_linear_plan -->
+<g id="proc~~itd_linear_plan~~CallsGraph_node1" class="node">
+<title>proc~itd_linear_plan</title>
+<polygon fill="none" stroke="black" points="89.52,-24.27 0,-24.27 0,0 89.52,0 89.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="44.76" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">itd_linear_plan</text>
+</g>
+<!-- proc~itd_fit_line -->
+<g id="proc~~itd_linear_plan~~CallsGraph_node2" class="node">
+<title>proc~itd_fit_line</title>
+<g id="a_proc~~itd_linear_plan~~CallsGraph_node2"><a xlink:href="../proc/itd_fit_line.html" xlink:title="itd_fit_line">
+<polygon fill="#d9534f" stroke="#d9534f" points="191.04,-24.27 125.52,-24.27 125.52,0 191.04,0 191.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="158.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_fit_line</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_linear_plan&#45;&gt;proc~itd_fit_line -->
+<g id="proc~~itd_linear_plan~~CallsGraph_edge1" class="edge">
+<title>proc~itd_linear_plan&#45;&gt;proc~itd_fit_line</title>
+<path fill="none" stroke="#ff0000" d="M89.84,-12.13C97.77,-12.13 106.04,-12.13 113.95,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="113.7,-15.64 123.7,-12.14 113.7,-8.64 113.7,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~itd_linear_plan~~CalledByGraph Pages: 1 -->
+<svg id="procitd_linear_planCalledByGraph" width="641pt" height="75pt"
+ viewBox="0.00 0.00 641.00 75.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~itd_linear_plan~~CalledByGraph" class="graph" transform="scale(0.791485 0.791485) rotate(0) translate(4 91.27)">
+<title>proc~~itd_linear_plan~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-91.27 805.87,-91.27 805.87,4 -4,4"/>
+<!-- proc~itd_linear_plan -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node1" class="node">
+<title>proc~itd_linear_plan</title>
+<polygon fill="none" stroke="black" points="801.87,-45.27 712.35,-45.27 712.35,-21 801.87,-21 801.87,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="757.11" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">itd_linear_plan</text>
+</g>
+<!-- proc~ice_linear_itd_cell -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node2" class="node">
+<title>proc~ice_linear_itd_cell</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node2"><a xlink:href="../proc/ice_linear_itd_cell.html" xlink:title="ice_linear_itd_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="676.35,-66.27 570.33,-66.27 570.33,-42 676.35,-42 676.35,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.34" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_linear_itd_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_linear_itd_cell&#45;&gt;proc~itd_linear_plan -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_linear_itd_cell&#45;&gt;proc~itd_linear_plan</title>
+<path fill="none" stroke="#ff0000" d="M676.8,-45.77C684.61,-44.53 692.68,-43.24 700.56,-41.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="701.07,-45.45 710.4,-40.42 699.97,-38.54 701.07,-45.45"/>
+</g>
+<!-- proc~itd_linear_itd -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node3" class="node">
+<title>proc~itd_linear_itd</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node3"><a xlink:href="../proc/itd_linear_itd.html" xlink:title="itd_linear_itd">
+<polygon fill="#d9534f" stroke="#d9534f" points="663.22,-24.27 583.45,-24.27 583.45,0 663.22,0 663.22,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.34" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_linear_itd</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_linear_itd&#45;&gt;proc~itd_linear_plan -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge2" class="edge">
+<title>proc~itd_linear_itd&#45;&gt;proc~itd_linear_plan</title>
+<path fill="none" stroke="#ff0000" d="M663.52,-18.38C675.25,-20.25 688.34,-22.34 700.91,-24.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="700.32,-27.79 710.74,-25.9 701.42,-20.87 700.32,-27.79"/>
+</g>
+<!-- proc~ice_therm2_remap_cell -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node4" class="node">
+<title>proc~ice_therm2_remap_cell</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node4"><a xlink:href="../proc/ice_therm2_remap_cell.html" xlink:title="ice_therm2_remap_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="534.33,-87.27 399.06,-87.27 399.06,-63 534.33,-63 534.33,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="466.69" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm2_remap_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_therm2_remap_cell&#45;&gt;proc~ice_linear_itd_cell -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge3" class="edge">
+<title>proc~ice_therm2_remap_cell&#45;&gt;proc~ice_linear_itd_cell</title>
+<path fill="none" stroke="#ff0000" d="M534.63,-66.05C542.73,-64.95 550.98,-63.83 559.03,-62.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="559.29,-66.23 568.73,-61.42 558.35,-59.29 559.29,-66.23"/>
+</g>
+<!-- proc~linear_itd_impl -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node5" class="node">
+<title>proc~linear_itd_impl</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node5"><a xlink:href="../proc/linear_itd_impl.html" xlink:title="linear_itd_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="511.45,-45.27 421.93,-45.27 421.93,-21 511.45,-21 511.45,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="466.69" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">linear_itd_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~linear_itd_impl&#45;&gt;proc~ice_linear_itd_cell -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge4" class="edge">
+<title>proc~linear_itd_impl&#45;&gt;proc~ice_linear_itd_cell</title>
+<path fill="none" stroke="#ff0000" d="M511.6,-39.1C526.25,-41.09 542.9,-43.35 558.75,-45.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="558.23,-48.96 568.61,-46.84 559.17,-42.02 558.23,-48.96"/>
+</g>
+<!-- proc~ice_linear_itd_step -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node6" class="node">
+<title>proc~ice_linear_itd_step</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node6"><a xlink:href="../proc/ice_linear_itd_step.html" xlink:title="ice_linear_itd_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="363.06,-45.27 253.29,-45.27 253.29,-21 363.06,-21 363.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.17" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_linear_itd_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_linear_itd_step&#45;&gt;proc~linear_itd_impl -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge6" class="edge">
+<title>proc~ice_linear_itd_step&#45;&gt;proc~linear_itd_impl</title>
+<path fill="none" stroke="#00ffff" d="M363.48,-33.13C378.61,-33.13 395.06,-33.13 410.25,-33.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="410.06,-36.64 420.06,-33.14 410.06,-29.64 410.06,-36.64"/>
+</g>
+<!-- proc~therm2_impl -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node7" class="node">
+<title>proc~therm2_impl</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node7"><a xlink:href="../proc/therm2_impl.html" xlink:title="therm2_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.68,-87.27 268.66,-87.27 268.66,-63 347.68,-63 347.68,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.17" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">therm2_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~therm2_impl&#45;&gt;proc~ice_therm2_remap_cell -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge5" class="edge">
+<title>proc~therm2_impl&#45;&gt;proc~ice_therm2_remap_cell</title>
+<path fill="none" stroke="#ff0000" d="M347.87,-75.14C359.89,-75.14 373.6,-75.14 387.32,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="387.3,-78.64 397.3,-75.14 387.3,-71.64 387.3,-78.64"/>
+</g>
+<!-- proc~ice_step_therm2 -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node8" class="node">
+<title>proc~ice_step_therm2</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node8"><a xlink:href="../proc/ice_step_therm2.html" xlink:title="ice_step_therm2">
+<polygon fill="#d9534f" stroke="#d9534f" points="217.29,-87.27 118.02,-87.27 118.02,-63 217.29,-63 217.29,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="167.65" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_therm2</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm2&#45;&gt;proc~therm2_impl -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge7" class="edge">
+<title>proc~ice_step_therm2&#45;&gt;proc~therm2_impl</title>
+<path fill="none" stroke="#00ffff" d="M217.49,-75.14C230.25,-75.14 244.03,-75.14 256.87,-75.14"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="256.82,-78.64 266.82,-75.14 256.82,-71.64 256.82,-78.64"/>
+</g>
+<!-- proc~ice_step_cice -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_node9" class="node">
+<title>proc~ice_step_cice</title>
+<g id="a_proc~~itd_linear_plan~~CalledByGraph_node9"><a xlink:href="../proc/ice_step_cice.html" xlink:title="ice_step_cice">
+<polygon fill="#d9534f" stroke="#d9534f" points="82.02,-87.27 0,-87.27 0,-63 82.02,-63 82.02,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.01" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_step_therm2 -->
+<g id="proc~~itd_linear_plan~~CalledByGraph_edge8" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_step_therm2</title>
+<path fill="none" stroke="#ff0000" d="M82.48,-75.14C90.11,-75.14 98.25,-75.14 106.34,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="106.17,-78.64 116.17,-75.14 106.17,-71.64 106.17,-78.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocitd_linear_planCalledByGraph = svgPanZoom('#procitd_linear_planCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-da0"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>da0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-damax"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>damax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dh0"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dh0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dhicen"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dhicen</strong>(ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-etamax"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>etamax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-etamin"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>etamin</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g0~7"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g0</strong>(ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g1"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g1</strong>(ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hl~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hL</strong>(ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hr~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hR</strong>(ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hbnew"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hbnew</strong>(0:ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hicen_init"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hicen_init</strong>(ICE_NCAT_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~41"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nd"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nd</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-slope~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>slope</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wk1~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wk1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wk2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wk2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x1~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x2~6"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x3~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x3</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">itd_linear_plan</span><span class="p">(</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">hin_max</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">aicen_init</span><span class="p">,</span><span class="w"> </span><span class="n">vicen_init</span><span class="p">,</span><span class="w"> </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">hicen</span><span class="p">,</span><span class="w"> </span><span class="n">remap</span><span class="p">,</span><span class="w"> </span><span class="n">donor</span><span class="p">,</span><span class="w"> </span><span class="n">daice</span><span class="p">,</span><span class="w"> </span><span class="n">dvice</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Boundary motion and transfers of the linear remapping on packed</span>
+<span class="w">      </span><span class="c">!! `ncat`-vectors (see the module note).  `aicen(1)` is reduced by the</span>
+<span class="w">      </span><span class="c">!! melt-area loss of category 1 (the only state it modifies); `hicen` is</span>
+<span class="w">      </span><span class="c">!! the post-thermo thickness (category 1 after that loss).  `remap =</span>
+<span class="w">      </span><span class="c">!! .false.`: nothing is to be shifted (`donor`, `daice`, `dvice` are 0).</span>
+<span class="w">      </span><span class="c">!! `ncat` outside `1..ICE_NCAT_MAX` ORs `ICE_ERR_NONFINITE` and sets</span>
+<span class="w">      </span><span class="c">!! `remap = .false.`.  `ICE_ERR_ITD_HBNEW_ORDER` is OR-ed for a violated</span>
+<span class="w">      </span><span class="c">!! initial-thickness order.</span>
+<span class="w">      </span><span class="c">!$acc routine seq</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ncat</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">puny</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen_init</span><span class="p">(</span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vicen_init</span><span class="p">(</span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">remap</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">donor</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">daice</span><span class="p">(</span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">dvice</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">nd</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">slope</span><span class="p">,</span><span class="w"> </span><span class="n">dh0</span><span class="p">,</span><span class="w"> </span><span class="n">da0</span><span class="p">,</span><span class="w"> </span><span class="n">damax</span><span class="p">,</span><span class="w"> </span><span class="n">etamin</span><span class="p">,</span><span class="w"> </span><span class="n">etamax</span><span class="p">,</span><span class="w"> </span><span class="n">x1</span><span class="p">,</span><span class="w"> </span><span class="n">x2</span><span class="p">,</span><span class="w"> </span><span class="n">x3</span><span class="p">,</span><span class="w"> </span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="n">wk2</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hbnew</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">ICE_NCAT_MAX</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g0</span><span class="p">(</span><span class="n">ICE_NCAT_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">g1</span><span class="p">(</span><span class="n">ICE_NCAT_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="n">ICE_NCAT_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">hR</span><span class="p">(</span><span class="n">ICE_NCAT_MAX</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">ICE_NCAT_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">dhicen</span><span class="p">(</span><span class="n">ICE_NCAT_MAX</span><span class="p">)</span>
+
+<span class="w">      </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span>
+<span class="w">         </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">         </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ncat</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ncat</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ICE_NCAT_MAX</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+
+<span class="w">      </span><span class="c">! thickness change in each category</span>
+<span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="o">/</span><span class="n">aicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="o">/</span><span class="n">aicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end do</span>
+
+<span class="w">      </span><span class="c">! new category boundaries from the growth rates</span>
+<span class="w">      </span><span class="n">hbnew</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">((</span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">               </span><span class="c">! interpolate between adjacent category growth rates</span>
+<span class="w">               </span><span class="n">slope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="o">/</span><span class="p">(</span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+<span class="w">               </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">slope</span><span class="o">*</span><span class="p">(</span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="k">               </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_ITD_HBNEW_ORDER</span><span class="p">)</span>
+<span class="w">               </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">               </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else if</span><span class="w"> </span><span class="p">(</span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">hicen_init</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhicen</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="w">         </span><span class="c">! each boundary must lie between the mean thicknesses of its categories</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">         </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="w">         </span><span class="c">! and between hin_max(n-1) and hin_max(n+1)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">hbnew</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">hicen</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">2.0_wp</span><span class="o">*</span><span class="n">hbnew</span><span class="p">(</span><span class="n">ncat</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         </span><span class="n">hbnew</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span><span class="n">hbnew</span><span class="p">(</span><span class="n">ncat</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">hbnew</span><span class="p">(</span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">ncat</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">remap</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="w">      </span><span class="c">! g(h) of category 1 at the start of the step (hicen = hicen_init)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">itd_fit_line</span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">hicen_init</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">hbnew</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">g0</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">g1</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">hR</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+
+<span class="w">      </span><span class="c">! area lost by melting of thin (category 1) ice</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">dh0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dhicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dh0</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span><span class="w">   </span><span class="c">! remove area from category 1</span>
+<span class="w">            </span><span class="n">dh0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="o">-</span><span class="n">dh0</span><span class="p">,</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w">   </span><span class="c">! dh0 --&gt; |dh0|</span>
+<span class="w">            </span><span class="c">! integrate g(1) from 0 to dh0 (right limit; the left limit is 0)</span>
+<span class="w">            </span><span class="n">etamax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">dh0</span><span class="p">,</span><span class="w"> </span><span class="n">hR</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">etamax</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">x1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">etamax</span>
+<span class="w">               </span><span class="n">x2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5_wp</span><span class="o">*</span><span class="n">etamax</span><span class="o">*</span><span class="n">etamax</span>
+<span class="w">               </span><span class="n">da0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">g1</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">x2</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g0</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">x1</span><span class="w">   </span><span class="c">! ice area removed</span>
+<span class="w">               </span><span class="c">! constrain the new thickness &lt;= hicen_init</span>
+<span class="w">               </span><span class="n">damax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">/</span><span class="n">hicen_init</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w">   </span><span class="c">! damax &gt; 0</span>
+<span class="w">               </span><span class="n">da0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">da0</span><span class="p">,</span><span class="w"> </span><span class="n">damax</span><span class="p">)</span>
+<span class="w">               </span><span class="c">! remove area, conserving volume</span>
+<span class="w">               </span><span class="n">hicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">/</span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">da0</span><span class="p">)</span>
+<span class="w">               </span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">da0</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else</span><span class="w">                  </span><span class="c">! dh0 &gt;= 0</span>
+<span class="w">            </span><span class="n">hbnew</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">dh0</span><span class="p">,</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w">   </span><span class="c">! shift hbnew(0) to the right</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! g(h) of every category on its new boundaries</span>
+<span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span>
+<span class="w">         </span><span class="k">call </span><span class="n">itd_fit_line</span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hicen</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">g0</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">g1</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hR</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+<span class="w">         </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">         </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! area and volume to be shifted across each boundary</span>
+<span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="k">then</span><span class="w">   </span><span class="c">! transfer from n to n+1</span>
+<span class="w">            </span><span class="n">etamin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">            </span><span class="n">etamax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">hbnew</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hR</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">            </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span>
+<span class="w">         </span><span class="k">else</span><span class="w">                              </span><span class="c">! transfer from n+1 to n</span>
+<span class="w">            </span><span class="n">etamin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">etamax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">hin_max</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">hR</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hL</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">            </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">etamax</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">etamin</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">x1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">etamax</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">etamin</span>
+<span class="w">            </span><span class="n">wk1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">etamin</span><span class="o">*</span><span class="n">etamin</span>
+<span class="w">            </span><span class="n">wk2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">etamax</span><span class="o">*</span><span class="n">etamax</span>
+<span class="w">            </span><span class="n">x2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5_wp</span><span class="o">*</span><span class="p">(</span><span class="n">wk2</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">wk1</span><span class="p">)</span>
+<span class="w">            </span><span class="n">wk1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wk1</span><span class="o">*</span><span class="n">etamin</span>
+<span class="w">            </span><span class="n">wk2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wk2</span><span class="o">*</span><span class="n">etamax</span>
+<span class="w">            </span><span class="n">x3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">P333</span><span class="o">*</span><span class="p">(</span><span class="n">wk2</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">wk1</span><span class="p">)</span>
+<span class="w">            </span><span class="n">nd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">            </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">g1</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="n">x2</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g0</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="n">x1</span>
+<span class="w">            </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">g1</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="n">x3</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g0</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="n">x2</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="o">*</span><span class="n">hL</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="w">         </span><span class="c">! if daice or dvice is very small, shift no ice</span>
+<span class="w">         </span><span class="n">nd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">donor</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="w">         </span><span class="c">! if daice is close to aicen or dvice is close to vicen, shift the entire category</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">puny</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">puny</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">daice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dvice</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nd</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end do</span>
+<span class="k">   end subroutine </span><span class="n">itd_linear_plan</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

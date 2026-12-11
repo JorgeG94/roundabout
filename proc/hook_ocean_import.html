@@ -1,0 +1,665 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>hook_ocean_import &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>hook_ocean_import
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">19 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_cice_hooks.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_cice_hooks.f90.html'>rdb_ice_cice_hooks.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_cice_hooks.html'>rdb_ice_cice_hooks</a></li>
+            <li class="breadcrumb-item active" aria-current="page">hook_ocean_import</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/hook_ocean_import.html#variable-ierr~121">ierr</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/hook_ocean_import.html#src">hook_ocean_import</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine hook_ocean_import(ctx, status)  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ctx~27"></span>
+              type(<a href='../type/ice_step_ctx_t.html'>ice_step_ctx_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ctx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-status~18"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>status</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~hook_ocean_import~~CallsGraph Pages: 1 -->
+<svg id="prochook_ocean_importCallsGraph" width="641pt" height="252pt"
+ viewBox="0.00 0.00 641.00 252.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~hook_ocean_import~~CallsGraph" class="graph" transform="scale(0.887074 0.887074) rotate(0) translate(4 280.27)">
+<title>proc~~hook_ocean_import~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-280.27 718.6,-280.27 718.6,4 -4,4"/>
+<!-- proc~hook_ocean_import -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node1" class="node">
+<title>proc~hook_ocean_import</title>
+<polygon fill="none" stroke="black" points="116.52,-156.27 0,-156.27 0,-132 116.52,-132 116.52,-156.27"/>
+<text xml:space="preserve" text-anchor="middle" x="58.26" y="-140.53" font-family="Helvetica,sans-Serif" font-size="10.50">hook_ocean_import</text>
+</g>
+<!-- proc~ice_import_ocean -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node2" class="node">
+<title>proc~ice_import_ocean</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node2"><a xlink:href="../proc/ice_import_ocean.html" xlink:title="ice_import_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="260.04,-156.27 154.02,-156.27 154.02,-132 260.04,-132 260.04,-156.27"/>
+<text xml:space="preserve" text-anchor="middle" x="207.03" y="-140.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_import_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_ocean_import&#45;&gt;proc~ice_import_ocean -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge1" class="edge">
+<title>proc~hook_ocean_import&#45;&gt;proc~ice_import_ocean</title>
+<path fill="none" stroke="#ff0000" d="M116.85,-144.13C125.24,-144.13 133.92,-144.13 142.42,-144.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="142.35,-147.64 152.35,-144.14 142.35,-140.64 142.35,-147.64"/>
+</g>
+<!-- proc~ice_melt_potential -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node3" class="node">
+<title>proc~ice_melt_potential</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node3"><a xlink:href="../proc/ice_melt_potential.html" xlink:title="ice_melt_potential">
+<polygon fill="#d9534f" stroke="#d9534f" points="261.54,-203.27 152.52,-203.27 152.52,-179 261.54,-179 261.54,-203.27"/>
+<text xml:space="preserve" text-anchor="middle" x="207.03" y="-187.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_melt_potential</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_ocean_import&#45;&gt;proc~ice_melt_potential -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge2" class="edge">
+<title>proc~hook_ocean_import&#45;&gt;proc~ice_melt_potential</title>
+<path fill="none" stroke="#ff0000" d="M98.59,-156.73C116.2,-162.37 137.16,-169.08 155.87,-175.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="154.56,-178.33 165.15,-178.04 156.69,-171.66 154.56,-178.33"/>
+</g>
+<!-- proc~import_copy_impl -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node4" class="node">
+<title>proc~import_copy_impl</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node4"><a xlink:href="../proc/import_copy_impl.html" xlink:title="import_copy_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="260.04,-114.27 154.02,-114.27 154.02,-90 260.04,-90 260.04,-114.27"/>
+<text xml:space="preserve" text-anchor="middle" x="207.03" y="-98.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">import_copy_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_ocean_import&#45;&gt;proc~import_copy_impl -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge3" class="edge">
+<title>proc~hook_ocean_import&#45;&gt;proc~import_copy_impl</title>
+<path fill="none" stroke="#ff0000" d="M103.3,-131.53C118.39,-127.21 135.47,-122.33 151.3,-117.8"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="151.92,-121.26 160.57,-115.14 149.99,-114.53 151.92,-121.26"/>
+</g>
+<!-- proc~ice_import_ocean_impl -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node5" class="node">
+<title>proc~ice_import_ocean_impl</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node5"><a xlink:href="../proc/ice_import_ocean_impl.html" xlink:title="ice_import_ocean_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="433.56,-150.27 299.04,-150.27 299.04,-126 433.56,-126 433.56,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="366.3" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_import_ocean_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_import_ocean&#45;&gt;proc~ice_import_ocean_impl -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge4" class="edge">
+<title>proc~ice_import_ocean&#45;&gt;proc~ice_import_ocean_impl</title>
+<path fill="none" stroke="#ff0000" d="M260.4,-142.14C269.01,-141.81 278.09,-141.46 287.16,-141.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="287.24,-144.62 297.1,-140.74 286.97,-137.62 287.24,-144.62"/>
+</g>
+<!-- proc~ice_melt_potential_impl -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node6" class="node">
+<title>proc~ice_melt_potential_impl</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node6"><a xlink:href="../proc/ice_melt_potential_impl.html" xlink:title="ice_melt_potential_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="435.06,-213.27 297.54,-213.27 297.54,-189 435.06,-189 435.06,-213.27"/>
+<text xml:space="preserve" text-anchor="middle" x="366.3" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_melt_potential_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_melt_potential&#45;&gt;proc~ice_melt_potential_impl -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge5" class="edge">
+<title>proc~ice_melt_potential&#45;&gt;proc~ice_melt_potential_impl</title>
+<path fill="none" stroke="#00ff00" d="M261.71,-194.55C269.46,-195.04 277.56,-195.56 285.67,-196.07"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="285.41,-199.56 295.61,-196.7 285.85,-192.58 285.41,-199.56"/>
+</g>
+<!-- local -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node7" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="553.32,-192.27 499.32,-192.27 499.32,-168 553.32,-168 553.32,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~ice_import_ocean_impl&#45;&gt;local -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge6" class="edge">
+<title>proc~ice_import_ocean_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M414.71,-150.74C438.25,-156.99 466.26,-164.44 488.2,-170.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="487.04,-173.58 497.61,-172.77 488.84,-166.82 487.04,-173.58"/>
+</g>
+<!-- proc~ice_melt_cap -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node9" class="node">
+<title>proc~ice_melt_cap</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node9"><a xlink:href="../proc/ice_melt_cap.html" xlink:title="ice_melt_cap">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="566.95,-108.27 485.68,-108.27 485.68,-84 566.95,-84 566.95,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_melt_cap</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_import_ocean_impl&#45;&gt;proc~ice_melt_cap -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge7" class="edge">
+<title>proc~ice_import_ocean_impl&#45;&gt;proc~ice_melt_cap</title>
+<path fill="none" stroke="#ff0000" d="M414.71,-125.53C433.56,-120.52 455.28,-114.75 474.45,-109.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="475.18,-113.08 483.94,-107.13 473.38,-106.32 475.18,-113.08"/>
+</g>
+<!-- proc~pt_from_ct -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node10" class="node">
+<title>proc~pt_from_ct</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node10"><a xlink:href="../proc/pt_from_ct.html" xlink:title="pt_from_ct">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="559.83,-66.27 492.81,-66.27 492.81,-42 559.83,-42 559.83,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pt_from_ct</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_import_ocean_impl&#45;&gt;proc~pt_from_ct -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge8" class="edge">
+<title>proc~ice_import_ocean_impl&#45;&gt;proc~pt_from_ct</title>
+<path fill="none" stroke="#ff0000" d="M385.49,-125.73C405.78,-112.23 439.86,-90.49 471.06,-75.14 474.56,-73.41 478.25,-71.73 481.98,-70.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="483.19,-73.4 491.1,-66.34 480.52,-66.93 483.19,-73.4"/>
+</g>
+<!-- proc~sp_from_sr -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node11" class="node">
+<title>proc~sp_from_sr</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node11"><a xlink:href="../proc/sp_from_sr.html" xlink:title="sp_from_sr">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="560.58,-24.27 492.06,-24.27 492.06,0 560.58,0 560.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sp_from_sr</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_import_ocean_impl&#45;&gt;proc~sp_from_sr -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge9" class="edge">
+<title>proc~ice_import_ocean_impl&#45;&gt;proc~sp_from_sr</title>
+<path fill="none" stroke="#ff0000" d="M376.58,-125.78C393.3,-104.27 430.55,-59.69 471.06,-33.13 474.33,-30.99 477.84,-29.02 481.46,-27.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="482.74,-30.47 490.42,-23.18 479.87,-24.09 482.74,-30.47"/>
+</g>
+<!-- rdb_vl_first_live -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node12" class="node">
+<title>rdb_vl_first_live</title>
+<polygon fill="#777777" stroke="#777777" points="572.95,-150.27 479.68,-150.27 479.68,-126 572.95,-126 572.95,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_first_live</text>
+</g>
+<!-- proc~ice_import_ocean_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge10" class="edge">
+<title>proc~ice_import_ocean_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#ff0000" d="M433.86,-138.13C445.25,-138.13 457,-138.13 468.12,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="467.93,-141.64 477.93,-138.14 467.93,-134.64 467.93,-141.64"/>
+</g>
+<!-- rdb_vl_is_live -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node13" class="node">
+<title>rdb_vl_is_live</title>
+<polygon fill="#777777" stroke="#777777" points="566.95,-234.27 485.68,-234.27 485.68,-210 566.95,-210 566.95,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_is_live</text>
+</g>
+<!-- proc~ice_import_ocean_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge11" class="edge">
+<title>proc~ice_import_ocean_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#ff0000" d="M387.52,-150.67C415.24,-167.83 462.6,-196.97 471.06,-201.13 473.91,-202.54 476.87,-203.91 479.88,-205.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="478.22,-208.34 488.8,-209 480.94,-201.89 478.22,-208.34"/>
+</g>
+<!-- proc~ice_melt_potential_impl&#45;&gt;local -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge12" class="edge">
+<title>proc~ice_melt_potential_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ffff" d="M435.23,-192.11C453.23,-189.72 472.01,-187.22 487.74,-185.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="488.15,-188.61 497.6,-183.82 487.23,-181.67 488.15,-188.61"/>
+</g>
+<!-- proc~eos_freezing_point -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node8" class="node">
+<title>proc~eos_freezing_point</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node8"><a xlink:href="../proc/eos_freezing_point.html" xlink:title="eos_freezing_point">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="581.58,-276.27 471.06,-276.27 471.06,-252 581.58,-252 581.58,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="526.32" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_freezing_point</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_melt_potential_impl&#45;&gt;proc~eos_freezing_point -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge13" class="edge">
+<title>proc~ice_melt_potential_impl&#45;&gt;proc~eos_freezing_point</title>
+<path fill="none" stroke="#00ffff" d="M398.12,-213.76C418.74,-222.16 446.49,-233.41 471.06,-243.13 474.64,-244.55 478.36,-246.02 482.1,-247.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="480.58,-250.64 491.17,-251.01 483.12,-244.12 480.58,-250.64"/>
+</g>
+<!-- proc~ice_melt_potential_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge14" class="edge">
+<title>proc~ice_melt_potential_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#00ffff" d="M435.23,-210.16C448.3,-211.9 461.77,-213.69 474.2,-215.34"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="473.39,-218.76 483.77,-216.61 474.31,-211.83 473.39,-218.76"/>
+</g>
+<!-- proc~ct_freezing_poly -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node14" class="node">
+<title>proc~ct_freezing_poly</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node14"><a xlink:href="../proc/ct_freezing_poly.html" xlink:title="ct_freezing_poly">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="714.6,-276.27 617.58,-276.27 617.58,-252 714.6,-252 714.6,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="666.09" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ct_freezing_poly</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_freezing_point&#45;&gt;proc~ct_freezing_poly -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge15" class="edge">
+<title>proc~eos_freezing_point&#45;&gt;proc~ct_freezing_poly</title>
+<path fill="none" stroke="#ffda00" d="M581.77,-264.13C589.65,-264.13 597.8,-264.13 605.77,-264.13"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="605.77,-267.64 615.77,-264.14 605.77,-260.64 605.77,-267.64"/>
+</g>
+<!-- proc~ct_from_pt -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node15" class="node">
+<title>proc~ct_from_pt</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node15"><a xlink:href="../proc/ct_from_pt.html" xlink:title="ct_from_pt">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="699.6,-45.27 632.58,-45.27 632.58,-21 699.6,-21 699.6,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="666.09" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ct_from_pt</text>
+</a>
+</g>
+</g>
+<!-- proc~pt_from_ct&#45;&gt;proc~ct_from_pt -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge16" class="edge">
+<title>proc~pt_from_ct&#45;&gt;proc~ct_from_pt</title>
+<path fill="none" stroke="#00ff91" d="M560.32,-49.1C578.55,-46.33 601.44,-42.84 621.17,-39.83"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="621.51,-43.32 630.86,-38.35 620.45,-36.4 621.51,-43.32"/>
+</g>
+<!-- proc~gibbs_pt0_pt0 -->
+<g id="proc~~hook_ocean_import~~CallsGraph_node16" class="node">
+<title>proc~gibbs_pt0_pt0</title>
+<g id="a_proc~~hook_ocean_import~~CallsGraph_node16"><a xlink:href="../proc/gibbs_pt0_pt0.html" xlink:title="gibbs_pt0_pt0">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="708.6,-87.27 623.58,-87.27 623.58,-63 708.6,-63 708.6,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="666.09" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">gibbs_pt0_pt0</text>
+</a>
+</g>
+</g>
+<!-- proc~pt_from_ct&#45;&gt;proc~gibbs_pt0_pt0 -->
+<g id="proc~~hook_ocean_import~~CallsGraph_edge17" class="edge">
+<title>proc~pt_from_ct&#45;&gt;proc~gibbs_pt0_pt0</title>
+<path fill="none" stroke="#00ff91" d="M560.32,-59.17C575.8,-61.52 594.63,-64.39 612.03,-67.05"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="611.3,-70.48 621.72,-68.52 612.36,-63.56 611.3,-70.48"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprochook_ocean_importCallsGraph = svgPanZoom('#prochook_ocean_importCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~121"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">hook_ocean_import</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">status</span><span class="p">)</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_step_ctx_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ctx</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">status</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+
+<span class="w">      </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">S</span><span class="p">%</span><span class="n">epbl</span><span class="p">%</span><span class="n">enable</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">S</span><span class="p">%</span><span class="n">epbl</span><span class="p">%</span><span class="n">mld</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">ice_melt_potential</span><span class="p">(</span><span class="n">G</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">multilayer</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frazil_heat</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">hfreeze</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">melt_potential</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frzmlt</span><span class="p">,</span><span class="w"> </span><span class="n">h_bl</span><span class="o">=</span><span class="n">S</span><span class="p">%</span><span class="n">epbl</span><span class="p">%</span><span class="n">mld</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">S</span><span class="p">%</span><span class="n">vmix</span><span class="p">%</span><span class="n">use_kpp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">S</span><span class="p">%</span><span class="n">vmix</span><span class="p">%</span><span class="n">bl_depth</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">ice_melt_potential</span><span class="p">(</span><span class="n">G</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">multilayer</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frazil_heat</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">hfreeze</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">melt_potential</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frzmlt</span><span class="p">,</span><span class="w"> </span><span class="n">h_bl</span><span class="o">=</span><span class="n">S</span><span class="p">%</span><span class="n">vmix</span><span class="p">%</span><span class="n">bl_depth</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         call </span><span class="n">ice_melt_potential</span><span class="p">(</span><span class="n">G</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">multilayer</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frazil_heat</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">hfreeze</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">melt_potential</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frzmlt</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      call </span><span class="n">ice_import_ocean</span><span class="p">(</span><span class="n">G</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">multilayer</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frzmlt</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">cice</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">oin</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">avg</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">pend_applied</span><span class="o">=</span><span class="n">ctx</span><span class="p">%</span><span class="n">thermo_step</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ICE_IMPORT_OK</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      call </span><span class="n">import_copy_impl</span><span class="p">(</span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">oin</span><span class="p">%</span><span class="n">sst</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">oin</span><span class="p">%</span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">S</span><span class="p">%</span><span class="n">icec</span><span class="p">%</span><span class="n">oin</span><span class="p">%</span><span class="n">frzmlt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">S</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">frazil_heat</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">sst</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">frzmlt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">bank_ocean</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">%</span><span class="n">work</span><span class="p">%</span><span class="n">bank</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">hook_ocean_import</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

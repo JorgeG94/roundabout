@@ -1,0 +1,751 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_lateral_rside &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_lateral_rside
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">23 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_lateral_melt.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_lateral_melt.f90.html'>rdb_ice_lateral_melt.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_lateral_melt.html'>rdb_ice_lateral_melt</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_lateral_rside</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_lateral_rside.html#variable-dtemp~2">dtemp</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_lateral_rside.html#src">ice_lateral_rside</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine ice_lateral_rside(dt, sst, Tf, floediam, floeshape, pi, rside, wlat, ierr)  
+</h2>
+    
+
+    <p>Fraction of the ice melted laterally in one step and the melt speed.
+<code>dT = sst - Tf</code>; with <code>dT &lt;= 0</code> both outputs are exactly 0 and no
+power is evaluated.  The real-exponent power is taken once per call
+(once per cell, never per category).  A non-finite <code>dt</code>, <code>sst</code> or
+<code>Tf</code>, or a NaN quotient, sets <code>ICE_ERR_NONFINITE</code> and returns
+<code>rside = wlat = 0</code>.  Upstream behaviour kept for <code>floediam</code>/<code>floeshape</code>
+at or below zero: only 0/0-type inputs give NaN; a zero product gives
++Inf, clipped to <code>rside = 1</code>, and a negative one clips to 0.  The
+configuration must refuse <code>floediam &lt;= 0</code> and <code>floeshape &lt;= 0</code>.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~127"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sst~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sst</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tf~21"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tf</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-floediam~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>floediam</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-floeshape~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>floeshape</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pi~16"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rside~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rside</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wlat~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wlat</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~108"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_lateral_rside~~CallsGraph Pages: 1 -->
+<svg id="procice_lateral_rsideCallsGraph" width="220pt" height="32pt"
+ viewBox="0.00 0.00 220.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_lateral_rside~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~ice_lateral_rside~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 216.04,-28.27 216.04,4 -4,4"/>
+<!-- proc~ice_lateral_rside -->
+<g id="proc~~ice_lateral_rside~~CallsGraph_node1" class="node">
+<title>proc~ice_lateral_rside</title>
+<polygon fill="none" stroke="black" points="98.52,-24.27 0,-24.27 0,0 98.52,0 98.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="49.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_lateral_rside</text>
+</g>
+<!-- rdb_sm_pow -->
+<g id="proc~~ice_lateral_rside~~CallsGraph_node2" class="node">
+<title>rdb_sm_pow</title>
+<polygon fill="#777777" stroke="#777777" points="212.04,-24.27 134.52,-24.27 134.52,0 212.04,0 212.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="173.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_pow</text>
+</g>
+<!-- proc~ice_lateral_rside&#45;&gt;rdb_sm_pow -->
+<g id="proc~~ice_lateral_rside~~CallsGraph_edge1" class="edge">
+<title>proc~ice_lateral_rside&#45;&gt;rdb_sm_pow</title>
+<path fill="none" stroke="#ff0000" d="M98.84,-12.13C106.78,-12.13 115.03,-12.13 122.99,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="122.88,-15.64 132.88,-12.14 122.88,-8.64 122.88,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_lateral_rside~~CalledByGraph Pages: 1 -->
+<svg id="procice_lateral_rsideCalledByGraph" width="641pt" height="23pt"
+ viewBox="0.00 0.00 641.00 23.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_lateral_rside~~CalledByGraph" class="graph" transform="scale(0.697786 0.697786) rotate(0) translate(4 28.27)">
+<title>proc~~ice_lateral_rside~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 914.62,-28.27 914.62,4 -4,4"/>
+<!-- proc~ice_lateral_rside -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_node1" class="node">
+<title>proc~ice_lateral_rside</title>
+<polygon fill="none" stroke="black" points="910.62,-24.27 812.1,-24.27 812.1,0 910.62,0 910.62,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="861.36" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_lateral_rside</text>
+</g>
+<!-- proc~ice_frzmlt_bottom_lateral -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_node2" class="node">
+<title>proc~ice_frzmlt_bottom_lateral</title>
+<g id="a_proc~~ice_lateral_rside~~CalledByGraph_node2"><a xlink:href="../proc/ice_frzmlt_bottom_lateral.html" xlink:title="ice_frzmlt_bottom_lateral">
+<polygon fill="#d9534f" stroke="#d9534f" points="776.1,-24.27 629.58,-24.27 629.58,0 776.1,0 776.1,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="702.84" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_frzmlt_bottom_lateral</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_frzmlt_bottom_lateral&#45;&gt;proc~ice_lateral_rside -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_frzmlt_bottom_lateral&#45;&gt;proc~ice_lateral_rside</title>
+<path fill="none" stroke="#ff0000" d="M776.14,-12.13C784.22,-12.13 792.37,-12.13 800.27,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="800.1,-15.64 810.1,-12.14 800.1,-8.64 800.1,-15.64"/>
+</g>
+<!-- proc~ice_frzmlt_bottom_lateral_cell -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_node3" class="node">
+<title>proc~ice_frzmlt_bottom_lateral_cell</title>
+<g id="a_proc~~ice_lateral_rside~~CalledByGraph_node3"><a xlink:href="../proc/ice_frzmlt_bottom_lateral_cell.html" xlink:title="ice_frzmlt_bottom_lateral_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-24.27 423.06,-24.27 423.06,0 593.58,0 593.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="508.32" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_frzmlt_bottom_lateral_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_frzmlt_bottom_lateral_cell&#45;&gt;proc~ice_frzmlt_bottom_lateral -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_frzmlt_bottom_lateral_cell&#45;&gt;proc~ice_frzmlt_bottom_lateral</title>
+<path fill="none" stroke="#ff0000" d="M594.04,-12.13C601.9,-12.13 609.87,-12.13 617.73,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.62,-15.64 627.62,-12.14 617.62,-8.64 617.62,-15.64"/>
+</g>
+<!-- proc~basal_heat_impl -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_node4" class="node">
+<title>proc~basal_heat_impl</title>
+<g id="a_proc~~ice_lateral_rside~~CalledByGraph_node4"><a xlink:href="../proc/basal_heat_impl.html" xlink:title="basal_heat_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="387.06,-24.27 289.29,-24.27 289.29,0 387.06,0 387.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="338.17" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">basal_heat_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~basal_heat_impl&#45;&gt;proc~ice_frzmlt_bottom_lateral_cell -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_edge3" class="edge">
+<title>proc~basal_heat_impl&#45;&gt;proc~ice_frzmlt_bottom_lateral_cell</title>
+<path fill="none" stroke="#ff0000" d="M387.36,-12.13C394.96,-12.13 403.05,-12.13 411.3,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="411.09,-15.64 421.09,-12.14 411.09,-8.64 411.09,-15.64"/>
+</g>
+<!-- proc~ice_basal_heat_step -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_node5" class="node">
+<title>proc~ice_basal_heat_step</title>
+<g id="a_proc~~ice_lateral_rside~~CalledByGraph_node5"><a xlink:href="../proc/ice_basal_heat_step.html" xlink:title="ice_basal_heat_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="253.29,-24.27 135.27,-24.27 135.27,0 253.29,0 253.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="194.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_basal_heat_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_basal_heat_step&#45;&gt;proc~basal_heat_impl -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_edge4" class="edge">
+<title>proc~ice_basal_heat_step&#45;&gt;proc~basal_heat_impl</title>
+<path fill="none" stroke="#ff0000" d="M253.4,-12.13C261.32,-12.13 269.46,-12.13 277.41,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="277.35,-15.64 287.35,-12.14 277.35,-8.64 277.35,-15.64"/>
+</g>
+<!-- proc~ice_step_therm1 -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_node6" class="node">
+<title>proc~ice_step_therm1</title>
+<g id="a_proc~~ice_lateral_rside~~CalledByGraph_node6"><a xlink:href="../proc/ice_step_therm1.html" xlink:title="ice_step_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="99.27,-24.27 0,-24.27 0,0 99.27,0 99.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="49.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_basal_heat_step -->
+<g id="proc~~ice_lateral_rside~~CalledByGraph_edge5" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_basal_heat_step</title>
+<path fill="none" stroke="#ff0000" d="M99.73,-12.13C107.5,-12.13 115.67,-12.13 123.81,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="123.74,-15.64 133.74,-12.14 123.74,-8.64 123.74,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_lateral_rsideCalledByGraph = svgPanZoom('#procice_lateral_rsideCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dtemp~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dtemp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_lateral_rside</span><span class="p">(</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">sst</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">floediam</span><span class="p">,</span><span class="w"> </span><span class="n">floeshape</span><span class="p">,</span><span class="w"> </span><span class="n">pi</span><span class="p">,</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="n">wlat</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Fraction of the ice melted laterally in one step and the melt speed.</span>
+<span class="w">      </span><span class="c">!! `dT = sst - Tf`; with `dT &lt;= 0` both outputs are exactly 0 and no</span>
+<span class="w">      </span><span class="c">!! power is evaluated.  The real-exponent power is taken once per call</span>
+<span class="w">      </span><span class="c">!! (once per cell, never per category).  A non-finite `dt`, `sst` or</span>
+<span class="w">      </span><span class="c">!! `Tf`, or a NaN quotient, sets `ICE_ERR_NONFINITE` and returns</span>
+<span class="w">      </span><span class="c">!! `rside = wlat = 0`.  Upstream behaviour kept for `floediam`/`floeshape`</span>
+<span class="w">      </span><span class="c">!! at or below zero: only 0/0-type inputs give NaN; a zero product gives</span>
+<span class="w">      </span><span class="c">!! +Inf, clipped to `rside = 1`, and a negative one clips to 0.  The</span>
+<span class="w">      </span><span class="c">!! configuration must refuse `floediam &lt;= 0` and `floeshape &lt;= 0`.</span>
+<span class="w">      </span><span class="c">!$acc routine seq</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">sst</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">floediam</span><span class="p">,</span><span class="w"> </span><span class="n">floeshape</span><span class="p">,</span><span class="w"> </span><span class="n">pi</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="n">wlat</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dtemp</span>
+
+<span class="w">      </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">wlat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">sst</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">Tf</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      </span><span class="n">dtemp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sst</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">Tf</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dtemp</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      </span><span class="n">wlat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LATERAL_MELT_M1</span><span class="o">*</span><span class="n">rdb_sm_pow</span><span class="p">(</span><span class="n">dtemp</span><span class="p">,</span><span class="w"> </span><span class="n">LATERAL_MELT_M2</span><span class="p">)</span>
+<span class="w">      </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wlat</span><span class="o">*</span><span class="n">dt</span><span class="o">*</span><span class="n">pi</span><span class="o">/</span><span class="p">(</span><span class="n">floeshape</span><span class="o">*</span><span class="n">floediam</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_nan</span><span class="p">(</span><span class="n">rside</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">wlat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="p">))</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_lateral_rside</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

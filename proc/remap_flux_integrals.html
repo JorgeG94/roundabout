@@ -1,0 +1,764 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>remap_flux_integrals &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>remap_flux_integrals
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">10 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_remap_flux.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_remap_flux.f90.html'>rdb_ice_remap_flux.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_remap_flux.html'>rdb_ice_remap_flux</a></li>
+            <li class="breadcrumb-item active" aria-current="page">remap_flux_integrals</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/remap_flux_integrals.html#src">remap_flux_integrals</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine remap_flux_integrals(ws, gw, rb, fw, is, ie, js, je, nlo, nhi, puny)  
+</h2>
+    
+
+    <p>Fluxes of the categories <code>nlo..nhi</code> (<code>nhi - nlo + 1 &lt;= fw%nbatch</code>) into
+<code>fw</code> (two launches).  <code>ws</code> supplies the tracer table; geometry and
+reconstruction must be current.  Everything device-present.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ws~15"></span>
+              type(<a href='../type/transport_workspace_t.html'>transport_workspace_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ws</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-gw~4"></span>
+              type(<a href='../type/remap_geom_workspace_t.html'>remap_geom_workspace_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>gw</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rb~4"></span>
+              type(<a href='../type/remap_recon_batch_t.html'>remap_recon_batch_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rb</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fw~7"></span>
+              type(<a href='../type/remap_flux_workspace_t.html'>remap_flux_workspace_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fw</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~135"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~138"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~131"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~125"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nlo~8"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nlo</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nhi~8"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nhi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-puny~77"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>puny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~remap_flux_integrals~~CallsGraph Pages: 1 -->
+<svg id="procremap_flux_integralsCallsGraph" width="596pt" height="116pt"
+ viewBox="0.00 0.00 596.00 116.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~remap_flux_integrals~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 112.27)">
+<title>proc~~remap_flux_integrals~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 592.33,-112.27 592.33,4 -4,4"/>
+<!-- proc~remap_flux_integrals -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node1" class="node">
+<title>proc~remap_flux_integrals</title>
+<polygon fill="none" stroke="black" points="122.52,-66.27 0,-66.27 0,-42 122.52,-42 122.52,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="61.26" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">remap_flux_integrals</text>
+</g>
+<!-- proc~remap_flux_east_impl -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node2" class="node">
+<title>proc~remap_flux_east_impl</title>
+<g id="a_proc~~remap_flux_integrals~~CallsGraph_node2"><a xlink:href="../proc/remap_flux_east_impl.html" xlink:title="remap_flux_east_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="288.54,-87.27 161.52,-87.27 161.52,-63 288.54,-63 288.54,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="225.03" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_east_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_flux_integrals&#45;&gt;proc~remap_flux_east_impl -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge1" class="edge">
+<title>proc~remap_flux_integrals&#45;&gt;proc~remap_flux_east_impl</title>
+<path fill="none" stroke="#ff0000" d="M122.96,-62.01C131.72,-63.15 140.82,-64.33 149.81,-65.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="149.23,-68.95 159.6,-66.77 150.14,-62.01 149.23,-68.95"/>
+</g>
+<!-- proc~remap_flux_north_impl -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node3" class="node">
+<title>proc~remap_flux_north_impl</title>
+<g id="a_proc~~remap_flux_integrals~~CallsGraph_node3"><a xlink:href="../proc/remap_flux_north_impl.html" xlink:title="remap_flux_north_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="291.54,-45.27 158.52,-45.27 158.52,-21 291.54,-21 291.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="225.03" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_north_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_flux_integrals&#45;&gt;proc~remap_flux_north_impl -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge2" class="edge">
+<title>proc~remap_flux_integrals&#45;&gt;proc~remap_flux_north_impl</title>
+<path fill="none" stroke="#ff0000" d="M122.96,-46.26C130.76,-45.24 138.82,-44.2 146.84,-43.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="147.15,-46.64 156.61,-41.89 146.25,-39.7 147.15,-46.64"/>
+</g>
+<!-- proc~remap_face_flux -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node4" class="node">
+<title>proc~remap_face_flux</title>
+<g id="a_proc~~remap_flux_integrals~~CallsGraph_node4"><a xlink:href="../proc/remap_face_flux.html" xlink:title="remap_face_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="426.81,-66.27 327.54,-66.27 327.54,-42 426.81,-42 426.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="377.17" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_face_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_flux_east_impl&#45;&gt;proc~remap_face_flux -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge3" class="edge">
+<title>proc~remap_flux_east_impl&#45;&gt;proc~remap_face_flux</title>
+<path fill="none" stroke="#ff0000" d="M288.84,-66.35C297.88,-65.09 307.16,-63.79 316.14,-62.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="316.41,-66.03 325.82,-61.18 315.44,-59.1 316.41,-66.03"/>
+</g>
+<!-- proc~remap_flux_north_impl&#45;&gt;proc~remap_face_flux -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge4" class="edge">
+<title>proc~remap_flux_north_impl&#45;&gt;proc~remap_face_flux</title>
+<path fill="none" stroke="#00ffff" d="M291.89,-42.35C299.83,-43.46 307.91,-44.59 315.76,-45.69"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="315.19,-49.14 325.58,-47.06 316.16,-42.21 315.19,-49.14"/>
+</g>
+<!-- proc~remap_slot_moments -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node5" class="node">
+<title>proc~remap_slot_moments</title>
+<g id="a_proc~~remap_flux_integrals~~CallsGraph_node5"><a xlink:href="../proc/remap_slot_moments.html" xlink:title="remap_slot_moments">
+<polygon fill="#d9534f" stroke="#d9534f" points="588.33,-108.27 462.81,-108.27 462.81,-84 588.33,-84 588.33,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="525.57" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_slot_moments</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_face_flux&#45;&gt;proc~remap_slot_moments -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge5" class="edge">
+<title>proc~remap_face_flux&#45;&gt;proc~remap_slot_moments</title>
+<path fill="none" stroke="#ff0000" d="M422.1,-66.74C437.15,-71.06 454.19,-75.94 469.98,-80.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="468.65,-83.73 479.22,-83.13 470.58,-77 468.65,-83.73"/>
+</g>
+<!-- proc~remap_src_di -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node6" class="node">
+<title>proc~remap_src_di</title>
+<g id="a_proc~~remap_flux_integrals~~CallsGraph_node6"><a xlink:href="../proc/remap_src_di.html" xlink:title="remap_src_di">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="566.2,-66.27 484.93,-66.27 484.93,-42 566.2,-42 566.2,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="525.57" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_src_di</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_face_flux&#45;&gt;proc~remap_src_di -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge6" class="edge">
+<title>proc~remap_face_flux&#45;&gt;proc~remap_src_di</title>
+<path fill="none" stroke="#ff0000" d="M426.92,-54.13C441.9,-54.13 458.43,-54.13 473.55,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="473.29,-57.64 483.29,-54.14 473.29,-50.64 473.29,-57.64"/>
+</g>
+<!-- proc~remap_src_dj -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_node7" class="node">
+<title>proc~remap_src_dj</title>
+<g id="a_proc~~remap_flux_integrals~~CallsGraph_node7"><a xlink:href="../proc/remap_src_dj.html" xlink:title="remap_src_dj">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="566.2,-24.27 484.93,-24.27 484.93,0 566.2,0 566.2,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="525.57" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_src_dj</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_face_flux&#45;&gt;proc~remap_src_dj -->
+<g id="proc~~remap_flux_integrals~~CallsGraph_edge7" class="edge">
+<title>proc~remap_face_flux&#45;&gt;proc~remap_src_dj</title>
+<path fill="none" stroke="#ff0000" d="M422.1,-41.53C438.4,-36.86 457.03,-31.51 473.89,-26.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="474.57,-30.12 483.21,-24 472.64,-23.39 474.57,-30.12"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~remap_flux_integrals~~CalledByGraph Pages: 1 -->
+<svg id="procremap_flux_integralsCalledByGraph" width="527pt" height="32pt"
+ viewBox="0.00 0.00 527.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~remap_flux_integrals~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~remap_flux_integrals~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 522.58,-28.27 522.58,4 -4,4"/>
+<!-- proc~remap_flux_integrals -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_node1" class="node">
+<title>proc~remap_flux_integrals</title>
+<polygon fill="none" stroke="black" points="518.58,-24.27 396.06,-24.27 396.06,0 518.58,0 518.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.32" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">remap_flux_integrals</text>
+</g>
+<!-- proc~remap_advect -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_node2" class="node">
+<title>proc~remap_advect</title>
+<g id="a_proc~~remap_flux_integrals~~CalledByGraph_node2"><a xlink:href="../proc/remap_advect.html" xlink:title="remap_advect">
+<polygon fill="#d9534f" stroke="#d9534f" points="360.06,-24.27 272.79,-24.27 272.79,0 360.06,0 360.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="316.42" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_advect</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_flux_integrals -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_edge1" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_flux_integrals</title>
+<path fill="none" stroke="#ff0000" d="M360.23,-12.13C367.96,-12.13 376.2,-12.13 384.49,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="384.27,-15.64 394.27,-12.14 384.27,-8.64 384.27,-15.64"/>
+</g>
+<!-- proc~ice_step_transport -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_node3" class="node">
+<title>proc~ice_step_transport</title>
+<g id="a_proc~~remap_flux_integrals~~CalledByGraph_node3"><a xlink:href="../proc/ice_step_transport.html" xlink:title="ice_step_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.79,-24.27 127.77,-24.27 127.77,0 236.79,0 236.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="182.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_transport&#45;&gt;proc~remap_advect -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_step_transport&#45;&gt;proc~remap_advect</title>
+<path fill="none" stroke="#ff0000" d="M237.03,-12.13C245,-12.13 253.22,-12.13 261.19,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="261.14,-15.64 271.14,-12.14 261.14,-8.64 261.14,-15.64"/>
+</g>
+<!-- proc~hook_transport -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_node4" class="node">
+<title>proc~hook_transport</title>
+<g id="a_proc~~remap_flux_integrals~~CalledByGraph_node4"><a xlink:href="../proc/hook_transport.html" xlink:title="hook_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="91.77,-24.27 0,-24.27 0,0 91.77,0 91.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="45.88" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_transport&#45;&gt;proc~ice_step_transport -->
+<g id="proc~~remap_flux_integrals~~CalledByGraph_edge3" class="edge">
+<title>proc~hook_transport&#45;&gt;proc~ice_step_transport</title>
+<path fill="none" stroke="#ff0000" d="M92.01,-12.13C99.79,-12.13 108,-12.13 116.18,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="116.15,-15.64 126.15,-12.14 116.15,-8.64 116.15,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">remap_flux_integrals</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Fluxes of the categories `nlo..nhi` (`nhi - nlo + 1 &lt;= fw%nbatch`) into</span>
+<span class="w">      </span><span class="c">!! `fw` (two launches).  `ws` supplies the tracer table; geometry and</span>
+<span class="w">      </span><span class="c">!! reconstruction must be current.  Everything device-present.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ws</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_geom_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">gw</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_recon_batch_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rb</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_flux_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fw</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">puny</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">remap_flux_east_impl</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nbatch</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">tracer_type</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">depend</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">src_e</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">xp_e</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">yp_e</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">gw</span><span class="p">%</span><span class="n">area_e</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">aim</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">mx</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">my</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">tc</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">tx</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">ty</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_e</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_e</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">remap_flux_north_impl</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nbatch</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">tracer_type</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">depend</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">src_n</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">xp_n</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">yp_n</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">gw</span><span class="p">%</span><span class="n">area_n</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">aim</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">mx</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">my</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">tc</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">tx</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">ty</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_n</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">remap_flux_integrals</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

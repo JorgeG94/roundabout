@@ -1,0 +1,2573 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ice_transport_seam &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ice_transport_seam
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for modules and submodules.">163 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_transport_seam.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_transport_seam.f90.html'>rdb_ice_transport_seam.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ice_transport_seam</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#variable-err_word_bits">ERR_WORD_BITS</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#absints-0"
+         aria-expanded="false" aria-controls="absints-0">
+         <h4 class="card-header bg-primary text-white">Abstract Interfaces</h4>
+      </a>
+      <div id="absints-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#interface-seam_min_iface">seam_min_iface</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#interface-seam_pair_fold_iface">seam_pair_fold_iface</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#interface-seam_sum_efp_iface">seam_sum_efp_iface</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#interface-seam_sum_iface">seam_sum_iface</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#types-0"
+         aria-expanded="false" aria-controls="types-0">
+         <h4 class="card-header bg-primary text-white">Derived Types</h4>
+      </a>
+      <div id="types-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#type-transport_seam_t">transport_seam_t</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_all_true">seam_all_true</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_max_one">seam_max_one</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_min_one">seam_min_one</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_or_bits">seam_or_bits</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_pair_fold_flux">seam_pair_fold_flux</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_sum">seam_sum</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_sum_efp">seam_sum_efp</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_sum_int">seam_sum_int</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-seam_sum_one">seam_sum_one</a>
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html#proc-pair_fold_local">pair_fold_local</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Everything the incremental-remapping transport needs from the domain decomposition
+and the north fold that is NOT a halo of its input (those are the caller&rsquo;s: the category
+state, the face velocities and the metrics arrive with valid ghost rings).  The transport
+lives in the standalone ice library, which may not use MPI, so the collectives and the
+distributed fold exchange are PROCEDURE POINTERS the main library binds
+(<code>rdb_ice_transport_seam_comm</code>); this module holds the type, the dispatch and the one
+kernel that needs no communication.</p>
+<p><strong>Rank-uniform decisions.</strong>  A step that stops (a CFL violation, a non-finite value, a
+negative area, a geometry error, a refused reconstruction input, a conservation failure)
+must stop on EVERY rank, or the ranks that go on enter a collective the others never
+reach.  Each decision point of the driver therefore sums its local counts over the ranks
+first (<code>seam_sum</code>) and decides on the global value, so after the call <code>res%n_*</code> and
+<code>res%ierr</code> are GLOBAL and identical on every rank; the cell error word <code>ice_err</code> stays
+per cell (the offender&rsquo;s own rank holds the bit).  The remap&rsquo;s clip record
+(<code>res%ledger</code>) is a plain sum over the OWNED cells of this rank (a diagnostic); the conservation ledger reads the
+per-cell planes (<code>fw%clip</code>) and reduces them with the EFP sums through <code>seam_sum_efp</code>, once per step.
+The configuration refusals (<code>TRANSPORT_CFG_*</code>: range, workspace, table) depend on the tile shape and the tracer table, so a decomposition whose tiles differ in
+them must be refused at configure; the land mask (<code>REMAP_CFG_MASK</code>) is checked on the
+read ring of each tile and IS reduced.</p>
+<p><strong>The fold seam.</strong>  On a tripolar grid the north face of row <code>je</code> at column <code>i</code> and at
+its mirror column <code>i' = ni + 1 - i</code> are ONE face seen from its two sides: the area and
+the tracer content leaving cell <code>i</code> northward enter cell <code>i'</code>.  Each side computes its
+flux from its own (rotated) neighbourhood, so the two agree to round-off, not bitwise,
+and the update would create or destroy that difference.  After the flux integrals of a
+category batch and before the update the fold-row fluxes are PAIRED as the ocean pairs the
+duplicated v-face of the fold line: the east half is authoritative, the west half takes its
+negated mirror, and a self-conjugate column (odd <code>ni</code>) carries no flux.  Content
+then leaves one cell and enters the other in exactly the same bits, whatever the
+decomposition (<code>px = 1</code>: the local kernel here; <code>px &gt; 1</code>: the owner-routed exchange of the
+ocean&rsquo;s fold, bound through <code>pair_fold_dist</code>).</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_fortran_env'>iso_fortran_env</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+                  <li class="list-inline-item"><a href='rdb_efp.html'>rdb_efp</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ice_transport_seam~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ice_transport_seamUsesGraph" width="400pt" height="116pt"
+ viewBox="0.00 0.00 400.00 116.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ice_transport_seam~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 112.27)">
+<title>module~~rdb_ice_transport_seam~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 395.56,-112.27 395.56,4 -4,4"/>
+<!-- module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_node1" class="node">
+<title>module~rdb_ice_transport_seam</title>
+<polygon fill="none" stroke="black" points="391.56,-66.27 252.54,-66.27 252.54,-42 391.56,-42 391.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="322.05" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_transport_seam</text>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_node2" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="94.02,-66.27 0.75,-66.27 0.75,-42 94.02,-42 94.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="47.38" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_transport_seam&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ice_transport_seam&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M252.25,-54.13C207.01,-54.13 148.51,-54.13 105.79,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="105.97,-50.64 95.97,-54.14 105.97,-57.64 105.97,-50.64"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_node3" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsesGraph_node3"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="216.54,-107.27 130.77,-107.27 130.77,-83 216.54,-83 216.54,-107.27"/>
+<text xml:space="preserve" text-anchor="middle" x="173.66" y="-91.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_transport_seam&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ice_transport_seam&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M276.33,-66.66C260.89,-70.98 243.45,-75.87 227.42,-80.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="226.74,-76.91 218.06,-82.98 228.63,-83.65 226.74,-76.91"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_node4" class="node">
+<title>module~rdb_efp</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsesGraph_node4"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="200.66,-26.27 146.66,-26.27 146.66,-2 200.66,-2 200.66,-26.27"/>
+<text xml:space="preserve" text-anchor="middle" x="173.66" y="-10.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_transport_seam&#45;&gt;module~rdb_efp -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ice_transport_seam&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M275.13,-41.59C254.76,-36.02 231.1,-29.56 211.85,-24.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="212.83,-20.94 202.26,-21.68 210.99,-27.69 212.83,-20.94"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_node6" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="77.89,-108.27 16.88,-108.27 16.88,-84 77.89,-84 77.89,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="47.38" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_edge4" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M130.58,-95.47C117.29,-95.58 102.63,-95.7 89.42,-95.8"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="89.73,-92.3 79.76,-95.88 89.79,-99.3 89.73,-92.3"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_edge6" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M146.3,-22.62C132.27,-27.13 114.56,-32.84 98.06,-38.15"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="97.34,-34.7 88.89,-41.1 99.48,-41.36 97.34,-34.7"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_node5" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsesGraph_node5"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="94.77,-24.27 0,-24.27 0,0 94.77,0 94.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="47.38" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_transport_seam~~UsesGraph_edge5" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M146.3,-13.71C134.49,-13.52 120.07,-13.29 105.97,-13.06"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="106.35,-9.57 96.29,-12.91 106.24,-16.57 106.35,-9.57"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ice_transport_seam~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ice_transport_seamUsedByGraph" width="641pt" height="200pt"
+ viewBox="0.00 0.00 641.00 200.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph" class="graph" transform="scale(0.340506 0.340506) rotate(0) translate(4 583.29)">
+<title>module~~rdb_ice_transport_seam~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-583.29 1878.49,-583.29 1878.49,4 -4,4"/>
+<!-- module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node1" class="node">
+<title>module~rdb_ice_transport_seam</title>
+<polygon fill="none" stroke="black" points="139.02,-354.5 0,-354.5 0,-330.23 139.02,-330.23 139.02,-354.5"/>
+<text xml:space="preserve" text-anchor="middle" x="69.51" y="-338.77" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_transport_seam</text>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node2" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node2"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1114.89,-394.5 1000.62,-394.5 1000.62,-370.23 1114.89,-370.23 1114.89,-394.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1057.76" y="-378.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_transport_seam</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M545.2,-382.37C406.96,-373.45 371.82,-390.38 233.53,-382.37"/>
+</g>
+<!-- module~rdb_ice_step_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node5" class="node">
+<title>module~rdb_ice_step_cice</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node5"><a xlink:href="../module/rdb_ice_step_cice.html" xlink:title="rdb_ice_step_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="598.83,-314.5 493.56,-314.5 493.56,-290.23 598.83,-290.23 598.83,-314.5"/>
+<text xml:space="preserve" text-anchor="middle" x="546.2" y="-298.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_step_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_step_cice</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1000.23,-387.25C927.27,-392.43 796.57,-397.93 686.22,-382.37"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M684.22,-382.37C638.97,-374.79 594.6,-343.22 569.12,-322.07"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="571.65,-319.63 561.77,-315.8 567.1,-324.95 571.65,-319.63"/>
+</g>
+<!-- module~rdb_ice_transport_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node6" class="node">
+<title>module~rdb_ice_transport_cice</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node6"><a xlink:href="../module/rdb_ice_transport_cice.html" xlink:title="rdb_ice_transport_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="457.56,-354.5 326.04,-354.5 326.04,-330.23 457.56,-330.23 457.56,-354.5"/>
+<text xml:space="preserve" text-anchor="middle" x="391.8" y="-338.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_transport_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_transport_cice</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M684.22,-382.37C624.15,-372.31 607.97,-386.29 547.2,-382.37"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M545.2,-382.37C507.63,-379.95 466.42,-368.57 436.34,-358.57"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="437.81,-355.37 427.22,-355.45 435.55,-362 437.81,-355.37"/>
+</g>
+<!-- module~rdb_ice_transport_seam_comm -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node7" class="node">
+<title>module~rdb_ice_transport_seam_comm</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node7"><a xlink:href="../module/rdb_ice_transport_seam_comm.html" xlink:title="rdb_ice_transport_seam_comm">
+<polygon fill="#337ab7" stroke="#337ab7" points="949.62,-316.5 771.6,-316.5 771.6,-292.23 949.62,-292.23 949.62,-316.5"/>
+<text xml:space="preserve" text-anchor="middle" x="860.61" y="-300.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport_seam_comm</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_transport_seam_comm -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_transport_seam_comm</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1021.54,-369.86C1010.04,-365.68 997.25,-360.93 985.62,-356.37 957.03,-345.16 925.08,-331.74 900.77,-321.34"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="902.48,-318.26 891.91,-317.54 899.72,-324.7 902.48,-318.26"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="910.25,-216.5 810.98,-216.5 810.98,-192.23 910.25,-192.23 910.25,-216.5"/>
+<text xml:space="preserve" text-anchor="middle" x="860.61" y="-200.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1006.93,-369.75C999.22,-366.29 991.78,-361.9 985.62,-356.37 958.7,-332.2 971.48,-312.19 949.62,-283.37 932.11,-260.27 907.15,-238.63 888.28,-223.86"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="890.58,-221.2 880.51,-217.9 886.32,-226.76 890.58,-221.2"/>
+</g>
+<!-- module~rdb_ice_ledger_terms -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node3" class="node">
+<title>module~rdb_ice_ledger_terms</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node3"><a xlink:href="../module/rdb_ice_ledger_terms.html" xlink:title="rdb_ice_ledger_terms">
+<polygon fill="#337ab7" stroke="#337ab7" points="454.94,-274.5 328.67,-274.5 328.67,-250.23 454.94,-250.23 454.94,-274.5"/>
+<text xml:space="preserve" text-anchor="middle" x="391.8" y="-258.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_ledger_terms</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_ledger_terms&#45;&gt;module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ice_ledger_terms&#45;&gt;module~rdb_ice_transport_seam</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M328.22,-267.07C299.14,-270.08 264.28,-274.88 233.53,-282.37"/>
+</g>
+<!-- module~rdb_ice_remap_flux -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node4" class="node">
+<title>module~rdb_ice_remap_flux</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node4"><a xlink:href="../module/rdb_ice_remap_flux.html" xlink:title="rdb_ice_remap_flux">
+<polygon fill="#337ab7" stroke="#337ab7" points="290.04,-354.5 175.02,-354.5 175.02,-330.23 290.04,-330.23 290.04,-354.5"/>
+<text xml:space="preserve" text-anchor="middle" x="232.53" y="-338.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_remap_flux</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_remap_flux&#45;&gt;module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ice_remap_flux&#45;&gt;module~rdb_ice_transport_seam</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M174.76,-342.37C167.01,-342.37 158.93,-342.37 150.85,-342.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="150.99,-338.87 140.99,-342.37 150.99,-345.87 150.99,-338.87"/>
+</g>
+<!-- module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_transport_seam</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M493.19,-297.33C411.04,-289.63 257.99,-276.41 233.53,-282.37"/>
+</g>
+<!-- module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_ledger_terms -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_ledger_terms</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M497.39,-289.82C482.85,-286 466.7,-281.77 451.53,-277.78"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="452.72,-274.48 442.16,-275.32 450.94,-281.25 452.72,-274.48"/>
+</g>
+<!-- module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_transport_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_transport_cice</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M497.39,-314.91C482.85,-318.73 466.7,-322.97 451.53,-326.95"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="450.94,-323.49 442.16,-329.41 452.72,-330.26 450.94,-323.49"/>
+</g>
+<!-- module~rdb_ice_transport_cice&#45;&gt;module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ice_transport_cice&#45;&gt;module~rdb_ice_transport_seam</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M362.9,-354.96C331.86,-367.66 279.94,-385.06 233.53,-382.37"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M231.53,-382.37C191.66,-380.06 147.74,-368.52 115.86,-358.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="117.14,-355.16 106.55,-355.4 114.98,-361.82 117.14,-355.16"/>
+</g>
+<!-- module~rdb_ice_transport_cice&#45;&gt;module~rdb_ice_remap_flux -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ice_transport_cice&#45;&gt;module~rdb_ice_remap_flux</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M325.92,-342.37C317.87,-342.37 309.62,-342.37 301.53,-342.37"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="301.73,-338.87 291.73,-342.37 301.73,-345.87 301.73,-338.87"/>
+</g>
+<!-- module~rdb_ice_transport_seam_comm&#45;&gt;module~rdb_ice_transport_seam -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ice_transport_seam_comm&#45;&gt;module~rdb_ice_transport_seam</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M830.65,-291.9C805.9,-281.83 769.08,-268.25 735.6,-261.37 557.09,-224.66 504.33,-203.63 326.04,-241.37 282.04,-250.68 277.08,-271.13 233.53,-282.37"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M231.53,-282.37C188.34,-293.07 140.83,-311.67 108.68,-325.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="107.59,-321.99 99.79,-329.15 110.36,-328.42 107.59,-321.99"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node8" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node8"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1746.35,-294.5 1680.08,-294.5 1680.08,-270.23 1746.35,-270.23 1746.35,-294.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1713.21" y="-278.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1710.92,-295C1705.61,-344.03 1683.78,-520.67 1641.45,-553.37 1504.05,-659.5 1227.21,-401.34 1226.65,-401.37"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1625.33,-199.5 1515.56,-199.5 1515.56,-175.23 1625.33,-175.23 1625.33,-199.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-183.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1693.52,-269.75C1669.3,-253.41 1626.88,-224.78 1598.98,-205.95"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1601.26,-203.27 1591.02,-200.58 1597.35,-209.08 1601.26,-203.27"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1679.75,-282.52C1612.73,-282.65 1454.2,-282.02 1321.41,-274.37 1279.18,-271.93 1268.8,-268.99 1226.65,-265.37"/>
+</g>
+<!-- module~rdb_ice_cice_run -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node9" class="node">
+<title>module~rdb_ice_cice_run</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node9"><a xlink:href="../module/rdb_ice_cice_run.html" xlink:title="rdb_ice_cice_run">
+<polygon fill="#337ab7" stroke="#337ab7" points="735.6,-294.5 634.83,-294.5 634.83,-270.23 735.6,-270.23 735.6,-294.5"/>
+<text xml:space="preserve" text-anchor="middle" x="685.22" y="-278.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_run</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_ledger_terms -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_ledger_terms</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M634.45,-278.95C588.33,-275.79 519.14,-271.04 466.59,-267.43"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="467.04,-263.95 456.82,-266.76 466.56,-270.94 467.04,-263.95"/>
+</g>
+<!-- module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_step_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_step_cice</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M634.36,-289.64C626.56,-290.78 618.41,-291.97 610.36,-293.15"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="609.97,-289.67 600.58,-294.57 610.98,-296.59 609.97,-289.67"/>
+</g>
+<!-- module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_transport_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_transport_cice</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M663.63,-294.83C646.82,-304.36 622.13,-316.92 598.83,-323.37 556.92,-334.96 508.58,-339.84 469.26,-341.76"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="469.25,-338.25 459.4,-342.18 469.55,-345.25 469.25,-338.25"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1551.55,-199.97C1486.56,-245.52 1264.82,-399.13 1226.65,-401.37"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1224.65,-401.37C1192.18,-403.18 1156.32,-399.76 1126.27,-395.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1126.97,-391.91 1116.55,-393.84 1125.9,-398.83 1126.97,-391.91"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_transport_seam_comm -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_transport_seam_comm</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1391.42,-227.37C1358.67,-236.61 1351.71,-242.88 1321.41,-258.37 1304.92,-266.8 1303.14,-274.01 1285.41,-279.37 1177.94,-311.85 1048.32,-314.53 960.96,-311.37"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="961.36,-307.88 951.23,-310.98 961.08,-314.88 961.36,-307.88"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1515.15,-198.19C1480.17,-205.53 1433.83,-215.96 1393.42,-227.37"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1391.42,-227.37C1355.26,-237.58 1264.08,-268.74 1226.65,-265.37"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1463.43,-199.5 1321.41,-199.5 1321.41,-175.23 1463.43,-175.23 1463.43,-199.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1392.42" y="-183.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1515.19,-187.37C1502.49,-187.37 1488.67,-187.37 1475.07,-187.37"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1475.23,-183.87 1465.23,-187.37 1475.23,-190.87 1475.23,-183.87"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="1285.41,-197.5 1165.89,-197.5 1165.89,-173.23 1285.41,-173.23 1285.41,-197.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1225.65" y="-181.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1538.41,-174.82C1503.6,-162.03 1445.2,-144.46 1393.42,-147.37"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1450.68,-39.5 1334.16,-39.5 1334.16,-15.23 1450.68,-15.23 1450.68,-39.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1392.42" y="-23.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1520.72,-174.87C1513,-171.38 1505.56,-166.96 1499.43,-161.37 1472.11,-136.45 1486.07,-115.6 1463.43,-86.37 1451.65,-71.15 1435.35,-57.14 1421.45,-46.58"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1423.64,-43.85 1413.51,-40.76 1419.5,-49.49 1423.64,-43.85"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="1443.56,-393.5 1341.29,-393.5 1341.29,-369.23 1443.56,-369.23 1443.56,-393.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1392.42" y="-377.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1560.35,-199.69C1542.68,-223.37 1502.04,-276.52 1463.43,-317.37 1448.68,-332.98 1430.78,-349.3 1416.78,-361.55"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1414.63,-358.78 1409.36,-367.97 1419.21,-364.07 1414.63,-358.78"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node11" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node11"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1748.97,-199.5 1677.45,-199.5 1677.45,-175.23 1748.97,-175.23 1748.97,-199.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1713.21" y="-183.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1677.05,-187.37C1664.9,-187.37 1650.86,-187.37 1637.07,-187.37"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1637.1,-183.87 1627.1,-187.37 1637.1,-190.87 1637.1,-183.87"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1677.09,-199.13C1597.42,-224.46 1396.72,-280.68 1226.65,-265.37"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1874.49,-179.5 1784.97,-179.5 1784.97,-155.23 1874.49,-155.23 1874.49,-179.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1829.73" y="-163.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1712.21,-147.37C1693.41,-144.44 1648.42,-158.63 1614.32,-170.91"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1613.28,-167.56 1605.1,-174.29 1615.69,-174.14 1613.28,-167.56"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1784.78,-175.04C1776.81,-176.44 1768.47,-177.89 1760.43,-179.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1760.08,-175.8 1750.83,-180.97 1761.28,-182.7 1760.08,-175.8"/>
+</g>
+<!-- module~rdb_ocean_balance -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_balance</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_balance.html" xlink:title="rdb_ocean_balance">
+<polygon fill="#337ab7" stroke="#337ab7" points="1450.31,-119.5 1334.54,-119.5 1334.54,-95.23 1450.31,-95.23 1450.31,-119.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1392.42" y="-103.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1712.21,-147.37C1650.39,-137.73 1634,-147.37 1571.44,-147.37"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1569.44,-147.37C1524.05,-147.37 1473.69,-134.57 1438.5,-123.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1439.66,-120.15 1429.07,-120.38 1437.5,-126.8 1439.66,-120.15"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1569.44,-147.37C1524.05,-147.37 1473.69,-160.17 1438.5,-171.29"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1437.5,-167.93 1429.07,-174.35 1439.66,-174.59 1437.5,-167.93"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1569.44,-147.37C1491.21,-147.37 1471.53,-142.98 1393.42,-147.37"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1391.42,-147.37C1351.7,-149.6 1307.86,-160.12 1275.39,-169.52"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1274.44,-166.15 1265.85,-172.36 1276.44,-172.86 1274.44,-166.15"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1784.47,-159.25C1763.25,-155.46 1737.44,-150.99 1714.21,-147.37"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1712.21,-147.37C1671.18,-140.97 1678.42,-105.26 1641.45,-86.37 1584.93,-57.48 1513.9,-42.44 1462.36,-34.8"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1462.9,-31.35 1452.51,-33.41 1461.92,-38.28 1462.9,-31.35"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1620.45,-119.5 1520.43,-119.5 1520.43,-95.23 1620.45,-95.23 1620.45,-119.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-103.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1712.21,-147.37C1679.89,-142.33 1644.47,-132.24 1617.24,-123.46"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1618.52,-120.19 1607.92,-120.39 1616.33,-126.84 1618.52,-120.19"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ice_cice_run -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ice_cice_run</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M831.75,-216.9C802.77,-229.94 757.17,-250.45 724.74,-265.04"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="723.36,-261.82 715.67,-269.12 726.23,-268.21 723.36,-261.82"/>
+</g>
+<!-- module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1334.21,-102.68C1302.33,-101.24 1262.04,-101.36 1226.65,-107.37"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1354.31,-200C1343.56,-203.97 1331.9,-208.57 1321.41,-213.37 1277.72,-233.34 1274.5,-269.68 1226.65,-265.37"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1224.65,-265.37C1149.01,-258.56 1134.6,-228.43 1058.76,-224.37"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1321.06,-186.51C1313.19,-186.42 1305.17,-186.32 1297.29,-186.23"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1297.44,-182.73 1287.4,-186.11 1297.35,-189.73 1297.44,-182.73"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1194.24,-197.98C1161.33,-210.33 1107.06,-226.96 1058.76,-224.37"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1056.76,-224.37C1011.25,-221.93 960.01,-216.58 921.46,-212.02"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="922.28,-208.6 911.93,-210.88 921.44,-215.55 922.28,-208.6"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="1129.89,-196.5 985.62,-196.5 985.62,-172.23 1129.89,-172.23 1129.89,-196.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1057.76" y="-180.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M1165.69,-185.01C1157.91,-184.97 1149.81,-184.92 1141.72,-184.87"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="1141.84,-181.37 1131.82,-184.81 1141.8,-188.37 1141.84,-181.37"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M985.2,-191.7C964.47,-193.83 942.04,-196.12 922.06,-198.17"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="921.71,-194.69 912.11,-199.19 922.42,-201.65 921.71,-194.69"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1334.47,-14.79C1252.3,0.27 1098,16.78 985.62,-41.37 926.66,-71.87 887.75,-144.57 870.99,-181.7"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="867.9,-180.04 867.11,-190.61 874.32,-182.84 867.9,-180.04"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1520.12,-95.52C1502.36,-91.8 1482.1,-88.2 1463.43,-86.37 1400.61,-80.21 1384.16,-79.5 1321.41,-86.37 1278.53,-91.06 1269.18,-100.15 1226.65,-107.37"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1224.65,-107.37C1170.66,-115.17 1038.13,-148.57 985.62,-163.37 959.52,-170.72 930.75,-180.15 907.5,-188.11"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="906.64,-184.71 898.33,-191.28 908.92,-191.32 906.64,-184.71"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1519.94,-107.37C1502,-107.37 1481.41,-107.37 1462.12,-107.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1462.14,-103.87 1452.14,-107.37 1462.14,-110.87 1462.14,-103.87"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1529.25,-94.83C1519.24,-91.07 1508.72,-86.54 1499.43,-81.37 1481.72,-71.5 1481.14,-63.23 1463.43,-53.37 1457.34,-49.97 1450.71,-46.86 1444.04,-44.05"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1445.6,-40.9 1435.02,-40.46 1443.02,-47.41 1445.6,-40.9"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1340.95,-375.15C1262.42,-364.23 1107.36,-337.62 985.62,-285.37 948.24,-269.32 909.7,-242.17 885.71,-223.77"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="887.89,-221.04 877.86,-217.65 883.59,-226.56 887.89,-221.04"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1127.27,-116.5 988.25,-116.5 988.25,-92.23 1127.27,-92.23 1127.27,-116.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1057.76" y="-100.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" d="M1018.19,-116.97C1007.47,-120.87 995.95,-125.45 985.62,-130.37 951.2,-146.75 913.92,-169.78 889.32,-185.78"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="887.62,-182.71 881.18,-191.12 891.46,-188.56 887.62,-182.71"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1122.77,-74.5 992.75,-74.5 992.75,-50.23 1122.77,-50.23 1122.77,-74.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1057.76" y="-58.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" d="M1003.49,-74.95C997.27,-77.33 991.17,-80.11 985.62,-83.37 940.55,-109.78 899.56,-156.04 877.85,-183.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="875.13,-180.87 871.69,-190.89 880.63,-185.2 875.13,-180.87"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1122.02,-276.5 993.5,-276.5 993.5,-252.23 1122.02,-252.23 1122.02,-276.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1057.76" y="-260.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0000ff" d="M1015.85,-251.79C986.05,-242.63 945.47,-230.15 913.42,-220.3"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="914.5,-216.97 903.91,-217.37 912.44,-223.66 914.5,-216.97"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1630.58,-544.5 1510.31,-544.5 1510.31,-520.23 1630.58,-520.23 1630.58,-544.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-528.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1511.17,-519.88C1506.9,-517.51 1502.91,-514.71 1499.43,-511.37 1464.13,-477.51 1497.63,-442.34 1463.43,-407.37 1460.49,-404.36 1457.18,-401.7 1453.63,-399.35"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1455.52,-396.4 1445.09,-394.54 1452.09,-402.5 1455.52,-396.4"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1629.45,-502.5 1511.43,-502.5 1511.43,-478.23 1629.45,-478.23 1629.45,-502.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-486.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge52" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1513.24,-477.8C1508.31,-475.45 1503.61,-472.67 1499.43,-469.37 1474.42,-449.63 1487.8,-427.9 1463.43,-407.37 1459.65,-404.18 1455.44,-401.37 1451.01,-398.88"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1452.93,-395.93 1442.41,-394.63 1449.83,-402.2 1452.93,-395.93"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1639.95,-460.5 1500.93,-460.5 1500.93,-436.23 1639.95,-436.23 1639.95,-460.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-444.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge53" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1522.25,-435.74C1514.52,-433.23 1506.68,-430.43 1499.43,-427.37 1482.57,-420.25 1480.06,-415.02 1463.43,-407.37 1456.31,-404.09 1448.64,-400.91 1441.08,-397.96"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1442.55,-394.77 1431.96,-394.5 1440.07,-401.32 1442.55,-394.77"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1634.7,-418.5 1506.18,-418.5 1506.18,-394.23 1634.7,-394.23 1634.7,-418.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-402.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge54" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1505.89,-397.34C1489.33,-394.99 1471.51,-392.46 1455.05,-390.12"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1455.8,-386.69 1445.4,-388.75 1454.81,-393.62 1455.8,-386.69"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node28" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node28"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1641.45,-376.5 1499.43,-376.5 1499.43,-352.23 1641.45,-352.23 1641.45,-376.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-360.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge55" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1499.11,-371.16C1484.53,-372.57 1469.27,-374.04 1455.03,-375.42"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1454.98,-371.91 1445.36,-376.35 1455.65,-378.87 1454.98,-371.91"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_node29" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ice_transport_seam~~UsedByGraph_node29"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1636.95,-334.5 1503.93,-334.5 1503.93,-310.23 1636.95,-310.23 1636.95,-334.5"/>
+<text xml:space="preserve" text-anchor="middle" x="1570.44" y="-318.77" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_transport_seam~~UsedByGraph_edge56" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1526.38,-334.89C1517.44,-337.6 1508.11,-340.51 1499.43,-343.37 1479.09,-350.06 1456.76,-357.98 1437.85,-364.85"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1436.77,-361.52 1428.58,-368.24 1439.18,-368.09 1436.77,-361.52"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ice_transport_seamUsedByGraph = svgPanZoom('#modulerdb_ice_transport_seamUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-err_word_bits"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>ERR_WORD_BITS</strong></td>
+<td> =</td>
+                <td>32</td>
+            <td>
+                <p>Bits of the 32-bit error word.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+        <section>
+          <h2>Abstract Interfaces</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="interface-seam_min_iface"></span><h3>abstract interface
+        
+    </h3></div>
+    <ul class="list-group">
+      <li class="list-group-item">
+            <h3>
+    public  subroutine seam_min_iface(v)  
+
+    </h3>
+  <p>In-place minimum of one integer over the ranks (collective).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~76"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+      </li>
+    </ul>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="interface-seam_pair_fold_iface"></span><h3>abstract interface
+        
+    </h3></div>
+    <ul class="list-group">
+      <li class="list-group-item">
+            <h3>
+    public  subroutine seam_pair_fold_iface(nx, ny, nb, ntrace, with_tracers, mflx_n, mtflx_n)  
+
+    </h3>
+  <p>Pair the fold-row north fluxes across a split north rank row (collective over it).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~700"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~699"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nb~18"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nb</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ntrace~26"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ntrace</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-with_tracers~2"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>with_tracers</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mflx_n~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mflx_n</strong>(nx,ny,nb)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mtflx_n~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mtflx_n</strong>(nx,ny,ntrace,nb)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+      </li>
+    </ul>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="interface-seam_sum_efp_iface"></span><h3>abstract interface
+        
+    </h3></div>
+    <ul class="list-group">
+      <li class="list-group-item">
+            <h3>
+    public  subroutine seam_sum_efp_iface(n, list)  
+
+    </h3>
+  <p>In-place, order-invariant sum of <code>n</code> EFP values over the ranks (collective).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~140"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-list~7"></span>
+              type(<a href='../type/efp_t.html'>efp_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>list</strong>(n)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+      </li>
+    </ul>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="interface-seam_sum_iface"></span><h3>abstract interface
+        
+    </h3></div>
+    <ul class="list-group">
+      <li class="list-group-item">
+            <h3>
+    public  subroutine seam_sum_iface(n, v)  
+
+    </h3>
+  <p>In-place sum of <code>n</code> integers over the ranks (collective).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~139"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~75"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(n)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+      </li>
+    </ul>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Derived Types</h2>
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-transport_seam_t"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/transport_seam_t.html'>transport_seam_t</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      <p>What the transport&rsquo;s caller tells it about the decomposition (default: one rank, no fold).</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fold~8"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fold</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>This rank holds the tripolar fold row (<code>bc%north_fold</code>, rank-local).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fold_dist"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fold_dist</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>The fold row is split east-west (<code>px &gt; 1</code>): <code>pair_fold_dist</code> does the pairing.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-min_i"></span>
+              procedure(<a href='../interface/seam_min_iface.html'>seam_min_iface</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>min_i</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-multirank"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>multirank</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>More than one rank: the decisions are reduced through <code>sum_i8</code> / <code>sum_efp</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbatch~5"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbatch</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+<p>Category indices per flux batch, the MINIMUM over the ranks (0: not bound, use the local one).  The
+batch loop and the fold pairing are collective per batch, so every rank must run the same batches.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pair_fold"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pair_fold</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+<p><code>.false.</code> leaves the fold-row fluxes UNPAIRED.  A diagnostic switch for the tests&rsquo;
+negative control; the model never clears it.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pair_fold_dist"></span>
+              procedure(<a href='../interface/seam_pair_fold_iface.html'>seam_pair_fold_iface</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>pair_fold_dist</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pair_tracers"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pair_tracers</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+<p><code>.false.</code> pairs the area flux only (diagnostic switch of the tests&rsquo; negative control).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sum_efp"></span>
+              procedure(<a href='../interface/seam_sum_efp_iface.html'>seam_sum_efp_iface</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>sum_efp</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sum_i8"></span>
+              procedure(<a href='../interface/seam_sum_iface.html'>seam_sum_iface</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>sum_i8</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_all_true"></span> <h3>public  function <a href='../proc/seam_all_true.html'>seam_all_true</a>(seam, flag) result(all_ok)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>flag</code> on EVERY rank (collective on <code>multirank</code>): the way a rank-local condition that gates a later
+collective is made rank-uniform.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~14"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-flag~8"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>flag</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_max_one"></span> <h3>public  subroutine <a href='../proc/seam_max_one.html'>seam_max_one</a>(seam, v)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global maximum of one integer, in place.  No-op on one rank.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~13"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~81"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_min_one"></span> <h3>public  subroutine <a href='../proc/seam_min_one.html'>seam_min_one</a>(seam, v)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global minimum of one integer, in place.  No-op on one rank.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~12"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~80"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_or_bits"></span> <h3>public  subroutine <a href='../proc/seam_or_bits.html'>seam_or_bits</a>(seam, word)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global bitwise OR of an error word (each of its 32 bits summed over the ranks, set where
+any rank has it), in place.  No-op on one rank.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~11"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-word"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>word</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_pair_fold_flux"></span> <h3>public  subroutine <a href='../proc/seam_pair_fold_flux.html'>seam_pair_fold_flux</a>(seam, nx, ny, is, ie, je, nb, ntrace, mflx_n, mtflx_n)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Pair the fold-row north fluxes of one category batch (module docstring).  A no-op
+on a rank that does not hold the fold row.  <code>is:ie</code> is the owned column range, <code>je</code>
+the last owned row; <code>mflx_n(:, je, :)</code> is the fold-line row.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~16"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~701"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~700"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~97"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~93"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~88"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nb~19"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nb</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ntrace~27"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ntrace</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mflx_n~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mflx_n</strong>(nx,ny,nb)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mtflx_n~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mtflx_n</strong>(nx,ny,ntrace,nb)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_sum"></span> <h3>public  subroutine <a href='../proc/seam_sum.html'>seam_sum</a>(seam, n, v)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global sum of <code>n</code> integers (no-op on one rank).  Collective on <code>multirank</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~8"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~141"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~77"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(n)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_sum_efp"></span> <h3>public  subroutine <a href='../proc/seam_sum_efp.html'>seam_sum_efp</a>(seam, n, list)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global EFP sum of <code>n</code> values (no-op on one rank).  Collective on <code>multirank</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~15"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~143"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-list~8"></span>
+              type(<a href='../type/efp_t.html'>efp_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>list</strong>(n)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_sum_int"></span> <h3>public  subroutine <a href='../proc/seam_sum_int.html'>seam_sum_int</a>(seam, n, v)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global sum of <code>n</code> default integers (counts), in place.  No-op on one rank.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~9"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~142"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~78"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(n)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-seam_sum_one"></span> <h3>public  subroutine <a href='../proc/seam_sum_one.html'>seam_sum_one</a>(seam, v)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Global sum of one default integer (a count), in place.  No-op on one rank.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~10"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~79"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-pair_fold_local"></span> <h3>private  subroutine <a href='../proc/pair_fold_local.html'>pair_fold_local</a>(nx, ny, is, ie, je, nb, ntrace, with_tracers, mflx_n, mtflx_n)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>px = 1</code>: the whole fold row is local.  Owned column <code>p</code> (1-based) is in the west half
+when <code>p &lt; ni + 1 - p</code>: it takes the negated flux of its mirror, the east half is read
+only; the self-conjugate column carries nothing.  Two launches (area, tracers).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~702"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~701"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~98"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~94"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~89"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nb~20"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nb</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ntrace~28"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ntrace</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-with_tracers~3"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>with_tracers</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mflx_n~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mflx_n</strong>(nx,ny,nb)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mtflx_n~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mtflx_n</strong>(nx,ny,ntrace,nb)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

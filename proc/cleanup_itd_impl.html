@@ -1,0 +1,1570 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>cleanup_itd_impl &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>cleanup_itd_impl
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">17 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_itd_cleanup.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_itd_cleanup.f90.html'>rdb_ice_itd_cleanup.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_itd_cleanup.html'>rdb_ice_itd_cleanup</a></li>
+            <li class="breadcrumb-item active" aria-current="page">cleanup_itd_impl</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/cleanup_itd_impl.html#variable-i~609">i</a>
+            <a class="list-group-item" href="../proc/cleanup_itd_impl.html#variable-j~535">j</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/cleanup_itd_impl.html#src">cleanup_itd_impl</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine cleanup_itd_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, rhoi, rhos, Lfresh, cp_ice, hs_min, puny, area_min, mass_min, sref, dorebin, limit_aice, do_aggregate, hin_max, Tf, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ierr)  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~605"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~605"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncat~112"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncat</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nilyr~62"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nilyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nslyr~53"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nslyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i_lo~43"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i_lo</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i_hi~40"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i_hi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j_lo~47"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j_lo</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j_hi~40"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j_hi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~168"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rhoi~15"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rhoi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rhos~20"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rhos</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lfresh~15"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Lfresh</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cp_ice~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cp_ice</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hs_min~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hs_min</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-puny~50"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>puny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_min~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_min</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mass_min~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mass_min</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sref~12"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sref</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dorebin~4"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dorebin</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-limit_aice~4"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>limit_aice</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-do_aggregate~3"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>do_aggregate</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hin_max~22"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hin_max</strong>(0:ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tf~38"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tf</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aicen~54"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aicen</strong>(nx,ny,ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vicen~52"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vicen</strong>(nx,ny,ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vsnon~46"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vsnon</strong>(nx,ny,ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tsfcn~30"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tsfcn</strong>(nx,ny,ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qicen~31"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qicen</strong>(nx,ny,ncat,nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sicen~26"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sicen</strong>(nx,ny,ncat,nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qsnon~29"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qsnon</strong>(nx,ny,ncat,nslyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aice~31"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aice</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vice~23"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vice</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vsno~18"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vsno</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aice0~31"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aice0</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tsfc_c~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tsfc_c</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qice_c~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qice_c</strong>(nx,ny,nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sice_c~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sice_c</strong>(nx,ny,nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qsno_c~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qsno_c</strong>(nx,ny,nslyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fresh~22"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fresh</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fsalt~20"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fsalt</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fhocn~17"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fhocn</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~228"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~cleanup_itd_impl~~CallsGraph Pages: 1 -->
+<svg id="proccleanup_itd_implCallsGraph" width="641pt" height="215pt"
+ viewBox="0.00 0.00 641.00 215.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~cleanup_itd_impl~~CallsGraph" class="graph" transform="scale(0.676596 0.676596) rotate(0) translate(4 314.27)">
+<title>proc~~cleanup_itd_impl~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-314.27 943.39,-314.27 943.39,4 -4,4"/>
+<!-- proc~cleanup_itd_impl -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node1" class="node">
+<title>proc~cleanup_itd_impl</title>
+<polygon fill="none" stroke="black" points="101.52,-165.27 0,-165.27 0,-141 101.52,-141 101.52,-165.27"/>
+<text xml:space="preserve" text-anchor="middle" x="50.76" y="-149.53" font-family="Helvetica,sans-Serif" font-size="10.50">cleanup_itd_impl</text>
+</g>
+<!-- proc~ice_cleanup_itd_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node2" class="node">
+<title>proc~ice_cleanup_itd_cell</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node2"><a xlink:href="../proc/ice_cleanup_itd_cell.html" xlink:title="ice_cleanup_itd_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="255.54,-165.27 137.52,-165.27 137.52,-141 255.54,-141 255.54,-165.27"/>
+<text xml:space="preserve" text-anchor="middle" x="196.53" y="-149.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cleanup_itd_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~cleanup_itd_impl&#45;&gt;proc~ice_cleanup_itd_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge1" class="edge">
+<title>proc~cleanup_itd_impl&#45;&gt;proc~ice_cleanup_itd_cell</title>
+<path fill="none" stroke="#ff0000" d="M101.64,-153.13C109.41,-153.13 117.57,-153.13 125.68,-153.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="125.58,-156.64 135.58,-153.14 125.58,-149.64 125.58,-156.64"/>
+</g>
+<!-- proc~bits_differ -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node3" class="node">
+<title>proc~bits_differ</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node3"><a xlink:href="../proc/bits_differ.html" xlink:title="bits_differ">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="376.18,-225.27 312.16,-225.27 312.16,-201 376.18,-201 376.18,-225.27"/>
+<text xml:space="preserve" text-anchor="middle" x="344.17" y="-209.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bits_differ</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cleanup_itd_cell&#45;&gt;proc~bits_differ -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge2" class="edge">
+<title>proc~ice_cleanup_itd_cell&#45;&gt;proc~bits_differ</title>
+<path fill="none" stroke="#ff0000" d="M228.06,-165.71C249.62,-174.59 278.74,-186.59 302.3,-196.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="300.7,-199.42 311.28,-200 303.37,-192.95 300.7,-199.42"/>
+</g>
+<!-- proc~itd_aggregate_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node4" class="node">
+<title>proc~itd_aggregate_cell</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node4"><a xlink:href="../proc/itd_aggregate_cell.html" xlink:title="itd_aggregate_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="680.85,-186.27 571.83,-186.27 571.83,-162 680.85,-162 680.85,-186.27"/>
+<text xml:space="preserve" text-anchor="middle" x="626.34" y="-170.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_aggregate_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cleanup_itd_cell&#45;&gt;proc~itd_aggregate_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge3" class="edge">
+<title>proc~ice_cleanup_itd_cell&#45;&gt;proc~itd_aggregate_cell</title>
+<path fill="none" stroke="#ff0000" d="M255.67,-155.99C335.1,-159.89 477.09,-166.86 560.07,-170.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="559.71,-174.42 569.87,-171.41 560.05,-167.43 559.71,-174.42"/>
+</g>
+<!-- proc~itd_rebin_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node5" class="node">
+<title>proc~itd_rebin_cell</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node5"><a xlink:href="../proc/itd_rebin_cell.html" xlink:title="itd_rebin_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="384.81,-145.27 303.54,-145.27 303.54,-121 384.81,-121 384.81,-145.27"/>
+<text xml:space="preserve" text-anchor="middle" x="344.17" y="-129.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_rebin_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cleanup_itd_cell&#45;&gt;proc~itd_rebin_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge4" class="edge">
+<title>proc~ice_cleanup_itd_cell&#45;&gt;proc~itd_rebin_cell</title>
+<path fill="none" stroke="#ff0000" d="M255.93,-145.12C267.8,-143.49 280.2,-141.78 291.81,-140.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="292.17,-143.67 301.6,-138.84 291.22,-136.74 292.17,-143.67"/>
+</g>
+<!-- proc~itd_zap_snow_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node6" class="node">
+<title>proc~itd_zap_snow_cell</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node6"><a xlink:href="../proc/itd_zap_snow_cell.html" xlink:title="itd_zap_snow_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="396.81,-103.27 291.54,-103.27 291.54,-79 396.81,-79 396.81,-103.27"/>
+<text xml:space="preserve" text-anchor="middle" x="344.17" y="-87.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_zap_snow_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cleanup_itd_cell&#45;&gt;proc~itd_zap_snow_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge5" class="edge">
+<title>proc~ice_cleanup_itd_cell&#45;&gt;proc~itd_zap_snow_cell</title>
+<path fill="none" stroke="#ff0000" d="M225.84,-140.57C244.46,-132.36 269.39,-121.47 291.54,-112.13 294.74,-110.79 298.05,-109.41 301.39,-108.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="302.68,-111.28 310.6,-104.24 300.02,-104.81 302.68,-111.28"/>
+</g>
+<!-- proc~ice_intensive -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node7" class="node">
+<title>proc~ice_intensive</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node7"><a xlink:href="../proc/ice_intensive.html" xlink:title="ice_intensive">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="816.12,-104.27 735.6,-104.27 735.6,-80 816.12,-80 816.12,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="775.86" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_intensive</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_aggregate_cell&#45;&gt;proc~ice_intensive -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge6" class="edge">
+<title>proc~itd_aggregate_cell&#45;&gt;proc~ice_intensive</title>
+<path fill="none" stroke="#7fff00" d="M669.47,-161.58C675.24,-159.15 680.95,-156.34 686.1,-153.13 705.04,-141.33 703.87,-131 722.1,-118.13 726.2,-115.24 730.67,-112.5 735.22,-109.96"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="736.61,-113.18 743.84,-105.44 733.36,-106.98 736.61,-113.18"/>
+</g>
+<!-- proc~ice_ntrcr -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node8" class="node">
+<title>proc~ice_ntrcr</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node8"><a xlink:href="../proc/ice_ntrcr.html" xlink:title="ice_ntrcr">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="931.14,-142.27 873.87,-142.27 873.87,-118 931.14,-118 931.14,-142.27"/>
+<text xml:space="preserve" text-anchor="middle" x="902.5" y="-126.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_ntrcr</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_aggregate_cell&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge7" class="edge">
+<title>proc~itd_aggregate_cell&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#7fff00" d="M674.34,-161.53C689.5,-157.79 706.44,-153.94 722.1,-151.13 770.01,-142.55 825.77,-136.66 862.25,-133.35"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="862.22,-136.86 871.87,-132.49 861.61,-129.89 862.22,-136.86"/>
+</g>
+<!-- proc~ice_trcr_depend -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node9" class="node">
+<title>proc~ice_trcr_depend</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node9"><a xlink:href="../proc/ice_trcr_depend.html" xlink:title="ice_trcr_depend">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="823.99,-184.27 727.72,-184.27 727.72,-160 823.99,-160 823.99,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="775.86" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_trcr_depend</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_aggregate_cell&#45;&gt;proc~ice_trcr_depend -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge8" class="edge">
+<title>proc~itd_aggregate_cell&#45;&gt;proc~ice_trcr_depend</title>
+<path fill="none" stroke="#7fff00" d="M681.02,-173.41C692.38,-173.25 704.44,-173.09 715.99,-172.93"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="715.86,-176.44 725.81,-172.8 715.77,-169.44 715.86,-176.44"/>
+</g>
+<!-- proc~ice_trcr_get -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node10" class="node">
+<title>proc~ice_trcr_get</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node10"><a xlink:href="../proc/ice_trcr_get.html" xlink:title="ice_trcr_get">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="812.37,-226.27 739.35,-226.27 739.35,-202 812.37,-202 812.37,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="775.86" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_trcr_get</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_aggregate_cell&#45;&gt;proc~ice_trcr_get -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge9" class="edge">
+<title>proc~itd_aggregate_cell&#45;&gt;proc~ice_trcr_get</title>
+<path fill="none" stroke="#7fff00" d="M673.61,-186.68C690.94,-191.38 710.63,-196.72 728.01,-201.43"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="727.02,-204.79 737.59,-204.03 728.85,-198.03 727.02,-204.79"/>
+</g>
+<!-- proc~ice_trcr_set_mean -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node11" class="node">
+<title>proc~ice_trcr_set_mean</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node11"><a xlink:href="../proc/ice_trcr_set_mean.html" xlink:title="ice_trcr_set_mean">
+<polygon fill="#d9534f" stroke="#d9534f" points="829.62,-268.27 722.1,-268.27 722.1,-244 829.62,-244 829.62,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="775.86" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_trcr_set_mean</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_aggregate_cell&#45;&gt;proc~ice_trcr_set_mean -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge10" class="edge">
+<title>proc~itd_aggregate_cell&#45;&gt;proc~ice_trcr_set_mean</title>
+<path fill="none" stroke="#7fff00" d="M644.54,-186.66C663.08,-199.8 693.74,-220.54 722.1,-235.13 724.63,-236.44 727.26,-237.71 729.94,-238.95"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="728.42,-242.11 738.99,-242.92 731.23,-235.7 728.42,-242.11"/>
+</g>
+<!-- proc~itd_shift_ice_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node12" class="node">
+<title>proc~itd_shift_ice_cell</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node12"><a xlink:href="../proc/itd_shift_ice_cell.html" xlink:title="itd_shift_ice_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="530.58,-144.27 432.81,-144.27 432.81,-120 530.58,-120 530.58,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="481.69" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_shift_ice_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_rebin_cell&#45;&gt;proc~itd_shift_ice_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge11" class="edge">
+<title>proc~itd_rebin_cell&#45;&gt;proc~itd_shift_ice_cell</title>
+<path fill="none" stroke="#00ffff" d="M385.1,-132.84C396.34,-132.76 408.82,-132.67 420.95,-132.58"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="420.94,-136.08 430.91,-132.5 420.89,-129.08 420.94,-136.08"/>
+</g>
+<!-- proc~ice_trcr_depend&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge14" class="edge">
+<title>proc~ice_trcr_depend&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#00ff00" d="M814.26,-159.53C829.61,-154.36 847.37,-148.38 862.85,-143.16"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="863.85,-146.52 872.21,-140.01 861.62,-139.88 863.85,-146.52"/>
+</g>
+<!-- proc~ice_nt_qsno -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node14" class="node">
+<title>proc~ice_nt_qsno</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node14"><a xlink:href="../proc/ice_nt_qsno.html" xlink:title="ice_nt_qsno">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="939.39,-226.27 865.62,-226.27 865.62,-202 939.39,-202 939.39,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="902.5" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_nt_qsno</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_trcr_depend&#45;&gt;proc~ice_nt_qsno -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge12" class="edge">
+<title>proc~ice_trcr_depend&#45;&gt;proc~ice_nt_qsno</title>
+<path fill="none" stroke="#00ff00" d="M814.26,-184.74C826.92,-189 841.22,-193.82 854.53,-198.31"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="853.39,-201.62 863.98,-201.49 855.63,-194.98 853.39,-201.62"/>
+</g>
+<!-- proc~ice_nt_sice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node15" class="node">
+<title>proc~ice_nt_sice</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node15"><a xlink:href="../proc/ice_nt_sice.html" xlink:title="ice_nt_sice">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="937.14,-184.27 867.87,-184.27 867.87,-160 937.14,-160 937.14,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="902.5" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_nt_sice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_trcr_depend&#45;&gt;proc~ice_nt_sice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge13" class="edge">
+<title>proc~ice_trcr_depend&#45;&gt;proc~ice_nt_sice</title>
+<path fill="none" stroke="#00ff00" d="M824.34,-172.13C834.84,-172.13 845.93,-172.13 856.33,-172.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="856.2,-175.64 866.2,-172.14 856.2,-168.64 856.2,-175.64"/>
+</g>
+<!-- proc~ice_trcr_get&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge19" class="edge">
+<title>proc~ice_trcr_get&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#00ffff" d="M812.71,-202.61C818.62,-199.95 824.49,-196.8 829.62,-193.13 849.62,-178.84 846.75,-166.89 865.62,-151.13 866.53,-150.37 867.48,-149.62 868.45,-148.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="870.07,-152.01 876.34,-143.48 866.11,-146.24 870.07,-152.01"/>
+</g>
+<!-- proc~ice_nt_qice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node13" class="node">
+<title>proc~ice_nt_qice</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node13"><a xlink:href="../proc/ice_nt_qice.html" xlink:title="ice_nt_qice">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="937.89,-268.27 867.12,-268.27 867.12,-244 937.89,-244 937.89,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="902.5" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_nt_qice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_trcr_get&#45;&gt;proc~ice_nt_qice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge15" class="edge">
+<title>proc~ice_trcr_get&#45;&gt;proc~ice_nt_qice</title>
+<path fill="none" stroke="#00ffff" d="M812.58,-226.17C826.11,-230.73 841.7,-235.98 856,-240.8"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="854.61,-244.03 865.21,-243.9 856.85,-237.39 854.61,-244.03"/>
+</g>
+<!-- proc~ice_trcr_get&#45;&gt;proc~ice_nt_qsno -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge16" class="edge">
+<title>proc~ice_trcr_get&#45;&gt;proc~ice_nt_qsno</title>
+<path fill="none" stroke="#00ffff" d="M812.58,-214.13C825.5,-214.13 840.31,-214.13 854.09,-214.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="853.84,-217.64 863.84,-214.14 853.84,-210.64 853.84,-217.64"/>
+</g>
+<!-- proc~ice_trcr_get&#45;&gt;proc~ice_nt_sice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge17" class="edge">
+<title>proc~ice_trcr_get&#45;&gt;proc~ice_nt_sice</title>
+<path fill="none" stroke="#00ffff" d="M812.58,-202.1C826.34,-197.46 842.22,-192.11 856.73,-187.22"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="857.7,-190.59 866.06,-184.08 855.47,-183.95 857.7,-190.59"/>
+</g>
+<!-- proc~ice_nt_tsfc -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node16" class="node">
+<title>proc~ice_nt_tsfc</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node16"><a xlink:href="../proc/ice_nt_tsfc.html" xlink:title="ice_nt_Tsfc">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="936.39,-310.27 868.62,-310.27 868.62,-286 936.39,-286 936.39,-310.27"/>
+<text xml:space="preserve" text-anchor="middle" x="902.5" y="-294.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_nt_Tsfc</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_trcr_get&#45;&gt;proc~ice_nt_tsfc -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge18" class="edge">
+<title>proc~ice_trcr_get&#45;&gt;proc~ice_nt_tsfc</title>
+<path fill="none" stroke="#00ffff" d="M812.71,-225.66C818.62,-228.32 824.49,-231.47 829.62,-235.13 849.62,-249.43 846.75,-261.38 865.62,-277.13 866.53,-277.9 867.48,-278.65 868.45,-279.39"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="866.11,-282.03 876.34,-284.79 870.07,-276.26 866.11,-282.03"/>
+</g>
+<!-- proc~ice_trcr_set_mean&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge24" class="edge">
+<title>proc~ice_trcr_set_mean&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#0000ff" d="M818.04,-243.61C822.26,-241.24 826.23,-238.44 829.62,-235.13 858.71,-206.79 838.74,-181.59 865.62,-151.13 865.97,-150.74 866.32,-150.36 866.69,-149.97"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="868.72,-152.84 874.12,-143.73 864.21,-147.48 868.72,-152.84"/>
+</g>
+<!-- proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_qice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge20" class="edge">
+<title>proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_qice</title>
+<path fill="none" stroke="#0000ff" d="M830.08,-256.13C838.54,-256.13 847.22,-256.13 855.49,-256.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="855.33,-259.64 865.33,-256.14 855.33,-252.64 855.33,-259.64"/>
+</g>
+<!-- proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_qsno -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge21" class="edge">
+<title>proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_qsno</title>
+<path fill="none" stroke="#0000ff" d="M814.26,-243.53C826.92,-239.27 841.22,-234.45 854.53,-229.96"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="855.63,-233.29 863.98,-226.78 853.39,-226.65 855.63,-233.29"/>
+</g>
+<!-- proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_sice -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge22" class="edge">
+<title>proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_sice</title>
+<path fill="none" stroke="#0000ff" d="M814.93,-243.59C820.08,-241.16 825.13,-238.34 829.62,-235.13 849.62,-220.84 846.75,-208.89 865.62,-193.13 866.53,-192.37 867.48,-191.62 868.45,-190.88"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="870.07,-194.01 876.34,-185.48 866.11,-188.24 870.07,-194.01"/>
+</g>
+<!-- proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_tsfc -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge23" class="edge">
+<title>proc~ice_trcr_set_mean&#45;&gt;proc~ice_nt_tsfc</title>
+<path fill="none" stroke="#0000ff" d="M814.26,-268.74C827.97,-273.36 843.61,-278.63 857.83,-283.42"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="856.34,-286.61 866.93,-286.49 858.58,-279.98 856.34,-286.61"/>
+</g>
+<!-- proc~itd_shift_amounts -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node17" class="node">
+<title>proc~itd_shift_amounts</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node17"><a xlink:href="../proc/itd_shift_amounts.html" xlink:title="itd_shift_amounts">
+<polygon fill="#d9534f" stroke="#d9534f" points="678.6,-144.27 574.08,-144.27 574.08,-120 678.6,-120 678.6,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="626.34" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_shift_amounts</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_shift_ice_cell&#45;&gt;proc~itd_shift_amounts -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge25" class="edge">
+<title>proc~itd_shift_ice_cell&#45;&gt;proc~itd_shift_amounts</title>
+<path fill="none" stroke="#ff00ff" d="M530.99,-132.13C541.08,-132.13 551.86,-132.13 562.39,-132.13"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="562.16,-135.64 572.16,-132.14 562.16,-128.64 562.16,-135.64"/>
+</g>
+<!-- proc~itd_shift_tracers_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node18" class="node">
+<title>proc~itd_shift_tracers_cell</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node18"><a xlink:href="../proc/itd_shift_tracers_cell.html" xlink:title="itd_shift_tracers_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="686.1,-102.27 566.58,-102.27 566.58,-78 686.1,-78 686.1,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="626.34" y="-86.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itd_shift_tracers_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_shift_ice_cell&#45;&gt;proc~itd_shift_tracers_cell -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge26" class="edge">
+<title>proc~itd_shift_ice_cell&#45;&gt;proc~itd_shift_tracers_cell</title>
+<path fill="none" stroke="#ff00ff" d="M525.49,-119.53C540.02,-115.26 556.44,-110.42 571.7,-105.93"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="572.52,-109.34 581.12,-103.15 570.54,-102.62 572.52,-109.34"/>
+</g>
+<!-- proc~itd_shift_tracers_cell&#45;&gt;proc~ice_intensive -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge27" class="edge">
+<title>proc~itd_shift_tracers_cell&#45;&gt;proc~ice_intensive</title>
+<path fill="none" stroke="#ff00ff" d="M686.49,-90.94C698.88,-91.1 711.85,-91.28 723.91,-91.44"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="723.59,-94.94 733.64,-91.58 723.69,-87.94 723.59,-94.94"/>
+</g>
+<!-- proc~itd_shift_tracers_cell&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge28" class="edge">
+<title>proc~itd_shift_tracers_cell&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#ff00ff" d="M663.95,-77.54C705.39,-65.34 774.32,-51.35 829.62,-71.13 850.89,-78.75 870.39,-95.67 883.7,-109.45"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="880.76,-111.43 890.12,-116.4 885.9,-106.68 880.76,-111.43"/>
+</g>
+<!-- proc~itd_shift_tracers_cell&#45;&gt;proc~ice_trcr_depend -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge29" class="edge">
+<title>proc~itd_shift_tracers_cell&#45;&gt;proc~ice_trcr_depend</title>
+<path fill="none" stroke="#ff00ff" d="M667.13,-102.77C673.59,-105.27 680.12,-108.08 686.1,-111.13 709.14,-122.91 733.2,-139.78 750.45,-152.8"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="748.02,-155.34 758.09,-158.65 752.28,-149.79 748.02,-155.34"/>
+</g>
+<!-- proc~itd_shift_tracers_cell&#45;&gt;proc~ice_trcr_get -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge30" class="edge">
+<title>proc~itd_shift_tracers_cell&#45;&gt;proc~ice_trcr_get</title>
+<path fill="none" stroke="#ff00ff" d="M674.02,-102.64C678.41,-105.01 682.53,-107.81 686.1,-111.13 715.22,-138.27 693.47,-165.49 722.1,-193.13 724.29,-195.25 726.71,-197.15 729.28,-198.87"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="727.33,-201.79 737.77,-203.59 730.73,-195.67 727.33,-201.79"/>
+</g>
+<!-- proc~ice_trcr_set -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_node19" class="node">
+<title>proc~ice_trcr_set</title>
+<g id="a_proc~~cleanup_itd_impl~~CallsGraph_node19"><a xlink:href="../proc/ice_trcr_set.html" xlink:title="ice_trcr_set">
+<polygon fill="#d9534f" stroke="#d9534f" points="811.62,-24.27 740.1,-24.27 740.1,0 811.62,0 811.62,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="775.86" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_trcr_set</text>
+</a>
+</g>
+</g>
+<!-- proc~itd_shift_tracers_cell&#45;&gt;proc~ice_trcr_set -->
+<g id="proc~~cleanup_itd_impl~~CallsGraph_edge31" class="edge">
+<title>proc~itd_shift_tracers_cell&#45;&gt;proc~ice_trcr_set</title>
+<path fill="none" stroke="#ff00ff" d="M649.4,-77.67C668.51,-66.96 696.96,-51.22 722.1,-38.13 727.48,-35.34 733.2,-32.44 738.82,-29.63"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="739.95,-32.98 747.36,-25.41 736.84,-26.71 739.95,-32.98"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panproccleanup_itd_implCallsGraph = svgPanZoom('#proccleanup_itd_implCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~cleanup_itd_impl~~CalledByGraph Pages: 1 -->
+<svg id="proccleanup_itd_implCalledByGraph" width="540pt" height="32pt"
+ viewBox="0.00 0.00 540.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~cleanup_itd_impl~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~cleanup_itd_impl~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 536.08,-28.27 536.08,4 -4,4"/>
+<!-- proc~cleanup_itd_impl -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_node1" class="node">
+<title>proc~cleanup_itd_impl</title>
+<polygon fill="none" stroke="black" points="532.08,-24.27 430.56,-24.27 430.56,0 532.08,0 532.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="481.32" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">cleanup_itd_impl</text>
+</g>
+<!-- proc~ice_cleanup_itd_step -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_node2" class="node">
+<title>proc~ice_cleanup_itd_step</title>
+<g id="a_proc~~cleanup_itd_impl~~CalledByGraph_node2"><a xlink:href="../proc/ice_cleanup_itd_step.html" xlink:title="ice_cleanup_itd_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="394.56,-24.27 272.79,-24.27 272.79,0 394.56,0 394.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="333.68" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cleanup_itd_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cleanup_itd_step&#45;&gt;proc~cleanup_itd_impl -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_cleanup_itd_step&#45;&gt;proc~cleanup_itd_impl</title>
+<path fill="none" stroke="#ff0000" d="M394.76,-12.13C402.65,-12.13 410.76,-12.13 418.68,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="418.6,-15.64 428.6,-12.14 418.6,-8.64 418.6,-15.64"/>
+</g>
+<!-- proc~ice_step_transport -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_node3" class="node">
+<title>proc~ice_step_transport</title>
+<g id="a_proc~~cleanup_itd_impl~~CalledByGraph_node3"><a xlink:href="../proc/ice_step_transport.html" xlink:title="ice_step_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.79,-24.27 127.77,-24.27 127.77,0 236.79,0 236.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="182.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_transport&#45;&gt;proc~ice_cleanup_itd_step -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_step_transport&#45;&gt;proc~ice_cleanup_itd_step</title>
+<path fill="none" stroke="#ff0000" d="M237.22,-12.13C245,-12.13 253.11,-12.13 261.17,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="260.98,-15.64 270.98,-12.14 260.98,-8.64 260.98,-15.64"/>
+</g>
+<!-- proc~hook_transport -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_node4" class="node">
+<title>proc~hook_transport</title>
+<g id="a_proc~~cleanup_itd_impl~~CalledByGraph_node4"><a xlink:href="../proc/hook_transport.html" xlink:title="hook_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="91.77,-24.27 0,-24.27 0,0 91.77,0 91.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="45.88" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_transport&#45;&gt;proc~ice_step_transport -->
+<g id="proc~~cleanup_itd_impl~~CalledByGraph_edge3" class="edge">
+<title>proc~hook_transport&#45;&gt;proc~ice_step_transport</title>
+<path fill="none" stroke="#ff0000" d="M92.01,-12.13C99.79,-12.13 108,-12.13 116.18,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="116.15,-15.64 126.15,-12.14 116.15,-8.64 116.15,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~609"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j~535"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">cleanup_itd_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">Lfresh</span><span class="p">,</span><span class="w"> </span><span class="n">cp_ice</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">hs_min</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">area_min</span><span class="p">,</span><span class="w"> </span><span class="n">mass_min</span><span class="p">,</span><span class="w"> </span><span class="n">sref</span><span class="p">,</span><span class="w"> </span><span class="n">dorebin</span><span class="p">,</span><span class="w"> </span><span class="n">limit_aice</span><span class="p">,</span><span class="w"> </span><span class="n">do_aggregate</span><span class="p">,</span><span class="w"> </span><span class="n">hin_max</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">aice</span><span class="p">,</span><span class="w"> </span><span class="n">vice</span><span class="p">,</span><span class="w"> </span><span class="n">vsno</span><span class="p">,</span><span class="w"> </span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfc_c</span><span class="p">,</span><span class="w"> </span><span class="n">qice_c</span><span class="p">,</span><span class="w"> </span><span class="n">sice_c</span><span class="p">,</span><span class="w"> </span><span class="n">qsno_c</span><span class="p">,</span><span class="w"> </span><span class="n">fresh</span><span class="p">,</span><span class="w"> </span><span class="n">fsalt</span><span class="p">,</span><span class="w"> </span><span class="n">fhocn</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">Lfresh</span><span class="p">,</span><span class="w"> </span><span class="n">cp_ice</span><span class="p">,</span><span class="w"> </span><span class="n">hs_min</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">area_min</span><span class="p">,</span><span class="w"> </span><span class="n">mass_min</span><span class="p">,</span><span class="w"> </span><span class="n">sref</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dorebin</span><span class="p">,</span><span class="w"> </span><span class="n">limit_aice</span><span class="p">,</span><span class="w"> </span><span class="n">do_aggregate</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hin_max</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">Tf</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vsnon</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">Tsfcn</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">qicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">qsnon</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">vice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">vsno</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">aice0</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">Tsfc_c</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">qice_c</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">sice_c</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">qsno_c</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fresh</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fsalt</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fhocn</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span>
+
+<span class="w">      </span><span class="c">!$acc data present(hin_max, Tf, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0) &amp;</span>
+<span class="w">      </span><span class="c">!$acc&amp; present(Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ierr)</span>
+<span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">j</span><span class="o">=</span><span class="n">j_lo</span><span class="p">:</span><span class="n">j_hi</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="n">i_lo</span><span class="p">:</span><span class="n">i_hi</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">ice_cleanup_itd_cell</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">hin_max</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">Lfresh</span><span class="p">,</span><span class="w"> </span><span class="n">cp_ice</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">hs_min</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">area_min</span><span class="p">,</span><span class="w"> </span><span class="n">mass_min</span><span class="p">,</span><span class="w"> </span><span class="n">sref</span><span class="p">,</span><span class="w"> </span><span class="n">dorebin</span><span class="p">,</span><span class="w"> </span><span class="n">limit_aice</span><span class="p">,</span><span class="w"> </span><span class="n">do_aggregate</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">aice</span><span class="p">,</span><span class="w"> </span><span class="n">vice</span><span class="p">,</span><span class="w"> </span><span class="n">vsno</span><span class="p">,</span><span class="w"> </span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="n">Tsfc_c</span><span class="p">,</span><span class="w"> </span><span class="n">qice_c</span><span class="p">,</span><span class="w"> </span><span class="n">sice_c</span><span class="p">,</span><span class="w"> </span><span class="n">qsno_c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">fresh</span><span class="p">,</span><span class="w"> </span><span class="n">fsalt</span><span class="p">,</span><span class="w"> </span><span class="n">fhocn</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="w">      </span><span class="c">!$acc end data</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">cleanup_itd_impl</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

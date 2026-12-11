@@ -1,0 +1,1817 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_halo_counters.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_halo_counters.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">141 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_halo_counters.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_halo_counters.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_halo_counters.html">rdb_ocean_halo_counters</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ocean_halo_counters.f90.html#src">rdb_ocean_halo_counters.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Ocean halo-exchange counters — backend-agnostic bookkeeping module.</p>
+<p>Deterministic per-category exchange counters, incremented at SEMANTIC call sites (not inside
+primitives): a load-independent gate for halo-exchange profiling and testing. Host-side
+integer scalars (never inside a do concurrent / OpenACC region); no MPI dependency, so they
+compile in MPI and single-process configs.</p>
+<h1 id="double-count-prevention">DOUBLE-COUNT PREVENTION</h1>
+<p>The 3d wrappers (<code>centre_3d</code>, <code>face_x_3d</code>, <code>face_y_3d</code>) do batched single-message exchanges.
+The grouped <code>bt_group_2d</code> and <code>ocean_halo_exchange_ml_state</code> wrappers call the primitives
+internally. Suppression is NESTING-SAFE via a depth counter (<code>oh_suppress_depth</code>):
+<code>oh_count_suppress_on()</code> increments it, <code>oh_count_suppress_off()</code> decrements it (floored at
+0), and increment routines check <code>oh_suppress_depth &gt; 0</code> before bumping. Inside ml_state the
+depth stays positive, so inner 3d counters stay suppressed.</p>
+<p>CATEGORIES (10 semantic counters, disjoint and additive):
+  oh_cnt_bt_packed   &ndash; packed BT exchange (<code>ocean_halo_packed_wide</code>, wide or at the model&rsquo;s
+                        own width; the bt_halo = 0 fast loop uses it per substep): ONE X
+                        round + ONE Y round for the whole array set
+  oh_cnt_bt_group    &ndash; ocean_halo_bt_group_2d grouped exchange
+  oh_cnt_bt_u_mid    &ndash; mid-substep bt_ubt face_x exchange (BT Pass-2b→2c)
+  oh_cnt_ml_state    &ndash; ocean_halo_exchange_ml_state whole-ML-state exchange
+  oh_cnt_centre_2d   &ndash; standalone centre_2d primitive
+  oh_cnt_centre_3d   &ndash; standalone centre_3d primitive (batched)
+  oh_cnt_face_x_2d   &ndash; standalone face_x_2d primitive
+  oh_cnt_face_x_3d   &ndash; standalone face_x_3d primitive (batched)
+  oh_cnt_face_y_2d   &ndash; standalone face_y_2d primitive
+  oh_cnt_face_y_3d   &ndash; standalone face_y_3d primitive (batched)</p>
+<p>MESSAGE COUNTER (oh_cnt_msgs): total MPI ISENDs posted by the ocean halo MPI backend. NOT
+subject to the suppress depth (physical MPI operations). Incremented in <code>rdb_ocean_halo</code> on
+the decomposed axes only, so it stays zero in non-MPI builds.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_halo_countersf90AfferentGraph" width="641pt" height="344pt"
+ viewBox="0.00 0.00 641.00 344.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph" class="graph" transform="scale(0.281327 0.281327) rotate(0) translate(4 1218.64)">
+<title>sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1218.64 2274.49,-1218.64 2274.49,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_halo_counters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_halo_counters.f90</title>
+<polygon fill="none" stroke="black" points="170.52,-735.94 0,-735.94 0,-711.67 170.52,-711.67 170.52,-735.94"/>
+<text xml:space="preserve" text-anchor="middle" x="85.26" y="-720.2" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_halo_counters.F90</text>
+</g>
+<!-- sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_barotropic_substep.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_barotropic_substep.f90.html" xlink:title="rdb_barotropic_substep.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="580.94,-824.94 423.17,-824.94 423.17,-800.67 580.94,-800.67 580.94,-824.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-809.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_barotropic_substep.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_barotropic_substep.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_barotropic_substep.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M442.5,-800.24C367.1,-784.06 236.24,-755.98 155.84,-738.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="156.84,-735.37 146.33,-736.69 155.37,-742.21 156.84,-735.37"/>
+</g>
+<!-- sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ocean_halo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ocean_halo.f90.html" xlink:title="rdb_ocean_halo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="348.92,-701.94 230.9,-701.94 230.9,-677.67 348.92,-677.67 348.92,-701.94"/>
+<text xml:space="preserve" text-anchor="middle" x="289.91" y="-686.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_halo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_barotropic_substep.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_barotropic_substep.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M468.01,-800.27C450.2,-793.06 428.08,-783.35 409.29,-772.8 375.23,-753.7 338.85,-727.16 315.55,-709.28"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="317.94,-706.71 307.9,-703.35 313.66,-712.24 317.94,-706.71"/>
+</g>
+<!-- sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ocean_console_stats.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ocean_console_stats.f90.html" xlink:title="rdb_ocean_console_stats.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="373.29,-984.94 206.52,-984.94 206.52,-960.67 373.29,-960.67 373.29,-984.94"/>
+<text xml:space="preserve" text-anchor="middle" x="289.91" y="-969.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console_stats.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console_stats.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_console_stats.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M278.86,-960.45C246.44,-920.63 144.4,-795.25 103.48,-744.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="106.35,-742.94 97.33,-737.4 100.92,-747.36 106.35,-742.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_halo.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_halo.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M230.56,-699.59C212.58,-702.61 192.38,-706 172.91,-709.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="172.34,-705.81 163.05,-710.92 173.49,-712.71 172.34,-705.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_halo_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_halo_state.f90.html" xlink:title="rdb_ocean_halo_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="577.19,-454.94 426.92,-454.94 426.92,-430.67 577.19,-430.67 577.19,-454.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-439.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_halo_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_halo_state.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_halo_state.f90&#45;&gt;sourcefile~rdb_ocean_halo_counters.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M471.4,-455.33C453.06,-463.49 429.29,-474.81 409.29,-486.8 290.79,-557.84 161.7,-661.33 109.8,-704.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="107.66,-701.36 102.19,-710.44 112.13,-706.75 107.66,-701.36"/>
+</g>
+<!-- sourcefile~rdb_ocean_halo_state.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_halo_state.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M462.25,-455.42C444.61,-462.57 424.36,-472.91 409.29,-486.8 352.24,-539.42 314.61,-625.92 299.04,-666.9"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="295.78,-665.62 295.6,-676.21 302.35,-668.05 295.78,-665.62"/>
+</g>
+<!-- sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_continuity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_continuity.f90.html" xlink:title="rdb_continuity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="762.71,-688.94 654.44,-688.94 654.44,-664.67 762.71,-664.67 762.71,-688.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-673.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_continuity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_continuity.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_continuity.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M656.38,-689.44C647.76,-691.95 638.97,-694.77 630.81,-697.8 571.84,-719.75 565.94,-760.89 503.05,-758.8"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2119.1,-1088.94 2031.83,-1088.94 2031.83,-1064.67 2119.1,-1064.67 2119.1,-1088.94"/>
+<text xml:space="preserve" text-anchor="middle" x="2075.46" y="-1073.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M2031.45,-1085.65C1897.38,-1112.44 1474.91,-1190.8 1121.11,-1190.8 1121.11,-1190.8 1121.11,-1190.8 902.09,-1190.8 724.74,-1190.8 672.28,-1243.86 503.05,-1190.8"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1408.14,-450.94 1271.37,-450.94 1271.37,-426.67 1408.14,-426.67 1408.14,-450.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-435.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M2031.46,-1082.81C2001.67,-1085.53 1961.4,-1086.3 1927.32,-1076.8"/>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M1925.32,-1076.8C1730.08,-1022.36 1773.73,-871.03 1623.66,-734.8 1556.84,-674.15 1509.3,-690.82 1459.14,-615.8 1420.79,-558.45 1470.15,-515.3 1423.14,-464.8 1420.45,-461.91 1417.45,-459.35 1414.22,-457.06"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1416.29,-454.22 1405.91,-452.12 1412.72,-460.24 1416.29,-454.22"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_dyn.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_dyn.f90.html" xlink:title="rdb_ocean_dyn.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="960.6,-925.94 845.58,-925.94 845.58,-901.67 960.6,-901.67 960.6,-925.94"/>
+<text xml:space="preserve" text-anchor="middle" x="903.09" y="-910.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge78" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M1740.92,-1076.8C1655.31,-1049.59 1632.13,-1110.56 1542.4,-1114.8"/>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M1540.4,-1114.8C1525.1,-1115.52 1100.8,-977.87 953.72,-929.98"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="954.83,-926.66 944.24,-926.9 952.67,-933.32 954.83,-926.66"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1992.45,-488.94 1860.18,-488.94 1860.18,-464.67 1992.45,-464.67 1992.45,-488.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1926.32" y="-473.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge83" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#2700ff" stroke-dasharray="5,2" d="M2073.76,-1064.28C2070.35,-1008.51 2053.06,-777.55 1992.45,-599.8 1979.68,-562.35 1956.59,-522.48 1941.61,-498.61"/>
+<polygon fill="#2700ff" stroke="#2700ff" points="1944.7,-496.95 1936.37,-490.4 1938.8,-500.71 1944.7,-496.95"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node41" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node41"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1181,-650.94 1059.23,-650.94 1059.23,-626.67 1181,-626.67 1181,-650.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.11" y="-635.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge105" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1925.32,-1076.8C1846.25,-1058.9 1820.04,-1101.77 1742.92,-1076.8"/>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1740.92,-1076.8C1701.64,-1064.09 1682.98,-1065.87 1659.66,-1031.8 1592.77,-934.09 1712.87,-845.67 1623.66,-767.8 1568.57,-719.72 1530.67,-752.62 1459.14,-767.8 1442.01,-771.44 1439.75,-778.25 1423.14,-783.8 1387.5,-795.71 1378.14,-806.54 1340.76,-802.8"/>
+</g>
+<!-- sourcefile~rdb_ice_cgrid_metrics.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ice_cgrid_metrics.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ice_cgrid_metrics.f90.html" xlink:title="rdb_ice_cgrid_metrics.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="577.19,-570.94 426.92,-570.94 426.92,-546.67 577.19,-546.67 577.19,-570.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-555.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cgrid_metrics.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cgrid_metrics.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ice_cgrid_metrics.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M480.9,-571.36C443.71,-594.54 364.14,-644.15 320.7,-671.23"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="318.91,-668.22 312.28,-676.48 322.62,-674.16 318.91,-668.22"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_adapters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ice_cice_adapters.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ice_cice_adapters.f90.html" xlink:title="rdb_ice_cice_adapters.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1196.37,-452.94 1043.85,-452.94 1043.85,-428.67 1196.37,-428.67 1196.37,-452.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.11" y="-437.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_adapters.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_adapters.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ice_cice_adapters.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1043.38,-429.24C1035.22,-426.69 1027.21,-423.59 1019.85,-419.8 1000.55,-409.87 1002.72,-397.53 983.85,-386.8 951.67,-368.5 939.77,-372.67 904.09,-362.8"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M902.09,-598.8C779.05,-592.49 742.13,-603.01 630.81,-655.8 564.91,-687.05 575.95,-760.99 503.05,-758.8"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1286.19,-426.25C1275.92,-422.69 1265.51,-418.26 1256.37,-412.8 1237.21,-401.36 1240.84,-386.68 1220.37,-377.8 1091.27,-321.79 1039.72,-400.32 904.09,-362.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M902.09,-362.8C819.73,-339.6 791.71,-338.85 709.57,-362.8"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_cice_adapters.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_cice_adapters.f90</title>
+<path fill="none" stroke="#ffb000" stroke-dasharray="5,2" d="M1271.08,-439.42C1251.18,-439.61 1229.13,-439.81 1208.2,-440"/>
+<polygon fill="#ffb000" stroke="#ffb000" points="1208.19,-436.5 1198.22,-440.09 1208.25,-443.5 1208.19,-436.5"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ice_dyn_c.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ice_dyn_c.f90.html" xlink:title="rdb_ice_dyn_c.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="763.08,-570.94 654.06,-570.94 654.06,-546.67 763.08,-546.67 763.08,-570.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-555.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dyn_c.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_dyn_c.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge55" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_dyn_c.f90</title>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M1276.22,-451.43C1268.91,-454.87 1262.05,-459.24 1256.37,-464.8 1220.81,-499.6 1256.46,-536.56 1220.37,-570.8 1187.12,-602.35 1156.67,-569.88 1121.11,-598.8"/>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M1119.11,-598.8C1082.04,-628.95 951.81,-601.25 904.09,-598.8"/>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M902.09,-598.8C854.15,-596.34 800.79,-584.52 762.43,-574.36"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="763.55,-571.03 752.98,-571.8 761.72,-577.79 763.55,-571.03"/>
+</g>
+<!-- sourcefile~rdb_ice_ocean_coupler.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ice_ocean_coupler.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ice_ocean_coupler.f90.html" xlink:title="rdb_ice_ocean_coupler.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="786.33,-414.94 630.81,-414.94 630.81,-390.67 786.33,-390.67 786.33,-414.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-399.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_ocean_coupler.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_ocean_coupler.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge61" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_ocean_coupler.f90</title>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M1285.44,-451.41C1265.19,-455.61 1241.84,-459.74 1220.37,-461.8 1131.66,-470.34 1100.82,-499.04 1019.85,-461.8 997.51,-451.53 1005.86,-430.76 983.85,-419.8 926.62,-391.3 854.14,-387.98 798.06,-391.29"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="797.97,-387.79 788.23,-391.96 798.44,-394.77 797.97,-387.79"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_seam_comm.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ice_transport_seam_comm.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ice_transport_seam_comm.f90.html" xlink:title="rdb_ice_transport_seam_comm.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1220.37,-410.94 1019.85,-410.94 1019.85,-386.67 1220.37,-386.67 1220.37,-410.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.11" y="-395.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport_seam_comm.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge65" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90</title>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M1271.08,-426.36C1248.78,-422.27 1223.77,-417.67 1200.66,-413.42"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="1201.45,-410.01 1190.98,-411.64 1200.18,-416.89 1201.45,-410.01"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node34" class="node">
+<title>sourcefile~rdb_ice_step_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node34"><a xlink:href="../sourcefile/rdb_ice_step_cice.f90.html" xlink:title="rdb_ice_step_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="772.46,-1042.94 644.69,-1042.94 644.69,-1018.67 772.46,-1018.67 772.46,-1042.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-1027.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge103" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1119.11,-598.8C1084.26,-627.14 1050.38,-584.86 1019.85,-617.8 923.47,-721.8 1072.09,-823.81 983.85,-934.8 957.83,-967.53 850.54,-998.12 778.11,-1015.62"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="777.64,-1012.14 768.72,-1017.86 779.26,-1018.95 777.64,-1012.14"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge107" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1274.93,-451.37C1268.01,-454.82 1261.59,-459.21 1256.37,-464.8 1210.13,-514.25 1267.82,-564.51 1220.37,-612.8 1212.55,-620.76 1202.62,-626.38 1192.07,-630.33"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1191.28,-626.91 1182.82,-633.29 1193.41,-633.58 1191.28,-626.91"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ice_dyn_c.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M656.27,-571.28C647.3,-574.8 638.42,-579.23 630.81,-584.8 553.4,-641.48 598.94,-761.99 503.05,-758.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M501.05,-758.8C436.05,-756.64 365.08,-727.14 324.48,-707.42"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="326.23,-704.37 315.71,-703.06 323.11,-710.64 326.23,-704.37"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c.f90&#45;&gt;sourcefile~rdb_ice_cgrid_metrics.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ice_dyn_c.f90&#45;&gt;sourcefile~rdb_ice_cgrid_metrics.f90</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M653.57,-558.8C633.71,-558.8 610.71,-558.8 588.76,-558.8"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="588.9,-555.3 578.9,-558.8 588.9,-562.3 588.9,-555.3"/>
+</g>
+<!-- sourcefile~rdb_ice_evp.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ice_evp.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ice_evp.f90.html" xlink:title="rdb_ice_evp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1790.81,-373.94 1693.04,-373.94 1693.04,-349.67 1790.81,-349.67 1790.81,-373.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1741.92" y="-358.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_evp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_evp.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ice_evp.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1692.78,-353.24C1475.83,-315.19 595.45,-166.64 503.05,-244.8"/>
+</g>
+<!-- sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ice_ledger_terms.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ice_ledger_terms.f90.html" xlink:title="rdb_ice_ledger_terms.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="576.44,-1068.94 427.67,-1068.94 427.67,-1044.67 576.44,-1044.67 576.44,-1068.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-1053.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_ledger_terms.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_ledger_terms.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ice_ledger_terms.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M436.24,-1044.23C427.08,-1041.8 417.86,-1039 409.29,-1035.8 377.56,-1023.97 343.66,-1005.24 320.31,-991.27"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="322.33,-988.41 311.97,-986.21 318.7,-994.39 322.33,-988.41"/>
+</g>
+<!-- sourcefile~rdb_ice_ocean_coupler.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ice_ocean_coupler.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M686.32,-415.23C663.93,-428.11 627.44,-448.46 594.81,-463.8 555.02,-482.51 542.76,-481.92 503.05,-500.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M501.05,-500.8C461.34,-519.69 444.4,-511.32 409.29,-537.8 396.43,-547.5 335.87,-628.7 306.69,-668.28"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="304,-666.03 300.9,-676.16 309.64,-670.18 304,-666.03"/>
+</g>
+<!-- sourcefile~rdb_ice_ocean_coupler.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ice_ocean_coupler.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M643.14,-415.4C622.69,-419.4 599.9,-423.86 578.74,-428"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="578.14,-424.55 568.99,-429.9 579.48,-431.42 578.14,-424.55"/>
+</g>
+<!-- sourcefile~rdb_ice_transport.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ice_transport.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ice_transport.f90.html" xlink:title="rdb_ice_transport.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="966.6,-452.94 839.58,-452.94 839.58,-428.67 966.6,-428.67 966.6,-452.94"/>
+<text xml:space="preserve" text-anchor="middle" x="903.09" y="-437.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M855.44,-453.37C816.72,-463.11 760.01,-475.77 709.57,-480.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M707.57,-480.8C616.69,-489.87 585.53,-461.58 503.05,-500.8"/>
+</g>
+<!-- sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M839.08,-444.84C801.41,-446.41 752.65,-446.97 709.57,-442.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M707.57,-442.8C668.66,-439.04 625.38,-438.51 588.69,-439.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="588.97,-435.63 579.05,-439.33 589.12,-442.63 588.97,-435.63"/>
+</g>
+<!-- sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M879.31,-453.28C861.83,-463.79 838.11,-480.22 822.33,-499.8 797.86,-530.16 806.58,-546.48 786.33,-579.8 769.27,-607.87 745.19,-637.03 728.57,-655.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="726.12,-653.45 722.08,-663.24 731.35,-658.1 726.12,-653.45"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_seam_comm.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ice_transport_seam_comm.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1037.52,-411.41C1031.35,-413.75 1025.38,-416.52 1019.85,-419.8 998.7,-432.34 1005.82,-450.76 983.85,-461.8 874.67,-516.67 831.16,-468.66 709.57,-480.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2270.49,-586.94 2158.47,-586.94 2158.47,-562.67 2270.49,-562.67 2270.49,-586.94"/>
+<text xml:space="preserve" text-anchor="middle" x="2214.48" y="-571.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M2074.46,-1153.8C1992.26,-1228.75 1935.42,-1155.36 1824.18,-1155.8 1751.06,-1156.09 1732.62,-1160.69 1659.66,-1155.8 1569.94,-1149.79 1547.47,-1145.66 1459.14,-1128.8 1245.35,-1088 1195.48,-1061.65 983.85,-1010.8 827.22,-973.17 787.6,-965.77 630.81,-928.8 532.28,-905.57 491.72,-934.57 409.29,-875.8 350.41,-833.82 313.97,-752.52 298.91,-712.78"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="302.24,-711.7 295.51,-703.51 295.66,-714.11 302.24,-711.7"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M2190.9,-562.4C2163.51,-547.21 2116.09,-520.47 2076.46,-495.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M2074.46,-495.8C1952.09,-419.64 2037.45,-299.78 1927.32,-206.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1925.32,-206.8C1885.55,-173.23 1872.75,-166.48 1824.18,-147.8 1789.74,-134.56 1777.89,-142.58 1742.92,-130.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1740.92,-130.8C1686.89,-112.6 1677.92,-96.3 1623.66,-78.8 1367.82,3.7 1278.28,30.18 1019.85,-43.8 1002.04,-48.9 1000.55,-56.78 983.85,-64.8 899.06,-105.52 875.16,-109.86 786.33,-140.8 752.57,-152.56 740.99,-147.77 709.57,-164.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M707.57,-164.8C599.98,-222.21 534.2,-364.05 511.75,-419.78"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="508.56,-418.31 508.17,-428.9 515.08,-420.87 508.56,-418.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_balance.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_balance.f90.html" xlink:title="rdb_ocean_balance.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1408.89,-178.94 1270.62,-178.94 1270.62,-154.67 1408.89,-154.67 1408.89,-178.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-163.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge67" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90</title>
+<path fill="none" stroke="#00ffc4" stroke-dasharray="5,2" d="M1740.92,-130.8C1618.09,-90.9 1463.62,-127.54 1387.52,-150.88"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="1386.82,-147.44 1378.32,-153.77 1388.91,-154.12 1386.82,-147.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge79" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M2213.6,-587.26C2213.73,-646.99 2209.11,-908.9 2122.47,-1097.8 2109.04,-1127.08 2101.82,-1133.94 2076.46,-1153.8"/>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M2074.46,-1153.8C2027.79,-1190.34 1601.4,-1120.5 1542.4,-1114.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge85" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#2700ff" stroke-dasharray="5,2" d="M2074.46,-495.8C2053.53,-483.15 2027.87,-477.27 2003.89,-474.88"/>
+<polygon fill="#2700ff" stroke="#2700ff" points="2004.39,-471.41 1994.15,-474.11 2003.84,-478.39 2004.39,-471.41"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node27" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node27"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1602.66,-216.94 1480.14,-216.94 1480.14,-192.67 1602.66,-192.67 1602.66,-216.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-201.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge89" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#d700ff" stroke-dasharray="5,2" d="M1925.32,-206.8C1826.23,-131.67 1667.51,-165.26 1589.21,-188.81"/>
+<polygon fill="#d700ff" stroke="#d700ff" points="1588.22,-185.45 1579.7,-191.75 1590.29,-192.14 1588.22,-185.45"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node32" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node32"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2122.47,-566.94 2028.45,-566.94 2028.45,-542.67 2122.47,-542.67 2122.47,-566.94"/>
+<text xml:space="preserve" text-anchor="middle" x="2075.46" y="-551.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge101" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M2158.14,-566.72C2150.17,-565.56 2141.94,-564.36 2133.93,-563.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2134.68,-559.76 2124.28,-561.78 2133.67,-566.69 2134.68,-559.76"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node42" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node42"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1824.18,-644.94 1659.66,-644.94 1659.66,-620.67 1824.18,-620.67 1824.18,-644.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1741.92" y="-629.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge119" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1925.32,-613.8C1896.08,-613.72 1864.36,-616.14 1835.69,-619.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1835.49,-615.78 1825.95,-620.39 1836.28,-622.74 1835.49,-615.78"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node43" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node43"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1612.41,-606.94 1470.39,-606.94 1470.39,-582.67 1612.41,-582.67 1612.41,-606.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-591.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge121" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M2158.12,-586.96C2100.7,-598.49 2008.17,-614.02 1927.32,-613.8"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1925.32,-613.8C1843.78,-617.09 1823.82,-582.14 1742.92,-592.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node45" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node45"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1409.27,-530.94 1270.25,-530.94 1270.25,-506.67 1409.27,-506.67 1409.27,-530.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-515.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge125" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M2074.46,-495.8C2072.73,-494.75 1610.82,-509.88 1420.88,-516.15"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1420.98,-512.64 1411.1,-516.47 1421.21,-519.64 1420.98,-512.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_balance.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1318.94,-154.36C1257.6,-117.38 1065.31,-13.07 904.09,-50.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge108" class="edge">
+<title>sourcefile~rdb_ocean_balance.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1333,-179.28C1318.05,-212.17 1277.71,-304.23 1256.37,-384.8 1230.1,-483.97 1289.21,-536.74 1220.37,-612.8 1212.79,-621.17 1202.89,-626.99 1192.26,-631.01"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1191.37,-627.62 1182.91,-634 1193.5,-634.29 1191.37,-627.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_bt_wide.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_bt_wide.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_bt_wide.f90.html" xlink:title="rdb_ocean_bt_wide.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="776.58,-848.94 640.56,-848.94 640.56,-824.67 776.58,-824.67 776.58,-848.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-833.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bt_wide.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_bt_wide.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_bt_wide.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M640.32,-828.91C624.99,-827.11 608.48,-825.17 592.39,-823.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="593.19,-819.86 582.85,-822.17 592.37,-826.81 593.19,-819.86"/>
+</g>
+<!-- sourcefile~rdb_ocean_bt_wide.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_bt_wide.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M666.48,-824.23C654.81,-820.29 642.18,-815.69 630.81,-810.8 614.19,-803.65 611.36,-799.1 594.81,-791.8 555.16,-774.31 546.37,-760.24 503.05,-758.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_forcing.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_bulk_forcing.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_bulk_forcing.f90.html" xlink:title="rdb_ocean_bulk_forcing.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="983.1,-532.94 823.08,-532.94 823.08,-508.67 983.1,-508.67 983.1,-532.94"/>
+<text xml:space="preserve" text-anchor="middle" x="903.09" y="-517.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bulk_forcing.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M822.93,-518.84C788.16,-518.28 746.83,-518 709.57,-518.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M707.57,-518.8C616.34,-520.76 585.46,-461.61 503.05,-500.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M882.3,-508.27C848.48,-487.92 776.69,-449.3 709.57,-442.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ice_cgrid_metrics.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ice_cgrid_metrics.f90</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M707.57,-518.8C655.33,-519.92 596.94,-532.51 555.97,-543.27"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="555.1,-539.88 546.35,-545.85 556.92,-546.64 555.1,-539.88"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ice_dyn_c.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge56" class="edge">
+<title>sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ice_dyn_c.f90</title>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M838.25,-533.4C817.75,-537.45 795.02,-541.93 774.45,-546"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="773.88,-542.54 764.75,-547.91 775.24,-549.41 773.88,-542.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ice_ocean_coupler.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge62" class="edge">
+<title>sourcefile~rdb_ocean_bulk_forcing.f90&#45;&gt;sourcefile~rdb_ice_ocean_coupler.f90</title>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M883.94,-508.2C867.5,-496.6 842.8,-478.67 822.33,-461.8 805.58,-448 805.01,-439.85 786.33,-428.8 780.37,-425.28 773.86,-422.14 767.24,-419.39"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="768.81,-416.24 758.22,-415.9 766.29,-422.77 768.81,-416.24"/>
+</g>
+<!-- sourcefile~rdb_ocean_cavity_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_cavity_flux.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_cavity_flux.f90.html" xlink:title="rdb_ocean_cavity_flux.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="784.46,-1122.94 632.69,-1122.94 632.69,-1098.67 784.46,-1098.67 784.46,-1122.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-1107.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_cavity_flux.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_cavity_flux.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_cavity_flux.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M693.92,-1123.05C661.39,-1150.71 576.54,-1213.84 503.05,-1190.8"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M501.05,-1190.8C400.79,-1159.36 328.98,-1044.12 302.32,-995.1"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="305.54,-993.71 297.76,-986.52 299.36,-996.99 305.54,-993.71"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_forcing.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_data_forcing.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_data_forcing.f90.html" xlink:title="rdb_ocean_data_forcing.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="983.85,-216.94 822.33,-216.94 822.33,-192.67 983.85,-192.67 983.85,-216.94"/>
+<text xml:space="preserve" text-anchor="middle" x="903.09" y="-201.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_data_forcing.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_data_forcing.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ocean_data_forcing.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M856.75,-192.2C803.99,-178.03 722.4,-157.85 709.57,-164.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M845.46,-917.56C807.01,-919.26 755.08,-919.9 709.57,-914.8"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M707.57,-914.8C672.05,-910.82 659.15,-912.58 630.81,-890.8 607.05,-872.54 619.26,-851.12 594.81,-833.8 593.21,-832.67 591.55,-831.59 589.85,-830.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="591.54,-827.5 581.04,-826.03 588.33,-833.72 591.54,-827.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M707.57,-914.8C575.96,-900.05 421.74,-935.3 342.98,-957.11"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="342.05,-953.74 333.37,-959.82 343.95,-960.48 342.05,-953.74"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M707.57,-796.8C689.18,-782.81 526.15,-759.57 503.05,-758.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M891.26,-901.5C872.18,-880.62 830.41,-838.34 786.33,-815.8 755.04,-799.8 737.54,-818.08 709.57,-796.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M707.57,-796.8C673.75,-771.07 652.54,-776.32 630.81,-739.8 572.74,-642.19 661.95,-578.41 594.81,-486.8 586.24,-475.11 573.73,-466.39 560.7,-459.94"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="562.13,-456.75 551.58,-455.86 559.28,-463.14 562.13,-456.75"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M899.12,-901.31C889.65,-864.21 856.53,-753.75 786.33,-697.8 782.39,-694.67 778.03,-692 773.43,-689.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="775.04,-686.61 764.46,-685.95 772.32,-693.06 775.04,-686.61"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bt_wide.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge69" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bt_wide.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M870.73,-901.26C838.29,-888.28 787.43,-867.94 751.54,-853.59"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="752.91,-850.37 742.32,-849.9 750.31,-856.86 752.91,-850.37"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge72" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90</title>
+<path fill="none" stroke="#0089ff" stroke-dasharray="5,2" d="M891.9,-926.26C865.83,-958.09 797.96,-1040.66 786.33,-1051.8 771.2,-1066.3 752.6,-1080.67 737.5,-1091.6"/>
+<polygon fill="#0089ff" stroke="#0089ff" points="735.5,-1088.73 729.38,-1097.38 739.56,-1094.43 735.5,-1088.73"/>
+</g>
+<!-- sourcefile~rdb_ocean_ke_probe.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_ke_probe.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_ke_probe.f90.html" xlink:title="rdb_ocean_ke_probe.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="574.19,-866.94 429.92,-866.94 429.92,-842.67 574.19,-842.67 574.19,-866.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-851.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ke_probe.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_ke_probe.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge86" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_ke_probe.f90</title>
+<path fill="none" stroke="#6200ff" stroke-dasharray="5,2" d="M707.57,-914.8C655.55,-908.97 645.05,-895.49 594.81,-880.8 583.13,-877.39 570.59,-873.79 558.65,-870.4"/>
+<polygon fill="#6200ff" stroke="#6200ff" points="559.93,-867.12 549.35,-867.76 558.02,-873.85 559.93,-867.12"/>
+</g>
+<!-- sourcefile~rdb_ocean_redi.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_redi.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_redi.f90.html" xlink:title="rdb_ocean_redi.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="766.46,-730.94 650.69,-730.94 650.69,-706.67 766.46,-706.67 766.46,-730.94"/>
+<text xml:space="preserve" text-anchor="middle" x="708.57" y="-715.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_redi.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge87" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90</title>
+<path fill="none" stroke="#9c00ff" stroke-dasharray="5,2" d="M892.14,-901.32C872.8,-877.35 828.34,-823.62 786.33,-782.8 770.05,-766.98 750.36,-750.61 735,-738.39"/>
+<polygon fill="#9c00ff" stroke="#9c00ff" points="737.27,-735.73 727.25,-732.29 732.94,-741.23 737.27,-735.73"/>
+</g>
+<!-- sourcefile~rdb_ocean_sss_restore.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node29" class="node">
+<title>sourcefile~rdb_ocean_sss_restore.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node29"><a xlink:href="../sourcefile/rdb_ocean_sss_restore.f90.html" xlink:title="rdb_ocean_sss_restore.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="578.69,-1026.94 425.42,-1026.94 425.42,-1002.67 578.69,-1002.67 578.69,-1026.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-1011.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_sss_restore.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_sss_restore.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge97" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_sss_restore.f90</title>
+<path fill="none" stroke="#ff00b0" stroke-dasharray="5,2" d="M707.57,-990.8C669.27,-998.39 626.44,-1003.88 589.9,-1007.67"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="589.88,-1004.15 580.28,-1008.64 590.58,-1011.12 589.88,-1004.15"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_fw_mass.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node30" class="node">
+<title>sourcefile~rdb_ocean_surface_fw_mass.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node30"><a xlink:href="../sourcefile/rdb_ocean_surface_fw_mass.f90.html" xlink:title="rdb_ocean_surface_fw_mass.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="594.81,-984.94 409.29,-984.94 409.29,-960.67 594.81,-960.67 594.81,-984.94"/>
+<text xml:space="preserve" text-anchor="middle" x="502.05" y="-969.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_surface_fw_mass.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_surface_fw_mass.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge98" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_surface_fw_mass.f90</title>
+<path fill="none" stroke="#ff0075" stroke-dasharray="5,2" d="M878.95,-926.34C843.64,-944.7 773.66,-978.1 709.57,-990.8"/>
+<path fill="none" stroke="#ff0075" stroke-dasharray="5,2" d="M707.57,-990.8C660.59,-1000.12 606.58,-994.69 565.87,-987.44"/>
+<polygon fill="#ff0075" stroke="#ff0075" points="566.72,-984.04 556.24,-985.63 565.43,-990.92 566.72,-984.04"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1917.54,-489.3C1904.26,-511.06 1877.04,-557.62 1860.18,-599.8 1788.57,-778.97 1896.39,-900.86 1742.92,-1017.8"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1740.92,-1017.8C1716.62,-1036.32 1153.9,-917.77 1121.11,-913.8"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1119.11,-913.8C1058.89,-905.17 1044.2,-900.47 983.85,-892.8 827.43,-872.92 779.28,-910.89 630.81,-857.8 612.7,-851.33 612.47,-841.4 594.81,-833.8 590.71,-832.03 586.43,-830.41 582.07,-828.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="583.13,-825.57 572.54,-825.89 581.02,-832.24 583.13,-825.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1540.4,-92.8C1453.36,-67.39 1430.48,-63.9 1340.76,-50.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1338.76,-50.8C1147.6,-22.9 1091.36,-3.35 904.09,-50.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M902.09,-50.8C811.73,-68.04 795.01,-92.71 709.57,-126.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M707.57,-126.8C674.37,-140.05 662.7,-134.66 630.81,-150.8 567.92,-182.64 555.87,-198.12 503.05,-244.8"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M501.05,-244.8C364.88,-365.14 309.92,-592.7 295.22,-666.24"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="291.81,-665.44 293.35,-675.92 298.68,-666.76 291.81,-665.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1922.65,-464.25C1914.25,-427.35 1885.21,-317.61 1824.18,-250.8 1799.97,-224.3 1577.45,-100.52 1542.4,-92.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1338.76,-50.8C1142.57,-13.41 1101.66,-135.58 904.09,-164.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M902.09,-164.8C817,-173.77 784.79,-124.02 709.57,-164.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M1540.4,-478.8C1490.65,-476.34 1435.17,-464.47 1395.35,-454.29"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1396.32,-450.93 1385.76,-451.79 1394.55,-457.7 1396.32,-450.93"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_dyn_c.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge57" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_dyn_c.f90</title>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M1338.76,-398.8C1301.34,-395.32 1285.1,-393.58 1256.37,-417.8 1224.69,-444.51 1252.93,-478.17 1220.37,-503.8 1136.71,-569.65 1089.67,-530.05 983.85,-541.8 912.69,-549.7 830.7,-554.18 775.03,-556.54"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="774.93,-553.04 765.08,-556.95 775.22,-560.03 774.93,-553.04"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_evp.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge58" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_evp.f90</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M1905.45,-464.28C1873.24,-443.97 1809.48,-403.77 1772.11,-380.2"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="1774.37,-377.49 1764.04,-375.12 1770.63,-383.41 1774.37,-377.49"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_ocean_coupler.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge63" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_ocean_coupler.f90</title>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M1859.88,-479.32C1783.61,-481.74 1653.78,-484.31 1542.4,-478.8"/>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M1540.4,-478.8C1481.74,-475.55 1478.26,-438.12 1423.14,-417.8 1387.88,-404.8 1378.17,-402.28 1340.76,-398.8"/>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M1338.76,-398.8C1236.44,-389.29 1223.81,-324.04 1121.11,-320.8"/>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M1119.11,-320.8C1051.57,-318.68 865.32,-363.1 768.99,-387.43"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="768.29,-384 759.45,-389.85 770.01,-390.78 768.29,-384"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge64" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport.f90</title>
+<path fill="none" stroke="#00ff13" stroke-dasharray="5,2" d="M1119.11,-320.8C1078.14,-319.51 977.87,-387.5 930.15,-421.7"/>
+<polygon fill="#00ff13" stroke="#00ff13" points="928.36,-418.67 922.3,-427.36 932.46,-424.35 928.36,-418.67"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge66" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90</title>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M1338.76,-398.8C1304.21,-395.42 1266.43,-394.46 1232.19,-394.63"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="1232.2,-391.13 1222.23,-394.71 1232.26,-398.13 1232.2,-391.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_bulk_forcing.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge70" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_bulk_forcing.f90</title>
+<path fill="none" stroke="#00c4ff" stroke-dasharray="5,2" d="M1338.76,-398.8C1301.36,-395.14 1288.29,-397.97 1256.37,-417.8 1234.91,-431.13 1242.11,-448.93 1220.37,-461.8 1151.77,-502.43 1061.34,-516.1 994.75,-520.23"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="994.74,-516.73 984.95,-520.78 995.13,-523.72 994.74,-516.73"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge73" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90</title>
+<path fill="none" stroke="#0089ff" stroke-dasharray="5,2" d="M1740.92,-1017.8C1697.7,-1051.93 1677.74,-1047.44 1623.66,-1057.8 1466.42,-1087.94 1053.17,-1035.41 904.09,-1093.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_data_forcing.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge76" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_data_forcing.f90</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M1540.4,-92.8C1428.87,-71.23 1095.47,-153.91 961.13,-189.38"/>
+<polygon fill="#004eff" stroke="#004eff" points="960.51,-185.92 951.74,-191.86 962.3,-192.68 960.51,-185.92"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge80" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M1119.11,-913.8C1070.23,-907.88 1014.63,-908.06 972.22,-909.63"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="972.26,-906.12 962.42,-910.03 972.55,-913.12 972.26,-906.12"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node28" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node28"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1402.14,-854.94 1277.37,-854.94 1277.37,-830.67 1402.14,-830.67 1402.14,-854.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-839.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge90" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1918.82,-489.38C1898.84,-527.84 1838.83,-642.02 1824.18,-653.8 1691.72,-760.3 1597.48,-669.05 1459.14,-767.8 1437.15,-783.5 1445.11,-801.07 1423.14,-816.8 1418.26,-820.29 1412.9,-823.33 1407.32,-825.97"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1406.33,-822.58 1398.49,-829.7 1409.06,-829.03 1406.33,-822.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_sw_chl.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node31" class="node">
+<title>sourcefile~rdb_ocean_sw_chl.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node31"><a xlink:href="../sourcefile/rdb_ocean_sw_chl.f90.html" xlink:title="rdb_ocean_sw_chl.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="968.1,-296.94 838.08,-296.94 838.08,-272.67 968.1,-272.67 968.1,-296.94"/>
+<text xml:space="preserve" text-anchor="middle" x="903.09" y="-281.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_sw_chl.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_sw_chl.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge99" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_sw_chl.f90</title>
+<path fill="none" stroke="#ff003a" stroke-dasharray="5,2" d="M1919.3,-464.37C1905.88,-437.88 1870.98,-375.5 1824.18,-340.8 1717.91,-262 1674.7,-244.8 1542.4,-244.8 1542.4,-244.8 1542.4,-244.8 1338.76,-244.8 1212.38,-244.8 1066.2,-261.78 979.65,-273.61"/>
+<polygon fill="#ff003a" stroke="#ff003a" points="979.28,-270.13 969.86,-274.96 980.24,-277.06 979.28,-270.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge112" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1540.4,-478.8C1496.09,-476.61 1377.04,-453.27 1340.76,-478.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge120" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1919.03,-489.19C1905.36,-514.95 1870.36,-574.55 1824.18,-606.8 1819.25,-610.25 1813.83,-613.25 1808.21,-615.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1807.2,-612.5 1799.34,-619.6 1809.91,-618.96 1807.2,-612.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge123" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1914.03,-489.2C1887.49,-517.06 1817.7,-582.95 1742.92,-592.8"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1740.92,-592.8C1702.69,-597.84 1659.95,-598.86 1623.95,-598.4"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1624.09,-594.91 1614.03,-598.24 1623.97,-601.91 1624.09,-594.91"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge126" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1540.4,-478.8C1486.99,-476.16 1426.99,-490.61 1386.83,-502.87"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1385.99,-499.47 1377.5,-505.8 1388.09,-506.14 1385.99,-499.47"/>
+</g>
+<!-- sourcefile~rdb_ocean_ke_probe.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_ke_probe.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M478.56,-867.43C441.19,-888.41 366.19,-930.53 323.18,-954.68"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="321.56,-951.58 314.55,-959.52 324.99,-957.68 321.56,-951.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_redi.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_redi.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M670.29,-731.35C629.61,-743.8 562.35,-760.77 503.05,-758.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1479.9,-202.5C1422.33,-200 1333.31,-195.32 1256.37,-187.8 1013,-164.03 938.77,-41.57 709.57,-126.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1522.35,-192.33C1500.18,-177.83 1460.83,-154.75 1423.14,-145.8 1342.29,-126.61 991.42,-153.52 904.09,-164.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge68" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90</title>
+<path fill="none" stroke="#00ffc4" stroke-dasharray="5,2" d="M1479.69,-193.25C1460.33,-189.56 1438.64,-185.43 1418.26,-181.55"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="1419.06,-178.14 1408.58,-179.71 1417.75,-185.02 1419.06,-178.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge114" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1538.59,-217.24C1531.87,-258.76 1504.39,-393.66 1423.14,-459.8 1394,-483.52 1371.49,-457.18 1340.76,-478.8"/>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1338.76,-478.8C1308.02,-500.43 1283.94,-472.27 1256.37,-497.8 1217.08,-534.19 1259.12,-575.84 1220.37,-612.8 1212.48,-620.33 1202.68,-625.75 1192.35,-629.63"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1191.32,-626.28 1182.88,-632.68 1193.47,-632.94 1191.32,-626.28"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge127" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1539.06,-217.29C1533.63,-261.67 1509.26,-413.39 1423.14,-492.8 1419.82,-495.86 1416.15,-498.56 1412.25,-500.94"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1410.73,-497.79 1403.49,-505.53 1413.97,-503.99 1410.73,-497.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_halo.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1119.11,-678.8C979.61,-622.67 935.54,-721.18 786.33,-739.8 661.12,-755.43 629.17,-763 503.05,-758.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1285.65,-830.27C1275.53,-826.73 1265.32,-822.29 1256.37,-816.8 1183.18,-771.87 1200.78,-710.86 1121.11,-678.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1119.11,-678.8C1077.44,-662.03 1050.97,-692.2 1019.85,-659.8 945.13,-582.01 1040.19,-511.78 983.85,-419.8 961.09,-382.65 946.03,-374.62 904.09,-362.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge81" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M1119.11,-678.8C1010.94,-635.28 935.1,-822.85 911.7,-890.38"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="908.43,-889.14 908.55,-899.74 915.06,-891.38 908.43,-889.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge115" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1276.94,-831.25C1269.25,-827.66 1262.09,-822.95 1256.37,-816.8 1209.11,-765.95 1268.88,-714.47 1220.37,-664.8 1212.58,-656.82 1202.65,-651.19 1192.11,-647.23"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1193.45,-643.99 1182.86,-644.27 1191.32,-650.65 1193.45,-643.99"/>
+</g>
+<!-- sourcefile~rdb_ocean_sss_restore.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ocean_sss_restore.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M438,-1002.2C415.04,-997.61 388.87,-992.38 365.04,-987.62"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="365.89,-984.22 355.4,-985.69 364.52,-991.08 365.89,-984.22"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_fw_mass.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ocean_surface_fw_mass.f90&#45;&gt;sourcefile~rdb_ocean_console_stats.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M408.88,-972.8C401.02,-972.8 393.07,-972.8 385.2,-972.8"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="385.26,-969.3 375.26,-972.8 385.26,-976.3 385.26,-969.3"/>
+</g>
+<!-- sourcefile~rdb_ocean_sw_chl.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ocean_sw_chl.f90&#45;&gt;sourcefile~rdb_ocean_halo_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M860.37,-297.39C848.01,-301.38 834.53,-306.02 822.33,-310.8 770.95,-330.94 762.55,-347.35 709.57,-362.8"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M707.57,-362.8C673.83,-372.64 663.9,-369.95 630.81,-381.8 597.4,-393.77 561.04,-411.64 535.68,-424.95"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="534.06,-421.85 526.87,-429.63 537.34,-428.03 534.06,-421.85"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge84" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#2700ff" stroke-dasharray="5,2" d="M2050.82,-542.27C2026.47,-529.36 1988.31,-509.13 1960.85,-494.58"/>
+<polygon fill="#2700ff" stroke="#2700ff" points="1962.71,-491.6 1952.23,-490.01 1959.43,-497.79 1962.71,-491.6"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge106" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M2028,-551.74C1876.23,-542.43 1396.74,-518.5 1256.37,-577.8 1235.81,-586.49 1239.8,-601.83 1220.37,-612.8 1211.6,-617.75 1201.86,-621.78 1192,-625.06"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1191.3,-621.62 1182.76,-627.89 1193.34,-628.31 1191.3,-621.62"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node33" class="node">
+<title>sourcefile~rdb_ice_cice_run.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node33"><a xlink:href="../sourcefile/rdb_ice_cice_run.f90.html" xlink:title="rdb_ice_cice_run.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="964.73,-1043.94 841.46,-1043.94 841.46,-1019.67 964.73,-1019.67 964.73,-1043.94"/>
+<text xml:space="preserve" text-anchor="middle" x="903.09" y="-1028.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_run.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge59" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90</title>
+<path fill="none" stroke="#62ff00" stroke-dasharray="5,2" d="M841.05,-1044.15C823.46,-1047.22 804.2,-1050.11 786.33,-1051.8 720.02,-1058.08 644.59,-1059.11 588.25,-1058.7"/>
+<polygon fill="#62ff00" stroke="#62ff00" points="588.43,-1055.2 578.4,-1058.6 588.37,-1062.2 588.43,-1055.2"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge104" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M841.18,-1031.49C823.03,-1031.39 802.93,-1031.29 784.02,-1031.19"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="784.27,-1027.69 774.26,-1031.14 784.24,-1034.69 784.27,-1027.69"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge60" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90</title>
+<path fill="none" stroke="#62ff00" stroke-dasharray="5,2" d="M644.26,-1038.85C626.49,-1041.11 606.89,-1043.6 588.08,-1045.99"/>
+<polygon fill="#62ff00" stroke="#62ff00" points="587.79,-1042.5 578.31,-1047.23 588.67,-1049.45 587.79,-1042.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node35" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node35"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1612.79,-968.94 1470.02,-968.94 1470.02,-944.67 1612.79,-944.67 1612.79,-968.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-953.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge91" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1479.91,-944.17C1472.75,-941.8 1465.67,-939.03 1459.14,-935.8 1420.88,-916.87 1383.25,-884.25 1361.03,-863.1"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1363.73,-860.84 1354.11,-856.4 1358.86,-865.87 1363.73,-860.84"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node36" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node36"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1611.66,-926.94 1471.14,-926.94 1471.14,-902.67 1611.66,-902.67 1611.66,-926.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-911.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge92" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1486.73,-902.18C1477.45,-899.64 1467.96,-896.82 1459.14,-893.8 1430.99,-884.17 1400.15,-870.78 1377.01,-860.15"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1378.55,-857 1368,-855.96 1375.6,-863.35 1378.55,-857"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node37" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node37"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1621.41,-1048.94 1461.39,-1048.94 1461.39,-1024.67 1621.41,-1024.67 1621.41,-1048.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-1033.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge74" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90</title>
+<path fill="none" stroke="#0089ff" stroke-dasharray="5,2" d="M1461.09,-1029.51C1337.21,-1021.24 1092.48,-1017.52 904.09,-1093.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge93" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1520.76,-1024.34C1503.7,-1013.11 1478.72,-995.66 1459.14,-977.8 1418.96,-941.16 1378.57,-891.77 1356.92,-864.02"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1359.88,-862.13 1350.99,-856.36 1354.34,-866.42 1359.88,-862.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node38" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node38"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1616.91,-884.94 1465.89,-884.94 1465.89,-860.67 1616.91,-860.67 1616.91,-884.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-869.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge94" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1465.49,-861.55C1448.43,-858.98 1430.33,-856.26 1413.36,-853.71"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1414.3,-850.31 1403.9,-852.29 1413.26,-857.24 1414.3,-850.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node39" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node39"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1623.66,-842.94 1459.14,-842.94 1459.14,-818.67 1623.66,-818.67 1623.66,-842.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-827.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge95" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1458.91,-835.7C1443.87,-836.6 1428.26,-837.54 1413.51,-838.43"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1413.69,-834.91 1403.92,-839 1414.11,-841.9 1413.69,-834.91"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node40" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node40"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1619.16,-800.94 1463.64,-800.94 1463.64,-776.67 1619.16,-776.67 1619.16,-800.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1541.4" y="-785.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge96" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#ff00eb" stroke-dasharray="5,2" d="M1490.94,-801.42C1480.43,-804.15 1469.41,-807.04 1459.14,-809.8 1438.55,-815.33 1415.99,-821.57 1396.14,-827.13"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1395.25,-823.74 1386.57,-829.81 1397.14,-830.48 1395.25,-823.74"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M902.09,-638.8C857.5,-643.19 807.91,-653.1 770.23,-661.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="769.86,-658.19 760.91,-663.86 771.45,-665.01 769.86,-658.19"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cgrid_metrics.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cgrid_metrics.f90</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M1059.17,-635.66C1015.96,-634.17 956.29,-633.66 904.09,-638.8"/>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M902.09,-638.8C769.66,-651.84 616.12,-602.4 544.19,-575.35"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="545.78,-572.21 535.19,-571.91 543.29,-578.75 545.78,-572.21"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_bulk_forcing.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge71" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_bulk_forcing.f90</title>
+<path fill="none" stroke="#00c4ff" stroke-dasharray="5,2" d="M1058.86,-627.3C1045.63,-623.61 1031.96,-618.86 1019.85,-612.8 1017.28,-611.52 961.61,-566.97 928.42,-540.35"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="930.89,-537.84 920.9,-534.31 926.51,-543.3 930.89,-537.84"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge75" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_cavity_flux.f90</title>
+<path fill="none" stroke="#0089ff" stroke-dasharray="5,2" d="M1058.78,-642.58C1044.05,-646.43 1029.7,-653.19 1019.85,-664.8 963.83,-730.83 1032.33,-981.05 983.85,-1052.8 961.53,-1085.83 941.03,-1078.84 904.09,-1093.8"/>
+<path fill="none" stroke="#0089ff" stroke-dasharray="5,2" d="M902.09,-1093.8C868.98,-1107.21 830.11,-1112.41 796,-1113.9"/>
+<polygon fill="#0089ff" stroke="#0089ff" points="796.02,-1110.4 786.14,-1114.22 796.25,-1117.39 796.02,-1110.4"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_data_forcing.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge77" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_data_forcing.f90</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M1058.86,-634.95C1044.13,-631.1 1029.76,-624.37 1019.85,-612.8 969.11,-553.61 1022.48,-331.53 983.85,-263.8 973.96,-246.46 956.67,-232.72 940.71,-222.88"/>
+<polygon fill="#004eff" stroke="#004eff" points="942.73,-220.01 932.33,-218.02 939.22,-226.07 942.73,-220.01"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge82" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#0013ff" stroke-dasharray="5,2" d="M1058.9,-645.67C1044.93,-649.55 1030.92,-655.55 1019.85,-664.8 947.67,-725.09 917.99,-840.33 908.17,-890.03"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="904.77,-889.22 906.37,-899.69 911.65,-890.5 904.77,-889.22"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge88" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90</title>
+<path fill="none" stroke="#9c00ff" stroke-dasharray="5,2" d="M902.09,-638.8C864.98,-642.45 854.53,-646 822.33,-664.8 803.59,-675.75 805.33,-687.31 786.33,-697.8 783.5,-699.37 780.54,-700.82 777.5,-702.17"/>
+<polygon fill="#9c00ff" stroke="#9c00ff" points="776.34,-698.87 768.35,-705.82 778.93,-705.37 776.34,-698.87"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_sw_chl.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge100" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_sw_chl.f90</title>
+<path fill="none" stroke="#ff003a" stroke-dasharray="5,2" d="M1058.85,-634.67C1044.21,-630.81 1029.89,-624.13 1019.85,-612.8 941.32,-524.17 1042.18,-451.86 983.85,-348.8 973.1,-329.82 954.3,-314.31 937.64,-303.32"/>
+<polygon fill="#ff003a" stroke="#ff003a" points="939.78,-300.53 929.45,-298.18 936.06,-306.46 939.78,-300.53"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge102" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1058.88,-642.67C1044.14,-646.51 1029.78,-653.25 1019.85,-664.8 920.52,-780.38 1079.73,-887.34 983.85,-1005.8 981.17,-1009.11 978.07,-1012 974.67,-1014.53"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="973.06,-1011.41 966.36,-1019.61 976.71,-1017.38 973.06,-1011.41"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge109" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1659.29,-632.01C1597.75,-635.59 1514.73,-649.89 1459.14,-696.8 1427.16,-723.79 1455.08,-756.76 1423.14,-783.8 1394.46,-808.08 1378.24,-805.4 1340.76,-802.8"/>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1338.76,-802.8C1301.37,-799.06 1283.82,-809.47 1256.37,-783.8 1216.01,-746.06 1260.17,-703.13 1220.37,-664.8 1212.38,-657.11 1202.41,-651.62 1191.89,-647.72"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1193.28,-644.49 1182.69,-644.78 1191.15,-651.16 1193.28,-644.49"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge122" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1675.09,-620.2C1657.33,-616.8 1637.96,-613.09 1619.64,-609.59"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1620.36,-606.16 1609.88,-607.72 1619.04,-613.04 1620.36,-606.16"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge110" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1480.36,-607.42C1472.64,-610.86 1465.29,-615.24 1459.14,-620.8 1429.33,-647.78 1456.76,-681.74 1423.14,-703.8 1361.17,-744.47 1324.27,-733.53 1256.37,-703.8 1234.76,-694.34 1240.59,-676.95 1220.37,-664.8 1211.68,-659.58 1201.94,-655.4 1192.06,-652.05"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1193.36,-648.78 1182.77,-649.18 1191.29,-655.47 1193.36,-648.78"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node44" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node44"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1423.14,-774.94 1256.37,-774.94 1256.37,-750.67 1423.14,-750.67 1423.14,-774.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-759.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge124" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1478.57,-607.4C1471.39,-610.85 1464.67,-615.23 1459.14,-620.8 1421.14,-659.14 1461.22,-698.54 1423.14,-736.8 1420.16,-739.79 1416.84,-742.44 1413.29,-744.79"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1411.77,-741.63 1404.75,-749.57 1415.19,-747.74 1411.77,-741.63"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge111" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1279.02,-750.33C1270.83,-746.87 1262.99,-742.45 1256.37,-736.8 1229.15,-713.58 1248.15,-687.34 1220.37,-664.8 1212.11,-658.1 1202.29,-653.1 1192.1,-649.39"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1193.43,-646.14 1182.84,-646.43 1191.3,-652.81 1193.43,-646.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge113" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1279.13,-531.41C1270.94,-534.85 1263.05,-539.23 1256.37,-544.8 1230.1,-566.7 1247.17,-591.57 1220.37,-612.8 1212.03,-619.41 1202.17,-624.35 1191.97,-628.04"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1191.16,-624.63 1182.69,-630.99 1193.28,-631.3 1191.16,-624.63"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node46" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node46"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1420.52,-694.94 1259,-694.94 1259,-670.67 1420.52,-670.67 1420.52,-694.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-679.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge116" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1276.39,-670.19C1250.11,-664.88 1219.39,-658.67 1192.24,-653.18"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1193.22,-649.81 1182.72,-651.26 1191.83,-656.67 1193.22,-649.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node47" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node47"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1416.02,-652.94 1263.5,-652.94 1263.5,-628.67 1416.02,-628.67 1416.02,-652.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-637.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge117" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1263.24,-640.11C1240.35,-639.9 1215.27,-639.67 1192.65,-639.46"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1192.95,-635.96 1182.92,-639.37 1192.89,-642.96 1192.95,-635.96"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node48" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_node48"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1414.89,-610.94 1264.62,-610.94 1264.62,-586.67 1414.89,-586.67 1414.89,-610.94"/>
+<text xml:space="preserve" text-anchor="middle" x="1339.76" y="-595.2" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_halo_counters.f90~~AfferentGraph_edge118" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff0098" stroke-dasharray="5,2" d="M1270.19,-611.4C1245.45,-615.95 1217.47,-621.09 1192.49,-625.68"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="1191.94,-622.23 1182.73,-627.48 1193.2,-629.11 1191.94,-622.23"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_halo_countersf90AfferentGraph = svgPanZoom('#sourcefilerdb_ocean_halo_countersf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Ocean halo-exchange counters — backend-agnostic bookkeeping module.</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="c">!!</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="c">!! Deterministic per-category exchange counters, incremented at SEMANTIC call sites (not inside</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="c">!! primitives): a load-independent gate for halo-exchange profiling and testing. Host-side</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="c">!! integer scalars (never inside a do concurrent / OpenACC region); no MPI dependency, so they</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="c">!! compile in MPI and single-process configs.</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="c">!!</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="c">!! DOUBLE-COUNT PREVENTION</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="c">!! =======================</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="c">!! The 3d wrappers (`centre_3d`, `face_x_3d`, `face_y_3d`) do batched single-message exchanges.</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="c">!! The grouped `bt_group_2d` and `ocean_halo_exchange_ml_state` wrappers call the primitives</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="c">!! internally. Suppression is NESTING-SAFE via a depth counter (`oh_suppress_depth`):</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="c">!! `oh_count_suppress_on()` increments it, `oh_count_suppress_off()` decrements it (floored at</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="c">!! 0), and increment routines check `oh_suppress_depth &gt; 0` before bumping. Inside ml_state the</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="c">!! depth stays positive, so inner 3d counters stay suppressed.</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="c">!!</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="c">!! CATEGORIES (10 semantic counters, disjoint and additive):</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="c">!!   oh_cnt_bt_packed   -- packed BT exchange (`ocean_halo_packed_wide`, wide or at the model's</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="c">!!                         own width; the bt_halo = 0 fast loop uses it per substep): ONE X</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="c">!!                         round + ONE Y round for the whole array set</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="c">!!   oh_cnt_bt_group    -- ocean_halo_bt_group_2d grouped exchange</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="c">!!   oh_cnt_bt_u_mid    -- mid-substep bt_ubt face_x exchange (BT Pass-2b→2c)</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="c">!!   oh_cnt_ml_state    -- ocean_halo_exchange_ml_state whole-ML-state exchange</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="c">!!   oh_cnt_centre_2d   -- standalone centre_2d primitive</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="c">!!   oh_cnt_centre_3d   -- standalone centre_3d primitive (batched)</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="c">!!   oh_cnt_face_x_2d   -- standalone face_x_2d primitive</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="c">!!   oh_cnt_face_x_3d   -- standalone face_x_3d primitive (batched)</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="c">!!   oh_cnt_face_y_2d   -- standalone face_y_2d primitive</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="c">!!   oh_cnt_face_y_3d   -- standalone face_y_3d primitive (batched)</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="c">!!</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="c">!! MESSAGE COUNTER (oh_cnt_msgs): total MPI ISENDs posted by the ocean halo MPI backend. NOT</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="c">!! subject to the suppress depth (physical MPI operations). Incremented in `rdb_ocean_halo` on</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="c">!! the decomposed axes only, so it stays zero in non-MPI builds.</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="k">module </span><span class="n">rdb_ocean_halo_counters</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">   </span><span class="k">use</span><span class="p">,</span><span class="w"> </span><span class="k">intrinsic</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iso_fortran_env</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">int64</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_strings</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">to_string</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="k">   private</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_bt_group</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_bt_u_mid</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_bt_packed</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_counters_packed</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_ml_state</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_centre_2d</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_centre_3d</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_face_x_2d</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_face_x_3d</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_face_y_2d</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_face_y_3d</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_msgs</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_suppress_on</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_suppress_off</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_count_suppressed</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_counters_reset</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_counters_get</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_counters_msgs</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_counters_total</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_counters_format</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">   </span><span class="c">! Module-level counters (all initialised 0 at program start).</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_bt_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">      </span><span class="c">!! ocean_halo_bt_group_2d grouped exchange calls</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_bt_packed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">      </span><span class="c">!! Packed wide-halo BT exchange calls (one X + one Y round each)</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_bt_u_mid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">      </span><span class="c">!! Mid-substep bt_ubt face_x exchange calls (BT Pass-2b→2c u seam)</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_ml_state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">      </span><span class="c">!! ocean_halo_exchange_ml_state whole-ML-state exchange calls</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_centre_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">      </span><span class="c">!! Standalone centre_2d primitive calls</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_centre_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">      </span><span class="c">!! Standalone centre_3d primitive calls</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_face_x_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">      </span><span class="c">!! Standalone face_x_2d primitive calls</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_face_x_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="c">!! Standalone face_x_3d primitive calls</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_face_y_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">      </span><span class="c">!! Standalone face_y_2d primitive calls</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_face_y_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">      </span><span class="c">!! Standalone face_y_3d primitive calls</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">   </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_cnt_msgs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">      </span><span class="c">!! Total MPI ISENDs posted by the ocean halo MPI backend. NOT subject to the suppress depth</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="c">!! (physical operations). Zero on single-process builds.</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">   </span><span class="c">! Suppress depth: incremented by oh_count_suppress_on(), decremented (floored at 0) by</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">   </span><span class="c">! oh_count_suppress_off(). Nesting-safe: the outer depth stays positive until the outermost</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">   </span><span class="c">! suppress_off(), so no inner 3d counter fires inside a grouped wrapper. oh_cnt_msgs is NOT</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">   </span><span class="c">! suppressed.</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">      </span><span class="c">!! When &gt; 0 all oh_count_* increment calls (except oh_count_msgs) are no-ops.</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="k">contains</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">   </span><span class="c">! Suppress control</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_suppress_on</span><span class="p">()</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">      </span><span class="c">!! Increment suppress depth so inner primitive increments are no-ops (nesting-safe).</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="w">      </span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_suppress_on</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_suppress_off</span><span class="p">()</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">      </span><span class="c">!! Decrement suppress depth (floored at 0) after a wrapper completes.</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">      </span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_suppress_off</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">   </span><span class="k">function </span><span class="n">oh_count_suppressed</span><span class="p">()</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">flag</span><span class="p">)</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">      </span><span class="c">!! Return .true. if suppress depth &gt; 0 (any suppress scope is active).</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">flag</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="n">flag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">   </span><span class="k">end function </span><span class="n">oh_count_suppressed</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">   </span><span class="c">! Increment routines (each checks suppress before bumping).</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_bt_group</span><span class="p">()</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">      </span><span class="c">!! Increment the bt_group counter.</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">      </span><span class="c">!! Called once in ocean_halo_bt_group_2d bodies.</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="k">      </span><span class="n">oh_cnt_bt_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_group</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_bt_group</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_bt_packed</span><span class="p">()</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">      </span><span class="c">!! One packed wide exchange (not subject to the group suppress depth).</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">      </span><span class="n">oh_cnt_bt_packed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_packed</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_bt_packed</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">   </span><span class="k">function </span><span class="n">oh_counters_packed</span><span class="p">()</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a><span class="w">      </span><span class="c">!! Packed wide-halo exchange calls since the last reset.</span>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="w">      </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_packed</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="w">   </span><span class="k">end function </span><span class="n">oh_counters_packed</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_bt_u_mid</span><span class="p">()</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">      </span><span class="c">!! Increment the bt_u_mid counter.</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a><span class="w">      </span><span class="c">!! Called at the mid-substep bt_ubt face_x exchange site.</span>
+<a id="ln-142" name="ln-142" href="#ln-142"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="k">      </span><span class="n">oh_cnt_bt_u_mid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_u_mid</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_bt_u_mid</span>
+<a id="ln-145" name="ln-145" href="#ln-145"></a>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_ml_state</span><span class="p">()</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="w">      </span><span class="c">!! Increment the ml_state counter.</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a><span class="w">      </span><span class="c">!! Called once in ocean_halo_exchange_ml_state.</span>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a><span class="k">      </span><span class="n">oh_cnt_ml_state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_ml_state</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_ml_state</span>
+<a id="ln-152" name="ln-152" href="#ln-152"></a>
+<a id="ln-153" name="ln-153" href="#ln-153"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_centre_2d</span><span class="p">()</span>
+<a id="ln-154" name="ln-154" href="#ln-154"></a><span class="w">      </span><span class="c">!! Increment the centre_2d standalone counter.</span>
+<a id="ln-155" name="ln-155" href="#ln-155"></a><span class="w">      </span><span class="c">!! Called at the top of each ocean_halo_centre_2d body.</span>
+<a id="ln-156" name="ln-156" href="#ln-156"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-157" name="ln-157" href="#ln-157"></a><span class="k">      </span><span class="n">oh_cnt_centre_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_centre_2d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-158" name="ln-158" href="#ln-158"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_centre_2d</span>
+<a id="ln-159" name="ln-159" href="#ln-159"></a>
+<a id="ln-160" name="ln-160" href="#ln-160"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_centre_3d</span><span class="p">()</span>
+<a id="ln-161" name="ln-161" href="#ln-161"></a><span class="w">      </span><span class="c">!! Increment the centre_3d standalone counter.</span>
+<a id="ln-162" name="ln-162" href="#ln-162"></a><span class="w">      </span><span class="c">!! Called once in ocean_halo_centre_3d (after suppressing inner 2d bumps).</span>
+<a id="ln-163" name="ln-163" href="#ln-163"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-164" name="ln-164" href="#ln-164"></a><span class="k">      </span><span class="n">oh_cnt_centre_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_centre_3d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-165" name="ln-165" href="#ln-165"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_centre_3d</span>
+<a id="ln-166" name="ln-166" href="#ln-166"></a>
+<a id="ln-167" name="ln-167" href="#ln-167"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_face_x_2d</span><span class="p">()</span>
+<a id="ln-168" name="ln-168" href="#ln-168"></a><span class="w">      </span><span class="c">!! Increment the face_x_2d standalone counter.</span>
+<a id="ln-169" name="ln-169" href="#ln-169"></a><span class="w">      </span><span class="c">!! Called at the top of each ocean_halo_face_x_2d body.</span>
+<a id="ln-170" name="ln-170" href="#ln-170"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-171" name="ln-171" href="#ln-171"></a><span class="k">      </span><span class="n">oh_cnt_face_x_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_x_2d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-172" name="ln-172" href="#ln-172"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_face_x_2d</span>
+<a id="ln-173" name="ln-173" href="#ln-173"></a>
+<a id="ln-174" name="ln-174" href="#ln-174"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_face_x_3d</span><span class="p">()</span>
+<a id="ln-175" name="ln-175" href="#ln-175"></a><span class="w">      </span><span class="c">!! Increment the face_x_3d standalone counter.</span>
+<a id="ln-176" name="ln-176" href="#ln-176"></a><span class="w">      </span><span class="c">!! Called once in ocean_halo_face_x_3d (after suppressing inner 2d bumps).</span>
+<a id="ln-177" name="ln-177" href="#ln-177"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-178" name="ln-178" href="#ln-178"></a><span class="k">      </span><span class="n">oh_cnt_face_x_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_x_3d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-179" name="ln-179" href="#ln-179"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_face_x_3d</span>
+<a id="ln-180" name="ln-180" href="#ln-180"></a>
+<a id="ln-181" name="ln-181" href="#ln-181"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_face_y_2d</span><span class="p">()</span>
+<a id="ln-182" name="ln-182" href="#ln-182"></a><span class="w">      </span><span class="c">!! Increment the face_y_2d standalone counter.</span>
+<a id="ln-183" name="ln-183" href="#ln-183"></a><span class="w">      </span><span class="c">!! Called at the top of each ocean_halo_face_y_2d body.</span>
+<a id="ln-184" name="ln-184" href="#ln-184"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-185" name="ln-185" href="#ln-185"></a><span class="k">      </span><span class="n">oh_cnt_face_y_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_y_2d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-186" name="ln-186" href="#ln-186"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_face_y_2d</span>
+<a id="ln-187" name="ln-187" href="#ln-187"></a>
+<a id="ln-188" name="ln-188" href="#ln-188"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_face_y_3d</span><span class="p">()</span>
+<a id="ln-189" name="ln-189" href="#ln-189"></a><span class="w">      </span><span class="c">!! Increment the face_y_3d standalone counter.</span>
+<a id="ln-190" name="ln-190" href="#ln-190"></a><span class="w">      </span><span class="c">!! Called once in ocean_halo_face_y_3d (batched, no per-layer 2d loop).</span>
+<a id="ln-191" name="ln-191" href="#ln-191"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_suppress_depth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-192" name="ln-192" href="#ln-192"></a><span class="k">      </span><span class="n">oh_cnt_face_y_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_y_3d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<a id="ln-193" name="ln-193" href="#ln-193"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_face_y_3d</span>
+<a id="ln-194" name="ln-194" href="#ln-194"></a>
+<a id="ln-195" name="ln-195" href="#ln-195"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_count_msgs</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-196" name="ln-196" href="#ln-196"></a><span class="w">      </span><span class="c">!! Increment the MPI isend post counter by n (the number just posted). NOT subject to the</span>
+<a id="ln-197" name="ln-197" href="#ln-197"></a><span class="w">      </span><span class="c">!! suppress depth. Called in `rdb_ocean_halo` once per exchange.</span>
+<a id="ln-198" name="ln-198" href="#ln-198"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-199" name="ln-199" href="#ln-199"></a><span class="w">      </span><span class="n">oh_cnt_msgs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_msgs</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span>
+<a id="ln-200" name="ln-200" href="#ln-200"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_count_msgs</span>
+<a id="ln-201" name="ln-201" href="#ln-201"></a>
+<a id="ln-202" name="ln-202" href="#ln-202"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-203" name="ln-203" href="#ln-203"></a><span class="w">   </span><span class="c">! Reset</span>
+<a id="ln-204" name="ln-204" href="#ln-204"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-205" name="ln-205" href="#ln-205"></a>
+<a id="ln-206" name="ln-206" href="#ln-206"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_counters_reset</span><span class="p">()</span>
+<a id="ln-207" name="ln-207" href="#ln-207"></a><span class="w">      </span><span class="c">!! Reset all 9 semantic counters and the message counter to zero.</span>
+<a id="ln-208" name="ln-208" href="#ln-208"></a><span class="w">      </span><span class="c">!! Does NOT reset the suppress flag.</span>
+<a id="ln-209" name="ln-209" href="#ln-209"></a><span class="w">      </span><span class="n">oh_cnt_bt_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-210" name="ln-210" href="#ln-210"></a><span class="w">      </span><span class="n">oh_cnt_bt_u_mid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-211" name="ln-211" href="#ln-211"></a><span class="w">      </span><span class="n">oh_cnt_bt_packed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-212" name="ln-212" href="#ln-212"></a><span class="w">      </span><span class="n">oh_cnt_ml_state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-213" name="ln-213" href="#ln-213"></a><span class="w">      </span><span class="n">oh_cnt_centre_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-214" name="ln-214" href="#ln-214"></a><span class="w">      </span><span class="n">oh_cnt_centre_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-215" name="ln-215" href="#ln-215"></a><span class="w">      </span><span class="n">oh_cnt_face_x_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-216" name="ln-216" href="#ln-216"></a><span class="w">      </span><span class="n">oh_cnt_face_x_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-217" name="ln-217" href="#ln-217"></a><span class="w">      </span><span class="n">oh_cnt_face_y_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-218" name="ln-218" href="#ln-218"></a><span class="w">      </span><span class="n">oh_cnt_face_y_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-219" name="ln-219" href="#ln-219"></a><span class="w">      </span><span class="n">oh_cnt_msgs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-220" name="ln-220" href="#ln-220"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_counters_reset</span>
+<a id="ln-221" name="ln-221" href="#ln-221"></a>
+<a id="ln-222" name="ln-222" href="#ln-222"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-223" name="ln-223" href="#ln-223"></a><span class="w">   </span><span class="c">! Getter</span>
+<a id="ln-224" name="ln-224" href="#ln-224"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-225" name="ln-225" href="#ln-225"></a>
+<a id="ln-226" name="ln-226" href="#ln-226"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">oh_counters_get</span><span class="p">(</span><span class="n">bt_group</span><span class="p">,</span><span class="w"> </span><span class="n">bt_u_mid</span><span class="p">,</span><span class="w"> </span><span class="n">ml_state</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-227" name="ln-227" href="#ln-227"></a><span class="w">                              </span><span class="n">centre_2d</span><span class="p">,</span><span class="w"> </span><span class="n">centre_3d</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-228" name="ln-228" href="#ln-228"></a><span class="w">                              </span><span class="n">face_x_2d</span><span class="p">,</span><span class="w"> </span><span class="n">face_x_3d</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-229" name="ln-229" href="#ln-229"></a><span class="w">                              </span><span class="n">face_y_2d</span><span class="p">,</span><span class="w"> </span><span class="n">face_y_3d</span><span class="p">)</span>
+<a id="ln-230" name="ln-230" href="#ln-230"></a><span class="w">      </span><span class="c">!! Return all 9 semantic counters in one call.</span>
+<a id="ln-231" name="ln-231" href="#ln-231"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bt_group</span>
+<a id="ln-232" name="ln-232" href="#ln-232"></a><span class="w">         </span><span class="c">!! bt_group_2d call count</span>
+<a id="ln-233" name="ln-233" href="#ln-233"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bt_u_mid</span>
+<a id="ln-234" name="ln-234" href="#ln-234"></a><span class="w">         </span><span class="c">!! mid-substep bt_ubt face_x call count</span>
+<a id="ln-235" name="ln-235" href="#ln-235"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ml_state</span>
+<a id="ln-236" name="ln-236" href="#ln-236"></a><span class="w">         </span><span class="c">!! ml_state exchange call count</span>
+<a id="ln-237" name="ln-237" href="#ln-237"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">centre_2d</span>
+<a id="ln-238" name="ln-238" href="#ln-238"></a><span class="w">         </span><span class="c">!! standalone centre_2d call count</span>
+<a id="ln-239" name="ln-239" href="#ln-239"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">centre_3d</span>
+<a id="ln-240" name="ln-240" href="#ln-240"></a><span class="w">         </span><span class="c">!! standalone centre_3d call count</span>
+<a id="ln-241" name="ln-241" href="#ln-241"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">face_x_2d</span>
+<a id="ln-242" name="ln-242" href="#ln-242"></a><span class="w">         </span><span class="c">!! standalone face_x_2d call count</span>
+<a id="ln-243" name="ln-243" href="#ln-243"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">face_x_3d</span>
+<a id="ln-244" name="ln-244" href="#ln-244"></a><span class="w">         </span><span class="c">!! standalone face_x_3d call count</span>
+<a id="ln-245" name="ln-245" href="#ln-245"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">face_y_2d</span>
+<a id="ln-246" name="ln-246" href="#ln-246"></a><span class="w">         </span><span class="c">!! standalone face_y_2d call count</span>
+<a id="ln-247" name="ln-247" href="#ln-247"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">face_y_3d</span>
+<a id="ln-248" name="ln-248" href="#ln-248"></a><span class="w">         </span><span class="c">!! standalone face_y_3d call count</span>
+<a id="ln-249" name="ln-249" href="#ln-249"></a>
+<a id="ln-250" name="ln-250" href="#ln-250"></a><span class="w">      </span><span class="n">bt_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_group</span>
+<a id="ln-251" name="ln-251" href="#ln-251"></a><span class="w">      </span><span class="n">bt_u_mid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_u_mid</span>
+<a id="ln-252" name="ln-252" href="#ln-252"></a><span class="w">      </span><span class="n">ml_state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_ml_state</span>
+<a id="ln-253" name="ln-253" href="#ln-253"></a><span class="w">      </span><span class="n">centre_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_centre_2d</span>
+<a id="ln-254" name="ln-254" href="#ln-254"></a><span class="w">      </span><span class="n">centre_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_centre_3d</span>
+<a id="ln-255" name="ln-255" href="#ln-255"></a><span class="w">      </span><span class="n">face_x_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_x_2d</span>
+<a id="ln-256" name="ln-256" href="#ln-256"></a><span class="w">      </span><span class="n">face_x_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_x_3d</span>
+<a id="ln-257" name="ln-257" href="#ln-257"></a><span class="w">      </span><span class="n">face_y_2d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_y_2d</span>
+<a id="ln-258" name="ln-258" href="#ln-258"></a><span class="w">      </span><span class="n">face_y_3d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_face_y_3d</span>
+<a id="ln-259" name="ln-259" href="#ln-259"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">oh_counters_get</span>
+<a id="ln-260" name="ln-260" href="#ln-260"></a>
+<a id="ln-261" name="ln-261" href="#ln-261"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-262" name="ln-262" href="#ln-262"></a><span class="w">   </span><span class="c">! Message counter getter</span>
+<a id="ln-263" name="ln-263" href="#ln-263"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-264" name="ln-264" href="#ln-264"></a>
+<a id="ln-265" name="ln-265" href="#ln-265"></a><span class="w">   </span><span class="k">function </span><span class="n">oh_counters_msgs</span><span class="p">()</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-266" name="ln-266" href="#ln-266"></a><span class="w">      </span><span class="c">!! Return the total MPI ISEND post count.</span>
+<a id="ln-267" name="ln-267" href="#ln-267"></a><span class="w">      </span><span class="c">!! NOT included in oh_counters_total (separate physical counter).</span>
+<a id="ln-268" name="ln-268" href="#ln-268"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-269" name="ln-269" href="#ln-269"></a><span class="w">      </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_msgs</span>
+<a id="ln-270" name="ln-270" href="#ln-270"></a><span class="w">   </span><span class="k">end function </span><span class="n">oh_counters_msgs</span>
+<a id="ln-271" name="ln-271" href="#ln-271"></a>
+<a id="ln-272" name="ln-272" href="#ln-272"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-273" name="ln-273" href="#ln-273"></a><span class="w">   </span><span class="c">! Total</span>
+<a id="ln-274" name="ln-274" href="#ln-274"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-275" name="ln-275" href="#ln-275"></a>
+<a id="ln-276" name="ln-276" href="#ln-276"></a><span class="w">   </span><span class="k">function </span><span class="n">oh_counters_total</span><span class="p">()</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">total</span><span class="p">)</span>
+<a id="ln-277" name="ln-277" href="#ln-277"></a><span class="w">      </span><span class="c">!! Return the sum of all 9 semantic counters.</span>
+<a id="ln-278" name="ln-278" href="#ln-278"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">total</span>
+<a id="ln-279" name="ln-279" href="#ln-279"></a><span class="w">      </span><span class="n">total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_cnt_bt_group</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">oh_cnt_bt_u_mid</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">oh_cnt_bt_packed</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">oh_cnt_ml_state</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-280" name="ln-280" href="#ln-280"></a><span class="w">              </span><span class="n">oh_cnt_centre_2d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">oh_cnt_centre_3d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-281" name="ln-281" href="#ln-281"></a><span class="w">              </span><span class="n">oh_cnt_face_x_2d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">oh_cnt_face_x_3d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-282" name="ln-282" href="#ln-282"></a><span class="w">              </span><span class="n">oh_cnt_face_y_2d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">oh_cnt_face_y_3d</span>
+<a id="ln-283" name="ln-283" href="#ln-283"></a><span class="w">   </span><span class="k">end function </span><span class="n">oh_counters_total</span>
+<a id="ln-284" name="ln-284" href="#ln-284"></a>
+<a id="ln-285" name="ln-285" href="#ln-285"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-286" name="ln-286" href="#ln-286"></a><span class="w">   </span><span class="c">! Format</span>
+<a id="ln-287" name="ln-287" href="#ln-287"></a><span class="w">   </span><span class="c">! ------------------------------------------------------------------</span>
+<a id="ln-288" name="ln-288" href="#ln-288"></a>
+<a id="ln-289" name="ln-289" href="#ln-289"></a><span class="w">   </span><span class="k">function </span><span class="n">oh_counters_format</span><span class="p">()</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">str</span><span class="p">)</span>
+<a id="ln-290" name="ln-290" href="#ln-290"></a><span class="w">      </span><span class="c">!! Return a one-line counter summary string.</span>
+<a id="ln-291" name="ln-291" href="#ln-291"></a><span class="w">      </span><span class="c">!!</span>
+<a id="ln-292" name="ln-292" href="#ln-292"></a><span class="w">      </span><span class="c">!! Output format (single line, &lt;= 240 chars):</span>
+<a id="ln-293" name="ln-293" href="#ln-293"></a><span class="w">      </span><span class="c">!!   "halo exch: total=NNN bt_group=NN bt_u=NN ml=NN c2d=NN c3d=NN fx2=NN fx3=NN fy2=NN fy3=NN msgs=NN"</span>
+<a id="ln-294" name="ln-294" href="#ln-294"></a><span class="w">      </span><span class="c">!! msgs is the physical MPI ISEND count (not in total).</span>
+<a id="ln-295" name="ln-295" href="#ln-295"></a><span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=</span><span class="mi">256</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">str</span>
+<a id="ln-296" name="ln-296" href="#ln-296"></a><span class="w">         </span><span class="c">!! One-line summary (at most 240 chars; remainder is blank-padded).</span>
+<a id="ln-297" name="ln-297" href="#ln-297"></a>
+<a id="ln-298" name="ln-298" href="#ln-298"></a><span class="w">      </span><span class="n">str</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"halo exch: total="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_counters_total</span><span class="p">())</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-299" name="ln-299" href="#ln-299"></a><span class="w">            </span><span class="s2">" bt_group="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_bt_group</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-300" name="ln-300" href="#ln-300"></a><span class="w">            </span><span class="s2">" bt_u="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_bt_u_mid</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-301" name="ln-301" href="#ln-301"></a><span class="w">            </span><span class="s2">" pk="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_bt_packed</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-302" name="ln-302" href="#ln-302"></a><span class="w">            </span><span class="s2">" ml="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_ml_state</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-303" name="ln-303" href="#ln-303"></a><span class="w">            </span><span class="s2">" c2d="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_centre_2d</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-304" name="ln-304" href="#ln-304"></a><span class="w">            </span><span class="s2">" c3d="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_centre_3d</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-305" name="ln-305" href="#ln-305"></a><span class="w">            </span><span class="s2">" fx2="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_face_x_2d</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-306" name="ln-306" href="#ln-306"></a><span class="w">            </span><span class="s2">" fx3="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_face_x_3d</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-307" name="ln-307" href="#ln-307"></a><span class="w">            </span><span class="s2">" fy2="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_face_y_2d</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-308" name="ln-308" href="#ln-308"></a><span class="w">            </span><span class="s2">" fy3="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_face_y_3d</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-309" name="ln-309" href="#ln-309"></a><span class="w">            </span><span class="s2">" msgs="</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">oh_cnt_msgs</span><span class="p">)</span>
+<a id="ln-310" name="ln-310" href="#ln-310"></a><span class="w">   </span><span class="k">end function </span><span class="n">oh_counters_format</span>
+<a id="ln-311" name="ln-311" href="#ln-311"></a>
+<a id="ln-312" name="ln-312" href="#ln-312"></a><span class="k">end module </span><span class="n">rdb_ocean_halo_counters</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

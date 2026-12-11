@@ -1,0 +1,1761 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_thickness_changes &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_thickness_changes
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for procedures.">228 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_thickness.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_thickness.f90.html'>rdb_ice_thickness.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_thickness.html'>rdb_ice_thickness</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_thickness_changes</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-ti">Ti</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-tmlts~3">Tmlts</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-ts~3">Ts</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-dhi~2">dhi</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-dhs~2">dhs</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-dzi">dzi</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-dzs">dzs</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-ebot_gro">ebot_gro</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-ebot_mlt">ebot_mlt</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-econ">econ</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-esub">esub</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-etop_mlt">etop_mlt</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-hqtot">hqtot</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-hstot">hstot</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-k~506">k</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-qbot">qbot</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-qbotmax">qbotmax</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-qm">qm</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-qsub">qsub</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-wk1~4">wk1</a>
+            <a class="list-group-item" href="../proc/ice_thickness_changes.html#variable-zqsnew">zqsnew</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_thickness_changes.html#src">ice_thickness_changes</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine ice_thickness_changes(nilyr, nslyr, c, l_brine, dt, Tbot, fbot, flatn, fsurfn, fcondtopn, fcondbotn, fsnow, zSin_bot, hin, hilyr, hsn, hslyr, zqin, zqsn, meltt, melts, meltb, congel, snoice, dsnow, hsn_new, fhocnn, evapn, evapsn, evapin, efinal, ierr)  
+</h2>
+    
+
+    <p>Growth, melt, sublimation/condensation and snowfall of one column over
+<code>dt</code> [s] from the flux imbalances, then freeboard and relayering.
+In: <code>Tbot</code> [degC] base temperature (= the freezing point), <code>fbot</code> [W/m2]
+ocean-to-ice flux (&lt;= 0), <code>flatn, fsurfn, fcondtopn, fcondbotn</code> [W/m2]
+(positive downward), <code>fsnow</code> [kg/m2/s] snowfall, <code>zSin_bot</code> [ppt]
+salinity of the bottom layer.  State, updated in place: <code>hin, hsn</code> [m]
+(total thicknesses), <code>hilyr, hslyr</code> [m] (layer thicknesses; equal
+layers on entry and exit), <code>zqin, zqsn</code> [J/m3].  Accumulated [m]:
+<code>meltt, melts, meltb, congel, snoice, dsnow</code>.  Out: <code>hsn_new</code> [m]
+(new snow), <code>fhocnn</code> [W/m2] (+ into the ocean), <code>evapn, evapsn, evapin</code>
+[kg/m2/s] (total, over snow, over ice; &lt; 0 sublimation), <code>efinal</code>
+[J/m2] (the column energy after the step, for the conservation check).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nilyr~78"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nilyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nslyr~72"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nslyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c~164"></span>
+              type(<a href='../type/ice_constants_t.html'>ice_constants_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-l_brine~9"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>l_brine</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~213"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tbot~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tbot</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fbot~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fbot</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-flatn~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>flatn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fsurfn~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fsurfn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fcondtopn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fcondtopn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fcondbotn"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fcondbotn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fsnow~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fsnow</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zsin_bot"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zSin_bot</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hin~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hin</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hilyr~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hilyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hsn~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hsn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hslyr~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hslyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zqin~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zqin</strong>(nilyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zqsn~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zqsn</strong>(nslyr)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-meltt~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>meltt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-melts~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>melts</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-meltb~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>meltb</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-congel~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>congel</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-snoice~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>snoice</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dsnow~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dsnow</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hsn_new~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hsn_new</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fhocnn~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fhocnn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-evapn~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>evapn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-evapsn"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>evapsn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-evapin"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>evapin</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-efinal~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>efinal</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~293"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_thickness_changes~~CallsGraph Pages: 1 -->
+<svg id="procice_thickness_changesCallsGraph" width="393pt" height="74pt"
+ viewBox="0.00 0.00 393.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_thickness_changes~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>proc~~ice_thickness_changes~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 388.81,-70.27 388.81,4 -4,4"/>
+<!-- proc~ice_thickness_changes -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_node1" class="node">
+<title>proc~ice_thickness_changes</title>
+<polygon fill="none" stroke="black" points="132.27,-45.27 0,-45.27 0,-21 132.27,-21 132.27,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="66.13" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_thickness_changes</text>
+</g>
+<!-- proc~ice_freeboard -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_node2" class="node">
+<title>proc~ice_freeboard</title>
+<g id="a_proc~~ice_thickness_changes~~CallsGraph_node2"><a xlink:href="../proc/ice_freeboard.html" xlink:title="ice_freeboard">
+<polygon fill="#d9534f" stroke="#d9534f" points="253.29,-66.27 168.27,-66.27 168.27,-42 253.29,-42 253.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_freeboard</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_thickness_changes&#45;&gt;proc~ice_freeboard -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_edge1" class="edge">
+<title>proc~ice_thickness_changes&#45;&gt;proc~ice_freeboard</title>
+<path fill="none" stroke="#ff0000" d="M132.61,-42.77C140.68,-43.96 148.85,-45.17 156.71,-46.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="156.04,-49.76 166.44,-47.75 157.06,-42.84 156.04,-49.76"/>
+</g>
+<!-- proc~ice_relayer -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_node3" class="node">
+<title>proc~ice_relayer</title>
+<g id="a_proc~~ice_thickness_changes~~CallsGraph_node3"><a xlink:href="../proc/ice_relayer.html" xlink:title="ice_relayer">
+<polygon fill="#d9534f" stroke="#d9534f" points="245.79,-24.27 175.77,-24.27 175.77,0 245.79,0 245.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_relayer</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_thickness_changes&#45;&gt;proc~ice_relayer -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_edge2" class="edge">
+<title>proc~ice_thickness_changes&#45;&gt;proc~ice_relayer</title>
+<path fill="none" stroke="#ff0000" d="M132.61,-23.5C143.25,-21.93 154.05,-20.34 164.08,-18.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.56,-22.33 173.94,-17.41 163.54,-15.4 164.56,-22.33"/>
+</g>
+<!-- proc~adjust_enthalpy -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_node4" class="node">
+<title>proc~adjust_enthalpy</title>
+<g id="a_proc~~ice_thickness_changes~~CallsGraph_node4"><a xlink:href="../proc/adjust_enthalpy.html" xlink:title="adjust_enthalpy">
+<polygon fill="#d9534f" stroke="#d9534f" points="384.81,-24.27 289.29,-24.27 289.29,0 384.81,0 384.81,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="337.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">adjust_enthalpy</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_relayer&#45;&gt;proc~adjust_enthalpy -->
+<g id="proc~~ice_thickness_changes~~CallsGraph_edge3" class="edge">
+<title>proc~ice_relayer&#45;&gt;proc~adjust_enthalpy</title>
+<path fill="none" stroke="#00ffff" d="M246.07,-12.13C255.77,-12.13 266.63,-12.13 277.34,-12.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="277.34,-15.64 287.34,-12.14 277.34,-8.64 277.34,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_thickness_changes~~CalledByGraph Pages: 1 -->
+<svg id="procice_thickness_changesCalledByGraph" width="641pt" height="54pt"
+ viewBox="0.00 0.00 641.00 54.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_thickness_changes~~CalledByGraph" class="graph" transform="scale(0.731844 0.731844) rotate(0) translate(4 70.27)">
+<title>proc~~ice_thickness_changes~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 871.87,-70.27 871.87,4 -4,4"/>
+<!-- proc~ice_thickness_changes -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node1" class="node">
+<title>proc~ice_thickness_changes</title>
+<polygon fill="none" stroke="black" points="867.87,-45.27 735.6,-45.27 735.6,-21 867.87,-21 867.87,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="801.74" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_thickness_changes</text>
+</g>
+<!-- proc~ice_therm1_cell -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node2" class="node">
+<title>proc~ice_therm1_cell</title>
+<g id="a_proc~~ice_thickness_changes~~CalledByGraph_node2"><a xlink:href="../proc/ice_therm1_cell.html" xlink:title="ice_therm1_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="669.22,-66.27 573.7,-66.27 573.7,-42 669.22,-42 669.22,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="621.46" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm1_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_therm1_cell&#45;&gt;proc~ice_thickness_changes -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_therm1_cell&#45;&gt;proc~ice_thickness_changes</title>
+<path fill="none" stroke="#ff0000" d="M669.3,-48.62C685.96,-46.66 705.19,-44.39 723.7,-42.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="724.08,-45.69 733.61,-41.04 723.27,-38.74 724.08,-45.69"/>
+</g>
+<!-- proc~ice_thickness_changes_cell -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node3" class="node">
+<title>proc~ice_thickness_changes_cell</title>
+<g id="a_proc~~ice_thickness_changes~~CalledByGraph_node3"><a xlink:href="../proc/ice_thickness_changes_cell.html" xlink:title="ice_thickness_changes_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="699.6,-24.27 543.33,-24.27 543.33,0 699.6,0 699.6,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="621.46" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_thickness_changes_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_thickness_changes_cell&#45;&gt;proc~ice_thickness_changes -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_thickness_changes_cell&#45;&gt;proc~ice_thickness_changes</title>
+<path fill="none" stroke="#ff0000" d="M699.88,-21.25C707.86,-22.19 715.97,-23.15 723.95,-24.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="723.27,-27.53 733.61,-25.23 724.08,-20.58 723.27,-27.53"/>
+</g>
+<!-- proc~ice_therm1_impl -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node4" class="node">
+<title>proc~ice_therm1_impl</title>
+<g id="a_proc~~ice_thickness_changes~~CalledByGraph_node4"><a xlink:href="../proc/ice_therm1_impl.html" xlink:title="ice_therm1_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="507.33,-66.27 407.31,-66.27 407.31,-42 507.33,-42 507.33,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.32" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_therm1_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_therm1_impl&#45;&gt;proc~ice_therm1_cell -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_edge3" class="edge">
+<title>proc~ice_therm1_impl&#45;&gt;proc~ice_therm1_cell</title>
+<path fill="none" stroke="#ff0000" d="M507.41,-54.13C524.54,-54.13 543.93,-54.13 561.76,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="561.7,-57.64 571.7,-54.14 561.7,-50.64 561.7,-57.64"/>
+</g>
+<!-- proc~ice_step_therm1 -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node5" class="node">
+<title>proc~ice_step_therm1</title>
+<g id="a_proc~~ice_thickness_changes~~CalledByGraph_node5"><a xlink:href="../proc/ice_step_therm1.html" xlink:title="ice_step_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="371.31,-66.27 272.04,-66.27 272.04,-42 371.31,-42 371.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="321.67" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_therm1&#45;&gt;proc~ice_therm1_impl -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_edge4" class="edge">
+<title>proc~ice_step_therm1&#45;&gt;proc~ice_therm1_impl</title>
+<path fill="none" stroke="#ff0000" d="M371.68,-54.13C379.39,-54.13 387.44,-54.13 395.38,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="395.36,-57.64 405.36,-54.14 395.36,-50.64 395.36,-57.64"/>
+</g>
+<!-- proc~ice_step_sw_therm1 -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node6" class="node">
+<title>proc~ice_step_sw_therm1</title>
+<g id="a_proc~~ice_thickness_changes~~CalledByGraph_node6"><a xlink:href="../proc/ice_step_sw_therm1.html" xlink:title="ice_step_sw_therm1">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.04,-66.27 118.02,-66.27 118.02,-42 236.04,-42 236.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="177.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_sw_therm1</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_therm1 -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_edge5" class="edge">
+<title>proc~ice_step_sw_therm1&#45;&gt;proc~ice_step_therm1</title>
+<path fill="none" stroke="#ff0000" d="M236.46,-54.13C244.32,-54.13 252.39,-54.13 260.28,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="260.15,-57.64 270.15,-54.14 260.15,-50.64 260.15,-57.64"/>
+</g>
+<!-- proc~ice_step_cice -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_node7" class="node">
+<title>proc~ice_step_cice</title>
+<g id="a_proc~~ice_thickness_changes~~CalledByGraph_node7"><a xlink:href="../proc/ice_step_cice.html" xlink:title="ice_step_cice">
+<polygon fill="#d9534f" stroke="#d9534f" points="82.02,-66.27 0,-66.27 0,-42 82.02,-42 82.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~ice_step_sw_therm1 -->
+<g id="proc~~ice_thickness_changes~~CalledByGraph_edge6" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~ice_step_sw_therm1</title>
+<path fill="none" stroke="#ff0000" d="M82.22,-54.13C89.96,-54.13 98.27,-54.13 106.63,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="106.5,-57.64 116.5,-54.14 106.5,-50.64 106.5,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_thickness_changesCalledByGraph = svgPanZoom('#procice_thickness_changesCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ti"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Ti</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tmlts~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Tmlts</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ts~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Ts</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dhi~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dhi</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dhs~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dhs</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dzi"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dzi</strong>(ICE_NILYR_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dzs"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dzs</strong>(ICE_NSLYR_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ebot_gro"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ebot_gro</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ebot_mlt"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ebot_mlt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-econ"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>econ</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-esub"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>esub</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-etop_mlt"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>etop_mlt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hqtot"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hqtot</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hstot"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hstot</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~506"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qbot"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qbot</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qbotmax"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qbotmax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qm"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qm</strong>(ICE_NILYR_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-qsub"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>qsub</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wk1~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wk1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zqsnew"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zqsnew</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_thickness_changes</span><span class="p">(</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">l_brine</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">Tbot</span><span class="p">,</span><span class="w"> </span><span class="n">fbot</span><span class="p">,</span><span class="w"> </span><span class="n">flatn</span><span class="p">,</span><span class="w"> </span><span class="n">fsurfn</span><span class="p">,</span><span class="w"> </span><span class="n">fcondtopn</span><span class="p">,</span><span class="w"> </span><span class="n">fcondbotn</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">fsnow</span><span class="p">,</span><span class="w"> </span><span class="n">zSin_bot</span><span class="p">,</span><span class="w"> </span><span class="n">hin</span><span class="p">,</span><span class="w"> </span><span class="n">hilyr</span><span class="p">,</span><span class="w"> </span><span class="n">hsn</span><span class="p">,</span><span class="w"> </span><span class="n">hslyr</span><span class="p">,</span><span class="w"> </span><span class="n">zqin</span><span class="p">,</span><span class="w"> </span><span class="n">zqsn</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">meltt</span><span class="p">,</span><span class="w"> </span><span class="n">melts</span><span class="p">,</span><span class="w"> </span><span class="n">meltb</span><span class="p">,</span><span class="w"> </span><span class="n">congel</span><span class="p">,</span><span class="w"> </span><span class="n">snoice</span><span class="p">,</span><span class="w"> </span><span class="n">dsnow</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">hsn_new</span><span class="p">,</span><span class="w"> </span><span class="n">fhocnn</span><span class="p">,</span><span class="w"> </span><span class="n">evapn</span><span class="p">,</span><span class="w"> </span><span class="n">evapsn</span><span class="p">,</span><span class="w"> </span><span class="n">evapin</span><span class="p">,</span><span class="w"> </span><span class="n">efinal</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Growth, melt, sublimation/condensation and snowfall of one column over</span>
+<span class="w">      </span><span class="c">!! `dt` [s] from the flux imbalances, then freeboard and relayering.</span>
+<span class="w">      </span><span class="c">!! In: `Tbot` [degC] base temperature (= the freezing point), `fbot` [W/m2]</span>
+<span class="w">      </span><span class="c">!! ocean-to-ice flux (&lt;= 0), `flatn, fsurfn, fcondtopn, fcondbotn` [W/m2]</span>
+<span class="w">      </span><span class="c">!! (positive downward), `fsnow` [kg/m2/s] snowfall, `zSin_bot` [ppt]</span>
+<span class="w">      </span><span class="c">!! salinity of the bottom layer.  State, updated in place: `hin, hsn` [m]</span>
+<span class="w">      </span><span class="c">!! (total thicknesses), `hilyr, hslyr` [m] (layer thicknesses; equal</span>
+<span class="w">      </span><span class="c">!! layers on entry and exit), `zqin, zqsn` [J/m3].  Accumulated [m]:</span>
+<span class="w">      </span><span class="c">!! `meltt, melts, meltb, congel, snoice, dsnow`.  Out: `hsn_new` [m]</span>
+<span class="w">      </span><span class="c">!! (new snow), `fhocnn` [W/m2] (+ into the ocean), `evapn, evapsn, evapin`</span>
+<span class="w">      </span><span class="c">!! [kg/m2/s] (total, over snow, over ice; &lt; 0 sublimation), `efinal`</span>
+<span class="w">      </span><span class="c">!! [J/m2] (the column energy after the step, for the conservation check).</span>
+<span class="w">      </span><span class="c">!$acc routine seq</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_constants_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">l_brine</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">Tbot</span><span class="p">,</span><span class="w"> </span><span class="n">fbot</span><span class="p">,</span><span class="w"> </span><span class="n">flatn</span><span class="p">,</span><span class="w"> </span><span class="n">fsurfn</span><span class="p">,</span><span class="w"> </span><span class="n">fcondtopn</span><span class="p">,</span><span class="w"> </span><span class="n">fcondbotn</span><span class="p">,</span><span class="w"> </span><span class="n">fsnow</span><span class="p">,</span><span class="w"> </span><span class="n">zSin_bot</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hin</span><span class="p">,</span><span class="w"> </span><span class="n">hilyr</span><span class="p">,</span><span class="w"> </span><span class="n">hsn</span><span class="p">,</span><span class="w"> </span><span class="n">hslyr</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">zqin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">nslyr</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">meltt</span><span class="p">,</span><span class="w"> </span><span class="n">melts</span><span class="p">,</span><span class="w"> </span><span class="n">meltb</span><span class="p">,</span><span class="w"> </span><span class="n">congel</span><span class="p">,</span><span class="w"> </span><span class="n">snoice</span><span class="p">,</span><span class="w"> </span><span class="n">dsnow</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hsn_new</span><span class="p">,</span><span class="w"> </span><span class="n">fhocnn</span><span class="p">,</span><span class="w"> </span><span class="n">evapn</span><span class="p">,</span><span class="w"> </span><span class="n">evapsn</span><span class="p">,</span><span class="w"> </span><span class="n">evapin</span><span class="p">,</span><span class="w"> </span><span class="n">efinal</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">esub</span><span class="p">,</span><span class="w"> </span><span class="n">econ</span><span class="p">,</span><span class="w"> </span><span class="n">etop_mlt</span><span class="p">,</span><span class="w"> </span><span class="n">ebot_mlt</span><span class="p">,</span><span class="w"> </span><span class="n">ebot_gro</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dhi</span><span class="p">,</span><span class="w"> </span><span class="n">dhs</span><span class="p">,</span><span class="w"> </span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="n">qbot</span><span class="p">,</span><span class="w"> </span><span class="n">qbotmax</span><span class="p">,</span><span class="w"> </span><span class="n">qsub</span><span class="p">,</span><span class="w"> </span><span class="n">hqtot</span><span class="p">,</span><span class="w"> </span><span class="n">hstot</span><span class="p">,</span><span class="w"> </span><span class="n">zqsnew</span><span class="p">,</span><span class="w"> </span><span class="n">Tmlts</span><span class="p">,</span><span class="w"> </span><span class="n">Ts</span><span class="p">,</span><span class="w"> </span><span class="n">Ti</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">ICE_NILYR_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">ICE_NSLYR_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">qm</span><span class="p">(</span><span class="n">ICE_NILYR_MAX</span><span class="p">)</span>
+
+<span class="w">      </span><span class="n">hsn_new</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">fhocnn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">evapn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">evapsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">evapin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">efinal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nilyr</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">nilyr</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ICE_NILYR_MAX</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">nslyr</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">nslyr</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ICE_NSLYR_MAX</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">Tbot</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">fbot</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">flatn</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">fsurfn</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">fcondtopn</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">fcondbotn</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">fsnow</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zSin_bot</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hin</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hsn</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hilyr</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hslyr</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">meltt</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">melts</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">meltb</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">congel</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">snoice</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">dsnow</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">dt</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="c">! The snow melt divides by the snow enthalpy: for a layer that carries snow a non-negative value</span>
+<span class="w">         </span><span class="c">! is not a snow state.  A layer at or below the profile's snow threshold is reset below.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">hslyr</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">hs_min</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+<span class="w">      </span><span class="c">! (dt &lt;= 0 and a layer count out of range have no bit of their own: reported as ICE_ERR_NONFINITE.)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l_brine</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">Tbot</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_TBOT</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">hilyr</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">hslyr</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NEG_THICK</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! A snow layer too thin to carry a temperature takes the melting-point enthalpy (what the vertical</span>
+<span class="w">      </span><span class="c">! profile writes; idempotent after it), so a raw snow-free category (qsno = 0) is a valid input.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hslyr</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">hs_min</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">      end if</span>
+
+<span class="k">      </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">dhs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hilyr</span>
+<span class="w">         </span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hslyr</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! Fresh-ice option: layers warmer than 0 degC are melted back to 0 degC (the melt</span>
+<span class="w">      </span><span class="c">! cascade below keeps the pre-clamp enthalpy `qm`, as upstream).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">l_brine</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">            </span><span class="n">Ts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="p">)</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Ts</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">dhs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span><span class="o">*</span><span class="n">Ts</span><span class="o">*</span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">               </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">               </span><span class="n">melts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">melts</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">               </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end do</span>
+<span class="k">         do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">            </span><span class="n">Ti</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="p">)</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Ti</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span><span class="o">*</span><span class="n">Ti</span><span class="o">*</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">               </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">               </span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end do</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! Energy available at the surfaces [J/m2].</span>
+<span class="w">      </span><span class="n">wk1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">flatn</span><span class="o">*</span><span class="n">dt</span>
+<span class="w">      </span><span class="n">esub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">econ</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">wk1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">fsurfn</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">fcondtopn</span><span class="p">)</span><span class="o">*</span><span class="n">dt</span>
+<span class="w">      </span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">wk1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">fcondbotn</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">fbot</span><span class="p">)</span><span class="o">*</span><span class="n">dt</span>
+<span class="w">      </span><span class="n">ebot_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="n">ebot_gro</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">wk1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Condensation: onto the snow, or onto the ice when there is none.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hsn</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">dhs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">econ</span><span class="o">/</span><span class="p">(</span><span class="n">zqsn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lvap</span><span class="p">)</span>
+<span class="w">         </span><span class="n">dzs</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">         </span><span class="n">evapn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span>
+<span class="w">         </span><span class="n">evapsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapsn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">econ</span><span class="o">/</span><span class="p">(</span><span class="n">qm</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lvap</span><span class="p">)</span>
+<span class="w">         </span><span class="n">dzi</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">         </span><span class="n">evapn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span>
+<span class="w">         </span><span class="n">evapin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapin</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! Congelation at the base.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l_brine</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">Tmlts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">zSin_bot</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">depressT</span>
+<span class="w">         </span><span class="n">qbotmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mf">0.5_wp</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">         </span><span class="n">qbot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span><span class="o">*</span><span class="p">(</span><span class="n">Tmlts</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">Tbot</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span><span class="o">*</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">Tmlts</span><span class="o">/</span><span class="n">Tbot</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">cp_ocn</span><span class="o">*</span><span class="n">Tmlts</span><span class="p">)</span>
+<span class="w">         </span><span class="n">qbot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">qbot</span><span class="p">,</span><span class="w"> </span><span class="n">qbotmax</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         </span><span class="n">qbot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="p">(</span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">cp_ice</span><span class="o">*</span><span class="n">Tbot</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ebot_gro</span><span class="o">/</span><span class="n">qbot</span>
+<span class="w">      </span><span class="n">hqtot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="o">*</span><span class="n">zqin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">qbot</span>
+<span class="w">      </span><span class="n">dzi</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dzi</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">zqin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hqtot</span><span class="o">/</span><span class="n">dzi</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span>
+<span class="w">         </span><span class="n">qm</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zqin</span><span class="p">(</span><span class="n">nilyr</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span><span class="n">congel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">congel</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span>
+
+<span class="w">      </span><span class="c">! Snow: sublimation, then top melt.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="n">qsub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lvap</span>
+<span class="w">         </span><span class="n">dhs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">esub</span><span class="o">/</span><span class="n">qsub</span><span class="p">)</span>
+<span class="w">         </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">         </span><span class="n">esub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">esub</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">qsub</span>
+<span class="w">         </span><span class="n">esub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">esub</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">         </span><span class="n">evapn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span>
+<span class="w">         </span><span class="n">evapsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapsn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span>
+<span class="w">         </span><span class="n">dhs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">etop_mlt</span><span class="o">/</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">         </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">         </span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">etop_mlt</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">         </span><span class="n">melts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">melts</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! Ice, top-down: sublimation, then top melt.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="n">qsub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lvap</span>
+<span class="w">         </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">esub</span><span class="o">/</span><span class="n">qsub</span><span class="p">)</span>
+<span class="w">         </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">         </span><span class="n">esub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">esub</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">qsub</span>
+<span class="w">         </span><span class="n">esub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">esub</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">         </span><span class="n">evapn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span>
+<span class="w">         </span><span class="n">evapin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapin</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">etop_mlt</span><span class="o">/</span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">         </span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">         </span><span class="n">meltt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">meltt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! Ice, bottom-up: basal melt.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">ebot_mlt</span><span class="o">/</span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            </span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">dhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">         </span><span class="n">ebot_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">ebot_mlt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhi</span><span class="o">*</span><span class="n">qm</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">         </span><span class="n">meltb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">meltb</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhi</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! Snow melted from below (reached only once the ice is gone).</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">         </span><span class="n">dhs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">ebot_mlt</span><span class="o">/</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">         </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">         </span><span class="n">ebot_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ebot_mlt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhs</span><span class="o">*</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="n">ebot_mlt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">ebot_mlt</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">         </span><span class="n">melts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">melts</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dhs</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NEG_THICK</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NEG_THICK</span><span class="p">)</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+
+<span class="w">      </span><span class="c">! Energy not used by the melt returns to the ocean.</span>
+<span class="w">      </span><span class="n">fhocnn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fbot</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">esub</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">etop_mlt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ebot_mlt</span><span class="p">)</span><span class="o">/</span><span class="n">dt</span>
+
+<span class="w">      </span><span class="c">! New snowfall at 0 degC.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fsnow</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">hsn_new</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fsnow</span><span class="o">/</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">dt</span>
+<span class="w">         </span><span class="n">zqsnew</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lfresh</span>
+<span class="w">         </span><span class="n">hstot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hsn_new</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">hstot</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">zqsn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">dzs</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">zqsn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hsn_new</span><span class="o">*</span><span class="n">zqsnew</span><span class="p">)</span><span class="o">/</span><span class="n">hstot</span>
+<span class="w">            </span><span class="n">zqsn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">zqsn</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">zqsnew</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dzs</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hstot</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+
+<span class="k">      </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="n">hin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hin</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dzi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="n">hsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hsn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="n">dsnow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dsnow</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dzs</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">hslyr</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="k">      call </span><span class="n">ice_freeboard</span><span class="p">(</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">hin</span><span class="p">,</span><span class="w"> </span><span class="n">hsn</span><span class="p">,</span><span class="w"> </span><span class="n">zqin</span><span class="p">,</span><span class="w"> </span><span class="n">zqsn</span><span class="p">,</span><span class="w"> </span><span class="n">dzi</span><span class="p">,</span><span class="w"> </span><span class="n">dzs</span><span class="p">,</span><span class="w"> </span><span class="n">snoice</span><span class="p">,</span><span class="w"> </span><span class="n">dsnow</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ice_relayer</span><span class="p">(</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">dzi</span><span class="p">,</span><span class="w"> </span><span class="n">dzs</span><span class="p">,</span><span class="w"> </span><span class="n">hin</span><span class="p">,</span><span class="w"> </span><span class="n">hsn</span><span class="p">,</span><span class="w"> </span><span class="n">zqin</span><span class="p">,</span><span class="w"> </span><span class="n">zqsn</span><span class="p">,</span><span class="w"> </span><span class="n">hilyr</span><span class="p">,</span><span class="w"> </span><span class="n">hslyr</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Column energy after the step (evap still a mass), then the fluxes per second.</span>
+<span class="w">      </span><span class="n">efinal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">evapn</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">Lvap</span>
+<span class="w">      </span><span class="n">evapn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapn</span><span class="o">/</span><span class="n">dt</span>
+<span class="w">      </span><span class="n">evapsn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapsn</span><span class="o">/</span><span class="n">dt</span>
+<span class="w">      </span><span class="n">evapin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">evapin</span><span class="o">/</span><span class="n">dt</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="n">efinal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">efinal</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hslyr</span><span class="o">*</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="n">efinal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">efinal</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hilyr</span><span class="o">*</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hin</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hsn</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hilyr</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">hslyr</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">fhocnn</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">efinal</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">evapn</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">evapsn</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">evapin</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">dsnow</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">meltt</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">meltb</span><span class="p">)</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                 </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">melts</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">congel</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">snoice</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zqin</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">zqsn</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">   end subroutine </span><span class="n">ice_thickness_changes</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

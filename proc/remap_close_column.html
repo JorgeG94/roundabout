@@ -1,0 +1,855 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>remap_close_column &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>remap_close_column
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">44 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_remap_column.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_remap_column.f90.html'>rdb_remap_column.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_remap_column.html'>rdb_remap_column</a></li>
+            <li class="breadcrumb-item active" aria-current="page">remap_close_column</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-it~99">it</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-k~536">k</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-kc~11">kc</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-res~19">res</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-s_old~3">s_old</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-t~75">t</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-z_new~5">z_new</a>
+            <a class="list-group-item" href="../proc/remap_close_column.html#variable-z_old~4">z_old</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/remap_close_column.html#src">remap_close_column</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine remap_close_column(nz, dz_old, dz_new, k_hint)  
+</h2>
+    
+
+    <p>Close one target column onto its source total, BIT FOR BIT.</p>
+<p>The overlap sweep (see <code>remap_column_preconditions_ok</code>) builds the
+cumulative stacks <code>z(k) = z(k-1) + dz(k)</code> from the bed up and
+integrates only the overlap of the two, so a target whose total
+differs from the source by round-off (a target builder reaches the
+sum by another arithmetic route than the continuity update) either
+deletes the source&rsquo;s non-overlapping top sliver (short target; its
+content <code>delta*q_top</code> is lost) or dilutes the top cell (long
+target).  Per call that is ~1 ulp of the column content, but it has
+one sign, so it accumulates as a steady drift (cf. the integral
+conservation argument of White &amp; Adcroft 2008).</p>
+<p>The residual is put into one layer: the highest layer at or below
+<code>k_hint</code> that is live (<code>&gt; H_VANISHED</code>), so a collapsed or filler top
+layer never absorbs it.  That layer is SOLVED for, not nudged:
+<code>t = sum(dz_old) - (the other layers)</code>, summed in the sweep&rsquo;s order
+(<code>k = 1..nz</code>, running sum from zero), which is exact in floating
+point when the layer is the topmost nonzero one, so the sweep&rsquo;s
+<code>z_new(nz)</code> equals its <code>z_old(nz)</code> with no hidden real-arithmetic
+error left (a <code>t + residual</code> update can sum to the right float while
+<code>t</code> is a rounding off, a one-sided per-column leak).  A running-sum
+check, walking <code>t</code> by its own spacing, covers filler layers above
+it.  A column already closed is untouched (bit-identical), as is one
+whose mismatch exceeds <code>REMAP_CLOSE_RTOL</code> (a real defect the
+precondition scan reports) or whose absorbing layer would go negative.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~564"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+                <p>Source-column thicknesses (never modified).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+                <p>Target-column thicknesses; one layer absorbs the residual.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_hint"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_hint</strong></td>
+            <td>
+                <p>Search for the absorbing layer starts here and goes down;
+<code>k_hint &gt;= nz</code> or <code>&lt;= 0</code> starts at the surface layer <code>nz</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~remap_close_column~~CalledByGraph Pages: 1 -->
+<svg id="procremap_close_columnCalledByGraph" width="641pt" height="78pt"
+ viewBox="0.00 0.00 641.00 78.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~remap_close_column~~CalledByGraph" class="graph" transform="scale(0.666757 0.666757) rotate(0) translate(4 112.27)">
+<title>proc~~remap_close_column~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 957.37,-112.27 957.37,4 -4,4"/>
+<!-- proc~remap_close_column -->
+<g id="proc~~remap_close_column~~CalledByGraph_node1" class="node">
+<title>proc~remap_close_column</title>
+<polygon fill="none" stroke="black" points="953.37,-66.27 829.35,-66.27 829.35,-42 953.37,-42 953.37,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="891.36" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">remap_close_column</text>
+</g>
+<!-- proc~ocean_remap_close_targets -->
+<g id="proc~~remap_close_column~~CalledByGraph_node2" class="node">
+<title>proc~ocean_remap_close_targets</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node2"><a xlink:href="../proc/ocean_remap_close_targets.html" xlink:title="ocean_remap_close_targets">
+<polygon fill="#d9534f" stroke="#d9534f" points="793.35,-108.27 633.33,-108.27 633.33,-84 793.35,-84 793.35,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.34" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_remap_close_targets</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_remap_close_targets&#45;&gt;proc~remap_close_column -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_remap_close_targets&#45;&gt;proc~remap_close_column</title>
+<path fill="none" stroke="#ff0000" d="M767.15,-83.53C785.86,-79.07 807.11,-74 826.64,-69.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="827.2,-72.8 836.11,-67.08 825.57,-66 827.2,-72.8"/>
+</g>
+<!-- proc~remap_x_face_velocity -->
+<g id="proc~~remap_close_column~~CalledByGraph_node3" class="node">
+<title>proc~remap_x_face_velocity</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node3"><a xlink:href="../proc/remap_x_face_velocity.html" xlink:title="remap_x_face_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="779.48,-24.27 647.21,-24.27 647.21,0 779.48,0 779.48,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.34" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_x_face_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_x_face_velocity&#45;&gt;proc~remap_close_column -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge2" class="edge">
+<title>proc~remap_x_face_velocity&#45;&gt;proc~remap_close_column</title>
+<path fill="none" stroke="#ff0000" d="M767.15,-24.74C785.86,-29.2 807.11,-34.27 826.64,-38.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="825.57,-42.27 836.11,-41.19 827.2,-35.47 825.57,-42.27"/>
+</g>
+<!-- proc~remap_y_face_velocity -->
+<g id="proc~~remap_close_column~~CalledByGraph_node4" class="node">
+<title>proc~remap_y_face_velocity</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node4"><a xlink:href="../proc/remap_y_face_velocity.html" xlink:title="remap_y_face_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="779.48,-66.27 647.21,-66.27 647.21,-42 779.48,-42 779.48,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.34" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_y_face_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_y_face_velocity&#45;&gt;proc~remap_close_column -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge3" class="edge">
+<title>proc~remap_y_face_velocity&#45;&gt;proc~remap_close_column</title>
+<path fill="none" stroke="#ff0000" d="M779.88,-54.13C792.23,-54.13 805.21,-54.13 817.76,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="817.62,-57.64 827.62,-54.14 817.62,-50.64 817.62,-57.64"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_centres -->
+<g id="proc~~remap_close_column~~CalledByGraph_node5" class="node">
+<title>proc~ocean_apply_ale_remap_centres</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node5"><a xlink:href="../proc/ocean_apply_ale_remap_centres.html" xlink:title="ocean_apply_ale_remap_centres">
+<polygon fill="#d9534f" stroke="#d9534f" points="597.33,-108.27 412.56,-108.27 412.56,-84 597.33,-84 597.33,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="504.94" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_apply_ale_remap_centres</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_centres&#45;&gt;proc~ocean_remap_close_targets -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge4" class="edge">
+<title>proc~ocean_apply_ale_remap_centres&#45;&gt;proc~ocean_remap_close_targets</title>
+<path fill="none" stroke="#ff0000" d="M597.67,-96.14C605.56,-96.14 613.53,-96.14 621.41,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="621.35,-99.64 631.35,-96.14 621.35,-92.64 621.35,-99.64"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_faces -->
+<g id="proc~~remap_close_column~~CalledByGraph_node6" class="node">
+<title>proc~ocean_apply_ale_remap_faces</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node6"><a xlink:href="../proc/ocean_apply_ale_remap_faces.html" xlink:title="ocean_apply_ale_remap_faces">
+<polygon fill="#d9534f" stroke="#d9534f" points="592.08,-24.27 417.81,-24.27 417.81,0 592.08,0 592.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="504.94" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_apply_ale_remap_faces</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_x_face_velocity -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_x_face_velocity</title>
+<path fill="none" stroke="#00ff00" d="M592.58,-12.13C606.94,-12.13 621.74,-12.13 635.83,-12.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="635.44,-15.64 645.44,-12.14 635.44,-8.64 635.44,-15.64"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_y_face_velocity -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge8" class="edge">
+<title>proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_y_face_velocity</title>
+<path fill="none" stroke="#0000ff" d="M567.87,-24.74C590.32,-29.3 615.89,-34.51 639.21,-39.25"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="638.48,-42.68 648.98,-41.24 639.87,-35.82 638.48,-42.68"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_step -->
+<g id="proc~~remap_close_column~~CalledByGraph_node7" class="node">
+<title>proc~ocean_apply_ale_remap_step</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node7"><a xlink:href="../proc/ocean_apply_ale_remap_step.html" xlink:title="ocean_apply_ale_remap_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="589.08,-66.27 420.81,-66.27 420.81,-42 589.08,-42 589.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="504.94" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_apply_ale_remap_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_step&#45;&gt;proc~ocean_remap_close_targets -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_apply_ale_remap_step&#45;&gt;proc~ocean_remap_close_targets</title>
+<path fill="none" stroke="#ff0000" d="M567.87,-66.74C590.32,-71.3 615.89,-76.51 639.21,-81.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="638.48,-84.68 648.98,-83.24 639.87,-77.82 638.48,-84.68"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_step&#45;&gt;proc~remap_x_face_velocity -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge7" class="edge">
+<title>proc~ocean_apply_ale_remap_step&#45;&gt;proc~remap_x_face_velocity</title>
+<path fill="none" stroke="#00ff00" d="M567.87,-41.53C590.32,-36.97 615.89,-31.76 639.21,-27.02"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="639.87,-30.45 648.98,-25.03 638.48,-23.59 639.87,-30.45"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_step&#45;&gt;proc~remap_y_face_velocity -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge9" class="edge">
+<title>proc~ocean_apply_ale_remap_step&#45;&gt;proc~remap_y_face_velocity</title>
+<path fill="none" stroke="#0000ff" d="M589.3,-54.13C604.54,-54.13 620.39,-54.13 635.44,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="635.25,-57.64 645.25,-54.14 635.25,-50.64 635.25,-57.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~remap_close_column~~CalledByGraph_node8" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node8"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="376.56,-66.27 252.54,-66.27 252.54,-42 376.56,-42 376.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="314.55" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~ocean_apply_ale_remap_step -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge10" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~ocean_apply_ale_remap_step</title>
+<path fill="none" stroke="#0000ff" d="M376.98,-54.13C387.26,-54.13 398.13,-54.13 409.02,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="408.84,-57.64 418.83,-54.14 408.83,-50.64 408.84,-57.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~remap_close_column~~CalledByGraph_node9" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node9"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="216.54,-66.27 140.52,-66.27 140.52,-42 216.54,-42 216.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="178.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge11" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M216.86,-54.13C224.42,-54.13 232.62,-54.13 240.93,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="240.77,-57.64 250.77,-54.14 240.77,-50.64 240.77,-57.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~remap_close_column~~CalledByGraph_node10" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node10"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-87.27 0,-87.27 0,-63 104.52,-63 104.52,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge12" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M104.88,-66.41C112.86,-65.06 121.07,-63.68 128.98,-62.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="129.5,-65.8 138.78,-60.68 128.34,-58.9 129.5,-65.8"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~remap_close_column~~CalledByGraph_node11" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~remap_close_column~~CalledByGraph_node11"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="100.02,-45.27 4.5,-45.27 4.5,-21 100.02,-21 100.02,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~remap_close_column~~CalledByGraph_edge13" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M100.24,-41.07C109.62,-42.66 119.5,-44.33 128.93,-45.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.22,-49.35 138.67,-47.57 129.39,-42.45 128.22,-49.35"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocremap_close_columnCalledByGraph = svgPanZoom('#procremap_close_columnCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-it~99"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>it</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~536"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kc~11"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-res~19"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>res</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s_old~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>s_old</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-t~75"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>t</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_new~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_new</strong>(0:NZ_STACK_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_old~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_old</strong>(0:NZ_STACK_MAX)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">remap_close_column</span><span class="p">(</span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">dz_old</span><span class="p">,</span><span class="w"> </span><span class="n">dz_new</span><span class="p">,</span><span class="w"> </span><span class="n">k_hint</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!$acc routine seq</span>
+<span class="w">      </span><span class="c">!! Close one target column onto its source total, BIT FOR BIT.</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! The overlap sweep (see `remap_column_preconditions_ok`) builds the</span>
+<span class="w">      </span><span class="c">!! cumulative stacks `z(k) = z(k-1) + dz(k)` from the bed up and</span>
+<span class="w">      </span><span class="c">!! integrates only the overlap of the two, so a target whose total</span>
+<span class="w">      </span><span class="c">!! differs from the source by round-off (a target builder reaches the</span>
+<span class="w">      </span><span class="c">!! sum by another arithmetic route than the continuity update) either</span>
+<span class="w">      </span><span class="c">!! deletes the source's non-overlapping top sliver (short target; its</span>
+<span class="w">      </span><span class="c">!! content `delta*q_top` is lost) or dilutes the top cell (long</span>
+<span class="w">      </span><span class="c">!! target).  Per call that is ~1 ulp of the column content, but it has</span>
+<span class="w">      </span><span class="c">!! one sign, so it accumulates as a steady drift (cf. the integral</span>
+<span class="w">      </span><span class="c">!! conservation argument of White &amp; Adcroft 2008).</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! The residual is put into one layer: the highest layer at or below</span>
+<span class="w">      </span><span class="c">!! `k_hint` that is live (`&gt; H_VANISHED`), so a collapsed or filler top</span>
+<span class="w">      </span><span class="c">!! layer never absorbs it.  That layer is SOLVED for, not nudged:</span>
+<span class="w">      </span><span class="c">!! `t = sum(dz_old) - (the other layers)`, summed in the sweep's order</span>
+<span class="w">      </span><span class="c">!! (`k = 1..nz`, running sum from zero), which is exact in floating</span>
+<span class="w">      </span><span class="c">!! point when the layer is the topmost nonzero one, so the sweep's</span>
+<span class="w">      </span><span class="c">!! `z_new(nz)` equals its `z_old(nz)` with no hidden real-arithmetic</span>
+<span class="w">      </span><span class="c">!! error left (a `t + residual` update can sum to the right float while</span>
+<span class="w">      </span><span class="c">!! `t` is a rounding off, a one-sided per-column leak).  A running-sum</span>
+<span class="w">      </span><span class="c">!! check, walking `t` by its own spacing, covers filler layers above</span>
+<span class="w">      </span><span class="c">!! it.  A column already closed is untouched (bit-identical), as is one</span>
+<span class="w">      </span><span class="c">!! whose mismatch exceeds `REMAP_CLOSE_RTOL` (a real defect the</span>
+<span class="w">      </span><span class="c">!! precondition scan reports) or whose absorbing layer would go negative.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dz_old</span><span class="p">(</span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Source-column thicknesses (never modified).</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dz_new</span><span class="p">(</span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Target-column thicknesses; one layer absorbs the residual.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k_hint</span>
+<span class="w">         </span><span class="c">!! Search for the absorbing layer starts here and goes down;</span>
+<span class="w">         </span><span class="c">!! `k_hint &gt;= nz` or `&lt;= 0` starts at the surface layer `nz`.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">z_old</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">NZ_STACK_MAX</span><span class="p">),</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">NZ_STACK_MAX</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_old</span><span class="p">,</span><span class="w"> </span><span class="n">res</span><span class="p">,</span><span class="w"> </span><span class="n">t</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">kc</span><span class="p">,</span><span class="w"> </span><span class="n">it</span>
+
+<span class="w">      </span><span class="c">! Every sum here is the sweep's own ARRAY recurrence `z(k) = z(k-1) +</span>
+<span class="w">      </span><span class="c">! dz(k)`, never a scalar `s = s + dz(k)` reduction: an optimising CPU</span>
+<span class="w">      </span><span class="c">! compiler may vectorise a scalar reduction and reassociate it</span>
+<span class="w">      </span><span class="c">! (nvfortran `-fast` does), which sums in a different order from the</span>
+<span class="w">      </span><span class="c">! sweep and leaves the column a rounding off.  A recurrence through an</span>
+<span class="w">      </span><span class="c">! array carries a true dependence and keeps the order.</span>
+<span class="w">      </span><span class="n">z_old</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">z_new</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">         </span><span class="n">z_old</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">z_old</span><span class="p">(</span><span class="n">k</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dz_old</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="n">z_new</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="n">k</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dz_new</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      </span><span class="n">s_old</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">z_old</span><span class="p">(</span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="n">res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s_old</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">res</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">res</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">REMAP_CLOSE_RTOL</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">s_old</span><span class="p">)))</span><span class="w"> </span><span class="k">return</span>
+
+<span class="k">      </span><span class="n">kc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">k_hint</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">k_hint</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span><span class="w"> </span><span class="n">kc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">k_hint</span>
+<span class="w">      </span><span class="k">do while</span><span class="w"> </span><span class="p">(</span><span class="n">kc</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dz_new</span><span class="p">(</span><span class="n">kc</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">H_VANISHED</span><span class="p">)</span><span class="w"> </span><span class="k">exit</span>
+<span class="k">         </span><span class="n">kc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kc</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">kc</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="w">      </span><span class="c">! Exact solve first: with every other layer fixed, `t = s_old - rest`</span>
+<span class="w">      </span><span class="c">! where `rest` is the sweep-order stack below the layer (`z_new(kc-1)`)</span>
+<span class="w">      </span><span class="c">! with `t` still to come.  When the absorbing layer is the topmost</span>
+<span class="w">      </span><span class="c">! nonzero one (the usual case) `s_old - z_new(kc-1)` is exact, so the</span>
+<span class="w">      </span><span class="c">! stack lands on `s_old` with NO real-arithmetic mismatch left.  (A</span>
+<span class="w">      </span><span class="c">! first-order `t + res` update can leave `t` a rounding off the exact</span>
+<span class="w">      </span><span class="c">! value while still summing to `s_old` in floating point: that hidden</span>
+<span class="w">      </span><span class="c">! error is one-sided per column and accumulates as a heat drift.)</span>
+<span class="w">      </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s_old</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="n">kc</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">         </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dz_new</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      do </span><span class="n">it</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">40</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="w">         </span><span class="c">! Re-stack with `t` in place of layer `kc`, in the sweep's order.</span>
+<span class="w">         </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kc</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">k</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">kc</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">z_new</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="n">k</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">t</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="k">               </span><span class="n">z_new</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="n">k</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dz_new</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end do</span>
+<span class="k">         </span><span class="n">res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s_old</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">z_new</span><span class="p">(</span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">res</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">exit</span>
+<span class="w">         </span><span class="c">! A layer above `kc` (a filler) can leave the exact solve a rounding</span>
+<span class="w">         </span><span class="c">! off: walk `t` by its own spacing until the stack matches.</span>
+<span class="w">         </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">sign</span><span class="p">(</span><span class="nb">spacing</span><span class="p">(</span><span class="n">t</span><span class="p">),</span><span class="w"> </span><span class="n">res</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      </span><span class="n">dz_new</span><span class="p">(</span><span class="n">kc</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">remap_close_column</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

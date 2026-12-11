@@ -1,0 +1,1169 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>apply_ocean_container &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>apply_ocean_container
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">21 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_toml_read.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_toml_read.f90.html'>rdb_toml_read.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_toml_read.html'>rdb_toml_read</a></li>
+            <li class="breadcrumb-item active" aria-current="page">apply_ocean_container</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/apply_ocean_container.html#variable-i~383">i</a>
+            <a class="list-group-item" href="../proc/apply_ocean_container.html#variable-keys~3">keys</a>
+            <a class="list-group-item" href="../proc/apply_ocean_container.html#variable-v~51">v</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/apply_ocean_container.html#src">apply_ocean_container</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine apply_ocean_container(schema, tbl, ctx, label, errors, n_err)  
+</h2>
+    
+
+    <p><code>[ocean]</code> holds only sub-tables: <code>[ocean.&lt;x&gt;]</code> is group <code>ocean_&lt;x&gt;</code>.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-schema~107"></span>
+              type(<a href='../type/nml_schema_t.html'>nml_schema_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>schema</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tbl"></span>
+              type(toml_table),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tbl</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ctx~21"></span>
+              type(toml_context),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ctx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-label~16"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>label</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-errors~6"></span>
+              character(len=:),
+            </td>
+<td>intent(inout),</td>
+              <td></td>            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>errors</strong>(:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_err~6"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_err</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~apply_ocean_container~~CallsGraph Pages: 1 -->
+<svg id="procapply_ocean_containerCallsGraph" width="641pt" height="375pt"
+ viewBox="0.00 0.00 641.00 375.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~apply_ocean_container~~CallsGraph" class="graph" transform="scale(0.697217 0.697217) rotate(0) translate(4 533.22)">
+<title>proc~~apply_ocean_container~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-533.22 915.37,-533.22 915.37,4 -4,4"/>
+<!-- proc~apply_ocean_container -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node1" class="node">
+<title>proc~apply_ocean_container</title>
+<polygon fill="none" stroke="black" points="135.27,-439.27 0,-439.27 0,-415 135.27,-415 135.27,-439.27"/>
+<text xml:space="preserve" text-anchor="middle" x="67.63" y="-423.53" font-family="Helvetica,sans-Serif" font-size="10.50">apply_ocean_container</text>
+</g>
+<!-- get -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node2" class="node">
+<title>get</title>
+<polygon fill="#777777" stroke="#777777" points="787.59,-338.27 733.59,-338.27 733.59,-314 787.59,-314 787.59,-338.27"/>
+<text xml:space="preserve" text-anchor="middle" x="760.59" y="-322.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get</text>
+</g>
+<!-- proc~apply_ocean_container&#45;&gt;get -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge1" class="edge">
+<title>proc~apply_ocean_container&#45;&gt;get</title>
+<path fill="none" stroke="#ff0000" d="M97.68,-439.74C118.15,-448.52 146.26,-460.36 171.27,-470.13 302.36,-521.39 349.89,-549.52 485.31,-511.13 593.65,-480.42 696.92,-388.25 739.34,-346.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="741.74,-349.31 746.37,-339.79 736.81,-344.34 741.74,-349.31"/>
+</g>
+<!-- get_keys -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node3" class="node">
+<title>get_keys</title>
+<polygon fill="#777777" stroke="#777777" points="413.68,-502.27 355.66,-502.27 355.66,-478 413.68,-478 413.68,-502.27"/>
+<text xml:space="preserve" text-anchor="middle" x="384.67" y="-486.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_keys</text>
+</g>
+<!-- proc~apply_ocean_container&#45;&gt;get_keys -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge2" class="edge">
+<title>proc~apply_ocean_container&#45;&gt;get_keys</title>
+<path fill="none" stroke="#ff0000" d="M131.63,-439.73C195.03,-452.41 290.86,-471.57 344.23,-482.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343.29,-485.63 353.78,-484.16 344.66,-478.76 343.29,-485.63"/>
+</g>
+<!-- proc~add_err -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node4" class="node">
+<title>proc~add_err</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node4"><a xlink:href="../proc/add_err.html" xlink:title="add_err">
+<polygon fill="#d9534f" stroke="#d9534f" points="631.69,-45.27 577.69,-45.27 577.69,-21 631.69,-21 631.69,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">add_err</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_ocean_container&#45;&gt;proc~add_err -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge3" class="edge">
+<title>proc~apply_ocean_container&#45;&gt;proc~add_err</title>
+<path fill="none" stroke="#ff0000" d="M72.16,-414.62C87.39,-363.13 152.72,-166.29 284.04,-80.13 371.94,-22.47 502.47,-24.05 566.09,-29.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.76,-32.52 576.02,-29.89 566.36,-25.54 565.76,-32.52"/>
+</g>
+<!-- proc~apply_group -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node5" class="node">
+<title>proc~apply_group</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node5"><a xlink:href="../proc/apply_group.html" xlink:title="apply_group">
+<polygon fill="#d9534f" stroke="#d9534f" points="248.04,-376.27 171.27,-376.27 171.27,-352 248.04,-352 248.04,-376.27"/>
+<text xml:space="preserve" text-anchor="middle" x="209.65" y="-360.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_group</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_ocean_container&#45;&gt;proc~apply_group -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge4" class="edge">
+<title>proc~apply_ocean_container&#45;&gt;proc~apply_group</title>
+<path fill="none" stroke="#ff0000" d="M96.63,-414.54C117.81,-405.01 147.13,-391.82 170.46,-381.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="171.64,-384.63 179.32,-377.33 168.77,-378.24 171.64,-384.63"/>
+</g>
+<!-- proc~apply_group&#45;&gt;get -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge5" class="edge">
+<title>proc~apply_group&#45;&gt;get</title>
+<path fill="none" stroke="#7f00ff" d="M247.97,-351.56C259.41,-348.22 272.13,-345.02 284.04,-343.13 445.61,-317.52 641.75,-321.36 722.31,-324.41"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="721.7,-327.89 731.83,-324.79 721.98,-320.9 721.7,-327.89"/>
+</g>
+<!-- proc~apply_group&#45;&gt;get_keys -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge6" class="edge">
+<title>proc~apply_group&#45;&gt;get_keys</title>
+<path fill="none" stroke="#7f00ff" d="M215.59,-376.47C225.2,-398.79 248.61,-445.7 284.04,-469.13 301.71,-480.82 324.66,-486.16 344.08,-488.55"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="343.54,-492.01 353.84,-489.51 344.23,-485.04 343.54,-492.01"/>
+</g>
+<!-- proc~apply_group&#45;&gt;proc~add_err -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge7" class="edge">
+<title>proc~apply_group&#45;&gt;proc~add_err</title>
+<path fill="none" stroke="#7f00ff" d="M211.6,-351.68C214.93,-316.59 229.03,-215.84 284.04,-159.13 350.95,-90.16 400.97,-126.19 485.31,-80.13 502.63,-70.68 503.43,-62.5 521.31,-54.13 535.34,-47.57 551.71,-42.86 566.15,-39.59"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="566.68,-43.05 575.75,-37.57 565.24,-36.2 566.68,-43.05"/>
+</g>
+<!-- proc~apply_key -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node6" class="node">
+<title>proc~apply_key</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node6"><a xlink:href="../proc/apply_key.html" xlink:title="apply_key">
+<polygon fill="#d9534f" stroke="#d9534f" points="417.06,-192.27 352.29,-192.27 352.29,-168 417.06,-168 417.06,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="384.67" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_key</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_group&#45;&gt;proc~apply_key -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge8" class="edge">
+<title>proc~apply_group&#45;&gt;proc~apply_key</title>
+<path fill="none" stroke="#7f00ff" d="M219.55,-351.58C232.79,-333.21 258.82,-298.24 284.04,-271.13 308.37,-244.99 339.05,-217.71 359.9,-199.93"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="361.92,-202.8 367.29,-193.66 357.4,-197.45 361.92,-202.8"/>
+</g>
+<!-- proc~schema_find_group -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node7" class="node">
+<title>proc~schema_find_group</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node7"><a xlink:href="../proc/schema_find_group.html" xlink:title="nml_schema_t%schema_find_group">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="485.31,-460.27 284.04,-460.27 284.04,-436 485.31,-436 485.31,-460.27"/>
+<text xml:space="preserve" text-anchor="middle" x="384.67" y="-444.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nml_schema_t%schema_find_group</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_group&#45;&gt;proc~schema_find_group -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge9" class="edge">
+<title>proc~apply_group&#45;&gt;proc~schema_find_group</title>
+<path fill="none" stroke="#7f00ff" d="M221.5,-376.67C234.76,-391.14 258.59,-414.57 284.04,-427.13 287.37,-428.78 290.82,-430.29 294.36,-431.69"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="293.14,-434.97 303.74,-435.03 295.49,-428.38 293.14,-434.97"/>
+</g>
+<!-- proc~suggest -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node8" class="node">
+<title>proc~suggest</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node8"><a xlink:href="../proc/suggest.html" xlink:title="suggest">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="631.69,-297.27 577.69,-297.27 577.69,-273 631.69,-273 631.69,-297.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-281.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">suggest</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_group&#45;&gt;proc~suggest -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge10" class="edge">
+<title>proc~apply_group&#45;&gt;proc~suggest</title>
+<path fill="none" stroke="#7f00ff" d="M222.86,-351.73C236.45,-338.8 259.73,-319.18 284.04,-310.13 380.64,-274.19 504.72,-277.16 566,-281.56"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="565.64,-285.04 575.88,-282.33 566.18,-278.07 565.64,-285.04"/>
+</g>
+<!-- proc~table_name_list -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node9" class="node">
+<title>proc~table_name_list</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node9"><a xlink:href="../proc/table_name_list.html" xlink:title="table_name_list">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="432.06,-376.27 337.29,-376.27 337.29,-352 432.06,-352 432.06,-376.27"/>
+<text xml:space="preserve" text-anchor="middle" x="384.67" y="-360.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">table_name_list</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_group&#45;&gt;proc~table_name_list -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge11" class="edge">
+<title>proc~apply_group&#45;&gt;proc~table_name_list</title>
+<path fill="none" stroke="#7f00ff" d="M248.2,-364.13C270.78,-364.13 300,-364.13 325.52,-364.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="325.43,-367.64 335.43,-364.14 325.43,-360.64 325.43,-367.64"/>
+</g>
+<!-- proc~table_to_group -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node10" class="node">
+<title>proc~table_to_group</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node10"><a xlink:href="../proc/table_to_group.html" xlink:title="table_to_group">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="429.81,-418.27 339.54,-418.27 339.54,-394 429.81,-394 429.81,-418.27"/>
+<text xml:space="preserve" text-anchor="middle" x="384.67" y="-402.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">table_to_group</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_group&#45;&gt;proc~table_to_group -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge12" class="edge">
+<title>proc~apply_group&#45;&gt;proc~table_to_group</title>
+<path fill="none" stroke="#7f00ff" d="M248.23,-375.44C259.68,-378.74 272.34,-382.23 284.04,-385.13 298.4,-388.7 314.01,-392.17 328.53,-395.24"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="327.39,-398.58 337.9,-397.19 328.82,-391.73 327.39,-398.58"/>
+</g>
+<!-- proc~apply_key&#45;&gt;proc~add_err -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge14" class="edge">
+<title>proc~apply_key&#45;&gt;proc~add_err</title>
+<path fill="none" stroke="#ff0000" d="M417.3,-170.4C438.75,-162.46 466.51,-149.37 485.31,-130.13 511.44,-103.41 492.46,-77.9 521.31,-54.13 533.84,-43.82 550.81,-38.49 566.09,-35.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="566.44,-39.25 575.84,-34.37 565.45,-32.32 566.44,-39.25"/>
+</g>
+<!-- proc~apply_key&#45;&gt;proc~suggest -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge18" class="edge">
+<title>proc~apply_key&#45;&gt;proc~suggest</title>
+<path fill="none" stroke="#ff0000" d="M401.9,-192.49C426.47,-210.65 475.17,-244.52 521.31,-264.13 535.57,-270.2 551.98,-274.82 566.38,-278.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.43,-281.53 575.95,-280.25 566.92,-274.7 565.43,-281.53"/>
+</g>
+<!-- parse_tokens -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node11" class="node">
+<title>parse_tokens</title>
+<polygon fill="#777777" stroke="#777777" points="645.7,-87.27 563.68,-87.27 563.68,-63 645.7,-63 645.7,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_tokens</text>
+</g>
+<!-- proc~apply_key&#45;&gt;parse_tokens -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge13" class="edge">
+<title>proc~apply_key&#45;&gt;parse_tokens</title>
+<path fill="none" stroke="#ff0000" d="M416.17,-167.63C436.58,-158.6 463.59,-145.35 485.31,-130.13 503.34,-117.51 502.03,-106.75 521.31,-96.13 530.81,-90.9 541.64,-86.95 552.26,-83.96"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="552.89,-87.41 561.72,-81.56 551.17,-80.63 552.89,-87.41"/>
+</g>
+<!-- proc~group_find_key -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node12" class="node">
+<title>proc~group_find_key</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node12"><a xlink:href="../proc/group_find_key.html" xlink:title="nml_group_t%group_find_key">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="688.08,-171.27 521.31,-171.27 521.31,-147 688.08,-147 688.08,-171.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-155.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nml_group_t%group_find_key</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_key&#45;&gt;proc~group_find_key -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge15" class="edge">
+<title>proc~apply_key&#45;&gt;proc~group_find_key</title>
+<path fill="none" stroke="#ff0000" d="M417.38,-177.08C441.78,-174.73 476.84,-171.35 509.97,-168.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="509.99,-171.68 519.61,-167.23 509.32,-164.71 509.99,-171.68"/>
+</g>
+<!-- proc~group_key_list -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node13" class="node">
+<title>proc~group_key_list</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node13"><a xlink:href="../proc/group_key_list.html" xlink:title="group_key_list">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="647.95,-255.27 561.43,-255.27 561.43,-231 647.95,-231 647.95,-255.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-239.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">group_key_list</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_key&#45;&gt;proc~group_key_list -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge16" class="edge">
+<title>proc~apply_key&#45;&gt;proc~group_key_list</title>
+<path fill="none" stroke="#ff0000" d="M417.33,-190.44C444.73,-199.23 485.49,-212.03 521.31,-222.13 530.6,-224.76 540.52,-227.41 550.15,-229.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="549.23,-233.28 559.78,-232.38 550.97,-226.5 549.23,-233.28"/>
+</g>
+<!-- proc~key_expectation -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node15" class="node">
+<title>proc~key_expectation</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node15"><a xlink:href="../proc/key_expectation.html" xlink:title="key_expectation">
+<polygon fill="#d9534f" stroke="#d9534f" points="653.58,-213.27 555.81,-213.27 555.81,-189 653.58,-189 653.58,-213.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">key_expectation</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_key&#45;&gt;proc~key_expectation -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge17" class="edge">
+<title>proc~apply_key&#45;&gt;proc~key_expectation</title>
+<path fill="none" stroke="#ff0000" d="M417.38,-183.19C450.52,-186.38 503.3,-191.46 544.24,-195.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="543.65,-198.87 553.94,-196.34 544.32,-191.9 543.65,-198.87"/>
+</g>
+<!-- proc~to_values -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node18" class="node">
+<title>proc~to_values</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node18"><a xlink:href="../proc/to_values.html" xlink:title="to_values">
+<polygon fill="#d9534f" stroke="#d9534f" points="635.58,-129.27 573.81,-129.27 573.81,-105 635.58,-105 635.58,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-113.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_values</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_key&#45;&gt;proc~to_values -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge19" class="edge">
+<title>proc~apply_key&#45;&gt;proc~to_values</title>
+<path fill="none" stroke="#ff0000" d="M417.33,-169.83C444.73,-161.04 485.49,-148.24 521.31,-138.13 534.6,-134.38 549.19,-130.57 562.34,-127.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="563.15,-130.65 572,-124.82 561.45,-123.86 563.15,-130.65"/>
+</g>
+<!-- proc~levenshtein -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node16" class="node">
+<title>proc~levenshtein</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node16"><a xlink:href="../proc/levenshtein.html" xlink:title="levenshtein">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="797.1,-296.27 724.08,-296.27 724.08,-272 797.1,-272 797.1,-296.27"/>
+<text xml:space="preserve" text-anchor="middle" x="760.59" y="-280.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">levenshtein</text>
+</a>
+</g>
+</g>
+<!-- proc~suggest&#45;&gt;proc~levenshtein -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge20" class="edge">
+<title>proc~suggest&#45;&gt;proc~levenshtein</title>
+<path fill="none" stroke="#00ff66" d="M632.15,-284.96C654.16,-284.82 686.04,-284.61 712.4,-284.44"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="712.2,-287.94 722.18,-284.38 712.16,-280.94 712.2,-287.94"/>
+</g>
+<!-- proc~lower -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node17" class="node">
+<title>proc~lower</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node17"><a xlink:href="../proc/lower.html" xlink:title="lower">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="787.59,-243.27 733.59,-243.27 733.59,-219 787.59,-219 787.59,-243.27"/>
+<text xml:space="preserve" text-anchor="middle" x="760.59" y="-227.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">lower</text>
+</a>
+</g>
+</g>
+<!-- proc~suggest&#45;&gt;proc~lower -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge21" class="edge">
+<title>proc~suggest&#45;&gt;proc~lower</title>
+<path fill="none" stroke="#00ff66" d="M632.03,-279.71C648.39,-276.03 669.72,-270.65 688.08,-264.13 700.41,-259.76 713.52,-254.04 725.1,-248.6"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="726.37,-251.87 733.87,-244.38 723.34,-245.56 726.37,-251.87"/>
+</g>
+<!-- proc~group_to_table -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node14" class="node">
+<title>proc~group_to_table</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node14"><a xlink:href="../proc/group_to_table.html" xlink:title="group_to_table">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="649.83,-377.27 559.56,-377.27 559.56,-353 649.83,-353 649.83,-377.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-361.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">group_to_table</text>
+</a>
+</g>
+</g>
+<!-- proc~table_name_list&#45;&gt;proc~group_to_table -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge22" class="edge">
+<title>proc~table_name_list&#45;&gt;proc~group_to_table</title>
+<path fill="none" stroke="#0066ff" d="M432.45,-364.35C466.32,-364.5 512.24,-364.72 548.01,-364.88"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="547.7,-368.38 557.72,-364.92 547.74,-361.38 547.7,-368.38"/>
+</g>
+<!-- proc~group_find_key&#45;&gt;proc~lower -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge23" class="edge">
+<title>proc~group_find_key&#45;&gt;proc~lower</title>
+<path fill="none" stroke="#ffbf00" d="M666,-171.73C673.59,-174.12 681.12,-176.9 688.08,-180.13 705.72,-188.32 723.54,-201.02 736.98,-211.69"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="734.39,-214.1 744.35,-217.72 738.82,-208.68 734.39,-214.1"/>
+</g>
+<!-- proc~to_values&#45;&gt;get -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge24" class="edge">
+<title>proc~to_values&#45;&gt;get</title>
+<path fill="none" stroke="#ff00bf" d="M635.84,-117.31C653.41,-119.04 674.66,-124.21 688.08,-138.13 740.76,-192.81 679.68,-243.54 724.08,-305.13 724.39,-305.57 724.72,-306 725.06,-306.42"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="722.61,-308.93 732.33,-313.16 727.37,-303.79 722.61,-308.93"/>
+</g>
+<!-- proc~itoa -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node19" class="node">
+<title>proc~itoa</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node19"><a xlink:href="../proc/itoa.html" xlink:title="itoa">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="899.23,-24.27 845.23,-24.27 845.23,0 899.23,0 899.23,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.23" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">itoa</text>
+</a>
+</g>
+</g>
+<!-- proc~to_values&#45;&gt;proc~itoa -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge25" class="edge">
+<title>proc~to_values&#45;&gt;proc~itoa</title>
+<path fill="none" stroke="#ff00bf" d="M635.83,-110.83C651.6,-107.19 671.1,-102.14 688.08,-96.13 741.81,-77.14 801.33,-48.3 837.51,-29.84"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="838.88,-33.08 846.17,-25.39 835.68,-26.85 838.88,-33.08"/>
+</g>
+<!-- proc~scalar_text -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node20" class="node">
+<title>proc~scalar_text</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node20"><a xlink:href="../proc/scalar_text.html" xlink:title="scalar_text">
+<polygon fill="#d9534f" stroke="#d9534f" points="794.85,-129.27 726.33,-129.27 726.33,-105 794.85,-105 794.85,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="760.59" y="-113.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">scalar_text</text>
+</a>
+</g>
+</g>
+<!-- proc~to_values&#45;&gt;proc~scalar_text -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge26" class="edge">
+<title>proc~to_values&#45;&gt;proc~scalar_text</title>
+<path fill="none" stroke="#ff00bf" d="M635.73,-117.13C658.19,-117.13 689.26,-117.13 714.66,-117.13"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="714.37,-120.64 724.37,-117.14 714.37,-113.64 714.37,-120.64"/>
+</g>
+<!-- proc~want_name -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node21" class="node">
+<title>proc~want_name</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node21"><a xlink:href="../proc/want_name.html" xlink:title="want_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="908.74,-234.27 835.72,-234.27 835.72,-210 908.74,-210 908.74,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.23" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">want_name</text>
+</a>
+</g>
+</g>
+<!-- proc~to_values&#45;&gt;proc~want_name -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge27" class="edge">
+<title>proc~to_values&#45;&gt;proc~want_name</title>
+<path fill="none" stroke="#ff00bf" d="M635.83,-123.44C651.6,-127.08 671.1,-132.13 688.08,-138.13 741.81,-157.13 801.33,-185.97 837.51,-204.43"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="835.68,-207.42 846.17,-208.88 838.88,-201.19 835.68,-207.42"/>
+</g>
+<!-- proc~scalar_text&#45;&gt;proc~itoa -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge30" class="edge">
+<title>proc~scalar_text&#45;&gt;proc~itoa</title>
+<path fill="none" stroke="#00ff00" d="M769.9,-104.79C782.16,-87.24 806.54,-54.81 833.1,-33.13 834.04,-32.37 835.01,-31.62 836,-30.88"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="837.7,-33.95 844.12,-25.53 833.84,-28.11 837.7,-33.95"/>
+</g>
+<!-- proc~scalar_text&#45;&gt;proc~want_name -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge33" class="edge">
+<title>proc~scalar_text&#45;&gt;proc~want_name</title>
+<path fill="none" stroke="#00ff00" d="M773.71,-129.55C780.71,-136.85 789.59,-146.35 797.1,-155.13 813.98,-174.86 813.33,-184.31 833.1,-201.13 834.02,-201.92 834.98,-202.69 835.96,-203.44"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="833.77,-206.18 844.02,-208.86 837.68,-200.38 833.77,-206.18"/>
+</g>
+<!-- get_type -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node22" class="node">
+<title>get_type</title>
+<polygon fill="#777777" stroke="#777777" points="900.87,-150.27 843.6,-150.27 843.6,-126 900.87,-126 900.87,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.23" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_type</text>
+</g>
+<!-- proc~scalar_text&#45;&gt;get_type -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge28" class="edge">
+<title>proc~scalar_text&#45;&gt;get_type</title>
+<path fill="none" stroke="#00ff00" d="M795.08,-123.55C806.73,-125.78 819.89,-128.3 831.96,-130.61"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="831.15,-134.02 841.63,-132.46 832.46,-127.15 831.15,-134.02"/>
+</g>
+<!-- get_value -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node23" class="node">
+<title>get_value</title>
+<polygon fill="#777777" stroke="#777777" points="903.87,-108.27 840.6,-108.27 840.6,-84 903.87,-84 903.87,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.23" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_value</text>
+</g>
+<!-- proc~scalar_text&#45;&gt;get_value -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge29" class="edge">
+<title>proc~scalar_text&#45;&gt;get_value</title>
+<path fill="none" stroke="#00ff00" d="M795.08,-110.72C805.85,-108.66 817.92,-106.35 829.22,-104.18"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="829.54,-107.68 838.7,-102.37 828.22,-100.81 829.54,-107.68"/>
+</g>
+<!-- proc~raw_number -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node24" class="node">
+<title>proc~raw_number</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node24"><a xlink:href="../proc/raw_number.html" xlink:title="raw_number">
+<polygon fill="#d9534f" stroke="#d9534f" points="911.37,-66.27 833.1,-66.27 833.1,-42 911.37,-42 911.37,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.23" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">raw_number</text>
+</a>
+</g>
+</g>
+<!-- proc~scalar_text&#45;&gt;proc~raw_number -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge31" class="edge">
+<title>proc~scalar_text&#45;&gt;proc~raw_number</title>
+<path fill="none" stroke="#00ff00" d="M782.47,-104.67C796.68,-96.23 815.95,-84.89 833.1,-75.13 834.77,-74.18 836.49,-73.22 838.22,-72.24"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="839.83,-75.35 846.87,-67.43 836.43,-69.23 839.83,-75.35"/>
+</g>
+<!-- proc~type_name -->
+<g id="proc~~apply_ocean_container~~CallsGraph_node25" class="node">
+<title>proc~type_name</title>
+<g id="a_proc~~apply_ocean_container~~CallsGraph_node25"><a xlink:href="../proc/type_name.html" xlink:title="type_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="907.62,-192.27 836.85,-192.27 836.85,-168 907.62,-168 907.62,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.23" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">type_name</text>
+</a>
+</g>
+</g>
+<!-- proc~scalar_text&#45;&gt;proc~type_name -->
+<g id="proc~~apply_ocean_container~~CallsGraph_edge32" class="edge">
+<title>proc~scalar_text&#45;&gt;proc~type_name</title>
+<path fill="none" stroke="#00ff00" d="M782.47,-129.6C796.68,-138.04 815.95,-149.38 833.1,-159.13 834.77,-160.09 836.49,-161.05 838.22,-162.03"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="836.43,-165.04 846.87,-166.84 839.83,-158.92 836.43,-165.04"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocapply_ocean_containerCallsGraph = svgPanZoom('#procapply_ocean_containerCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~apply_ocean_container~~CalledByGraph Pages: 1 -->
+<svg id="procapply_ocean_containerCalledByGraph" width="641pt" height="45pt"
+ viewBox="0.00 0.00 641.00 45.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~apply_ocean_container~~CalledByGraph" class="graph" transform="scale(0.609681 0.609681) rotate(0) translate(4 70.27)">
+<title>proc~~apply_ocean_container~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 1047.37,-70.27 1047.37,4 -4,4"/>
+<!-- proc~apply_ocean_container -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node1" class="node">
+<title>proc~apply_ocean_container</title>
+<polygon fill="none" stroke="black" points="1043.37,-45.27 908.1,-45.27 908.1,-21 1043.37,-21 1043.37,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="975.74" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">apply_ocean_container</text>
+</g>
+<!-- proc~apply_root -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node2" class="node">
+<title>proc~apply_root</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node2"><a xlink:href="../proc/apply_root.html" xlink:title="apply_root">
+<polygon fill="#d9534f" stroke="#d9534f" points="872.1,-45.27 805.08,-45.27 805.08,-21 872.1,-21 872.1,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="838.59" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_root</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_root&#45;&gt;proc~apply_ocean_container -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge1" class="edge">
+<title>proc~apply_root&#45;&gt;proc~apply_ocean_container</title>
+<path fill="none" stroke="#ff0000" d="M872.3,-33.13C879.66,-33.13 887.78,-33.13 896.13,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="896.09,-36.64 906.09,-33.14 896.09,-29.64 896.09,-36.64"/>
+</g>
+<!-- proc~toml_schema_parse_file -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node3" class="node">
+<title>proc~toml_schema_parse_file</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node3"><a xlink:href="../proc/toml_schema_parse_file.html" xlink:title="toml_schema_parse_file">
+<polygon fill="#d9534f" stroke="#d9534f" points="762.33,-66.27 622.56,-66.27 622.56,-42 762.33,-42 762.33,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="692.45" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">toml_schema_parse_file</text>
+</a>
+</g>
+</g>
+<!-- proc~toml_schema_parse_file&#45;&gt;proc~apply_root -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge2" class="edge">
+<title>proc~toml_schema_parse_file&#45;&gt;proc~apply_root</title>
+<path fill="none" stroke="#ff0000" d="M762.56,-44.07C773.16,-42.52 783.84,-40.97 793.68,-39.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="793.92,-43.03 803.31,-38.13 792.91,-36.11 793.92,-43.03"/>
+</g>
+<!-- proc~toml_schema_parse_string -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node4" class="node">
+<title>proc~toml_schema_parse_string</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node4"><a xlink:href="../proc/toml_schema_parse_string.html" xlink:title="toml_schema_parse_string">
+<polygon fill="#d9534f" stroke="#d9534f" points="769.08,-24.27 615.81,-24.27 615.81,0 769.08,0 769.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="692.45" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">toml_schema_parse_string</text>
+</a>
+</g>
+</g>
+<!-- proc~toml_schema_parse_string&#45;&gt;proc~apply_root -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge3" class="edge">
+<title>proc~toml_schema_parse_string&#45;&gt;proc~apply_root</title>
+<path fill="none" stroke="#ff0000" d="M769.32,-23.19C777.6,-24.4 785.82,-25.59 793.54,-26.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="792.9,-30.16 803.3,-28.14 793.91,-23.23 792.9,-30.16"/>
+</g>
+<!-- proc~parse_into_schema -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node5" class="node">
+<title>proc~parse_into_schema</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node5"><a xlink:href="../proc/parse_into_schema.html" xlink:title="parse_into_schema">
+<polygon fill="#d9534f" stroke="#d9534f" points="579.81,-45.27 465.54,-45.27 465.54,-21 579.81,-21 579.81,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="522.68" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_into_schema</text>
+</a>
+</g>
+</g>
+<!-- proc~parse_into_schema&#45;&gt;proc~toml_schema_parse_file -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge4" class="edge">
+<title>proc~parse_into_schema&#45;&gt;proc~toml_schema_parse_file</title>
+<path fill="none" stroke="#ff0000" d="M580.01,-40.19C589.93,-41.43 600.44,-42.74 610.88,-44.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="610.29,-47.5 620.64,-45.27 611.16,-40.56 610.29,-47.5"/>
+</g>
+<!-- proc~parse_into_schema&#45;&gt;proc~toml_schema_parse_string -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge5" class="edge">
+<title>proc~parse_into_schema&#45;&gt;proc~toml_schema_parse_string</title>
+<path fill="none" stroke="#00ffff" d="M580.01,-26.08C587.86,-25.1 596.08,-24.07 604.33,-23.04"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="604.6,-26.53 614.09,-21.82 603.73,-19.59 604.6,-26.53"/>
+</g>
+<!-- proc~read_config_from_toml_string_impl -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node6" class="node">
+<title>proc~read_config_from_toml_string_impl</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node6"><a xlink:href="../proc/read_config_from_toml_string_impl.html" xlink:title="read_config_from_toml_string_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="429.54,-66.27 232.77,-66.27 232.77,-42 429.54,-42 429.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="331.16" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">read_config_from_toml_string_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~read_config_from_toml_string_impl&#45;&gt;proc~parse_into_schema -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge6" class="edge">
+<title>proc~read_config_from_toml_string_impl&#45;&gt;proc~parse_into_schema</title>
+<path fill="none" stroke="#ff0000" d="M429.97,-43.3C438.06,-42.4 446.11,-41.51 453.91,-40.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="454.05,-44.15 463.6,-39.57 453.28,-37.19 454.05,-44.15"/>
+</g>
+<!-- proc~read_config_impl -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node7" class="node">
+<title>proc~read_config_impl</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node7"><a xlink:href="../proc/read_config_impl.html" xlink:title="read_config_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="382.29,-24.27 280.02,-24.27 280.02,0 382.29,0 382.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="331.16" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">read_config_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~read_config_impl&#45;&gt;proc~parse_into_schema -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge7" class="edge">
+<title>proc~read_config_impl&#45;&gt;proc~parse_into_schema</title>
+<path fill="none" stroke="#ff0000" d="M382.45,-17.71C404.31,-20.13 430.26,-23.01 453.79,-25.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="453.3,-29.08 463.62,-26.7 454.07,-22.12 453.3,-29.08"/>
+</g>
+<!-- interface~read_config_from_toml_string_impl -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node8" class="node">
+<title>interface~read_config_from_toml_string_impl</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node8"><a xlink:href="../interface/read_config_from_toml_string_impl.html" xlink:title="read_config_from_toml_string_impl">
+<polygon fill="#a7506f" stroke="#a7506f" points="196.77,-66.27 0,-66.27 0,-42 196.77,-42 196.77,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="98.39" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">read_config_from_toml_string_impl</text>
+</a>
+</g>
+</g>
+<!-- interface~read_config_from_toml_string_impl&#45;&gt;proc~read_config_from_toml_string_impl -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge8" class="edge">
+<title>interface~read_config_from_toml_string_impl&#45;&gt;proc~read_config_from_toml_string_impl</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M197.25,-54.13C205.18,-54.13 213.23,-54.13 221.23,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="220.99,-57.64 230.99,-54.14 220.99,-50.64 220.99,-57.64"/>
+</g>
+<!-- interface~read_config_impl -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_node9" class="node">
+<title>interface~read_config_impl</title>
+<g id="a_proc~~apply_ocean_container~~CalledByGraph_node9"><a xlink:href="../interface/read_config_impl.html" xlink:title="read_config_impl">
+<polygon fill="#a7506f" stroke="#a7506f" points="149.52,-24.27 47.25,-24.27 47.25,0 149.52,0 149.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="98.39" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">read_config_impl</text>
+</a>
+</g>
+</g>
+<!-- interface~read_config_impl&#45;&gt;proc~read_config_impl -->
+<g id="proc~~apply_ocean_container~~CalledByGraph_edge9" class="edge">
+<title>interface~read_config_impl&#45;&gt;proc~read_config_impl</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M149.74,-12.13C184.72,-12.13 231.53,-12.13 268.7,-12.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="268.39,-15.64 278.39,-12.14 268.39,-8.64 268.39,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocapply_ocean_containerCalledByGraph = svgPanZoom('#procapply_ocean_containerCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~383"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-keys~3"></span>
+              type(toml_key),
+            </td>
+              <td>private,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>keys</strong>(:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~51"></span>
+              class(toml_value),
+            </td>
+              <td>private,</td>
+            <td>
+              pointer
+            </td>
+            <td>::</td>
+            <td><strong>v</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">apply_ocean_container</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span><span class="w"> </span><span class="n">tbl</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">label</span><span class="p">,</span><span class="w"> </span><span class="n">errors</span><span class="p">,</span><span class="w"> </span><span class="n">n_err</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! `[ocean]` holds only sub-tables: `[ocean.&lt;x&gt;]` is group `ocean_&lt;x&gt;`.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">nml_schema_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">schema</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">toml_table</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tbl</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">toml_context</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ctx</span>
+<span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">label</span>
+<span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=</span><span class="p">:),</span><span class="w"> </span><span class="k">allocatable</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">errors</span><span class="p">(:)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n_err</span>
+
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">toml_key</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">keys</span><span class="p">(:)</span>
+<span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">toml_value</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">tbl</span><span class="p">%</span><span class="n">get_keys</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span>
+<span class="w">      </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">tbl</span><span class="p">%</span><span class="n">get</span><span class="p">(</span><span class="n">keys</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="w">         </span><span class="k">select type</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+<span class="w">         </span><span class="k">type is</span><span class="w"> </span><span class="p">(</span><span class="n">toml_table</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">apply_group</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">OCEAN_TABLE</span><span class="o">//</span><span class="s2">"."</span><span class="o">//</span><span class="n">keys</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="n">keys</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">origin</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">label</span><span class="p">,</span><span class="w"> </span><span class="n">errors</span><span class="p">,</span><span class="w"> </span><span class="n">n_err</span><span class="p">)</span>
+<span class="w">         </span><span class="k">class </span><span class="n">default</span>
+<span class="w">            </span><span class="k">call </span><span class="n">add_err</span><span class="p">(</span><span class="n">errors</span><span class="p">,</span><span class="w"> </span><span class="n">n_err</span><span class="p">,</span><span class="w"> </span><span class="nb">loc</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">label</span><span class="p">,</span><span class="w"> </span><span class="n">keys</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">origin</span><span class="p">)</span><span class="o">//</span><span class="s2">"key '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                         </span><span class="n">keys</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">key</span><span class="o">//</span><span class="s2">"' in [ocean] is not a table; ocean settings "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                         </span><span class="s2">"belong in [ocean.&lt;group&gt;] tables"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end select</span>
+<span class="k">      end do</span>
+<span class="k">   end subroutine </span><span class="n">apply_ocean_container</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

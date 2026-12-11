@@ -1,0 +1,2206 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>apply_deferred_tracer_step &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>apply_deferred_tracer_step
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">33 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_dyn.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_dyn.f90.html'>rdb_ocean_dyn.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_dyn.html'>rdb_ocean_dyn</a></li>
+            <li class="breadcrumb-item active" aria-current="page">apply_deferred_tracer_step</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/apply_deferred_tracer_step.html#variable-therm_dt~4">therm_dt</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/apply_deferred_tracer_step.html#src">apply_deferred_tracer_step</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine apply_deferred_tracer_step(grid, metrics, dyn, eos, hd, ms, dt, redi, varmix, bc)  
+</h2>
+    
+
+    <p>Lateral tracer diffusion of one thermo interval under
+<code>diabatic_first = .false.</code>: along-coordinate <code>tracer_hdiff</code>, then
+Redi neutral diffusion (coefficients built here, from the
+post-advection T/S/h), both with the FULL tracer dt, on the tracers
+the window drain has just advected.  Caller refreshes tracer ghosts.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~25"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~19"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dyn~11"></span>
+              type(<a href='../type/ocean_dyn_t.html'>ocean_dyn_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dyn</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~6"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hd~4"></span>
+              type(<a href='../type/ocean_hdiff_tracer_t.html'>ocean_hdiff_tracer_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hd</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~30"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~22"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-redi~2"></span>
+              type(<a href='../type/ocean_redi_t.html'>ocean_redi_t</a>),
+            </td>
+<td>intent(inout),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>redi</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-varmix~2"></span>
+              type(<a href='../type/ocean_varmix_t.html'>ocean_varmix_t</a>),
+            </td>
+<td>intent(inout),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>varmix</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bc~7"></span>
+              type(<a href='../type/ocean_bc_state_t.html'>ocean_bc_state_t</a>),
+            </td>
+<td>intent(inout),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bc</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~apply_deferred_tracer_step~~CallsGraph Pages: 1 -->
+<svg id="procapply_deferred_tracer_stepCallsGraph" width="641pt" height="664pt"
+ viewBox="0.00 0.00 641.00 664.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph" class="graph" transform="scale(0.467239 0.467239) rotate(0) translate(4 1416.27)">
+<title>proc~~apply_deferred_tracer_step~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1416.27 1367.89,-1416.27 1367.89,4 -4,4"/>
+<!-- proc~apply_deferred_tracer_step -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node1" class="node">
+<title>proc~apply_deferred_tracer_step</title>
+<polygon fill="none" stroke="black" points="157.02,-707.27 0,-707.27 0,-683 157.02,-683 157.02,-707.27"/>
+<text xml:space="preserve" text-anchor="middle" x="78.51" y="-691.53" font-family="Helvetica,sans-Serif" font-size="10.50">apply_deferred_tracer_step</text>
+</g>
+<!-- proc~ocean_dyn_therm_dt -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node2" class="node">
+<title>proc~ocean_dyn_therm_dt</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node2"><a xlink:href="../proc/ocean_dyn_therm_dt.html" xlink:title="ocean_dyn_t%ocean_dyn_therm_dt">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="392.04,-957.27 193.02,-957.27 193.02,-933 392.04,-933 392.04,-957.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.53" y="-941.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_t%ocean_dyn_therm_dt</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~ocean_dyn_therm_dt -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge1" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~ocean_dyn_therm_dt</title>
+<path fill="none" stroke="#ff0000" d="M81.78,-707.71C89.5,-746.69 118.55,-866.3 193.02,-924.13 194.36,-925.17 195.74,-926.16 197.15,-927.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.19,-930.02 205.61,-931.94 198.66,-923.94 195.19,-930.02"/>
+</g>
+<!-- proc~profiler_start -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node3" class="node">
+<title>proc~profiler_start</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node3"><a xlink:href="../proc/profiler_start.html" xlink:title="profiler_start">
+<polygon fill="#d9534f" stroke="#d9534f" points="332.04,-915.27 253.02,-915.27 253.02,-891 332.04,-891 332.04,-915.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.53" y="-899.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">profiler_start</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~profiler_start -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge2" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~profiler_start</title>
+<path fill="none" stroke="#ff0000" d="M83.19,-707.57C93.94,-741.53 128.62,-836.39 193.02,-882.13 207.04,-892.09 224.81,-897.5 241.4,-900.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="240.73,-903.82 251.13,-901.78 241.73,-896.89 240.73,-903.82"/>
+</g>
+<!-- proc~profiler_stop -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node4" class="node">
+<title>proc~profiler_stop</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node4"><a xlink:href="../proc/profiler_stop.html" xlink:title="profiler_stop">
+<polygon fill="#d9534f" stroke="#d9534f" points="331.29,-873.27 253.77,-873.27 253.77,-849 331.29,-849 331.29,-873.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.53" y="-857.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">profiler_stop</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~profiler_stop -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge3" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~profiler_stop</title>
+<path fill="none" stroke="#ff0000" d="M95.45,-707.61C132.05,-736.27 222.38,-806.99 266.49,-841.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="264.19,-844.17 274.22,-847.58 268.5,-838.66 264.19,-844.17"/>
+</g>
+<!-- proc~redi_apply_flux -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node5" class="node">
+<title>proc~redi_apply_flux</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node5"><a xlink:href="../proc/redi_apply_flux.html" xlink:title="redi_apply_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="338.04,-561.27 247.02,-561.27 247.02,-537 338.04,-537 338.04,-561.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.53" y="-545.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_apply_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_apply_flux -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge4" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_apply_flux</title>
+<path fill="none" stroke="#ff0000" d="M97.59,-682.69C134.73,-657.11 219.86,-598.49 263.94,-568.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="265.7,-571.17 271.95,-562.62 261.73,-565.41 265.7,-571.17"/>
+</g>
+<!-- proc~redi_calc_coeffs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node6" class="node">
+<title>proc~redi_calc_coeffs</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node6"><a xlink:href="../proc/redi_calc_coeffs.html" xlink:title="redi_calc_coeffs">
+<polygon fill="#d9534f" stroke="#d9534f" points="340.66,-143.27 244.39,-143.27 244.39,-119 340.66,-119 340.66,-143.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.53" y="-127.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge5" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#ff0000" d="M80.3,-682.61C84.25,-626.92 105.39,-397.32 193.02,-236.13 211.7,-201.78 244.34,-170.2 266.9,-150.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="269.01,-153.63 274.43,-144.52 264.51,-148.27 269.01,-153.63"/>
+</g>
+<!-- proc~tracer_hdiff -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node7" class="node">
+<title>proc~tracer_hdiff</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node7"><a xlink:href="../proc/tracer_hdiff.html" xlink:title="tracer_hdiff">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.04,-269.27 256.02,-269.27 256.02,-245 329.04,-245 329.04,-269.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.53" y="-253.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tracer_hdiff</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~tracer_hdiff -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge6" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~tracer_hdiff</title>
+<path fill="none" stroke="#ff0000" d="M85.4,-682.96C114.41,-623.05 242.16,-359.13 280.57,-279.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="283.7,-281.34 284.91,-270.82 277.4,-278.29 283.7,-281.34"/>
+</g>
+<!-- proc~find_or_create_region -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node10" class="node">
+<title>proc~find_or_create_region</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node10"><a xlink:href="../proc/find_or_create_region.html" xlink:title="find_or_create_region">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="564.81,-957.27 438.54,-957.27 438.54,-933 564.81,-933 564.81,-957.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-941.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">find_or_create_region</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~find_or_create_region -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge7" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~find_or_create_region</title>
+<path fill="none" stroke="#ffff00" d="M332.49,-911.03C359.23,-916.46 395.52,-923.81 427.55,-930.31"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="426.7,-933.71 437.2,-932.26 428.09,-926.85 426.7,-933.71"/>
+</g>
+<!-- proc~get_wall_time -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node11" class="node">
+<title>proc~get_wall_time</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node11"><a xlink:href="../proc/get_wall_time.html" xlink:title="get_wall_time">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="543.81,-915.27 459.54,-915.27 459.54,-891 543.81,-891 543.81,-915.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-899.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_wall_time</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~get_wall_time -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge8" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~get_wall_time</title>
+<path fill="none" stroke="#ffff00" d="M332.49,-903.13C365.06,-903.13 411.83,-903.13 447.78,-903.13"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="447.53,-906.64 457.53,-903.14 447.53,-899.64 447.53,-906.64"/>
+</g>
+<!-- proc~nvtx_range_push -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node14" class="node">
+<title>proc~nvtx_range_push</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node14"><a xlink:href="../proc/nvtx_range_push.html" xlink:title="nvtx_range_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="552.44,-999.27 450.92,-999.27 450.92,-975 552.44,-975 552.44,-999.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-983.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nvtx_range_push</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~nvtx_range_push -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge9" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~nvtx_range_push</title>
+<path fill="none" stroke="#ffff00" d="M332.12,-905.54C351.23,-908.13 374,-913.42 392.04,-924.13 413.18,-936.69 407.37,-952.83 428.04,-966.13 431.78,-968.54 435.81,-970.68 439.98,-972.58"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="438.56,-975.78 449.14,-976.26 441.17,-969.29 438.56,-975.78"/>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~get_wall_time -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge10" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~get_wall_time</title>
+<path fill="none" stroke="#00ff00" d="M331.52,-868.84C364.34,-875.49 412.07,-885.17 448.47,-892.55"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="447.39,-895.9 457.89,-894.46 448.78,-889.04 447.39,-895.9"/>
+</g>
+<!-- proc~nvtx_range_pop -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node13" class="node">
+<title>proc~nvtx_range_pop</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node13"><a xlink:href="../proc/nvtx_range_pop.html" xlink:title="nvtx_range_pop">
+<polygon fill="#d9534f" stroke="#d9534f" points="549.81,-873.27 453.54,-873.27 453.54,-849 549.81,-849 549.81,-873.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-857.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nvtx_range_pop</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~nvtx_range_pop -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge11" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~nvtx_range_pop</title>
+<path fill="none" stroke="#00ff00" d="M331.52,-861.13C362.4,-861.13 406.5,-861.13 441.92,-861.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="441.58,-864.64 451.58,-861.14 441.58,-857.64 441.58,-864.64"/>
+</g>
+<!-- error -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node8" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="528.68,-437.27 474.68,-437.27 474.68,-413 528.68,-413 528.68,-437.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-421.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;error -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge12" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;error</title>
+<path fill="none" stroke="#00ffff" d="M306.15,-536.81C328.75,-515.39 378.41,-471.19 428.04,-446.13 439.05,-440.58 451.77,-436.27 463.45,-433.04"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="463.96,-436.53 472.78,-430.65 462.22,-429.74 463.96,-436.53"/>
+</g>
+<!-- info -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node9" class="node">
+<title>info</title>
+<polygon fill="#777777" stroke="#777777" points="528.68,-395.27 474.68,-395.27 474.68,-371 528.68,-371 528.68,-395.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-379.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">info</text>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;info -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge13" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;info</title>
+<path fill="none" stroke="#00ffff" d="M301.63,-536.53C320.36,-508.4 369.57,-440.16 428.04,-404.13 438.71,-397.56 451.53,-392.97 463.4,-389.8"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="464.01,-393.25 472.93,-387.52 462.39,-386.44 464.01,-393.25"/>
+</g>
+<!-- proc~halo_allreduce_max -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node12" class="node">
+<title>proc~halo_allreduce_max</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node12"><a xlink:href="../proc/halo_allreduce_max.html" xlink:title="halo_allreduce_max">
+<polygon fill="#d9534f" stroke="#d9534f" points="560.69,-769.27 442.67,-769.27 442.67,-745 560.69,-745 560.69,-769.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-753.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_max</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~halo_allreduce_max -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge14" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~halo_allreduce_max</title>
+<path fill="none" stroke="#00ffff" d="M298.77,-561.34C313.75,-594.71 360.07,-688.19 428.04,-736.13 429.81,-737.38 431.65,-738.56 433.55,-739.66"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="431.59,-742.59 442.1,-743.95 434.73,-736.34 431.59,-742.59"/>
+</g>
+<!-- proc~ocean_bc_outer_face_tag -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node15" class="node">
+<title>proc~ocean_bc_outer_face_tag</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node15"><a xlink:href="../proc/ocean_bc_outer_face_tag.html" xlink:title="ocean_bc_outer_face_tag">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="575.31,-269.27 428.04,-269.27 428.04,-245 575.31,-245 575.31,-269.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-253.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_bc_outer_face_tag</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~ocean_bc_outer_face_tag -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge15" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~ocean_bc_outer_face_tag</title>
+<path fill="none" stroke="#00ffff" d="M295.98,-536.68C305.07,-493.79 340.96,-350.86 428.04,-278.13 429.15,-277.21 430.29,-276.33 431.47,-275.49"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="432.97,-278.66 439.76,-270.53 429.38,-272.66 432.97,-278.66"/>
+</g>
+<!-- proc~redi_apply_flux_impl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node16" class="node">
+<title>proc~redi_apply_flux_impl</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node16"><a xlink:href="../proc/redi_apply_flux_impl.html" xlink:title="redi_apply_flux_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="561.44,-353.27 441.92,-353.27 441.92,-329 561.44,-329 561.44,-353.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-337.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_apply_flux_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_apply_flux_impl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge16" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_apply_flux_impl</title>
+<path fill="none" stroke="#00ffff" d="M298.77,-536.93C313.75,-503.56 360.07,-410.08 428.04,-362.13 429.81,-360.89 431.65,-359.71 433.55,-358.61"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="434.73,-361.93 442.1,-354.32 431.59,-355.68 434.73,-361.93"/>
+</g>
+<!-- proc~redi_budget_accumulate -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node17" class="node">
+<title>proc~redi_budget_accumulate</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node17"><a xlink:href="../proc/redi_budget_accumulate.html" xlink:title="redi_budget_accumulate">
+<polygon fill="#d9534f" stroke="#d9534f" points="573.06,-311.27 430.29,-311.27 430.29,-287 573.06,-287 573.06,-311.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-295.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_budget_accumulate</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_budget_accumulate -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge17" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_budget_accumulate</title>
+<path fill="none" stroke="#00ffff" d="M297.16,-536.75C309.07,-498.35 350.67,-380.25 428.04,-320.13 429.37,-319.1 430.75,-318.12 432.16,-317.19"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="433.66,-320.36 440.7,-312.44 430.26,-314.24 433.66,-320.36"/>
+</g>
+<!-- proc~redi_cfl_is_usable -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node20" class="node">
+<title>proc~redi_cfl_is_usable</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node20"><a xlink:href="../proc/redi_cfl_is_usable.html" xlink:title="redi_cfl_is_usable">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="553.56,-727.27 449.79,-727.27 449.79,-703 553.56,-703 553.56,-727.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-711.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_cfl_is_usable</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_cfl_is_usable -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge18" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_cfl_is_usable</title>
+<path fill="none" stroke="#00ffff" d="M301.63,-561.74C320.36,-589.87 369.57,-658.11 428.04,-694.13 431.54,-696.29 435.28,-698.24 439.13,-699.99"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="437.56,-703.13 448.15,-703.62 440.18,-696.64 437.56,-703.13"/>
+</g>
+<!-- proc~redi_face_const -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node21" class="node">
+<title>proc~redi_face_const</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node21"><a xlink:href="../proc/redi_face_const.html" xlink:title="redi_face_const">
+<polygon fill="#d9534f" stroke="#d9534f" points="548.69,-685.27 454.67,-685.27 454.67,-661 548.69,-661 548.69,-685.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-669.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_face_const</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_face_const -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge19" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_face_const</title>
+<path fill="none" stroke="#00ffff" d="M306.15,-561.46C328.75,-582.88 378.41,-627.08 428.04,-652.13 433.04,-654.66 438.39,-656.92 443.83,-658.95"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="442.33,-662.13 452.92,-662.05 444.59,-655.51 442.33,-662.13"/>
+</g>
+<!-- proc~redi_face_copy -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node22" class="node">
+<title>proc~redi_face_copy</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node22"><a xlink:href="../proc/redi_face_copy.html" xlink:title="redi_face_copy">
+<polygon fill="#d9534f" stroke="#d9534f" points="547.19,-643.27 456.17,-643.27 456.17,-619 547.19,-619 547.19,-643.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-627.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_face_copy</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_face_copy -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge20" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_face_copy</title>
+<path fill="none" stroke="#00ffff" d="M318.36,-561.71C345.02,-574.89 388.83,-595.66 428.04,-610.13 433.44,-612.13 439.13,-614.06 444.84,-615.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="443.75,-619.21 454.34,-618.81 445.81,-612.52 443.75,-619.21"/>
+</g>
+<!-- proc~redi_iteration_count -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node23" class="node">
+<title>proc~redi_iteration_count</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node23"><a xlink:href="../proc/redi_iteration_count.html" xlink:title="redi_iteration_count">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="560.31,-601.27 443.04,-601.27 443.04,-577 560.31,-577 560.31,-601.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-585.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_iteration_count</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_iteration_count -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge21" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_iteration_count</title>
+<path fill="none" stroke="#00ffff" d="M338.48,-557.81C365.71,-563.07 401.01,-569.89 431.72,-575.82"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="430.84,-579.21 441.32,-577.67 432.17,-572.34 430.84,-579.21"/>
+</g>
+<!-- proc~redi_max_cell_cfl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node24" class="node">
+<title>proc~redi_max_cell_cfl</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node24"><a xlink:href="../proc/redi_max_cell_cfl.html" xlink:title="redi_max_cell_cfl">
+<polygon fill="#d9534f" stroke="#d9534f" points="552.81,-521.27 450.54,-521.27 450.54,-497 552.81,-497 552.81,-521.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-505.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_max_cell_cfl</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_max_cell_cfl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge22" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_max_cell_cfl</title>
+<path fill="none" stroke="#00ffff" d="M338.48,-540.46C367.96,-534.76 406.9,-527.24 439.23,-521"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="439.72,-524.47 448.88,-519.14 438.4,-517.6 439.72,-524.47"/>
+</g>
+<!-- proc~redi_refresh_tracer_halos -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node27" class="node">
+<title>proc~redi_refresh_tracer_halos</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node27"><a xlink:href="../proc/redi_refresh_tracer_halos.html" xlink:title="redi_refresh_tracer_halos">
+<polygon fill="#d9534f" stroke="#d9534f" points="574.19,-831.27 429.17,-831.27 429.17,-807 574.19,-807 574.19,-831.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-815.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_refresh_tracer_halos</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_refresh_tracer_halos -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge23" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_refresh_tracer_halos</title>
+<path fill="none" stroke="#00ffff" d="M298.11,-561.55C312.27,-598.59 358.66,-709.94 428.04,-778.13 437.29,-787.23 448.96,-794.98 460.22,-801.21"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="458.55,-804.28 469.03,-805.8 461.78,-798.08 458.55,-804.28"/>
+</g>
+<!-- proc~redi_snapshot -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node28" class="node">
+<title>proc~redi_snapshot</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node28"><a xlink:href="../proc/redi_snapshot.html" xlink:title="redi_snapshot">
+<polygon fill="#d9534f" stroke="#d9534f" points="544.19,-479.27 459.17,-479.27 459.17,-455 544.19,-455 544.19,-479.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-463.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_snapshot</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_snapshot -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge24" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_snapshot</title>
+<path fill="none" stroke="#00ffff" d="M318.36,-536.56C345.02,-523.38 388.83,-502.61 428.04,-488.13 434.51,-485.75 441.37,-483.46 448.21,-481.32"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="448.85,-484.79 457.41,-478.55 446.82,-478.09 448.85,-484.79"/>
+</g>
+<!-- warning -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node30" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="1184,-362.27 1129.73,-362.27 1129.73,-338 1184,-338 1184,-362.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-346.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;warning -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge25" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;warning</title>
+<path fill="none" stroke="#00ffff" d="M338.38,-549.49C394.34,-549.17 492.74,-546.05 575.31,-530.13 800.25,-486.77 844.89,-432.48 1065.6,-371.13 1082.69,-366.39 1101.8,-361.83 1118.02,-358.19"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1118.76,-361.61 1127.77,-356.03 1117.25,-354.77 1118.76,-361.61"/>
+</g>
+<!-- proc~redi_calc_coeffs_x -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node18" class="node">
+<title>proc~redi_calc_coeffs_x</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node18"><a xlink:href="../proc/redi_calc_coeffs_x.html" xlink:title="redi_calc_coeffs_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="555.44,-101.27 447.92,-101.27 447.92,-77 555.44,-77 555.44,-101.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-85.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs_x</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~redi_calc_coeffs_x -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge26" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~redi_calc_coeffs_x</title>
+<path fill="none" stroke="#0000ff" d="M341.05,-121.5C369.35,-115.76 405.64,-108.4 436.46,-102.16"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="436.95,-105.63 446.06,-100.21 435.56,-98.77 436.95,-105.63"/>
+</g>
+<!-- proc~redi_calc_coeffs_y -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node19" class="node">
+<title>proc~redi_calc_coeffs_y</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node19"><a xlink:href="../proc/redi_calc_coeffs_y.html" xlink:title="redi_calc_coeffs_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="555.44,-59.27 447.92,-59.27 447.92,-35 555.44,-35 555.44,-59.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-43.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs_y</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~redi_calc_coeffs_y -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge27" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~redi_calc_coeffs_y</title>
+<path fill="none" stroke="#0000ff" d="M317.34,-118.59C343.85,-104.95 388.22,-83.11 428.04,-68.13 432.66,-66.4 437.48,-64.72 442.36,-63.12"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="443.12,-66.55 451.6,-60.2 441.01,-59.87 443.12,-66.55"/>
+</g>
+<!-- proc~redi_open_windows_x -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node25" class="node">
+<title>proc~redi_open_windows_x</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node25"><a xlink:href="../proc/redi_open_windows_x.html" xlink:title="redi_open_windows_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="564.44,-185.27 438.92,-185.27 438.92,-161 564.44,-161 564.44,-185.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-169.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_open_windows_x</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~redi_open_windows_x -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge28" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~redi_open_windows_x</title>
+<path fill="none" stroke="#0000ff" d="M341.05,-140.77C366.57,-145.94 398.59,-152.44 427.23,-158.24"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="426.46,-161.66 436.96,-160.22 427.85,-154.8 426.46,-161.66"/>
+</g>
+<!-- proc~redi_open_windows_y -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node26" class="node">
+<title>proc~redi_open_windows_y</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node26"><a xlink:href="../proc/redi_open_windows_y.html" xlink:title="redi_open_windows_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="564.44,-143.27 438.92,-143.27 438.92,-119 564.44,-119 564.44,-143.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-127.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_open_windows_y</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~redi_open_windows_y -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge29" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~redi_open_windows_y</title>
+<path fill="none" stroke="#0000ff" d="M341.05,-131.13C366.57,-131.13 398.59,-131.13 427.23,-131.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="426.93,-134.64 436.93,-131.14 426.93,-127.64 426.93,-134.64"/>
+</g>
+<!-- proc~tracer_hdiff&#45;&gt;proc~ocean_bc_outer_face_tag -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge30" class="edge">
+<title>proc~tracer_hdiff&#45;&gt;proc~ocean_bc_outer_face_tag</title>
+<path fill="none" stroke="#ff00ff" d="M329.14,-257.13C353.25,-257.13 386.15,-257.13 416.69,-257.13"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="416.31,-260.64 426.31,-257.14 416.31,-253.64 416.31,-260.64"/>
+</g>
+<!-- proc~tracer_hdiff_one_impl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node29" class="node">
+<title>proc~tracer_hdiff_one_impl</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node29"><a xlink:href="../proc/tracer_hdiff_one_impl.html" xlink:title="tracer_hdiff_one_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="565.19,-227.27 438.17,-227.27 438.17,-203 565.19,-203 565.19,-227.27"/>
+<text xml:space="preserve" text-anchor="middle" x="501.68" y="-211.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tracer_hdiff_one_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~tracer_hdiff&#45;&gt;proc~tracer_hdiff_one_impl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge31" class="edge">
+<title>proc~tracer_hdiff&#45;&gt;proc~tracer_hdiff_one_impl</title>
+<path fill="none" stroke="#ff00ff" d="M329.14,-249.91C356.06,-244.46 393.94,-236.78 427.26,-230.02"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="427.77,-233.49 436.88,-228.07 426.38,-226.63 427.77,-233.49"/>
+</g>
+<!-- get_elapsed_time -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node32" class="node">
+<title>get_elapsed_time</title>
+<polygon fill="#777777" stroke="#777777" points="759.33,-1068.27 654.06,-1068.27 654.06,-1044 759.33,-1044 759.33,-1068.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-1052.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_elapsed_time</text>
+</g>
+<!-- proc~get_wall_time&#45;&gt;get_elapsed_time -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge32" class="edge">
+<title>proc~get_wall_time&#45;&gt;get_elapsed_time</title>
+<path fill="none" stroke="#ffc700" d="M543.98,-907.81C555.33,-910.88 566.82,-915.92 575.31,-924.13 612.57,-960.21 572.94,-1000.24 611.31,-1035.13 620.06,-1043.1 631.15,-1048.26 642.62,-1051.58"/>
+<polygon fill="#ffc700" stroke="#ffc700" points="641.66,-1054.95 652.2,-1053.86 643.29,-1048.14 641.66,-1054.95"/>
+</g>
+<!-- start -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node46" class="node">
+<title>start</title>
+<polygon fill="#777777" stroke="#777777" points="733.7,-1026.27 679.7,-1026.27 679.7,-1002 733.7,-1002 733.7,-1026.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-1010.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">start</text>
+</g>
+<!-- proc~get_wall_time&#45;&gt;start -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge33" class="edge">
+<title>proc~get_wall_time&#45;&gt;start</title>
+<path fill="none" stroke="#ffc700" d="M544.29,-909.05C555.25,-912.16 566.47,-916.9 575.31,-924.13 602.08,-946.04 583.87,-972.08 611.31,-993.13 627.45,-1005.52 649.45,-1010.88 668.15,-1013.1"/>
+<polygon fill="#ffc700" stroke="#ffc700" points="667.8,-1016.58 678.07,-1013.99 668.43,-1009.61 667.8,-1016.58"/>
+</g>
+<!-- allreduce -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node31" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="737.21,-635.27 676.19,-635.27 676.19,-611 737.21,-611 737.21,-635.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-619.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_max&#45;&gt;allreduce -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge34" class="edge">
+<title>proc~halo_allreduce_max&#45;&gt;allreduce</title>
+<path fill="none" stroke="#f3ff00" d="M560.83,-745.79C566.1,-743.2 571.04,-740.03 575.31,-736.13 607.75,-706.54 577.97,-672.7 611.31,-644.13 626.02,-631.53 646.65,-626.02 664.87,-623.78"/>
+<polygon fill="#f3ff00" stroke="#f3ff00" points="664.97,-627.28 674.61,-622.88 664.33,-620.31 664.97,-627.28"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node35" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node35"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1237.62,-824.27 1076.1,-824.27 1076.1,-800 1237.62,-800 1237.62,-824.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-808.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_max&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge35" class="edge">
+<title>proc~halo_allreduce_max&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#f3ff00" d="M560.93,-758.98C658.26,-762.5 859.98,-771.61 1029.6,-791.13 1044.88,-792.89 1061.12,-795.24 1076.69,-797.72"/>
+<polygon fill="#f3ff00" stroke="#f3ff00" points="1075.96,-801.15 1086.4,-799.3 1077.09,-794.24 1075.96,-801.15"/>
+</g>
+<!-- local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node34" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="733.7,-226.27 679.7,-226.27 679.7,-202 733.7,-202 733.7,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~redi_apply_flux_impl&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge36" class="edge">
+<title>proc~redi_apply_flux_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff16" d="M561.78,-329.12C566.67,-326.66 571.28,-323.7 575.31,-320.13 605.75,-293.24 580.18,-262.22 611.31,-236.13 627.01,-222.98 649.12,-217.36 668,-215.09"/>
+<polygon fill="#00ff16" stroke="#00ff16" points="668.09,-218.59 677.74,-214.2 667.46,-211.62 668.09,-218.59"/>
+</g>
+<!-- proc~redi_face_flux -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node42" class="node">
+<title>proc~redi_face_flux</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node42"><a xlink:href="../proc/redi_face_flux.html" xlink:title="redi_face_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="749.21,-269.27 664.19,-269.27 664.19,-245 749.21,-245 749.21,-269.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-253.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_face_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux_impl&#45;&gt;proc~redi_face_flux -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge37" class="edge">
+<title>proc~redi_apply_flux_impl&#45;&gt;proc~redi_face_flux</title>
+<path fill="none" stroke="#00ff16" d="M550.33,-328.61C558.74,-326.04 567.34,-323.19 575.31,-320.13 609.36,-307.09 646.67,-288.61 672.62,-275.04"/>
+<polygon fill="#00ff16" stroke="#00ff16" points="674.12,-278.21 681.33,-270.44 670.85,-272.02 674.12,-278.21"/>
+</g>
+<!-- proc~redi_limit_coef -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node43" class="node">
+<title>proc~redi_limit_coef</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node43"><a xlink:href="../proc/redi_limit_coef.html" xlink:title="redi_limit_coef">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="751.08,-395.27 662.31,-395.27 662.31,-371 751.08,-371 751.08,-395.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-379.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_limit_coef</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux_impl&#45;&gt;proc~redi_limit_coef -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge38" class="edge">
+<title>proc~redi_apply_flux_impl&#45;&gt;proc~redi_limit_coef</title>
+<path fill="none" stroke="#00ff16" d="M561.67,-353.34C589.86,-359.17 623.4,-366.11 651.01,-371.82"/>
+<polygon fill="#00ff16" stroke="#00ff16" points="650.08,-375.2 660.58,-373.8 651.49,-368.35 650.08,-375.2"/>
+</g>
+<!-- proc~redi_budget_accumulate&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge39" class="edge">
+<title>proc~redi_budget_accumulate&#45;&gt;local</title>
+<path fill="none" stroke="#00ff58" d="M558.87,-286.52C564.63,-284.17 570.23,-281.4 575.31,-278.13 595.98,-264.83 590.29,-248.89 611.31,-236.13 628.3,-225.82 649.71,-220.34 667.84,-217.43"/>
+<polygon fill="#00ff58" stroke="#00ff58" points="668.27,-220.9 677.7,-216.07 667.31,-213.97 668.27,-220.9"/>
+</g>
+<!-- proc~redi_calc_coeffs_x&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge40" class="edge">
+<title>proc~redi_calc_coeffs_x&#45;&gt;local</title>
+<path fill="none" stroke="#00ff9b" d="M555.59,-100.23C562.53,-102.87 569.31,-106.13 575.31,-110.13 596.61,-124.36 592.18,-138.11 611.31,-155.13 629.33,-171.18 652.23,-185.61 670.96,-196.18"/>
+<polygon fill="#00ff9b" stroke="#00ff9b" points="669.11,-199.16 679.55,-200.92 672.48,-193.03 669.11,-199.16"/>
+</g>
+<!-- proc~redi_face_coeffs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node41" class="node">
+<title>proc~redi_face_coeffs</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node41"><a xlink:href="../proc/redi_face_coeffs.html" xlink:title="redi_face_coeffs">
+<polygon fill="#d9534f" stroke="#d9534f" points="755.58,-66.27 657.81,-66.27 657.81,-42 755.58,-42 755.58,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_face_coeffs</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs_x&#45;&gt;proc~redi_face_coeffs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge41" class="edge">
+<title>proc~redi_calc_coeffs_x&#45;&gt;proc~redi_face_coeffs</title>
+<path fill="none" stroke="#00ff9b" d="M555.75,-79.98C583.55,-75.19 617.67,-69.31 646.34,-64.37"/>
+<polygon fill="#00ff9b" stroke="#00ff9b" points="646.69,-67.86 655.95,-62.71 645.5,-60.96 646.69,-67.86"/>
+</g>
+<!-- proc~redi_calc_coeffs_y&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge42" class="edge">
+<title>proc~redi_calc_coeffs_y&#45;&gt;local</title>
+<path fill="none" stroke="#00ffdd" d="M555.63,-56.28C562.81,-59.2 569.64,-63.06 575.31,-68.13 606.49,-96.04 584.28,-123.19 611.31,-155.13 626.9,-173.56 649.74,-188.05 669.04,-198.05"/>
+<polygon fill="#00ffdd" stroke="#00ffdd" points="667.47,-201.18 677.98,-202.48 670.57,-194.91 667.47,-201.18"/>
+</g>
+<!-- proc~redi_calc_coeffs_y&#45;&gt;proc~redi_face_coeffs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge43" class="edge">
+<title>proc~redi_calc_coeffs_y&#45;&gt;proc~redi_face_coeffs</title>
+<path fill="none" stroke="#00ffdd" d="M555.75,-48.97C583.42,-49.92 617.37,-51.09 645.96,-52.08"/>
+<polygon fill="#00ffdd" stroke="#00ffdd" points="645.82,-55.57 655.93,-52.42 646.06,-48.58 645.82,-55.57"/>
+</g>
+<!-- proc~redi_max_cell_cfl&#45;&gt;proc~redi_limit_coef -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge44" class="edge">
+<title>proc~redi_max_cell_cfl&#45;&gt;proc~redi_limit_coef</title>
+<path fill="none" stroke="#2c00ff" d="M553.31,-497.32C560.88,-494.75 568.44,-491.71 575.31,-488.13 618.71,-465.56 661.41,-427.27 685.56,-403.7"/>
+<polygon fill="#2c00ff" stroke="#2c00ff" points="687.88,-406.33 692.52,-396.8 682.95,-401.36 687.88,-406.33"/>
+</g>
+<!-- proc~redi_open_windows_x&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge45" class="edge">
+<title>proc~redi_open_windows_x&#45;&gt;local</title>
+<path fill="none" stroke="#6e00ff" d="M564.69,-185.66C598.41,-192.47 639.02,-200.67 667.98,-206.52"/>
+<polygon fill="#6e00ff" stroke="#6e00ff" points="667.26,-209.94 677.75,-208.49 668.64,-203.08 667.26,-209.94"/>
+</g>
+<!-- proc~redi_open_window -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node44" class="node">
+<title>proc~redi_open_window</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node44"><a xlink:href="../proc/redi_open_window.html" xlink:title="redi_open_window">
+<polygon fill="#d9534f" stroke="#d9534f" points="761.21,-146.27 652.19,-146.27 652.19,-122 761.21,-122 761.21,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_open_window</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_open_windows_x&#45;&gt;proc~redi_open_window -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge46" class="edge">
+<title>proc~redi_open_windows_x&#45;&gt;proc~redi_open_window</title>
+<path fill="none" stroke="#6e00ff" d="M564.69,-161.22C588.75,-156.6 616.32,-151.3 640.66,-146.63"/>
+<polygon fill="#6e00ff" stroke="#6e00ff" points="641.3,-150.07 650.46,-144.74 639.98,-143.19 641.3,-150.07"/>
+</g>
+<!-- rdb_vl_is_live -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node45" class="node">
+<title>rdb_vl_is_live</title>
+<polygon fill="#777777" stroke="#777777" points="974.48,-185.27 893.21,-185.27 893.21,-161 974.48,-161 974.48,-185.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-169.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_is_live</text>
+</g>
+<!-- proc~redi_open_windows_x&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge47" class="edge">
+<title>proc~redi_open_windows_x&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#6e00ff" d="M564.77,-173.13C650.25,-173.13 802.6,-173.13 881.82,-173.13"/>
+<polygon fill="#6e00ff" stroke="#6e00ff" points="881.45,-176.64 891.45,-173.14 881.45,-169.64 881.45,-176.64"/>
+</g>
+<!-- proc~redi_open_windows_y&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge48" class="edge">
+<title>proc~redi_open_windows_y&#45;&gt;local</title>
+<path fill="none" stroke="#b100ff" d="M550.32,-143.71C558.72,-146.26 567.33,-149.11 575.31,-152.13 609.09,-164.95 646.16,-182.99 672.12,-196.31"/>
+<polygon fill="#b100ff" stroke="#b100ff" points="670.34,-199.33 680.83,-200.82 673.56,-193.11 670.34,-199.33"/>
+</g>
+<!-- proc~redi_open_windows_y&#45;&gt;proc~redi_open_window -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge49" class="edge">
+<title>proc~redi_open_windows_y&#45;&gt;proc~redi_open_window</title>
+<path fill="none" stroke="#b100ff" d="M564.69,-132.05C588.75,-132.41 616.32,-132.81 640.66,-133.17"/>
+<polygon fill="#b100ff" stroke="#b100ff" points="640.39,-136.67 650.44,-133.32 640.49,-129.67 640.39,-136.67"/>
+</g>
+<!-- proc~redi_open_windows_y&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge50" class="edge">
+<title>proc~redi_open_windows_y&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#b100ff" d="M552.67,-118.53C612.94,-105.5 716.75,-90.07 802.08,-113.13 819.96,-117.97 821.48,-125.92 838.08,-134.13 854.3,-142.16 872.59,-149.96 888.75,-156.45"/>
+<polygon fill="#b100ff" stroke="#b100ff" points="887.02,-159.53 897.6,-159.96 889.6,-153.03 887.02,-159.53"/>
+</g>
+<!-- interface~ocean_halo_centre -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node33" class="node">
+<title>interface~ocean_halo_centre</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node33"><a xlink:href="../interface/ocean_halo_centre.html" xlink:title="ocean_halo_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="762.71,-984.27 650.69,-984.27 650.69,-960 762.71,-960 762.71,-984.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-968.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge51" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#f300ff" d="M563.49,-831.58C567.78,-833.96 571.8,-836.78 575.31,-840.13 611.29,-874.5 575.11,-912 611.31,-946.13 619.38,-953.74 629.47,-959.16 640.02,-963.01"/>
+<polygon fill="#f300ff" stroke="#f300ff" points="638.64,-966.25 649.22,-965.91 640.74,-959.57 638.64,-966.25"/>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node36" class="node">
+<title>proc~ocean_fold_wrap_centre_3d_state</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node36"><a xlink:href="../proc/ocean_fold_wrap_centre_3d_state.html" xlink:title="ocean_fold_wrap_centre_3d_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="802.08,-677.27 611.31,-677.27 611.31,-653 802.08,-653 802.08,-677.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-661.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_wrap_centre_3d_state</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_fold_wrap_centre_3d_state -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge52" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_fold_wrap_centre_3d_state</title>
+<path fill="none" stroke="#f300ff" d="M527.63,-806.64C542,-799.06 560.16,-788.81 575.31,-778.13 616.7,-748.96 660.29,-709.03 685.12,-685.28"/>
+<polygon fill="#f300ff" stroke="#f300ff" points="687.23,-688.11 692,-678.65 682.37,-683.07 687.23,-688.11"/>
+</g>
+<!-- proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node37" class="node">
+<title>proc~ocean_halo_is_decomposed_x</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node37"><a xlink:href="../proc/ocean_halo_is_decomposed_x.html" xlink:title="ocean_halo_is_decomposed_x">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="792.71,-904.27 620.69,-904.27 620.69,-880 792.71,-880 792.71,-904.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-888.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_decomposed_x</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge53" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_halo_is_decomposed_x</title>
+<path fill="none" stroke="#f300ff" d="M556.1,-831.7C562.75,-834.09 569.31,-836.89 575.31,-840.13 593.88,-850.19 592.44,-861.67 611.31,-871.13 614.61,-872.79 618.04,-874.32 621.56,-875.72"/>
+<polygon fill="#f300ff" stroke="#f300ff" points="620.28,-878.98 630.88,-879.08 622.65,-872.4 620.28,-878.98"/>
+</g>
+<!-- proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node38" class="node">
+<title>proc~ocean_halo_is_decomposed_y</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node38"><a xlink:href="../proc/ocean_halo_is_decomposed_y.html" xlink:title="ocean_halo_is_decomposed_y">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="792.71,-862.27 620.69,-862.27 620.69,-838 792.71,-838 792.71,-862.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-846.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_decomposed_y</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge54" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_halo_is_decomposed_y</title>
+<path fill="none" stroke="#f300ff" d="M574.54,-830.11C586.71,-831.97 599.51,-833.92 612.14,-835.85"/>
+<polygon fill="#f300ff" stroke="#f300ff" points="611.27,-839.26 621.69,-837.31 612.33,-832.34 611.27,-839.26"/>
+</g>
+<!-- proc~ocean_halo_is_init -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node39" class="node">
+<title>proc~ocean_halo_is_init</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node39"><a xlink:href="../proc/ocean_halo_is_init.html" xlink:title="ocean_halo_is_init">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="760.83,-820.27 652.56,-820.27 652.56,-796 760.83,-796 760.83,-820.27"/>
+<text xml:space="preserve" text-anchor="middle" x="706.7" y="-804.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_init</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_halo_is_init -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge55" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_halo_is_init</title>
+<path fill="none" stroke="#f300ff" d="M574.54,-815.24C596.1,-814.07 619.61,-812.8 640.7,-811.66"/>
+<polygon fill="#f300ff" stroke="#f300ff" points="640.83,-815.15 650.63,-811.12 640.45,-808.16 640.83,-815.15"/>
+</g>
+<!-- proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node40" class="node">
+<title>proc~ocean_periodic_wrap_centre_3d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node40"><a xlink:href="../proc/ocean_periodic_wrap_centre_3d.html" xlink:title="ocean_periodic_wrap_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1248.12,-992.27 1065.6,-992.27 1065.6,-968 1248.12,-968 1248.12,-992.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-976.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge56" class="edge">
+<title>proc~redi_refresh_tracer_halos&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#f300ff" d="M562.31,-831.74C566.97,-834.08 571.38,-836.85 575.31,-840.13 603.05,-863.36 581.82,-892.19 611.31,-913.13 646.6,-938.2 906.3,-961.45 1053.95,-972.82"/>
+<polygon fill="#f300ff" stroke="#f300ff" points="1053.51,-976.3 1063.74,-973.57 1054.04,-969.32 1053.51,-976.3"/>
+</g>
+<!-- proc~tracer_hdiff_one_impl&#45;&gt;local -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge57" class="edge">
+<title>proc~tracer_hdiff_one_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0085" d="M565.52,-214.83C599.09,-214.66 639.3,-214.46 668.02,-214.32"/>
+<polygon fill="#ff0085" stroke="#ff0085" points="667.7,-217.82 677.68,-214.27 667.67,-210.82 667.7,-217.82"/>
+</g>
+<!-- proc~ocean_halo_centre_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node56" class="node">
+<title>proc~ocean_halo_centre_2d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node56"><a xlink:href="../proc/ocean_halo_centre_2d.html" xlink:title="ocean_halo_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="999.23,-1370.27 868.46,-1370.27 868.46,-1346 999.23,-1346 999.23,-1370.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-1354.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge58" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_2d</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M762.96,-974.98C777.05,-978.08 791.25,-983.58 802.08,-993.13 829.21,-1017.07 903,-1258.25 925.94,-1334.89"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="922.52,-1335.68 928.74,-1344.27 929.23,-1333.68 922.52,-1335.68"/>
+</g>
+<!-- proc~ocean_halo_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node57" class="node">
+<title>proc~ocean_halo_centre_3d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node57"><a xlink:href="../proc/ocean_halo_centre_3d.html" xlink:title="ocean_halo_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="999.23,-1055.27 868.46,-1055.27 868.46,-1031 999.23,-1031 999.23,-1055.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-1039.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge59" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M762.95,-983.01C775.88,-985.94 789.54,-989.36 802.08,-993.13 833.24,-1002.5 867.57,-1015.75 893.23,-1026.25"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="891.69,-1029.4 902.27,-1029.99 894.36,-1022.93 891.69,-1029.4"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node47" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="1363.89,-824.27 1284.12,-824.27 1284.12,-800 1363.89,-800 1363.89,-824.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1324.01" y="-808.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge60" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#7fff00" d="M1238.01,-812.13C1249.72,-812.13 1261.49,-812.13 1272.39,-812.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1272.31,-815.64 1282.31,-812.14 1272.31,-808.64 1272.31,-815.64"/>
+</g>
+<!-- interface~fold_north_centre -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node48" class="node">
+<title>interface~fold_north_centre</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node48"><a xlink:href="../interface/fold_north_centre.html" xlink:title="fold_north_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="986.1,-656.27 881.58,-656.27 881.58,-632 986.1,-632 986.1,-656.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-640.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_north_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;interface~fold_north_centre -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge61" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;interface~fold_north_centre</title>
+<path fill="none" stroke="#1fff00" d="M802.52,-656.29C825.24,-654.17 848.94,-651.96 869.81,-650.01"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="869.94,-653.52 879.57,-649.1 869.29,-646.55 869.94,-653.52"/>
+</g>
+<!-- interface~ocean_fold_pack -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node49" class="node">
+<title>interface~ocean_fold_pack</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node49"><a xlink:href="../interface/ocean_fold_pack.html" xlink:title="ocean_fold_pack">
+<polygon fill="#a7506f" stroke="#a7506f" points="984.23,-572.27 883.46,-572.27 883.46,-548 984.23,-548 984.23,-572.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-556.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_pack</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;interface~ocean_fold_pack -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge62" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;interface~ocean_fold_pack</title>
+<path fill="none" stroke="#1fff00" d="M787.63,-652.58C792.74,-650.21 797.62,-647.42 802.08,-644.13 828.04,-625 812.11,-600.26 838.08,-581.13 848.05,-573.79 860.11,-568.93 872.23,-565.74"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="872.86,-569.18 881.85,-563.58 871.33,-562.35 872.86,-569.18"/>
+</g>
+<!-- interface~ocean_fold_unpack -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node50" class="node">
+<title>interface~ocean_fold_unpack</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node50"><a xlink:href="../interface/ocean_fold_unpack.html" xlink:title="ocean_fold_unpack">
+<polygon fill="#a7506f" stroke="#a7506f" points="990.98,-530.27 876.71,-530.27 876.71,-506 990.98,-506 990.98,-530.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-514.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_unpack</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;interface~ocean_fold_unpack -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge63" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;interface~ocean_fold_unpack</title>
+<path fill="none" stroke="#1fff00" d="M790.16,-652.54C794.43,-650.16 798.45,-647.38 802.08,-644.13 838.85,-611.25 801.29,-572.01 838.08,-539.13 845.83,-532.21 855.35,-527.4 865.33,-524.09"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="866.12,-527.51 874.83,-521.47 864.25,-520.76 866.12,-527.51"/>
+</g>
+<!-- proc~n_tracers -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node51" class="node">
+<title>proc~n_tracers</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node51"><a xlink:href="../proc/n_tracers.html" xlink:title="n_tracers">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="964.35,-698.27 903.33,-698.27 903.33,-674 964.35,-674 964.35,-698.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-682.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">n_tracers</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~n_tracers -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge64" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~n_tracers</title>
+<path fill="none" stroke="#1fff00" d="M802.52,-673.98C833.65,-676.88 866.63,-679.96 891.62,-682.29"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="891.07,-685.75 901.35,-683.2 891.72,-678.78 891.07,-685.75"/>
+</g>
+<!-- proc~ocean_fold_begin -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node52" class="node">
+<title>proc~ocean_fold_begin</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node52"><a xlink:href="../proc/ocean_fold_begin.html" xlink:title="ocean_fold_begin">
+<polygon fill="#d9534f" stroke="#d9534f" points="986.48,-488.27 881.21,-488.27 881.21,-464 986.48,-464 986.48,-488.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-472.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_begin</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_begin -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge65" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_begin</title>
+<path fill="none" stroke="#1fff00" d="M790.95,-652.66C794.97,-650.24 798.72,-647.42 802.08,-644.13 850.15,-597.08 789.99,-544.17 838.08,-497.13 846.84,-488.56 858.27,-483.17 870.15,-479.84"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="870.68,-483.31 879.65,-477.66 869.12,-476.48 870.68,-483.31"/>
+</g>
+<!-- proc~ocean_fold_end -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node53" class="node">
+<title>proc~ocean_fold_end</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node53"><a xlink:href="../proc/ocean_fold_end.html" xlink:title="ocean_fold_end">
+<polygon fill="#d9534f" stroke="#d9534f" points="981.6,-614.27 886.08,-614.27 886.08,-590 981.6,-590 981.6,-614.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-598.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_end</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_end -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge66" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_end</title>
+<path fill="none" stroke="#1fff00" d="M776.24,-652.52C785.06,-650.13 793.87,-647.35 802.08,-644.13 819.33,-637.38 820.83,-629.89 838.08,-623.13 849.61,-618.62 862.33,-614.97 874.61,-612.05"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="875.24,-615.5 884.24,-609.91 873.72,-608.67 875.24,-615.5"/>
+</g>
+<!-- proc~ocean_fold_exchange -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node54" class="node">
+<title>proc~ocean_fold_exchange</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node54"><a xlink:href="../proc/ocean_fold_exchange.html" xlink:title="ocean_fold_exchange">
+<polygon fill="#d9534f" stroke="#d9534f" points="997.35,-824.27 870.33,-824.27 870.33,-800 997.35,-800 997.35,-824.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-808.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_exchange</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_exchange -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge67" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_exchange</title>
+<path fill="none" stroke="#1fff00" d="M726.89,-677.67C766.52,-703.54 857.56,-762.99 904.19,-793.43"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="902.14,-796.27 912.43,-798.81 905.97,-790.41 902.14,-796.27"/>
+</g>
+<!-- proc~ocean_fold_is_distributed -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node55" class="node">
+<title>proc~ocean_fold_is_distributed</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node55"><a xlink:href="../proc/ocean_fold_is_distributed.html" xlink:title="ocean_fold_is_distributed">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1006.73,-740.27 860.96,-740.27 860.96,-716 1006.73,-716 1006.73,-740.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-724.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_is_distributed</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_is_distributed -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge68" class="edge">
+<title>proc~ocean_fold_wrap_centre_3d_state&#45;&gt;proc~ocean_fold_is_distributed</title>
+<path fill="none" stroke="#1fff00" d="M743.68,-677.73C769.71,-686.59 805.83,-698.39 838.08,-707.13 845.49,-709.14 853.26,-711.1 861.03,-712.97"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="859.96,-716.31 870.5,-715.18 861.56,-709.5 859.96,-716.31"/>
+</g>
+<!-- proc~redi_build_column -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node58" class="node">
+<title>proc~redi_build_column</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node58"><a xlink:href="../proc/redi_build_column.html" xlink:title="redi_build_column">
+<polygon fill="#d9534f" stroke="#d9534f" points="987.98,-125.27 879.71,-125.27 879.71,-101 987.98,-101 987.98,-125.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-109.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_build_column</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_face_coeffs&#45;&gt;proc~redi_build_column -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge69" class="edge">
+<title>proc~redi_face_coeffs&#45;&gt;proc~redi_build_column</title>
+<path fill="none" stroke="#003fff" d="M755.72,-66.72C790.24,-75.77 837.01,-88.02 873.81,-97.67"/>
+<polygon fill="#003fff" stroke="#003fff" points="872.87,-101.04 883.43,-100.19 874.64,-94.27 872.87,-101.04"/>
+</g>
+<!-- proc~redi_neutral_positions_continuous -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node59" class="node">
+<title>proc~redi_neutral_positions_continuous</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node59"><a xlink:href="../proc/redi_neutral_positions_continuous.html" xlink:title="redi_neutral_positions_continuous">
+<polygon fill="#d9534f" stroke="#d9534f" points="1029.6,-66.27 838.08,-66.27 838.08,-42 1029.6,-42 1029.6,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_neutral_positions_continuous</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_face_coeffs&#45;&gt;proc~redi_neutral_positions_continuous -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge70" class="edge">
+<title>proc~redi_face_coeffs&#45;&gt;proc~redi_neutral_positions_continuous</title>
+<path fill="none" stroke="#003fff" d="M755.99,-54.13C776.72,-54.13 801.82,-54.13 826.52,-54.13"/>
+<polygon fill="#003fff" stroke="#003fff" points="826.31,-57.64 836.31,-54.14 826.31,-50.64 826.31,-57.64"/>
+</g>
+<!-- proc~redi_face_flux&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge73" class="edge">
+<title>proc~redi_face_flux&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#1f00ff" d="M749.28,-253.11C766.54,-250.04 786.2,-244.64 802.08,-235.13 822.88,-222.68 817.21,-206.48 838.08,-194.13 851.26,-186.34 867.01,-181.43 881.86,-178.35"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="882.28,-181.83 891.49,-176.59 881.02,-174.94 882.28,-181.83"/>
+</g>
+<!-- proc~redi_sublayer_dt -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node60" class="node">
+<title>proc~redi_sublayer_dt</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node60"><a xlink:href="../proc/redi_sublayer_dt.html" xlink:title="redi_sublayer_dT">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="984.6,-269.27 883.08,-269.27 883.08,-245 984.6,-245 984.6,-269.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-253.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_sublayer_dT</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_face_flux&#45;&gt;proc~redi_sublayer_dt -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge71" class="edge">
+<title>proc~redi_face_flux&#45;&gt;proc~redi_sublayer_dt</title>
+<path fill="none" stroke="#1f00ff" d="M749.52,-257.13C783.78,-257.13 832.74,-257.13 871.45,-257.13"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="871.07,-260.64 881.07,-257.14 871.07,-253.64 871.07,-260.64"/>
+</g>
+<!-- proc~redi_tracer_column -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node61" class="node">
+<title>proc~redi_tracer_column</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node61"><a xlink:href="../proc/redi_tracer_column.html" xlink:title="redi_tracer_column">
+<polygon fill="#d9534f" stroke="#d9534f" points="990.98,-227.27 876.71,-227.27 876.71,-203 990.98,-203 990.98,-227.27"/>
+<text xml:space="preserve" text-anchor="middle" x="933.84" y="-211.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_tracer_column</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_face_flux&#45;&gt;proc~redi_tracer_column -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge72" class="edge">
+<title>proc~redi_face_flux&#45;&gt;proc~redi_tracer_column</title>
+<path fill="none" stroke="#1f00ff" d="M749.52,-249.33C782.04,-243.27 827.81,-234.73 865.49,-227.7"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="865.71,-231.22 874.9,-225.94 864.42,-224.34 865.71,-231.22"/>
+</g>
+<!-- proc~fold_north_centre_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node68" class="node">
+<title>proc~fold_north_centre_2d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node68"><a xlink:href="../proc/fold_north_centre_2d.html" xlink:title="fold_north_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1218.5,-656.27 1095.23,-656.27 1095.23,-632 1218.5,-632 1218.5,-656.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-640.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_north_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~fold_north_centre&#45;&gt;proc~fold_north_centre_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge74" class="edge">
+<title>interface~fold_north_centre&#45;&gt;proc~fold_north_centre_2d</title>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M986.38,-644.13C1015.24,-644.13 1051.68,-644.13 1083.37,-644.13"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1083.29,-647.64 1093.29,-644.14 1083.29,-640.64 1083.29,-647.64"/>
+</g>
+<!-- proc~fold_north_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node69" class="node">
+<title>proc~fold_north_centre_3d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node69"><a xlink:href="../proc/fold_north_centre_3d.html" xlink:title="fold_north_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1218.5,-698.27 1095.23,-698.27 1095.23,-674 1218.5,-674 1218.5,-698.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-682.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_north_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~fold_north_centre&#45;&gt;proc~fold_north_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge75" class="edge">
+<title>interface~fold_north_centre&#45;&gt;proc~fold_north_centre_3d</title>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M986.38,-653.93C1015.36,-659.44 1052,-666.4 1083.79,-672.44"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1082.84,-675.82 1093.32,-674.25 1084.15,-668.95 1082.84,-675.82"/>
+</g>
+<!-- proc~ocean_fold_pack_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node74" class="node">
+<title>proc~ocean_fold_pack_2d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node74"><a xlink:href="../proc/ocean_fold_pack_2d.html" xlink:title="ocean_fold_pack_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1216.62,-572.27 1097.1,-572.27 1097.1,-548 1216.62,-548 1216.62,-572.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-556.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_pack_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge76" class="edge">
+<title>interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_2d</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M984.72,-560.13C1014.44,-560.13 1052.65,-560.13 1085.41,-560.13"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="1085.24,-563.64 1095.24,-560.14 1085.24,-556.64 1085.24,-563.64"/>
+</g>
+<!-- proc~ocean_fold_pack_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node75" class="node">
+<title>proc~ocean_fold_pack_3d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node75"><a xlink:href="../proc/ocean_fold_pack_3d.html" xlink:title="ocean_fold_pack_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1216.62,-614.27 1097.1,-614.27 1097.1,-590 1216.62,-590 1216.62,-614.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-598.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_pack_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge77" class="edge">
+<title>interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_3d</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M984.72,-569.61C1014.57,-575.29 1052.98,-582.58 1085.84,-588.83"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="1084.79,-592.19 1095.27,-590.62 1086.1,-585.32 1084.79,-592.19"/>
+</g>
+<!-- proc~ocean_fold_unpack_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node76" class="node">
+<title>proc~ocean_fold_unpack_2d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node76"><a xlink:href="../proc/ocean_fold_unpack_2d.html" xlink:title="ocean_fold_unpack_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1223.37,-488.27 1090.35,-488.27 1090.35,-464 1223.37,-464 1223.37,-488.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-472.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_unpack_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge78" class="edge">
+<title>interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_2d</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M991.47,-507.37C1018.01,-502.33 1050.03,-496.25 1078.73,-490.79"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1079.31,-494.24 1088.48,-488.94 1078,-487.37 1079.31,-494.24"/>
+</g>
+<!-- proc~ocean_fold_unpack_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node77" class="node">
+<title>proc~ocean_fold_unpack_3d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node77"><a xlink:href="../proc/ocean_fold_unpack_3d.html" xlink:title="ocean_fold_unpack_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1223.37,-530.27 1090.35,-530.27 1090.35,-506 1223.37,-506 1223.37,-530.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-514.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_unpack_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge79" class="edge">
+<title>interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_3d</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M991.47,-518.13C1018.01,-518.13 1050.03,-518.13 1078.73,-518.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1078.45,-521.64 1088.45,-518.14 1078.45,-514.64 1078.45,-521.64"/>
+</g>
+<!-- proc~ocean_fold_begin&#45;&gt;warning -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge82" class="edge">
+<title>proc~ocean_fold_begin&#45;&gt;warning</title>
+<path fill="none" stroke="#00ff00" d="M986.97,-470.32C1002.05,-466.53 1017.65,-460.31 1029.6,-450.13 1058.97,-425.12 1035.74,-395.57 1065.6,-371.13 1080.24,-359.16 1100.47,-353.75 1118.06,-351.41"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1118.34,-354.9 1127.94,-350.4 1117.63,-347.93 1118.34,-354.9"/>
+</g>
+<!-- proc~grow_buffers -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node70" class="node">
+<title>proc~grow_buffers</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node70"><a xlink:href="../proc/grow_buffers.html" xlink:title="grow_buffers">
+<polygon fill="#d9534f" stroke="#d9534f" points="1196.75,-404.27 1116.98,-404.27 1116.98,-380 1196.75,-380 1196.75,-404.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-388.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grow_buffers</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_begin&#45;&gt;proc~grow_buffers -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge80" class="edge">
+<title>proc~ocean_fold_begin&#45;&gt;proc~grow_buffers</title>
+<path fill="none" stroke="#00ff00" d="M986.51,-467.23C1001.09,-463.35 1016.53,-457.86 1029.6,-450.13 1049.36,-438.47 1045.62,-424.41 1065.6,-413.13 1077.75,-406.28 1092.03,-401.66 1105.59,-398.54"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1106.18,-402 1115.28,-396.57 1104.78,-395.14 1106.18,-402"/>
+</g>
+<!-- to_string -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node90" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="1185.5,-446.27 1128.23,-446.27 1128.23,-422 1185.5,-422 1185.5,-446.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-430.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_fold_begin&#45;&gt;to_string -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge81" class="edge">
+<title>proc~ocean_fold_begin&#45;&gt;to_string</title>
+<path fill="none" stroke="#00ff00" d="M986.94,-466.23C1026.78,-458.66 1080.85,-448.39 1116.97,-441.52"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1117.37,-445.01 1126.54,-439.71 1116.06,-438.13 1117.37,-445.01"/>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge85" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#00ffcb" d="M997.58,-812.13C1018.44,-812.13 1042.1,-812.13 1064.66,-812.13"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1064.46,-815.64 1074.46,-812.14 1064.46,-808.64 1064.46,-815.64"/>
+</g>
+<!-- comm_irecv_real_sp_array_n -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node62" class="node">
+<title>comm_irecv_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="1239.12,-950.27 1074.6,-950.27 1074.6,-926 1239.12,-926 1239.12,-950.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-934.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_irecv_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge83" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#00ffcb" d="M946.51,-824.65C967.92,-846.82 1015.85,-892.95 1065.6,-917.13 1069.11,-918.84 1072.76,-920.41 1076.5,-921.86"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1075.18,-925.11 1085.78,-925.11 1077.5,-918.5 1075.18,-925.11"/>
+</g>
+<!-- comm_isend_real_sp_array_n -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node63" class="node">
+<title>comm_isend_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="1240.62,-908.27 1073.1,-908.27 1073.1,-884 1240.62,-884 1240.62,-908.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-892.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_isend_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge84" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#00ffcb" d="M956.87,-824.61C982.36,-838.6 1025.91,-861.15 1065.6,-875.13 1071.2,-877.11 1077.05,-878.95 1082.98,-880.65"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1081.65,-883.92 1092.22,-883.17 1083.49,-877.16 1081.65,-883.92"/>
+</g>
+<!-- proc~copy_dev -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node64" class="node">
+<title>proc~copy_dev</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node64"><a xlink:href="../proc/copy_dev.html" xlink:title="copy_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="1187.75,-740.27 1125.98,-740.27 1125.98,-716 1187.75,-716 1187.75,-740.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-724.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">copy_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;proc~copy_dev -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge86" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;proc~copy_dev</title>
+<path fill="none" stroke="#00ffcb" d="M956.87,-799.66C982.36,-785.67 1025.91,-763.12 1065.6,-749.13 1081.35,-743.58 1099.17,-739.08 1114.79,-735.69"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1115.15,-739.19 1124.23,-733.73 1113.73,-732.34 1115.15,-739.19"/>
+</g>
+<!-- proc~post_dev -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node83" class="node">
+<title>proc~post_dev</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node83"><a xlink:href="../proc/post_dev.html" xlink:title="post_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="1186.25,-782.27 1127.48,-782.27 1127.48,-758 1186.25,-758 1186.25,-782.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-766.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">post_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;proc~post_dev -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge87" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;proc~post_dev</title>
+<path fill="none" stroke="#00ffcb" d="M997.58,-800.21C1035.71,-792.97 1083.24,-783.93 1116.21,-777.67"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1116.57,-781.16 1125.74,-775.86 1115.26,-774.29 1116.57,-781.16"/>
+</g>
+<!-- waitall -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node91" class="node">
+<title>waitall</title>
+<polygon fill="#777777" stroke="#777777" points="1183.86,-866.27 1129.86,-866.27 1129.86,-842 1183.86,-842 1183.86,-866.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-850.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">waitall</text>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;waitall -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge88" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;waitall</title>
+<path fill="none" stroke="#00ffcb" d="M997.58,-824.06C1036.63,-831.48 1085.52,-840.77 1118.56,-847.05"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1117.57,-850.42 1128.05,-848.85 1118.88,-843.54 1117.57,-850.42"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node79" class="node">
+<title>proc~ocean_halo_centre_2d_impl</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node79"><a xlink:href="../proc/ocean_halo_centre_2d_impl.html" xlink:title="ocean_halo_centre_2d_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1236.5,-1370.27 1077.23,-1370.27 1077.23,-1346 1236.5,-1346 1236.5,-1370.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1354.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d&#45;&gt;proc~ocean_halo_centre_2d_impl -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge89" class="edge">
+<title>proc~ocean_halo_centre_2d&#45;&gt;proc~ocean_halo_centre_2d_impl</title>
+<path fill="none" stroke="#0066ff" d="M999.66,-1358.13C1020.27,-1358.13 1043.45,-1358.13 1065.52,-1358.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1065.43,-1361.64 1075.43,-1358.14 1065.43,-1354.64 1065.43,-1361.64"/>
+</g>
+<!-- proc~oh_count_centre_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node80" class="node">
+<title>proc~oh_count_centre_2d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node80"><a xlink:href="../proc/oh_count_centre_2d.html" xlink:title="oh_count_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1215.87,-1412.27 1097.85,-1412.27 1097.85,-1388 1215.87,-1388 1215.87,-1412.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1396.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d&#45;&gt;proc~oh_count_centre_2d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge90" class="edge">
+<title>proc~ocean_halo_centre_2d&#45;&gt;proc~oh_count_centre_2d</title>
+<path fill="none" stroke="#0066ff" d="M999.66,-1370.45C1026.86,-1375.62 1058.55,-1381.64 1086.25,-1386.91"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1085.48,-1390.32 1095.96,-1388.75 1086.79,-1383.45 1085.48,-1390.32"/>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge93" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#0000ff" d="M938.8,-1030.58C951.06,-993.83 992.09,-885.76 1065.6,-833.13 1067.17,-832.01 1068.8,-830.94 1070.47,-829.93"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1071.84,-833.16 1079.1,-825.44 1068.61,-826.95 1071.84,-833.16"/>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge100" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#0000ff" d="M971.23,-1030.56C997.34,-1021.76 1033.43,-1010.03 1065.6,-1001.13 1072.6,-999.2 1079.94,-997.29 1087.28,-995.47"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1088.03,-998.89 1096.91,-993.12 1086.37,-992.09 1088.03,-998.89"/>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge91" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#0000ff" d="M950.35,-1030.62C973.88,-1012.26 1020.61,-978.14 1065.6,-959.13 1069.93,-957.3 1074.46,-955.62 1079.07,-954.06"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1079.98,-957.44 1088.49,-951.13 1077.91,-950.76 1079.98,-957.44"/>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge92" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#0000ff" d="M943.78,-1030.87C963.01,-1005.42 1011.03,-946.79 1065.6,-917.13 1068.45,-915.59 1071.41,-914.15 1074.45,-912.82"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1075.56,-916.15 1083.6,-909.25 1073.01,-909.63 1075.56,-916.15"/>
+</g>
+<!-- proc~ew_rank_east -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node66" class="node">
+<title>proc~ew_rank_east</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node66"><a xlink:href="../proc/ew_rank_east.html" xlink:title="ew_rank_east">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1198.62,-1286.27 1115.1,-1286.27 1115.1,-1262 1198.62,-1262 1198.62,-1286.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1270.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_east</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_east -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge94" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_east</title>
+<path fill="none" stroke="#0000ff" d="M938.8,-1055.69C951.06,-1092.44 992.09,-1200.51 1065.6,-1253.13 1076.74,-1261.11 1090.46,-1266.1 1103.8,-1269.21"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1102.89,-1272.6 1113.38,-1271.12 1104.25,-1265.73 1102.89,-1272.6"/>
+</g>
+<!-- proc~ew_rank_west -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node67" class="node">
+<title>proc~ew_rank_west</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node67"><a xlink:href="../proc/ew_rank_west.html" xlink:title="ew_rank_west">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1199.37,-1244.27 1114.35,-1244.27 1114.35,-1220 1199.37,-1220 1199.37,-1244.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1228.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_west</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_west -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge95" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_west</title>
+<path fill="none" stroke="#0000ff" d="M940.74,-1055.62C956.32,-1087.14 1001.77,-1170.31 1065.6,-1211.13 1076.71,-1218.24 1089.96,-1222.95 1102.85,-1226.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1102.02,-1229.47 1112.53,-1228.11 1103.46,-1222.62 1102.02,-1229.47"/>
+</g>
+<!-- proc~needs_flags -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node71" class="node">
+<title>proc~needs_flags</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node71"><a xlink:href="../proc/needs_flags.html" xlink:title="needs_flags">
+<polygon fill="#d9534f" stroke="#d9534f" points="1194.12,-1202.27 1119.6,-1202.27 1119.6,-1178 1194.12,-1178 1194.12,-1202.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1186.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">needs_flags</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~needs_flags -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge96" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~needs_flags</title>
+<path fill="none" stroke="#0000ff" d="M943.78,-1055.4C963.01,-1080.85 1011.03,-1139.48 1065.6,-1169.13 1078.54,-1176.17 1093.76,-1180.85 1107.99,-1183.97"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1107.14,-1187.38 1117.63,-1185.87 1108.49,-1180.51 1107.14,-1187.38"/>
+</g>
+<!-- proc~ns_rank_north -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node72" class="node">
+<title>proc~ns_rank_north</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node72"><a xlink:href="../proc/ns_rank_north.html" xlink:title="ns_rank_north">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1200.12,-1160.27 1113.6,-1160.27 1113.6,-1136 1200.12,-1136 1200.12,-1160.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1144.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_north</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_north -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge97" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_north</title>
+<path fill="none" stroke="#0000ff" d="M950.35,-1055.65C973.88,-1074.01 1020.61,-1108.13 1065.6,-1127.13 1077.06,-1131.98 1089.83,-1135.81 1102.08,-1138.8"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1101.12,-1142.17 1111.65,-1140.98 1102.68,-1135.35 1101.12,-1142.17"/>
+</g>
+<!-- proc~ns_rank_south -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node73" class="node">
+<title>proc~ns_rank_south</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node73"><a xlink:href="../proc/ns_rank_south.html" xlink:title="ns_rank_south">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1200.5,-1118.27 1113.23,-1118.27 1113.23,-1094 1200.5,-1094 1200.5,-1118.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1102.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_south</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_south -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge98" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_south</title>
+<path fill="none" stroke="#0000ff" d="M971.23,-1055.71C997.34,-1064.51 1033.43,-1076.24 1065.6,-1085.13 1077.35,-1088.38 1090.06,-1091.55 1102.12,-1094.4"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1100.97,-1097.72 1111.5,-1096.57 1102.55,-1090.9 1100.97,-1097.72"/>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node78" class="node">
+<title>proc~ocean_halo_buffers_ensure_nz</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node78"><a xlink:href="../proc/ocean_halo_buffers_ensure_nz.html" xlink:title="ocean_halo_buffers_ensure_nz">
+<polygon fill="#d9534f" stroke="#d9534f" points="1244,-1076.27 1069.73,-1076.27 1069.73,-1052 1244,-1052 1244,-1076.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1060.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_buffers_ensure_nz</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_halo_buffers_ensure_nz -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge99" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_halo_buffers_ensure_nz</title>
+<path fill="none" stroke="#0000ff" d="M999.66,-1049.29C1017.95,-1051.03 1038.27,-1052.96 1058.04,-1054.84"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1057.48,-1058.3 1067.77,-1055.77 1058.15,-1051.33 1057.48,-1058.3"/>
+</g>
+<!-- proc~oh_count_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node81" class="node">
+<title>proc~oh_count_centre_3d</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node81"><a xlink:href="../proc/oh_count_centre_3d.html" xlink:title="oh_count_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1215.87,-1034.27 1097.85,-1034.27 1097.85,-1010 1215.87,-1010 1215.87,-1034.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1018.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_centre_3d -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge101" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_centre_3d</title>
+<path fill="none" stroke="#0000ff" d="M999.66,-1036.98C1026.86,-1034.39 1058.55,-1031.38 1086.25,-1028.75"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1086.32,-1032.26 1095.94,-1027.83 1085.65,-1025.29 1086.32,-1032.26"/>
+</g>
+<!-- proc~oh_count_msgs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node82" class="node">
+<title>proc~oh_count_msgs</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node82"><a xlink:href="../proc/oh_count_msgs.html" xlink:title="oh_count_msgs">
+<polygon fill="#d9534f" stroke="#d9534f" points="1203.5,-1328.27 1110.23,-1328.27 1110.23,-1304 1203.5,-1304 1203.5,-1328.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-1312.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_msgs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_msgs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge102" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_msgs</title>
+<path fill="none" stroke="#0000ff" d="M937.45,-1055.74C946.73,-1097.19 982.1,-1230.28 1065.6,-1295.13 1075.23,-1302.62 1087.07,-1307.51 1098.97,-1310.69"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1097.85,-1314.02 1108.37,-1312.82 1099.39,-1307.19 1097.85,-1314.02"/>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;waitall -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge103" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;waitall</title>
+<path fill="none" stroke="#0000ff" d="M940.74,-1030.65C956.32,-999.13 1001.77,-915.96 1065.6,-875.13 1081.24,-865.13 1101.11,-859.88 1118.23,-857.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1118.61,-860.61 1128.05,-855.8 1117.68,-853.67 1118.61,-860.61"/>
+</g>
+<!-- proc~eos_density_specvol_derivs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node65" class="node">
+<title>proc~eos_density_specvol_derivs</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node65"><a xlink:href="../proc/eos_density_specvol_derivs.html" xlink:title="eos_density_specvol_derivs">
+<polygon fill="#d9534f" stroke="#d9534f" points="1235.37,-108.27 1078.35,-108.27 1078.35,-84 1235.37,-84 1235.37,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_density_specvol_derivs</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_build_column&#45;&gt;proc~eos_density_specvol_derivs -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge104" class="edge">
+<title>proc~redi_build_column&#45;&gt;proc~eos_density_specvol_derivs</title>
+<path fill="none" stroke="#6500ff" d="M988.34,-109.02C1011.93,-107.21 1040.29,-105.02 1066.91,-102.98"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1066.98,-106.48 1076.68,-102.22 1066.45,-99.5 1066.98,-106.48"/>
+</g>
+<!-- proc~redi_interface_scalar -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node85" class="node">
+<title>proc~redi_interface_scalar</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node85"><a xlink:href="../proc/redi_interface_scalar.html" xlink:title="redi_interface_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="1218.12,-192.27 1095.6,-192.27 1095.6,-168 1218.12,-168 1218.12,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_interface_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_build_column&#45;&gt;proc~redi_interface_scalar -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge105" class="edge">
+<title>proc~redi_build_column&#45;&gt;proc~redi_interface_scalar</title>
+<path fill="none" stroke="#6500ff" d="M967.3,-125.67C993.56,-135.54 1031.64,-149.24 1065.6,-159.13 1072.29,-161.08 1079.3,-162.97 1086.33,-164.77"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1085.33,-168.13 1095.88,-167.14 1087.02,-161.34 1085.33,-168.13"/>
+</g>
+<!-- rdb_vl_column_conc -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node89" class="node">
+<title>rdb_vl_column_conc</title>
+<polygon fill="#777777" stroke="#777777" points="1216.62,-150.27 1097.1,-150.27 1097.1,-126 1216.62,-126 1216.62,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_column_conc</text>
+</g>
+<!-- proc~redi_build_column&#45;&gt;rdb_vl_column_conc -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge106" class="edge">
+<title>proc~redi_build_column&#45;&gt;rdb_vl_column_conc</title>
+<path fill="none" stroke="#6500ff" d="M988.34,-119.19C1017.47,-122.48 1053.88,-126.6 1085.3,-130.15"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1084.8,-133.62 1095.13,-131.27 1085.58,-126.66 1084.8,-133.62"/>
+</g>
+<!-- proc~redi_absolute_position -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node84" class="node">
+<title>proc~redi_absolute_position</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node84"><a xlink:href="../proc/redi_absolute_position.html" xlink:title="redi_absolute_position">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1221.87,-24.27 1091.85,-24.27 1091.85,0 1221.87,0 1221.87,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_absolute_position</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_neutral_positions_continuous&#45;&gt;proc~redi_absolute_position -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge107" class="edge">
+<title>proc~redi_neutral_positions_continuous&#45;&gt;proc~redi_absolute_position</title>
+<path fill="none" stroke="#cc00ff" d="M1001.15,-41.53C1026.07,-36.8 1054.59,-31.38 1080.29,-26.5"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1080.84,-29.95 1090.01,-24.65 1079.53,-23.08 1080.84,-29.95"/>
+</g>
+<!-- proc~redi_interpolate_position -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node86" class="node">
+<title>proc~redi_interpolate_position</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node86"><a xlink:href="../proc/redi_interpolate_position.html" xlink:title="redi_interpolate_position">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1228.25,-66.27 1085.48,-66.27 1085.48,-42 1228.25,-42 1228.25,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_interpolate_position</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_neutral_positions_continuous&#45;&gt;proc~redi_interpolate_position -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge108" class="edge">
+<title>proc~redi_neutral_positions_continuous&#45;&gt;proc~redi_interpolate_position</title>
+<path fill="none" stroke="#cc00ff" d="M1029.86,-54.13C1044.53,-54.13 1059.59,-54.13 1073.94,-54.13"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1073.78,-57.64 1083.78,-54.14 1073.78,-50.64 1073.78,-57.64"/>
+</g>
+<!-- proc~redi_ppm_ave -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node87" class="node">
+<title>proc~redi_ppm_ave</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node87"><a xlink:href="../proc/redi_ppm_ave.html" xlink:title="redi_ppm_ave">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1199.75,-276.27 1113.98,-276.27 1113.98,-252 1199.75,-252 1199.75,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_ppm_ave</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_sublayer_dt&#45;&gt;proc~redi_ppm_ave -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge109" class="edge">
+<title>proc~redi_sublayer_dt&#45;&gt;proc~redi_ppm_ave</title>
+<path fill="none" stroke="#ff00cb" d="M984.99,-258.72C1020.05,-259.83 1066.78,-261.31 1102.52,-262.45"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="1102.09,-265.93 1112.19,-262.75 1102.31,-258.94 1102.09,-265.93"/>
+</g>
+<!-- proc~redi_signum1 -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_node88" class="node">
+<title>proc~redi_signum1</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CallsGraph_node88"><a xlink:href="../proc/redi_signum1.html" xlink:title="redi_signum1">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1198.25,-234.27 1115.48,-234.27 1115.48,-210 1198.25,-210 1198.25,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1156.86" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_signum1</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_sublayer_dt&#45;&gt;proc~redi_signum1 -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge110" class="edge">
+<title>proc~redi_sublayer_dt&#45;&gt;proc~redi_signum1</title>
+<path fill="none" stroke="#ff00cb" d="M984.99,-249.19C1020.5,-243.57 1068.01,-236.05 1103.92,-230.36"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="1104.31,-233.84 1113.64,-228.82 1103.22,-226.93 1104.31,-233.84"/>
+</g>
+<!-- proc~redi_tracer_column&#45;&gt;proc~redi_interface_scalar -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge111" class="edge">
+<title>proc~redi_tracer_column&#45;&gt;proc~redi_interface_scalar</title>
+<path fill="none" stroke="#ff0066" d="M991.47,-206.17C1019.6,-201.71 1053.89,-196.28 1083.86,-191.54"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="1084.29,-195.01 1093.62,-189.99 1083.19,-188.1 1084.29,-195.01"/>
+</g>
+<!-- proc~redi_tracer_column&#45;&gt;proc~redi_signum1 -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge112" class="edge">
+<title>proc~redi_tracer_column&#45;&gt;proc~redi_signum1</title>
+<path fill="none" stroke="#ff0066" d="M991.47,-216.93C1026.02,-218.02 1069.88,-219.41 1103.6,-220.48"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="1103.46,-223.98 1113.56,-220.8 1103.68,-216.98 1103.46,-223.98"/>
+</g>
+<!-- proc~redi_tracer_column&#45;&gt;rdb_vl_column_conc -->
+<g id="proc~~apply_deferred_tracer_step~~CallsGraph_edge113" class="edge">
+<title>proc~redi_tracer_column&#45;&gt;rdb_vl_column_conc</title>
+<path fill="none" stroke="#ff0066" d="M991.3,-207.96C1004.38,-204.87 1017.88,-200.46 1029.6,-194.13 1049.24,-183.54 1046.02,-169.83 1065.6,-159.13 1071.98,-155.65 1078.91,-152.74 1086.01,-150.32"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="1086.87,-153.71 1095.41,-147.44 1084.82,-147.02 1086.87,-153.71"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocapply_deferred_tracer_stepCallsGraph = svgPanZoom('#procapply_deferred_tracer_stepCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~apply_deferred_tracer_step~~CalledByGraph Pages: 1 -->
+<svg id="procapply_deferred_tracer_stepCalledByGraph" width="641pt" height="70pt"
+ viewBox="0.00 0.00 641.00 70.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph" class="graph" transform="scale(0.942855 0.942855) rotate(0) translate(4 70.27)">
+<title>proc~~apply_deferred_tracer_step~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 675.85,-70.27 675.85,4 -4,4"/>
+<!-- proc~apply_deferred_tracer_step -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_node1" class="node">
+<title>proc~apply_deferred_tracer_step</title>
+<polygon fill="none" stroke="black" points="671.85,-45.27 514.83,-45.27 514.83,-21 671.85,-21 671.85,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="593.34" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">apply_deferred_tracer_step</text>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_node2" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CalledByGraph_node2"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="478.83,-45.27 354.81,-45.27 354.81,-21 478.83,-21 478.83,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="416.82" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step</title>
+<path fill="none" stroke="#ff0000" d="M478.86,-33.13C486.68,-33.13 494.8,-33.13 502.95,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="502.95,-36.64 512.95,-33.14 502.95,-29.64 502.95,-36.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_node3" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CalledByGraph_node3"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="318.81,-45.27 242.79,-45.27 242.79,-21 318.81,-21 318.81,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="280.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_edge2" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M319.13,-33.13C326.69,-33.13 334.89,-33.13 343.2,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343.04,-36.64 353.04,-33.14 343.04,-29.64 343.04,-36.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_node4" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CalledByGraph_node4"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="206.79,-66.27 102.27,-66.27 102.27,-42 206.79,-42 206.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_edge3" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M207.15,-45.41C215.13,-44.06 223.34,-42.68 231.25,-41.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.77,-44.8 241.05,-39.68 230.61,-37.9 231.77,-44.8"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="202.29,-24.27 106.77,-24.27 106.77,0 202.29,0 202.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M202.51,-20.07C211.89,-21.66 221.77,-23.33 231.2,-24.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.49,-28.35 240.94,-26.57 231.66,-21.45 230.49,-28.35"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_node6" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~apply_deferred_tracer_step~~CalledByGraph_node6"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-66.27 0,-66.27 0,-42 66.27,-42 66.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~apply_deferred_tracer_step~~CalledByGraph_edge5" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.76,-54.13C74.26,-54.13 82.48,-54.13 90.79,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.58,-57.64 100.58,-54.14 90.58,-50.64 90.58,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocapply_deferred_tracer_stepCalledByGraph = svgPanZoom('#procapply_deferred_tracer_stepCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-therm_dt~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>therm_dt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">apply_deferred_tracer_step</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">dyn</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">hd</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">redi</span><span class="p">,</span><span class="w"> </span><span class="n">varmix</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Lateral tracer diffusion of one thermo interval under</span>
+<span class="w">      </span><span class="c">!! `diabatic_first = .false.`: along-coordinate `tracer_hdiff`, then</span>
+<span class="w">      </span><span class="c">!! Redi neutral diffusion (coefficients built here, from the</span>
+<span class="w">      </span><span class="c">!! post-advection T/S/h), both with the FULL tracer dt, on the tracers</span>
+<span class="w">      </span><span class="c">!! the window drain has just advected.  Caller refreshes tracer ghosts.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_dyn_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dyn</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_hdiff_tracer_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hd</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_redi_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">redi</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_varmix_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">varmix</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_bc_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bc</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">therm_dt</span>
+
+<span class="w">      </span><span class="n">therm_dt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dyn</span><span class="p">%</span><span class="n">therm_dt</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"ocean_tracer_hdiff"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">tracer_hdiff</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">hd</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">bc</span><span class="o">=</span><span class="n">bc</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"ocean_tracer_hdiff"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">redi</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">redi</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"ocean_redi"</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">redi_calc_coeffs</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">redi</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">varmix</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               if</span><span class="w"> </span><span class="p">(</span><span class="n">varmix</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                  call </span><span class="n">redi_apply_flux</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">redi</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">khtr_u_ext</span><span class="o">=</span><span class="n">varmix</span><span class="p">%</span><span class="n">khtr_u</span><span class="p">,</span><span class="w"> </span><span class="n">khtr_v_ext</span><span class="o">=</span><span class="n">varmix</span><span class="p">%</span><span class="n">khtr_v</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="o">=</span><span class="n">bc</span><span class="p">)</span>
+<span class="w">               </span><span class="k">else</span>
+<span class="k">                  call </span><span class="n">redi_apply_flux</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">redi</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="o">=</span><span class="n">bc</span><span class="p">)</span>
+<span class="w">               </span><span class="k">end if</span>
+<span class="k">            else</span>
+<span class="k">               call </span><span class="n">redi_apply_flux</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">redi</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="o">=</span><span class="n">bc</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"ocean_redi"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+<span class="k">   end subroutine </span><span class="n">apply_deferred_tracer_step</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

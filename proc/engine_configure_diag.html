@@ -1,0 +1,1907 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>engine_configure_diag &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>engine_configure_diag
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">57 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_engine.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_engine.f90.html'>rdb_ocean_engine.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_engine.html'>rdb_ocean_engine</a></li>
+            <li class="breadcrumb-item active" aria-current="page">engine_configure_diag</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/engine_configure_diag.html#src">engine_configure_diag</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine engine_configure_diag(cfg, state, mpi_rank, decomp, ierr, open_stream_file)  
+</h2>
+    
+
+    <p>Register diagnostics and optionally open the per-rank NetCDF
+stream. No-op when diagnostics are disabled. With
+<code>open_stream_file = .false.</code>, validate selections without
+creating output. Setup errors are returned through optional <code>ierr</code>.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~179"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-state~28"></span>
+              type(<a href='../type/ocean_state_t.html'>ocean_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>state</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mpi_rank~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mpi_rank</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-decomp~18"></span>
+              type(<a href='../type/decomp_t.html'>decomp_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>decomp</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~116"></span>
+              integer,
+            </td>
+<td>intent(out),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-open_stream_file"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>open_stream_file</strong></td>
+            <td>
+                <p>Default <code>.true.</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~engine_configure_diag~~CallsGraph Pages: 1 -->
+<svg id="procengine_configure_diagCallsGraph" width="641pt" height="483pt"
+ viewBox="0.00 0.00 641.00 483.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~engine_configure_diag~~CallsGraph" class="graph" transform="scale(0.36314 0.36314) rotate(0) translate(4 1325.27)">
+<title>proc~~engine_configure_diag~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1325.27 1761.16,-1325.27 1761.16,4 -4,4"/>
+<!-- proc~engine_configure_diag -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node1" class="node">
+<title>proc~engine_configure_diag</title>
+<polygon fill="none" stroke="black" points="132.27,-634.27 0,-634.27 0,-610 132.27,-610 132.27,-634.27"/>
+<text xml:space="preserve" text-anchor="middle" x="66.13" y="-618.53" font-family="Helvetica,sans-Serif" font-size="10.50">engine_configure_diag</text>
+</g>
+<!-- proc~apply_diag_selection -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node2" class="node">
+<title>proc~apply_diag_selection</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node2"><a xlink:href="../proc/apply_diag_selection.html" xlink:title="apply_diag_selection">
+<polygon fill="#d9534f" stroke="#d9534f" points="613.93,-1092.27 491.41,-1092.27 491.41,-1068 613.93,-1068 613.93,-1092.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-1076.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_diag_selection</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~apply_diag_selection -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge1" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~apply_diag_selection</title>
+<path fill="none" stroke="#ff0000" d="M68.05,-634.69C73.09,-700.4 99.9,-1003.9 168.27,-1061.13 261.74,-1139.37 417.35,-1115.52 498.6,-1095.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="499.26,-1098.95 508.09,-1093.1 497.54,-1092.17 499.26,-1098.95"/>
+</g>
+<!-- proc~diag_vgrid_from_name -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node3" class="node">
+<title>proc~diag_vgrid_from_name</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node3"><a xlink:href="../proc/diag_vgrid_from_name.html" xlink:title="diag_vgrid_from_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="375.16,-1052.27 242.14,-1052.27 242.14,-1028 375.16,-1028 375.16,-1052.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-1036.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_vgrid_from_name</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~diag_vgrid_from_name -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge2" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~diag_vgrid_from_name</title>
+<path fill="none" stroke="#ff0000" d="M68.54,-634.39C75.7,-694.75 110.1,-959.8 168.27,-1014.13 185.04,-1029.8 208.09,-1037.51 230.62,-1040.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.1,-1044.43 240.45,-1042.19 230.96,-1037.49 230.1,-1044.43"/>
+</g>
+<!-- proc~ensure_directory_exists -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node4" class="node">
+<title>proc~ensure_directory_exists</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node4"><a xlink:href="../proc/ensure_directory_exists.html" xlink:title="ensure_directory_exists">
+<polygon fill="#d9534f" stroke="#d9534f" points="375.91,-888.27 241.39,-888.27 241.39,-864 375.91,-864 375.91,-888.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-872.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ensure_directory_exists</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~ensure_directory_exists -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge3" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~ensure_directory_exists</title>
+<path fill="none" stroke="#ff0000" d="M70.65,-634.52C80.6,-667.59 111.99,-759.07 168.27,-812.13 191.53,-834.07 223.63,-849.51 251.16,-859.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="249.83,-862.96 260.43,-863 252.17,-856.36 249.83,-862.96"/>
+</g>
+<!-- proc~ocean_diag_set_output_density_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node5" class="node">
+<title>proc~ocean_diag_set_output_density_levels</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node5"><a xlink:href="../proc/ocean_diag_set_output_density_levels.html" xlink:title="ocean_diag_t%ocean_diag_set_output_density_levels">
+<polygon fill="#d9534f" stroke="#d9534f" points="1211.1,-913.27 917.58,-913.27 917.58,-889 1211.1,-889 1211.1,-913.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-897.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_diag_t%ocean_diag_set_output_density_levels</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_density_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge4" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_density_levels</title>
+<path fill="none" stroke="#ff0000" d="M67.82,-634.76C70.89,-678.24 87.04,-823.14 168.27,-897.13 319.34,-1034.74 416.78,-999.36 620.31,-981.13 629.34,-980.33 858.26,-938.62 983.4,-915.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="983.74,-919.25 992.95,-914.01 982.48,-912.37 983.74,-919.25"/>
+</g>
+<!-- proc~ocean_diag_set_output_sigma_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node6" class="node">
+<title>proc~ocean_diag_set_output_sigma_levels</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node6"><a xlink:href="../proc/ocean_diag_set_output_sigma_levels.html" xlink:title="ocean_diag_t%ocean_diag_set_output_sigma_levels">
+<polygon fill="#d9534f" stroke="#d9534f" points="1208.1,-816.27 920.58,-816.27 920.58,-792 1208.1,-792 1208.1,-816.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-800.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_diag_t%ocean_diag_set_output_sigma_levels</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_sigma_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge5" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_sigma_levels</title>
+<path fill="none" stroke="#ff0000" d="M73.79,-634.49C87.67,-658.86 122.27,-712.78 168.27,-736.13 293.76,-799.84 687.69,-807.5 908.83,-806.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="908.71,-809.99 918.69,-806.44 908.68,-802.99 908.71,-809.99"/>
+</g>
+<!-- proc~ocean_diag_set_output_z_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node7" class="node">
+<title>proc~ocean_diag_set_output_z_levels</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node7"><a xlink:href="../proc/ocean_diag_set_output_z_levels.html" xlink:title="ocean_diag_t%ocean_diag_set_output_z_levels">
+<polygon fill="#d9534f" stroke="#d9534f" points="1194.6,-774.27 934.08,-774.27 934.08,-750 1194.6,-750 1194.6,-774.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-758.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_diag_t%ocean_diag_set_output_z_levels</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_z_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge6" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_z_levels</title>
+<path fill="none" stroke="#ff0000" d="M78.43,-634.63C95.73,-652.79 130.75,-685.88 168.27,-700.13 302.2,-751.02 705.84,-760.79 922.41,-762.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="922.31,-765.76 932.33,-762.32 922.36,-758.76 922.31,-765.76"/>
+</g>
+<!-- proc~ocean_diag_set_output_zstar_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node8" class="node">
+<title>proc~ocean_diag_set_output_zstar_levels</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node8"><a xlink:href="../proc/ocean_diag_set_output_zstar_levels.html" xlink:title="ocean_diag_t%ocean_diag_set_output_zstar_levels">
+<polygon fill="#d9534f" stroke="#d9534f" points="449.04,-691.27 168.27,-691.27 168.27,-667 449.04,-667 449.04,-691.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-675.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_diag_t%ocean_diag_set_output_zstar_levels</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_zstar_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge7" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~ocean_diag_set_output_zstar_levels</title>
+<path fill="none" stroke="#ff0000" d="M120.22,-634.71C156.6,-643.34 205.08,-654.82 243.61,-663.96"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="242.7,-667.34 253.24,-666.24 244.31,-660.53 242.7,-667.34"/>
+</g>
+<!-- proc~open_stream -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node9" class="node">
+<title>proc~open_stream</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node9"><a xlink:href="../proc/open_stream.html" xlink:title="open_stream">
+<polygon fill="#d9534f" stroke="#d9534f" points="348.91,-573.27 268.39,-573.27 268.39,-549 348.91,-549 348.91,-573.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-557.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">open_stream</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~open_stream -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge8" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~open_stream</title>
+<path fill="none" stroke="#ff0000" d="M116.68,-609.57C157.74,-599.15 215.87,-584.41 257.19,-573.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="257.81,-577.39 266.64,-571.54 256.08,-570.6 257.81,-577.39"/>
+</g>
+<!-- proc~output_rank_filename -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node10" class="node">
+<title>proc~output_rank_filename</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node10"><a xlink:href="../proc/output_rank_filename.html" xlink:title="output_rank_filename">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="372.54,-531.27 244.77,-531.27 244.77,-507 372.54,-507 372.54,-531.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-515.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">output_rank_filename</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~output_rank_filename -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge9" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~output_rank_filename</title>
+<path fill="none" stroke="#ff0000" d="M78.17,-609.7C95.39,-591.18 130.63,-556.74 168.27,-540.13 188.48,-531.22 211.77,-525.98 233.45,-522.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="233.63,-526.44 243.12,-521.72 232.76,-519.49 233.63,-526.44"/>
+</g>
+<!-- proc~parse_diag_remap_scheme -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node11" class="node">
+<title>proc~parse_diag_remap_scheme</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node11"><a xlink:href="../proc/parse_diag_remap_scheme.html" xlink:title="parse_diag_remap_scheme">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="387.16,-489.27 230.14,-489.27 230.14,-465 387.16,-465 387.16,-489.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-473.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_diag_remap_scheme</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~parse_diag_remap_scheme -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge10" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~parse_diag_remap_scheme</title>
+<path fill="none" stroke="#ff0000" d="M73.2,-609.73C86.46,-584.06 120.72,-525.24 168.27,-498.13 183.59,-489.4 201.32,-483.92 218.9,-480.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.03,-484.08 228.31,-478.97 217.87,-477.18 219.03,-484.08"/>
+</g>
+<!-- proc~set_diag_mask_vanished -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node12" class="node">
+<title>proc~set_diag_mask_vanished</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node12"><a xlink:href="../proc/set_diag_mask_vanished.html" xlink:title="set_diag_mask_vanished">
+<polygon fill="#d9534f" stroke="#d9534f" points="380.04,-447.27 237.27,-447.27 237.27,-423 380.04,-423 380.04,-447.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-431.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">set_diag_mask_vanished</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~set_diag_mask_vanished -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge11" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~set_diag_mask_vanished</title>
+<path fill="none" stroke="#ff0000" d="M70.72,-609.55C80.46,-577.84 110.65,-494.43 168.27,-456.13 185.13,-444.93 205.65,-438.77 225.7,-435.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="226.14,-439.04 235.59,-434.25 225.22,-432.11 226.14,-439.04"/>
+</g>
+<!-- proc~set_diag_remap_method -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node13" class="node">
+<title>proc~set_diag_remap_method</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node13"><a xlink:href="../proc/set_diag_remap_method.html" xlink:title="set_diag_remap_method">
+<polygon fill="#d9534f" stroke="#d9534f" points="379.66,-405.27 237.64,-405.27 237.64,-381 379.66,-381 379.66,-405.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-389.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">set_diag_remap_method</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~set_diag_remap_method -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge12" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~set_diag_remap_method</title>
+<path fill="none" stroke="#ff0000" d="M69.13,-609.5C75.68,-572.56 100.17,-464.2 168.27,-414.13 184.91,-401.91 205.72,-395.46 226.15,-392.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="226.44,-395.8 235.92,-391.07 225.56,-388.85 226.44,-395.8"/>
+</g>
+<!-- proc~setup_failed -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node14" class="node">
+<title>proc~setup_failed</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node14"><a xlink:href="../proc/setup_failed.html" xlink:title="setup_failed">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="346.66,-363.27 270.64,-363.27 270.64,-339 346.66,-339 346.66,-363.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-347.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_failed</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~setup_failed -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge13" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~setup_failed</title>
+<path fill="none" stroke="#ff0000" d="M68.01,-609.75C71.62,-568.44 89.24,-434.48 168.27,-372.13 193.63,-352.13 229.89,-347.17 259.07,-347.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="258.7,-350.55 268.76,-347.22 258.82,-343.56 258.7,-350.55"/>
+</g>
+<!-- proc~uniform_diag_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node15" class="node">
+<title>proc~uniform_diag_levels</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node15"><a xlink:href="../proc/uniform_diag_levels.html" xlink:title="uniform_diag_levels">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="367.66,-321.27 249.64,-321.27 249.64,-297 367.66,-297 367.66,-321.27"/>
+<text xml:space="preserve" text-anchor="middle" x="308.65" y="-305.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uniform_diag_levels</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_configure_diag&#45;&gt;proc~uniform_diag_levels -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge14" class="edge">
+<title>proc~engine_configure_diag&#45;&gt;proc~uniform_diag_levels</title>
+<path fill="none" stroke="#ff0000" d="M67.21,-609.69C68.23,-564.07 78.33,-404.89 168.27,-330.13 187.44,-314.2 213.43,-307.62 237.77,-305.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="237.9,-308.98 247.66,-304.87 237.46,-301.99 237.9,-308.98"/>
+</g>
+<!-- proc~gate_clause -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node20" class="node">
+<title>proc~gate_clause</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node20"><a xlink:href="../proc/gate_clause.html" xlink:title="gate_clause">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="806.58,-1092.27 731.31,-1092.27 731.31,-1068 806.58,-1068 806.58,-1092.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-1076.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">gate_clause</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;proc~gate_clause -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge15" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;proc~gate_clause</title>
+<path fill="none" stroke="#ff0000" d="M614.22,-1080.13C647.58,-1080.13 688.42,-1080.13 719.62,-1080.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="719.56,-1083.64 729.56,-1080.14 719.56,-1076.64 719.56,-1083.64"/>
+</g>
+<!-- proc~is_canonical_diag_name -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node21" class="node">
+<title>proc~is_canonical_diag_name</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node21"><a xlink:href="../proc/is_canonical_diag_name.html" xlink:title="is_canonical_diag_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="839.58,-1050.27 698.31,-1050.27 698.31,-1026 839.58,-1026 839.58,-1050.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-1034.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_canonical_diag_name</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;proc~is_canonical_diag_name -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge16" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;proc~is_canonical_diag_name</title>
+<path fill="none" stroke="#ff0000" d="M614.43,-1067.54C628.19,-1064.73 642.75,-1061.8 656.31,-1059.13 666.79,-1057.08 677.84,-1054.95 688.74,-1052.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="689.36,-1056.32 698.53,-1051.02 688.06,-1049.44 689.36,-1056.32"/>
+</g>
+<!-- proc~ocean_diag_is_registered -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node32" class="node">
+<title>proc~ocean_diag_is_registered</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node32"><a xlink:href="../proc/ocean_diag_is_registered.html" xlink:title="ocean_diag_t%ocean_diag_is_registered">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="881.58,-1008.27 656.31,-1008.27 656.31,-984 881.58,-984 881.58,-1008.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-992.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_diag_t%ocean_diag_is_registered</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;proc~ocean_diag_is_registered -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge17" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;proc~ocean_diag_is_registered</title>
+<path fill="none" stroke="#ff0000" d="M569.76,-1067.66C589.17,-1053.24 623.34,-1029.85 656.31,-1017.13 661.34,-1015.2 666.56,-1013.43 671.88,-1011.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="672.76,-1015.22 681.46,-1009.16 670.88,-1008.47 672.76,-1015.22"/>
+</g>
+<!-- proc~parse_diag_spec -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node33" class="node">
+<title>proc~parse_diag_spec</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node33"><a xlink:href="../proc/parse_diag_spec.html" xlink:title="parse_diag_spec">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="818.95,-1218.27 718.93,-1218.27 718.93,-1194 818.95,-1194 818.95,-1218.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-1202.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_diag_spec</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;proc~parse_diag_spec -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge18" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;proc~parse_diag_spec</title>
+<path fill="none" stroke="#ff0000" d="M562.56,-1092.62C578.65,-1114.25 614.82,-1158.53 656.31,-1181.13 671.9,-1189.63 690.22,-1195.24 707.46,-1198.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="706.62,-1202.35 717.11,-1200.83 707.96,-1195.48 706.62,-1202.35"/>
+</g>
+<!-- proc~register_default_diags -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node36" class="node">
+<title>proc~register_default_diags</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node36"><a xlink:href="../proc/register_default_diags.html" xlink:title="register_default_diags">
+<polygon fill="#d9534f" stroke="#d9534f" points="833.2,-1172.27 704.68,-1172.27 704.68,-1148 833.2,-1148 833.2,-1172.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-1156.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">register_default_diags</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;proc~register_default_diags -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge19" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;proc~register_default_diags</title>
+<path fill="none" stroke="#ff0000" d="M573.79,-1092.7C593.98,-1104.84 626.31,-1122.96 656.31,-1134.13 668.06,-1138.51 680.8,-1142.31 693.32,-1145.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="692.22,-1148.88 702.76,-1147.89 693.9,-1142.09 692.22,-1148.88"/>
+</g>
+<!-- proc~register_derived -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node37" class="node">
+<title>proc~register_derived</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node37"><a xlink:href="../proc/register_derived.html" xlink:title="register_derived">
+<polygon fill="#d9534f" stroke="#d9534f" points="1113.22,-1043.27 1015.45,-1043.27 1015.45,-1019 1113.22,-1019 1113.22,-1043.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-1027.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">register_derived</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;proc~register_derived -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge20" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;proc~register_derived</title>
+<path fill="none" stroke="#ff0000" d="M593.74,-1092.74C657.01,-1110.46 783.02,-1136.82 881.58,-1101.13 901.16,-1094.04 899.12,-1080.78 917.58,-1071.13 944.46,-1057.1 976.78,-1047.58 1004.15,-1041.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1004.64,-1044.84 1013.67,-1039.3 1003.16,-1038 1004.64,-1044.84"/>
+</g>
+<!-- warning -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node39" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="796.08,-850.27 741.81,-850.27 741.81,-826 796.08,-826 796.08,-850.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-834.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~apply_diag_selection&#45;&gt;warning -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge21" class="edge">
+<title>proc~apply_diag_selection&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M564.6,-1067.8C599.05,-1028.89 705.72,-908.41 749.21,-859.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="751.78,-861.67 755.79,-851.87 746.54,-857.03 751.78,-861.67"/>
+</g>
+<!-- none~c_mkdir -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node16" class="node">
+<title>none~c_mkdir</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="579.67,-930.27 525.67,-930.27 525.67,-906 579.67,-906 579.67,-930.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-914.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">c_mkdir</text>
+</g>
+<!-- proc~ensure_directory_exists&#45;&gt;none~c_mkdir -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge22" class="edge">
+<title>proc~ensure_directory_exists&#45;&gt;none~c_mkdir</title>
+<path fill="none" stroke="#ffda00" d="M376.11,-887.67C420.56,-895.38 477.42,-905.25 514.19,-911.63"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="513.44,-915.05 523.89,-913.31 514.64,-908.16 513.44,-915.05"/>
+</g>
+<!-- proc~path_to_c_string -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node34" class="node">
+<title>proc~path_to_c_string</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node34"><a xlink:href="../proc/path_to_c_string.html" xlink:title="path_to_c_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="601.56,-888.27 503.79,-888.27 503.79,-864 601.56,-864 601.56,-888.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-872.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">path_to_c_string</text>
+</a>
+</g>
+</g>
+<!-- proc~ensure_directory_exists&#45;&gt;proc~path_to_c_string -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge23" class="edge">
+<title>proc~ensure_directory_exists&#45;&gt;proc~path_to_c_string</title>
+<path fill="none" stroke="#ffda00" d="M376.11,-876.13C412.47,-876.13 457.15,-876.13 492.34,-876.13"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="491.89,-879.64 501.89,-876.14 491.89,-872.64 491.89,-879.64"/>
+</g>
+<!-- to_string -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node38" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="581.31,-972.27 524.04,-972.27 524.04,-948 581.31,-948 581.31,-972.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-956.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ensure_directory_exists&#45;&gt;to_string -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge24" class="edge">
+<title>proc~ensure_directory_exists&#45;&gt;to_string</title>
+<path fill="none" stroke="#ffda00" d="M343.47,-888.73C378.68,-901.74 435.53,-922.45 485.04,-939.13 494.03,-942.16 503.74,-945.3 512.9,-948.2"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="511.68,-951.49 522.27,-951.14 513.78,-944.81 511.68,-951.49"/>
+</g>
+<!-- proc~ensure_directory_exists&#45;&gt;warning -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge25" class="edge">
+<title>proc~ensure_directory_exists&#45;&gt;warning</title>
+<path fill="none" stroke="#ffda00" d="M376.18,-867.23C408.92,-863.09 449,-858.37 485.04,-855.13 572.52,-847.28 675.55,-842.11 729.91,-839.71"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="730.03,-843.2 739.87,-839.27 729.73,-836.21 730.03,-843.2"/>
+</g>
+<!-- proc~fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node19" class="node">
+<title>proc~fail</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node19"><a xlink:href="../proc/fail.html" xlink:title="fail">
+<polygon fill="#d9534f" stroke="#d9534f" points="1373.61,-816.27 1319.61,-816.27 1319.61,-792 1373.61,-792 1373.61,-816.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-800.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fail</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_diag_set_output_density_levels&#45;&gt;proc~fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge26" class="edge">
+<title>proc~ocean_diag_set_output_density_levels&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#b6ff00" d="M1101.69,-888.55C1155.21,-870.03 1254.66,-835.61 1308.56,-816.96"/>
+<polygon fill="#b6ff00" stroke="#b6ff00" points="1309.61,-820.3 1317.91,-813.72 1307.32,-813.68 1309.61,-820.3"/>
+</g>
+<!-- proc~ocean_diag_set_output_sigma_levels&#45;&gt;proc~fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge27" class="edge">
+<title>proc~ocean_diag_set_output_sigma_levels&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#48ff00" d="M1208.35,-804.13C1245.33,-804.13 1282.05,-804.13 1308.19,-804.13"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1307.9,-807.64 1317.9,-804.14 1307.9,-800.64 1307.9,-807.64"/>
+</g>
+<!-- proc~ocean_diag_set_output_z_levels&#45;&gt;proc~fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge28" class="edge">
+<title>proc~ocean_diag_set_output_z_levels&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#00ff24" d="M1154.01,-774.74C1172.86,-777.47 1192.64,-780.36 1211.1,-783.13 1243.88,-788.06 1281.11,-793.89 1308.08,-798.16"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="1307.41,-801.59 1317.84,-799.7 1308.51,-794.68 1307.41,-801.59"/>
+</g>
+<!-- proc~ocean_diag_set_output_zstar_levels&#45;&gt;proc~fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge29" class="edge">
+<title>proc~ocean_diag_set_output_zstar_levels&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#00ff91" d="M418.57,-691.77C440.56,-694.08 463.52,-696.33 485.04,-698.13 807.17,-725.11 897.78,-661.6 1211.1,-741.13 1249.05,-750.77 1289.31,-771.14 1315.78,-786.12"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1313.83,-789.04 1324.24,-791.01 1317.33,-782.97 1313.83,-789.04"/>
+</g>
+<!-- proc~diag_io_ok -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node17" class="node">
+<title>proc~diag_io_ok</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node17"><a xlink:href="../proc/diag_io_ok.html" xlink:title="diag_io_ok">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="586.56,-44.27 518.79,-44.27 518.79,-20 586.56,-20 586.56,-44.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_io_ok</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~diag_io_ok -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge30" class="edge">
+<title>proc~open_stream&#45;&gt;proc~diag_io_ok</title>
+<path fill="none" stroke="#00ffff" d="M349.34,-567.19C381.07,-569.57 424.21,-566.84 449.04,-540.13 519.92,-463.91 430.81,-161.98 485.04,-73.13 490.77,-63.76 499.53,-56.21 508.83,-50.28"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="510.37,-53.43 517.31,-45.42 506.89,-47.35 510.37,-53.43"/>
+</g>
+<!-- proc~diag_xtype_from_name -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node18" class="node">
+<title>proc~diag_xtype_from_name</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node18"><a xlink:href="../proc/diag_xtype_from_name.html" xlink:title="diag_xtype_from_name">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="620.31,-689.27 485.04,-689.27 485.04,-665 620.31,-665 620.31,-689.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-673.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_xtype_from_name</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~diag_xtype_from_name -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge31" class="edge">
+<title>proc~open_stream&#45;&gt;proc~diag_xtype_from_name</title>
+<path fill="none" stroke="#00ffff" d="M336.02,-573.77C379.39,-594.56 465.89,-636.02 515.14,-659.62"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="513.45,-662.7 523.98,-663.86 516.48,-656.38 513.45,-662.7"/>
+</g>
+<!-- proc~nc_create_file -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node22" class="node">
+<title>proc~nc_create_file</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node22"><a xlink:href="../proc/nc_create_file.html" xlink:title="nc_create_file">
+<polygon fill="#d9534f" stroke="#d9534f" points="595.18,-186.27 510.16,-186.27 510.16,-162 595.18,-162 595.18,-186.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-170.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_create_file</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_create_file -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge32" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_create_file</title>
+<path fill="none" stroke="#00ffff" d="M349.38,-566.95C380.91,-569.13 423.77,-566.25 449.04,-540.13 496.81,-490.77 453.23,-294.02 485.04,-233.13 493.47,-217 508.25,-203.22 521.76,-193.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="523.46,-196.13 529.57,-187.47 519.4,-190.43 523.46,-196.13"/>
+</g>
+<!-- proc~nc_def_dim -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node23" class="node">
+<title>proc~nc_def_dim</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node23"><a xlink:href="../proc/nc_def_dim.html" xlink:title="nc_def_dim">
+<polygon fill="#d9534f" stroke="#d9534f" points="588.81,-106.27 516.54,-106.27 516.54,-82 588.81,-82 588.81,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_def_dim</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_def_dim -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge33" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_def_dim</title>
+<path fill="none" stroke="#00ffff" d="M349.23,-567.09C380.89,-569.41 424,-566.64 449.04,-540.13 508.36,-477.35 445.97,-230.16 485.04,-153.13 493.22,-137.01 507.84,-123.3 521.31,-113.17"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="523,-116.26 529.12,-107.62 518.94,-110.56 523,-116.26"/>
+</g>
+<!-- proc~nc_def_var_3d -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node24" class="node">
+<title>proc~nc_def_var_3d</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node24"><a xlink:href="../proc/nc_def_var_3d.html" xlink:title="nc_def_var_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="596.68,-594.27 508.66,-594.27 508.66,-570 596.68,-570 596.68,-594.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-578.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_def_var_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_def_var_3d -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge34" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_def_var_3d</title>
+<path fill="none" stroke="#00ffff" d="M349.35,-564.58C389.57,-568.07 452.08,-573.49 496.98,-577.39"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="496.51,-580.86 506.77,-578.24 497.11,-573.89 496.51,-580.86"/>
+</g>
+<!-- proc~nc_def_var_4d -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node25" class="node">
+<title>proc~nc_def_var_4d</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node25"><a xlink:href="../proc/nc_def_var_4d.html" xlink:title="nc_def_var_4d">
+<polygon fill="#d9534f" stroke="#d9534f" points="596.68,-552.27 508.66,-552.27 508.66,-528 596.68,-528 596.68,-552.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-536.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_def_var_4d</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_def_var_4d -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge35" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_def_var_4d</title>
+<path fill="none" stroke="#00ffff" d="M349.35,-557.69C389.57,-554.2 452.08,-548.78 496.98,-544.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="497.11,-548.38 506.77,-544.03 496.51,-541.41 497.11,-548.38"/>
+</g>
+<!-- proc~nc_enddef -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node26" class="node">
+<title>proc~nc_enddef</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node26"><a xlink:href="../proc/nc_enddef.html" xlink:title="nc_enddef">
+<polygon fill="#d9534f" stroke="#d9534f" points="586.18,-266.27 519.16,-266.27 519.16,-242 586.18,-242 586.18,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_enddef</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_enddef -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge36" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_enddef</title>
+<path fill="none" stroke="#00ffff" d="M349.15,-566.72C380.54,-568.77 423.33,-565.82 449.04,-540.13 524.42,-464.84 429.92,-394.31 485.04,-303.13 492.53,-290.75 504.45,-280.52 516.15,-272.67"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="517.9,-275.7 524.54,-267.44 514.2,-269.76 517.9,-275.7"/>
+</g>
+<!-- proc~nc_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node27" class="node">
+<title>proc~nc_put_att</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node27"><a xlink:href="../proc/nc_put_att.html" xlink:title="nc_put_att">
+<polygon fill="#d9534f" stroke="#d9534f" points="585.81,-420.27 519.54,-420.27 519.54,-396 585.81,-396 585.81,-420.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-404.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_put_att</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge37" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_put_att</title>
+<path fill="none" stroke="#00ffff" d="M349.34,-565.62C380,-566.85 421.7,-563.32 449.04,-540.13 488.59,-506.59 448.21,-465.65 485.04,-429.13 491.46,-422.77 499.79,-418.33 508.37,-415.24"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="509.22,-418.63 517.8,-412.42 507.22,-411.93 509.22,-418.63"/>
+</g>
+<!-- proc~nc_put_att_global -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node28" class="node">
+<title>proc~nc_put_att_global</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node28"><a xlink:href="../proc/nc_put_att_global.html" xlink:title="nc_put_att_global">
+<polygon fill="#d9534f" stroke="#d9534f" points="604.93,-378.27 500.41,-378.27 500.41,-354 604.93,-354 604.93,-378.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-362.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_put_att_global</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_put_att_global -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge38" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_put_att_global</title>
+<path fill="none" stroke="#00ffff" d="M349.24,-566.2C380.27,-567.84 422.5,-564.6 449.04,-540.13 500.41,-492.79 437.51,-438.33 485.04,-387.13 486.75,-385.29 488.62,-383.61 490.61,-382.08"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="492.08,-385.29 498.73,-377.04 488.39,-379.34 492.08,-385.29"/>
+</g>
+<!-- proc~nc_put_att_global_int -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node29" class="node">
+<title>proc~nc_put_att_global_int</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node29"><a xlink:href="../proc/nc_put_att_global_int.html" xlink:title="nc_put_att_global_int">
+<polygon fill="#d9534f" stroke="#d9534f" points="614.31,-336.27 491.04,-336.27 491.04,-312 614.31,-312 614.31,-336.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-320.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_put_att_global_int</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_put_att_global_int -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge39" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_put_att_global_int</title>
+<path fill="none" stroke="#00ffff" d="M349.25,-566.52C380.49,-568.4 423.01,-565.32 449.04,-540.13 512.38,-478.85 426.66,-411.16 485.04,-345.13 485.4,-344.73 485.77,-344.33 486.15,-343.93"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="488.27,-346.71 493.85,-337.71 483.87,-341.27 488.27,-346.71"/>
+</g>
+<!-- proc~nc_put_att_real -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node30" class="node">
+<title>proc~nc_put_att_real</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node30"><a xlink:href="../proc/nc_put_att_real.html" xlink:title="nc_put_att_real">
+<polygon fill="#d9534f" stroke="#d9534f" points="598.56,-504.27 506.79,-504.27 506.79,-480 598.56,-480 598.56,-504.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-488.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_put_att_real</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_put_att_real -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge40" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_put_att_real</title>
+<path fill="none" stroke="#00ffff" d="M349.37,-559.15C377.79,-556.77 416.61,-551.56 449.04,-540.13 466.51,-533.98 468.41,-527.3 485.04,-519.13 492.2,-515.62 499.93,-512.18 507.51,-508.99"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="508.72,-512.28 516.65,-505.25 506.07,-505.8 508.72,-512.28"/>
+</g>
+<!-- proc~nc_put_att_real_r4 -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node31" class="node">
+<title>proc~nc_put_att_real_r4</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node31"><a xlink:href="../proc/nc_put_att_real_r4.html" xlink:title="nc_put_att_real_r4">
+<polygon fill="#d9534f" stroke="#d9534f" points="606.81,-462.27 498.54,-462.27 498.54,-438 606.81,-438 606.81,-462.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-446.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_put_att_real_r4</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~nc_put_att_real_r4 -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge41" class="edge">
+<title>proc~open_stream&#45;&gt;proc~nc_put_att_real_r4</title>
+<path fill="none" stroke="#00ffff" d="M349.25,-564.34C379.27,-564.74 420.15,-560.74 449.04,-540.13 477.2,-520.04 458.53,-493.35 485.04,-471.13 486.16,-470.19 487.33,-469.29 488.53,-468.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="490.24,-471.49 497.05,-463.37 486.66,-465.47 490.24,-471.49"/>
+</g>
+<!-- proc~rdb_def_var_1d -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node35" class="node">
+<title>proc~rdb_def_var_1d</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node35"><a xlink:href="../proc/rdb_def_var_1d.html" xlink:title="rdb_def_var_1d">
+<polygon fill="#d9534f" stroke="#d9534f" points="599.31,-636.27 506.04,-636.27 506.04,-612 599.31,-612 599.31,-636.27"/>
+<text xml:space="preserve" text-anchor="middle" x="552.67" y="-620.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_def_var_1d</text>
+</a>
+</g>
+</g>
+<!-- proc~open_stream&#45;&gt;proc~rdb_def_var_1d -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge42" class="edge">
+<title>proc~open_stream&#45;&gt;proc~rdb_def_var_1d</title>
+<path fill="none" stroke="#00ffff" d="M349.35,-571.47C388.91,-581.77 450.05,-597.68 494.77,-609.32"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="493.74,-612.67 504.3,-611.8 495.5,-605.9 493.74,-612.67"/>
+</g>
+<!-- proc~nc_close -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node56" class="node">
+<title>proc~nc_close</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node56"><a xlink:href="../proc/nc_close.html" xlink:title="nc_close">
+<polygon fill="#d9534f" stroke="#d9534f" points="797.58,-24.27 740.31,-24.27 740.31,0 797.58,0 797.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_close</text>
+</a>
+</g>
+</g>
+<!-- proc~diag_io_ok&#45;&gt;proc~nc_close -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge43" class="edge">
+<title>proc~diag_io_ok&#45;&gt;proc~nc_close</title>
+<path fill="none" stroke="#ff3f00" d="M586.69,-29.05C624.94,-25.48 687.91,-19.61 728.65,-15.8"/>
+<polygon fill="#ff3f00" stroke="#ff3f00" points="728.88,-19.3 738.51,-14.88 728.23,-12.33 728.88,-19.3"/>
+</g>
+<!-- proc~diag_xtype_from_name&#45;&gt;warning -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge44" class="edge">
+<title>proc~diag_xtype_from_name&#45;&gt;warning</title>
+<path fill="none" stroke="#ff7f00" d="M570.49,-689.77C607.8,-717.81 697.75,-785.39 742.2,-818.79"/>
+<polygon fill="#ff7f00" stroke="#ff7f00" points="739.9,-821.44 750,-824.65 744.11,-815.85 739.9,-821.44"/>
+</g>
+<!-- error -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node40" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="1583.5,-975.27 1529.5,-975.27 1529.5,-951 1583.5,-951 1583.5,-975.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1556.5" y="-959.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~fail&#45;&gt;error -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge45" class="edge">
+<title>proc~fail&#45;&gt;error</title>
+<path fill="none" stroke="#ffbf00" d="M1363.92,-816.61C1400.05,-844.24 1487.03,-910.77 1530.25,-943.82"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1528,-946.5 1538.07,-949.8 1532.25,-940.94 1528,-946.5"/>
+</g>
+<!-- proc~error_ring_push -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node54" class="node">
+<title>proc~error_ring_push</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node54"><a xlink:href="../proc/error_ring_push.html" xlink:title="error_ring_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="1603.89,-873.27 1509.12,-873.27 1509.12,-849 1603.89,-849 1603.89,-873.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1556.5" y="-857.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error_ring_push</text>
+</a>
+</g>
+</g>
+<!-- proc~fail&#45;&gt;proc~error_ring_push -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge46" class="edge">
+<title>proc~fail&#45;&gt;proc~error_ring_push</title>
+<path fill="none" stroke="#ffbf00" d="M1373.94,-811.35C1405.17,-819.92 1458.1,-834.43 1498.79,-845.58"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1497.61,-848.89 1508.18,-848.16 1499.46,-842.14 1497.61,-848.89"/>
+</g>
+<!-- proc~canonical_diag_gate_hint -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node47" class="node">
+<title>proc~canonical_diag_gate_hint</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node47"><a xlink:href="../proc/canonical_diag_gate_hint.html" xlink:title="canonical_diag_gate_hint">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1137.6,-1001.27 991.08,-1001.27 991.08,-977 1137.6,-977 1137.6,-1001.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-985.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">canonical_diag_gate_hint</text>
+</a>
+</g>
+</g>
+<!-- proc~gate_clause&#45;&gt;proc~canonical_diag_gate_hint -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge47" class="edge">
+<title>proc~gate_clause&#45;&gt;proc~canonical_diag_gate_hint</title>
+<path fill="none" stroke="#ffff00" d="M806.86,-1079.94C829.89,-1078.26 859.3,-1073.15 881.58,-1059.13 904.45,-1044.74 894.4,-1024.03 917.58,-1010.13 935.98,-999.1 957.98,-993.05 979.24,-989.89"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="979.62,-993.37 989.11,-988.65 978.75,-986.42 979.62,-993.37"/>
+</g>
+<!-- nf90_create -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node41" class="node">
+<title>nf90_create</title>
+<polygon fill="#777777" stroke="#777777" points="806.2,-146.27 731.68,-146.27 731.68,-122 806.2,-122 806.2,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_create</text>
+</g>
+<!-- proc~nc_create_file&#45;&gt;nf90_create -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge48" class="edge">
+<title>proc~nc_create_file&#45;&gt;nf90_create</title>
+<path fill="none" stroke="#7fff00" d="M595.5,-166.33C631.26,-159.65 682.72,-150.05 720.11,-143.07"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="720.55,-146.54 729.74,-141.27 719.27,-139.66 720.55,-146.54"/>
+</g>
+<!-- proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node55" class="node">
+<title>proc~nc_check</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node55"><a xlink:href="../proc/nc_check.html" xlink:title="nc_check">
+<polygon fill="#d9534f" stroke="#d9534f" points="1094.85,-380.27 1033.83,-380.27 1033.83,-356 1094.85,-356 1094.85,-380.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-364.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nc_check</text>
+</a>
+</g>
+</g>
+<!-- proc~nc_create_file&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge49" class="edge">
+<title>proc~nc_create_file&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#7fff00" d="M595.66,-167.62C660.18,-159.54 786.23,-151.45 881.58,-193.13 958.21,-226.64 1021.64,-307.52 1048.94,-346.46"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1045.97,-348.32 1054.51,-354.59 1051.74,-344.36 1045.97,-348.32"/>
+</g>
+<!-- nf90_def_dim -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node42" class="node">
+<title>nf90_def_dim</title>
+<polygon fill="#777777" stroke="#777777" points="810.7,-66.27 727.18,-66.27 727.18,-42 810.7,-42 810.7,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_dim</text>
+</g>
+<!-- proc~nc_def_dim&#45;&gt;nf90_def_dim -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge50" class="edge">
+<title>proc~nc_def_dim&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#3fff00" d="M589.06,-87.53C623.57,-81.09 676.46,-71.21 715.8,-63.87"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="716.34,-67.33 725.53,-62.05 715.06,-60.45 716.34,-67.33"/>
+</g>
+<!-- proc~nc_def_dim&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge51" class="edge">
+<title>proc~nc_def_dim&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#3fff00" d="M589.16,-86.78C652.41,-75.62 786.87,-60.81 881.58,-113.13 977.14,-165.93 1034.62,-292.8 1054.96,-345.05"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="1051.59,-346.03 1058.41,-354.15 1058.14,-343.56 1051.59,-346.03"/>
+</g>
+<!-- nf90_def_var -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node43" class="node">
+<title>nf90_def_var</title>
+<polygon fill="#777777" stroke="#777777" points="809.2,-576.27 728.68,-576.27 728.68,-552 809.2,-552 809.2,-576.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-560.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_var</text>
+</g>
+<!-- proc~nc_def_var_3d&#45;&gt;nf90_def_var -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge52" class="edge">
+<title>proc~nc_def_var_3d&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#00ff00" d="M597.04,-578.49C631.68,-575.58 680.32,-571.5 716.86,-568.43"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="717.08,-571.92 726.75,-567.6 716.5,-564.94 717.08,-571.92"/>
+</g>
+<!-- nf90_def_var_deflate -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node44" class="node">
+<title>nf90_def_var_deflate</title>
+<polygon fill="#777777" stroke="#777777" points="830.58,-618.27 707.31,-618.27 707.31,-594 830.58,-594 830.58,-618.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-602.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_var_deflate</text>
+</g>
+<!-- proc~nc_def_var_3d&#45;&gt;nf90_def_var_deflate -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge53" class="edge">
+<title>proc~nc_def_var_3d&#45;&gt;nf90_def_var_deflate</title>
+<path fill="none" stroke="#00ff00" d="M597.04,-586.99C625.37,-590.17 663.05,-594.39 695.83,-598.06"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="695.36,-601.53 705.69,-599.16 696.14,-594.57 695.36,-601.53"/>
+</g>
+<!-- proc~nc_def_var_3d&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge54" class="edge">
+<title>proc~nc_def_var_3d&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#00ff00" d="M597.02,-593.83C604.92,-596.51 612.98,-599.62 620.31,-603.13 637.65,-611.44 637.91,-621.56 656.31,-627.13 752.13,-656.15 792.75,-673.32 881.58,-627.13 979.91,-576.01 1036.14,-444.62 1055.56,-391.22"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1058.81,-392.53 1058.83,-381.94 1052.2,-390.2 1058.81,-392.53"/>
+</g>
+<!-- proc~nc_def_var_4d&#45;&gt;nf90_def_var -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge55" class="edge">
+<title>proc~nc_def_var_4d&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#00ff3f" d="M597.04,-544.99C631.68,-548.87 680.32,-554.32 716.86,-558.41"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="716.43,-561.89 726.76,-559.52 717.21,-554.93 716.43,-561.89"/>
+</g>
+<!-- proc~nc_def_var_4d&#45;&gt;nf90_def_var_deflate -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge56" class="edge">
+<title>proc~nc_def_var_4d&#45;&gt;nf90_def_var_deflate</title>
+<path fill="none" stroke="#00ff3f" d="M597.02,-551.83C604.92,-554.51 612.98,-557.62 620.31,-561.13 637.65,-569.44 638.5,-577.88 656.31,-585.13 668.72,-590.19 682.41,-594.05 695.83,-596.98"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="695.02,-600.38 705.52,-598.93 696.4,-593.52 695.02,-600.38"/>
+</g>
+<!-- proc~nc_def_var_4d&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge57" class="edge">
+<title>proc~nc_def_var_4d&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#00ff3f" d="M597.06,-538.41C661.25,-534.65 784.41,-522.72 881.58,-485.13 943.7,-461.11 1007.05,-414.16 1040.06,-387.62"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1042.21,-390.39 1047.75,-381.36 1037.79,-384.96 1042.21,-390.39"/>
+</g>
+<!-- nf90_enddef -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node45" class="node">
+<title>nf90_enddef</title>
+<polygon fill="#777777" stroke="#777777" points="808.08,-226.27 729.81,-226.27 729.81,-202 808.08,-202 808.08,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_enddef</text>
+</g>
+<!-- proc~nc_enddef&#45;&gt;nf90_enddef -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge58" class="edge">
+<title>proc~nc_enddef&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#00ff7f" d="M586.22,-248.06C621.35,-241.5 677.73,-230.98 718.38,-223.39"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="718.98,-226.84 728.17,-221.56 717.69,-219.96 718.98,-226.84"/>
+</g>
+<!-- proc~nc_enddef&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge59" class="edge">
+<title>proc~nc_enddef&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#00ff7f" d="M586.28,-261.17C645.25,-273.92 773.55,-301.79 881.58,-326.13 930.11,-337.07 985.84,-350 1022.66,-358.6"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="1021.44,-361.91 1031.98,-360.78 1023.04,-355.09 1021.44,-361.91"/>
+</g>
+<!-- nf90_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node46" class="node">
+<title>nf90_put_att</title>
+<polygon fill="#777777" stroke="#777777" points="807.7,-420.27 730.18,-420.27 730.18,-396 807.7,-396 807.7,-420.27"/>
+<text xml:space="preserve" text-anchor="middle" x="768.94" y="-404.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_att</text>
+</g>
+<!-- proc~nc_put_att&#45;&gt;nf90_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge60" class="edge">
+<title>proc~nc_put_att&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#00ffbf" d="M586.22,-408.13C621.46,-408.13 678.07,-408.13 718.75,-408.13"/>
+<polygon fill="#00ffbf" stroke="#00ffbf" points="718.51,-411.64 728.51,-408.14 718.51,-404.64 718.51,-411.64"/>
+</g>
+<!-- proc~nc_put_att&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge61" class="edge">
+<title>proc~nc_put_att&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#00ffbf" d="M586.28,-400.12C606.35,-395.52 632.67,-390.09 656.31,-387.13 789.41,-370.51 948.63,-368.09 1022.26,-367.95"/>
+<polygon fill="#00ffbf" stroke="#00ffbf" points="1021.82,-371.45 1031.82,-367.95 1021.82,-364.45 1021.82,-371.45"/>
+</g>
+<!-- proc~nc_put_att_global&#45;&gt;nf90_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge62" class="edge">
+<title>proc~nc_put_att_global&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#00ffff" d="M605.27,-376.25C639.76,-383.01 684.86,-391.85 718.83,-398.51"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="717.92,-401.9 728.4,-400.38 719.26,-395.03 717.92,-401.9"/>
+</g>
+<!-- proc~nc_put_att_global&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge63" class="edge">
+<title>proc~nc_put_att_global&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#00ffff" d="M605.26,-358.92C621.55,-356.95 639.65,-355.11 656.31,-354.13 756.26,-348.31 781.53,-350.29 881.58,-354.13 929.95,-356 985.4,-360.63 1022.21,-364.06"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1021.68,-367.53 1031.96,-364.98 1022.34,-360.56 1021.68,-367.53"/>
+</g>
+<!-- proc~nc_put_att_global_int&#45;&gt;nf90_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge64" class="edge">
+<title>proc~nc_put_att_global_int&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#00bfff" d="M595.83,-336.73C604,-339.37 612.46,-342.23 620.31,-345.13 658.37,-359.21 700.9,-377.66 730.5,-390.95"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="728.85,-394.05 739.41,-394.97 731.73,-387.67 728.85,-394.05"/>
+</g>
+<!-- proc~nc_put_att_global_int&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge65" class="edge">
+<title>proc~nc_put_att_global_int&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#00bfff" d="M614.79,-327.26C680.71,-330.85 788.7,-337.4 881.58,-346.13 929.98,-350.68 985.43,-357.65 1022.22,-362.52"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="1021.61,-365.97 1031.98,-363.82 1022.53,-359.03 1021.61,-365.97"/>
+</g>
+<!-- proc~nc_put_att_real&#45;&gt;nf90_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge66" class="edge">
+<title>proc~nc_put_att_real&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#007fff" d="M595.83,-479.54C604,-476.9 612.46,-474.04 620.31,-471.13 658.37,-457.06 700.9,-438.61 730.5,-425.32"/>
+<polygon fill="#007fff" stroke="#007fff" points="731.73,-428.6 739.41,-421.3 728.85,-422.22 731.73,-428.6"/>
+</g>
+<!-- proc~nc_put_att_real&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge67" class="edge">
+<title>proc~nc_put_att_real&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#007fff" d="M598.86,-491.52C662.95,-489.63 783.37,-482.23 881.58,-454.13 937.63,-438.1 997.91,-406.38 1033.04,-386.27"/>
+<polygon fill="#007fff" stroke="#007fff" points="1034.48,-389.48 1041.37,-381.44 1030.97,-383.43 1034.48,-389.48"/>
+</g>
+<!-- proc~nc_put_att_real_r4&#45;&gt;nf90_put_att -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge68" class="edge">
+<title>proc~nc_put_att_real_r4&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#003fff" d="M607.19,-439.64C641.49,-432.92 685.67,-424.26 719.03,-417.72"/>
+<polygon fill="#003fff" stroke="#003fff" points="719.28,-421.24 728.42,-415.88 717.93,-414.37 719.28,-421.24"/>
+</g>
+<!-- proc~nc_put_att_real_r4&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge69" class="edge">
+<title>proc~nc_put_att_real_r4&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#003fff" d="M607.03,-450.94C672.38,-450.97 786.14,-447.87 881.58,-429.13 931.6,-419.31 986.83,-399.41 1023.13,-385"/>
+<polygon fill="#003fff" stroke="#003fff" points="1024.38,-388.27 1032.35,-381.29 1021.77,-381.78 1024.38,-388.27"/>
+</g>
+<!-- proc~parse_one_spec_token -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node58" class="node">
+<title>proc~parse_one_spec_token</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node58"><a xlink:href="../proc/parse_one_spec_token.html" xlink:title="parse_one_spec_token">
+<polygon fill="#d9534f" stroke="#d9534f" points="1130.47,-1240.27 998.2,-1240.27 998.2,-1216 1130.47,-1216 1130.47,-1240.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-1224.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_one_spec_token</text>
+</a>
+</g>
+</g>
+<!-- proc~parse_diag_spec&#45;&gt;proc~parse_one_spec_token -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge70" class="edge">
+<title>proc~parse_diag_spec&#45;&gt;proc~parse_one_spec_token</title>
+<path fill="none" stroke="#3f00ff" d="M819.38,-1209.84C865.1,-1213.27 933.76,-1218.42 986.61,-1222.38"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="986.23,-1225.86 996.46,-1223.12 986.75,-1218.88 986.23,-1225.86"/>
+</g>
+<!-- proc~rdb_def_var_1d&#45;&gt;nf90_def_var -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge71" class="edge">
+<title>proc~rdb_def_var_1d&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#bf00ff" d="M597.04,-611.56C604.87,-608.99 612.89,-606.14 620.31,-603.13 636.89,-596.43 639.36,-590.84 656.31,-585.13 675.67,-578.62 697.64,-573.93 716.94,-570.67"/>
+<polygon fill="#bf00ff" stroke="#bf00ff" points="717.44,-574.13 726.76,-569.1 716.34,-567.22 717.44,-574.13"/>
+</g>
+<!-- proc~rdb_def_var_1d&#45;&gt;nf90_def_var_deflate -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge72" class="edge">
+<title>proc~rdb_def_var_1d&#45;&gt;nf90_def_var_deflate</title>
+<path fill="none" stroke="#bf00ff" d="M599.64,-620.27C627.57,-617.93 663.84,-614.88 695.55,-612.22"/>
+<polygon fill="#bf00ff" stroke="#bf00ff" points="695.82,-615.71 705.49,-611.38 695.24,-608.73 695.82,-615.71"/>
+</g>
+<!-- proc~rdb_def_var_1d&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge73" class="edge">
+<title>proc~rdb_def_var_1d&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#bf00ff" d="M581.27,-636.59C640.48,-661.33 782.39,-709.73 881.58,-655.13 987.22,-596.99 1040.06,-448.66 1057.05,-391.28"/>
+<polygon fill="#bf00ff" stroke="#bf00ff" points="1060.34,-392.52 1059.72,-381.94 1053.61,-390.59 1060.34,-392.52"/>
+</g>
+<!-- proc~cice_scheme_active -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node49" class="node">
+<title>proc~cice_scheme_active</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node49"><a xlink:href="../proc/cice_scheme_active.html" xlink:title="cice_scheme_active">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1123.35,-1146.27 1005.33,-1146.27 1005.33,-1122 1123.35,-1122 1123.35,-1146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-1130.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cice_scheme_active</text>
+</a>
+</g>
+</g>
+<!-- proc~register_default_diags&#45;&gt;proc~cice_scheme_active -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge74" class="edge">
+<title>proc~register_default_diags&#45;&gt;proc~cice_scheme_active</title>
+<path fill="none" stroke="#ff00ff" d="M833.61,-1154.49C880.88,-1150.3 945.31,-1144.59 993.91,-1140.29"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="994.12,-1143.78 1003.77,-1139.41 993.5,-1136.81 994.12,-1143.78"/>
+</g>
+<!-- proc~register_one_canonical -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node59" class="node">
+<title>proc~register_one_canonical</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node59"><a xlink:href="../proc/register_one_canonical.html" xlink:title="register_one_canonical">
+<polygon fill="#d9534f" stroke="#d9534f" points="1131.6,-1188.27 997.08,-1188.27 997.08,-1164 1131.6,-1164 1131.6,-1188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-1172.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">register_one_canonical</text>
+</a>
+</g>
+</g>
+<!-- proc~register_default_diags&#45;&gt;proc~register_one_canonical -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge75" class="edge">
+<title>proc~register_default_diags&#45;&gt;proc~register_one_canonical</title>
+<path fill="none" stroke="#ff00ff" d="M833.61,-1163.61C878.14,-1166.04 937.89,-1169.29 985.29,-1171.88"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="985.06,-1175.37 995.24,-1172.42 985.44,-1168.38 985.06,-1175.37"/>
+</g>
+<!-- proc~spec_requested -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node60" class="node">
+<title>proc~spec_requested</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node60"><a xlink:href="../proc/spec_requested.html" xlink:title="spec_requested">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1111.72,-1104.27 1016.95,-1104.27 1016.95,-1080 1111.72,-1080 1111.72,-1104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-1088.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">spec_requested</text>
+</a>
+</g>
+</g>
+<!-- proc~register_default_diags&#45;&gt;proc~spec_requested -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge76" class="edge">
+<title>proc~register_default_diags&#45;&gt;proc~spec_requested</title>
+<path fill="none" stroke="#ff00ff" d="M833.54,-1148.78C849.51,-1145 866.42,-1140.16 881.58,-1134.13 898.79,-1127.29 900.09,-1119.24 917.58,-1113.13 945.57,-1103.37 978.1,-1098.15 1005.32,-1095.35"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="1005.5,-1098.85 1015.13,-1094.43 1004.85,-1091.88 1005.5,-1098.85"/>
+</g>
+<!-- proc~register_derived&#45;&gt;error -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge77" class="edge">
+<title>proc~register_derived&#45;&gt;error</title>
+<path fill="none" stroke="#ff00bf" d="M1113.68,-1024.43C1211.24,-1010.89 1429.86,-980.57 1517.8,-968.37"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1518.15,-971.85 1527.58,-967.01 1517.19,-964.92 1518.15,-971.85"/>
+</g>
+<!-- proc~catalog_name_list -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node48" class="node">
+<title>proc~catalog_name_list</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node48"><a xlink:href="../proc/catalog_name_list.html" xlink:title="catalog_name_list">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1400.37,-1073.27 1292.85,-1073.27 1292.85,-1049 1400.37,-1049 1400.37,-1073.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-1057.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">catalog_name_list</text>
+</a>
+</g>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~catalog_name_list -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge78" class="edge">
+<title>proc~register_derived&#45;&gt;proc~catalog_name_list</title>
+<path fill="none" stroke="#ff00bf" d="M1113.52,-1036.29C1159.94,-1041.26 1230.45,-1048.81 1281.57,-1054.28"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1281,-1057.74 1291.32,-1055.32 1281.74,-1050.78 1281,-1057.74"/>
+</g>
+<!-- proc~coord_remap_proc -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node50" class="node">
+<title>proc~coord_remap_proc</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node50"><a xlink:href="../proc/coord_remap_proc.html" xlink:title="coord_remap_proc">
+<polygon fill="#d9534f" stroke="#d9534f" points="1401.87,-1157.27 1291.35,-1157.27 1291.35,-1133 1401.87,-1133 1401.87,-1157.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-1141.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">coord_remap_proc</text>
+</a>
+</g>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~coord_remap_proc -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge79" class="edge">
+<title>proc~register_derived&#45;&gt;proc~coord_remap_proc</title>
+<path fill="none" stroke="#ff00bf" d="M1113.61,-1035.79C1143.91,-1040.68 1182.5,-1050.68 1211.1,-1071.13 1234.26,-1087.7 1223.47,-1108.24 1247.1,-1124.13 1256.89,-1130.72 1268.35,-1135.29 1279.94,-1138.45"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1279.02,-1141.83 1289.55,-1140.73 1280.63,-1135.02 1279.02,-1141.83"/>
+</g>
+<!-- proc~derived_requires_fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node51" class="node">
+<title>proc~derived_requires_fail</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node51"><a xlink:href="../proc/derived_requires_fail.html" xlink:title="derived_requires_fail">
+<polygon fill="#d9534f" stroke="#d9534f" points="1407.49,-955.27 1285.72,-955.27 1285.72,-931 1407.49,-931 1407.49,-955.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-939.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">derived_requires_fail</text>
+</a>
+</g>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~derived_requires_fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge80" class="edge">
+<title>proc~register_derived&#45;&gt;proc~derived_requires_fail</title>
+<path fill="none" stroke="#ff00bf" d="M1113.58,-1032.46C1143.32,-1031.33 1181.32,-1026.28 1211.1,-1010.13 1232.42,-998.58 1226.48,-981.9 1247.1,-969.13 1255.51,-963.93 1264.96,-959.75 1274.57,-956.41"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1275.53,-959.78 1284.02,-953.44 1273.43,-953.1 1275.53,-959.78"/>
+</g>
+<!-- proc~diag_mask_vanished_is_on -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node52" class="node">
+<title>proc~diag_mask_vanished_is_on</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node52"><a xlink:href="../proc/diag_mask_vanished_is_on.html" xlink:title="diag_mask_vanished_is_on">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1423.62,-913.27 1269.6,-913.27 1269.6,-889 1423.62,-889 1423.62,-913.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-897.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_mask_vanished_is_on</text>
+</a>
+</g>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~diag_mask_vanished_is_on -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge81" class="edge">
+<title>proc~register_derived&#45;&gt;proc~diag_mask_vanished_is_on</title>
+<path fill="none" stroke="#ff00bf" d="M1113.67,-1035.73C1144.56,-1036.09 1183.79,-1031.45 1211.1,-1010.13 1244.41,-984.13 1214.68,-949.24 1247.1,-922.13 1250.8,-919.04 1254.84,-916.37 1259.11,-914.07"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1260.43,-917.32 1268.06,-909.97 1257.52,-910.96 1260.43,-917.32"/>
+</g>
+<!-- proc~ensure_catalog_initialised -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node53" class="node">
+<title>proc~ensure_catalog_initialised</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node53"><a xlink:href="../proc/ensure_catalog_initialised.html" xlink:title="ensure_catalog_initialised">
+<polygon fill="#d9534f" stroke="#d9534f" points="1630.89,-1055.27 1482.12,-1055.27 1482.12,-1031 1630.89,-1031 1630.89,-1055.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1556.5" y="-1039.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ensure_catalog_initialised</text>
+</a>
+</g>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~ensure_catalog_initialised -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge82" class="edge">
+<title>proc~register_derived&#45;&gt;proc~ensure_catalog_initialised</title>
+<path fill="none" stroke="#ff00bf" d="M1113.43,-1032.21C1185.66,-1033.85 1326.47,-1037.08 1446.12,-1040.13 1453.93,-1040.33 1462.05,-1040.55 1470.19,-1040.76"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1470.06,-1044.26 1480.15,-1041.03 1470.25,-1037.26 1470.06,-1044.26"/>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~error_ring_push -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge83" class="edge">
+<title>proc~register_derived&#45;&gt;proc~error_ring_push</title>
+<path fill="none" stroke="#ff00bf" d="M1113.5,-1036.74C1144.91,-1037.67 1184.81,-1033.28 1211.1,-1010.13 1256.1,-970.52 1200.52,-917.88 1247.1,-880.13 1317.77,-822.86 1430.12,-833.12 1497.94,-846.58"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1496.85,-849.93 1507.35,-848.54 1498.27,-843.08 1496.85,-849.93"/>
+</g>
+<!-- proc~ocean_diag_register -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node57" class="node">
+<title>proc~ocean_diag_register</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node57"><a xlink:href="../proc/ocean_diag_register.html" xlink:title="ocean_diag_t%ocean_diag_register">
+<polygon fill="#d9534f" stroke="#d9534f" points="1446.12,-1115.27 1247.1,-1115.27 1247.1,-1091 1446.12,-1091 1446.12,-1115.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-1099.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_diag_t%ocean_diag_register</text>
+</a>
+</g>
+</g>
+<!-- proc~register_derived&#45;&gt;proc~ocean_diag_register -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge84" class="edge">
+<title>proc~register_derived&#45;&gt;proc~ocean_diag_register</title>
+<path fill="none" stroke="#ff00bf" d="M1112.7,-1043.76C1141.26,-1051.47 1178.34,-1061.64 1211.1,-1071.13 1227.17,-1075.79 1230.9,-1077.94 1247.1,-1082.13 1254.96,-1084.17 1263.2,-1086.15 1271.44,-1088.04"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="1270.62,-1091.45 1281.14,-1090.22 1272.15,-1084.62 1270.62,-1091.45"/>
+</g>
+<!-- proc~catalog_name_list&#45;&gt;proc~ensure_catalog_initialised -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge85" class="edge">
+<title>proc~catalog_name_list&#45;&gt;proc~ensure_catalog_initialised</title>
+<path fill="none" stroke="#00ff48" d="M1400.61,-1056.55C1421.8,-1054.71 1446.75,-1052.55 1470.36,-1050.51"/>
+<polygon fill="#00ff48" stroke="#00ff48" points="1470.65,-1054 1480.31,-1049.65 1470.05,-1047.02 1470.65,-1054"/>
+</g>
+<!-- proc~derived_requires_fail&#45;&gt;error -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge86" class="edge">
+<title>proc~derived_requires_fail&#45;&gt;error</title>
+<path fill="none" stroke="#00daff" d="M1407.74,-948.92C1443.36,-952.35 1487.39,-956.58 1518.08,-959.53"/>
+<polygon fill="#00daff" stroke="#00daff" points="1517.34,-962.98 1527.63,-960.45 1518.01,-956.01 1517.34,-962.98"/>
+</g>
+<!-- proc~derived_requires_fail&#45;&gt;proc~error_ring_push -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge87" class="edge">
+<title>proc~derived_requires_fail&#45;&gt;proc~error_ring_push</title>
+<path fill="none" stroke="#00daff" d="M1407.82,-933.29C1420.66,-930.36 1434.01,-926.69 1446.12,-922.13 1475.29,-911.18 1506.08,-893.37 1527.53,-879.82"/>
+<polygon fill="#00daff" stroke="#00daff" points="1529.19,-882.92 1535.71,-874.56 1525.4,-877.03 1529.19,-882.92"/>
+</g>
+<!-- proc~nc_check&#45;&gt;proc~fail -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge89" class="edge">
+<title>proc~nc_check&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#4800ff" d="M1073.43,-380.71C1112.42,-441.38 1281.25,-704.01 1331.47,-782.13"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="1328.32,-783.71 1336.67,-790.23 1334.21,-779.93 1328.32,-783.71"/>
+</g>
+<!-- nf90_strerror -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node62" class="node">
+<title>nf90_strerror</title>
+<polygon fill="#777777" stroke="#777777" points="1386.49,-380.27 1306.72,-380.27 1306.72,-356 1386.49,-356 1386.49,-380.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-364.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_strerror</text>
+</g>
+<!-- proc~nc_check&#45;&gt;nf90_strerror -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge88" class="edge">
+<title>proc~nc_check&#45;&gt;nf90_strerror</title>
+<path fill="none" stroke="#4800ff" d="M1095.33,-368.13C1143.03,-368.13 1236.7,-368.13 1294.94,-368.13"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="1294.93,-371.64 1304.93,-368.14 1294.93,-364.64 1294.93,-371.64"/>
+</g>
+<!-- proc~nc_close&#45;&gt;proc~nc_check -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge91" class="edge">
+<title>proc~nc_close&#45;&gt;proc~nc_check</title>
+<path fill="none" stroke="#9100ff" d="M797.78,-10.97C822.08,-11.33 857.2,-15.36 881.58,-33.13 992.12,-113.7 1042.66,-282.59 1058.02,-344.63"/>
+<polygon fill="#9100ff" stroke="#9100ff" points="1054.55,-345.17 1060.27,-354.08 1061.35,-343.54 1054.55,-345.17"/>
+</g>
+<!-- nf90_close -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node61" class="node">
+<title>nf90_close</title>
+<polygon fill="#777777" stroke="#777777" points="1098.6,-24.27 1030.08,-24.27 1030.08,0 1098.6,0 1098.6,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.34" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_close</text>
+</g>
+<!-- proc~nc_close&#45;&gt;nf90_close -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge90" class="edge">
+<title>proc~nc_close&#45;&gt;nf90_close</title>
+<path fill="none" stroke="#9100ff" d="M798.08,-12.13C849.14,-12.13 957.47,-12.13 1018.72,-12.13"/>
+<polygon fill="#9100ff" stroke="#9100ff" points="1018.43,-15.64 1028.43,-12.14 1018.43,-8.64 1018.43,-15.64"/>
+</g>
+<!-- proc~reset_accumulator -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node65" class="node">
+<title>proc~reset_accumulator</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node65"><a xlink:href="../proc/reset_accumulator.html" xlink:title="reset_accumulator">
+<polygon fill="#d9534f" stroke="#d9534f" points="1611.76,-1115.27 1501.24,-1115.27 1501.24,-1091 1611.76,-1091 1611.76,-1115.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1556.5" y="-1099.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reset_accumulator</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_diag_register&#45;&gt;proc~reset_accumulator -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge92" class="edge">
+<title>proc~ocean_diag_register&#45;&gt;proc~reset_accumulator</title>
+<path fill="none" stroke="#da00ff" d="M1446.38,-1103.13C1461.03,-1103.13 1475.82,-1103.13 1489.58,-1103.13"/>
+<polygon fill="#da00ff" stroke="#da00ff" points="1489.35,-1106.64 1499.35,-1103.14 1489.35,-1099.64 1489.35,-1106.64"/>
+</g>
+<!-- proc~parse_one_spec_token&#45;&gt;error -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge93" class="edge">
+<title>proc~parse_one_spec_token&#45;&gt;error</title>
+<path fill="none" stroke="#ff00da" d="M1130.61,-1233.97C1226.91,-1241.09 1400.61,-1247.73 1446.12,-1208.13 1509.64,-1152.87 1438.66,-1094.25 1482.12,-1022.13 1492.09,-1005.6 1508.48,-991.76 1523.25,-981.65"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1524.88,-984.76 1531.36,-976.38 1521.07,-978.89 1524.88,-984.76"/>
+</g>
+<!-- proc~lower_ascii -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node63" class="node">
+<title>proc~lower_ascii</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node63"><a xlink:href="../proc/lower_ascii.html" xlink:title="lower_ascii">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1381.62,-1321.27 1311.6,-1321.27 1311.6,-1297 1381.62,-1297 1381.62,-1321.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-1305.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">lower_ascii</text>
+</a>
+</g>
+</g>
+<!-- proc~parse_one_spec_token&#45;&gt;proc~lower_ascii -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge94" class="edge">
+<title>proc~parse_one_spec_token&#45;&gt;proc~lower_ascii</title>
+<path fill="none" stroke="#ff00da" d="M1099.51,-1240.65C1135.79,-1253.65 1194.98,-1274.02 1247.1,-1288.13 1264.24,-1292.78 1283.29,-1297.04 1300.03,-1300.5"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1299.22,-1303.9 1309.71,-1302.45 1300.61,-1297.04 1299.22,-1303.9"/>
+</g>
+<!-- proc~parse_cadence_attr -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node64" class="node">
+<title>proc~parse_cadence_attr</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node64"><a xlink:href="../proc/parse_cadence_attr.html" xlink:title="parse_cadence_attr">
+<polygon fill="#d9534f" stroke="#d9534f" points="1404.87,-1279.27 1288.35,-1279.27 1288.35,-1255 1404.87,-1255 1404.87,-1279.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-1263.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_cadence_attr</text>
+</a>
+</g>
+</g>
+<!-- proc~parse_one_spec_token&#45;&gt;proc~parse_cadence_attr -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge95" class="edge">
+<title>proc~parse_one_spec_token&#45;&gt;proc~parse_cadence_attr</title>
+<path fill="none" stroke="#ff00da" d="M1130.7,-1237.23C1174.59,-1243.34 1232.33,-1251.37 1276.91,-1257.58"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1276.35,-1261.03 1286.73,-1258.94 1277.31,-1254.1 1276.35,-1261.03"/>
+</g>
+<!-- proc~register_one_canonical&#45;&gt;proc~coord_remap_proc -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge96" class="edge">
+<title>proc~register_one_canonical&#45;&gt;proc~coord_remap_proc</title>
+<path fill="none" stroke="#ff0091" d="M1131.76,-1168.79C1176.43,-1163.85 1235.08,-1157.36 1279.66,-1152.43"/>
+<polygon fill="#ff0091" stroke="#ff0091" points="1279.9,-1155.92 1289.45,-1151.35 1279.13,-1148.97 1279.9,-1155.92"/>
+</g>
+<!-- proc~register_one_canonical&#45;&gt;proc~ocean_diag_register -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge97" class="edge">
+<title>proc~register_one_canonical&#45;&gt;proc~ocean_diag_register</title>
+<path fill="none" stroke="#ff0091" d="M1131.78,-1174.48C1157.48,-1171.84 1186.55,-1166.31 1211.1,-1155.13 1230.32,-1146.39 1228.18,-1133.52 1247.1,-1124.13 1250.43,-1122.48 1253.88,-1120.96 1257.42,-1119.56"/>
+<polygon fill="#ff0091" stroke="#ff0091" points="1258.57,-1122.87 1266.81,-1116.21 1256.22,-1116.27 1258.57,-1122.87"/>
+</g>
+<!-- proc~resolve_canonical_spec -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node66" class="node">
+<title>proc~resolve_canonical_spec</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node66"><a xlink:href="../proc/resolve_canonical_spec.html" xlink:title="resolve_canonical_spec">
+<polygon fill="#d9534f" stroke="#d9534f" points="1414.99,-1199.27 1278.22,-1199.27 1278.22,-1175 1414.99,-1175 1414.99,-1199.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1346.61" y="-1183.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">resolve_canonical_spec</text>
+</a>
+</g>
+</g>
+<!-- proc~register_one_canonical&#45;&gt;proc~resolve_canonical_spec -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge98" class="edge">
+<title>proc~register_one_canonical&#45;&gt;proc~resolve_canonical_spec</title>
+<path fill="none" stroke="#ff0091" d="M1131.76,-1178.74C1172.24,-1180.33 1224.19,-1182.37 1266.75,-1184.04"/>
+<polygon fill="#ff0091" stroke="#ff0091" points="1266.57,-1187.54 1276.7,-1184.43 1266.84,-1180.54 1266.57,-1187.54"/>
+</g>
+<!-- proc~fill_buffer_impl -->
+<g id="proc~~engine_configure_diag~~CallsGraph_node67" class="node">
+<title>proc~fill_buffer_impl</title>
+<g id="a_proc~~engine_configure_diag~~CallsGraph_node67"><a xlink:href="../proc/fill_buffer_impl.html" xlink:title="fill_buffer_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1757.16,-1115.27 1666.89,-1115.27 1666.89,-1091 1757.16,-1091 1757.16,-1115.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1712.02" y="-1099.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_buffer_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~reset_accumulator&#45;&gt;proc~fill_buffer_impl -->
+<g id="proc~~engine_configure_diag~~CallsGraph_edge99" class="edge">
+<title>proc~reset_accumulator&#45;&gt;proc~fill_buffer_impl</title>
+<path fill="none" stroke="#0000ff" d="M1612.06,-1103.13C1626.21,-1103.13 1641.45,-1103.13 1655.64,-1103.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1655.24,-1106.64 1665.24,-1103.14 1655.24,-1099.64 1655.24,-1106.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocengine_configure_diagCallsGraph = svgPanZoom('#procengine_configure_diagCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~engine_configure_diag~~CalledByGraph Pages: 1 -->
+<svg id="procengine_configure_diagCalledByGraph" width="641pt" height="158pt"
+ viewBox="0.00 0.00 641.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~engine_configure_diag~~CalledByGraph" class="graph" transform="scale(0.998318 0.998318) rotate(0) translate(4 154.27)">
+<title>proc~~engine_configure_diag~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 638.08,-154.27 638.08,4 -4,4"/>
+<!-- proc~engine_configure_diag -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node1" class="node">
+<title>proc~engine_configure_diag</title>
+<polygon fill="none" stroke="black" points="634.08,-66.27 501.81,-66.27 501.81,-42 634.08,-42 634.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="567.94" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">engine_configure_diag</text>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node2" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node2"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="465.81,-66.27 383.04,-66.27 383.04,-42 465.81,-42 465.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="424.42" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~engine_configure_diag -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge1" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~engine_configure_diag</title>
+<path fill="none" stroke="#ff0000" d="M465.98,-54.13C473.62,-54.13 481.83,-54.13 490.16,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="490.02,-57.64 500.02,-54.14 490.02,-50.64 490.02,-57.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node3" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node3"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.04,-108.27 208.02,-108.27 208.02,-84 347.04,-84 347.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge2" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M322,-83.53C337.72,-78.98 355.61,-73.79 371.94,-69.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="372.87,-72.43 381.5,-66.29 370.92,-65.71 372.87,-72.43"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node4" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node4"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.79,-66.27 225.27,-66.27 225.27,-42 329.79,-42 329.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_setup -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge3" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M330.02,-54.13C343.36,-54.13 357.73,-54.13 371.11,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="371.05,-57.64 381.05,-54.14 371.05,-50.64 371.05,-57.64"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node5" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node5"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="323.04,-24.27 232.02,-24.27 232.02,0 323.04,0 323.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge4" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M322,-24.74C337.72,-29.29 355.61,-34.48 371.94,-39.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="370.92,-42.56 381.5,-41.98 372.87,-35.84 370.92,-42.56"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node6" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node6"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="119.14,-66.27 52.87,-66.27 52.87,-42 119.14,-42 119.14,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge7" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#00ff00" d="M119.59,-54.13C145.42,-54.13 182.28,-54.13 213.78,-54.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="213.61,-57.64 223.61,-54.14 213.61,-50.64 213.61,-57.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node7" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node7"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.14,-150.27 10.87,-150.27 10.87,-126 161.14,-126 161.14,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M143.87,-125.53C164.2,-121.03 187.32,-115.9 208.5,-111.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.22,-114.64 218.23,-109.05 207.71,-107.8 209.22,-114.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_node8" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~engine_configure_diag~~CalledByGraph_node8"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-108.27 0,-108.27 0,-84 172.02,-84 172.02,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~engine_configure_diag~~CalledByGraph_edge6" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M172.34,-96.14C180.27,-96.14 188.28,-96.14 196.15,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.05,-99.64 206.05,-96.14 196.05,-92.64 196.05,-99.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocengine_configure_diagCalledByGraph = svgPanZoom('#procengine_configure_diagCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">engine_configure_diag</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">state</span><span class="p">,</span><span class="w"> </span><span class="n">mpi_rank</span><span class="p">,</span><span class="w"> </span><span class="n">decomp</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">open_stream_file</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Register diagnostics and optionally open the per-rank NetCDF</span>
+<span class="w">      </span><span class="c">!! stream. No-op when diagnostics are disabled. With</span>
+<span class="w">      </span><span class="c">!! `open_stream_file = .false.`, validate selections without</span>
+<span class="w">      </span><span class="c">!! creating output. Setup errors are returned through optional `ierr`.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">state</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">mpi_rank</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">decomp_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">decomp</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">open_stream_file</span>
+<span class="w">         </span><span class="c">!! Default `.true.`.</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OCEAN_STATUS_OK</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">enabled</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="cp">#ifdef RDB_NO_NETCDF</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fail</span><span class="p">(</span><span class="s2">"engine_configure_diag: [ocean.diag] enabled = true but this build "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="s2">"has no NetCDF support (RDB_ENABLE_NETCDF=OFF)"</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">OCEAN_STATUS_ERR_SETUP</span><span class="p">)</span>
+<span class="cp">#else</span>
+<span class="w">      </span><span class="k">block</span>
+<span class="k">         </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=</span><span class="mi">512</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rank_filename</span>
+<span class="w">         </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">multi_rank_diag</span>
+
+<span class="w">         </span><span class="k">call </span><span class="n">set_diag_remap_method</span><span class="p">(</span><span class="n">parse_diag_remap_scheme</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">diag_remap_scheme</span><span class="p">))</span>
+<span class="w">         </span><span class="k">call </span><span class="n">set_diag_mask_vanished</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">mask_vanished_layers</span><span class="p">)</span>
+
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_z_levels</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">set_output_z_levels</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">z_levels</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_z_levels</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">setup_failed</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_sigma_levels</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">set_output_sigma_levels</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">sigma_levels</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_sigma_levels</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            call </span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">set_output_sigma_levels</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="n">uniform_diag_levels</span><span class="p">(</span><span class="n">state</span><span class="p">%</span><span class="n">multilayer</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">setup_failed</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_zstar_levels</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">set_output_zstar_levels</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">zstar_levels</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_zstar_levels</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            call </span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">set_output_zstar_levels</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="n">uniform_diag_levels</span><span class="p">(</span><span class="n">state</span><span class="p">%</span><span class="n">multilayer</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">setup_failed</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_rho_levels</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">set_output_density_levels</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">rho_levels</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">n_rho_levels</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">setup_failed</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         call </span><span class="n">apply_diag_selection</span><span class="p">(</span><span class="n">state</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">diags</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">dt_out</span><span class="o">=</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">dt_out</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">default_coord</span><span class="o">=</span><span class="n">diag_vgrid_from_name</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">vgrid</span><span class="p">))</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">open_stream_file</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">open_stream_file</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">         end if</span>
+
+<span class="w">         </span><span class="c">! P7 F1: a fresh checkout's default `output_dir = "./output"`</span>
+<span class="w">         </span><span class="c">! (rdb_config_register_core.F90 :: register_output) does not exist until something creates</span>
+<span class="w">         </span><span class="c">! it, and `nc_create_file` used to `error stop` the whole host</span>
+<span class="w">         </span><span class="c">! process on the resulting ENOENT — the single most likely</span>
+<span class="w">         </span><span class="c">! real-world `create()` failure for a first-time caller.</span>
+<span class="w">         </span><span class="c">! Best-effort `mkdir`; a still-missing directory (e.g. a missing</span>
+<span class="w">         </span><span class="c">! GRANDPARENT, or an unwritable parent) surfaces as the ordinary</span>
+<span class="w">         </span><span class="c">! `open_stream` ierr/error-stop below, naming the exact path via</span>
+<span class="w">         </span><span class="c">! the underlying `nf90_create` failure message.</span>
+<span class="w">         </span><span class="k">call </span><span class="n">ensure_directory_exists</span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">output_dir</span><span class="p">))</span>
+
+<span class="w">         </span><span class="n">rank_filename</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">output_rank_filename</span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">output_dir</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                              </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">filename</span><span class="p">),</span><span class="w"> </span><span class="n">mpi_rank</span><span class="p">)</span>
+<span class="w">         </span><span class="n">multi_rank_diag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">decomp</span><span class="p">%</span><span class="n">px</span><span class="o">*</span><span class="n">decomp</span><span class="p">%</span><span class="n">py</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">multi_rank_diag</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">compress_output</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">open_stream</span><span class="p">(</span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">rank_filename</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">deflate_level</span><span class="o">=</span><span class="n">cfg</span><span class="p">%</span><span class="n">compress_level</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">px</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">px</span><span class="p">,</span><span class="w"> </span><span class="n">py</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">py</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">i_start</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">i_start</span><span class="p">,</span><span class="w"> </span><span class="n">j_start</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">j_start</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">nx_global</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">nx_global</span><span class="p">,</span><span class="w"> </span><span class="n">ny_global</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">ny_global</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">nx_local</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">nx_local</span><span class="p">,</span><span class="w"> </span><span class="n">ny_local</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">ny_local</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">nghost</span><span class="o">=</span><span class="n">cfg</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">output_precision</span><span class="o">=</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">output_precision</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="k">               call </span><span class="n">open_stream</span><span class="p">(</span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">rank_filename</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">px</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">px</span><span class="p">,</span><span class="w"> </span><span class="n">py</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">py</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">i_start</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">i_start</span><span class="p">,</span><span class="w"> </span><span class="n">j_start</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">j_start</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">nx_global</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">nx_global</span><span class="p">,</span><span class="w"> </span><span class="n">ny_global</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">ny_global</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">nx_local</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">nx_local</span><span class="p">,</span><span class="w"> </span><span class="n">ny_local</span><span class="o">=</span><span class="n">decomp</span><span class="p">%</span><span class="n">ny_local</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">nghost</span><span class="o">=</span><span class="n">cfg</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">output_precision</span><span class="o">=</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">output_precision</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">compress_output</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">open_stream</span><span class="p">(</span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">rank_filename</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">deflate_level</span><span class="o">=</span><span class="n">cfg</span><span class="p">%</span><span class="n">compress_level</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">output_precision</span><span class="o">=</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">output_precision</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="k">               call </span><span class="n">open_stream</span><span class="p">(</span><span class="n">state</span><span class="p">%</span><span class="n">diag</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">rank_filename</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">output_precision</span><span class="o">=</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">diag</span><span class="p">%</span><span class="n">output_precision</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">setup_failed</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      end block</span>
+<span class="cp">#endif</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">engine_configure_diag</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

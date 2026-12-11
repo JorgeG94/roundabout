@@ -1,0 +1,2016 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_evp_c_step &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_evp_c_step
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">43 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_evp_c.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_evp_c.f90.html'>rdb_ice_evp_c.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_evp_c.html'>rdb_ice_evp_c</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_evp_c_step</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_evp_c_step.html#variable-do_fold">do_fold</a>
+            <a class="list-group-item" href="../proc/ice_evp_c_step.html#variable-ksub~2">ksub</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_evp_c_step.html#src">ice_evp_c_step</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ice_evp_c_step(w, k, nx, ny, ncat, is, ie, js, je, rp, c, wrap_x, wrap_y, dxE, dyE, dxN, dyN, dxU, dyU, dxT, dyT, uarea, tarea, tarear, earea, narea, earear, narear, ratiodxN, ratiodxNr, ratiodyE, ratiodyEr, epm, npm, uvm, hm, aice, vice, vsno, aice_init, aice0, aicen, vicen, fcorE, fcorN, strairxE, strairyN, ss_tltxE, ss_tltyN, uocnE, vocnE, uocnN, vocnN, u, v, ice_err, fold)  
+</h2>
+    
+
+    <p>One dynamics step: preparation, <code>ndte</code> EVP subcycles, deformation
+rates and ice-ocean stress.  Single rank: the periodic wrap of the
+face pair is local (<code>wrap_x</code>, <code>wrap_y</code>) and, with <code>fold</code>, the tripolar
+north fold follows each wrap (<code>ice_evp_c_fold_faces</code>; the T-cell state
+<code>aice, vice, vsno, aice0, aicen, vicen</code> must carry folded ghost rows,
+the caller&rsquo;s job); the multi-rank exchange is the caller&rsquo;s
+(<code>ice_evp_c_prep</code>, <code>ice_evp_c_substep</code>, <code>ice_evp_c_average</code>,
+<code>ice_evp_c_finish</code> with <code>ice_halo_faces</code> in between; see the module
+header).  The velocity, the five stresses
+and the ice masks in <code>w</code> are the state carried between steps.
+Arguments: see <code>ice_evp_c_prep</code> for the T-cell inputs and the forcing
+at the faces; the metric arrays are the ice names of
+<code>ice_cgrid_metrics_t</code> plus <code>dxT, dyT, tarea, tarear, hm</code>.
+<code>uocnE/vocnE</code> and <code>uocnN/vocnN</code> are the two ocean-velocity
+components at E and at N.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w~43"></span>
+              type(<a href='../type/ice_evp_c_work_t.html'>ice_evp_c_work_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~391"></span>
+              type(<a href='../type/ice_evp_c_const_t.html'>ice_evp_c_const_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~601"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~601"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncat~107"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncat</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~74"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~75"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~74"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~71"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rp~8"></span>
+              type(<a href='../type/ice_ridge_params_t.html'>ice_ridge_params_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rp</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c~123"></span>
+              type(<a href='../type/ice_constants_t.html'>ice_constants_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wrap_x~12"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wrap_x</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wrap_y~12"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wrap_y</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dxe~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dxE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dye~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dyE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dxn~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dxN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dyn~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dyN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dxu~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dxU</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dyu~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dyU</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dxt~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dxT</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dyt~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dyT</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-uarea~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>uarea</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tarea~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tarea</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tarear~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tarear</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-earea~14"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>earea</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-narea~14"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>narea</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-earear~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>earear</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-narear~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>narear</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ratiodxn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ratiodxN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ratiodxnr~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ratiodxNr</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ratiodye~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ratiodyE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ratiodyer~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ratiodyEr</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-epm~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>epm</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-npm~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>npm</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-uvm~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>uvm</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hm~18"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hm</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aice~27"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aice</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vice~20"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vice</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vsno~15"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vsno</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aice_init~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aice_init</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aice0~27"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aice0</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aicen~50"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aicen</strong>(nx,ny,ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vicen~48"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vicen</strong>(nx,ny,ncat)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fcore~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fcorE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fcorn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fcorN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-strairxe~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>strairxE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-strairyn~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>strairyN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ss_tltxe~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ss_tltxE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ss_tltyn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ss_tltyN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-uocne~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>uocnE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vocne~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vocnE</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-uocnn~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>uocnN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vocnn~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vocnN</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u~51"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u</strong>(nx+1,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~67"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(nx,ny+1)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ice_err~15"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ice_err</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fold~7"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fold</strong></td>
+            <td>
+                <p>Tripolar north fold of the face pair after every wrap (default <code>.false.</code>).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_evp_c_step~~CallsGraph Pages: 1 -->
+<svg id="procice_evp_c_stepCallsGraph" width="641pt" height="528pt"
+ viewBox="0.00 0.00 641.00 528.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_evp_c_step~~CallsGraph" class="graph" transform="scale(0.749822 0.749822) rotate(0) translate(4 700.27)">
+<title>proc~~ice_evp_c_step~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-700.27 850.87,-700.27 850.87,4 -4,4"/>
+<!-- proc~ice_evp_c_step -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node1" class="node">
+<title>proc~ice_evp_c_step</title>
+<polygon fill="none" stroke="black" points="91.02,-318.27 0,-318.27 0,-294 91.02,-294 91.02,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="45.51" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_evp_c_step</text>
+</g>
+<!-- proc~ice_evp_c_average -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node2" class="node">
+<title>proc~ice_evp_c_average</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node2"><a xlink:href="../proc/ice_evp_c_average.html" xlink:title="ice_evp_c_average">
+<polygon fill="#d9534f" stroke="#d9534f" points="247.66,-360.27 134.89,-360.27 134.89,-336 247.66,-336 247.66,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_average</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_average -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge1" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_average</title>
+<path fill="none" stroke="#ff0000" d="M89.65,-318.74C104.29,-323.01 120.84,-327.85 136.22,-332.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="135.14,-335.67 145.72,-335.12 137.1,-328.95 135.14,-335.67"/>
+</g>
+<!-- proc~ice_evp_c_copy_faces -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node3" class="node">
+<title>proc~ice_evp_c_copy_faces</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node3"><a xlink:href="../proc/ice_evp_c_copy_faces.html" xlink:title="ice_evp_c_copy_faces">
+<polygon fill="#d9534f" stroke="#d9534f" points="255.16,-622.27 127.39,-622.27 127.39,-598 255.16,-598 255.16,-622.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-606.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_copy_faces</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_copy_faces -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge2" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_copy_faces</title>
+<path fill="none" stroke="#ff0000" d="M50.13,-318.39C60.11,-351.38 89.75,-444.41 127.02,-516.13 140.63,-542.32 160.01,-570.1 173.73,-588.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="170.8,-590.53 179.6,-596.42 176.39,-586.33 170.8,-590.53"/>
+</g>
+<!-- proc~ice_evp_c_finish -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node4" class="node">
+<title>proc~ice_evp_c_finish</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node4"><a xlink:href="../proc/ice_evp_c_finish.html" xlink:title="ice_evp_c_finish">
+<polygon fill="#d9534f" stroke="#d9534f" points="239.79,-276.27 142.77,-276.27 142.77,-252 239.79,-252 239.79,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_finish</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_finish -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge3" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_finish</title>
+<path fill="none" stroke="#ff0000" d="M89.65,-293.53C104.29,-289.26 120.84,-284.42 136.22,-279.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="137.1,-283.32 145.72,-277.15 135.14,-276.6 137.1,-283.32"/>
+</g>
+<!-- proc~ice_evp_c_fold_faces -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node5" class="node">
+<title>proc~ice_evp_c_fold_faces</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node5"><a xlink:href="../proc/ice_evp_c_fold_faces.html" xlink:title="ice_evp_c_fold_faces">
+<polygon fill="#d9534f" stroke="#d9534f" points="252.54,-318.27 130.02,-318.27 130.02,-294 252.54,-294 252.54,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_fold_faces</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_fold_faces -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge4" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_fold_faces</title>
+<path fill="none" stroke="#ff0000" d="M91.21,-306.13C99.88,-306.13 109.18,-306.13 118.47,-306.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="118.24,-309.64 128.24,-306.14 118.24,-302.64 118.24,-309.64"/>
+</g>
+<!-- proc~ice_evp_c_prep -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node6" class="node">
+<title>proc~ice_evp_c_prep</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node6"><a xlink:href="../proc/ice_evp_c_prep.html" xlink:title="ice_evp_c_prep">
+<polygon fill="#d9534f" stroke="#d9534f" points="237.54,-507.27 145.02,-507.27 145.02,-483 237.54,-483 237.54,-507.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-491.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_prep</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_prep -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge5" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_prep</title>
+<path fill="none" stroke="#ff0000" d="M55.94,-318.54C80.02,-350.18 143.95,-434.23 174.1,-473.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="171.24,-475.89 180.08,-481.73 176.81,-471.65 171.24,-475.89"/>
+</g>
+<!-- proc~ice_evp_c_substep -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node7" class="node">
+<title>proc~ice_evp_c_substep</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node7"><a xlink:href="../proc/ice_evp_c_substep.html" xlink:title="ice_evp_c_substep">
+<polygon fill="#d9534f" stroke="#d9534f" points="246.16,-192.27 136.39,-192.27 136.39,-168 246.16,-168 246.16,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_substep</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_substep -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge6" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_substep</title>
+<path fill="none" stroke="#ff0000" d="M60.82,-293.59C85.8,-271.71 137.53,-226.37 167.48,-200.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="169.68,-202.85 174.89,-193.62 165.06,-197.58 169.68,-202.85"/>
+</g>
+<!-- proc~ice_evp_c_wrap_faces -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node8" class="node">
+<title>proc~ice_evp_c_wrap_faces</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node8"><a xlink:href="../proc/ice_evp_c_wrap_faces.html" xlink:title="ice_evp_c_wrap_faces">
+<polygon fill="#d9534f" stroke="#d9534f" points="255.54,-66.27 127.02,-66.27 127.02,-42 255.54,-42 255.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.28" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_evp_c_wrap_faces</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_wrap_faces -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge7" class="edge">
+<title>proc~ice_evp_c_step&#45;&gt;proc~ice_evp_c_wrap_faces</title>
+<path fill="none" stroke="#ff0000" d="M53.02,-293.84C66.5,-268.48 98.6,-208.58 127.02,-159.13 143.62,-130.25 163.58,-97.43 176.57,-76.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="179.45,-78.28 181.72,-67.93 173.5,-74.61 179.45,-78.28"/>
+</g>
+<!-- proc~evp_average_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node9" class="node">
+<title>proc~evp_average_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node9"><a xlink:href="../proc/evp_average_impl.html" xlink:title="evp_average_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="410.31,-360.27 301.29,-360.27 301.29,-336 410.31,-336 410.31,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_average_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_average&#45;&gt;proc~evp_average_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge8" class="edge">
+<title>proc~ice_evp_c_average&#45;&gt;proc~evp_average_impl</title>
+<path fill="none" stroke="#ff0000" d="M247.76,-348.13C261.19,-348.13 275.67,-348.13 289.51,-348.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="289.44,-351.64 299.44,-348.14 289.44,-344.64 289.44,-351.64"/>
+</g>
+<!-- proc~evp_copy_faces_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node10" class="node">
+<title>proc~evp_copy_faces_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node10"><a xlink:href="../proc/evp_copy_faces_impl.html" xlink:title="evp_copy_faces_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="417.81,-696.27 293.79,-696.27 293.79,-672 417.81,-672 417.81,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_copy_faces_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_copy_faces&#45;&gt;proc~evp_copy_faces_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge9" class="edge">
+<title>proc~ice_evp_c_copy_faces&#45;&gt;proc~evp_copy_faces_impl</title>
+<path fill="none" stroke="#ffda00" d="M213.07,-622.58C232.8,-634.06 263.54,-651.11 291.54,-663.13 295.27,-664.74 299.16,-666.29 303.11,-667.79"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="301.57,-670.95 312.16,-671.07 303.95,-664.37 301.57,-670.95"/>
+</g>
+<!-- proc~evp_finish_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node11" class="node">
+<title>proc~evp_finish_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node11"><a xlink:href="../proc/evp_finish_impl.html" xlink:title="evp_finish_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="402.43,-276.27 309.16,-276.27 309.16,-252 402.43,-252 402.43,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_finish_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_finish&#45;&gt;proc~evp_finish_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge10" class="edge">
+<title>proc~ice_evp_c_finish&#45;&gt;proc~evp_finish_impl</title>
+<path fill="none" stroke="#48ff00" d="M240.16,-264.13C258.15,-264.13 278.78,-264.13 297.54,-264.13"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="297.42,-267.64 307.42,-264.14 297.42,-260.64 297.42,-267.64"/>
+</g>
+<!-- proc~evp_fold_faces_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node12" class="node">
+<title>proc~evp_fold_faces_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node12"><a xlink:href="../proc/evp_fold_faces_impl.html" xlink:title="evp_fold_faces_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="415.18,-318.27 296.41,-318.27 296.41,-294 415.18,-294 415.18,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_fold_faces_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_fold_faces&#45;&gt;proc~evp_fold_faces_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge11" class="edge">
+<title>proc~ice_evp_c_fold_faces&#45;&gt;proc~evp_fold_faces_impl</title>
+<path fill="none" stroke="#00ff91" d="M252.8,-306.13C263.2,-306.13 274.09,-306.13 284.72,-306.13"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="284.61,-309.64 294.61,-306.14 284.61,-302.64 284.61,-309.64"/>
+</g>
+<!-- proc~ice_compute_strength -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node19" class="node">
+<title>proc~ice_compute_strength</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node19"><a xlink:href="../proc/ice_compute_strength.html" xlink:title="ice_compute_strength">
+<polygon fill="#d9534f" stroke="#d9534f" points="420.06,-654.27 291.54,-654.27 291.54,-630 420.06,-630 420.06,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_compute_strength</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~ice_compute_strength -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge12" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~ice_compute_strength</title>
+<path fill="none" stroke="#0091ff" d="M198.72,-507.49C212.41,-532.58 246.87,-589.78 291.54,-621.13 293.14,-622.25 294.79,-623.32 296.5,-624.33"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="294.86,-627.42 305.36,-628.85 298.05,-621.19 294.86,-627.42"/>
+</g>
+<!-- proc~prep_corner_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node20" class="node">
+<title>proc~prep_corner_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node20"><a xlink:href="../proc/prep_corner_impl.html" xlink:title="prep_corner_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="408.06,-402.27 303.54,-402.27 303.54,-378 408.06,-378 408.06,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_corner_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~prep_corner_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge13" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~prep_corner_impl</title>
+<path fill="none" stroke="#0091ff" d="M203.96,-482.58C221.43,-464.47 256.1,-431.02 291.54,-411.13 294.01,-409.75 296.59,-408.43 299.23,-407.19"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="300.43,-410.49 308.25,-403.35 297.68,-404.05 300.43,-410.49"/>
+</g>
+<!-- proc~prep_face_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node21" class="node">
+<title>proc~prep_face_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node21"><a xlink:href="../proc/prep_face_impl.html" xlink:title="prep_face_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="402.06,-612.27 309.54,-612.27 309.54,-588 402.06,-588 402.06,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_face_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~prep_face_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge14" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~prep_face_impl</title>
+<path fill="none" stroke="#0091ff" d="M203.96,-507.69C221.43,-525.8 256.1,-559.25 291.54,-579.13 294.01,-580.52 296.59,-581.84 299.23,-583.08"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="297.68,-586.22 308.25,-586.92 300.43,-579.78 297.68,-586.22"/>
+</g>
+<!-- proc~prep_icetmask_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node22" class="node">
+<title>proc~prep_icetmask_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node22"><a xlink:href="../proc/prep_icetmask_impl.html" xlink:title="prep_icetmask_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="414.43,-528.27 297.16,-528.27 297.16,-504 414.43,-504 414.43,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_icetmask_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~prep_icetmask_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge15" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~prep_icetmask_impl</title>
+<path fill="none" stroke="#0091ff" d="M237.98,-501.04C252.78,-502.95 269.54,-505.12 285.65,-507.2"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="284.8,-510.62 295.17,-508.43 285.7,-503.68 284.8,-510.62"/>
+</g>
+<!-- proc~prep_pack_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node23" class="node">
+<title>proc~prep_pack_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node23"><a xlink:href="../proc/prep_pack_impl.html" xlink:title="prep_pack_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="403.18,-486.27 308.41,-486.27 308.41,-462 403.18,-462 403.18,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_pack_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~prep_pack_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge16" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~prep_pack_impl</title>
+<path fill="none" stroke="#0091ff" d="M237.98,-489.23C256.18,-486.88 277.35,-484.14 296.63,-481.65"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="297.06,-485.13 306.53,-480.37 296.16,-478.18 297.06,-485.13"/>
+</g>
+<!-- proc~prep_strength_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node24" class="node">
+<title>proc~prep_strength_u_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node24"><a xlink:href="../proc/prep_strength_u_impl.html" xlink:title="prep_strength_u_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="418.18,-444.27 293.41,-444.27 293.41,-420 418.18,-420 418.18,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_strength_u_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~prep_strength_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge17" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~prep_strength_u_impl</title>
+<path fill="none" stroke="#0091ff" d="M220.28,-482.58C240.03,-473.9 267.2,-462.31 291.54,-453.13 295.69,-451.57 300.01,-450.01 304.36,-448.48"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="305.4,-451.82 313.72,-445.25 303.12,-445.2 305.4,-451.82"/>
+</g>
+<!-- proc~prep_tmass_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node25" class="node">
+<title>proc~prep_tmass_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node25"><a xlink:href="../proc/prep_tmass_impl.html" xlink:title="prep_tmass_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="406.18,-570.27 305.41,-570.27 305.41,-546 406.18,-546 406.18,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_tmass_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_prep&#45;&gt;proc~prep_tmass_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge18" class="edge">
+<title>proc~ice_evp_c_prep&#45;&gt;proc~prep_tmass_impl</title>
+<path fill="none" stroke="#0091ff" d="M220.28,-507.69C240.03,-516.37 267.2,-527.96 291.54,-537.13 295.69,-538.7 300.01,-540.26 304.36,-541.79"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="303.12,-545.07 313.72,-545.02 305.4,-538.45 303.12,-545.07"/>
+</g>
+<!-- proc~evp_momentum_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node13" class="node">
+<title>proc~evp_momentum_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node13"><a xlink:href="../proc/evp_momentum_impl.html" xlink:title="evp_momentum_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="419.31,-108.27 292.29,-108.27 292.29,-84 419.31,-84 419.31,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_momentum_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_substep&#45;&gt;proc~evp_momentum_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge19" class="edge">
+<title>proc~ice_evp_c_substep&#45;&gt;proc~evp_momentum_impl</title>
+<path fill="none" stroke="#4800ff" d="M209.11,-167.64C228.28,-153.84 260.93,-131.66 291.54,-117.14 294.78,-115.6 298.16,-114.12 301.61,-112.72"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="302.53,-116.12 310.63,-109.28 300.04,-109.58 302.53,-116.12"/>
+</g>
+<!-- proc~evp_strain_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node14" class="node">
+<title>proc~evp_strain_u_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node14"><a xlink:href="../proc/evp_strain_u_impl.html" xlink:title="evp_strain_u_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="409.18,-150.27 302.41,-150.27 302.41,-126 409.18,-126 409.18,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_strain_u_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_substep&#45;&gt;proc~evp_strain_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge20" class="edge">
+<title>proc~ice_evp_c_substep&#45;&gt;proc~evp_strain_u_impl</title>
+<path fill="none" stroke="#4800ff" d="M241.04,-167.53C258,-163.15 277.21,-158.19 294.96,-153.6"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="295.8,-157 304.61,-151.11 294.05,-150.22 295.8,-157"/>
+</g>
+<!-- proc~evp_stress_t_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node15" class="node">
+<title>proc~evp_stress_t_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node15"><a xlink:href="../proc/evp_stress_t_impl.html" xlink:title="evp_stress_t_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="407.68,-234.27 303.91,-234.27 303.91,-210 407.68,-210 407.68,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_stress_t_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_substep&#45;&gt;proc~evp_stress_t_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge21" class="edge">
+<title>proc~ice_evp_c_substep&#45;&gt;proc~evp_stress_t_impl</title>
+<path fill="none" stroke="#4800ff" d="M241.04,-192.74C258,-197.12 277.21,-202.08 294.96,-206.67"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="294.05,-210.05 304.61,-209.16 295.8,-203.27 294.05,-210.05"/>
+</g>
+<!-- proc~evp_stress_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node16" class="node">
+<title>proc~evp_stress_u_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node16"><a xlink:href="../proc/evp_stress_u_impl.html" xlink:title="evp_stress_u_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="409.18,-192.27 302.41,-192.27 302.41,-168 409.18,-168 409.18,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_stress_u_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_substep&#45;&gt;proc~evp_stress_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge22" class="edge">
+<title>proc~ice_evp_c_substep&#45;&gt;proc~evp_stress_u_impl</title>
+<path fill="none" stroke="#4800ff" d="M246.4,-180.13C260.53,-180.13 275.9,-180.13 290.51,-180.13"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="290.51,-183.64 300.51,-180.14 290.51,-176.64 290.51,-183.64"/>
+</g>
+<!-- proc~evp_wrap_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node17" class="node">
+<title>proc~evp_wrap_u_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node17"><a xlink:href="../proc/evp_wrap_u_impl.html" xlink:title="evp_wrap_u_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="407.31,-66.27 304.29,-66.27 304.29,-42 407.31,-42 407.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_wrap_u_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_wrap_faces&#45;&gt;proc~evp_wrap_u_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge23" class="edge">
+<title>proc~ice_evp_c_wrap_faces&#45;&gt;proc~evp_wrap_u_impl</title>
+<path fill="none" stroke="#ff00da" d="M255.58,-54.13C267.74,-54.13 280.46,-54.13 292.58,-54.13"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="292.47,-57.64 302.47,-54.14 292.47,-50.64 292.47,-57.64"/>
+</g>
+<!-- proc~evp_wrap_v_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node18" class="node">
+<title>proc~evp_wrap_v_impl</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node18"><a xlink:href="../proc/evp_wrap_v_impl.html" xlink:title="evp_wrap_v_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="406.93,-24.27 304.66,-24.27 304.66,0 406.93,0 406.93,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="355.8" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_wrap_v_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_evp_c_wrap_faces&#45;&gt;proc~evp_wrap_v_impl -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge24" class="edge">
+<title>proc~ice_evp_c_wrap_faces&#45;&gt;proc~evp_wrap_v_impl</title>
+<path fill="none" stroke="#ff00da" d="M241.04,-41.53C258,-37.15 277.21,-32.19 294.96,-27.6"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="295.8,-31 304.61,-25.11 294.05,-24.22 295.8,-31"/>
+</g>
+<!-- local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node26" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="551.44,-381.27 497.44,-381.27 497.44,-357 551.44,-357 551.44,-381.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-365.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~evp_average_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge25" class="edge">
+<title>proc~evp_average_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M410.44,-354.9C434.96,-357.98 463.43,-361.57 485.65,-364.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="485.11,-367.83 495.47,-365.61 485.98,-360.89 485.11,-367.83"/>
+</g>
+<!-- proc~evp_finish_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge26" class="edge">
+<title>proc~evp_finish_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ffb300" d="M401.56,-276.73C407.93,-279.16 414.28,-281.96 420.06,-285.13 451.72,-302.49 483.2,-329.91 502.96,-348.67"/>
+<polygon fill="#ffb300" stroke="#ffb300" points="500.46,-351.12 510.08,-355.56 505.33,-346.09 500.46,-351.12"/>
+</g>
+<!-- proc~evp_quot -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node29" class="node">
+<title>proc~evp_quot</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node29"><a xlink:href="../proc/evp_quot.html" xlink:title="evp_quot">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="554.58,-276.27 494.31,-276.27 494.31,-252 554.58,-252 554.58,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_quot</text>
+</a>
+</g>
+</g>
+<!-- proc~evp_finish_impl&#45;&gt;proc~evp_quot -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge27" class="edge">
+<title>proc~evp_finish_impl&#45;&gt;proc~evp_quot</title>
+<path fill="none" stroke="#ffb300" d="M402.78,-264.13C427.78,-264.13 458.44,-264.13 482.6,-264.13"/>
+<polygon fill="#ffb300" stroke="#ffb300" points="482.37,-267.64 492.37,-264.14 482.37,-260.64 482.37,-267.64"/>
+</g>
+<!-- proc~evp_fold_faces_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge28" class="edge">
+<title>proc~evp_fold_faces_impl&#45;&gt;local</title>
+<path fill="none" stroke="#f0ff00" d="M396.08,-318.73C404.05,-321.41 412.35,-324.29 420.06,-327.13 442.45,-335.39 467.23,-345.43 486.92,-353.62"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="485.31,-356.74 495.89,-357.37 488.01,-350.28 485.31,-356.74"/>
+</g>
+<!-- proc~evp_momentum_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge29" class="edge">
+<title>proc~evp_momentum_impl&#45;&gt;local</title>
+<path fill="none" stroke="#96ff00" d="M409.91,-108.76C413.67,-111.09 417.13,-113.86 420.06,-117.14 471.02,-174 423.29,-216.16 456.06,-285.13 467.5,-309.21 487.1,-332.53 502.23,-348.46"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="499.54,-350.72 509.03,-355.43 504.55,-345.83 499.54,-350.72"/>
+</g>
+<!-- proc~evp_div_x -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node27" class="node">
+<title>proc~evp_div_x</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node27"><a xlink:href="../proc/evp_div_x.html" xlink:title="evp_div_x">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="556.08,-108.27 492.81,-108.27 492.81,-84 556.08,-84 556.08,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_div_x</text>
+</a>
+</g>
+</g>
+<!-- proc~evp_momentum_impl&#45;&gt;proc~evp_div_x -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge30" class="edge">
+<title>proc~evp_momentum_impl&#45;&gt;proc~evp_div_x</title>
+<path fill="none" stroke="#96ff00" d="M419.8,-96.14C440.31,-96.14 462.57,-96.14 481.19,-96.14"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="481.04,-99.64 491.04,-96.14 481.04,-92.64 481.04,-99.64"/>
+</g>
+<!-- proc~evp_div_y -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node28" class="node">
+<title>proc~evp_div_y</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node28"><a xlink:href="../proc/evp_div_y.html" xlink:title="evp_div_y">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="556.08,-66.27 492.81,-66.27 492.81,-42 556.08,-42 556.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_div_y</text>
+</a>
+</g>
+</g>
+<!-- proc~evp_momentum_impl&#45;&gt;proc~evp_div_y -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge31" class="edge">
+<title>proc~evp_momentum_impl&#45;&gt;proc~evp_div_y</title>
+<path fill="none" stroke="#96ff00" d="M406.8,-83.53C430.58,-77.54 458.71,-70.45 481.38,-64.74"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="482.04,-68.18 490.89,-62.34 480.33,-61.39 482.04,-68.18"/>
+</g>
+<!-- proc~evp_wavg4 -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node32" class="node">
+<title>proc~evp_wavg4</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node32"><a xlink:href="../proc/evp_wavg4.html" xlink:title="evp_wavg4">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="559.83,-150.27 489.06,-150.27 489.06,-126 559.83,-126 559.83,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_wavg4</text>
+</a>
+</g>
+</g>
+<!-- proc~evp_momentum_impl&#45;&gt;proc~evp_wavg4 -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge32" class="edge">
+<title>proc~evp_momentum_impl&#45;&gt;proc~evp_wavg4</title>
+<path fill="none" stroke="#96ff00" d="M406.8,-108.74C429.33,-114.42 455.76,-121.08 477.75,-126.62"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="476.79,-129.99 487.34,-129.04 478.5,-123.2 476.79,-129.99"/>
+</g>
+<!-- proc~evp_strain_u_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge33" class="edge">
+<title>proc~evp_strain_u_impl&#45;&gt;local</title>
+<path fill="none" stroke="#3cff00" d="M409.07,-150.62C413.11,-152.98 416.86,-155.79 420.06,-159.13 460.36,-201.18 429.31,-233.4 456.06,-285.13 468.38,-308.96 488.05,-332.45 502.96,-348.51"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="500.21,-350.7 509.64,-355.53 505.28,-345.87 500.21,-350.7"/>
+</g>
+<!-- proc~evp_wavg2 -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node31" class="node">
+<title>proc~evp_wavg2</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node31"><a xlink:href="../proc/evp_wavg2.html" xlink:title="evp_wavg2">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="559.83,-192.27 489.06,-192.27 489.06,-168 559.83,-168 559.83,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_wavg2</text>
+</a>
+</g>
+</g>
+<!-- proc~evp_strain_u_impl&#45;&gt;proc~evp_wavg2 -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge34" class="edge">
+<title>proc~evp_strain_u_impl&#45;&gt;proc~evp_wavg2</title>
+<path fill="none" stroke="#3cff00" d="M406.8,-150.74C429.33,-156.42 455.76,-163.08 477.75,-168.62"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="476.79,-171.99 487.34,-171.04 478.5,-165.2 476.79,-171.99"/>
+</g>
+<!-- proc~evp_strain_u_impl&#45;&gt;proc~evp_wavg4 -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge35" class="edge">
+<title>proc~evp_strain_u_impl&#45;&gt;proc~evp_wavg4</title>
+<path fill="none" stroke="#3cff00" d="M409.53,-138.13C431.33,-138.13 456.38,-138.13 477.43,-138.13"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="477.15,-141.64 487.15,-138.14 477.15,-134.64 477.15,-141.64"/>
+</g>
+<!-- proc~evp_stress_t_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge36" class="edge">
+<title>proc~evp_stress_t_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff1e" d="M404.5,-234.68C409.97,-237.06 415.29,-239.86 420.06,-243.13 425.52,-246.89 478.38,-312.65 506.32,-347.64"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="503.57,-349.8 512.54,-355.43 509.04,-345.43 503.57,-349.8"/>
+</g>
+<!-- proc~evp_stress_t_impl&#45;&gt;proc~evp_quot -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge37" class="edge">
+<title>proc~evp_stress_t_impl&#45;&gt;proc~evp_quot</title>
+<path fill="none" stroke="#00ff1e" d="M406.8,-234.74C431.08,-240.85 459.87,-248.11 482.78,-253.89"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="481.81,-257.25 492.36,-256.3 483.52,-250.46 481.81,-257.25"/>
+</g>
+<!-- proc~evp_visc_replpress -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node30" class="node">
+<title>proc~evp_visc_replpress</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node30"><a xlink:href="../proc/evp_visc_replpress.html" xlink:title="evp_visc_replpress">
+<polygon fill="#d9534f" stroke="#d9534f" points="579.33,-234.27 469.56,-234.27 469.56,-210 579.33,-210 579.33,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_visc_replpress</text>
+</a>
+</g>
+</g>
+<!-- proc~evp_stress_t_impl&#45;&gt;proc~evp_visc_replpress -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge38" class="edge">
+<title>proc~evp_stress_t_impl&#45;&gt;proc~evp_visc_replpress</title>
+<path fill="none" stroke="#00ff1e" d="M408.16,-222.13C423.85,-222.13 441.33,-222.13 457.84,-222.13"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="457.57,-225.64 467.57,-222.14 457.57,-218.64 457.57,-225.64"/>
+</g>
+<!-- proc~evp_stress_u_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge39" class="edge">
+<title>proc~evp_stress_u_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff78" d="M408.01,-192.73C412.37,-195.07 416.48,-197.85 420.06,-201.13 449.97,-228.62 435.16,-250.31 456.06,-285.13 469.94,-308.26 489.58,-332 504.08,-348.32"/>
+<polygon fill="#00ff78" stroke="#00ff78" points="501.22,-350.37 510.52,-355.45 506.41,-345.68 501.22,-350.37"/>
+</g>
+<!-- proc~evp_stress_u_impl&#45;&gt;proc~evp_visc_replpress -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge40" class="edge">
+<title>proc~evp_stress_u_impl&#45;&gt;proc~evp_visc_replpress</title>
+<path fill="none" stroke="#00ff78" d="M406.8,-192.74C424.27,-197.14 444.07,-202.13 462.34,-206.73"/>
+<polygon fill="#00ff78" stroke="#00ff78" points="461.46,-210.12 472.01,-209.17 463.17,-203.33 461.46,-210.12"/>
+</g>
+<!-- proc~ice_compute_strength&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge41" class="edge">
+<title>proc~ice_compute_strength&#45;&gt;local</title>
+<path fill="none" stroke="#0078ff" d="M409.07,-629.65C413.11,-627.29 416.86,-624.48 420.06,-621.13 460.36,-579.09 434.2,-549.12 456.06,-495.13 471.39,-457.28 494.87,-416 509.68,-391.36"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="512.64,-393.23 514.84,-382.87 506.66,-389.6 512.64,-393.23"/>
+</g>
+<!-- proc~ice_ridge_params_valid -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node33" class="node">
+<title>proc~ice_ridge_params_valid</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node33"><a xlink:href="../proc/ice_ridge_params_valid.html" xlink:title="ice_ridge_params_valid">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="592.83,-696.27 456.06,-696.27 456.06,-672 592.83,-672 592.83,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_ridge_params_valid</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_compute_strength&#45;&gt;proc~ice_ridge_params_valid -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge42" class="edge">
+<title>proc~ice_compute_strength&#45;&gt;proc~ice_ridge_params_valid</title>
+<path fill="none" stroke="#0078ff" d="M406.8,-654.74C424.27,-659.14 444.07,-664.13 462.34,-668.73"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="461.46,-672.12 472.01,-671.17 463.17,-665.33 461.46,-672.12"/>
+</g>
+<!-- proc~strength_at -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node37" class="node">
+<title>proc~strength_at</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node37"><a xlink:href="../proc/strength_at.html" xlink:title="strength_at">
+<polygon fill="#d9534f" stroke="#d9534f" points="559.83,-654.27 489.06,-654.27 489.06,-630 559.83,-630 559.83,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">strength_at</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_compute_strength&#45;&gt;proc~strength_at -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge43" class="edge">
+<title>proc~ice_compute_strength&#45;&gt;proc~strength_at</title>
+<path fill="none" stroke="#0078ff" d="M420.28,-642.13C439.2,-642.13 459.57,-642.13 477.18,-642.13"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="477.07,-645.64 487.07,-642.14 477.07,-638.64 477.07,-645.64"/>
+</g>
+<!-- proc~prep_corner_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge44" class="edge">
+<title>proc~prep_corner_impl&#45;&gt;local</title>
+<path fill="none" stroke="#001dff" d="M408.16,-383.66C433.24,-380.5 462.88,-376.77 485.82,-373.88"/>
+<polygon fill="#001dff" stroke="#001dff" points="486.17,-377.36 495.65,-372.64 485.29,-370.42 486.17,-377.36"/>
+</g>
+<!-- proc~prep_face_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge45" class="edge">
+<title>proc~prep_face_impl&#45;&gt;local</title>
+<path fill="none" stroke="#3c00ff" d="M402.27,-590.32C408.76,-587.48 414.95,-583.83 420.06,-579.13 449.97,-551.65 438.47,-531.74 456.06,-495.13 473.84,-458.13 496.8,-416.31 510.8,-391.36"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="513.78,-393.22 515.64,-382.79 507.68,-389.78 513.78,-393.22"/>
+</g>
+<!-- proc~prep_face_has_ice -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node35" class="node">
+<title>proc~prep_face_has_ice</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node35"><a xlink:href="../proc/prep_face_has_ice.html" xlink:title="prep_face_has_ice">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="578.95,-612.27 469.93,-612.27 469.93,-588 578.95,-588 578.95,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_face_has_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~prep_face_impl&#45;&gt;proc~prep_face_has_ice -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge46" class="edge">
+<title>proc~prep_face_impl&#45;&gt;proc~prep_face_has_ice</title>
+<path fill="none" stroke="#3c00ff" d="M402.34,-600.13C419.57,-600.13 439.55,-600.13 458.25,-600.13"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="458.17,-603.64 468.17,-600.14 458.17,-596.64 458.17,-603.64"/>
+</g>
+<!-- proc~prep_face_mean -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node36" class="node">
+<title>proc~prep_face_mean</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node36"><a xlink:href="../proc/prep_face_mean.html" xlink:title="prep_face_mean">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="574.45,-570.27 474.43,-570.27 474.43,-546 574.45,-546 574.45,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_face_mean</text>
+</a>
+</g>
+</g>
+<!-- proc~prep_face_impl&#45;&gt;proc~prep_face_mean -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge47" class="edge">
+<title>proc~prep_face_impl&#45;&gt;proc~prep_face_mean</title>
+<path fill="none" stroke="#3c00ff" d="M402.34,-588.66C421.12,-583.92 443.15,-578.37 463.24,-573.31"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="463.86,-576.76 472.7,-570.93 462.14,-569.98 463.86,-576.76"/>
+</g>
+<!-- proc~prep_icetmask_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge48" class="edge">
+<title>proc~prep_icetmask_impl&#45;&gt;local</title>
+<path fill="none" stroke="#9500ff" d="M404.5,-503.59C409.97,-501.21 415.29,-498.41 420.06,-495.13 460.59,-467.28 493.74,-419.17 510.85,-391.15"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="513.72,-393.16 515.83,-382.78 507.71,-389.58 513.72,-393.16"/>
+</g>
+<!-- proc~prep_pack_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge49" class="edge">
+<title>proc~prep_pack_impl&#45;&gt;local</title>
+<path fill="none" stroke="#f000ff" d="M401.56,-461.54C407.93,-459.11 414.28,-456.31 420.06,-453.13 451.72,-435.78 483.2,-408.36 502.96,-389.6"/>
+<polygon fill="#f000ff" stroke="#f000ff" points="505.33,-392.18 510.08,-382.71 500.46,-387.15 505.33,-392.18"/>
+</g>
+<!-- proc~prep_strength_u_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge50" class="edge">
+<title>proc~prep_strength_u_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff00b4" d="M396.08,-419.54C404.05,-416.86 412.35,-413.98 420.06,-411.13 442.45,-402.88 467.23,-392.84 486.92,-384.65"/>
+<polygon fill="#ff00b4" stroke="#ff00b4" points="488.01,-387.99 495.89,-380.9 485.31,-381.53 488.01,-387.99"/>
+</g>
+<!-- proc~prep_tmass_impl&#45;&gt;local -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge51" class="edge">
+<title>proc~prep_tmass_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff005a" d="M406.24,-545.6C411.17,-543.24 415.89,-540.44 420.06,-537.13 445.82,-516.73 491.06,-432.51 512.09,-391.62"/>
+<polygon fill="#ff005a" stroke="#ff005a" points="515.12,-393.39 516.55,-382.89 508.88,-390.21 515.12,-393.39"/>
+</g>
+<!-- proc~prep_cell_mass -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node34" class="node">
+<title>proc~prep_cell_mass</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node34"><a xlink:href="../proc/prep_cell_mass.html" xlink:title="prep_cell_mass">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="570.7,-528.27 478.18,-528.27 478.18,-504 570.7,-504 570.7,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.44" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">prep_cell_mass</text>
+</a>
+</g>
+</g>
+<!-- proc~prep_tmass_impl&#45;&gt;proc~prep_cell_mass -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge52" class="edge">
+<title>proc~prep_tmass_impl&#45;&gt;proc~prep_cell_mass</title>
+<path fill="none" stroke="#ff005a" d="M406.35,-545.65C425.36,-540.85 447.21,-535.35 466.83,-530.4"/>
+<polygon fill="#ff005a" stroke="#ff005a" points="467.48,-533.85 476.32,-528.01 465.77,-527.06 467.48,-533.85"/>
+</g>
+<!-- proc~ice_strength_cell -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node38" class="node">
+<title>proc~ice_strength_cell</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node38"><a xlink:href="../proc/ice_strength_cell.html" xlink:title="ice_strength_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="728.85,-654.27 628.83,-654.27 628.83,-630 728.85,-630 728.85,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="678.84" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_strength_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~strength_at&#45;&gt;proc~ice_strength_cell -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge53" class="edge">
+<title>proc~strength_at&#45;&gt;proc~ice_strength_cell</title>
+<path fill="none" stroke="#ff007f" d="M560.03,-642.13C576.83,-642.13 597.53,-642.13 616.87,-642.13"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="616.86,-645.64 626.86,-642.14 616.86,-638.64 616.86,-645.64"/>
+</g>
+<!-- proc~ridge_itd_cell -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node39" class="node">
+<title>proc~ridge_itd_cell</title>
+<g id="a_proc~~ice_evp_c_step~~CallsGraph_node39"><a xlink:href="../proc/ridge_itd_cell.html" xlink:title="ridge_itd_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="846.87,-675.27 764.85,-675.27 764.85,-651 846.87,-651 846.87,-675.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.86" y="-659.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ridge_itd_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_strength_cell&#45;&gt;proc~ridge_itd_cell -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge54" class="edge">
+<title>proc~ice_strength_cell&#45;&gt;proc~ridge_itd_cell</title>
+<path fill="none" stroke="#ff0000" d="M729.25,-650.43C737.23,-651.78 745.51,-653.17 753.53,-654.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="752.71,-657.92 763.15,-656.13 753.87,-651.02 752.71,-657.92"/>
+</g>
+<!-- rdb_sm_exp -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_node40" class="node">
+<title>rdb_sm_exp</title>
+<polygon fill="#777777" stroke="#777777" points="843.12,-633.27 768.6,-633.27 768.6,-609 843.12,-609 843.12,-633.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.86" y="-617.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_exp</text>
+</g>
+<!-- proc~ice_strength_cell&#45;&gt;rdb_sm_exp -->
+<g id="proc~~ice_evp_c_step~~CallsGraph_edge55" class="edge">
+<title>proc~ice_strength_cell&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#ff0000" d="M729.25,-633.84C738.37,-632.3 747.88,-630.71 756.95,-629.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="757.37,-632.66 766.65,-627.55 756.21,-625.76 757.37,-632.66"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_evp_c_stepCallsGraph = svgPanZoom('#procice_evp_c_stepCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-do_fold"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>do_fold</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ksub~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ksub</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_evp_c_step</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">rp</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_x</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_y</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">dxE</span><span class="p">,</span><span class="w"> </span><span class="n">dyE</span><span class="p">,</span><span class="w"> </span><span class="n">dxN</span><span class="p">,</span><span class="w"> </span><span class="n">dyN</span><span class="p">,</span><span class="w"> </span><span class="n">dxU</span><span class="p">,</span><span class="w"> </span><span class="n">dyU</span><span class="p">,</span><span class="w"> </span><span class="n">dxT</span><span class="p">,</span><span class="w"> </span><span class="n">dyT</span><span class="p">,</span><span class="w"> </span><span class="n">uarea</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">tarear</span><span class="p">,</span><span class="w"> </span><span class="n">earea</span><span class="p">,</span><span class="w"> </span><span class="n">narea</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">earear</span><span class="p">,</span><span class="w"> </span><span class="n">narear</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodxN</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodxNr</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodyE</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodyEr</span><span class="p">,</span><span class="w"> </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">uvm</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">aice</span><span class="p">,</span><span class="w"> </span><span class="n">vice</span><span class="p">,</span><span class="w"> </span><span class="n">vsno</span><span class="p">,</span><span class="w"> </span><span class="n">aice_init</span><span class="p">,</span><span class="w"> </span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">fcorE</span><span class="p">,</span><span class="w"> </span><span class="n">fcorN</span><span class="p">,</span><span class="w"> </span><span class="n">strairxE</span><span class="p">,</span><span class="w"> </span><span class="n">strairyN</span><span class="p">,</span><span class="w"> </span><span class="n">ss_tltxE</span><span class="p">,</span><span class="w"> </span><span class="n">ss_tltyN</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">uocnE</span><span class="p">,</span><span class="w"> </span><span class="n">vocnE</span><span class="p">,</span><span class="w"> </span><span class="n">uocnN</span><span class="p">,</span><span class="w"> </span><span class="n">vocnN</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">ice_err</span><span class="p">,</span><span class="w"> </span><span class="n">fold</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! One dynamics step: preparation, `ndte` EVP subcycles, deformation</span>
+<span class="w">      </span><span class="c">!! rates and ice-ocean stress.  Single rank: the periodic wrap of the</span>
+<span class="w">      </span><span class="c">!! face pair is local (`wrap_x`, `wrap_y`) and, with `fold`, the tripolar</span>
+<span class="w">      </span><span class="c">!! north fold follows each wrap (`ice_evp_c_fold_faces`; the T-cell state</span>
+<span class="w">      </span><span class="c">!! `aice, vice, vsno, aice0, aicen, vicen` must carry folded ghost rows,</span>
+<span class="w">      </span><span class="c">!! the caller's job); the multi-rank exchange is the caller's</span>
+<span class="w">      </span><span class="c">!! (`ice_evp_c_prep`, `ice_evp_c_substep`, `ice_evp_c_average`,</span>
+<span class="w">      </span><span class="c">!! `ice_evp_c_finish` with `ice_halo_faces` in between; see the module</span>
+<span class="w">      </span><span class="c">!! header).  The velocity, the five stresses</span>
+<span class="w">      </span><span class="c">!! and the ice masks in `w` are the state carried between steps.</span>
+<span class="w">      </span><span class="c">!! Arguments: see `ice_evp_c_prep` for the T-cell inputs and the forcing</span>
+<span class="w">      </span><span class="c">!! at the faces; the metric arrays are the ice names of</span>
+<span class="w">      </span><span class="c">!! `ice_cgrid_metrics_t` plus `dxT, dyT, tarea, tarear, hm`.</span>
+<span class="w">      </span><span class="c">!! `uocnE/vocnE` and `uocnN/vocnN` are the two ocean-velocity</span>
+<span class="w">      </span><span class="c">!! components at E and at N.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_evp_c_work_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_evp_c_const_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_ridge_params_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rp</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_constants_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wrap_x</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_y</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dxE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dyE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dxN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dyN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dxU</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dyU</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dxT</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dyT</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">uarea</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">tarea</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">tarear</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">earea</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">narea</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">earear</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">narear</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ratiodxN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">ratiodxNr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">ratiodyE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">ratiodyEr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">epm</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">npm</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">uvm</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">hm</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">vice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">vsno</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">aice_init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">aice0</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fcorE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fcorN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">strairxE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">strairyN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">ss_tltxE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">ss_tltyN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">uocnE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">vocnE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">uocnN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">vocnN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u</span><span class="p">(</span><span class="n">nx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">v</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ice_err</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fold</span>
+<span class="w">         </span><span class="c">!! Tripolar north fold of the face pair after every wrap (default `.false.`).</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ksub</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">do_fold</span>
+
+<span class="w">      </span><span class="n">do_fold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">fold</span><span class="p">))</span><span class="w"> </span><span class="n">do_fold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fold</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ice_evp_c_prep</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">rp</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">aice</span><span class="p">,</span><span class="w"> </span><span class="n">vice</span><span class="p">,</span><span class="w"> </span><span class="n">vsno</span><span class="p">,</span><span class="w"> </span><span class="n">aice_init</span><span class="p">,</span><span class="w"> </span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                          </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">fcorE</span><span class="p">,</span><span class="w"> </span><span class="n">fcorN</span><span class="p">,</span><span class="w"> </span><span class="n">strairxE</span><span class="p">,</span><span class="w"> </span><span class="n">strairyN</span><span class="p">,</span><span class="w"> </span><span class="n">ss_tltxE</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                          </span><span class="n">ss_tltyN</span><span class="p">,</span><span class="w"> </span><span class="n">uocnE</span><span class="p">,</span><span class="w"> </span><span class="n">vocnN</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">ice_err</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ice_evp_c_wrap_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_x</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_y</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">do_fold</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">ice_evp_c_fold_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ice_evp_c_copy_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">u2</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">v2</span><span class="p">)</span>
+<span class="w">      </span><span class="k">do </span><span class="n">ksub</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">%</span><span class="n">ndte</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">mod</span><span class="p">(</span><span class="n">ksub</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span><span class="w">          </span><span class="c">! old pair (u, v) -&gt; new pair (u2, v2)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">ice_evp_c_substep</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">u2</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">v2</span><span class="p">,</span><span class="w"> </span><span class="n">dxE</span><span class="p">,</span><span class="w"> </span><span class="n">dyE</span><span class="p">,</span><span class="w"> </span><span class="n">dxN</span><span class="p">,</span><span class="w"> </span><span class="n">dyN</span><span class="p">,</span><span class="w"> </span><span class="n">dxU</span><span class="p">,</span><span class="w"> </span><span class="n">dyU</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">dxT</span><span class="p">,</span><span class="w"> </span><span class="n">dyT</span><span class="p">,</span><span class="w"> </span><span class="n">uarea</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">earea</span><span class="p">,</span><span class="w"> </span><span class="n">narea</span><span class="p">,</span><span class="w"> </span><span class="n">earear</span><span class="p">,</span><span class="w"> </span><span class="n">narear</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodxN</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodxNr</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">ratiodyE</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodyEr</span><span class="p">,</span><span class="w"> </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">uvm</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">uocnE</span><span class="p">,</span><span class="w"> </span><span class="n">vocnE</span><span class="p">,</span><span class="w"> </span><span class="n">uocnN</span><span class="p">,</span><span class="w"> </span><span class="n">vocnN</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">ice_evp_c_wrap_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_x</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_y</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">u2</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">v2</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">do_fold</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">ice_evp_c_fold_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">u2</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">v2</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span><span class="w">                                 </span><span class="c">! old pair (u2, v2) -&gt; new pair (u, v)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">ice_evp_c_substep</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">u2</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">v2</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">dxE</span><span class="p">,</span><span class="w"> </span><span class="n">dyE</span><span class="p">,</span><span class="w"> </span><span class="n">dxN</span><span class="p">,</span><span class="w"> </span><span class="n">dyN</span><span class="p">,</span><span class="w"> </span><span class="n">dxU</span><span class="p">,</span><span class="w"> </span><span class="n">dyU</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">dxT</span><span class="p">,</span><span class="w"> </span><span class="n">dyT</span><span class="p">,</span><span class="w"> </span><span class="n">uarea</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">earea</span><span class="p">,</span><span class="w"> </span><span class="n">narea</span><span class="p">,</span><span class="w"> </span><span class="n">earear</span><span class="p">,</span><span class="w"> </span><span class="n">narear</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodxN</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodxNr</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">ratiodyE</span><span class="p">,</span><span class="w"> </span><span class="n">ratiodyEr</span><span class="p">,</span><span class="w"> </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">uvm</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">uocnE</span><span class="p">,</span><span class="w"> </span><span class="n">vocnE</span><span class="p">,</span><span class="w"> </span><span class="n">uocnN</span><span class="p">,</span><span class="w"> </span><span class="n">vocnN</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">ice_evp_c_wrap_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_x</span><span class="p">,</span><span class="w"> </span><span class="n">wrap_y</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">do_fold</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">ice_evp_c_fold_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end do</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="nb">mod</span><span class="p">(</span><span class="n">k</span><span class="p">%</span><span class="n">ndte</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">ice_evp_c_copy_faces</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">u2</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">%</span><span class="n">v2</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ice_evp_c_average</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">earea</span><span class="p">,</span><span class="w"> </span><span class="n">narea</span><span class="p">,</span><span class="w"> </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">uvm</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ice_evp_c_finish</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">dxN</span><span class="p">,</span><span class="w"> </span><span class="n">dyE</span><span class="p">,</span><span class="w"> </span><span class="n">dxT</span><span class="p">,</span><span class="w"> </span><span class="n">dyT</span><span class="p">,</span><span class="w"> </span><span class="n">uarea</span><span class="p">,</span><span class="w"> </span><span class="n">tarear</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">uocnE</span><span class="p">,</span><span class="w"> </span><span class="n">vocnE</span><span class="p">,</span><span class="w"> </span><span class="n">uocnN</span><span class="p">,</span><span class="w"> </span><span class="n">vocnN</span><span class="p">,</span><span class="w"> </span><span class="n">ice_err</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_evp_c_step</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

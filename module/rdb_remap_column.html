@@ -1,0 +1,3043 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_remap_column &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_remap_column
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 1.1% of total for modules and submodules.">1033 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_remap_column.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_remap_column.f90.html'>rdb_remap_column.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_remap_column</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_remap_column.html#variable-remap_close_rtol">REMAP_CLOSE_RTOL</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#variable-h_min_frac~2">H_MIN_FRAC</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#variable-h_neglect~6">H_NEGLECT</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#variable-h_ratio_floor">H_RATIO_FLOOR</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#variable-pqm_min_frac">PQM_MIN_FRAC</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column_preconditions_ok">remap_column_preconditions_ok</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_close_column">remap_close_column</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column">remap_column</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column_pcm">remap_column_pcm</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column_plm">remap_column_plm</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column_ppm">remap_column_ppm</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column_ppm_h4">remap_column_ppm_h4</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-remap_column_pqm">remap_column_pqm</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-boundary_half_jump">boundary_half_jump</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-plm_slope_nonuniform">plm_slope_nonuniform</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-ppm_edge_nonuniform">ppm_edge_nonuniform</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-ppm_edge_two_cell">ppm_edge_two_cell</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-ppm_jump_nonuniform">ppm_jump_nonuniform</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-pqm_end_value_h4">pqm_end_value_h4</a>
+            <a class="list-group-item" href="../module/rdb_remap_column.html#proc-pqm_solve_diag_dominant">pqm_solve_diag_dominant</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Pure per-column conservative vertical remap, shared by both backends.
+Reconstruction methods:
+  PCM    — piecewise constant (donor cell)
+  PLM    — piecewise linear, minmod limiter
+  PPM    — piecewise parabolic (Colella &amp; Woodward 1984)
+  PPM_H4 — PPM with non-uniform 4th-order edge values (White &amp; Adcroft 2008)
+  PQM    — piecewise quartic (White &amp; Adcroft 2008)</p>
+<p>All routines are pure with NZ_STACK_MAX stack workspace so they run
+inside <code>do concurrent</code> (one GPU thread per column, sequential O(nz)
+vertical sweep). Conservation: sum(q_new<em>dz_new) = sum(q_old</em>dz_old)
+to machine precision when sum(dz_old) = sum(dz_new).</p>
+<p><strong>Boundary-cell closure.</strong> Every reconstruction above PCM needs a
+stencil the outermost cells do not have. By default (and matching
+MOM6 <code>BOUNDARY_EXTRAPOLATION = False</code>) <code>k=1</code> and <code>k=nz</code> collapse to
+PCM, so the remap is FIRST-ORDER in the two cells adjacent to the
+boundary no matter which method is selected — PLM, PPM, PPM_H4 and
+PQM all share that closure and all remap a linear-in-z profile with
+the same O(h) error there. The optional <code>bnd_extrap</code> argument
+selects <code>boundary_half_jump</code> instead: the linear-exact one-sided
+edge pair, which makes the whole column exact for a profile linear
+in z. It is the remap-side twin of
+<code>rdb_ocean_pgf_reconstruct :: boundary_edges_linear</code>. Default
+<code>.false.</code> everywhere ⇒ bit-identical.</p>
+<p><strong>Non-uniform-grid weights.</strong> PLM&rsquo;s slope and PPM&rsquo;s edge estimate are
+both written for a UNIFORM source column — the minmod half-difference
+<code>0.5·minmod(Δq_l, Δq_r)</code> and the <code>(7/12, -1/12)</code> four-cell average are
+the equal-thickness specialisations of Colella &amp; Woodward (1984)
+eqs (1.6)-(1.8).  On a STRETCHED source column they are only
+first-order-consistent, so a profile linear in <code>z</code> is NOT reproduced —
+the same defect the boundary closure above fixes at <code>k=1</code>/<code>k=nz</code>, but
+in the interior and driven by the thickness RATIO rather than by the
+missing stencil.  The optional <code>nonunif</code> argument selects the proper
+thickness-weighted forms (MOM6 <code>PLM_slope_cw</code> / CW84 (1.6)-(1.8)),
+which reduce to the shipped formulae exactly on a uniform column.
+PPM_H4 and PQM already carry thickness-weighted stencils and are
+unaffected except through their small-<code>nz</code> fallbacks.  Default
+<code>.false.</code> everywhere ⇒ bit-identical.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_remap_column~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_remap_columnUsesGraph" width="341pt" height="32pt"
+ viewBox="0.00 0.00 341.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_remap_column~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>module~~rdb_remap_column~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 337.06,-28.27 337.06,4 -4,4"/>
+<!-- module~rdb_remap_column -->
+<g id="module~~rdb_remap_column~~UsesGraph_node1" class="node">
+<title>module~rdb_remap_column</title>
+<polygon fill="none" stroke="black" points="333.06,-24.27 218.79,-24.27 218.79,0 333.06,0 333.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="275.92" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_remap_column</text>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_remap_column~~UsesGraph_node2" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_remap_column~~UsesGraph_node2"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="182.79,-24.27 97.02,-24.27 97.02,0 182.79,0 182.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_remap_column&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_remap_column~~UsesGraph_edge1" class="edge">
+<title>module~rdb_remap_column&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M218.48,-12.13C210.5,-12.13 202.31,-12.13 194.39,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.55,-8.64 184.55,-12.14 194.55,-15.64 194.55,-8.64"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_remap_column~~UsesGraph_node3" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-24.27 0,-24.27 0,0 61.02,0 61.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_remap_column~~UsesGraph_edge2" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M96.77,-12.13C88.79,-12.13 80.46,-12.13 72.52,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="72.77,-8.64 62.77,-12.14 72.77,-15.64 72.77,-8.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_remap_column~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_remap_columnUsedByGraph" width="641pt" height="236pt"
+ viewBox="0.00 0.00 641.00 236.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_remap_column~~UsedByGraph" class="graph" transform="scale(0.35641 0.35641) rotate(0) translate(4 657.41)">
+<title>module~~rdb_remap_column~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-657.41 1794.49,-657.41 1794.49,4 -4,4"/>
+<!-- module~rdb_remap_column -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node1" class="node">
+<title>module~rdb_remap_column</title>
+<polygon fill="none" stroke="black" points="114.27,-213.56 0,-213.56 0,-189.29 114.27,-189.29 114.27,-213.56"/>
+<text xml:space="preserve" text-anchor="middle" x="57.13" y="-197.82" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_remap_column</text>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="1222.41,-116.56 1102.89,-116.56 1102.89,-92.29 1222.41,-92.29 1222.41,-116.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-100.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_remap_column -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_remap_column</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1150.06,-91.83C1131.96,-73.12 1094.98,-38.57 1055.64,-23.42 960.38,13.27 928.82,-4.42 826.73,-4.42 826.73,-4.42 826.73,-4.42 397.55,-4.42 258.4,-4.42 125.24,-129.81 77.09,-180.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="74.65,-178 70.38,-187.69 79.77,-182.78 74.65,-178"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="875.37,-196.56 776.1,-196.56 776.1,-172.29 875.37,-172.29 875.37,-196.56"/>
+<text xml:space="preserve" text-anchor="middle" x="825.73" y="-180.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1102.41,-92C1050.16,-83.83 972.97,-78.7 911.37,-103.42 881.82,-115.28 856.76,-142.93 841.75,-162.62"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="839.01,-160.44 835.92,-170.58 844.65,-164.58 839.01,-160.44"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="1055.64,-136.56 911.37,-136.56 911.37,-112.29 1055.64,-112.29 1055.64,-136.56"/>
+<text xml:space="preserve" text-anchor="middle" x="983.5" y="-120.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M1102.66,-111.08C1091.3,-112.37 1079.2,-113.73 1067.24,-115.08"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="1066.9,-111.6 1057.36,-116.2 1067.69,-118.55 1066.9,-111.6"/>
+</g>
+<!-- module~rdb_ocean_min_thickness -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_min_thickness</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_min_thickness.html" xlink:title="rdb_ocean_min_thickness">
+<polygon fill="#337ab7" stroke="#337ab7" points="472.56,-274.56 324.54,-274.56 324.54,-250.29 472.56,-250.29 472.56,-274.56"/>
+<text xml:space="preserve" text-anchor="middle" x="398.55" y="-258.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_min_thickness</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_min_thickness&#45;&gt;module~rdb_remap_column -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_min_thickness&#45;&gt;module~rdb_remap_column</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M324.23,-263.47C274.44,-262.56 207.5,-258.17 150.27,-243.42 129.27,-238.01 107.1,-228.06 89.78,-219.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="91.49,-216.14 81.01,-214.58 88.23,-222.34 91.49,-216.14"/>
+</g>
+<!-- module~rdb_ocean_remap -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node4" class="node">
+<title>module~rdb_ocean_remap</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node4"><a xlink:href="../module/rdb_ocean_remap.html" xlink:title="rdb_ocean_remap">
+<polygon fill="#337ab7" stroke="#337ab7" points="273.16,-234.56 165.64,-234.56 165.64,-210.29 273.16,-210.29 273.16,-234.56"/>
+<text xml:space="preserve" text-anchor="middle" x="219.4" y="-218.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_remap</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_remap&#45;&gt;module~rdb_remap_column -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_remap&#45;&gt;module~rdb_remap_column</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M165.48,-215.49C152.73,-213.82 138.94,-212.01 125.62,-210.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="126.45,-206.84 116.08,-209.02 125.54,-213.79 126.45,-206.84"/>
+</g>
+<!-- module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node5" class="node">
+<title>module~rdb_ocean_wave_speed</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node5"><a xlink:href="../module/rdb_ocean_wave_speed.html" xlink:title="rdb_ocean_wave_speed">
+<polygon fill="#337ab7" stroke="#337ab7" points="288.54,-192.56 150.27,-192.56 150.27,-168.29 288.54,-168.29 288.54,-192.56"/>
+<text xml:space="preserve" text-anchor="middle" x="219.4" y="-176.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_wave_speed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_wave_speed&#45;&gt;module~rdb_remap_column -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ocean_wave_speed&#45;&gt;module~rdb_remap_column</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M149.97,-189.39C142.08,-190.42 134.04,-191.48 126.16,-192.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="125.72,-189.04 116.26,-193.81 126.63,-195.98 125.72,-189.04"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node6" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node6"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1790.49,-299.56 1700.97,-299.56 1700.97,-275.29 1790.49,-275.29 1790.49,-299.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1745.73" y="-283.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1732.84,-274.88C1713.52,-255.59 1673.15,-219.58 1630.21,-207.42"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1628.21,-207.42C1572.1,-191.54 1560.48,-179.12 1503.56,-166.42"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1501.56,-166.42C1453.95,-155.8 1458.2,-118.1 1411.68,-103.42 1353.84,-85.17 1284.57,-87.31 1233.95,-92.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1233.82,-89.41 1224.3,-94.07 1234.64,-96.36 1233.82,-89.41"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node7" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node7"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1411.68,-136.56 1269.66,-136.56 1269.66,-112.29 1411.68,-112.29 1411.68,-136.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1340.67" y="-120.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1501.56,-166.42C1466.51,-158.6 1427.52,-148.39 1396.82,-140"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1397.94,-136.67 1387.37,-137.4 1396.08,-143.42 1397.94,-136.67"/>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="740.1,-225.56 647.58,-225.56 647.58,-201.29 740.1,-201.29 740.1,-225.56"/>
+<text xml:space="preserve" text-anchor="middle" x="693.84" y="-209.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1737.17,-299.88C1724.32,-320.3 1696.5,-361.35 1664.97,-388.42 1473.92,-552.46 1414.66,-632.34 1163.65,-652.42"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1557.45,-279.56 1447.68,-279.56 1447.68,-255.29 1557.45,-255.29 1557.45,-279.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1502.56" y="-263.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1628.21,-207.42C1608.9,-201.96 1561.69,-229.19 1531.23,-248.77"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1529.33,-245.83 1522.87,-254.23 1533.16,-251.69 1529.33,-245.83"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node14" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node14"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1664.97,-299.56 1593.45,-299.56 1593.45,-275.29 1664.97,-275.29 1664.97,-299.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1629.21" y="-283.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M1700.78,-287.42C1692.9,-287.42 1684.66,-287.42 1676.71,-287.42"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="1676.85,-283.92 1666.85,-287.42 1676.85,-290.92 1676.85,-283.92"/>
+</g>
+<!-- module~rdb_ocean_balance -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_balance</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_balance.html" xlink:title="rdb_ocean_balance">
+<polygon fill="#337ab7" stroke="#337ab7" points="1398.55,-178.56 1282.78,-178.56 1282.78,-154.29 1398.55,-154.29 1398.55,-178.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1340.67" y="-162.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M1501.56,-166.42C1472.16,-159.86 1438.94,-158.86 1410.43,-159.89"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1410.28,-156.39 1400.45,-160.35 1410.6,-163.39 1410.28,-156.39"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1398.93,-220.56 1282.41,-220.56 1282.41,-196.29 1398.93,-196.29 1398.93,-220.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1340.67" y="-204.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M1501.56,-166.42C1496.22,-165.23 1440.46,-180.38 1396.26,-192.81"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1395.45,-189.41 1386.77,-195.49 1397.35,-196.14 1395.45,-189.41"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1552.57,-219.56 1452.55,-219.56 1452.55,-195.29 1552.57,-195.29 1552.57,-219.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1502.56" y="-203.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge52" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M1628.21,-207.42C1607.93,-201.68 1585.03,-200.31 1564.44,-200.81"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="1564.31,-197.32 1554.47,-201.23 1564.6,-204.31 1564.31,-197.32"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1269.34,-116.43C1257.78,-115.12 1245.79,-113.76 1234.22,-112.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1234.66,-108.97 1224.33,-111.32 1233.87,-115.92 1234.66,-108.97"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1294.97,-137.04C1251.62,-148.91 1188.83,-165.08 1163.65,-166.42"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1161.65,-166.42C1065.6,-171.53 954.05,-177.54 887,-181.16"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="887.13,-177.65 877.33,-181.69 887.51,-184.64 887.13,-177.65"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_min_thickness -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_min_thickness</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M559.07,-222.42C518.87,-223.73 474.6,-235.72 442.92,-246.23"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="442.03,-242.83 433.7,-249.38 444.29,-249.46 442.03,-242.83"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_remap -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_remap</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M397.55,-222.42C360.17,-220.24 318.29,-220.13 284.63,-220.62"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="285,-217.11 275.06,-220.78 285.12,-224.11 285,-217.11"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M559.07,-222.42C488.21,-224.73 470.33,-226.56 399.55,-222.42"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M397.55,-222.42C374.31,-221.06 319.14,-207.36 276.5,-195.97"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="277.42,-192.59 266.86,-193.37 275.61,-199.35 277.42,-192.59"/>
+</g>
+<!-- module~rdb_ocean_meke -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_meke</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_meke.html" xlink:title="rdb_ocean_meke">
+<polygon fill="#337ab7" stroke="#337ab7" points="611.58,-156.56 508.56,-156.56 508.56,-132.29 611.58,-132.29 611.58,-156.56"/>
+<text xml:space="preserve" text-anchor="middle" x="560.07" y="-140.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_meke</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_meke -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_meke</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M668.98,-200.93C648.27,-190.08 618.05,-174.26 594.86,-162.12"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="596.58,-159.07 586.1,-157.53 593.33,-165.27 596.58,-159.07"/>
+</g>
+<!-- module~rdb_ocean_varmix -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_varmix</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_varmix.html" xlink:title="rdb_ocean_varmix">
+<polygon fill="#337ab7" stroke="#337ab7" points="453.43,-193.56 343.66,-193.56 343.66,-169.29 453.43,-169.29 453.43,-193.56"/>
+<text xml:space="preserve" text-anchor="middle" x="398.55" y="-177.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_varmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_varmix -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_varmix</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M647.14,-217.35C621.81,-219.32 589.72,-221.49 561.07,-222.42"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M559.07,-222.42C537.78,-223.12 487.24,-209.11 448.7,-197.29"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="450.22,-194.09 439.63,-194.47 448.15,-200.78 450.22,-194.09"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1447.34,-278.16C1416.46,-283.2 1377.01,-287.82 1341.67,-286.42"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1339.67,-286.42C1299.58,-284.84 1294.34,-261.06 1269.66,-229.42 1246.43,-199.63 1258.1,-181.23 1233.66,-152.42 1223.81,-140.81 1210.49,-130.75 1198.13,-122.88"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1200.15,-120.01 1189.79,-117.83 1196.53,-126 1200.15,-120.01"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1478.91,-254.9C1468.33,-248.16 1456.21,-239.05 1447.68,-228.42 1422.5,-197.08 1441.74,-172.13 1411.68,-145.42 1410.76,-144.6 1409.8,-143.81 1408.82,-143.05"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1410.92,-140.24 1400.6,-137.83 1407.17,-146.15 1410.92,-140.24"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1161.65,-286.42C1120.56,-288.6 863.92,-462.03 826.73,-444.42"/>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M824.73,-444.42C744.74,-401.08 710.82,-286.87 699.53,-237.13"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="702.97,-236.48 697.45,-227.44 696.13,-237.95 702.97,-236.48"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1339.67,-286.42C1261.51,-283.15 1241.77,-282.29 1163.65,-286.42"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1161.65,-286.42C1083.03,-290.58 1060.02,-308.71 984.5,-286.42"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node15" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node15"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1397.8,-376.56 1283.53,-376.56 1283.53,-352.29 1397.8,-352.29 1397.8,-376.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1340.67" y="-360.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M1480.99,-279.91C1453.36,-296.67 1404.06,-326.57 1372.13,-345.94"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1370.45,-342.87 1363.71,-351.05 1374.08,-348.86 1370.45,-342.87"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M1467.66,-254.91C1443.99,-246.18 1412.17,-234.44 1386.42,-224.94"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1387.82,-221.72 1377.23,-221.54 1385.4,-228.29 1387.82,-221.72"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="1034.64,-456.56 932.37,-456.56 932.37,-432.29 1034.64,-432.29 1034.64,-456.56"/>
+<text xml:space="preserve" text-anchor="middle" x="983.5" y="-440.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge53" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M1339.67,-286.42C1287.23,-284.35 1282.49,-319.2 1233.66,-338.42 1172.29,-362.58 1152.05,-354.97 1091.64,-381.42 1063.44,-393.77 1033.4,-411.92 1012.33,-425.57"/>
+<polygon fill="#002eff" stroke="#002eff" points="1010.45,-422.62 1004.02,-431.03 1014.3,-428.47 1010.45,-422.62"/>
+</g>
+<!-- module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M533.98,-131.88C502.83,-117.78 447.9,-97.66 399.55,-104.42"/>
+</g>
+<!-- module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_varmix -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_varmix</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M508.16,-156.23C494.35,-159.43 479.21,-162.94 464.74,-166.3"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="464.26,-162.82 455.31,-168.49 465.84,-169.64 464.26,-162.82"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M776.59,-171.86C752.23,-165.87 722.11,-159.03 694.84,-154.42"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M692.84,-154.42C654.72,-147.99 649.24,-132.12 611.58,-123.42 519.39,-102.14 493.25,-91.31 399.55,-104.42"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M397.55,-104.42C341.89,-111.52 283.16,-141.92 249.25,-162.05"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="247.58,-158.97 240.85,-167.15 251.21,-164.95 247.58,-158.97"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M775.63,-195.39C767.81,-197.13 759.68,-198.95 751.7,-200.73"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="751.06,-197.28 742.07,-202.88 752.59,-204.12 751.06,-197.28"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_meke -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_meke</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M692.84,-154.42C670.24,-151.03 645.27,-148.76 623.2,-147.26"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="623.66,-143.78 613.46,-146.63 623.22,-150.76 623.66,-143.78"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_varmix -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_varmix</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M692.84,-154.42C656.8,-149.01 647.82,-161.61 611.58,-165.42 562.59,-170.58 507.05,-174.71 465.11,-177.48"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="464.92,-173.99 455.17,-178.13 465.38,-180.97 464.92,-173.99"/>
+</g>
+<!-- module~rdb_ocean_varmix&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_varmix&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M343.44,-181.12C329.74,-181.04 314.73,-180.96 300.05,-180.87"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="300.45,-177.37 290.44,-180.82 300.42,-184.37 300.45,-177.37"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node13" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node13"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1662.34,-379.56 1596.07,-379.56 1596.07,-355.29 1662.34,-355.29 1662.34,-379.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1629.21" y="-363.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1339.67,-404.42C1230.23,-428.95 1319.36,-561.07 1233.66,-633.42 1209.02,-654.22 1195.81,-654.76 1163.65,-652.42"/>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1161.65,-652.42C986.89,-639.74 980.8,-527.89 826.73,-444.42"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1612.68,-354.96C1591.5,-337.97 1553.33,-307.35 1528.22,-287.2"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1530.47,-284.52 1520.48,-280.99 1526.09,-289.98 1530.47,-284.52"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1501.56,-404.42C1430.73,-410.15 1411.01,-388.88 1341.67,-404.42"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1339.67,-404.42C1255.82,-423.21 1247.44,-343.51 1163.65,-324.42"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M1598.66,-379.99C1573.81,-389.62 1537.09,-401.71 1503.56,-404.42"/>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M1501.56,-404.42C1480.25,-406.15 1429.33,-392.22 1390.63,-380.34"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1392.11,-377.13 1381.52,-377.5 1390.03,-383.82 1392.11,-377.13"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1593.16,-281.8C1585.63,-280.59 1577.45,-279.28 1569.19,-277.95"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1569.85,-274.51 1559.42,-276.38 1568.74,-281.42 1569.85,-274.51"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1593.06,-297.14C1514.9,-317.26 1321.15,-358.82 1163.65,-324.42"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1161.65,-324.42C1083.14,-306.54 1061.73,-309.21 984.5,-286.42"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1285.41,-351.84C1250.63,-343.84 1204.52,-333.35 1163.65,-324.42"/>
+</g>
+<!-- module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_balance&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1282.55,-164.89C1248.09,-164.35 1203.32,-164.31 1163.65,-166.42"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M947.33,-137.03C935.84,-141.22 923.03,-145.95 911.37,-150.42 897.14,-155.88 881.64,-162.04 867.84,-167.61"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="866.56,-164.35 858.6,-171.35 869.19,-170.84 866.56,-164.35"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1291.8,-221.02C1256.58,-229.86 1207.42,-241.34 1163.65,-248.42"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1161.65,-248.42C1082.16,-261.29 1061.73,-309.21 984.5,-286.42"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M982.5,-286.42C951.12,-277.16 939.8,-283.63 911.37,-267.42 883.69,-251.64 858.53,-224.58 842.97,-205.67"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="845.86,-203.68 836.88,-198.05 840.39,-208.05 845.86,-203.68"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1456.59,-219.96C1442.33,-223.52 1426.43,-227.07 1411.68,-229.42 1302.5,-246.85 1272.79,-230.76 1163.65,-248.42"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M1452.72,-194.9C1436.6,-190.76 1418.48,-186.12 1401.62,-181.8"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1402.79,-178.48 1392.23,-179.39 1401.05,-185.26 1402.79,-178.48"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M1452.29,-207.73C1439.04,-207.81 1424.46,-207.9 1410.36,-207.99"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1410.69,-204.49 1400.71,-208.05 1410.73,-211.49 1410.69,-204.49"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M932.05,-455.04C900.32,-459.21 859.36,-459.87 826.73,-444.42"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M974.99,-431.88C950.32,-390.7 871.54,-259.21 839.99,-206.54"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="843.09,-204.91 834.95,-198.14 837.09,-208.51 843.09,-204.91"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1053.01,-258.56 913.99,-258.56 913.99,-234.29 1053.01,-234.29 1053.01,-258.56"/>
+<text xml:space="preserve" text-anchor="middle" x="983.5" y="-242.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" d="M935.84,-233.84C927.6,-231.28 919.18,-228.44 911.37,-225.42 894.05,-218.72 875.41,-209.88 860.05,-202.13"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="861.83,-199.11 851.33,-197.66 858.64,-205.34 861.83,-199.11"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1048.51,-216.56 918.49,-216.56 918.49,-192.29 1048.51,-192.29 1048.51,-216.56"/>
+<text xml:space="preserve" text-anchor="middle" x="983.5" y="-200.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" d="M918.25,-196.17C907.9,-194.84 897.21,-193.47 886.96,-192.16"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="887.48,-188.69 877.11,-190.89 886.58,-195.64 887.48,-188.69"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1047.76,-56.56 919.24,-56.56 919.24,-32.29 1047.76,-32.29 1047.76,-56.56"/>
+<text xml:space="preserve" text-anchor="middle" x="983.5" y="-40.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#4800ff" d="M936.1,-56.93C927.41,-60.48 918.75,-64.92 911.37,-70.42 878.19,-95.2 852.11,-136.55 838.1,-162.05"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="835.17,-160.11 833.56,-170.58 841.35,-163.4 835.17,-160.11"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1222.78,-582.56 1102.51,-582.56 1102.51,-558.29 1222.78,-558.29 1222.78,-582.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-566.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge54" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" d="M1104.4,-557.93C1099.8,-555.57 1095.46,-552.76 1091.64,-549.42 1062.56,-524.06 1083.96,-496.63 1055.64,-470.42 1052.37,-467.39 1048.72,-464.71 1044.84,-462.34"/>
+<polygon fill="#002eff" stroke="#002eff" points="1046.65,-459.34 1036.17,-457.75 1043.38,-465.52 1046.65,-459.34"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1221.66,-540.56 1103.64,-540.56 1103.64,-516.29 1221.66,-516.29 1221.66,-540.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-524.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge55" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" d="M1109.15,-515.91C1103.04,-513.52 1097.06,-510.71 1091.64,-507.42 1072.02,-495.52 1074.9,-482.9 1055.64,-470.42 1050.47,-467.07 1044.8,-464.08 1039,-461.42"/>
+<polygon fill="#002eff" stroke="#002eff" points="1040.46,-458.23 1029.88,-457.58 1037.74,-464.69 1040.46,-458.23"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1232.16,-498.56 1093.14,-498.56 1093.14,-474.29 1232.16,-474.29 1232.16,-498.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-482.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge56" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" d="M1108.5,-473.82C1088.81,-469.15 1066.32,-463.82 1045.95,-458.99"/>
+<polygon fill="#002eff" stroke="#002eff" points="1046.89,-455.62 1036.36,-456.72 1045.28,-462.43 1046.89,-455.62"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1226.91,-456.56 1098.39,-456.56 1098.39,-432.29 1226.91,-432.29 1226.91,-456.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-440.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge57" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" d="M1098.2,-444.42C1081.34,-444.42 1063.16,-444.42 1046.38,-444.42"/>
+<polygon fill="#002eff" stroke="#002eff" points="1046.54,-440.92 1036.54,-444.42 1046.54,-447.92 1046.54,-440.92"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node28" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node28"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1233.66,-414.56 1091.64,-414.56 1091.64,-390.29 1233.66,-390.29 1233.66,-414.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-398.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge58" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" d="M1108.5,-415.02C1088.81,-419.69 1066.32,-425.02 1045.95,-429.85"/>
+<polygon fill="#002eff" stroke="#002eff" points="1045.28,-426.42 1036.36,-432.13 1046.89,-433.23 1045.28,-426.42"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_remap_column~~UsedByGraph_node29" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_remap_column~~UsedByGraph_node29"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1229.16,-624.56 1096.14,-624.56 1096.14,-600.29 1229.16,-600.29 1229.16,-624.56"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.65" y="-608.82" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_remap_column~~UsedByGraph_edge59" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#002eff" d="M1102.89,-599.91C1098.78,-597.55 1094.96,-594.75 1091.64,-591.42 1052.01,-551.7 1094.08,-511.29 1055.64,-470.42 1052.4,-466.97 1048.66,-463.98 1044.63,-461.39"/>
+<polygon fill="#002eff" stroke="#002eff" points="1046.58,-458.46 1036.12,-456.74 1043.22,-464.61 1046.58,-458.46"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_remap_columnUsedByGraph = svgPanZoom('#modulerdb_remap_columnUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-remap_close_rtol"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>REMAP_CLOSE_RTOL</strong></td>
+<td> =</td>
+                <td>1.0e-9_wp</td>
+            <td>
+                <p>Largest relative column-total mismatch <code>remap_close_column</code> will
+absorb.  Round-off residuals are ~1e-16; anything this large is a
+real defect in the target builder and is left for the precondition
+scan to report rather than papered over.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_min_frac~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>H_MIN_FRAC</strong></td>
+<td> =</td>
+                <td>1.0e-5_wp</td>
+            <td>
+                <p>Relative thickness floor in the PPM_H4 edge stencil when a consecutive
+thickness pair sums to ~0.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_neglect~6"></span>
+              real(kind=wp),
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>H_NEGLECT</strong></td>
+<td> =</td>
+                <td>1.0e-30_wp</td>
+            <td>
+                <p>Tiny thickness floor for the PPM_H4 edge singularity guard; only fires
+on degenerate (vanishing-layer) columns. White &amp; Adcroft 2008.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_ratio_floor"></span>
+              real(kind=wp),
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>H_RATIO_FLOOR</strong></td>
+<td> =</td>
+                <td>1.0e-12_wp</td>
+            <td>
+                <p>Relative thickness-ratio floor in the PQM implicit-h4 edge-value
+stencil (White &amp; Adcroft 2008, roundoff-safe).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pqm_min_frac"></span>
+              real(kind=wp),
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>PQM_MIN_FRAC</strong></td>
+<td> =</td>
+                <td>1.0e-6_wp</td>
+            <td>
+                <p>Boundary-closure guard for the PQM 4th-order one-sided end fit
+(White &amp; Adcroft 2008).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column_preconditions_ok"></span> <h3>public pure function <a href='../proc/remap_column_preconditions_ok.html'>remap_column_preconditions_ok</a>(nz, dz_old, dz_new, rel_tol) result(ok)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Precondition test for one remap column, as a <code>pure</code> predicate so the
+caller decides what to do about a violation (audit findings V5, V6).</p><a href="../proc/remap_column_preconditions_ok.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~563"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Source-column thicknesses.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>Target-column thicknesses.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rel_tol~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rel_tol</strong></td>
+            <td>
+<p>Relative tolerance on the column-total match, applied against
+the larger of the two totals (so a land column of zero total
+passes trivially).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    <p><code>.true.</code> when both preconditions hold.</p>
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_close_column"></span> <h3>public pure subroutine <a href='../proc/remap_close_column.html'>remap_close_column</a>(nz, dz_old, dz_new, k_hint)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Close one target column onto its source total, BIT FOR BIT.</p><a href="../proc/remap_close_column.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~564"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Source-column thicknesses (never modified).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>Target-column thicknesses; one layer absorbs the residual.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_hint"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_hint</strong></td>
+            <td>
+<p>Search for the absorbing layer starts here and goes down;
+<code>k_hint &gt;= nz</code> or <code>&lt;= 0</code> starts at the surface layer <code>nz</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column"></span> <h3>public pure subroutine <a href='../proc/remap_column.html'>remap_column</a>(method, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Dispatch to the requested remapping method.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-method~15"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>method</strong></td>
+            <td>
+<p>REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, or REMAP_PQM</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~565"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_old~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_old</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_new~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_new</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bnd_extrap~8"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bnd_extrap</strong></td>
+            <td>
+<p>Boundary extrapolation (MOM6 <code>BOUNDARY_EXTRAPOLATION</code>).
+Absent or <code>.false.</code> (the default) ⇒ the boundary cells <code>k=1</code>
+and <code>k=nz</code> reconstruct as PCM, which is first-order there.
+<code>.true.</code> ⇒ <code>boundary_half_jump</code>, the linear-exact one-sided
+closure.  Ignored by PCM (no reconstruction to close).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nonunif~7"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nonunif</strong></td>
+            <td>
+<p>Non-uniform-grid reconstruction weights
+(<code>[vcoord] remap_nonuniform_weights</code>).  Absent or <code>.false.</code>
+(the default) ⇒ PLM&rsquo;s slope and PPM&rsquo;s edge estimate use their
+equal-thickness specialisations, which are linear-exact only on
+a uniform SOURCE column.  <code>.true.</code> ⇒ the Colella &amp; Woodward
+(1984) (1.6)-(1.8) thickness-weighted forms, linear-exact on any
+source column.  Inert for PCM; reaches PPM_H4/PQM only through
+their small-<code>nz</code> fallbacks, their own stencils already being
+thickness-weighted.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column_pcm"></span> <h3>public pure subroutine <a href='../proc/remap_column_pcm.html'>remap_column_pcm</a>(nz, dz_old, dz_new, q_old, q_new)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Piecewise-constant (donor cell) remap. Diffusive, guaranteed monotone.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~566"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Old layer thicknesses (must sum to same total as dz_new)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>New layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_old~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_old</strong>(nz)</td>
+            <td>
+<p>Old cell-average scalar values</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_new~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_new</strong>(nz)</td>
+            <td>
+<p>New cell-average scalar values (conservative)</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column_plm"></span> <h3>public pure subroutine <a href='../proc/remap_column_plm.html'>remap_column_plm</a>(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Piecewise-linear (minmod-limited) remap. Monotone (no new extrema).
+Per old layer k: q_hat(xi) = q(k) + slope(k)<em>(2</em>xi - 1), xi in [0,1],
+slope(k) = 0.5*minmod(q(k+1)-q(k), q(k)-q(k-1)).
+<code>bnd_extrap</code> (absent/.false. = default) closes the boundary cells
+with <code>boundary_half_jump</code> instead of the PCM flatten — see
+<code>remap_column</code>.  <code>nonunif</code> (absent/.false. = default) replaces the
+minmod half-difference — which assumes EQUAL source thicknesses —
+with the thickness-weighted CW84 (1.7)/(1.8) slope; see
+<code>plm_slope_nonuniform</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~567"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Old layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>New layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_old~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_old</strong>(nz)</td>
+            <td>
+<p>Old cell-average scalar values</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_new~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_new</strong>(nz)</td>
+            <td>
+<p>New cell-average scalar values (conservative)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bnd_extrap~9"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bnd_extrap</strong></td>
+            <td>
+<p>Linear-exact boundary-cell closure (MOM6 BOUNDARY_EXTRAPOLATION).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nonunif~8"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nonunif</strong></td>
+            <td>
+<p>Non-uniform-grid slope weights (CW84 1.7/1.8).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column_ppm"></span> <h3>public pure subroutine <a href='../proc/remap_column_ppm.html'>remap_column_ppm</a>(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Piecewise-parabolic (Colella &amp; Woodward 1984) remap.
+Per old layer k, xi in [0,1]:
+  q_hat(xi) = q_L + xi<em>(q_R - q_L + q6</em>(1 - xi)), q6 = 6<em>q_bar - 3</em>(q_L+q_R)
+Edge values: 4th-order interp + CW monotonicity limiting; boundary
+layers fall back to PLM-quality edges, or — under <code>bnd_extrap</code> —
+to the linear-exact one-sided pair (<code>boundary_half_jump</code>), which
+zeroes <code>q6</code> there so the boundary cell carries a straight line.
+<code>nonunif</code> swaps the <code>(7/12, -1/12)</code> edge estimate — an EQUAL-
+thickness specialisation — for CW84 (1.6) on the true stencil
+thicknesses, and the <code>1|2</code> / <code>(nz-1)|nz</code> edges for the
+thickness-weighted two-cell value; see <code>ppm_edge_nonuniform</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~568"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Old layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>New layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_old~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_old</strong>(nz)</td>
+            <td>
+<p>Old cell-average scalar values</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_new~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_new</strong>(nz)</td>
+            <td>
+<p>New cell-average scalar values (conservative)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bnd_extrap~10"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bnd_extrap</strong></td>
+            <td>
+<p>Linear-exact boundary-cell closure (MOM6 BOUNDARY_EXTRAPOLATION).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nonunif~9"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nonunif</strong></td>
+            <td>
+<p>Non-uniform-grid edge weights (CW84 1.6-1.8).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column_ppm_h4"></span> <h3>public pure subroutine <a href='../proc/remap_column_ppm_h4.html'>remap_column_ppm_h4</a>(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>PPM with non-uniform 4th-order (H4) edge values (White &amp; Adcroft 2008).
+As <code>remap_column_ppm</code> but the interior edge estimate is the
+thickness-weighted exactly-4th-order stencil (reduces to PPM&rsquo;s
+(7/12,-1/12) on uniform layers), cutting spurious diapycnal mixing per
+remap (Ilicak et al. 2012). Limiter/reconstruction/integration are
+identical to PPM. H4 edge algebra is inlined (helper extraction costs
+4-6% on this hot kernel). Boundary edges: outermost = PCM,
+second-from-boundary = non-uniform 3-cell (H3) quadratic; CW limiter
+clamps all edges to local monotone bounds.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~569"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Old layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>New layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_old~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_old</strong>(nz)</td>
+            <td>
+<p>Old cell-average scalar values</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_new~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_new</strong>(nz)</td>
+            <td>
+<p>New cell-average scalar values (conservative)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bnd_extrap~11"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bnd_extrap</strong></td>
+            <td>
+<p>Linear-exact boundary-cell closure (MOM6 BOUNDARY_EXTRAPOLATION).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nonunif~10"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nonunif</strong></td>
+            <td>
+<p>Non-uniform-grid weights.  The H4/H3 stencils below are ALREADY
+thickness-weighted, so this only reaches the <code>nz == 2</code> PLM
+fallback; passed through for consistency.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-remap_column_pqm"></span> <h3>public pure subroutine <a href='../proc/remap_column_pqm.html'>remap_column_pqm</a>(nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Piecewise-quartic (PQM_IH4IH3) conservative remap (White &amp; Adcroft 2008).
+Implicit-h4 edge VALUES + implicit-h3 edge SLOPES (each a
+diagonally-dominant tridiagonal solve with one-sided 4-cell boundary
+closure), per-cell quartic, W&amp;A monotonicity limiter, conservative
+quartic overlap integral. Cuts diapycnal mixing per remap vs PPM/PPM_H4
+(Ilicak et al. 2012).
+Per cell k, xi in [0,1]: q_hat(xi) = a + b<em>xi + c</em>xi^2 + d<em>xi^3 + e</em>xi^4.
+Boundary cells reconstruct as PCM. nz &lt; 5 falls back to REMAP_PPM
+(W&amp;A boundary closure needs &gt;= 4 cells).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~570"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_old~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_old</strong>(nz)</td>
+            <td>
+<p>Old layer thicknesses (must sum to same total as dz_new)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz_new~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz_new</strong>(nz)</td>
+            <td>
+<p>New layer thicknesses</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_old~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_old</strong>(nz)</td>
+            <td>
+<p>Old cell-average scalar values</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_new~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_new</strong>(nz)</td>
+            <td>
+<p>New cell-average scalar values (conservative)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bnd_extrap~12"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bnd_extrap</strong></td>
+            <td>
+<p>Linear-exact boundary-cell closure (MOM6 BOUNDARY_EXTRAPOLATION).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nonunif~11"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nonunif</strong></td>
+            <td>
+<p>Non-uniform-grid weights.  The implicit-h4/h3 stencils below are
+ALREADY thickness-weighted, so this only reaches the <code>nz &lt; 5</code>
+PPM fallback; passed through for consistency.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-boundary_half_jump"></span> <h3>private pure subroutine <a href='../proc/boundary_half_jump.html'>boundary_half_jump</a>(h_self, h_nbr, dq_up, d)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Linear-exact half-jump across a BOUNDARY cell (k=1 or k=nz),
+where a centred stencil has no second neighbour.</p><a href="../proc/boundary_half_jump.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_self~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_self</strong></td>
+            <td>
+<p>Thickness of the boundary cell itself.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_nbr~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_nbr</strong></td>
+            <td>
+<p>Thickness of its single interior neighbour.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dq_up~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dq_up</strong></td>
+            <td>
+<p>Cell-mean increment toward the surface (neighbour -&gt; self at
+the surface cell, self -&gt; neighbour at the bed cell).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d~48"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d</strong></td>
+            <td>
+<p>Half-jump across the boundary cell; edges are <code>q ± d</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-plm_slope_nonuniform"></span> <h3>private pure subroutine <a href='../proc/plm_slope_nonuniform.html'>plm_slope_nonuniform</a>(h_l, h_c, h_r, q_l, q_c, q_r, slope)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Thickness-weighted PLM slope — Colella &amp; Woodward (1984) eq (1.7)
+with the (1.8) bound, the form MOM6 ships as <code>PLM_slope_cw</code>.</p><a href="../proc/plm_slope_nonuniform.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_l~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_l</strong></td>
+            <td>
+<p>Thickness of the cell below (toward the bed).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_c~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_c</strong></td>
+            <td>
+<p>Thickness of the cell being reconstructed.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_r~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_r</strong></td>
+            <td>
+<p>Thickness of the cell above (toward the surface).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_l~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_l</strong></td>
+            <td>
+<p>Cell mean below.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_c~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_c</strong></td>
+            <td>
+<p>Cell mean here.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_r~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_r</strong></td>
+            <td>
+<p>Cell mean above.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-slope~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>slope</strong></td>
+            <td>
+<p>Limited half-jump across the cell.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ppm_edge_nonuniform"></span> <h3>private pure subroutine <a href='../proc/ppm_edge_nonuniform.html'>ppm_edge_nonuniform</a>(h0, h1, h2, h3, q1, q2, dq1, dq2, edge)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Colella &amp; Woodward (1984) eq (1.6): the fourth-order interface value
+between cells 1 and 2 on a NON-UNIFORM stencil <code>h0,h1,h2,h3</code>.</p><a href="../proc/ppm_edge_nonuniform.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h0~19"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h0</strong></td>
+            <td>
+<p>Thickness two cells below the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h1~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h1</strong></td>
+            <td>
+<p>Thickness of the cell just below the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h2~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h2</strong></td>
+            <td>
+<p>Thickness of the cell just above the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h3~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h3</strong></td>
+            <td>
+<p>Thickness two cells above the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q1~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q1</strong></td>
+            <td>
+<p>Cell mean just below the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q2~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q2</strong></td>
+            <td>
+<p>Cell mean just above the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dq1"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dq1</strong></td>
+            <td>
+<p>Limited CW84 (1.7) jump of the cell below.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dq2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dq2</strong></td>
+            <td>
+<p>Limited CW84 (1.7) jump of the cell above.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-edge~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>edge</strong></td>
+            <td>
+<p>Interface value.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ppm_edge_two_cell"></span> <h3>private pure subroutine <a href='../proc/ppm_edge_two_cell.html'>ppm_edge_two_cell</a>(h_l, h_r, q_l, q_r, edge)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Thickness-weighted two-cell interface value — the non-uniform
+generalisation of <code>0.5*(q_l + q_r)</code>.</p><a href="../proc/ppm_edge_two_cell.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_l~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_l</strong></td>
+            <td>
+<p>Thickness of the cell below the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_r~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_r</strong></td>
+            <td>
+<p>Thickness of the cell above the interface.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_l~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_l</strong></td>
+            <td>
+<p>Cell mean below.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_r~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_r</strong></td>
+            <td>
+<p>Cell mean above.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-edge~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>edge</strong></td>
+            <td>
+<p>Interface value.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ppm_jump_nonuniform"></span> <h3>private pure subroutine <a href='../proc/ppm_jump_nonuniform.html'>ppm_jump_nonuniform</a>(h_l, h_c, h_r, q_l, q_c, q_r, dq)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Colella &amp; Woodward (1984) eq (1.7) — the thickness-weighted
+second-order jump <code>delta a</code> across the cell, which eq (1.6)
+consumes.  Returned UNLIMITED, deliberately.</p><a href="../proc/ppm_jump_nonuniform.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_l~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_l</strong></td>
+            <td>
+<p>Thickness of the cell below.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_c~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_c</strong></td>
+            <td>
+<p>Thickness of this cell.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_r~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_r</strong></td>
+            <td>
+<p>Thickness of the cell above.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_l~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_l</strong></td>
+            <td>
+<p>Cell mean below.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_c~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_c</strong></td>
+            <td>
+<p>Cell mean here.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-q_r~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>q_r</strong></td>
+            <td>
+<p>Cell mean above.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dq~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dq</strong></td>
+            <td>
+<p>Full jump across the cell.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-pqm_end_value_h4"></span> <h3>private pure subroutine <a href='../proc/pqm_end_value_h4.html'>pqm_end_value_h4</a>(dz, u, csys)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>One-sided 4th-order polynomial fit of the cell averages <code>u</code> to the
+four boundary layers <code>dz</code> (thicknesses, must be positive), returning
+the four coefficients <code>csys</code> of the fit (White &amp; Adcroft 2008,
+appendix; roundoff-safe closed form).  <code>csys(1)</code> is the edge VALUE at
+the boundary interface and <code>csys(2)</code> is the edge SLOPE there.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dz~24"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dz</strong>(4)</td>
+            <td>
+<p>Thicknesses of the 4 boundary layers, starting at the edge</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u~68"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u</strong>(4)</td>
+            <td>
+<p>Cell averages of the 4 boundary layers, starting at the edge</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-csys"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>csys</strong>(4)</td>
+            <td>
+<p>Coefficients of the 4th-order fit polynomial in z</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-pqm_solve_diag_dominant"></span> <h3>private pure subroutine <a href='../proc/pqm_solve_diag_dominant.html'>pqm_solve_diag_dominant</a>(n, al, ac, au, r, x)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Diagonally-dominant tridiagonal solve; central diagonal supplied as the
+OFFSET <code>ac</code> from <code>al + au</code> (full pivot = ac + al + au). Never divides by
+zero for positive-definite ac, al, au (White &amp; Adcroft 2008).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~186"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+<p>Number of unknowns (= number of edges = nz+1)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-al"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>al</strong>(n)</td>
+            <td>
+<p>Lower diagonal (al(1) unused)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ac~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ac</strong>(n)</td>
+            <td>
+<p>Central-diagonal OFFSET from al+au (full diagonal = ac+al+au)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-au"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>au</strong>(n)</td>
+            <td>
+<p>Upper diagonal (au(n) unused)</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r~57"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r</strong>(n)</td>
+            <td>
+<p>Right-hand side</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x~57"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x</strong>(n)</td>
+            <td>
+<p>Solution vector</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,1353 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>atm_state_update &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>atm_state_update
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">41 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_atm_state.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_atm_state.f90.html'>rdb_atm_state.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_atm_state.html'>rdb_atm_state</a></li>
+            <li class="breadcrumb-item active" aria-current="page">atm_state_update</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/atm_state_update.html#variable-shift~7">shift</a>
+            <a class="list-group-item" href="../proc/atm_state_update.html#variable-wlen">wlen</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/atm_state_update.html#src">atm_state_update</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine atm_state_update(this, reader, metrics, t, dt, win_shift, win_len)  
+</h2>
+    
+
+    <p>Blend + regrid every one of the nine fields&rsquo; current bracket,
+then (<code>sw_interp = "coszen"</code>) restore <code>rsds</code>&rsquo;s diurnal shape
+from the held bucket mean &ndash; see the module docstring&rsquo;s <code>rsds</code>
+paragraph. <code>t</code> must be the same model time
+<code>ocean_data_input_update_all</code> was just called with &ndash; the
+reader enforces this and aborts otherwise (see
+<code>ocean_data_input_update_2d</code>&rsquo;s fail-loud freshness check).
+<code>dt</code> is the model step; the coszen window is <code>[t, t + dt)</code> unless the
+caller passes <code>win_shift</code>/<code>win_len</code> (from <code>atm_sw_window</code>: the
+interval a thermo-cadence flux is really applied over).  Unused
+under <code>sw_interp = "linear"</code>.
+<code>metrics</code> supplies <code>geolonT</code>/<code>geolatT</code> for the coszen kernel
+(unused, and not read, when <code>sw_interp = "linear"</code>).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~464"></span>
+              class(<a href='../type/atm_state_t.html'>atm_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-reader~7"></span>
+              type(<a href='../type/ocean_data_input_t.html'>ocean_data_input_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>reader</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~91"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-t~60"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>t</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~156"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-win_shift"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>win_shift</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-win_len"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>win_len</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~atm_state_update~~CallsGraph Pages: 1 -->
+<svg id="procatm_state_updateCallsGraph" width="641pt" height="424pt"
+ viewBox="0.00 0.00 641.00 424.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~atm_state_update~~CallsGraph" class="graph" transform="scale(0.573145 0.573145) rotate(0) translate(4 735.15)">
+<title>proc~~atm_state_update~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-735.15 1114.39,-735.15 1114.39,4 -4,4"/>
+<!-- proc~atm_state_update -->
+<g id="proc~~atm_state_update~~CallsGraph_node1" class="node">
+<title>proc~atm_state_update</title>
+<polygon fill="none" stroke="black" points="106.77,-484.15 0,-484.15 0,-459.88 106.77,-459.88 106.77,-484.15"/>
+<text xml:space="preserve" text-anchor="middle" x="53.38" y="-468.41" font-family="Helvetica,sans-Serif" font-size="10.50">atm_state_update</text>
+</g>
+<!-- proc~atm_apply_field -->
+<g id="proc~~atm_state_update~~CallsGraph_node2" class="node">
+<title>proc~atm_apply_field</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node2"><a xlink:href="../proc/atm_apply_field.html" xlink:title="atm_apply_field">
+<polygon fill="#d9534f" stroke="#d9534f" points="612.33,-603.15 516.81,-603.15 516.81,-578.88 612.33,-578.88 612.33,-603.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-587.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_apply_field</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_state_update&#45;&gt;proc~atm_apply_field -->
+<g id="proc~~atm_state_update~~CallsGraph_edge1" class="edge">
+<title>proc~atm_state_update&#45;&gt;proc~atm_apply_field</title>
+<path fill="none" stroke="#ff0000" d="M79.41,-484.5C124.85,-506.52 224.51,-551.82 314.04,-572.01 378.33,-586.51 454.04,-590.5 505.06,-591.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="504.96,-594.84 515.01,-591.46 505.05,-587.84 504.96,-594.84"/>
+</g>
+<!-- proc~atm_state_copy_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_node3" class="node">
+<title>proc~atm_state_copy_impl</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node3"><a xlink:href="../proc/atm_state_copy_impl.html" xlink:title="atm_state_copy_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="272.04,-484.15 148.77,-484.15 148.77,-459.88 272.04,-459.88 272.04,-484.15"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-468.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_state_copy_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_state_update&#45;&gt;proc~atm_state_copy_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_edge2" class="edge">
+<title>proc~atm_state_update&#45;&gt;proc~atm_state_copy_impl</title>
+<path fill="none" stroke="#ff0000" d="M106.87,-472.01C116.57,-472.01 126.85,-472.01 137.02,-472.01"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="136.9,-475.51 146.9,-472.01 136.9,-468.51 136.9,-475.51"/>
+</g>
+<!-- proc~atm_sw_coszen_refresh -->
+<g id="proc~~atm_state_update~~CallsGraph_node4" class="node">
+<title>proc~atm_sw_coszen_refresh</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node4"><a xlink:href="../proc/atm_sw_coszen_refresh.html" xlink:title="atm_sw_coszen_refresh">
+<polygon fill="#d9534f" stroke="#d9534f" points="278.04,-363.15 142.77,-363.15 142.77,-338.88 278.04,-338.88 278.04,-363.15"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-347.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_sw_coszen_refresh</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_state_update&#45;&gt;proc~atm_sw_coszen_refresh -->
+<g id="proc~~atm_state_update~~CallsGraph_edge3" class="edge">
+<title>proc~atm_state_update&#45;&gt;proc~atm_sw_coszen_refresh</title>
+<path fill="none" stroke="#ff0000" d="M70.39,-459.52C97.43,-438.41 152.33,-395.56 184.45,-370.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="186.33,-373.46 192.06,-364.55 182.02,-367.94 186.33,-373.46"/>
+</g>
+<!-- proc~atm_state_scatter_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_node11" class="node">
+<title>proc~atm_state_scatter_impl</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node11"><a xlink:href="../proc/atm_state_scatter_impl.html" xlink:title="atm_state_scatter_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="814.35,-689.15 679.83,-689.15 679.83,-664.88 814.35,-664.88 814.35,-689.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-673.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_state_scatter_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_apply_field&#45;&gt;proc~atm_state_scatter_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_edge4" class="edge">
+<title>proc~atm_apply_field&#45;&gt;proc~atm_state_scatter_impl</title>
+<path fill="none" stroke="#ff0000" d="M582.86,-603.44C601.85,-616.66 633.61,-637.47 663.33,-651.01 671.23,-654.61 679.77,-657.91 688.26,-660.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="686.91,-664.09 697.5,-663.92 689.12,-657.45 686.91,-664.09"/>
+</g>
+<!-- proc~ocean_data_input_update_2d -->
+<g id="proc~~atm_state_update~~CallsGraph_node13" class="node">
+<title>proc~ocean_data_input_update_2d</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node13"><a xlink:href="../proc/ocean_data_input_update_2d.html" xlink:title="ocean_data_input_update_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="830.85,-585.15 663.33,-585.15 663.33,-560.88 830.85,-560.88 830.85,-585.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-569.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_data_input_update_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_apply_field&#45;&gt;proc~ocean_data_input_update_2d -->
+<g id="proc~~atm_state_update~~CallsGraph_edge5" class="edge">
+<title>proc~atm_apply_field&#45;&gt;proc~ocean_data_input_update_2d</title>
+<path fill="none" stroke="#ff0000" d="M612.53,-586.33C624.61,-585.12 638.04,-583.79 651.6,-582.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="651.89,-585.92 661.49,-581.45 651.2,-578.96 651.89,-585.92"/>
+</g>
+<!-- proc~regrid_apply_2d_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_node14" class="node">
+<title>proc~regrid_apply_2d_impl</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node14"><a xlink:href="../proc/regrid_apply_2d_impl.html" xlink:title="regrid_apply_2d_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="809.47,-731.15 684.7,-731.15 684.7,-706.88 809.47,-706.88 809.47,-731.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-715.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">regrid_apply_2d_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_apply_field&#45;&gt;proc~regrid_apply_2d_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_edge6" class="edge">
+<title>proc~atm_apply_field&#45;&gt;proc~regrid_apply_2d_impl</title>
+<path fill="none" stroke="#ff0000" d="M573.3,-603.43C587.97,-625.91 622.1,-673.32 663.33,-698.01 666.67,-700.01 670.21,-701.83 673.85,-703.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="672.36,-706.64 682.95,-707.09 674.95,-700.14 672.36,-706.64"/>
+</g>
+<!-- proc~atm_apply_rsds_alt -->
+<g id="proc~~atm_state_update~~CallsGraph_node5" class="node">
+<title>proc~atm_apply_rsds_alt</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node5"><a xlink:href="../proc/atm_apply_rsds_alt.html" xlink:title="atm_apply_rsds_alt">
+<polygon fill="#d9534f" stroke="#d9534f" points="446.31,-563.15 333.54,-563.15 333.54,-538.88 446.31,-538.88 446.31,-563.15"/>
+<text xml:space="preserve" text-anchor="middle" x="389.92" y="-547.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_apply_rsds_alt</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_apply_rsds_alt -->
+<g id="proc~~atm_state_update~~CallsGraph_edge7" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_apply_rsds_alt</title>
+<path fill="none" stroke="#0000ff" d="M220.6,-363.6C234.01,-382.23 259.37,-418.43 278.04,-451.01 296.22,-482.75 286.69,-500.73 314.04,-525.01 317.57,-528.15 321.5,-530.91 325.66,-533.34"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="323.85,-536.35 334.35,-537.75 327.02,-530.1 323.85,-536.35"/>
+</g>
+<!-- proc~atm_check_alt -->
+<g id="proc~~atm_state_update~~CallsGraph_node6" class="node">
+<title>proc~atm_check_alt</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node6"><a xlink:href="../proc/atm_check_alt.html" xlink:title="atm_check_alt">
+<polygon fill="#d9534f" stroke="#d9534f" points="433.93,-445.15 345.91,-445.15 345.91,-420.88 433.93,-420.88 433.93,-445.15"/>
+<text xml:space="preserve" text-anchor="middle" x="389.92" y="-429.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_check_alt</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_check_alt -->
+<g id="proc~~atm_state_update~~CallsGraph_edge8" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_check_alt</title>
+<path fill="none" stroke="#0000ff" d="M229.17,-363.55C249.05,-377.09 282.6,-398.54 314.04,-412.01 320.56,-414.8 327.55,-417.33 334.55,-419.59"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="333.45,-422.92 344.04,-422.47 335.49,-416.22 333.45,-422.92"/>
+</g>
+<!-- proc~atm_coszen_apply_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_node7" class="node">
+<title>proc~atm_coszen_apply_impl</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node7"><a xlink:href="../proc/atm_coszen_apply_impl.html" xlink:title="atm_coszen_apply_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="458.68,-134.15 321.16,-134.15 321.16,-109.88 458.68,-109.88 458.68,-134.15"/>
+<text xml:space="preserve" text-anchor="middle" x="389.92" y="-118.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_coszen_apply_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_coszen_apply_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_edge9" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_coszen_apply_impl</title>
+<path fill="none" stroke="#0000ff" d="M216.64,-338.52C229.73,-308.29 266.29,-229.82 314.04,-177.01 326.7,-163.01 343.43,-150.32 357.86,-140.67"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="359.65,-143.68 366.14,-135.31 355.84,-137.8 359.65,-143.68"/>
+</g>
+<!-- proc~atm_coszen_straddle_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_node8" class="node">
+<title>proc~atm_coszen_straddle_impl</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node8"><a xlink:href="../proc/atm_coszen_straddle_impl.html" xlink:title="atm_coszen_straddle_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="465.81,-75.15 314.04,-75.15 314.04,-50.88 465.81,-50.88 465.81,-75.15"/>
+<text xml:space="preserve" text-anchor="middle" x="389.92" y="-59.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_coszen_straddle_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_coszen_straddle_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_edge10" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_coszen_straddle_impl</title>
+<path fill="none" stroke="#0000ff" d="M213.38,-338.44C220.22,-298.75 246.26,-174.45 314.04,-101.01 321.75,-92.66 331.72,-85.86 341.85,-80.46"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="343.15,-83.72 350.59,-76.18 340.07,-77.43 343.15,-83.72"/>
+</g>
+<!-- proc~atm_held_rel -->
+<g id="proc~~atm_state_update~~CallsGraph_node9" class="node">
+<title>proc~atm_held_rel</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node9"><a xlink:href="../proc/atm_held_rel.html" xlink:title="atm_held_rel">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="429.81,-403.15 350.04,-403.15 350.04,-378.88 429.81,-378.88 429.81,-403.15"/>
+<text xml:space="preserve" text-anchor="middle" x="389.92" y="-387.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_held_rel</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_held_rel -->
+<g id="proc~~atm_state_update~~CallsGraph_edge11" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_held_rel</title>
+<path fill="none" stroke="#0000ff" d="M267.09,-363.56C290.05,-368.73 316.46,-374.68 338.81,-379.72"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="337.75,-383.07 348.28,-381.85 339.29,-376.24 337.75,-383.07"/>
+</g>
+<!-- proc~atm_spencer_sun -->
+<g id="proc~~atm_state_update~~CallsGraph_node10" class="node">
+<title>proc~atm_spencer_sun</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node10"><a xlink:href="../proc/atm_spencer_sun.html" xlink:title="atm_spencer_sun">
+<polygon fill="#d9534f" stroke="#d9534f" points="442.18,-283.15 337.66,-283.15 337.66,-258.88 442.18,-258.88 442.18,-283.15"/>
+<text xml:space="preserve" text-anchor="middle" x="389.92" y="-267.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_spencer_sun</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_spencer_sun -->
+<g id="proc~~atm_state_update~~CallsGraph_edge12" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~atm_spencer_sun</title>
+<path fill="none" stroke="#0000ff" d="M233.42,-338.58C253.93,-327.25 285.55,-310.44 314.04,-298.01 322.51,-294.32 331.65,-290.71 340.55,-287.4"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="341.6,-290.75 349.8,-284.04 339.2,-284.17 341.6,-290.75"/>
+</g>
+<!-- proc~fail -->
+<g id="proc~~atm_state_update~~CallsGraph_node12" class="node">
+<title>proc~fail</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node12"><a xlink:href="../proc/fail.html" xlink:title="fail">
+<polygon fill="#d9534f" stroke="#d9534f" points="591.57,-525.15 537.57,-525.15 537.57,-500.88 591.57,-500.88 591.57,-525.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-509.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fail</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~fail -->
+<g id="proc~~atm_state_update~~CallsGraph_edge13" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#0000ff" d="M218.86,-363.28C237.71,-393.86 287.64,-472.1 314.04,-487.01 381.07,-524.86 474.48,-522.84 525.89,-517.96"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="526.03,-521.47 535.61,-516.95 525.3,-514.51 526.03,-521.47"/>
+</g>
+<!-- proc~safe_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_node15" class="node">
+<title>proc~safe_cos</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node15"><a xlink:href="../proc/safe_cos.html" xlink:title="safe_cos">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="593.2,-201.15 535.93,-201.15 535.93,-176.88 593.2,-176.88 593.2,-201.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-185.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_cos</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~safe_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_edge14" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~safe_cos</title>
+<path fill="none" stroke="#0000ff" d="M216.93,-338.52C229.63,-311.44 263.76,-247.45 314.04,-219.01 380.46,-181.44 472.57,-181.2 524.29,-184.82"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="523.85,-188.3 534.1,-185.6 524.41,-181.32 523.85,-188.3"/>
+</g>
+<!-- proc~safe_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_node16" class="node">
+<title>proc~safe_sin</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node16"><a xlink:href="../proc/safe_sin.html" xlink:title="safe_sin">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="591.7,-243.15 537.43,-243.15 537.43,-218.88 591.7,-218.88 591.7,-243.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-227.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_sin</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~safe_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_edge15" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~safe_sin</title>
+<path fill="none" stroke="#0000ff" d="M219.49,-338.61C234.83,-316.27 270.57,-269.77 314.04,-250.01 383.43,-218.47 474.9,-221.23 525.6,-226.1"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="525.16,-229.57 535.47,-227.14 525.89,-222.61 525.16,-229.57"/>
+</g>
+<!-- proc~seconds_to_date -->
+<g id="proc~~atm_state_update~~CallsGraph_node17" class="node">
+<title>proc~seconds_to_date</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node17"><a xlink:href="../proc/seconds_to_date.html" xlink:title="seconds_to_date">
+<polygon fill="#d9534f" stroke="#d9534f" points="614.58,-323.15 514.56,-323.15 514.56,-298.88 614.58,-298.88 614.58,-323.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-307.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seconds_to_date</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;proc~seconds_to_date -->
+<g id="proc~~atm_state_update~~CallsGraph_edge16" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;proc~seconds_to_date</title>
+<path fill="none" stroke="#0000ff" d="M278.47,-343.39C343.2,-336.04 440.31,-325.01 502.82,-317.91"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="503.03,-321.41 512.57,-316.8 502.24,-314.46 503.03,-321.41"/>
+</g>
+<!-- to_string -->
+<g id="proc~~atm_state_update~~CallsGraph_node18" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="1110.39,-505.15 1053.12,-505.15 1053.12,-480.88 1110.39,-480.88 1110.39,-505.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1081.75" y="-489.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;to_string -->
+<g id="proc~~atm_state_update~~CallsGraph_edge17" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;to_string</title>
+<path fill="none" stroke="#0000ff" d="M219.19,-363.3C234.3,-385.94 270.02,-433.74 314.04,-454.01 415.06,-500.54 452.35,-473.01 563.57,-473.01 563.57,-473.01 563.57,-473.01 748.09,-473.01 854.35,-473.01 979.37,-483.31 1041.54,-489.12"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1040.96,-492.58 1051.24,-490.05 1041.62,-485.62 1040.96,-492.58"/>
+</g>
+<!-- warning -->
+<g id="proc~~atm_state_update~~CallsGraph_node19" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="591.7,-365.15 537.43,-365.15 537.43,-340.88 591.7,-340.88 591.7,-365.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-349.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~atm_sw_coszen_refresh&#45;&gt;warning -->
+<g id="proc~~atm_state_update~~CallsGraph_edge18" class="edge">
+<title>proc~atm_sw_coszen_refresh&#45;&gt;warning</title>
+<path fill="none" stroke="#0000ff" d="M278.47,-351.39C351.85,-351.81 466.86,-352.46 525.87,-352.8"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="525.7,-356.3 535.72,-352.85 525.74,-349.3 525.7,-356.3"/>
+</g>
+<!-- proc~atm_apply_rsds_alt&#45;&gt;proc~atm_apply_field -->
+<g id="proc~~atm_state_update~~CallsGraph_edge19" class="edge">
+<title>proc~atm_apply_rsds_alt&#45;&gt;proc~atm_apply_field</title>
+<path fill="none" stroke="#ff0000" d="M445.08,-563.56C464.17,-567.98 485.72,-572.97 505.15,-577.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="504.31,-580.87 514.84,-579.72 505.89,-574.05 504.31,-580.87"/>
+</g>
+<!-- proc~atm_check_alt&#45;&gt;proc~fail -->
+<g id="proc~~atm_state_update~~CallsGraph_edge20" class="edge">
+<title>proc~atm_check_alt&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#ff6600" d="M417.9,-445.51C447.34,-459.15 494.62,-481.06 527.3,-496.2"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="525.43,-499.2 535.98,-500.23 528.37,-492.85 525.43,-499.2"/>
+</g>
+<!-- proc~atm_check_alt&#45;&gt;to_string -->
+<g id="proc~~atm_state_update~~CallsGraph_edge22" class="edge">
+<title>proc~atm_check_alt&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff6600" d="M434.07,-428.32C537.12,-418.48 804.8,-401.14 1017.12,-459.01 1029.48,-462.38 1042.13,-468.49 1052.85,-474.61"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1050.81,-477.46 1061.18,-479.61 1054.41,-471.46 1050.81,-477.46"/>
+</g>
+<!-- proc~atm_check_alt&#45;&gt;warning -->
+<g id="proc~~atm_state_update~~CallsGraph_edge23" class="edge">
+<title>proc~atm_check_alt&#45;&gt;warning</title>
+<path fill="none" stroke="#ff6600" d="M434.15,-425.14C444.97,-422.04 456.21,-417.8 465.81,-412.01 485.73,-399.99 482.22,-386.57 501.81,-374.01 509.23,-369.25 517.86,-365.44 526.26,-362.45"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="527.18,-365.83 535.63,-359.44 525.03,-359.17 527.18,-365.83"/>
+</g>
+<!-- proc~held_stamp -->
+<g id="proc~~atm_state_update~~CallsGraph_node28" class="node">
+<title>proc~held_stamp</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node28"><a xlink:href="../proc/held_stamp.html" xlink:title="held_stamp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="601.08,-407.15 528.06,-407.15 528.06,-382.88 601.08,-382.88 601.08,-407.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-391.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">held_stamp</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_check_alt&#45;&gt;proc~held_stamp -->
+<g id="proc~~atm_state_update~~CallsGraph_edge21" class="edge">
+<title>proc~atm_check_alt&#45;&gt;proc~held_stamp</title>
+<path fill="none" stroke="#ff6600" d="M434.05,-423.52C459.19,-417.99 490.92,-411 516.68,-405.33"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="517.2,-408.8 526.21,-403.23 515.69,-401.97 517.2,-408.8"/>
+</g>
+<!-- proc~atm_cosz_cumulative -->
+<g id="proc~~atm_state_update~~CallsGraph_node21" class="node">
+<title>proc~atm_cosz_cumulative</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node21"><a xlink:href="../proc/atm_cosz_cumulative.html" xlink:title="atm_cosz_cumulative">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="627.33,-45.15 501.81,-45.15 501.81,-20.88 627.33,-20.88 627.33,-45.15"/>
+<text xml:space="preserve" text-anchor="middle" x="564.57" y="-29.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">atm_cosz_cumulative</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_coszen_apply_impl&#45;&gt;proc~atm_cosz_cumulative -->
+<g id="proc~~atm_state_update~~CallsGraph_edge24" class="edge">
+<title>proc~atm_coszen_apply_impl&#45;&gt;proc~atm_cosz_cumulative</title>
+<path fill="none" stroke="#ffcc00" d="M415.92,-109.42C430.5,-102.05 449.22,-92.55 465.81,-84.01 487.11,-73.05 510.95,-60.62 529.75,-50.78"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="531.33,-53.9 538.56,-46.16 528.08,-47.7 531.33,-53.9"/>
+</g>
+<!-- rdb_sm_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_node29" class="node">
+<title>rdb_sm_cos</title>
+<polygon fill="#777777" stroke="#777777" points="783.97,-119.15 710.2,-119.15 710.2,-94.88 783.97,-94.88 783.97,-119.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-103.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_cos</text>
+</g>
+<!-- proc~atm_coszen_apply_impl&#45;&gt;rdb_sm_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_edge25" class="edge">
+<title>proc~atm_coszen_apply_impl&#45;&gt;rdb_sm_cos</title>
+<path fill="none" stroke="#ffcc00" d="M458.98,-119.14C529.19,-116.17 636.86,-111.63 698.45,-109.02"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="698.41,-112.53 708.25,-108.61 698.11,-105.53 698.41,-112.53"/>
+</g>
+<!-- rdb_sm_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_node30" class="node">
+<title>rdb_sm_sin</title>
+<polygon fill="#777777" stroke="#777777" points="782.47,-161.15 711.7,-161.15 711.7,-136.88 782.47,-136.88 782.47,-161.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-145.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_sin</text>
+</g>
+<!-- proc~atm_coszen_apply_impl&#45;&gt;rdb_sm_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_edge26" class="edge">
+<title>proc~atm_coszen_apply_impl&#45;&gt;rdb_sm_sin</title>
+<path fill="none" stroke="#ffcc00" d="M458.98,-127.19C529.94,-132.58 639.18,-140.88 700.43,-145.54"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="699.9,-149.01 710.14,-146.28 700.43,-142.03 699.9,-149.01"/>
+</g>
+<!-- proc~atm_coszen_straddle_impl&#45;&gt;proc~atm_cosz_cumulative -->
+<g id="proc~~atm_state_update~~CallsGraph_edge27" class="edge">
+<title>proc~atm_coszen_straddle_impl&#45;&gt;proc~atm_cosz_cumulative</title>
+<path fill="none" stroke="#cbff00" d="M463.39,-50.42C472.28,-48.87 481.37,-47.3 490.27,-45.75"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="490.67,-49.23 499.92,-44.07 489.47,-42.33 490.67,-49.23"/>
+</g>
+<!-- proc~atm_coszen_straddle_impl&#45;&gt;rdb_sm_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_edge28" class="edge">
+<title>proc~atm_coszen_straddle_impl&#45;&gt;rdb_sm_cos</title>
+<path fill="none" stroke="#cbff00" d="M411.15,-50.44C453.2,-26.03 552.37,22.46 627.33,-12.01 649.67,-22.28 644.78,-37.88 663.33,-54.01 678.43,-67.15 697.07,-79.37 712.83,-88.76"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="711,-91.75 721.4,-93.75 714.52,-85.69 711,-91.75"/>
+</g>
+<!-- proc~atm_coszen_straddle_impl&#45;&gt;rdb_sm_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_edge29" class="edge">
+<title>proc~atm_coszen_straddle_impl&#45;&gt;rdb_sm_sin</title>
+<path fill="none" stroke="#cbff00" d="M442.95,-75.61C512.53,-92.46 634.75,-122.05 700.75,-138.03"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="699.61,-141.36 710.15,-140.31 701.25,-134.55 699.61,-141.36"/>
+</g>
+<!-- proc~atm_held_rel&#45;&gt;proc~held_stamp -->
+<g id="proc~~atm_state_update~~CallsGraph_edge30" class="edge">
+<title>proc~atm_held_rel&#45;&gt;proc~held_stamp</title>
+<path fill="none" stroke="#65ff00" d="M430.1,-391.92C455.78,-392.51 489.49,-393.3 516.61,-393.92"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="516.19,-397.41 526.27,-394.15 516.35,-390.42 516.19,-397.41"/>
+</g>
+<!-- proc~atm_spencer_sun&#45;&gt;proc~safe_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_edge32" class="edge">
+<title>proc~atm_spencer_sun&#45;&gt;proc~safe_cos</title>
+<path fill="none" stroke="#00ff00" d="M411.22,-258.43C433.05,-245.24 469.04,-224.46 501.81,-210.01 509.13,-206.78 517.12,-203.73 524.85,-201.01"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="525.72,-204.41 534.07,-197.89 523.48,-197.78 525.72,-204.41"/>
+</g>
+<!-- proc~atm_spencer_sun&#45;&gt;proc~safe_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_edge33" class="edge">
+<title>proc~atm_spencer_sun&#45;&gt;proc~safe_sin</title>
+<path fill="none" stroke="#00ff00" d="M442.26,-259.12C469.2,-252.88 501.62,-245.37 526.16,-239.68"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="526.75,-243.14 535.7,-237.47 525.17,-236.32 526.75,-243.14"/>
+</g>
+<!-- proc~atm_spencer_sun&#45;&gt;proc~seconds_to_date -->
+<g id="proc~~atm_state_update~~CallsGraph_edge34" class="edge">
+<title>proc~atm_spencer_sun&#45;&gt;proc~seconds_to_date</title>
+<path fill="none" stroke="#00ff00" d="M442.26,-282.9C461.37,-287.33 483.25,-292.4 503.11,-297"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="502.21,-300.39 512.74,-299.24 503.79,-293.57 502.21,-300.39"/>
+</g>
+<!-- proc~gregorian_day_number -->
+<g id="proc~~atm_state_update~~CallsGraph_node27" class="node">
+<title>proc~gregorian_day_number</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node27"><a xlink:href="../proc/gregorian_day_number.html" xlink:title="gregorian_day_number">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="814.72,-283.15 679.45,-283.15 679.45,-258.88 814.72,-258.88 814.72,-283.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-267.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">gregorian_day_number</text>
+</a>
+</g>
+</g>
+<!-- proc~atm_spencer_sun&#45;&gt;proc~gregorian_day_number -->
+<g id="proc~~atm_state_update~~CallsGraph_edge31" class="edge">
+<title>proc~atm_spencer_sun&#45;&gt;proc~gregorian_day_number</title>
+<path fill="none" stroke="#00ff00" d="M442.57,-271.01C501.8,-271.01 599.54,-271.01 668.06,-271.01"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="667.71,-274.51 677.71,-271.01 667.71,-267.51 667.71,-274.51"/>
+</g>
+<!-- error -->
+<g id="proc~~atm_state_update~~CallsGraph_node20" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="1108.75,-567.15 1054.75,-567.15 1054.75,-542.88 1108.75,-542.88 1108.75,-567.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1081.75" y="-551.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~fail&#45;&gt;error -->
+<g id="proc~~atm_state_update~~CallsGraph_edge35" class="edge">
+<title>proc~fail&#45;&gt;error</title>
+<path fill="none" stroke="#00ffcb" d="M578.57,-525.39C600.49,-545.99 644.28,-585.85 663.33,-594.01 808.2,-656.06 871.36,-677.96 1017.12,-618.01 1037.41,-609.67 1054.66,-591.38 1066.06,-576.65"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="1068.7,-578.98 1071.79,-568.84 1063.05,-574.84 1068.7,-578.98"/>
+</g>
+<!-- proc~error_ring_push -->
+<g id="proc~~atm_state_update~~CallsGraph_node26" class="node">
+<title>proc~error_ring_push</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node26"><a xlink:href="../proc/error_ring_push.html" xlink:title="error_ring_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="794.47,-525.15 699.7,-525.15 699.7,-500.88 794.47,-500.88 794.47,-525.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-509.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error_ring_push</text>
+</a>
+</g>
+</g>
+<!-- proc~fail&#45;&gt;proc~error_ring_push -->
+<g id="proc~~atm_state_update~~CallsGraph_edge36" class="edge">
+<title>proc~fail&#45;&gt;proc~error_ring_push</title>
+<path fill="none" stroke="#00ffcb" d="M591.82,-513.01C617.01,-513.01 655.91,-513.01 688.34,-513.01"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="688,-516.51 698,-513.01 688,-509.51 688,-516.51"/>
+</g>
+<!-- proc~check_fresh -->
+<g id="proc~~atm_state_update~~CallsGraph_node22" class="node">
+<title>proc~check_fresh</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node22"><a xlink:href="../proc/check_fresh.html" xlink:title="check_fresh">
+<polygon fill="#d9534f" stroke="#d9534f" points="979.24,-525.15 904.72,-525.15 904.72,-500.88 979.24,-500.88 979.24,-525.15"/>
+<text xml:space="preserve" text-anchor="middle" x="941.98" y="-509.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_fresh</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_data_input_update_2d&#45;&gt;proc~check_fresh -->
+<g id="proc~~atm_state_update~~CallsGraph_edge37" class="edge">
+<title>proc~ocean_data_input_update_2d&#45;&gt;proc~check_fresh</title>
+<path fill="none" stroke="#00cbff" d="M785.14,-560.41C808.5,-552.57 839.35,-542.42 866.85,-534.01 875.4,-531.4 884.53,-528.72 893.36,-526.19"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="894.2,-529.59 902.86,-523.49 892.29,-522.85 894.2,-529.59"/>
+</g>
+<!-- proc~check_registered -->
+<g id="proc~~atm_state_update~~CallsGraph_node23" class="node">
+<title>proc~check_registered</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node23"><a xlink:href="../proc/check_registered.html" xlink:title="check_registered">
+<polygon fill="#d9534f" stroke="#d9534f" points="992.74,-567.15 891.22,-567.15 891.22,-542.88 992.74,-542.88 992.74,-567.15"/>
+<text xml:space="preserve" text-anchor="middle" x="941.98" y="-551.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_registered</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_data_input_update_2d&#45;&gt;proc~check_registered -->
+<g id="proc~~atm_state_update~~CallsGraph_edge38" class="edge">
+<title>proc~ocean_data_input_update_2d&#45;&gt;proc~check_registered</title>
+<path fill="none" stroke="#00cbff" d="M831.29,-565.25C847.46,-563.74 864.14,-562.18 879.46,-560.75"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="879.74,-564.24 889.37,-559.83 879.09,-557.27 879.74,-564.24"/>
+</g>
+<!-- proc~data_input_blend_2d_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_node24" class="node">
+<title>proc~data_input_blend_2d_impl</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node24"><a xlink:href="../proc/data_input_blend_2d_impl.html" xlink:title="data_input_blend_2d_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1017.12,-609.15 866.85,-609.15 866.85,-584.88 1017.12,-584.88 1017.12,-609.15"/>
+<text xml:space="preserve" text-anchor="middle" x="941.98" y="-593.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">data_input_blend_2d_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_data_input_update_2d&#45;&gt;proc~data_input_blend_2d_impl -->
+<g id="proc~~atm_state_update~~CallsGraph_edge39" class="edge">
+<title>proc~ocean_data_input_update_2d&#45;&gt;proc~data_input_blend_2d_impl</title>
+<path fill="none" stroke="#00cbff" d="M831.29,-583.36C839.26,-584.36 847.36,-585.36 855.35,-586.36"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="854.7,-589.8 865.06,-587.56 855.57,-582.86 854.7,-589.8"/>
+</g>
+<!-- proc~safe_cos&#45;&gt;rdb_sm_cos -->
+<g id="proc~~atm_state_update~~CallsGraph_edge40" class="edge">
+<title>proc~safe_cos&#45;&gt;rdb_sm_cos</title>
+<path fill="none" stroke="#0000ff" d="M582,-176.53C600.75,-162.82 632.78,-141.04 663.33,-128.01 674.49,-123.25 686.97,-119.39 698.79,-116.34"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="699.49,-119.77 708.38,-114.01 697.84,-112.97 699.49,-119.77"/>
+</g>
+<!-- proc~safe_sin&#45;&gt;rdb_sm_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_edge41" class="edge">
+<title>proc~safe_sin&#45;&gt;rdb_sm_sin</title>
+<path fill="none" stroke="#6500ff" d="M592.03,-222.96C603.08,-219.35 615.97,-214.83 627.33,-210.01 657.63,-197.16 690.85,-179.8 714.43,-166.89"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="715.84,-170.1 722.9,-162.21 712.46,-163.98 715.84,-170.1"/>
+</g>
+<!-- proc~day_number_to_date -->
+<g id="proc~~atm_state_update~~CallsGraph_node25" class="node">
+<title>proc~day_number_to_date</title>
+<g id="a_proc~~atm_state_update~~CallsGraph_node25"><a xlink:href="../proc/day_number_to_date.html" xlink:title="day_number_to_date">
+<polygon fill="#d9534f" stroke="#d9534f" points="808.72,-325.15 685.45,-325.15 685.45,-300.88 808.72,-300.88 808.72,-325.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-309.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">day_number_to_date</text>
+</a>
+</g>
+</g>
+<!-- proc~seconds_to_date&#45;&gt;proc~day_number_to_date -->
+<g id="proc~~atm_state_update~~CallsGraph_edge42" class="edge">
+<title>proc~seconds_to_date&#45;&gt;proc~day_number_to_date</title>
+<path fill="none" stroke="#cc00ff" d="M614.9,-311.56C633.05,-311.76 654,-311.99 673.76,-312.21"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="673.67,-315.71 683.71,-312.32 673.75,-308.71 673.67,-315.71"/>
+</g>
+<!-- proc~seconds_to_date&#45;&gt;proc~gregorian_day_number -->
+<g id="proc~~atm_state_update~~CallsGraph_edge43" class="edge">
+<title>proc~seconds_to_date&#45;&gt;proc~gregorian_day_number</title>
+<path fill="none" stroke="#cc00ff" d="M614.9,-300.08C634.37,-295.77 657.06,-290.74 678.04,-286.09"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="678.67,-289.53 687.68,-283.95 677.16,-282.7 678.67,-289.53"/>
+</g>
+<!-- proc~atm_cosz_cumulative&#45;&gt;rdb_sm_sin -->
+<g id="proc~~atm_state_update~~CallsGraph_edge45" class="edge">
+<title>proc~atm_cosz_cumulative&#45;&gt;rdb_sm_sin</title>
+<path fill="none" stroke="#ff8b00" d="M606.51,-45.51C614.01,-49.05 621.34,-53.5 627.33,-59.01 652.78,-82.44 636.2,-106.55 663.33,-128.01 673.85,-136.33 687.27,-141.4 700.23,-144.46"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="699.45,-147.87 709.94,-146.38 700.81,-141.01 699.45,-147.87"/>
+</g>
+<!-- rdb_sm_atan2 -->
+<g id="proc~~atm_state_update~~CallsGraph_node31" class="node">
+<title>rdb_sm_atan2</title>
+<polygon fill="#777777" stroke="#777777" points="790.35,-45.15 703.83,-45.15 703.83,-20.88 790.35,-20.88 790.35,-45.15"/>
+<text xml:space="preserve" text-anchor="middle" x="747.09" y="-29.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_atan2</text>
+</g>
+<!-- proc~atm_cosz_cumulative&#45;&gt;rdb_sm_atan2 -->
+<g id="proc~~atm_state_update~~CallsGraph_edge44" class="edge">
+<title>proc~atm_cosz_cumulative&#45;&gt;rdb_sm_atan2</title>
+<path fill="none" stroke="#ff8b00" d="M627.69,-33.01C648.68,-33.01 671.92,-33.01 692.21,-33.01"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="691.95,-36.51 701.95,-33.01 691.95,-29.51 691.95,-36.51"/>
+</g>
+<!-- proc~check_fresh&#45;&gt;to_string -->
+<g id="proc~~atm_state_update~~CallsGraph_edge47" class="edge">
+<title>proc~check_fresh&#45;&gt;to_string</title>
+<path fill="none" stroke="#e7ff00" d="M979.54,-507.7C998.65,-504.93 1022.04,-501.54 1041.52,-498.71"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1041.88,-502.19 1051.27,-497.29 1040.87,-495.26 1041.88,-502.19"/>
+</g>
+<!-- proc~check_fresh&#45;&gt;error -->
+<g id="proc~~atm_state_update~~CallsGraph_edge46" class="edge">
+<title>proc~check_fresh&#45;&gt;error</title>
+<path fill="none" stroke="#e7ff00" d="M979.65,-523.06C991.63,-526.44 1004.97,-530.29 1017.12,-534.01 1025.8,-536.67 1035.1,-539.66 1043.84,-542.53"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1042.49,-545.77 1053.08,-545.6 1044.69,-539.13 1042.49,-545.77"/>
+</g>
+<!-- proc~check_registered&#45;&gt;to_string -->
+<g id="proc~~atm_state_update~~CallsGraph_edge49" class="edge">
+<title>proc~check_registered&#45;&gt;to_string</title>
+<path fill="none" stroke="#5cff00" d="M993.16,-542.99C1001.32,-540.42 1009.56,-537.43 1017.12,-534.01 1030.27,-528.07 1043.85,-519.68 1055.07,-512.04"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1056.84,-515.07 1063.02,-506.46 1052.82,-509.34 1056.84,-515.07"/>
+</g>
+<!-- proc~check_registered&#45;&gt;error -->
+<g id="proc~~atm_state_update~~CallsGraph_edge48" class="edge">
+<title>proc~check_registered&#45;&gt;error</title>
+<path fill="none" stroke="#5cff00" d="M993.11,-555.01C1009.67,-555.01 1027.78,-555.01 1043.23,-555.01"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1042.93,-558.51 1052.93,-555.01 1042.93,-551.51 1042.93,-558.51"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocatm_state_updateCallsGraph = svgPanZoom('#procatm_state_updateCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~atm_state_update~~CalledByGraph Pages: 1 -->
+<svg id="procatm_state_updateCalledByGraph" width="470pt" height="74pt"
+ viewBox="0.00 0.00 470.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~atm_state_update~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>proc~~atm_state_update~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 465.58,-70.27 465.58,4 -4,4"/>
+<!-- proc~atm_state_update -->
+<g id="proc~~atm_state_update~~CalledByGraph_node1" class="node">
+<title>proc~atm_state_update</title>
+<polygon fill="none" stroke="black" points="461.58,-45.27 354.81,-45.27 354.81,-21 461.58,-21 461.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="408.19" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">atm_state_update</text>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~atm_state_update~~CalledByGraph_node2" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~atm_state_update~~CalledByGraph_node2"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="318.81,-45.27 242.79,-45.27 242.79,-21 318.81,-21 318.81,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="280.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~atm_state_update -->
+<g id="proc~~atm_state_update~~CalledByGraph_edge1" class="edge">
+<title>proc~engine_step&#45;&gt;proc~atm_state_update</title>
+<path fill="none" stroke="#ff0000" d="M319.08,-33.13C326.73,-33.13 334.98,-33.13 343.26,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343,-36.64 353,-33.14 343,-29.64 343,-36.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~atm_state_update~~CalledByGraph_node3" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~atm_state_update~~CalledByGraph_node3"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="206.79,-66.27 102.27,-66.27 102.27,-42 206.79,-42 206.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~engine_step -->
+<g id="proc~~atm_state_update~~CalledByGraph_edge2" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M207.15,-45.41C215.13,-44.06 223.34,-42.68 231.25,-41.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.77,-44.8 241.05,-39.68 230.61,-37.9 231.77,-44.8"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~atm_state_update~~CalledByGraph_node4" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~atm_state_update~~CalledByGraph_node4"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="202.29,-24.27 106.77,-24.27 106.77,0 202.29,0 202.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~atm_state_update~~CalledByGraph_edge3" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M202.51,-20.07C211.89,-21.66 221.77,-23.33 231.2,-24.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.49,-28.35 240.94,-26.57 231.66,-21.45 230.49,-28.35"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~atm_state_update~~CalledByGraph_node5" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~atm_state_update~~CalledByGraph_node5"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-66.27 0,-66.27 0,-42 66.27,-42 66.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~atm_state_update~~CalledByGraph_edge4" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.76,-54.13C74.26,-54.13 82.48,-54.13 90.79,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.58,-57.64 100.58,-54.14 90.58,-50.64 90.58,-57.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-shift~7"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>shift</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wlen"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wlen</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">atm_state_update</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">win_shift</span><span class="p">,</span><span class="w"> </span><span class="n">win_len</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Blend + regrid every one of the nine fields' current bracket,</span>
+<span class="w">      </span><span class="c">!! then (`sw_interp = "coszen"`) restore `rsds`'s diurnal shape</span>
+<span class="w">      </span><span class="c">!! from the held bucket mean -- see the module docstring's `rsds`</span>
+<span class="w">      </span><span class="c">!! paragraph. `t` must be the same model time</span>
+<span class="w">      </span><span class="c">!! `ocean_data_input_update_all` was just called with -- the</span>
+<span class="w">      </span><span class="c">!! reader enforces this and aborts otherwise (see</span>
+<span class="w">      </span><span class="c">!! `ocean_data_input_update_2d`'s fail-loud freshness check).</span>
+<span class="w">      </span><span class="c">!! `dt` is the model step; the coszen window is `[t, t + dt)` unless the</span>
+<span class="w">      </span><span class="c">!! caller passes `win_shift`/`win_len` (from `atm_sw_window`: the</span>
+<span class="w">      </span><span class="c">!! interval a thermo-cadence flux is really applied over).  Unused</span>
+<span class="w">      </span><span class="c">!! under `sw_interp = "linear"`.</span>
+<span class="w">      </span><span class="c">!! `metrics` supplies `geolonT`/`geolatT` for the coszen kernel</span>
+<span class="w">      </span><span class="c">!! (unused, and not read, when `sw_interp = "linear"`).</span>
+<span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">atm_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_data_input_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reader</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">win_shift</span><span class="p">,</span><span class="w"> </span><span class="n">win_len</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">shift</span><span class="p">,</span><span class="w"> </span><span class="n">wlen</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="k">      call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_TAS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tas</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_HUSS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">huss</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_UAS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">uas</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_VAS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">vas</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_PSL</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">psl</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">fluxes_conservative</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_RLDS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rlds</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_PRRA</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">prra</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_PRSN</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">prsn</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_RSDS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wc</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_cv</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_rec</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_RLDS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rlds</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_PRRA</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">prra</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_PRSN</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">prsn</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_apply_field</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">id</span><span class="p">(</span><span class="n">IDX_RSDS</span><span class="p">),</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">nghost</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nmax</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsx</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">nsy</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_i</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">idx_j</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">wb</span><span class="p">%</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">this</span><span class="p">%</span><span class="n">win_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">tgt_bl</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_rec</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">sw_coszen</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">shift</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">wlen</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dt</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">win_shift</span><span class="p">))</span><span class="w"> </span><span class="n">shift</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">win_shift</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">win_len</span><span class="p">))</span><span class="w"> </span><span class="n">wlen</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">win_len</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">shift</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">wlen</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="c">! The window IS the step: one evaluation serves both.</span>
+<span class="w">            </span><span class="k">call </span><span class="n">atm_sw_coszen_refresh</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">shift</span><span class="p">,</span><span class="w"> </span><span class="n">wlen</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">atm_state_copy_impl</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_step</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="w">            </span><span class="c">! Step first, window last, so `cosz`/`cosz_mean` end up the window's.</span>
+<span class="w">            </span><span class="k">call </span><span class="n">atm_sw_coszen_refresh</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_step</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">atm_sw_coszen_refresh</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">shift</span><span class="p">,</span><span class="w"> </span><span class="n">wlen</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      else</span>
+<span class="k">         call </span><span class="n">atm_state_copy_impl</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_rec</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">atm_state_copy_impl</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_rec</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rsds_step</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">atm_state_update</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

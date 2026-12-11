@@ -1,0 +1,1225 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>efp_regularize &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>efp_regularize
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">28 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_efp.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_efp.f90.html'>rdb_efp.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_efp.html'>rdb_efp</a></li>
+            <li class="breadcrumb-item active" aria-current="page">efp_regularize</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/efp_regularize.html#variable-n~148">n</a>
+            <a class="list-group-item" href="../proc/efp_regularize.html#variable-positive">positive</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/efp_regularize.html#src">efp_regularize</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine efp_regularize(e)  
+</h2>
+    
+
+    <p><code>efp_carry</code> plus: force every bin to share the overall sign, so a single FP accumulation
+(<code>efp_to_real</code>) can form <code>Sum pr(n)*e(n)</code> without alternating-sign cancellation error.
+Mirrors MOM6 <code>regularize_ints</code>.</p>
+<p>After <code>efp_carry</code>, bins 2..6 satisfy <code>|e(n)| &lt; 2**P</code>.  The overall sign is that of the
+first nonzero bin.  A single descending pass borrows/carries any opposite-sign bin from
+its more-significant neighbour (exact, since <code>e(n-1)*2**P + e(n)</code> is invariant under
+<code>(e(n-1) -+ 1, e(n) +- 2**P)</code>), cascading as needed.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-e~25"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>e</strong>(EFP_DIGITS)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~efp_regularize~~CallsGraph Pages: 1 -->
+<svg id="procefp_regularizeCallsGraph" width="193pt" height="32pt"
+ viewBox="0.00 0.00 193.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~efp_regularize~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~efp_regularize~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 189.04,-28.27 189.04,4 -4,4"/>
+<!-- proc~efp_regularize -->
+<g id="proc~~efp_regularize~~CallsGraph_node1" class="node">
+<title>proc~efp_regularize</title>
+<polygon fill="none" stroke="black" points="87.27,-24.27 0,-24.27 0,0 87.27,0 87.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="43.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">efp_regularize</text>
+</g>
+<!-- proc~efp_carry -->
+<g id="proc~~efp_regularize~~CallsGraph_node2" class="node">
+<title>proc~efp_carry</title>
+<g id="a_proc~~efp_regularize~~CallsGraph_node2"><a xlink:href="../proc/efp_carry.html" xlink:title="efp_carry">
+<polygon fill="#d9534f" stroke="#d9534f" points="185.04,-24.27 123.27,-24.27 123.27,0 185.04,0 185.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.15" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_carry</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_regularize&#45;&gt;proc~efp_carry -->
+<g id="proc~~efp_regularize~~CallsGraph_edge1" class="edge">
+<title>proc~efp_regularize&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#ff0000" d="M87.52,-12.13C95.49,-12.13 103.79,-12.13 111.71,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="111.43,-15.64 121.43,-12.14 111.43,-8.64 111.43,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~efp_regularize~~CalledByGraph Pages: 1 -->
+<svg id="procefp_regularizeCalledByGraph" width="641pt" height="288pt"
+ viewBox="0.00 0.00 641.00 288.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~efp_regularize~~CalledByGraph" class="graph" transform="scale(0.461846 0.461846) rotate(0) translate(4 620.02)">
+<title>proc~~efp_regularize~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-620.02 1383.91,-620.02 1383.91,4 -4,4"/>
+<!-- proc~efp_regularize -->
+<g id="proc~~efp_regularize~~CalledByGraph_node1" class="node">
+<title>proc~efp_regularize</title>
+<polygon fill="none" stroke="black" points="1379.91,-458.27 1292.64,-458.27 1292.64,-434 1379.91,-434 1379.91,-458.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1336.27" y="-442.53" font-family="Helvetica,sans-Serif" font-size="10.50">efp_regularize</text>
+</g>
+<!-- proc~efp_from_transport -->
+<g id="proc~~efp_regularize~~CalledByGraph_node2" class="node">
+<title>proc~efp_from_transport</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node2"><a xlink:href="../proc/efp_from_transport.html" xlink:title="efp_from_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="1256.64,-437.27 1143.87,-437.27 1143.87,-413 1256.64,-413 1256.64,-437.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1200.25" y="-421.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_from_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_from_transport&#45;&gt;proc~efp_regularize -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge1" class="edge">
+<title>proc~efp_from_transport&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#ff0000" d="M1256.93,-433.86C1264.85,-435.1 1272.99,-436.38 1280.89,-437.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1280.32,-441.07 1290.74,-439.16 1281.41,-434.15 1280.32,-441.07"/>
+</g>
+<!-- proc~efp_minus -->
+<g id="proc~~efp_regularize~~CalledByGraph_node3" class="node">
+<title>proc~efp_minus</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node3"><a xlink:href="../proc/efp_minus.html" xlink:title="efp_minus">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1233.39,-488.27 1167.12,-488.27 1167.12,-464 1233.39,-464 1233.39,-488.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1200.25" y="-472.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_minus</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_minus&#45;&gt;proc~efp_regularize -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge2" class="edge">
+<title>proc~efp_minus&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#ff0000" d="M1233.7,-468.87C1247.99,-465.67 1265.16,-461.83 1281.29,-458.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1281.77,-461.7 1290.76,-456.1 1280.24,-454.87 1281.77,-461.7"/>
+</g>
+<!-- proc~efp_plus -->
+<g id="proc~~efp_regularize~~CalledByGraph_node4" class="node">
+<title>proc~efp_plus</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node4"><a xlink:href="../proc/efp_plus.html" xlink:title="efp_plus">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1069.62,-596.27 1013.85,-596.27 1013.85,-572 1069.62,-572 1069.62,-596.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1041.73" y="-580.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_plus</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_plus&#45;&gt;proc~efp_regularize -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge3" class="edge">
+<title>proc~efp_plus&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#ff0000" d="M1069.81,-574.99C1111.13,-560.62 1191.95,-530.88 1256.64,-497.13 1274.75,-487.69 1294,-475.25 1308.92,-465.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1310.6,-468.12 1316.81,-459.53 1306.6,-462.37 1310.6,-468.12"/>
+</g>
+<!-- proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_node5" class="node">
+<title>proc~efp_to_real</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node5"><a xlink:href="../proc/efp_to_real.html" xlink:title="efp_to_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1076.74,-248.27 1006.72,-248.27 1006.72,-224 1076.74,-224 1076.74,-248.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1041.73" y="-232.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_to_real</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_to_real&#45;&gt;proc~efp_regularize -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge4" class="edge">
+<title>proc~efp_to_real&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#ff0000" d="M1060.16,-248.64C1109.45,-284.02 1250.09,-384.98 1308.91,-427.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1306.55,-429.82 1316.71,-432.81 1310.63,-424.14 1306.55,-429.82"/>
+</g>
+<!-- proc~cavity_open_area_efp -->
+<g id="proc~~efp_regularize~~CalledByGraph_node6" class="node">
+<title>proc~cavity_open_area_efp</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node6"><a xlink:href="../proc/cavity_open_area_efp.html" xlink:title="cavity_open_area_efp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="894.6,-596.27 767.58,-596.27 767.58,-572 894.6,-572 894.6,-596.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-580.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_open_area_efp</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_open_area_efp&#45;&gt;proc~efp_plus -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge7" class="edge">
+<title>proc~cavity_open_area_efp&#45;&gt;proc~efp_plus</title>
+<path fill="none" stroke="#00ffff" d="M894.97,-584.13C929.93,-584.13 972.3,-584.13 1002.33,-584.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1002.07,-587.64 1012.07,-584.14 1002.07,-580.64 1002.07,-587.64"/>
+</g>
+<!-- proc~efp_real_diff -->
+<g id="proc~~efp_regularize~~CalledByGraph_node7" class="node">
+<title>proc~efp_real_diff</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node7"><a xlink:href="../proc/efp_real_diff.html" xlink:title="efp_real_diff">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="869.47,-512.27 792.7,-512.27 792.7,-488 869.47,-488 869.47,-512.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-496.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_real_diff</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_real_diff&#45;&gt;proc~efp_minus -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge6" class="edge">
+<title>proc~efp_real_diff&#45;&gt;proc~efp_minus</title>
+<path fill="none" stroke="#7fff00" d="M869.66,-497.68C938.04,-493.21 1082.5,-483.77 1155.33,-479.01"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1155.54,-482.5 1165.29,-478.36 1155.08,-475.52 1155.54,-482.5"/>
+</g>
+<!-- proc~efp_real_diff&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge9" class="edge">
+<title>proc~efp_real_diff&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M866.86,-487.51C889.84,-477.73 919.36,-462.28 939.6,-441.13 991.55,-386.86 1021.97,-300.75 1034.3,-259.57"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1037.59,-260.8 1037,-250.22 1030.86,-258.85 1037.59,-260.8"/>
+</g>
+<!-- proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_node8" class="node">
+<title>proc~halo_allreduce_efp_list</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node8"><a xlink:href="../proc/halo_allreduce_efp_list.html" xlink:title="halo_allreduce_efp_list">
+<polygon fill="#d9534f" stroke="#d9534f" points="1107.87,-432.27 975.6,-432.27 975.6,-408 1107.87,-408 1107.87,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1041.73" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_efp_list</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_from_transport -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge5" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_from_transport</title>
+<path fill="none" stroke="#ff0000" d="M1108.21,-422.23C1116.09,-422.48 1124.14,-422.74 1132.05,-422.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1131.86,-426.48 1141.97,-423.3 1132.08,-419.49 1131.86,-426.48"/>
+</g>
+<!-- proc~ke_probe_coradv_split -->
+<g id="proc~~efp_regularize~~CalledByGraph_node9" class="node">
+<title>proc~ke_probe_coradv_split</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node9"><a xlink:href="../proc/ke_probe_coradv_split.html" xlink:title="ke_probe_coradv_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="895.72,-348.27 766.45,-348.27 766.45,-324 895.72,-324 895.72,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ke_probe_coradv_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ke_probe_coradv_split&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge10" class="edge">
+<title>proc~ke_probe_coradv_split&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M896.03,-325.05C910.73,-321.32 926.01,-316.44 939.6,-310.13 969.58,-296.22 999.6,-272.76 1019.05,-255.98"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1021.13,-258.81 1026.32,-249.58 1016.5,-253.56 1021.13,-258.81"/>
+</g>
+<!-- proc~ke_probe_coradv_split&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge24" class="edge">
+<title>proc~ke_probe_coradv_split&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ffeb00" d="M896,-344.65C910.62,-347.68 925.89,-351.74 939.6,-357.13 967.43,-368.09 996.08,-386.76 1015.75,-400.94"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1013.56,-403.68 1023.69,-406.79 1017.71,-398.04 1013.56,-403.68"/>
+</g>
+<!-- proc~ke_probe_sample -->
+<g id="proc~~efp_regularize~~CalledByGraph_node10" class="node">
+<title>proc~ke_probe_sample</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node10"><a xlink:href="../proc/ke_probe_sample.html" xlink:title="ke_probe_sample">
+<polygon fill="#d9534f" stroke="#d9534f" points="883.35,-390.27 778.83,-390.27 778.83,-366 883.35,-366 883.35,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ke_probe_sample</text>
+</a>
+</g>
+</g>
+<!-- proc~ke_probe_sample&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge11" class="edge">
+<title>proc~ke_probe_sample&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M883.6,-375.24C902.24,-372.39 922.82,-367.05 939.6,-357.13 980.38,-333.03 1012.24,-286.23 1028.6,-258.43"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1031.63,-260.2 1033.54,-249.78 1025.54,-256.73 1031.63,-260.2"/>
+</g>
+<!-- proc~ke_probe_sample&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge25" class="edge">
+<title>proc~ke_probe_sample&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ffeb00" d="M883.79,-388.11C901.5,-391.55 921.42,-395.47 939.6,-399.13 949.24,-401.08 959.4,-403.15 969.4,-405.21"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="968.61,-408.62 979.11,-407.22 970.03,-401.77 968.61,-408.62"/>
+</g>
+<!-- proc~ocean_cavity_mass_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_node11" class="node">
+<title>proc~ocean_cavity_mass_step</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node11"><a xlink:href="../proc/ocean_cavity_mass_step.html" xlink:title="ocean_cavity_mass_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="675.7,-192.27 533.68,-192.27 533.68,-168 675.7,-168 675.7,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_cavity_mass_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_mass_step&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge12" class="edge">
+<title>proc~ocean_cavity_mass_step&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M653.38,-167.56C674.43,-162.62 699.57,-157.57 722.58,-155.13 818.5,-144.99 848.59,-123.18 939.6,-155.13 973.47,-167.03 1004.41,-195.56 1022.91,-215.37"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1020.19,-217.58 1029.49,-222.65 1025.38,-212.88 1020.19,-217.58"/>
+</g>
+<!-- proc~grid_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_node24" class="node">
+<title>proc~grid_allreduce_efp_list</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node24"><a xlink:href="../proc/grid_allreduce_efp_list.html" xlink:title="grid_allreduce_efp_list">
+<polygon fill="#d9534f" stroke="#d9534f" points="896.1,-432.27 766.08,-432.27 766.08,-408 896.1,-408 896.1,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_allreduce_efp_list</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_mass_step&#45;&gt;proc~grid_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge42" class="edge">
+<title>proc~ocean_cavity_mass_step&#45;&gt;proc~grid_allreduce_efp_list</title>
+<path fill="none" stroke="#00ffff" d="M608.36,-192.51C617.17,-230.27 649.12,-344.81 722.58,-399.13 732.02,-406.12 743.17,-410.95 754.64,-414.27"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="753.69,-417.64 764.23,-416.65 755.37,-410.85 753.69,-417.64"/>
+</g>
+<!-- proc~ocean_cavity_set_open_area -->
+<g id="proc~~efp_regularize~~CalledByGraph_node12" class="node">
+<title>proc~ocean_cavity_set_open_area</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node12"><a xlink:href="../proc/ocean_cavity_set_open_area.html" xlink:title="ocean_cavity_set_open_area">
+<polygon fill="#d9534f" stroke="#d9534f" points="686.58,-432.27 522.81,-432.27 522.81,-408 686.58,-408 686.58,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_cavity_set_open_area</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_set_open_area&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge13" class="edge">
+<title>proc~ocean_cavity_set_open_area&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M615.41,-407.67C633.72,-385.15 675.73,-337.92 722.58,-315.13 810.64,-272.31 845.47,-304.13 939.6,-277.13 961.37,-270.89 984.86,-261.54 1003.72,-253.34"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1005.13,-256.55 1012.85,-249.3 1002.29,-250.15 1005.13,-256.55"/>
+</g>
+<!-- proc~ocean_cavity_set_open_area&#45;&gt;proc~cavity_open_area_efp -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge20" class="edge">
+<title>proc~ocean_cavity_set_open_area&#45;&gt;proc~cavity_open_area_efp</title>
+<path fill="none" stroke="#ff0000" d="M629.27,-432.67C647.01,-443.11 670.88,-459.42 686.58,-479.13 711.89,-510.9 690.98,-537.61 722.58,-563.13 732.21,-570.91 743.89,-576.09 755.96,-579.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="755.09,-582.88 765.63,-581.79 756.71,-576.07 755.09,-582.88"/>
+</g>
+<!-- proc~ocean_cavity_set_open_area&#45;&gt;proc~grid_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge43" class="edge">
+<title>proc~ocean_cavity_set_open_area&#45;&gt;proc~grid_allreduce_efp_list</title>
+<path fill="none" stroke="#00ffff" d="M687.02,-420.13C709.03,-420.13 732.76,-420.13 754.44,-420.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="754.4,-423.64 764.4,-420.14 754.4,-416.64 754.4,-423.64"/>
+</g>
+<!-- proc~ocean_console_stats_report -->
+<g id="proc~~efp_regularize~~CalledByGraph_node13" class="node">
+<title>proc~ocean_console_stats_report</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node13"><a xlink:href="../proc/ocean_console_stats_report.html" xlink:title="ocean_console_stats_report">
+<polygon fill="#d9534f" stroke="#d9534f" points="483.06,-493.27 324.54,-493.27 324.54,-469 483.06,-469 483.06,-493.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-477.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_console_stats_report</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_console_stats_report&#45;&gt;proc~efp_plus -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge8" class="edge">
+<title>proc~ocean_console_stats_report&#45;&gt;proc~efp_plus</title>
+<path fill="none" stroke="#00ffff" d="M427.82,-493.6C478.98,-520.5 606.76,-583.34 722.58,-605.13 817.37,-622.97 843.65,-614.99 939.6,-605.13 960.58,-602.98 983.62,-598.37 1002.41,-594.02"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1003.12,-597.45 1012.03,-591.72 1001.49,-590.64 1003.12,-597.45"/>
+</g>
+<!-- proc~ocean_console_stats_report&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge14" class="edge">
+<title>proc~ocean_console_stats_report&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M438.11,-468.59C453.75,-461.8 472.15,-452.47 486.81,-441.13 506.26,-426.1 505.24,-416.33 522.81,-399.13 604.9,-318.77 614.42,-273.84 722.58,-235.13 814.87,-202.11 932.08,-215.35 995.33,-226.58"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="994.53,-229.99 1005,-228.37 995.8,-223.11 994.53,-229.99"/>
+</g>
+<!-- proc~ocean_console_stats_report&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge26" class="edge">
+<title>proc~ocean_console_stats_report&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ffeb00" d="M483.53,-478.45C588.13,-474.15 778.48,-463.79 939.6,-441.13 951.24,-439.5 963.55,-437.32 975.42,-434.99"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="976.05,-438.44 985.16,-433.02 974.66,-431.58 976.05,-438.44"/>
+</g>
+<!-- proc~console_stats_report -->
+<g id="proc~~efp_regularize~~CalledByGraph_node22" class="node">
+<title>proc~console_stats_report</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node22"><a xlink:href="../proc/console_stats_report.html" xlink:title="console_stats_report">
+<polygon fill="#d9534f" stroke="#d9534f" points="664.83,-512.27 544.56,-512.27 544.56,-488 664.83,-488 664.83,-512.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-496.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">console_stats_report</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_console_stats_report&#45;&gt;proc~console_stats_report -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge40" class="edge">
+<title>proc~ocean_console_stats_report&#45;&gt;proc~console_stats_report</title>
+<path fill="none" stroke="#33ff00" d="M483.41,-488.64C499.66,-490.2 516.69,-491.82 532.65,-493.35"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="532.27,-496.83 542.56,-494.29 532.93,-489.86 532.27,-496.83"/>
+</g>
+<!-- proc~ocean_sss_restore_apply -->
+<g id="proc~~efp_regularize~~CalledByGraph_node14" class="node">
+<title>proc~ocean_sss_restore_apply</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node14"><a xlink:href="../proc/ocean_sss_restore_apply.html" xlink:title="ocean_sss_restore_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="902.1,-268.27 760.08,-268.27 760.08,-244 902.1,-244 902.1,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_sss_restore_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge15" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M902.44,-249.39C933.08,-246.45 968.11,-243.1 995.25,-240.5"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="995.23,-244.01 1004.85,-239.57 994.56,-237.04 995.23,-244.01"/>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge27" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ffeb00" d="M859.99,-268.55C882.55,-279.26 914.57,-295.99 939.6,-315.13 972.49,-340.3 1004.65,-376.19 1023.58,-398.82"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1020.82,-400.97 1029.88,-406.46 1026.22,-396.52 1020.82,-400.97"/>
+</g>
+<!-- proc~tl_end -->
+<g id="proc~~efp_regularize~~CalledByGraph_node15" class="node">
+<title>proc~tl_end</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node15"><a xlink:href="../proc/tl_end.html" xlink:title="ice_term_ledger_t%tl_end">
+<polygon fill="#d9534f" stroke="#d9534f" points="905.47,-66.27 756.7,-66.27 756.7,-42 905.47,-42 905.47,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_term_ledger_t%tl_end</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_end&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge16" class="edge">
+<title>proc~tl_end&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M905.87,-60.23C917.83,-63.49 929.56,-68.25 939.6,-75.13 989.48,-109.37 1019.78,-177.11 1032.96,-212.83"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1029.64,-213.94 1036.28,-222.19 1036.24,-211.6 1029.64,-213.94"/>
+</g>
+<!-- proc~tl_totals -->
+<g id="proc~~efp_regularize~~CalledByGraph_node16" class="node">
+<title>proc~tl_totals</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node16"><a xlink:href="../proc/tl_totals.html" xlink:title="ice_term_ledger_t%tl_totals">
+<polygon fill="#d9534f" stroke="#d9534f" points="909.97,-24.27 752.2,-24.27 752.2,0 909.97,0 909.97,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_term_ledger_t%tl_totals</text>
+</a>
+</g>
+</g>
+<!-- proc~tl_totals&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge17" class="edge">
+<title>proc~tl_totals&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M910.35,-18.57C920.86,-21.88 930.98,-26.57 939.6,-33.13 999.48,-78.72 1026.32,-169.4 1036.08,-212.42"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1032.66,-213.15 1038.17,-222.2 1039.5,-211.69 1032.66,-213.15"/>
+</g>
+<!-- proc~transport_conservation_compare -->
+<g id="proc~~efp_regularize~~CalledByGraph_node17" class="node">
+<title>proc~transport_conservation_compare</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node17"><a xlink:href="../proc/transport_conservation_compare.html" xlink:title="transport_conservation_compare">
+<polygon fill="#d9534f" stroke="#d9534f" points="924.6,-188.27 737.58,-188.27 737.58,-164 924.6,-164 924.6,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_conservation_compare</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_conservation_compare&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge18" class="edge">
+<title>proc~transport_conservation_compare&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M888.13,-188.71C904.78,-192.71 922.99,-197.35 939.6,-202.13 958.17,-207.49 978.41,-214.13 995.86,-220.12"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="994.31,-223.28 1004.9,-223.25 996.6,-216.67 994.31,-223.28"/>
+</g>
+<!-- proc~transport_conservation_compare_floor -->
+<g id="proc~~efp_regularize~~CalledByGraph_node18" class="node">
+<title>proc~transport_conservation_compare_floor</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node18"><a xlink:href="../proc/transport_conservation_compare_floor.html" xlink:title="transport_conservation_compare_floor">
+<polygon fill="#d9534f" stroke="#d9534f" points="939.6,-108.27 722.58,-108.27 722.58,-84 939.6,-84 939.6,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_conservation_compare_floor</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_conservation_compare_floor&#45;&gt;proc~efp_to_real -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge19" class="edge">
+<title>proc~transport_conservation_compare_floor&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#7f00ff" d="M909.26,-108.71C919.87,-112.16 930.3,-116.55 939.6,-122.13 978.24,-145.36 1010.24,-188.17 1027.33,-214.2"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1024.18,-215.78 1032.51,-222.32 1030.08,-212.01 1024.18,-215.78"/>
+</g>
+<!-- proc~apply_sw_and_restore -->
+<g id="proc~~efp_regularize~~CalledByGraph_node19" class="node">
+<title>proc~apply_sw_and_restore</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node19"><a xlink:href="../proc/apply_sw_and_restore.html" xlink:title="apply_sw_and_restore">
+<polygon fill="#d9534f" stroke="#d9534f" points="668.2,-150.27 541.18,-150.27 541.18,-126 668.2,-126 668.2,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_sw_and_restore</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_and_restore&#45;&gt;proc~ocean_sss_restore_apply -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge33" class="edge">
+<title>proc~apply_sw_and_restore&#45;&gt;proc~ocean_sss_restore_apply</title>
+<path fill="none" stroke="#004eff" d="M668.5,-150.65C674.81,-153.02 680.96,-155.82 686.58,-159.13 706.61,-170.96 704.16,-182.92 722.58,-197.13 743.78,-213.49 770.09,-228.01 791.38,-238.56"/>
+<polygon fill="#004eff" stroke="#004eff" points="789.8,-241.68 800.33,-242.89 792.86,-235.38 789.8,-241.68"/>
+</g>
+<!-- proc~comm_sum_efp -->
+<g id="proc~~efp_regularize~~CalledByGraph_node20" class="node">
+<title>proc~comm_sum_efp</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node20"><a xlink:href="../proc/comm_sum_efp.html" xlink:title="comm_sum_efp">
+<polygon fill="#d9534f" stroke="#d9534f" points="878.85,-554.27 783.33,-554.27 783.33,-530 878.85,-530 878.85,-554.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.09" y="-538.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_sum_efp</text>
+</a>
+</g>
+</g>
+<!-- proc~comm_sum_efp&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge22" class="edge">
+<title>proc~comm_sum_efp&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ffeb00" d="M879.09,-539.02C898.68,-536.22 921.13,-530.96 939.6,-521.13 975.83,-501.86 1007.46,-465.34 1025.31,-441.9"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1028.05,-444.08 1031.19,-433.96 1022.42,-439.91 1028.05,-444.08"/>
+</g>
+<!-- proc~configure_ocean_cavity_melt -->
+<g id="proc~~efp_regularize~~CalledByGraph_node21" class="node">
+<title>proc~configure_ocean_cavity_melt</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node21"><a xlink:href="../proc/configure_ocean_cavity_melt.html" xlink:title="configure_ocean_cavity_melt">
+<polygon fill="#d9534f" stroke="#d9534f" points="486.81,-432.27 320.79,-432.27 320.79,-408 486.81,-408 486.81,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_cavity_melt</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_cavity_melt&#45;&gt;proc~ocean_cavity_set_open_area -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge31" class="edge">
+<title>proc~configure_ocean_cavity_melt&#45;&gt;proc~ocean_cavity_set_open_area</title>
+<path fill="none" stroke="#00ffc4" d="M487.13,-420.13C495.05,-420.13 503.12,-420.13 511.13,-420.13"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="510.87,-423.64 520.87,-420.14 510.87,-416.64 510.87,-423.64"/>
+</g>
+<!-- proc~console_stats_report&#45;&gt;proc~efp_real_diff -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge21" class="edge">
+<title>proc~console_stats_report&#45;&gt;proc~efp_real_diff</title>
+<path fill="none" stroke="#ff7500" d="M665.24,-500.13C701.52,-500.13 747.3,-500.13 781.4,-500.13"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="780.98,-503.64 790.98,-500.14 780.98,-496.64 780.98,-503.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~efp_regularize~~CalledByGraph_node23" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node23"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="254.04,-493.27 149.52,-493.27 149.52,-469 254.04,-469 254.04,-493.27"/>
+<text xml:space="preserve" text-anchor="middle" x="201.78" y="-477.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~ocean_console_stats_report -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge32" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~ocean_console_stats_report</title>
+<path fill="none" stroke="#00c4ff" d="M254.29,-481.13C272.18,-481.13 292.8,-481.13 312.87,-481.13"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="312.75,-484.64 322.75,-481.14 312.75,-477.64 312.75,-484.64"/>
+</g>
+<!-- proc~grid_allreduce_efp_list&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge23" class="edge">
+<title>proc~grid_allreduce_efp_list&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ffeb00" d="M896.39,-420.13C917.7,-420.13 941.64,-420.13 963.8,-420.13"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="963.69,-423.64 973.69,-420.14 963.69,-416.64 963.69,-423.64"/>
+</g>
+<!-- proc~ice_step_cice -->
+<g id="proc~~efp_regularize~~CalledByGraph_node25" class="node">
+<title>proc~ice_step_cice</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node25"><a xlink:href="../proc/ice_step_cice.html" xlink:title="ice_step_cice">
+<polygon fill="#d9534f" stroke="#d9534f" points="645.7,-66.27 563.68,-66.27 563.68,-42 645.7,-42 645.7,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_cice&#45;&gt;proc~tl_end -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge34" class="edge">
+<title>proc~ice_step_cice&#45;&gt;proc~tl_end</title>
+<path fill="none" stroke="#2700ff" d="M646.07,-54.13C673.62,-54.13 711.13,-54.13 745.1,-54.13"/>
+<polygon fill="#2700ff" stroke="#2700ff" points="744.96,-57.64 754.96,-54.14 744.96,-50.64 744.96,-57.64"/>
+</g>
+<!-- proc~ice_step_transport -->
+<g id="proc~~efp_regularize~~CalledByGraph_node26" class="node">
+<title>proc~ice_step_transport</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node26"><a xlink:href="../proc/ice_step_transport.html" xlink:title="ice_step_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="659.2,-108.27 550.18,-108.27 550.18,-84 659.2,-84 659.2,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.69" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_transport&#45;&gt;proc~transport_conservation_compare_floor -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge35" class="edge">
+<title>proc~ice_step_transport&#45;&gt;proc~transport_conservation_compare_floor</title>
+<path fill="none" stroke="#ff0075" d="M659.44,-96.13C675.05,-96.13 692.74,-96.13 710.68,-96.13"/>
+<polygon fill="#ff0075" stroke="#ff0075" points="710.66,-99.64 720.66,-96.14 710.66,-92.64 710.66,-99.64"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~efp_regularize~~CalledByGraph_node27" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node27"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="435.81,-192.27 371.79,-192.27 371.79,-168 435.81,-168 435.81,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_cavity_mass_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge29" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_cavity_mass_step</title>
+<path fill="none" stroke="#00ff4e" d="M435.88,-180.13C458.93,-180.13 491.5,-180.13 521.81,-180.13"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="521.78,-183.64 531.78,-180.14 521.78,-176.64 521.78,-183.64"/>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge37" class="edge">
+<title>proc~run_stage&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M435.88,-173.57C461.79,-168.1 499.71,-160.09 532.95,-153.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="533.48,-156.54 542.54,-151.05 532.03,-149.69 533.48,-156.54"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~efp_regularize~~CalledByGraph_node28" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node28"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="449.31,-234.27 358.29,-234.27 358.29,-210 449.31,-210 449.31,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ke_probe_sample -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge28" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ke_probe_sample</title>
+<path fill="none" stroke="#27ff00" d="M429.27,-234.63C481.71,-260.93 609.39,-322.45 722.58,-357.13 736.85,-361.51 752.48,-365.17 767.29,-368.15"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="766.45,-371.56 776.93,-370.01 767.78,-364.68 766.45,-371.56"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_cavity_mass_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge30" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_cavity_mass_step</title>
+<path fill="none" stroke="#00ff4e" d="M449.44,-212.71C474.11,-207.5 505.32,-200.91 533.21,-195.02"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="533.57,-198.52 542.64,-193.03 532.13,-191.67 533.57,-198.52"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge38" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M449.79,-215.8C462.41,-212.69 475.7,-208.04 486.81,-201.13 507.69,-188.15 501.96,-172.15 522.81,-159.13 525.23,-157.62 527.76,-156.22 530.37,-154.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="531.58,-158.2 539.33,-150.98 528.77,-151.79 531.58,-158.2"/>
+</g>
+<!-- interface~configure_ocean_cavity_melt -->
+<g id="proc~~efp_regularize~~CalledByGraph_node29" class="node">
+<title>interface~configure_ocean_cavity_melt</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node29"><a xlink:href="../interface/configure_ocean_cavity_melt.html" xlink:title="configure_ocean_cavity_melt">
+<polygon fill="#a7506f" stroke="#a7506f" points="284.79,-432.27 118.77,-432.27 118.77,-408 284.79,-408 284.79,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="201.78" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_cavity_melt</text>
+</a>
+</g>
+</g>
+<!-- interface~configure_ocean_cavity_melt&#45;&gt;proc~configure_ocean_cavity_melt -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge39" class="edge">
+<title>interface~configure_ocean_cavity_melt&#45;&gt;proc~configure_ocean_cavity_melt</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M285,-420.13C292.98,-420.13 301.12,-420.13 309.21,-420.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="309.06,-423.64 319.06,-420.14 309.06,-416.64 309.06,-423.64"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~efp_regularize~~CalledByGraph_node30" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node30"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="471.81,-150.27 335.79,-150.27 335.79,-126 471.81,-126 471.81,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge36" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M472.14,-138.13C490.52,-138.13 510.55,-138.13 529.3,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="529.28,-141.64 539.28,-138.14 529.28,-134.64 529.28,-141.64"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~efp_regularize~~CalledByGraph_node31" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node31"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="74.52,-493.27 8.25,-493.27 8.25,-469 74.52,-469 74.52,-493.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.38" y="-477.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge41" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#00ff66" d="M74.82,-481.13C92.93,-481.13 116.11,-481.13 137.65,-481.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="137.54,-484.64 147.54,-481.14 137.54,-477.64 137.54,-484.64"/>
+</g>
+<!-- proc~hook_transport -->
+<g id="proc~~efp_regularize~~CalledByGraph_node32" class="node">
+<title>proc~hook_transport</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node32"><a xlink:href="../proc/hook_transport.html" xlink:title="hook_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="449.68,-108.27 357.91,-108.27 357.91,-84 449.68,-84 449.68,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_transport&#45;&gt;proc~ice_step_transport -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge45" class="edge">
+<title>proc~hook_transport&#45;&gt;proc~ice_step_transport</title>
+<path fill="none" stroke="#3200ff" d="M449.93,-96.13C476.14,-96.13 509.6,-96.13 538.62,-96.13"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="538.4,-99.64 548.4,-96.14 538.4,-92.64 538.4,-99.64"/>
+</g>
+<!-- proc~ice_cice_step_result -->
+<g id="proc~~efp_regularize~~CalledByGraph_node33" class="node">
+<title>proc~ice_cice_step_result</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node33"><a xlink:href="../proc/ice_cice_step_result.html" xlink:title="ice_cice_step_result">
+<polygon fill="#d9534f" stroke="#d9534f" points="462.06,-66.27 345.54,-66.27 345.54,-42 462.06,-42 462.06,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="403.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_step_result</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step_result&#45;&gt;proc~ice_step_cice -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge44" class="edge">
+<title>proc~ice_cice_step_result&#45;&gt;proc~ice_step_cice</title>
+<path fill="none" stroke="#0066ff" d="M462.33,-54.13C490.64,-54.13 524.49,-54.13 551.98,-54.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="551.82,-57.64 561.82,-54.14 551.82,-50.64 551.82,-57.64"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_node34" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node34"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="250.29,-192.27 153.27,-192.27 153.27,-168 250.29,-168 250.29,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="201.78" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge46" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#cc00ff" d="M250.69,-180.13C284.04,-180.13 328.11,-180.13 360.23,-180.13"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="359.97,-183.64 369.97,-180.14 359.97,-176.64 359.97,-183.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~efp_regularize~~CalledByGraph_node35" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node35"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="263.79,-234.27 139.77,-234.27 139.77,-210 263.79,-210 263.79,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="201.78" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge47" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#ff0098" d="M264.15,-222.13C290.44,-222.13 320.94,-222.13 346.63,-222.13"/>
+<polygon fill="#ff0098" stroke="#ff0098" points="346.55,-225.64 356.55,-222.14 346.55,-218.64 346.55,-225.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge49" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ffda00" d="M264.08,-210.92C271.34,-208.31 278.43,-205.09 284.79,-201.13 305.67,-188.15 299.91,-172.12 320.79,-159.13 323.05,-157.73 325.41,-156.41 327.83,-155.19"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="329,-158.5 336.72,-151.24 326.16,-152.1 329,-158.5"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~efp_regularize~~CalledByGraph_node36" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node36"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="82.77,-432.27 0,-432.27 0,-408 82.77,-408 82.77,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.38" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_cavity_melt -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge48" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_cavity_melt</title>
+<path fill="none" stroke="#ff0000" d="M83.18,-420.13C90.67,-420.13 98.78,-420.13 107.11,-420.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="107.05,-423.64 117.05,-420.14 107.05,-416.64 107.05,-423.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_node37" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node37"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="79.39,-213.27 3.37,-213.27 3.37,-189 79.39,-189 79.39,-213.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.38" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge51" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#4800ff" d="M79.52,-196.21C98.04,-193.76 120.88,-190.73 141.72,-187.97"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="142.1,-191.45 151.55,-186.66 141.18,-184.51 142.1,-191.45"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge52" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff00da" d="M79.52,-206.06C94.15,-208 111.47,-210.29 128.38,-212.54"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="127.52,-215.95 137.9,-213.8 128.44,-209.01 127.52,-215.95"/>
+</g>
+<!-- proc~ice_cice_step -->
+<g id="proc~~efp_regularize~~CalledByGraph_node38" class="node">
+<title>proc~ice_cice_step</title>
+<g id="a_proc~~efp_regularize~~CalledByGraph_node38"><a xlink:href="../proc/ice_cice_step.html" xlink:title="ice_cice_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="242.79,-66.27 160.77,-66.27 160.77,-42 242.79,-42 242.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="201.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_step&#45;&gt;proc~ice_cice_step_result -->
+<g id="proc~~efp_regularize~~CalledByGraph_edge50" class="edge">
+<title>proc~ice_cice_step&#45;&gt;proc~ice_cice_step_result</title>
+<path fill="none" stroke="#0091ff" d="M243.26,-54.13C269.27,-54.13 303.73,-54.13 333.97,-54.13"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="333.81,-57.64 343.81,-54.14 333.81,-50.64 333.81,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocefp_regularizeCalledByGraph = svgPanZoom('#procefp_regularizeCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~148"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-positive"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>positive</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">efp_regularize</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! `efp_carry` plus: force every bin to share the overall sign, so a single FP accumulation</span>
+<span class="w">      </span><span class="c">!! (`efp_to_real`) can form `Sum pr(n)*e(n)` without alternating-sign cancellation error.</span>
+<span class="w">      </span><span class="c">!! Mirrors MOM6 `regularize_ints`.</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! After `efp_carry`, bins 2..6 satisfy `|e(n)| &lt; 2**P`.  The overall sign is that of the</span>
+<span class="w">      </span><span class="c">!! first nonzero bin.  A single descending pass borrows/carries any opposite-sign bin from</span>
+<span class="w">      </span><span class="c">!! its more-significant neighbour (exact, since `e(n-1)*2**P + e(n)` is invariant under</span>
+<span class="w">      </span><span class="c">!! `(e(n-1) -+ 1, e(n) +- 2**P)`), cascading as needed.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">e</span><span class="p">(</span><span class="n">EFP_DIGITS</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">positive</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">efp_carry</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+
+<span class="w">      </span><span class="n">positive</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">EFP_DIGITS</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">positive</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0_int64</span>
+<span class="w">            </span><span class="k">exit</span>
+<span class="k">         end if</span>
+<span class="k">      end do</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">positive</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">EFP_DIGITS</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">EFP_PREC_I64</span>
+<span class="w">               </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1_int64</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end do</span>
+<span class="k">      else</span>
+<span class="k">         do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">EFP_DIGITS</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">EFP_PREC_I64</span>
+<span class="w">               </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1_int64</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end do</span>
+<span class="k">      end if</span>
+<span class="k">   end subroutine </span><span class="n">efp_regularize</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,1048 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_apply_ale_remap_faces &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_apply_ale_remap_faces
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">29 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_remap.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_remap.f90.html'>rdb_ocean_remap.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_remap.html'>rdb_ocean_remap</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_apply_ale_remap_faces</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-be">be</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-ke~3">ke</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-m~15">m</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-nu">nu</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-nx~302">nx</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-ny~302">ny</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-nz~261">nz</a>
+            <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#variable-zf">zf</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_apply_ale_remap_faces.html#src">ocean_apply_ale_remap_faces</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ocean_apply_ale_remap_faces(grid, h_old, h_new, u_face_x, v_face_y, method, conserve_ke, zlevel_faces, bnd_extrap, nonunif)  
+</h2>
+    
+
+    <p>Face-velocity pass of the ALE remap. Remaps u_face_x_layer and
+v_face_y_layer h_old→h_new using arithmetic-mean face thicknesses and
+the per-column kernel. Public only for the unit-test suite.
+Velocity treated as the face &ldquo;concentration&rdquo; (analogous to the tracer c at
+centres); per-face conservation sum_k(h_face·u_face) preserved
+(momentum-conserving). Outer-wall faces take the adjacent cell&rsquo;s
+thickness verbatim (no across-cell to average).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~170"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_old~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_old</strong>(:,:,:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_new~12"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_new</strong>(:,:,:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u_face_x~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u_face_x</strong>(:,:,:)</td>
+            <td>
+                <p>Eastward face velocity, shape <code>(nx+1, ny, nz)</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v_face_y~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v_face_y</strong>(:,:,:)</td>
+            <td>
+                <p>Northward face velocity, shape <code>(nx, ny+1, nz)</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-method~5"></span>
+              integer,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>method</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-conserve_ke"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>conserve_ke</strong></td>
+            <td>
+                <p>Enable the KE-conserving baroclinic-anomaly rescale (default
+<code>.false.</code> ⇒ momentum-only remap, bit-identical).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zlevel_faces~3"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zlevel_faces</strong></td>
+            <td>
+                <p><code>[vcoord] zfixed_closed_faces</code> — build the face columns as
+<code>min(h_L, h_R)</code> and drop the closed layers, so the remap
+neither fills nor drains an inert filler.  Default <code>.false.</code>
+⇒ bit-identical.  See <code>remap_x_face_velocity</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bnd_extrap~4"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bnd_extrap</strong></td>
+            <td>
+                <p>Linear-exact boundary-cell reconstruction (default <code>.false.</code>
+⇒ the PCM flatten, bit-identical).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nonunif~3"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nonunif</strong></td>
+            <td>
+                <p>Non-uniform-grid PLM/PPM weights (default <code>.false.</code> ⇒ the
+equal-thickness specialisations, bit-identical).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_apply_ale_remap_faces~~CallsGraph Pages: 1 -->
+<svg id="prococean_apply_ale_remap_facesCallsGraph" width="641pt" height="212pt"
+ viewBox="0.00 0.00 641.00 212.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph" class="graph" transform="scale(0.535778 0.535778) rotate(0) translate(4 392.27)">
+<title>proc~~ocean_apply_ale_remap_faces~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-392.27 1192.39,-392.27 1192.39,4 -4,4"/>
+<!-- proc~ocean_apply_ale_remap_faces -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node1" class="node">
+<title>proc~ocean_apply_ale_remap_faces</title>
+<polygon fill="none" stroke="black" points="174.27,-245.27 0,-245.27 0,-221 174.27,-221 174.27,-245.27"/>
+<text xml:space="preserve" text-anchor="middle" x="87.13" y="-229.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_apply_ale_remap_faces</text>
+</g>
+<!-- proc~remap_x_face_velocity -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node2" class="node">
+<title>proc~remap_x_face_velocity</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node2"><a xlink:href="../proc/remap_x_face_velocity.html" xlink:title="remap_x_face_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="342.54,-266.27 210.27,-266.27 210.27,-242 342.54,-242 342.54,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_x_face_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_x_face_velocity -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_x_face_velocity</title>
+<path fill="none" stroke="#ff0000" d="M174.64,-242.84C182.63,-243.73 190.68,-244.63 198.57,-245.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="198.15,-248.99 208.48,-246.63 198.93,-242.04 198.15,-248.99"/>
+</g>
+<!-- proc~remap_y_face_velocity -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node3" class="node">
+<title>proc~remap_y_face_velocity</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node3"><a xlink:href="../proc/remap_y_face_velocity.html" xlink:title="remap_y_face_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="342.54,-224.27 210.27,-224.27 210.27,-200 342.54,-200 342.54,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_y_face_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_y_face_velocity -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_apply_ale_remap_faces&#45;&gt;proc~remap_y_face_velocity</title>
+<path fill="none" stroke="#ff0000" d="M174.64,-223.43C182.63,-222.54 190.68,-221.64 198.57,-220.75"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="198.93,-224.23 208.48,-219.64 198.15,-217.28 198.93,-224.23"/>
+</g>
+<!-- local -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node4" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="467.55,-224.27 413.55,-224.27 413.55,-200 467.55,-200 467.55,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="440.55" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~remap_x_face_velocity&#45;&gt;local -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge3" class="edge">
+<title>proc~remap_x_face_velocity&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M326.05,-241.53C350.47,-235.21 379.59,-227.67 402.22,-221.8"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="402.81,-225.27 411.61,-219.37 401.05,-218.49 402.81,-225.27"/>
+</g>
+<!-- proc~remap_close_column -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node5" class="node">
+<title>proc~remap_close_column</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node5"><a xlink:href="../proc/remap_close_column.html" xlink:title="remap_close_column">
+<polygon fill="#d9534f" stroke="#d9534f" points="502.56,-182.27 378.54,-182.27 378.54,-158 502.56,-158 502.56,-182.27"/>
+<text xml:space="preserve" text-anchor="middle" x="440.55" y="-166.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_close_column</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_x_face_velocity&#45;&gt;proc~remap_close_column -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge4" class="edge">
+<title>proc~remap_x_face_velocity&#45;&gt;proc~remap_close_column</title>
+<path fill="none" stroke="#ff0000" d="M326.45,-241.62C332.1,-239.23 337.59,-236.43 342.54,-233.13 363.01,-219.52 358.2,-204.95 378.54,-191.13 380.35,-189.91 382.23,-188.74 384.17,-187.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="385.49,-190.9 392.89,-183.32 382.38,-184.63 385.49,-190.9"/>
+</g>
+<!-- proc~remap_column -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node6" class="node">
+<title>proc~remap_column</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node6"><a xlink:href="../proc/remap_column.html" xlink:title="remap_column">
+<polygon fill="#d9534f" stroke="#d9534f" points="486.06,-308.27 395.04,-308.27 395.04,-284 486.06,-284 486.06,-308.27"/>
+<text xml:space="preserve" text-anchor="middle" x="440.55" y="-292.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_x_face_velocity&#45;&gt;proc~remap_column -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge5" class="edge">
+<title>proc~remap_x_face_velocity&#45;&gt;proc~remap_column</title>
+<path fill="none" stroke="#ff0000" d="M326.05,-266.74C344.22,-271.44 364.98,-276.82 383.73,-281.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="382.79,-285.05 393.35,-284.17 384.54,-278.27 382.79,-285.05"/>
+</g>
+<!-- proc~rescale_anomaly_ke -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node7" class="node">
+<title>proc~rescale_anomaly_ke</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node7"><a xlink:href="../proc/rescale_anomaly_ke.html" xlink:title="rescale_anomaly_ke">
+<polygon fill="#d9534f" stroke="#d9534f" points="500.31,-266.27 380.79,-266.27 380.79,-242 500.31,-242 500.31,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="440.55" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rescale_anomaly_ke</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_x_face_velocity&#45;&gt;proc~rescale_anomaly_ke -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge6" class="edge">
+<title>proc~remap_x_face_velocity&#45;&gt;proc~rescale_anomaly_ke</title>
+<path fill="none" stroke="#ff0000" d="M342.89,-254.13C351.51,-254.13 360.37,-254.13 369.06,-254.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="368.85,-257.64 378.85,-254.14 368.85,-250.64 368.85,-257.64"/>
+</g>
+<!-- proc~remap_y_face_velocity&#45;&gt;local -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge7" class="edge">
+<title>proc~remap_y_face_velocity&#45;&gt;local</title>
+<path fill="none" stroke="#00ffff" d="M342.89,-212.13C362.88,-212.13 384.19,-212.13 401.7,-212.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="401.64,-215.64 411.64,-212.14 401.64,-208.64 401.64,-215.64"/>
+</g>
+<!-- proc~remap_y_face_velocity&#45;&gt;proc~remap_close_column -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge8" class="edge">
+<title>proc~remap_y_face_velocity&#45;&gt;proc~remap_close_column</title>
+<path fill="none" stroke="#00ffff" d="M326.05,-199.53C342.97,-195.15 362.14,-190.19 379.84,-185.6"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="380.67,-189 389.47,-183.11 378.91,-182.23 380.67,-189"/>
+</g>
+<!-- proc~remap_y_face_velocity&#45;&gt;proc~remap_column -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge9" class="edge">
+<title>proc~remap_y_face_velocity&#45;&gt;proc~remap_column</title>
+<path fill="none" stroke="#00ffff" d="M326.45,-224.65C332.1,-227.04 337.59,-229.84 342.54,-233.13 363.01,-246.75 358.2,-261.32 378.54,-275.13 380.38,-276.39 382.3,-277.57 384.29,-278.69"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="382.69,-281.8 393.21,-283.09 385.79,-275.53 382.69,-281.8"/>
+</g>
+<!-- proc~remap_y_face_velocity&#45;&gt;proc~rescale_anomaly_ke -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge10" class="edge">
+<title>proc~remap_y_face_velocity&#45;&gt;proc~rescale_anomaly_ke</title>
+<path fill="none" stroke="#00ffff" d="M326.05,-224.74C342.97,-229.12 362.14,-234.08 379.84,-238.67"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="378.91,-242.04 389.47,-241.16 380.67,-235.27 378.91,-242.04"/>
+</g>
+<!-- proc~remap_column_pcm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node8" class="node">
+<title>proc~remap_column_pcm</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node8"><a xlink:href="../proc/remap_column_pcm.html" xlink:title="remap_column_pcm">
+<polygon fill="#d9534f" stroke="#d9534f" points="658.46,-388.27 538.94,-388.27 538.94,-364 658.46,-364 658.46,-388.27"/>
+<text xml:space="preserve" text-anchor="middle" x="598.7" y="-372.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column_pcm</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column&#45;&gt;proc~remap_column_pcm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge11" class="edge">
+<title>proc~remap_column&#45;&gt;proc~remap_column_pcm</title>
+<path fill="none" stroke="#00ffff" d="M462.82,-308.73C482.27,-320.07 511.98,-336.93 538.56,-350.13 544.54,-353.11 550.95,-356.11 557.25,-358.95"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="555.72,-362.11 566.28,-362.97 558.56,-355.71 555.72,-362.11"/>
+</g>
+<!-- proc~remap_column_plm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node9" class="node">
+<title>proc~remap_column_plm</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node9"><a xlink:href="../proc/remap_column_plm.html" xlink:title="remap_column_plm">
+<polygon fill="#d9534f" stroke="#d9534f" points="1010,-348.27 893.48,-348.27 893.48,-324 1010,-324 1010,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="951.74" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column_plm</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column&#45;&gt;proc~remap_column_plm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge12" class="edge">
+<title>proc~remap_column&#45;&gt;proc~remap_column_plm</title>
+<path fill="none" stroke="#00ffff" d="M486.37,-303.37C502.76,-305.81 521.46,-308.37 538.56,-310.13 659,-322.6 799.9,-329.94 881.86,-333.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="881.62,-336.98 891.76,-333.9 881.92,-329.98 881.62,-336.98"/>
+</g>
+<!-- proc~remap_column_ppm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node10" class="node">
+<title>proc~remap_column_ppm</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node10"><a xlink:href="../proc/remap_column_ppm.html" xlink:title="remap_column_ppm">
+<polygon fill="#d9534f" stroke="#d9534f" points="831.6,-226.27 711.33,-226.27 711.33,-202 831.6,-202 831.6,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="771.47" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column_ppm</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column&#45;&gt;proc~remap_column_ppm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge13" class="edge">
+<title>proc~remap_column&#45;&gt;proc~remap_column_ppm</title>
+<path fill="none" stroke="#00ffff" d="M486.25,-284.99C543.87,-270.63 644.32,-245.58 709.06,-229.44"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="709.6,-232.92 718.46,-227.1 707.91,-226.12 709.6,-232.92"/>
+</g>
+<!-- proc~remap_column_ppm_h4 -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node11" class="node">
+<title>proc~remap_column_ppm_h4</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node11"><a xlink:href="../proc/remap_column_ppm_h4.html" xlink:title="remap_column_ppm_h4">
+<polygon fill="#d9534f" stroke="#d9534f" points="840.98,-308.27 701.96,-308.27 701.96,-284 840.98,-284 840.98,-308.27"/>
+<text xml:space="preserve" text-anchor="middle" x="771.47" y="-292.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column_ppm_h4</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column&#45;&gt;proc~remap_column_ppm_h4 -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge14" class="edge">
+<title>proc~remap_column&#45;&gt;proc~remap_column_ppm_h4</title>
+<path fill="none" stroke="#00ffff" d="M486.25,-296.13C538.53,-296.13 626.07,-296.13 690.21,-296.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="689.98,-299.64 699.98,-296.14 689.98,-292.64 689.98,-299.64"/>
+</g>
+<!-- proc~remap_column_pqm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node12" class="node">
+<title>proc~remap_column_pqm</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node12"><a xlink:href="../proc/remap_column_pqm.html" xlink:title="remap_column_pqm">
+<polygon fill="#d9534f" stroke="#d9534f" points="658.83,-106.27 538.56,-106.27 538.56,-82 658.83,-82 658.83,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="598.7" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column_pqm</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column&#45;&gt;proc~remap_column_pqm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge15" class="edge">
+<title>proc~remap_column&#45;&gt;proc~remap_column_pqm</title>
+<path fill="none" stroke="#00ffff" d="M486.36,-285.19C492.2,-282.52 497.8,-279.22 502.56,-275.13 515.81,-263.76 564.9,-162.93 586.9,-116.89"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="589.97,-118.6 591.11,-108.06 583.65,-115.59 589.97,-118.6"/>
+</g>
+<!-- proc~boundary_half_jump -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node13" class="node">
+<title>proc~boundary_half_jump</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node13"><a xlink:href="../proc/boundary_half_jump.html" xlink:title="boundary_half_jump">
+<polygon fill="#d9534f" stroke="#d9534f" points="1182.02,-225.27 1061.75,-225.27 1061.75,-201 1182.02,-201 1182.02,-225.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1121.88" y="-209.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boundary_half_jump</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_plm&#45;&gt;proc~boundary_half_jump -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge16" class="edge">
+<title>proc~remap_column_plm&#45;&gt;proc~boundary_half_jump</title>
+<path fill="none" stroke="#cbff00" d="M992.38,-323.6C1001.58,-319.9 1011.1,-315.41 1019.37,-310.13 1052.68,-288.91 1084.49,-255.7 1103.35,-234.17"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1105.99,-236.47 1109.85,-226.61 1100.68,-231.91 1105.99,-236.47"/>
+</g>
+<!-- proc~plm_slope_nonuniform -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node14" class="node">
+<title>proc~plm_slope_nonuniform</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node14"><a xlink:href="../proc/plm_slope_nonuniform.html" xlink:title="plm_slope_nonuniform">
+<polygon fill="#d9534f" stroke="#d9534f" points="1188.39,-348.27 1055.37,-348.27 1055.37,-324 1188.39,-324 1188.39,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1121.88" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">plm_slope_nonuniform</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_plm&#45;&gt;proc~plm_slope_nonuniform -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge17" class="edge">
+<title>proc~remap_column_plm&#45;&gt;proc~plm_slope_nonuniform</title>
+<path fill="none" stroke="#cbff00" d="M1010.13,-336.13C1020.98,-336.13 1032.48,-336.13 1043.82,-336.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1043.55,-339.64 1053.55,-336.14 1043.55,-332.64 1043.55,-339.64"/>
+</g>
+<!-- proc~remap_column_ppm&#45;&gt;proc~remap_column_plm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge22" class="edge">
+<title>proc~remap_column_ppm&#45;&gt;proc~remap_column_plm</title>
+<path fill="none" stroke="#00ff66" d="M790.87,-226.73C822.31,-248.25 886.52,-292.19 923.28,-317.34"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="920.95,-319.99 931.18,-322.75 924.9,-314.22 920.95,-319.99"/>
+</g>
+<!-- proc~remap_column_ppm&#45;&gt;proc~boundary_half_jump -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge18" class="edge">
+<title>proc~remap_column_ppm&#45;&gt;proc~boundary_half_jump</title>
+<path fill="none" stroke="#00ff66" d="M788.32,-201.65C808.97,-186.25 846.86,-160.92 884.1,-151.13 942.25,-135.86 961.5,-134.86 1019.37,-151.13 1048.62,-159.36 1077.78,-178.61 1097.29,-193.5"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1095.1,-196.23 1105.12,-199.66 1099.43,-190.72 1095.1,-196.23"/>
+</g>
+<!-- proc~ppm_edge_nonuniform -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node15" class="node">
+<title>proc~ppm_edge_nonuniform</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node15"><a xlink:href="../proc/ppm_edge_nonuniform.html" xlink:title="ppm_edge_nonuniform">
+<polygon fill="#d9534f" stroke="#d9534f" points="1019.37,-226.27 884.1,-226.27 884.1,-202 1019.37,-202 1019.37,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="951.74" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_edge_nonuniform</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_ppm&#45;&gt;proc~ppm_edge_nonuniform -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge19" class="edge">
+<title>proc~remap_column_ppm&#45;&gt;proc~ppm_edge_nonuniform</title>
+<path fill="none" stroke="#00ff66" d="M831.83,-214.13C844.8,-214.13 858.73,-214.13 872.32,-214.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="872.12,-217.64 882.12,-214.14 872.12,-210.64 872.12,-217.64"/>
+</g>
+<!-- proc~ppm_edge_two_cell -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node16" class="node">
+<title>proc~ppm_edge_two_cell</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node16"><a xlink:href="../proc/ppm_edge_two_cell.html" xlink:title="ppm_edge_two_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="1009.62,-184.27 893.85,-184.27 893.85,-160 1009.62,-160 1009.62,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="951.74" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_edge_two_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_ppm&#45;&gt;proc~ppm_edge_two_cell -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge20" class="edge">
+<title>proc~remap_column_ppm&#45;&gt;proc~ppm_edge_two_cell</title>
+<path fill="none" stroke="#00ff66" d="M825.95,-201.53C844.9,-197.07 866.42,-192 886.2,-187.34"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="886.88,-190.77 895.81,-185.07 885.28,-183.96 886.88,-190.77"/>
+</g>
+<!-- proc~ppm_jump_nonuniform -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node17" class="node">
+<title>proc~ppm_jump_nonuniform</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node17"><a xlink:href="../proc/ppm_jump_nonuniform.html" xlink:title="ppm_jump_nonuniform">
+<polygon fill="#d9534f" stroke="#d9534f" points="1019.37,-268.27 884.1,-268.27 884.1,-244 1019.37,-244 1019.37,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="951.74" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_jump_nonuniform</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_ppm&#45;&gt;proc~ppm_jump_nonuniform -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge21" class="edge">
+<title>proc~remap_column_ppm&#45;&gt;proc~ppm_jump_nonuniform</title>
+<path fill="none" stroke="#00ff66" d="M825.95,-226.74C844.9,-231.2 866.42,-236.27 886.2,-240.93"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="885.28,-244.31 895.81,-243.2 886.88,-237.5 885.28,-244.31"/>
+</g>
+<!-- proc~remap_column_ppm_h4&#45;&gt;proc~remap_column_plm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge24" class="edge">
+<title>proc~remap_column_ppm_h4&#45;&gt;proc~remap_column_plm</title>
+<path fill="none" stroke="#0066ff" d="M828.38,-308.68C845.89,-312.61 865.38,-316.98 883.58,-321.07"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="882.71,-324.46 893.23,-323.23 884.24,-317.63 882.71,-324.46"/>
+</g>
+<!-- proc~remap_column_ppm_h4&#45;&gt;proc~boundary_half_jump -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge23" class="edge">
+<title>proc~remap_column_ppm_h4&#45;&gt;proc~boundary_half_jump</title>
+<path fill="none" stroke="#0066ff" d="M841.27,-299.6C891.79,-300.07 961.41,-296.32 1019.37,-277.13 1048.6,-267.46 1077.92,-247.62 1097.48,-232.58"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1099.39,-235.53 1105.06,-226.59 1095.05,-230.04 1099.39,-235.53"/>
+</g>
+<!-- proc~remap_column_pqm&#45;&gt;proc~remap_column_ppm -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge28" class="edge">
+<title>proc~remap_column_pqm&#45;&gt;proc~remap_column_ppm</title>
+<path fill="none" stroke="#cc00ff" d="M617.65,-106.75C647.63,-127.82 708.06,-170.28 743.28,-195.03"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="741.06,-197.75 751.26,-200.64 745.09,-192.03 741.06,-197.75"/>
+</g>
+<!-- proc~remap_column_pqm&#45;&gt;proc~boundary_half_jump -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge25" class="edge">
+<title>proc~remap_column_pqm&#45;&gt;proc~boundary_half_jump</title>
+<path fill="none" stroke="#cc00ff" d="M659.08,-89.9C742.62,-86.13 898.18,-87.25 1019.37,-135.13 1051.67,-147.9 1082.36,-174.14 1101.37,-192.65"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1098.87,-195.1 1108.41,-199.71 1103.82,-190.16 1098.87,-195.1"/>
+</g>
+<!-- proc~pqm_end_value_h4 -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node18" class="node">
+<title>proc~pqm_end_value_h4</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node18"><a xlink:href="../proc/pqm_end_value_h4.html" xlink:title="pqm_end_value_h4">
+<polygon fill="#d9534f" stroke="#d9534f" points="828.6,-66.27 714.33,-66.27 714.33,-42 828.6,-42 828.6,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="771.47" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pqm_end_value_h4</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_pqm&#45;&gt;proc~pqm_end_value_h4 -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge26" class="edge">
+<title>proc~remap_column_pqm&#45;&gt;proc~pqm_end_value_h4</title>
+<path fill="none" stroke="#cc00ff" d="M653.26,-81.59C669.87,-77.7 688.35,-73.37 705.64,-69.32"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="706.39,-72.74 715.32,-67.05 704.79,-65.92 706.39,-72.74"/>
+</g>
+<!-- proc~pqm_solve_diag_dominant -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_node19" class="node">
+<title>proc~pqm_solve_diag_dominant</title>
+<g id="a_proc~~ocean_apply_ale_remap_faces~~CallsGraph_node19"><a xlink:href="../proc/pqm_solve_diag_dominant.html" xlink:title="pqm_solve_diag_dominant">
+<polygon fill="#d9534f" stroke="#d9534f" points="848.1,-24.27 694.83,-24.27 694.83,0 848.1,0 848.1,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="771.47" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pqm_solve_diag_dominant</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_column_pqm&#45;&gt;proc~pqm_solve_diag_dominant -->
+<g id="proc~~ocean_apply_ale_remap_faces~~CallsGraph_edge27" class="edge">
+<title>proc~remap_column_pqm&#45;&gt;proc~pqm_solve_diag_dominant</title>
+<path fill="none" stroke="#cc00ff" d="M616.01,-81.5C634.3,-67.87 665.28,-46.35 694.83,-33.13 698.6,-31.45 702.53,-29.87 706.54,-28.39"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="707.5,-31.76 715.83,-25.22 705.24,-25.14 707.5,-31.76"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_apply_ale_remap_facesCallsGraph = svgPanZoom('#prococean_apply_ale_remap_facesCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-be"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>be</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ke~3"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ke</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-m~15"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nu"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nu</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~302"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~302"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~261"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zf"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zf</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_apply_ale_remap_faces</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">h_old</span><span class="p">,</span><span class="w"> </span><span class="n">h_new</span><span class="p">,</span><span class="w"> </span><span class="n">u_face_x</span><span class="p">,</span><span class="w"> </span><span class="n">v_face_y</span><span class="p">,</span><span class="w"> </span><span class="n">method</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">conserve_ke</span><span class="p">,</span><span class="w"> </span><span class="n">zlevel_faces</span><span class="p">,</span><span class="w"> </span><span class="n">bnd_extrap</span><span class="p">,</span><span class="w"> </span><span class="n">nonunif</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Face-velocity pass of the ALE remap. Remaps u_face_x_layer and</span>
+<span class="w">      </span><span class="c">!! v_face_y_layer h_old→h_new using arithmetic-mean face thicknesses and</span>
+<span class="w">      </span><span class="c">!! the per-column kernel. Public only for the unit-test suite.</span>
+<span class="w">      </span><span class="c">!! Velocity treated as the face "concentration" (analogous to the tracer c at</span>
+<span class="w">      </span><span class="c">!! centres); per-face conservation sum_k(h_face·u_face) preserved</span>
+<span class="w">      </span><span class="c">!! (momentum-conserving). Outer-wall faces take the adjacent cell's</span>
+<span class="w">      </span><span class="c">!! thickness verbatim (no across-cell to average).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_old</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_new</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u_face_x</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">         </span><span class="c">!! Eastward face velocity, shape `(nx+1, ny, nz)`.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v_face_y</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">         </span><span class="c">!! Northward face velocity, shape `(nx, ny+1, nz)`.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">method</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">conserve_ke</span>
+<span class="w">         </span><span class="c">!! Enable the KE-conserving baroclinic-anomaly rescale (default</span>
+<span class="w">         </span><span class="c">!! `.false.` ⇒ momentum-only remap, bit-identical).</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">zlevel_faces</span>
+<span class="w">         </span><span class="c">!! `[vcoord] zfixed_closed_faces` — build the face columns as</span>
+<span class="w">         </span><span class="c">!! `min(h_L, h_R)` and drop the closed layers, so the remap</span>
+<span class="w">         </span><span class="c">!! neither fills nor drains an inert filler.  Default `.false.`</span>
+<span class="w">         </span><span class="c">!! ⇒ bit-identical.  See `remap_x_face_velocity`.</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bnd_extrap</span>
+<span class="w">         </span><span class="c">!! Linear-exact boundary-cell reconstruction (default `.false.`</span>
+<span class="w">         </span><span class="c">!! ⇒ the PCM flatten, bit-identical).</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nonunif</span>
+<span class="w">         </span><span class="c">!! Non-uniform-grid PLM/PPM weights (default `.false.` ⇒ the</span>
+<span class="w">         </span><span class="c">!! equal-thickness specialisations, bit-identical).</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ke</span><span class="p">,</span><span class="w"> </span><span class="n">zf</span><span class="p">,</span><span class="w"> </span><span class="n">be</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span>
+<span class="w">      </span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_PPM</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">method</span><span class="p">))</span><span class="w"> </span><span class="n">m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">method</span>
+<span class="w">      </span><span class="n">ke</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">conserve_ke</span><span class="p">))</span><span class="w"> </span><span class="n">ke</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">conserve_ke</span>
+<span class="w">      </span><span class="n">zf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">zlevel_faces</span><span class="p">))</span><span class="w"> </span><span class="n">zf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zlevel_faces</span>
+<span class="w">      </span><span class="n">be</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">bnd_extrap</span><span class="p">))</span><span class="w"> </span><span class="n">be</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">bnd_extrap</span>
+<span class="w">      </span><span class="n">nu</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">nonunif</span><span class="p">))</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nonunif</span>
+<span class="w">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">u_face_x</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">remap_x_face_velocity</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h_old</span><span class="p">,</span><span class="w"> </span><span class="n">h_new</span><span class="p">,</span><span class="w"> </span><span class="n">u_face_x</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="p">,</span><span class="w"> </span><span class="n">zf</span><span class="p">,</span><span class="w"> </span><span class="n">be</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">remap_y_face_velocity</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h_old</span><span class="p">,</span><span class="w"> </span><span class="n">h_new</span><span class="p">,</span><span class="w"> </span><span class="n">v_face_y</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="p">,</span><span class="w"> </span><span class="n">zf</span><span class="p">,</span><span class="w"> </span><span class="n">be</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_apply_ale_remap_faces</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

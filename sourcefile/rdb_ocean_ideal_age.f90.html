@@ -1,0 +1,1161 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_ideal_age.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_ideal_age.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">68 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_ideal_age.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_ideal_age.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_ideal_age.html">rdb_ocean_ideal_age</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ocean_ideal_age.f90.html#src">rdb_ocean_ideal_age.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Ideal-age tracer kernels for the ocean path.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_ideal_agef90EfferentGraph" width="641pt" height="188pt"
+ viewBox="0.00 0.00 641.00 188.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph" class="graph" transform="scale(0.819065 0.819065) rotate(0) translate(4 225.97)">
+<title>sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-225.97 778.6,-225.97 778.6,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_ideal_age.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_ideal_age.f90</title>
+<polygon fill="none" stroke="black" points="774.6,-112.45 627.33,-112.45 627.33,-88.18 774.6,-88.18 774.6,-112.45"/>
+<text xml:space="preserve" text-anchor="middle" x="700.96" y="-96.71" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_ideal_age.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-110.45 0,-110.45 0,-86.18 108.27,-86.18 108.27,-110.45"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-94.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M356.67,-220.31C260.62,-219.65 230.13,-223.38 144.27,-180.31 115.03,-165.65 88.42,-138.53 72.03,-119.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="74.91,-117.5 65.82,-112.07 69.54,-121.99 74.91,-117.5"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="244.66,-171.45 166.39,-171.45 166.39,-147.18 244.66,-147.18 244.66,-171.45"/>
+<text xml:space="preserve" text-anchor="middle" x="205.53" y="-155.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M682.18,-112.75C632.73,-145.93 488.68,-233.21 358.67,-220.31"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M356.67,-220.31C311.12,-220 263.13,-195.68 234.01,-177.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="236.13,-175.05 225.81,-172.67 232.39,-180.97 236.13,-175.05"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_multilayer_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_multilayer_state.f90.html" xlink:title="rdb_multilayer_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="591.33,-112.45 448.56,-112.45 448.56,-88.18 591.33,-88.18 591.33,-112.45"/>
+<text xml:space="preserve" text-anchor="middle" x="519.94" y="-96.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M626.89,-100.31C619.1,-100.31 611.13,-100.31 603.24,-100.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="603.27,-96.81 593.27,-100.31 603.27,-103.81 603.27,-96.81"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_safe_math.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_safe_math.f90.html" xlink:title="rdb_safe_math.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="576.33,-31.45 463.56,-31.45 463.56,-7.18 576.33,-7.18 576.33,-31.45"/>
+<text xml:space="preserve" text-anchor="middle" x="519.94" y="-15.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_ideal_age.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M672.39,-87.83C642.12,-74.14 593.32,-52.06 559.33,-36.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="560.78,-33.5 550.23,-32.56 557.9,-39.87 560.78,-33.5"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M173.94,-146.82C151.55,-137.68 120.94,-125.18 96.39,-115.16"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="97.93,-112 87.34,-111.46 95.28,-118.48 97.93,-112"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M502.85,-87.79C475.25,-67.35 416.29,-28.12 358.67,-18.31"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M356.67,-18.31C290.89,-7.12 270.18,1.74 206.53,-18.31"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M503.94,-112.79C484.37,-128.18 448.38,-153.5 412.56,-163.31 360.68,-177.52 298.66,-173.66 256.32,-168.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="256.81,-164.59 246.42,-166.65 255.83,-171.52 256.81,-164.59"/>
+</g>
+<!-- sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_efp.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_efp.f90.html" xlink:title="rdb_efp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="394.93,-154.45 320.41,-154.45 320.41,-130.18 394.93,-130.18 394.93,-154.45"/>
+<text xml:space="preserve" text-anchor="middle" x="357.67" y="-138.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M470.86,-112.91C450.4,-118.28 426.6,-124.51 406.2,-129.86"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="405.51,-126.42 396.72,-132.34 407.29,-133.19 405.51,-126.42"/>
+</g>
+<!-- sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_error_ring.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_error_ring.f90.html" xlink:title="rdb_error_ring.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="412.56,-112.45 302.79,-112.45 302.79,-88.18 412.56,-88.18 412.56,-112.45"/>
+<text xml:space="preserve" text-anchor="middle" x="357.67" y="-96.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M448.18,-100.31C440.18,-100.31 432.05,-100.31 424.13,-100.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="424.2,-96.81 414.2,-100.31 424.2,-103.81 424.2,-96.81"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="266.79,-70.45 144.27,-70.45 144.27,-46.18 266.79,-46.18 266.79,-70.45"/>
+<text xml:space="preserve" text-anchor="middle" x="205.53" y="-54.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M356.67,-18.31C336.52,-14.88 287.62,-29.53 251.06,-42.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="250.36,-38.59 242.06,-45.19 252.66,-45.2 250.36,-38.59"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_tracer.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_tracer.f90.html" xlink:title="rdb_tracer.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="401.68,-70.45 313.66,-70.45 313.66,-46.18 401.68,-46.18 401.68,-70.45"/>
+<text xml:space="preserve" text-anchor="middle" x="357.67" y="-54.71" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M470.86,-87.71C452.68,-82.95 431.86,-77.49 413.13,-72.58"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="414.11,-69.22 403.55,-70.07 412.34,-75.99 414.11,-69.22"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M463.25,-9.17C399.55,0.19 292.92,8.9 206.53,-18.31"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M204.53,-18.31C177.47,-25.82 169.52,-25.03 144.27,-37.31 120.79,-48.73 96.49,-65.77 79.2,-78.94"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="77.32,-75.97 71.57,-84.87 81.61,-81.5 77.32,-75.97"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M157.67,-70.86C143.56,-74.64 127.89,-78.83 113.14,-82.78"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="112.3,-79.38 103.55,-85.35 114.11,-86.15 112.3,-79.38"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M313.49,-69.7C298.76,-73.23 282.14,-76.84 266.79,-79.31 217.85,-87.19 161.97,-92.03 119.93,-94.85"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="119.71,-91.36 109.96,-95.5 120.17,-98.35 119.71,-91.36"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M318.99,-70.92C313.39,-73.38 307.82,-76.18 302.79,-79.31 284.36,-90.78 283.36,-98.29 266.79,-112.31 255.74,-121.66 243.17,-131.57 232.38,-139.87"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="230.47,-136.93 224.64,-145.78 234.72,-142.49 230.47,-136.93"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M313.25,-58.31C302.35,-58.31 290.37,-58.31 278.49,-58.31"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="278.68,-54.81 268.68,-58.31 278.68,-61.81 278.68,-54.81"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_ideal_agef90EfferentGraph = svgPanZoom('#sourcefilerdb_ocean_ideal_agef90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_ideal_agef90AfferentGraph" width="641pt" height="285pt"
+ viewBox="0.00 0.00 641.00 285.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph" class="graph" transform="scale(0.423331 0.423331) rotate(0) translate(4 668.56)">
+<title>sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-668.56 1510.18,-668.56 1510.18,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_ideal_age.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_ideal_age.f90</title>
+<polygon fill="none" stroke="black" points="147.27,-305.27 0,-305.27 0,-281 147.27,-281 147.27,-305.27"/>
+<text xml:space="preserve" text-anchor="middle" x="73.64" y="-289.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_ideal_age.F90</text>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ocean_dyn.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ocean_dyn.f90.html" xlink:title="rdb_ocean_dyn.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="298.29,-305.27 183.27,-305.27 183.27,-281 298.29,-281 298.29,-305.27"/>
+<text xml:space="preserve" text-anchor="middle" x="240.78" y="-289.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_ideal_age.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_ideal_age.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M182.95,-293.13C175.21,-293.13 167.14,-293.13 159.04,-293.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="159.13,-289.64 149.13,-293.14 159.13,-296.64 159.13,-289.64"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1354.79,-383.27 1267.52,-383.27 1267.52,-359 1354.79,-359 1354.79,-383.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1311.15" y="-367.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M976.61,-413.13C865.14,-440.32 949.68,-572.38 859.35,-643.13 830.15,-666.01 814.89,-666.76 778.09,-662.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M776.09,-662.13C739.29,-657.51 727.09,-661.44 694.83,-643.13 694.18,-642.77 396.89,-334.36 396.18,-334.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1228.14,-302.27 1095.87,-302.27 1095.87,-278 1228.14,-278 1228.14,-302.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.01" y="-286.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1287.48,-358.66C1263.03,-345.2 1223.88,-323.64 1196.01,-308.31"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1197.72,-305.25 1187.27,-303.49 1194.34,-311.38 1197.72,-305.25"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="456.06,-264.27 334.29,-264.27 334.29,-240 456.06,-240 456.06,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="395.18" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1161.01,-413.13C1080.22,-419.87 1057.37,-393.93 978.61,-413.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M976.61,-413.13C954.73,-418.47 800.55,-373.82 778.09,-372.13"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1046,-385.27 909.23,-385.27 909.23,-361 1046,-361 1046,-385.27"/>
+<text xml:space="preserve" text-anchor="middle" x="977.61" y="-369.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff5900" stroke-dasharray="5,2" d="M1279.52,-383.67C1250.2,-394.75 1204.44,-409.68 1163.01,-413.13"/>
+<path fill="none" stroke="#ff5900" stroke-dasharray="5,2" d="M1161.01,-413.13C1136.51,-415.18 1077.03,-400.76 1032.61,-388.67"/>
+<polygon fill="#ff5900" stroke="#ff5900" points="1033.7,-385.34 1023.13,-386.06 1031.84,-392.09 1033.7,-385.34"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1506.18,-282.27 1394.16,-282.27 1394.16,-258 1506.18,-258 1506.18,-282.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1450.17" y="-266.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1442.45,-282.71C1429.12,-306.66 1397.23,-359.36 1358.16,-392.13 1140.3,-574.9 1062.33,-670.71 778.09,-662.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1393.99,-273.99C1350.24,-277.05 1288.58,-281.36 1239.97,-284.76"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1239.79,-281.26 1230.05,-285.45 1240.27,-288.24 1239.79,-281.26"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1358.16,-262.27 1264.14,-262.27 1264.14,-238 1358.16,-238 1358.16,-262.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1311.15" y="-246.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1393.83,-262.06C1385.86,-260.89 1377.63,-259.69 1369.62,-258.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1370.37,-255.1 1359.97,-257.11 1369.36,-262.02 1370.37,-255.1"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_balance.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_balance.f90.html" xlink:title="rdb_ocean_balance.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1046.75,-24.27 908.48,-24.27 908.48,0 1046.75,0 1046.75,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="977.61" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90</title>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M1442.88,-257.85C1426.31,-226.91 1378.15,-145.71 1312.15,-110.13"/>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M1310.15,-110.13C1274.28,-90.8 1266.5,-82.88 1228.14,-69.13 1172.72,-49.28 1107.83,-34.71 1058.12,-25.27"/>
+<polygon fill="#ffb300" stroke="#ffb300" points="1059.07,-21.89 1048.6,-23.49 1057.79,-28.77 1059.07,-21.89"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1059.87,-142.27 895.35,-142.27 895.35,-118 1059.87,-118 1059.87,-142.27"/>
+<text xml:space="preserve" text-anchor="middle" x="977.61" y="-126.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M1161.01,-130.13C1131.86,-132.13 1100.03,-132.69 1071.25,-132.59"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="1071.49,-129.09 1061.47,-132.52 1071.44,-136.09 1071.49,-129.09"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="848.1,-104.27 706.08,-104.27 706.08,-80 848.1,-80 848.1,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1310.15,-110.13C1252.01,-78.91 1228.85,-125.62 1163.01,-130.13"/>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1161.01,-130.13C1115.2,-133.28 1105.38,-115.2 1059.87,-109.13 992.83,-100.2 916.19,-95.96 859.78,-93.95"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="860.04,-90.45 849.93,-93.61 859.81,-97.45 860.04,-90.45"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1047.12,-184.27 908.1,-184.27 908.1,-160 1047.12,-160 1047.12,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="977.61" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff1e" stroke-dasharray="5,2" d="M1161.01,-130.13C1148.86,-130.97 1088.46,-145.21 1040.44,-156.88"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="1039.83,-153.43 1030.94,-159.2 1041.49,-160.23 1039.83,-153.43"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1223.27,-102.27 1100.75,-102.27 1100.75,-78 1223.27,-78 1223.27,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.01" y="-86.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#00ff78" stroke-dasharray="5,2" d="M1310.15,-110.13C1287.42,-97.88 1259.95,-92.16 1234.93,-89.73"/>
+<polygon fill="#00ff78" stroke="#00ff78" points="1235.39,-86.25 1225.14,-88.95 1234.84,-93.23 1235.39,-86.25"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M574.45,-334.13C495.71,-325.29 471.78,-357.82 396.18,-334.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M394.18,-334.13C364.52,-324.84 331.22,-315.73 303.33,-308.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="304.55,-305.17 294,-306.06 302.8,-311.95 304.55,-305.17"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="637.83,-424.27 513.06,-424.27 513.06,-400 637.83,-400 637.83,-424.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-408.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M776.09,-334.13C712.96,-340.34 645.38,-372.87 607.27,-393.91"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="605.64,-390.81 598.65,-398.77 609.08,-396.91 605.64,-390.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1095.69,-298.3C1019.53,-307.67 889.8,-323.15 778.09,-334.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M776.09,-334.13C688.37,-347.49 664.62,-344.04 576.45,-334.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M574.45,-334.13C537.1,-329.94 526.61,-329.91 492.06,-315.13 465.86,-303.93 439,-285.58 420.4,-271.56"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="422.73,-268.94 412.67,-265.61 418.46,-274.48 422.73,-268.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff5900" stroke-dasharray="5,2" d="M1141.47,-302.73C1121.54,-315.2 1089.43,-334.24 1059.87,-347.13 1051.76,-350.68 1043,-353.98 1034.35,-356.97"/>
+<polygon fill="#ff5900" stroke="#ff5900" points="1033.32,-353.62 1024.93,-360.09 1035.53,-360.26 1033.32,-353.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M1155.69,-277.91C1143.19,-250.66 1109.22,-184.71 1059.87,-151.13 1058.06,-149.91 1056.19,-148.75 1054.26,-147.66"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="1056.13,-144.67 1045.61,-143.42 1053.05,-150.96 1056.13,-144.67"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1110.4,-277.55C1055.11,-262.49 965.12,-234.07 895.35,-193.13 857.09,-170.69 819.41,-135.19 797.48,-112.81"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="800.12,-110.51 790.66,-105.74 795.08,-115.37 800.12,-110.51"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff1e" stroke-dasharray="5,2" d="M1150.48,-277.58C1133.39,-257.95 1097.69,-219.98 1059.87,-198.13 1053.73,-194.59 1047.04,-191.45 1040.22,-188.71"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="1041.47,-185.44 1030.88,-185.23 1039.03,-192 1041.47,-185.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M529.41,-399.63C517.13,-395.76 503.93,-391.17 492.06,-386.13 447.43,-367.2 442.44,-348.63 396.18,-334.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M515.31,-399.63C506.95,-396.17 498.89,-391.76 492.06,-386.13 466.26,-364.9 475.22,-347.51 456.06,-320.13 444.19,-303.17 428.69,-285.68 416.44,-272.68"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="419.05,-270.35 409.6,-265.55 414,-275.19 419.05,-270.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M347.62,-264.66C332.4,-268.75 315.31,-273.35 299.38,-277.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="298.78,-274.18 290.03,-280.15 300.6,-280.93 298.78,-274.18"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1264,-262.68C1250.09,-266.46 1234.67,-270.65 1220.14,-274.6"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1219.44,-271.17 1210.71,-277.17 1221.28,-277.92 1219.44,-271.17"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1263.86,-248.81C1171.46,-246.46 957.59,-242.48 778.09,-250.13"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M909.03,-374.37C870.61,-374.68 821.63,-374.41 778.09,-372.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M776.09,-372.13C649.58,-365.53 606.94,-401.54 492.06,-348.13 473.61,-339.56 436.38,-298.83 414.13,-273.25"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="416.85,-271.04 407.67,-265.75 411.55,-275.61 416.85,-271.04"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ocean_balance.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M933.32,-24.74C893.42,-35.43 832.34,-49.44 778.09,-52.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M776.09,-52.13C649.73,-58.42 598.22,-2.31 492.06,-71.13 435.82,-107.6 410.41,-188.5 400.93,-228.63"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="397.55,-227.68 398.81,-238.2 404.39,-229.19 397.55,-227.68"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M895.11,-124.23C795.42,-118.1 632.96,-111.95 576.45,-132.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M910.78,-117.53C893.02,-114.14 873.65,-110.43 855.33,-106.92"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="856.05,-103.49 845.57,-105.05 854.73,-110.37 856.05,-103.49"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M708.17,-104.74C655.33,-114.71 588.93,-127.68 576.45,-132.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M574.45,-132.13C539.06,-144.78 524.69,-132.5 492.06,-151.13 457.5,-170.88 427.73,-207 410.89,-230.27"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="408.05,-228.23 405.16,-238.42 413.77,-232.25 408.05,-228.23"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="658.83,-104.27 492.06,-104.27 492.06,-80 658.83,-80 658.83,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M705.7,-92.13C694.3,-92.13 682.34,-92.13 670.49,-92.13"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="670.69,-88.64 660.69,-92.14 670.69,-95.64 670.69,-88.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M517.61,-104.72C508.58,-108.19 499.71,-112.59 492.06,-118.13 451.41,-147.63 421.42,-199.7 406.58,-229.5"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="403.5,-227.85 402.31,-238.38 409.8,-230.89 403.5,-227.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M958.39,-184.63C924.51,-206.61 848.82,-249.93 778.09,-250.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M776.09,-250.13C723.29,-250.29 711.46,-235.37 658.83,-231.13 584.95,-225.19 565.75,-223.16 492.06,-231.13 480,-232.44 467.23,-234.64 455.07,-237.15"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="454.64,-233.66 445.61,-239.19 456.12,-240.5 454.64,-233.66"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1100.45,-78.37C1025.08,-65.06 892.33,-45.97 778.09,-52.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance.f90</title>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M1124.78,-77.5C1115.17,-73.66 1104.94,-69.12 1095.87,-64.13 1078.57,-54.63 1077.49,-47.03 1059.87,-38.13 1052.69,-34.51 1044.9,-31.25 1037.08,-28.37"/>
+<polygon fill="#ffb300" stroke="#ffb300" points="1038.47,-25.15 1027.88,-25.17 1036.17,-31.76 1038.47,-25.15"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff1e" stroke-dasharray="5,2" d="M1122.22,-102.73C1113.23,-106.42 1103.94,-110.9 1095.87,-116.13 1077.15,-128.28 1079.32,-140.2 1059.87,-151.13 1057.22,-152.62 1054.47,-154.01 1051.64,-155.3"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="1050.5,-151.98 1042.55,-158.99 1053.13,-158.47 1050.5,-151.98"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="848.48,-508.27 705.71,-508.27 705.71,-484 848.48,-484 848.48,-508.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-492.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M713.04,-483.56C706.69,-481.21 700.5,-478.43 694.83,-475.13 674.99,-463.62 678.36,-450.17 658.83,-438.13 652.96,-434.52 646.55,-431.36 639.98,-428.62"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="641.57,-425.48 630.98,-425.18 639.07,-432.02 641.57,-425.48"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="847.35,-466.27 706.83,-466.27 706.83,-442 847.35,-442 847.35,-466.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-450.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M716.19,-441.53C694.57,-436.99 669.97,-431.81 647.49,-427.08"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="648.29,-423.67 637.78,-425.04 646.85,-430.52 648.29,-423.67"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="857.1,-424.27 697.08,-424.27 697.08,-400 857.1,-400 857.1,-424.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-408.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M696.61,-412.13C681.1,-412.13 664.91,-412.13 649.61,-412.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="649.63,-408.64 639.63,-412.14 649.63,-415.64 649.63,-408.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="852.6,-634.27 701.58,-634.27 701.58,-610 852.6,-610 852.6,-634.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-618.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M705.39,-609.52C701.54,-607.16 697.97,-604.39 694.83,-601.13 643.31,-547.75 708.92,-492.86 658.83,-438.13 655.58,-434.59 651.86,-431.52 647.82,-428.87"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="649.7,-425.91 639.26,-424.14 646.32,-432.04 649.7,-425.91"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="859.35,-592.27 694.83,-592.27 694.83,-568 859.35,-568 859.35,-592.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-576.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M706.41,-567.69C702.21,-565.3 698.29,-562.47 694.83,-559.13 654.44,-520.19 698.17,-478.14 658.83,-438.13 655.52,-434.77 651.77,-431.83 647.75,-429.28"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="649.74,-426.37 639.28,-424.7 646.41,-432.53 649.74,-426.37"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="854.85,-550.27 699.33,-550.27 699.33,-526 854.85,-526 854.85,-550.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.09" y="-534.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M707.71,-525.53C703.09,-523.19 698.74,-520.41 694.83,-517.13 665.27,-492.34 687.72,-463.71 658.83,-438.13 655.29,-435 651.38,-432.25 647.23,-429.83"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="649.06,-426.83 638.56,-425.44 645.9,-433.08 649.06,-426.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="656.21,-306.27 494.69,-306.27 494.69,-282 656.21,-282 656.21,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M520.96,-281.53C502.01,-277.07 480.49,-272 460.71,-267.34"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="461.63,-263.96 451.1,-265.07 460.03,-270.77 461.63,-263.96"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="651.71,-264.27 499.19,-264.27 499.19,-240 651.71,-240 651.71,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M498.84,-252.13C488.57,-252.13 478.05,-252.13 467.85,-252.13"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="468.01,-248.64 458.01,-252.14 468.01,-255.64 468.01,-248.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="650.58,-184.27 500.31,-184.27 500.31,-160 650.58,-160 650.58,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.45" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_ideal_age.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M528.93,-184.65C516.77,-188.49 503.76,-193.06 492.06,-198.13 468.84,-208.21 443.98,-222.31 425.39,-233.58"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="423.73,-230.5 417.05,-238.72 427.4,-236.46 423.73,-230.5"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_ideal_agef90AfferentGraph = svgPanZoom('#sourcefilerdb_ocean_ideal_agef90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Ideal-age tracer kernels for the ocean path.</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">rdb_ocean_ideal_age</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">   </span><span class="c">!! Passive ideal-age tracer: interior tendency `dA/dt = 1` (s/s) at thermo cadence, surface</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! layer held at a Dirichlet value `A = A_young(t)` (0 by default).  With the standard</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!! advection + diffusion this gives "time since this parcel last touched the surface", a</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!! diagnostic of circulation pathways and spurious diapycnal mixing.</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!! Storage: `c_age` is the age concentration (s), like S/T; the diagnostic reports it</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!! directly.  `k = 1` bed, `k = nz` surface.</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">!! **Two-entry-point call contract** (`rdb_ocean_dyn.F90`, `run_stage[_split]` /</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">!! `ocean_dyn_step[_split]`):</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!!   - `ocean_ideal_age_apply`: the interior-aging SOURCE.  Called once per RK2 STAGE,</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">!!     thermo-cadence gated (`dt = therm_dt`, `active = dyn%is_thermo_step()`); the RK2</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">!!     average turns the per-stage `+therm_dt` into exactly one `+therm_dt` per outer step.</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="c">!!   - `ocean_ideal_age_reset_surface`: the surface Dirichlet BC.  Called exactly ONCE per</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="c">!!     outer step, AFTER `rk2_average`, `continuity_tracer_drain` and the ALE remap, so it is</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="c">!!     the last operator to touch the surface age.  Inside an RK2 stage a reset would be</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="c">!!     halved by the average (`0.5*(A0 + 0) = 0.5*A0`); before the remap it would be</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="c">!!     overwritten by the remap's redistribution of subsurface age into the new top cell.</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">   </span><span class="c">!! Both entry points no-op on `ms%idx_age &lt;= 0` and keep the outer-shim + flat-impl split:</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">   </span><span class="c">!! the `ms%tracers(idx)%c` dereference stays on the host, only flat arrays enter</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">   </span><span class="c">!! `do concurrent` (two-level derived-type indirection segfaults on the GPU).</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">   </span><span class="c">!! Two deliberate divergences from MOM6 `ideal_age_example.F90`:</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">   </span><span class="c">!!   - **Units are SECONDS, not years** (`c_age` units `s`); the diagnostic registry and the</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">   </span><span class="c">!!     console status line assume seconds.</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">   </span><span class="c">!!   - **Reset after the remap.**  MOM6 runs the age column physics in the diabatic driver,</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">   </span><span class="c">!!     followed by `ALE_main`; here the reset follows the ALE remap explicitly (idempotent,</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">   </span><span class="c">!!     exact, a hard Dirichlet condition rather than a relaxation).</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_safe_math</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">safe_exp</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">H_VANISHED</span><span class="p">,</span><span class="w"> </span><span class="n">H_DIV_EPS</span><span class="p">,</span><span class="w"> </span><span class="n">NZ_STACK_MAX</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_grid</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">hgrid_t</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_multilayer_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">multilayer_state_t</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="k">   private</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_ideal_age_apply</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_ideal_age_age_step</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_ideal_age_reset_surface</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_ideal_age_reset_step</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_ideal_age_young_val</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="k">contains</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="cp">#include "rdb_vanished_layer.inc"</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_ideal_age_apply</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="p">)</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">      </span><span class="c">!! Driver-facing entry point for the interior-aging SOURCE term.  No-op on</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">      </span><span class="c">!! `ms%idx_age &lt;= 0`, else delegates to `ocean_ideal_age_age_step`.  Call once per RK2</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">      </span><span class="c">!! stage with `dt = therm_dt` and `active = dyn%is_thermo_step()`.</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">active</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">         </span><span class="c">!! Thermo-cadence gate.  Absent: runs; present and false: returns.</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">active</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">active</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="k">      end if</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_age</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="k">      call </span><span class="n">ocean_ideal_age_age_step</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_age</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">                                    </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">)</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_ideal_age_apply</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ocean_ideal_age_age_step</span><span class="p">(</span><span class="n">c_age</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">      </span><span class="c">!! Interior aging, `k = 1 .. nz-1` (subsurface layers only; `k = nz` belongs to</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="w">      </span><span class="c">!! `ocean_ideal_age_reset_step`): `c_age(i,j,k) += dt`.  `dt` is the caller's `therm_dt`,</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">      </span><span class="c">!! a per-RK2-stage source; two stages + `rk2_average_field_3d` net one `+dt` per step.</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c_age</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nz</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nx</span><span class="p">)</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="w">         </span><span class="n">c_age</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c_age</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="k">   end subroutine </span><span class="n">ocean_ideal_age_age_step</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_ideal_age_reset_surface</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">young_eff</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="p">)</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">      </span><span class="c">!! Driver-facing entry point for the surface Dirichlet BC.  No-op on `ms%idx_age &lt;= 0`,</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="c">!! else delegates to `ocean_ideal_age_reset_step`.  Call exactly ONCE per outer step,</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="w">      </span><span class="c">!! after `rk2_average` and the ALE remap (see the module header).</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">young_eff</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">         </span><span class="c">!! Host-computed surface value (s), see `ocean_ideal_age_young_val`; computed once per</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">         </span><span class="c">!! outer step and passed by value (never `exp()` inside a `do concurrent` body).</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">active</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="w">         </span><span class="c">!! Thermo-cadence gate.  Absent: runs; present and false: returns.</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">active</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">active</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="k">      end if</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_age</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="k">      call </span><span class="n">ocean_ideal_age_reset_step</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_age</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">                                      </span><span class="n">young_eff</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">)</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_ideal_age_reset_surface</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ocean_ideal_age_reset_step</span><span class="p">(</span><span class="n">c_age</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">young_eff</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">      </span><span class="c">!! Surface Dirichlet BC on the SURFACE layer only: the first LIVE layer at or below `nz`</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="w">      </span><span class="c">!! (`rdb_vl_first_live`), `nz` itself whenever the top layer is live: `c_age = young_eff`.</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">      </span><span class="c">!! A collapsed top layer (`h &lt;= H_VANISHED`: rho / Lagrangian coordinates, wet/dry, an</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">      </span><span class="c">!! outcrop) holds no water, so resetting it would leave the real surface layer ageing.</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">      </span><span class="c">!! Dead layers above `k_sfc` are left untouched (they keep their last concentration and</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">      </span><span class="c">!! nothing reads it).  A column with no live layer resets `nz`.  `young_eff` is</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">      </span><span class="c">!! `A_young(t)` (s), a host scalar from `ocean_ideal_age_young_val`; the write is</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">      </span><span class="c">!! concentration times thickness, not a raw concentration.  Writes the full `1:nx, 1:ny`</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="c">!! extent including ghosts/land (land `h_layer -&gt; H_VANISHED` makes the product</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="c">!! negligible; no kernel reads land age).</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c_age</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">young_eff</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_sfc</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">j</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nx</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">k_sfc</span><span class="p">)</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">         </span><span class="n">k_sfc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_vl_first_live</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">         </span><span class="n">c_age</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_sfc</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">young_eff</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="k">   end subroutine </span><span class="n">ocean_ideal_age_reset_step</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">   </span><span class="k">pure function </span><span class="n">ocean_ideal_age_young_val</span><span class="p">(</span><span class="n">young_val</span><span class="p">,</span><span class="w"> </span><span class="n">sfc_growth_rate</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">young</span><span class="p">)</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">      </span><span class="c">!! Host-scalar evaluation of the surface-band age value `A_young(t)` (s), the surface</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">      </span><span class="c">!! ideal-age source of Thiele &amp; Sarmiento (1990), with the `growth_rate == 0`</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">      </span><span class="c">!! short-circuit (no `exp`, no `t` dependence) that keeps the default bit-identical:</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="w">      </span><span class="c">!!   `young = young_val`                     if sfc_growth_rate == 0</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">      </span><span class="c">!!   `young = young_val * exp(sfc_growth_rate*t)`  otherwise</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a><span class="w">      </span><span class="c">!! (`exp` is `safe_exp`, the reproducible library).  `t` is model time (s) since run</span>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="w">      </span><span class="c">!! start; `young_val` (s) and `sfc_growth_rate` (1/s) are host scalars from `ocean_dyn_t`.</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="w">      </span><span class="c">!! Call once per outer step on the host, never inside a `do concurrent` body.</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">young_val</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sfc_growth_rate</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">t</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">young</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a>
+<a id="ln-142" name="ln-142" href="#ln-142"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">sfc_growth_rate</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="k">         </span><span class="n">young</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">young_val</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-145" name="ln-145" href="#ln-145"></a><span class="k">         </span><span class="n">young</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">young_val</span><span class="o">*</span><span class="n">safe_exp</span><span class="p">(</span><span class="n">sfc_growth_rate</span><span class="o">*</span><span class="n">t</span><span class="p">)</span>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="k">   end function </span><span class="n">ocean_ideal_age_young_val</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="cp">#include "rdb_tracer_conc.inc"</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="k">end module </span><span class="n">rdb_ocean_ideal_age</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-11 01:12 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>
