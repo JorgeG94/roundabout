@@ -739,14 +739,18 @@ end do
   That cap costs device MEMORY, not time: CUDA reserves the largest launched
   frame x 2048 threads x every SM (kappa-shear's 75 KB frame alone held ~7 GB
   on a V100 at 128). For new column scratch use the warp-blocked workspace
-  instead (`rdb_constants :: WS_LANES`; worked example
-  `rdb_ocean_kappa_shear`): `nwork` persistent workers, one device array
+  instead (`rdb_constants :: WS_LANES`; worked examples
+  `rdb_ocean_kappa_shear` and the ALE remap kernels in `rdb_ocean_remap`): `nwork` persistent workers, one device array
   `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES)` mapped in `enter_data`, helper
   dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and read
   `x(1, k)`. It follows the runtime `nz`, is coalesced like hardware local
   memory, and measured bit-identical and time-neutral on kappa-shear. Keep the
-  lane width a compile-time constant (a runtime leading dimension cost ~50 %
-  more instructions). The LFortran build pins a module-local copy of an
+  lane width a compile-time constant where you can (a runtime leading
+  dimension cost ~50 % more instructions in kappa-shear). Shared column
+  routines that also serve plain 1-D callers (`rdb_remap_column`) take it as a
+  dummy `ld` instead: one arithmetic, a measured ~25 % on the face-velocity
+  remap kernels (0.5 % of the step). It saves device memory only once the
+  largest launched frame shrinks; it does not make a kernel faster. The LFortran build pins a module-local copy of an
   imported dummy-bound parameter under `#ifdef LFORTRAN_PASSING`; a new
   importer needs one too.
 

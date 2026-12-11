@@ -21,15 +21,16 @@ module rdb_ocean_remap
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, H_DIV_EPS
 #else
-   use rdb_constants, only: NZ_STACK_MAX, wp, REMAP_PPM, H_VANISHED, H_DIV_EPS
+   use rdb_constants, only: NZ_STACK_MAX, WS_LANES, wp, REMAP_PPM, H_VANISHED, H_DIV_EPS
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_grid, only: hgrid_t
-   use rdb_remap_column, only: remap_column, remap_close_column
+   use rdb_remap_column, only: remap_column, remap_column_l, remap_close_column_l
+   use rdb_array_utils, only: ws_default_nwork
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
-                               VCOORD_RHO, VCOORD_HYCOM
+                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT
    use rdb_eos, only: eos_t
    implicit none
    private
@@ -69,7 +70,38 @@ module rdb_ocean_remap
       !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
       !! (an imported parameter used as an explicit-shape dummy bound inside a
       !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
+   integer, parameter :: RM_WL = 1
+      !! Same workaround: the lane width, as `rdb_constants :: WS_LANES` on a CPU build.
+   integer, parameter :: RM_NSLOT = 23
+      !! Same workaround: `rdb_ocean_vcoord :: REMAP_WS_NSLOT`.  Keep in sync (=23).
+#else
+   integer, parameter :: RM_WL = WS_LANES
+      !! Lane width of `ocean_vcoord_t%remap_ws` (`rdb_constants :: WS_LANES`).
+   integer, parameter :: RM_NSLOT = REMAP_WS_NSLOT
+      !! Slots of `ocean_vcoord_t%remap_ws`.
 #endif
+
+   ! Slot layout of the column-remap workspace `ocean_vcoord_t%remap_ws`,
+   ! `ws(RM_WL, nz+1, RM_NSLOT, nblk)`: worker `w` owns lane `mod(w-1, RM_WL)+1`
+   ! of block `(w-1)/RM_WL+1` and walks the columns `w, w+nwork, ...`.  Every
+   ! per-column array of the remap kernels lives in a slot instead of an
+   ! `NZ_STACK_MAX` local: no compile-time `nz` cap, and no CUDA local-memory
+   ! reservation of (frame) x 2048 threads x every SM.
+   integer, parameter :: S_HO = 1
+      !! Source thickness column (cell or face).
+   integer, parameter :: S_HN = 2
+      !! Target thickness column.
+   integer, parameter :: S_QO = 3
+      !! Stored source value (tracer concentration / face velocity).
+   integer, parameter :: S_QN = 4
+      !! Remapped value.
+   integer, parameter :: S_CDON = 5
+      !! Donor-substituted source concentration (tracer path).
+   integer, parameter :: S_CLAMP = 6
+      !! Content the bounding moved (tracer path).
+   integer, parameter :: S_R0 = REMAP_WS_NCOL + 1
+      !! First of the `REMAP_NSLOT` scratch slots of `remap_column_l`, shared
+      !! (one at a time) with `remap_close_column_l` and `remap_bound_column`.
 
 contains
 
@@ -171,7 +203,8 @@ contains
 
       ! --- 4c. Close each target column onto its source total (bit for bit) so
       ! the overlap sweep neither drops nor dilutes the top sliver.
-      call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h)
+      call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h, &
+                                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
 
       ! --- 5. Remap every tracer ---
       use_stream = remap_use_stream(vcoord, nz, m, vcoord%remap_boundary_extrap, &
@@ -188,9 +221,10 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%heat_budget_remap)
                else
-                  call ocean_remap_tracer_field( &
+                  call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
+                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, &
                      budget=ms%heat_budget_remap)
                end if
             case (TRACER_BUDGET_SALT)
@@ -201,9 +235,10 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%salt_budget_remap)
                else
-                  call ocean_remap_tracer_field( &
+                  call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
+                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, &
                      budget=ms%salt_budget_remap)
                end if
             case default
@@ -213,9 +248,10 @@ contains
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6)
                else
-                  call ocean_remap_tracer_field( &
+                  call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
-                     vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights)
+                     vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
+                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
                end if
             end select
          end do
@@ -237,7 +273,7 @@ contains
       end do
    end subroutine ocean_apply_ale_remap_centres
 
-   pure subroutine ocean_remap_close_targets(nx, ny, nz, h_old, k_top, h_new)
+   pure subroutine ocean_remap_close_targets(nx, ny, nz, h_old, k_top, h_new, nwork, nzw, nblk, ws)
       !! Per-column `remap_close_column` over the domain: the driver's
       !! guarantee of the `sum(h_old) == sum(h_new)` precondition of the
       !! overlap sweep.  The residual goes to the first live layer at or below
@@ -250,24 +286,55 @@ contains
       real(wp), intent(in) :: h_old(nx, ny, nz)
       integer, intent(in) :: k_top(nx, ny)
       real(wp), intent(inout) :: h_new(nx, ny, nz)
+      integer, intent(in) :: nwork
+         !! Workers (`vcoord%remap_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+      real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
+         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! of this module.
 
-      integer :: i, j, k
-      real(wp) :: h_old_col(NZ_STACK_MAX), h_new_col(NZ_STACK_MAX)
+      integer :: w, lane, blk, col, i, j, k
 
-      do concurrent(j=1:ny, i=1:nx) local(k, h_old_col, h_new_col)
-         do k = 1, nz
-            h_old_col(k) = h_old(i, j, k)
-            h_new_col(k) = h_new(i, j, k)
-         end do
-         call remap_close_column(nz, h_old_col(1:nz), h_new_col(1:nz), k_top(i, j))
-         do k = 1, nz
-            h_new(i, j, k) = h_new_col(k)
+      call remap_ws_check(nz, nwork, nzw, nblk)
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, col, i, j, k)
+         lane = mod(w - 1, RM_WL) + 1
+         blk = (w - 1)/RM_WL + 1
+         !$acc loop seq
+         do col = w, nx*ny, nwork
+            i = mod(col - 1, nx) + 1
+            j = (col - 1)/nx + 1
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, k, S_HO, blk) = h_old(i, j, k)
+               ws(lane, k, S_HN, blk) = h_new(i, j, k)
+            end do
+            call remap_close_column_l(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), k_top(i, j), &
+                                      ws(lane, 1, S_R0, blk), ws(lane, 1, S_R0 + 1, blk))
+            !$acc loop seq
+            do k = 1, nz
+               h_new(i, j, k) = ws(lane, k, S_HN, blk)
+            end do
          end do
       end do
+      !$acc end data
    end subroutine ocean_remap_close_targets
+
+   pure subroutine remap_ws_check(nz, nwork, nzw, nblk)
+      !! Fail loud on a column-remap workspace that cannot hold `nwork`
+      !! workers of an `nz`-layer column.
+      integer, intent(in) :: nz, nwork, nzw, nblk
+      if (nz + 1 > nzw) error stop "rdb_ocean_remap: workspace shorter than nz + 1"
+      if (nwork < 1 .or. nwork > RM_WL*(nblk - 1)) then
+         error stop "rdb_ocean_remap: nwork out of range for the workspace"
+      end if
+   end subroutine remap_ws_check
 
    pure subroutine ocean_remap_tracer_field(nx, ny, nz, h_old, h_new, c, method, &
                                             bnd_extrap, nonunif, budget, c_new_out, clamp_out)
+      !! Entry point with its own column workspace (unit tests); production
+      !! calls `ocean_remap_tracer_field_ws` on `vcoord%remap_ws`.
       !! Flat-impl REFERENCE tracer remap on the stored concentration. Per
       !! (i,j) column: donor-substituted `c_don` (`rdb_vl_column_conc`) →
       !! per-column remap kernel on `c_don` → each filler's excess
@@ -315,44 +382,121 @@ contains
       real(wp), intent(inout), optional :: clamp_out(nx, ny, nz)
          !! Diagnostic / test hook: the content the bounding moved,
          !! `h_new·(c_bounded − c_raw)`.
-      integer :: i, j, k
-      real(wp) :: h_old_col(NZ_STACK_MAX), h_new_col(NZ_STACK_MAX)
-      real(wp) :: c_old_col(NZ_STACK_MAX), c_new_col(NZ_STACK_MAX), c_don_col(NZ_STACK_MAX)
-      real(wp) :: clamp_col(NZ_STACK_MAX)
+      real(wp), allocatable :: ws(:, :, :, :)
+      integer :: nwork
+
+      nwork = ws_default_nwork(nx*ny)
+      allocate (ws(RM_WL, nz + 1, RM_NSLOT, nwork/RM_WL + 1))
+      call ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, bnd_extrap, nonunif, &
+                                       nwork, nz + 1, nwork/RM_WL + 1, ws, &
+                                       budget, c_new_out, clamp_out)
+   end subroutine ocean_remap_tracer_field
+
+   pure subroutine ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, &
+                                               bnd_extrap, nonunif, nwork, nzw, nblk, ws, &
+                                               budget, c_new_out, clamp_out)
+      !! Column kernel of `ocean_remap_tracer_field` on a caller workspace.
+      !! Flat-impl REFERENCE tracer remap on the stored concentration. Per
+      !! (i,j) column: donor-substituted `c_don` (`rdb_vl_column_conc`) →
+      !! per-column remap kernel on `c_don` → each filler's excess
+      !! `c_old − c_don` added back over its overlap
+      !! (`remap_add_filler_excess`) → bounding + empty-target fallback
+      !! (`remap_bound_column`) → `c = c_new`.  A filler's stale value never
+      !! enters a live cell's reconstruction stencil, and the column content
+      !! `sum(h_old·c_old)` is conserved exactly.
+      !! `budget` (optional): the per-cell `h_new·c_new − h_old·c_old`
+      !! increment (two standalone products) is accumulated into the slot
+      !! (heat/salt remap deltas) before overwriting.
+      !! Flat-arg so GPU codegen doesn't chase the array-of-derived-types pointer.
+      !!
+      !! **Concentration form** (White & Adcroft 2008; Griffies et al. 2020).
+      !! The reconstruction is built on `c_old` and integrated over the
+      !! overlap of old and new layers; a source filler reads its donor in the
+      !! stencil and carries its own excess as a uniform offset, so there is NO
+      !! read-side pool merge, NO write-side pool merge and NO defect fold
+      !! around the kernel.  The target concentration is bounded by the range
+      !! of the source cells that contributed to it, and a target with
+      !! `h_new <= 0` takes the mean of the source cell containing its bottom
+      !! interface; both are in `remap_bound_column`.  The content the bounding
+      !! moves, `h_new·(c_bounded − c_raw)`, is part of `budget`:
+      !! conservation is MEASURED by the slot, not assumed.
+      !!
+      !! **The `(h_old, h_new)` pair is the call boundary**: every caller
+      !! passes `vcoord%remap_h_old` and `vcoord%target_h` (the thickness the
+      !! regrid wrote into `ms%h_layer` right after).
+      integer, intent(in) :: nx, ny, nz, method
+      real(wp), intent(in) :: h_old(nx, ny, nz)
+      real(wp), intent(in) :: h_new(nx, ny, nz)
+      real(wp), intent(inout) :: c(nx, ny, nz)
+         !! Tracer concentration: read as `c_old`, overwritten with `c_new`.
+      logical, intent(in) :: bnd_extrap
+         !! Linear-exact boundary-cell reconstruction in the column kernel
+         !! (`[vcoord] remap_boundary_extrap`); `.false.` ⇒ the PCM
+         !! flatten.
+      logical, intent(in) :: nonunif
+         !! Non-uniform-grid PLM/PPM reconstruction weights in the column
+         !! kernel (`[vcoord] remap_nonuniform_weights`); `.false.` ⇒ the
+         !! equal-thickness specialisations.
+      integer, intent(in) :: nwork
+         !! Workers (`vcoord%remap_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+      real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
+         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! of this module.
+      real(wp), intent(inout), optional :: budget(nx, ny, nz)
+      real(wp), intent(inout), optional :: c_new_out(nx, ny, nz)
+         !! Diagnostic / test hook: the bounded target concentration.
+      real(wp), intent(inout), optional :: clamp_out(nx, ny, nz)
+         !! Diagnostic / test hook: the content the bounding moved,
+         !! `h_new·(c_bounded − c_raw)`.
+      integer :: w, lane, blk, col, i, j, k
       real(wp) :: p_new, p_old
 
+      call remap_ws_check(nz, nwork, nzw, nblk)
       ! Gate the budget write INSIDE the one loop (as vdiff does); splitting
       ! present(budget) into two loops makes NVHPC compile the no-budget branch
       ! ~25x slower.
-      do concurrent(j=1:ny, i=1:nx) &
-         local(k, h_old_col, h_new_col, c_old_col, c_new_col, c_don_col, clamp_col, p_new, p_old)
-         do k = 1, nz
-            h_old_col(k) = h_old(i, j, k)
-            h_new_col(k) = h_new(i, j, k)
-            c_old_col(k) = c(i, j, k)
-         end do
-         call rdb_vl_column_conc(nz, h_old_col, c_old_col, c_don_col)
-         call remap_column(method, nz, &
-                           h_old_col(1:nz), h_new_col(1:nz), &
-                           c_don_col(1:nz), c_new_col(1:nz), bnd_extrap, nonunif)
-         call remap_add_filler_excess(nz, h_old_col, h_new_col, c_don_col, c_old_col, c_new_col)
-         call remap_bound_column(nz, h_old_col, h_new_col, c_don_col, c_old_col, c_new_col, &
-                                 clamp_col, bnd_extrap)
-         do k = 1, nz
-            if (present(budget)) then
-               p_new = h_new_col(k)*c_new_col(k)
-               p_old = h_old_col(k)*c_old_col(k)
-               budget(i, j, k) = budget(i, j, k) + (p_new - p_old)
-            end if
-            if (present(c_new_out)) c_new_out(i, j, k) = c_new_col(k)
-            if (present(clamp_out)) clamp_out(i, j, k) = clamp_col(k)
-            c(i, j, k) = c_new_col(k)
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, col, i, j, k, p_new, p_old)
+         lane = mod(w - 1, RM_WL) + 1
+         blk = (w - 1)/RM_WL + 1
+         !$acc loop seq
+         do col = w, nx*ny, nwork
+            i = mod(col - 1, nx) + 1
+            j = (col - 1)/nx + 1
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, k, S_HO, blk) = h_old(i, j, k)
+               ws(lane, k, S_HN, blk) = h_new(i, j, k)
+               ws(lane, k, S_QO, blk) = c(i, j, k)
+            end do
+            call rdb_vl_column_conc_l(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_QO, blk), ws(lane, 1, S_CDON, blk))
+            call remap_column_l(method, RM_WL, nz, nzw, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
+                                ws(lane, 1, S_CDON, blk), ws(lane, 1, S_QN, blk), bnd_extrap, nonunif, ws(lane, 1, S_R0, blk))
+            call remap_add_filler_excess(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), ws(lane, 1, S_CDON, blk), &
+                                         ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk))
+            call remap_bound_column(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), ws(lane, 1, S_CDON, blk), &
+                                    ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk), ws(lane, 1, S_CLAMP, blk), bnd_extrap, &
+                                    ws(lane, 1, S_R0, blk), ws(lane, 1, S_R0 + 1, blk))
+            !$acc loop seq
+            do k = 1, nz
+               if (present(budget)) then
+                  p_new = ws(lane, k, S_HN, blk)*ws(lane, k, S_QN, blk)
+                  p_old = ws(lane, k, S_HO, blk)*ws(lane, k, S_QO, blk)
+                  budget(i, j, k) = budget(i, j, k) + (p_new - p_old)
+               end if
+               if (present(c_new_out)) c_new_out(i, j, k) = ws(lane, k, S_QN, blk)
+               if (present(clamp_out)) clamp_out(i, j, k) = ws(lane, k, S_CLAMP, blk)
+               c(i, j, k) = ws(lane, k, S_QN, blk)
+            end do
          end do
       end do
-   end subroutine ocean_remap_tracer_field
+      !$acc end data
+   end subroutine ocean_remap_tracer_field_ws
 
-   pure subroutine remap_bound_column(nz, h_old_col, h_new_col, c_old, c_own, c_new, clamp_amt, &
-                                      bnd_extrap)
+   pure subroutine remap_bound_column(ld, nz, h_old_col, h_new_col, c_old, c_own, c_new, clamp_amt, &
+                                      bnd_extrap, z_old, z_new)
       !$acc routine seq
       !! Concentration-form closure of one remapped column (reference path;
       !! the stream kernel 3 does the same per cell).  For each target layer
@@ -390,24 +534,28 @@ contains
       !! the mirror point `2c − c_nbr`, which contains the line for every
       !! method that uses the closure (PLM/PPM/PPM_H4/PQM), so the bounding is
       !! again a no-op on an exact reconstruction.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `RM_WL` for one lane of the
+         !! column-remap workspace.
       integer, intent(in) :: nz
-      real(wp), intent(in) :: h_old_col(NZ_STACK_MAX)
-      real(wp), intent(in) :: h_new_col(NZ_STACK_MAX)
-      real(wp), intent(in) :: c_old(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_old_col(ld, nz)
+      real(wp), intent(in) :: h_new_col(ld, nz)
+      real(wp), intent(in) :: c_old(ld, nz)
          !! Donor-substituted source concentration (`rdb_vl_column_conc`):
          !! the column the reconstruction was built on.
-      real(wp), intent(in) :: c_own(NZ_STACK_MAX)
+      real(wp), intent(in) :: c_own(ld, nz)
          !! STORED source concentration.  A filler contributor's profile is its
          !! donor parabola shifted by `c_own − c_old`, so its range is shifted
          !! the same; the empty-target fallback reads the stored value.
-      real(wp), intent(inout) :: c_new(NZ_STACK_MAX)
+      real(wp), intent(inout) :: c_new(ld, nz)
          !! Raw target concentration in, bounded concentration out.
-      real(wp), intent(out) :: clamp_amt(NZ_STACK_MAX)
+      real(wp), intent(out) :: clamp_amt(ld, nz)
       logical, intent(in) :: bnd_extrap
          !! The column kernel ran with the linear-exact boundary closure
          !! (`[vcoord] remap_boundary_extrap`): widen the range of the two
          !! boundary cells to the line they carry (see above).
-      real(wp) :: z_old(NZ_STACK_MAX), z_new(NZ_STACK_MAX)
+      real(wp), intent(inout) :: z_old(ld, nz), z_new(ld, nz)
+         !! Scratch: source / target interface heights.
       real(wp) :: zacc_o, zacc_n, zn_lo, zn_hi, zo_lo, zo_hi, overlap
       real(wp) :: c_lo, c_hi, c_raw, cs_lo, cs_hi
       integer :: k, ko, ko0, n_hit
@@ -415,52 +563,52 @@ contains
       zacc_o = 0.0_wp
       zacc_n = 0.0_wp
       do k = 1, nz
-         zacc_o = zacc_o + h_old_col(k)
-         zacc_n = zacc_n + h_new_col(k)
-         z_old(k) = zacc_o
-         z_new(k) = zacc_n
+         zacc_o = zacc_o + h_old_col(1, k)
+         zacc_n = zacc_n + h_new_col(1, k)
+         z_old(1, k) = zacc_o
+         z_new(1, k) = zacc_n
       end do
 
       ko0 = 1
       do k = 1, nz
-         zn_hi = z_new(k)
+         zn_hi = z_new(1, k)
          zn_lo = 0.0_wp
-         if (k > 1) zn_lo = z_new(k - 1)
+         if (k > 1) zn_lo = z_new(1, k - 1)
          ! First source cell whose top lies above the target's bottom (z_old
          ! is non-decreasing, so the pointer only moves up with k).
          do while (ko0 <= nz)
-            if (z_old(ko0) > zn_lo) exit
+            if (z_old(1, ko0) > zn_lo) exit
             ko0 = ko0 + 1
          end do
-         c_raw = c_new(k)
+         c_raw = c_new(1, k)
          n_hit = 0
          c_lo = 0.0_wp
          c_hi = 0.0_wp
-         if (h_new_col(k) > 0.0_wp) then
+         if (h_new_col(1, k) > 0.0_wp) then
             ko = ko0
             zo_lo = 0.0_wp
-            if (ko > 1 .and. ko <= nz) zo_lo = z_old(ko - 1)
+            if (ko > 1 .and. ko <= nz) zo_lo = z_old(1, ko - 1)
             do while (ko <= nz)
                if (zo_lo >= zn_hi) exit
-               zo_hi = z_old(ko)
+               zo_hi = z_old(1, ko)
                overlap = min(zn_hi, zo_hi) - max(zn_lo, zo_lo)
-               if (overlap > 0.0_wp .and. h_old_col(ko) > 0.0_wp) then
+               if (overlap > 0.0_wp .and. h_old_col(1, ko) > 0.0_wp) then
                   ! Range of the contributor's reconstruction stencil
                   ! (ko-1, ko, ko+1): the limited parabola cannot leave it.
-                  cs_lo = min(c_old(max(ko - 1, 1)), min(c_old(ko), c_old(min(ko + 1, nz))))
-                  cs_hi = max(c_old(max(ko - 1, 1)), max(c_old(ko), c_old(min(ko + 1, nz))))
+                  cs_lo = min(c_old(1, max(ko - 1, 1)), min(c_old(1, ko), c_old(1, min(ko + 1, nz))))
+                  cs_hi = max(c_old(1, max(ko - 1, 1)), max(c_old(1, ko), c_old(1, min(ko + 1, nz))))
                   if (bnd_extrap .and. nz >= 2) then
                      if (ko == 1) then
-                        cs_lo = min(cs_lo, 2.0_wp*c_old(1) - c_old(2))
-                        cs_hi = max(cs_hi, 2.0_wp*c_old(1) - c_old(2))
+                        cs_lo = min(cs_lo, 2.0_wp*c_old(1, 1) - c_old(1, 2))
+                        cs_hi = max(cs_hi, 2.0_wp*c_old(1, 1) - c_old(1, 2))
                      else if (ko == nz) then
-                        cs_lo = min(cs_lo, 2.0_wp*c_old(nz) - c_old(nz - 1))
-                        cs_hi = max(cs_hi, 2.0_wp*c_old(nz) - c_old(nz - 1))
+                        cs_lo = min(cs_lo, 2.0_wp*c_old(1, nz) - c_old(1, nz - 1))
+                        cs_hi = max(cs_hi, 2.0_wp*c_old(1, nz) - c_old(1, nz - 1))
                      end if
                   end if
-                  if (h_old_col(ko) <= H_VANISHED) then
-                     cs_lo = cs_lo + (c_own(ko) - c_old(ko))
-                     cs_hi = cs_hi + (c_own(ko) - c_old(ko))
+                  if (h_old_col(1, ko) <= H_VANISHED) then
+                     cs_lo = cs_lo + (c_own(1, ko) - c_old(1, ko))
+                     cs_hi = cs_hi + (c_own(1, ko) - c_old(1, ko))
                   end if
                   if (n_hit == 0) then
                      c_lo = cs_lo
@@ -476,15 +624,15 @@ contains
             end do
          end if
          if (n_hit > 0) then
-            if (ieee_is_finite(c_raw)) c_new(k) = max(c_lo, min(c_hi, c_raw))
+            if (ieee_is_finite(c_raw)) c_new(1, k) = max(c_lo, min(c_hi, c_raw))
          else
-            c_new(k) = c_own(min(ko0, nz))
+            c_new(1, k) = c_own(1, min(ko0, nz))
          end if
-         clamp_amt(k) = h_new_col(k)*(c_new(k) - c_raw)
+         clamp_amt(1, k) = h_new_col(1, k)*(c_new(1, k) - c_raw)
       end do
    end subroutine remap_bound_column
 
-   pure subroutine remap_add_filler_excess(nz, h_old_col, h_new_col, c_don, c_own, c_new)
+   pure subroutine remap_add_filler_excess(ld, nz, h_old_col, h_new_col, c_don, c_own, c_new)
       !$acc routine seq
       !! Reference-path half of the filler rule (the stream kernel 2 shifts the
       !! filler's parabola instead).  The column kernel ran on the
@@ -493,25 +641,28 @@ contains
       !! uniform offset over its interval: every target `k` with `h_new > 0`
       !! gains `s·overlap/h_new(k)`.  Exactly restores `sum(h_old·c_own)`.
       !! A column without fillers is untouched (bit-identical).
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `RM_WL` for one lane of the
+         !! column-remap workspace.
       integer, intent(in) :: nz
-      real(wp), intent(in) :: h_old_col(NZ_STACK_MAX), h_new_col(NZ_STACK_MAX)
-      real(wp), intent(in) :: c_don(NZ_STACK_MAX), c_own(NZ_STACK_MAX)
-      real(wp), intent(inout) :: c_new(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_old_col(ld, nz), h_new_col(ld, nz)
+      real(wp), intent(in) :: c_don(ld, nz), c_own(ld, nz)
+      real(wp), intent(inout) :: c_new(ld, nz)
       real(wp) :: zo_lo, zo_hi, zn_lo, zn_hi, overlap, s
       integer :: k, m
 
       zo_lo = 0.0_wp
       do m = 1, nz
-         zo_hi = zo_lo + h_old_col(m)
-         if (h_old_col(m) > 0.0_wp .and. h_old_col(m) <= H_VANISHED) then
-            s = c_own(m) - c_don(m)
+         zo_hi = zo_lo + h_old_col(1, m)
+         if (h_old_col(1, m) > 0.0_wp .and. h_old_col(1, m) <= H_VANISHED) then
+            s = c_own(1, m) - c_don(1, m)
             if (s /= 0.0_wp) then
                zn_lo = 0.0_wp
                do k = 1, nz
-                  zn_hi = zn_lo + h_new_col(k)
+                  zn_hi = zn_lo + h_new_col(1, k)
                   overlap = min(zn_hi, zo_hi) - max(zn_lo, zo_lo)
-                  if (overlap > 0.0_wp .and. h_new_col(k) > 0.0_wp) then
-                     c_new(k) = c_new(k) + s*overlap/h_new_col(k)
+                  if (overlap > 0.0_wp .and. h_new_col(1, k) > 0.0_wp) then
+                     c_new(1, k) = c_new(1, k) + s*overlap/h_new_col(1, k)
                   end if
                   zn_lo = zn_hi
                end do
@@ -977,8 +1128,10 @@ contains
          !! Non-uniform-grid PLM/PPM weights (default `.false.` ⇒ the
          !! equal-thickness specialisations, bit-identical).
 
-      integer :: m, nx, ny, nz
+      integer :: m, nx, ny, nz, nwork
       logical :: ke, zf, be, nu
+      real(wp), allocatable :: ws(:, :, :, :)
+         !! Column workspace for the face kernels (this entry has no `vcoord`).
       m = REMAP_PPM
       if (present(method)) m = method
       ke = .false.
@@ -993,12 +1146,17 @@ contains
       ny = grid%ny_total
       nz = size(u_face_x, 3)
 
-      call remap_x_face_velocity(nx, ny, nz, h_old, h_new, u_face_x, m, ke, zf, be, nu)
-      call remap_y_face_velocity(nx, ny, nz, h_old, h_new, v_face_y, m, ke, zf, be, nu)
+      nwork = ws_default_nwork((nx + 1)*(ny + 1))
+      allocate (ws(RM_WL, nz + 1, RM_NSLOT, nwork/RM_WL + 1))
+      call remap_x_face_velocity(nx, ny, nz, h_old, h_new, u_face_x, m, ke, zf, be, nu, &
+                                 nwork, nz + 1, nwork/RM_WL + 1, ws)
+      call remap_y_face_velocity(nx, ny, nz, h_old, h_new, v_face_y, m, ke, zf, be, nu, &
+                                 nwork, nz + 1, nwork/RM_WL + 1, ws)
    end subroutine ocean_apply_ale_remap_faces
 
    pure subroutine remap_x_face_velocity(nx, ny, nz, h_old, h_new, u_face_x, method, &
-                                         conserve_ke, zlevel_faces, bnd_extrap, nonunif)
+                                         conserve_ke, zlevel_faces, bnd_extrap, nonunif, &
+                                         nwork, nzw, nblk, ws)
       !! Flat-impl x-face remap. East faces at i+1/2; u_face_x(1..nx+1) covers
       !! west wall (I=1), interior (I=2..nx), east wall (I=nx+1).
       !! `conserve_ke` (default .false.): rescale the baroclinic anomaly so column
@@ -1034,56 +1192,74 @@ contains
          !! Linear-exact boundary-cell reconstruction in the column kernel.
       logical, intent(in) :: nonunif
          !! Non-uniform-grid PLM/PPM weights in the column kernel.
-      integer :: I, j, k
-      real(wp) :: h_old_face(NZ_STACK_MAX), h_new_face(NZ_STACK_MAX)
-      real(wp) :: u_old_col(NZ_STACK_MAX), u_new_col(NZ_STACK_MAX)
+      integer, intent(in) :: nwork
+         !! Workers (`vcoord%remap_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+      real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
+         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! of this module.
+      integer :: w, lane, blk, col, I, j, k
 
-      do concurrent(j=1:ny, I=1:nx + 1) &
-         local(k, h_old_face, h_new_face, u_old_col, u_new_col)
-         do k = 1, nz
-            if (I == 1) then
-               h_old_face(k) = h_old(1, j, k)
-               h_new_face(k) = h_new(1, j, k)
-            else if (I == nx + 1) then
-               h_old_face(k) = h_old(nx, j, k)
-               h_new_face(k) = h_new(nx, j, k)
-            else
-               h_old_face(k) = 0.5_wp*(h_old(I - 1, j, k) + h_old(I, j, k))
-               h_new_face(k) = 0.5_wp*(h_new(I - 1, j, k) + h_new(I, j, k))
-            end if
-            if (zlevel_faces) then
+      call remap_ws_check(nz, nwork, nzw, nblk)
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, col, I, j, k)
+         lane = mod(w - 1, RM_WL) + 1
+         blk = (w - 1)/RM_WL + 1
+         !$acc loop seq
+         do col = w, (nx + 1)*(ny), nwork
+            I = mod(col - 1, nx + 1) + 1
+            j = (col - 1)/(nx + 1) + 1
+            !$acc loop seq
+            do k = 1, nz
                if (I == 1) then
-                  h_old_face(k) = h_old(1, j, k)
-                  h_new_face(k) = h_new(1, j, k)
+                  ws(lane, k, S_HO, blk) = h_old(1, j, k)
+                  ws(lane, k, S_HN, blk) = h_new(1, j, k)
                else if (I == nx + 1) then
-                  h_old_face(k) = h_old(nx, j, k)
-                  h_new_face(k) = h_new(nx, j, k)
+                  ws(lane, k, S_HO, blk) = h_old(nx, j, k)
+                  ws(lane, k, S_HN, blk) = h_new(nx, j, k)
                else
-                  h_old_face(k) = min(h_old(I - 1, j, k), h_old(I, j, k))
-                  h_new_face(k) = min(h_new(I - 1, j, k), h_new(I, j, k))
+                  ws(lane, k, S_HO, blk) = 0.5_wp*(h_old(I - 1, j, k) + h_old(I, j, k))
+                  ws(lane, k, S_HN, blk) = 0.5_wp*(h_new(I - 1, j, k) + h_new(I, j, k))
                end if
-               if (h_old_face(k) <= H_VANISHED .or. h_new_face(k) <= H_VANISHED) then
-                  h_old_face(k) = 0.0_wp
-                  h_new_face(k) = 0.0_wp
+               if (zlevel_faces) then
+                  if (I == 1) then
+                     ws(lane, k, S_HO, blk) = h_old(1, j, k)
+                     ws(lane, k, S_HN, blk) = h_new(1, j, k)
+                  else if (I == nx + 1) then
+                     ws(lane, k, S_HO, blk) = h_old(nx, j, k)
+                     ws(lane, k, S_HN, blk) = h_new(nx, j, k)
+                  else
+                     ws(lane, k, S_HO, blk) = min(h_old(I - 1, j, k), h_old(I, j, k))
+                     ws(lane, k, S_HN, blk) = min(h_new(I - 1, j, k), h_new(I, j, k))
+                  end if
+                  if (ws(lane, k, S_HO, blk) <= H_VANISHED .or. ws(lane, k, S_HN, blk) <= H_VANISHED) then
+                     ws(lane, k, S_HO, blk) = 0.0_wp
+                     ws(lane, k, S_HN, blk) = 0.0_wp
+                  end if
                end if
+               ws(lane, k, S_QO, blk) = u_face_x(I, j, k)
+            end do
+            call remap_close_column_l(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), 0, &
+                                      ws(lane, 1, S_R0, blk), ws(lane, 1, S_R0 + 1, blk))
+            call remap_column_l(method, RM_WL, nz, nzw, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
+                                ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk), bnd_extrap, nonunif, ws(lane, 1, S_R0, blk))
+            if (conserve_ke) then
+               call rescale_anomaly_ke(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
+                                       ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk))
             end if
-            u_old_col(k) = u_face_x(I, j, k)
-         end do
-         call remap_close_column(nz, h_old_face(1:nz), h_new_face(1:nz), 0)
-         call remap_column(method, nz, &
-                           h_old_face(1:nz), h_new_face(1:nz), &
-                           u_old_col(1:nz), u_new_col(1:nz), bnd_extrap, nonunif)
-         if (conserve_ke) then
-            call rescale_anomaly_ke(nz, h_old_face, h_new_face, u_old_col, u_new_col)
-         end if
-         do k = 1, nz
-            u_face_x(I, j, k) = u_new_col(k)
+            !$acc loop seq
+            do k = 1, nz
+               u_face_x(I, j, k) = ws(lane, k, S_QN, blk)
+            end do
          end do
       end do
+      !$acc end data
    end subroutine remap_x_face_velocity
 
    pure subroutine remap_y_face_velocity(nx, ny, nz, h_old, h_new, v_face_y, method, &
-                                         conserve_ke, zlevel_faces, bnd_extrap, nonunif)
+                                         conserve_ke, zlevel_faces, bnd_extrap, nonunif, &
+                                         nwork, nzw, nblk, ws)
       !! Flat-impl y-face remap, mirror of `remap_x_face_velocity`.  See
       !! that routine for the `conserve_ke` / `bnd_extrap` / `nonunif`
       !! semantics.
@@ -1115,55 +1291,72 @@ contains
          !! arithmetic-mean form ⇒ bit-identical.
       logical, intent(in) :: bnd_extrap
       logical, intent(in) :: nonunif
-      integer :: i, J, k
-      real(wp) :: h_old_face(NZ_STACK_MAX), h_new_face(NZ_STACK_MAX)
-      real(wp) :: v_old_col(NZ_STACK_MAX), v_new_col(NZ_STACK_MAX)
+      integer, intent(in) :: nwork
+         !! Workers (`vcoord%remap_nwork`).
+      integer, intent(in) :: nzw, nblk
+         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+      real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
+         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! of this module.
+      integer :: w, lane, blk, col, i, J, k
 
-      do concurrent(J=1:ny + 1, i=1:nx) &
-         local(k, h_old_face, h_new_face, v_old_col, v_new_col)
-         do k = 1, nz
-            if (J == 1) then
-               h_old_face(k) = h_old(i, 1, k)
-               h_new_face(k) = h_new(i, 1, k)
-            else if (J == ny + 1) then
-               h_old_face(k) = h_old(i, ny, k)
-               h_new_face(k) = h_new(i, ny, k)
-            else
-               h_old_face(k) = 0.5_wp*(h_old(i, J - 1, k) + h_old(i, J, k))
-               h_new_face(k) = 0.5_wp*(h_new(i, J - 1, k) + h_new(i, J, k))
-            end if
-            if (zlevel_faces) then
+      call remap_ws_check(nz, nwork, nzw, nblk)
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, col, i, J, k)
+         lane = mod(w - 1, RM_WL) + 1
+         blk = (w - 1)/RM_WL + 1
+         !$acc loop seq
+         do col = w, (nx)*(ny + 1), nwork
+            i = mod(col - 1, nx) + 1
+            J = (col - 1)/(nx) + 1
+            !$acc loop seq
+            do k = 1, nz
                if (J == 1) then
-                  h_old_face(k) = h_old(i, 1, k)
-                  h_new_face(k) = h_new(i, 1, k)
+                  ws(lane, k, S_HO, blk) = h_old(i, 1, k)
+                  ws(lane, k, S_HN, blk) = h_new(i, 1, k)
                else if (J == ny + 1) then
-                  h_old_face(k) = h_old(i, ny, k)
-                  h_new_face(k) = h_new(i, ny, k)
+                  ws(lane, k, S_HO, blk) = h_old(i, ny, k)
+                  ws(lane, k, S_HN, blk) = h_new(i, ny, k)
                else
-                  h_old_face(k) = min(h_old(i, J - 1, k), h_old(i, J, k))
-                  h_new_face(k) = min(h_new(i, J - 1, k), h_new(i, J, k))
+                  ws(lane, k, S_HO, blk) = 0.5_wp*(h_old(i, J - 1, k) + h_old(i, J, k))
+                  ws(lane, k, S_HN, blk) = 0.5_wp*(h_new(i, J - 1, k) + h_new(i, J, k))
                end if
-               if (h_old_face(k) <= H_VANISHED .or. h_new_face(k) <= H_VANISHED) then
-                  h_old_face(k) = 0.0_wp
-                  h_new_face(k) = 0.0_wp
+               if (zlevel_faces) then
+                  if (J == 1) then
+                     ws(lane, k, S_HO, blk) = h_old(i, 1, k)
+                     ws(lane, k, S_HN, blk) = h_new(i, 1, k)
+                  else if (J == ny + 1) then
+                     ws(lane, k, S_HO, blk) = h_old(i, ny, k)
+                     ws(lane, k, S_HN, blk) = h_new(i, ny, k)
+                  else
+                     ws(lane, k, S_HO, blk) = min(h_old(i, J - 1, k), h_old(i, J, k))
+                     ws(lane, k, S_HN, blk) = min(h_new(i, J - 1, k), h_new(i, J, k))
+                  end if
+                  if (ws(lane, k, S_HO, blk) <= H_VANISHED .or. ws(lane, k, S_HN, blk) <= H_VANISHED) then
+                     ws(lane, k, S_HO, blk) = 0.0_wp
+                     ws(lane, k, S_HN, blk) = 0.0_wp
+                  end if
                end if
+               ws(lane, k, S_QO, blk) = v_face_y(i, J, k)
+            end do
+            call remap_close_column_l(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), 0, &
+                                      ws(lane, 1, S_R0, blk), ws(lane, 1, S_R0 + 1, blk))
+            call remap_column_l(method, RM_WL, nz, nzw, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
+                                ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk), bnd_extrap, nonunif, ws(lane, 1, S_R0, blk))
+            if (conserve_ke) then
+               call rescale_anomaly_ke(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
+                                       ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk))
             end if
-            v_old_col(k) = v_face_y(i, J, k)
-         end do
-         call remap_close_column(nz, h_old_face(1:nz), h_new_face(1:nz), 0)
-         call remap_column(method, nz, &
-                           h_old_face(1:nz), h_new_face(1:nz), &
-                           v_old_col(1:nz), v_new_col(1:nz), bnd_extrap, nonunif)
-         if (conserve_ke) then
-            call rescale_anomaly_ke(nz, h_old_face, h_new_face, v_old_col, v_new_col)
-         end if
-         do k = 1, nz
-            v_face_y(i, J, k) = v_new_col(k)
+            !$acc loop seq
+            do k = 1, nz
+               v_face_y(i, J, k) = ws(lane, k, S_QN, blk)
+            end do
          end do
       end do
+      !$acc end data
    end subroutine remap_y_face_velocity
 
-   pure subroutine rescale_anomaly_ke(nz, h_old_face, h_new_face, u_old_col, u_new_col)
+   pure subroutine rescale_anomaly_ke(ld, nz, h_old_face, h_new_face, u_old_col, u_new_col)
       !$acc routine seq
       !$omp declare target
       !! KE-conserving rescale of a remapped face-velocity column.
@@ -1172,11 +1365,14 @@ contains
       !!   scale = sqrt(KE_old_anom/KE_new_anom), clamped to [0, 1.25]
       !!   u_new(k) = u_bar_new + scale·(u_new(k) - u_bar_new)
       !! Barotropic mean u_bar preserved verbatim; degenerate columns untouched.
+      integer, intent(in) :: ld
+         !! Lane stride: 1 for a plain column, `RM_WL` for one lane of the
+         !! column-remap workspace.
       integer, intent(in) :: nz
-      real(wp), intent(in) :: h_old_face(NZ_STACK_MAX)
-      real(wp), intent(in) :: h_new_face(NZ_STACK_MAX)
-      real(wp), intent(in) :: u_old_col(NZ_STACK_MAX)
-      real(wp), intent(inout) :: u_new_col(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_old_face(ld, nz)
+      real(wp), intent(in) :: h_new_face(ld, nz)
+      real(wp), intent(in) :: u_old_col(ld, nz)
+      real(wp), intent(inout) :: u_new_col(ld, nz)
       integer :: k
       real(wp) :: h_old_sum, h_new_sum, mom_old, mom_new
       real(wp) :: u_bar_old, u_bar_new, ke_old, ke_new, anom, scale_fac
@@ -1186,10 +1382,10 @@ contains
       mom_old = 0.0_wp
       mom_new = 0.0_wp
       do k = 1, nz
-         h_old_sum = h_old_sum + h_old_face(k)
-         h_new_sum = h_new_sum + h_new_face(k)
-         mom_old = mom_old + h_old_face(k)*u_old_col(k)
-         mom_new = mom_new + h_new_face(k)*u_new_col(k)
+         h_old_sum = h_old_sum + h_old_face(1, k)
+         h_new_sum = h_new_sum + h_new_face(1, k)
+         mom_old = mom_old + h_old_face(1, k)*u_old_col(1, k)
+         mom_new = mom_new + h_new_face(1, k)*u_new_col(1, k)
       end do
       ! Dry / vanishing column: nothing to rescale.
       if (h_old_sum <= H_FLOOR .or. h_new_sum <= H_FLOOR) return
@@ -1199,10 +1395,10 @@ contains
       ke_old = 0.0_wp
       ke_new = 0.0_wp
       do k = 1, nz
-         anom = u_old_col(k) - u_bar_old
-         ke_old = ke_old + 0.5_wp*h_old_face(k)*anom*anom
-         anom = u_new_col(k) - u_bar_new
-         ke_new = ke_new + 0.5_wp*h_new_face(k)*anom*anom
+         anom = u_old_col(1, k) - u_bar_old
+         ke_old = ke_old + 0.5_wp*h_old_face(1, k)*anom*anom
+         anom = u_new_col(1, k) - u_bar_new
+         ke_new = ke_new + 0.5_wp*h_new_face(1, k)*anom*anom
       end do
       ! No anomaly KE on either side ⇒ pure barotropic column, leave as-is.
       if (ke_new <= 0.0_wp .or. ke_old <= 0.0_wp) return
@@ -1210,7 +1406,7 @@ contains
       if (scale_fac > 1.25_wp) scale_fac = 1.25_wp
       if (scale_fac < 0.0_wp) scale_fac = 0.0_wp
       do k = 1, nz
-         u_new_col(k) = u_bar_new + scale_fac*(u_new_col(k) - u_bar_new)
+         u_new_col(1, k) = u_bar_new + scale_fac*(u_new_col(1, k) - u_bar_new)
       end do
    end subroutine rescale_anomaly_ke
 
@@ -1303,7 +1499,8 @@ contains
 
       ! 3c. Close each target column onto its source total, bit for bit: the
       ! overlap sweep drops (short) or dilutes (long) the top sliver otherwise.
-      call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h)
+      call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h, &
+                                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
 
       ! `vcoord%remap_h_old` and `vcoord%target_h` are the exact pair every
       ! column kernel below consumes, and neither is overwritten by steps 4-7
@@ -1325,9 +1522,10 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%heat_budget_remap)
                else
-                  call ocean_remap_tracer_field( &
+                  call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
-                     bnd_extrap, nonunif, budget=ms%heat_budget_remap)
+                     bnd_extrap, nonunif, &
+               vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, budget=ms%heat_budget_remap)
                end if
             case (TRACER_BUDGET_SALT)
                if (use_stream) then
@@ -1337,9 +1535,10 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%salt_budget_remap)
                else
-                  call ocean_remap_tracer_field( &
+                  call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
-                     bnd_extrap, nonunif, budget=ms%salt_budget_remap)
+                     bnd_extrap, nonunif, &
+               vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, budget=ms%salt_budget_remap)
                end if
             case default
                if (use_stream) then
@@ -1348,9 +1547,10 @@ contains
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6)
                else
-                  call ocean_remap_tracer_field( &
+                  call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
-                     bnd_extrap, nonunif)
+                     bnd_extrap, nonunif, &
+                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
                end if
             end select
          end do
@@ -1362,10 +1562,12 @@ contains
       if (allocated(ms%u_face_x_layer) .and. allocated(ms%v_face_y_layer)) then
          call remap_x_face_velocity(nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, &
                                     ms%u_face_x_layer, m, conserve_ke, &
-                                    vcoord%zfixed_closed_faces, bnd_extrap, nonunif)
+                                    vcoord%zfixed_closed_faces, bnd_extrap, nonunif, &
+                                    vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
          call remap_y_face_velocity(nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, &
                                     ms%v_face_y_layer, m, conserve_ke, &
-                                    vcoord%zfixed_closed_faces, bnd_extrap, nonunif)
+                                    vcoord%zfixed_closed_faces, bnd_extrap, nonunif, &
+                                    vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
       end if
 
       ! 6. h_layer = target_h; capture mass-budget delta
@@ -1478,6 +1680,7 @@ contains
       real(wp) :: c_old(NZ_STACK_MAX), c_new(NZ_STACK_MAX), clamp_col(NZ_STACK_MAX)
       real(wp) :: c_don(NZ_STACK_MAX)
       real(wp) :: h_old_col(NZ_STACK_MAX), h_new_col(NZ_STACK_MAX)
+      real(wp) :: z_old(NZ_STACK_MAX), z_new(NZ_STACK_MAX)
       integer :: k
       do k = 1, nz
          h_old_col(k) = h_old(k)
@@ -1486,8 +1689,9 @@ contains
       end do
       call rdb_vl_column_conc(nz, h_old_col, c_old, c_don)
       call remap_column(method, nz, h_old, h_new, c_don(1:nz), c_new(1:nz))
-      call remap_add_filler_excess(nz, h_old_col, h_new_col, c_don, c_old, c_new)
-      call remap_bound_column(nz, h_old_col, h_new_col, c_don, c_old, c_new, clamp_col, .false.)
+      call remap_add_filler_excess(1, nz, h_old_col(1), h_new_col(1), c_don(1), c_old(1), c_new(1))
+      call remap_bound_column(1, nz, h_old_col(1), h_new_col(1), c_don(1), c_old(1), c_new(1), &
+                              clamp_col(1), .false., z_old(1), z_new(1))
       do k = 1, nz
          c_inout(k) = c_new(k)
       end do

@@ -7,13 +7,13 @@ module rdb_ocean_vcoord
    !! layer thicknesses, while other targets are built from geometry,
    !! bathymetry, and free-surface state as required by the family.
 #ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, &
+   use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, WS_LANES, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
                             VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
                             VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM
 #else
-   use rdb_constants, only: NZ_STACK_MAX, wp, REMAP_PPM, H_VANISHED, &
+   use rdb_constants, only: NZ_STACK_MAX, wp, REMAP_PPM, H_VANISHED, WS_LANES, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
                             VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
@@ -24,6 +24,8 @@ module rdb_ocean_vcoord
    use rdb_eos, only: eos_t, eos_density_point
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_remap_column, only: REMAP_NSLOT
+   use rdb_array_utils, only: ws_default_nwork
    implicit none
    private
 #ifdef LFORTRAN_PASSING
@@ -34,6 +36,12 @@ module rdb_ocean_vcoord
 #endif
 
    public :: ocean_vcoord_t
+   integer, parameter, public :: REMAP_WS_NCOL = 6
+      !! Column slots of `ocean_vcoord_t%remap_ws` ahead of the
+      !! `REMAP_NSLOT` scratch slots of `rdb_remap_column :: remap_column_l`;
+      !! the layout is `rdb_ocean_remap`'s (its `S_*` slot parameters).
+   integer, parameter, public :: REMAP_WS_NSLOT = REMAP_WS_NCOL + REMAP_NSLOT
+      !! Slots of `ocean_vcoord_t%remap_ws`.
    public :: parse_ocean_vcoord_type
    public :: invert_density_targets
    public :: ocean_vcoord_z_fixed_target
@@ -251,6 +259,16 @@ module rdb_ocean_vcoord
          !! Streaming tracer remap scratch: limited PPM right edge per source cell.
       real(wp), allocatable :: remap_q_6(:, :, :)
          !! Streaming tracer remap scratch: PPM curvature `q6` per source cell.
+      integer :: remap_nwork = 0
+         !! Workers of the column remap kernels (`rdb_ocean_remap`: target
+         !! closure, reference tracer remap, face velocities), set at init by
+         !! `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
+         !! (tests), never raised above what `remap_ws` holds.
+      real(wp), allocatable :: remap_ws(:, :, :, :)
+         !! Warp-blocked column workspace of those kernels,
+         !! `(WS_LANES, nz+1, REMAP_WS_NSLOT, remap_nwork/WS_LANES + 1)`
+         !! (see `rdb_constants :: WS_LANES`): replaces their `NZ_STACK_MAX`
+         !! per-thread column arrays, so it follows the run's `nz`.
 
       ! ---- Tuning knobs ----
       logical :: remap_stream = .true.
@@ -515,6 +533,10 @@ contains
       allocate (this%remap_q_l(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       allocate (this%remap_q_r(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       allocate (this%remap_q_6(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
+      ! Column-remap workspace, sized for the larger face set (nx+1 or ny+1 faces).
+      this%remap_nwork = ws_default_nwork((grid%nx_total + 1)*(grid%ny_total + 1))
+      allocate (this%remap_ws(WS_LANES, nz_local + 1, REMAP_WS_NSLOT, &
+                              this%remap_nwork/WS_LANES + 1), source=0.0_wp)
       this%is_init = .true.
    end subroutine ocean_vcoord_init
 
@@ -541,6 +563,8 @@ contains
       if (allocated(this%remap_q_l)) deallocate (this%remap_q_l)
       if (allocated(this%remap_q_r)) deallocate (this%remap_q_r)
       if (allocated(this%remap_q_6)) deallocate (this%remap_q_6)
+      if (allocated(this%remap_ws)) deallocate (this%remap_ws)
+      this%remap_nwork = 0
       this%nx_total = 0
       this%ny_total = 0
       this%nz_ml = 0
@@ -567,6 +591,7 @@ contains
       !$acc enter data copyin(this%remap_conc_t, this%remap_conc_s)
       !$acc enter data copyin(this%remap_c_old)
       !$acc enter data copyin(this%remap_z_old, this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
+      !$acc enter data create(this%remap_ws)
    end subroutine ocean_vcoord_enter_data_impl
 
    subroutine ocean_vcoord_exit_data(this)
@@ -580,6 +605,7 @@ contains
    subroutine ocean_vcoord_exit_data_impl(this)
       type(ocean_vcoord_t), intent(inout) :: this
       if (.not. this%is_init) return
+      !$acc exit data delete(this%remap_ws)
       !$acc exit data delete(this%remap_z_old, this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
       !$acc exit data delete(this%remap_c_old)
       !$acc exit data delete(this%remap_conc_t, this%remap_conc_s)
@@ -2673,7 +2699,8 @@ contains
                + arr_bytes(this%remap_z_new) &
                + arr_bytes(this%remap_q_l) &
                + arr_bytes(this%remap_q_r) &
-               + arr_bytes(this%remap_q_6)
+               + arr_bytes(this%remap_q_6) &
+               + arr_bytes(this%remap_ws)
    end function ocean_vcoord_bytes
 
 end module rdb_ocean_vcoord

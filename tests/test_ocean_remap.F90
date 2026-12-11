@@ -14,6 +14,7 @@
 !!     remap.
 module test_ocean_remap
    use rdb_constants, only: wp, REMAP_PLM, REMAP_PPM, REMAP_PQM
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_remap, only: ocean_apply_ale_remap_centres, &
@@ -52,7 +53,9 @@ contains
                   new_unittest("precondition_scan_finds_the_bad_columns", &
                                test_precondition_scan), &
                   new_unittest("driver_closes_target_total_heat_exact", &
-                               test_driver_closes_target_total) &
+                               test_driver_closes_target_total), &
+                  new_unittest("step_worker_count_invariance", test_step_nwork_invariance), &
+                  new_unittest("step_deep_column", test_step_deep_column) &
                   ]
    end subroutine collect_ocean_remap_tests
 
@@ -966,5 +969,182 @@ contains
                                           n_bad, worst_rel, worst_neg)
       call check(error, n_bad == 0, "an all-land field must pass, not divide by zero")
    end subroutine precondition_scan_cases
+
+   subroutine fill_varied_state(grid, ms, nz, h_total)
+      !! A column-varying state for the workspace tests: every column its own
+      !! non-uniform layer stack (summing to `h_total`), salinity, temperature
+      !! and face velocities, plus a vanished filler layer in every third
+      !! column so the donor substitution and filler excess paths run.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: h_total
+      real(wp) :: w(nz), wsum
+      integer :: i, j, k
+      do j = 1, grid%ny_total
+         do i = 1, grid%nx_total
+            wsum = 0.0_wp
+            do k = 1, nz
+               w(k) = 1.0_wp + 0.5_wp*real(mod(i*k + 3*j, 7), wp)
+               wsum = wsum + w(k)
+            end do
+            do k = 1, nz
+               ms%h_layer(i, j, k) = h_total*w(k)/wsum
+               ms%tracers(ms%idx_salinity)%c(i, j, k) = 34.0_wp + 0.01_wp*real(i + 2*j, wp) &
+                                                        + 0.05_wp*real(mod(k*5 + i, 11), wp)
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = 2.0_wp + 0.5_wp*real(k, wp) &
+                                                           + 0.1_wp*real(mod(i*j + k, 4), wp)
+            end do
+            if (mod(i + j, 3) == 0) then
+               ! A filler: move its water into the layer above, keep its (stale) S.
+               ms%h_layer(i, j, nz - 1) = ms%h_layer(i, j, nz - 1) + ms%h_layer(i, j, 2) - 1.0e-5_wp
+               ms%h_layer(i, j, 2) = 1.0e-5_wp
+            end if
+         end do
+      end do
+      do k = 1, nz
+         do j = 1, grid%ny_total
+            do i = 1, grid%nx_total + 1
+               ms%u_face_x_layer(i, j, k) = 0.1_wp*real(mod(i + k, 5), wp) - 0.15_wp + 0.01_wp*real(j, wp)
+            end do
+         end do
+         do j = 1, grid%ny_total + 1
+            do i = 1, grid%nx_total
+               ms%v_face_y_layer(i, j, k) = -0.05_wp + 0.03_wp*real(mod(j*k + i, 6), wp)
+            end do
+         end do
+      end do
+   end subroutine fill_varied_state
+
+   subroutine test_step_nwork_invariance(error)
+      !! The column-remap kernels walk their columns with `nwork` persistent
+      !! workers over the warp-blocked `vcoord%remap_ws`; a worker reuses its
+      !! lane for column after column.  Any value one column leaves in a slot
+      !! that the next reads before writing would make the answer depend on
+      !! which columns share a worker, so the remap step must give the SAME
+      !! BITS with the default worker count, with 1 (every column through one
+      !! lane) and with 7 (uneven striding): target closure, the reference
+      !! tracer kernel (PQM, stream off) and both face kernels with the KE
+      !! rescale on.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 7, NY = 5, NZ = 12
+      real(wp), parameter :: H_TOTAL = 600.0_wp
+      integer, parameter :: NW_TRY(2) = [1, 7]
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vcoord_t) :: vc
+      real(wp), allocatable :: bt_eta(:, :), bt_H_ref(:, :)
+      real(wp), allocatable :: h_ref(:, :, :), s_ref(:, :, :), t_ref(:, :, :), u_ref(:, :, :), v_ref(:, :, :)
+      integer :: it, nw_default
+
+      checks: block
+         call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), 35.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         vc%coord_type = VCOORD_SIGMA
+         vc%remap_stream = .false.
+         vc%remap_vel_conserve_ke = .true.
+         nw_default = vc%remap_nwork
+         allocate (bt_eta(grid%nx_total, grid%ny_total), source=0.0_wp)
+         allocate (bt_H_ref(grid%nx_total, grid%ny_total), source=H_TOTAL)
+         call check(error, nw_default > maxval(NW_TRY), "default nwork should exceed the tried counts")
+         if (allocated(error)) exit checks
+
+         do it = 0, size(NW_TRY)
+            call fill_varied_state(grid, ms, NZ, H_TOTAL)
+            bt_eta = 0.0_wp
+            vc%remap_nwork = nw_default
+            if (it > 0) vc%remap_nwork = NW_TRY(it)
+            call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PQM)
+            if (it == 0) then
+               h_ref = ms%h_layer
+               s_ref = ms%tracers(ms%idx_salinity)%c
+               t_ref = ms%tracers(ms%idx_temperature)%c
+               u_ref = ms%u_face_x_layer
+               v_ref = ms%v_face_y_layer
+               call check(error, all(ieee_is_finite(s_ref)) .and. all(ieee_is_finite(u_ref)), &
+                          "reference remap produced non-finite values")
+               if (allocated(error)) exit checks
+               call check(error, any(abs(s_ref - 35.0_wp) > 0.0_wp), "remap did not run")
+               if (allocated(error)) exit checks
+            else
+               call check(error, all(ms%h_layer == h_ref), "h_layer depends on the worker count")
+               if (allocated(error)) exit checks
+               call check(error, all(ms%tracers(ms%idx_salinity)%c == s_ref) .and. &
+                          all(ms%tracers(ms%idx_temperature)%c == t_ref), &
+                          "tracer remap depends on the worker count")
+               if (allocated(error)) exit checks
+               call check(error, all(ms%u_face_x_layer == u_ref) .and. all(ms%v_face_y_layer == v_ref), &
+                          "face-velocity remap depends on the worker count")
+               if (allocated(error)) exit checks
+            end if
+         end do
+      end block checks
+      if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      call vc%destroy()
+      call ms%destroy()
+   end subroutine test_step_nwork_invariance
+
+   subroutine test_step_deep_column(error)
+      !! A column deeper than the old compile-time cap (`NZ_STACK_MAX`, the
+      !! per-thread column arrays the remap kernels used to hold): the
+      !! workspace follows the run's `nz`, so a 200-layer column remaps through
+      !! the reference tracer kernel and both face kernels, conserving each
+      !! column's salt and each face's momentum and staying finite.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 3, NY = 2, NZ = 200
+      real(wp), parameter :: H_TOTAL = 2000.0_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vcoord_t) :: vc
+      real(wp), allocatable :: bt_eta(:, :), bt_H_ref(:, :), hs0(:, :, :), u0(:, :, :)
+      real(wp) :: c0, c1, scale, worst
+      integer :: i, j, k
+
+      checks: block
+         call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), 35.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         vc%coord_type = VCOORD_SIGMA
+         vc%remap_stream = .false.
+         allocate (bt_eta(grid%nx_total, grid%ny_total), source=0.0_wp)
+         allocate (bt_H_ref(grid%nx_total, grid%ny_total), source=H_TOTAL)
+         call fill_varied_state(grid, ms, NZ, H_TOTAL)
+         hs0 = ms%h_layer*ms%tracers(ms%idx_salinity)%c
+         u0 = ms%u_face_x_layer
+         call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PPM)
+
+         call check(error, all(ieee_is_finite(ms%tracers(ms%idx_salinity)%c)) .and. &
+                    all(ieee_is_finite(ms%u_face_x_layer)) .and. all(ieee_is_finite(ms%v_face_y_layer)), &
+                    "deep column: non-finite after remap")
+         if (allocated(error)) exit checks
+         worst = 0.0_wp
+         do j = 1, grid%ny_total
+            do i = 1, grid%nx_total
+               c0 = 0.0_wp
+               c1 = 0.0_wp
+               do k = 1, NZ
+                  c0 = c0 + hs0(i, j, k)
+                  c1 = c1 + ms%h_layer(i, j, k)*ms%tracers(ms%idx_salinity)%c(i, j, k)
+               end do
+               worst = max(worst, abs(c1 - c0)/c0)
+            end do
+         end do
+         ! One rounding per layer of the column sum: NZ*eps = 4.4e-14 (measured
+         ! 3.2e-15 on gfortran).  A remap that loses content does so at O(h*c)
+         ! per touched layer, far above this.
+         call check(error, worst < real(NZ, wp)*epsilon(1.0_wp), "deep column: column salt not conserved")
+         if (allocated(error)) exit checks
+         ! The target is uniform sigma, so the face column total is unchanged and
+         ! u must have moved (a no-op remap would leave it bit-for-bit).  The
+         ! limited reconstruction cannot leave the source range; only the final
+         ! `integral/dz_new` quotient may round past it (measured overshoot: 0).
+         scale = maxval(abs(u0))
+         call check(error, any(ms%u_face_x_layer /= u0) .and. &
+                    maxval(abs(ms%u_face_x_layer)) <= scale + 4.0_wp*spacing(scale), &
+                    "deep column: face velocities not remapped within bounds")
+      end block checks
+      if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      call vc%destroy()
+      call ms%destroy()
+   end subroutine test_step_deep_column
 
 end module test_ocean_remap
