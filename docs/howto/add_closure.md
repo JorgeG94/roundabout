@@ -149,8 +149,10 @@ limit (decay law, log layer, similarity profile) where one exists.
 
 - **No local-allocate scratch in a per-step kernel on `-stdpar=gpu`.** Use either a
   module-level allocatable + lazy `*_workspace_ensure` + `*_cleanup`, or fields on
-  the slot mapped once in `enter_data`. Per-column scratch is fixed-size
-  `NZ_STACK_MAX` (a `local()` clause requires fixed size; a dummy-sized automatic
+  the slot mapped once in `enter_data`. Per-column scratch goes in a
+  warp-blocked workspace field (`ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES)`,
+  the `rdb_ocean_kappa_shear` pattern; no compile-time nz cap), or, in older
+  kernels, fixed-size `NZ_STACK_MAX` `local()` arrays (a dummy-sized automatic
   array crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`).
 - **`do concurrent(j, i)` ordering** (j outer) for coalescing; **explicit-shape**
   kernel args, never assumed-shape.
