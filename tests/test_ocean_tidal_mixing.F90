@@ -23,8 +23,9 @@ module test_ocean_tidal_mixing
                                      tidal_mixing_compute, &
                                      tidal_mixing_merge_into_kt, &
                                      tidal_mixing_fold_static_fields, &
-                                     polzin_stretched_scale
-   use rdb_eos, only: EOS_VARIANT_LINEAR
+                                     polzin_stretched_scale, column_layer_n2, &
+                                     tidal_mixing_set_nwork
+   use rdb_eos, only: EOS_VARIANT_LINEAR, EOS_VARIANT_ROQUET_SPV
    implicit none
    private
 
@@ -79,7 +80,8 @@ contains
                   new_unittest("tidal_t2_wkb_stretch", test_t2_wkb), &
                   new_unittest("tidal_t2_cap_equals_degenerate", test_t2_cap), &
                   new_unittest("tidal_t2_stlaurent_unchanged", test_t2_default), &
-                  new_unittest("tidal_t2_n2_layer_form", test_t2_n2_form) &
+                  new_unittest("tidal_t2_n2_layer_form", test_t2_n2_form), &
+                  new_unittest("tidal_deep_column_nwork_invariance", test_deep_nwork) &
                   ]
    end subroutine collect_ocean_tidal_mixing_tests
 
@@ -184,6 +186,90 @@ contains
       if (nz >= 1) kd_lay(1) = 0.0_wp
       if (nz >= 1) kd_lay(nz) = 0.0_wp
    end subroutine ref_sweep
+
+   subroutine test_deep_nwork(error)
+      !! 150 layers (no compile-time bound on nz), every column its own
+      !! thickness and stratification, three columns over bed fillers.  The
+      !! default sweep matches the host `ref_sweep` + 50/50 spread on every
+      !! filler-free column (linear and Roquet EOS); with the default sweep, the
+      !! layer-form N^2 (both N^2 work columns live), that plus the roughness
+      !! average, and the default sweep under the Roquet EOS, 1, 7 and the
+      !! default workers give the same `kd_int` bitwise.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 100, NW(3) = [0, 1, 7]
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_tidal_mixing_t) :: tm
+      real(wp), allocatable :: kd_ref(:, :, :)
+      real(wp) :: dz(NZ), tt(NZ), ss(NZ), n2(NZ), kd_lay(NZ), tke_lay(NZ), kd_exp(NZ + 1)
+      real(wp) :: worst, scl
+      integer :: i, j, k, iw, ic, nx, ny
+      checks: block
+         call make_grid(grid, 5, 4)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_tm(tm, grid, NZ, E_G, -1.0_wp)
+         ms%u_face_x_layer = 0.0_wp
+         ms%v_face_y_layer = 0.0_wp
+         do k = 1, NZ
+            do j = 1, ny
+               do i = 1, nx
+                  ms%h_layer(i, j, k) = 10.0_wp + 4.0_wp*real(mod(k + 2*i + j, 5), wp) + real(i + j, wp)
+                  ms%tracers(ms%idx_temperature)%c(i, j, k) = 2.0_wp + (0.01_wp + 0.002_wp*real(i, wp))*real(k, wp) &
+                                                              + 0.003_wp*real(mod(k*j, 7), wp)
+                  ms%tracers(ms%idx_salinity)%c(i, j, k) = 35.0_wp - 0.001_wp*real(k + j, wp)
+               end do
+            end do
+         end do
+         ! Three columns over bed fillers (the sweep starts at k_bot).
+         do ic = 1, 3
+            ms%k_bot(1 + ic, 2) = 1 + 2*ic
+            ms%h_layer(1 + ic, 2, 1:2*ic) = 1.0e-5_wp
+         end do
+         do ic = 1, 4
+            tm%eos%variant = merge(EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_LINEAR, ic == 4)
+            tm%n2_mean_interfaces = (ic == 2 .or. ic == 3)
+            tm%n2_bot_rough_avg = (ic == 3)
+            tm%h2_rough = merge(400.0_wp, 0.0_wp, ic == 3)
+            do iw = 1, size(NW)
+               call tidal_mixing_set_nwork(NW(iw))
+               call tidal_mixing_compute(grid, tm, ms, 1800.0_wp)
+               if (iw == 1) then
+                  kd_ref = tm%kd_int
+                  call check(error, maxval(kd_ref) > 0.0_wp, "deep: the tide must mix")
+                  if (allocated(error)) exit checks
+               else
+                  call check(error, all(tm%kd_int == kd_ref), &
+                             "deep: kd_int must not depend on the worker count")
+                  if (allocated(error)) exit checks
+               end if
+            end do
+            if (ic == 2 .or. ic == 3) cycle
+            worst = 0.0_wp
+            do j = 1, ny
+               do i = 1, nx
+                  if (ms%k_bot(i, j) /= 1) cycle
+                  dz = ms%h_layer(i, j, :)
+                  tt = ms%tracers(ms%idx_temperature)%c(i, j, :)
+                  ss = ms%tracers(ms%idx_salinity)%c(i, j, :)
+                  call column_layer_n2(tm%eos, RHO0_TM, NZ, dz, tt, ss, n2)
+                  call ref_sweep(NZ, dz, n2, E_G, GAMMA_G, MU_G, ZETA_G, RHO0_TM, OMEGA2_GOLD, &
+                                 -1.0_wp, kd_lay, tke_lay)
+                  call spread_to_interfaces(NZ, kd_lay, kd_exp)
+                  scl = maxval(abs(kd_exp))
+                  worst = max(worst, maxval(abs(kd_ref(i, j, :) - kd_exp))/scl)
+               end do
+            end do
+            call check(error, worst <= 1.0e-11_wp, "deep: kd_int must match the host sweep")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call tidal_mixing_set_nwork(0)
+      call tm%destroy()
+      call ms%destroy()
+   end subroutine test_deep_nwork
 
    subroutine spread_to_interfaces(nz, kd_lay, kd_int)
       !! Spread per-layer Kd 50/50 to the two bounding interfaces, zero the
