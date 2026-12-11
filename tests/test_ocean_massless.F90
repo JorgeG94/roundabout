@@ -16,11 +16,7 @@
 !! k=nz = bed; interface K=1 surface .. K=nz+1 bed).
 module test_ocean_massless
    use testdrive, only: new_unittest, unittest_type, error_type, check
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, GRAVITY, H_VANISHED, H_DIV_EPS
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_massless, only: massless_build_maps, massless_merge_fields, &
@@ -30,17 +26,14 @@ module test_ocean_massless
    implicit none
    private
 
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 128
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=128).
-#endif
-
    public :: collect_ocean_massless_tests
 
-   integer, parameter :: NZL = NZ_STACK_MAX
-   integer, parameter :: NZLI = NZ_STACK_MAX + 1
+   integer, parameter :: NZL = 16
+      !! Column-array length of the direct helper tests: >= nz + 1 for
+      !! every NZ below (the helpers need nz + 1 entries, nothing more).
+   integer, parameter :: NZLI = NZL + 1
+   integer, parameter :: LD1 = 1
+      !! Lane stride of a plain 1-D column (`rdb_massless` takes `x(ld, *)`).
    integer, parameter :: NGHOST = 2
    real(wp), parameter :: RHO0_KS = 1025.0_wp
    real(wp), parameter :: ALPHA_LIN_KS = RHO0_KS*2.0e-4_wp
@@ -71,7 +64,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 8
       real(wp) :: h(NZL), u(NZL), v(NZL), t(NZL), s(NZL)
-      real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL)
+      real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL), hc_acc(NZL)
       real(wp) :: kf(NZL + 1)
       integer :: kc(NZL + 1)
       integer :: nzc, k
@@ -94,7 +87,7 @@ contains
          s(1:NZ) = [35.0_wp, 35.2_wp, 35.3_wp, 35.5_wp, 35.6_wp, 35.65_wp, &
                     35.7_wp, 35.8_wp]
 
-         call massless_build_maps(h, NZ, H_VANISHED, nzc, hc, kc, kf)
+         call massless_build_maps(LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
 
          call check(error, nzc == EXP_NZC, "golden: nzc must be 6")
          if (allocated(error)) exit checks
@@ -132,7 +125,7 @@ contains
          if (allocated(error)) exit checks
 
          ! merged fields: surface/bed pure-massive layers recover exactly
-         call massless_merge_fields(h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc)
+         call massless_merge_fields(LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
          call check(error, tc(1) == 22.0_wp .and. tc(3) == 18.0_wp .and. &
                     tc(6) == 12.0_wp, "golden: merged T pure layers")
          if (allocated(error)) exit checks
@@ -150,7 +143,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 12
       real(wp) :: h(NZL), u(NZL), v(NZL), t(NZL), s(NZL)
-      real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL)
+      real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL), hc_acc(NZL)
       real(wp) :: kf(NZL + 1)
       integer :: kc(NZL + 1)
       real(wp) :: qc(NZLI), q(NZLI)
@@ -166,7 +159,7 @@ contains
             s(k) = 35.0_wp + 0.01_wp*real(k, wp)
          end do
 
-         call massless_build_maps(h, NZ, H_VANISHED, nzc, hc, kc, kf)
+         call massless_build_maps(LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
 
          call check(error, nzc == NZ, "I1: nzc must equal nz")
          if (allocated(error)) exit checks
@@ -184,7 +177,7 @@ contains
          ! merged means: single-layer thickness-weighted mean = a*h/h.
          ! IEEE (a*h)/h is not guaranteed bit-identical to a, but a/h*h
          ! variants... we assert to 1 ULP.
-         call massless_merge_fields(h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc)
+         call massless_merge_fields(LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
          ok = .true.
          do k = 1, NZ
             if (abs(tc(k) - t(k)) > 1.0e-14_wp*max(abs(t(k)), 1.0_wp)) ok = .false.
@@ -197,7 +190,7 @@ contains
          do k = 1, NZ + 1
             qc(k) = 1.0e-3_wp*real(k*k - 3*k, wp)
          end do
-         call massless_interp_back(qc, kc, kf, NZ, q)
+         call massless_interp_back(LD1, qc, kc, kf, NZ, q)
          ok = .true.
          do k = 1, NZ + 1
             if (q(k) /= qc(k)) ok = .false.   ! BITWISE
@@ -214,7 +207,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 11
       real(wp) :: h(NZL), u(NZL), v(NZL), t(NZL), s(NZL)
-      real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL)
+      real(wp) :: hc(NZL), uc(NZL), vc(NZL), tc(NZL), sc(NZL), hc_acc(NZL)
       real(wp) :: kf(NZL + 1)
       integer :: kc(NZL + 1)
       integer :: nzc, k
@@ -230,8 +223,8 @@ contains
             s(k) = 34.5_wp + 0.05_wp*real(k, wp)
          end do
 
-         call massless_build_maps(h, NZ, H_VANISHED, nzc, hc, kc, kf)
-         call massless_merge_fields(h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc)
+         call massless_build_maps(LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
+         call massless_merge_fields(LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
 
          ! mass conservation: sum(hc) == sum(h)  (same accumulation order)
          sum_h = 0.0_wp; sum_th = 0.0_wp; sum_sh = 0.0_wp

@@ -9,7 +9,7 @@
 !! Flip: global K = nz+2 - K_local.
 module test_ocean_kappa_shear
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use rdb_constants, only: wp, GRAVITY, NZ_STACK_MAX
+   use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t, &
@@ -19,6 +19,7 @@ module test_ocean_kappa_shear
                                     ks_gather_corner
    use rdb_ocean_vdiff, only: ocean_vdiff_t, vdiff_apply_momentum
    use rdb_eos, only: EOS_VARIANT_LINEAR
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
    private
 
@@ -49,6 +50,8 @@ contains
                   new_unittest("kshear_golden_profile", test_golden_profile), &
                   new_unittest("kshear_self_limiting", test_self_limiting), &
                   new_unittest("kshear_merge_arm", test_merge), &
+                  new_unittest("kshear_nwork_invariance", test_nwork_invariance), &
+                  new_unittest("kshear_deep_column", test_deep_column), &
                   new_unittest("kshear_vertex_eq_column", test_vertex_eq_column), &
                   new_unittest("kshear_vertex_isolated_wet_cell", &
                                test_vertex_isolated_wet_cell), &
@@ -752,6 +755,150 @@ contains
    end subroutine test_vertex_isolated_wet_cell
 
    ! ------------------------------------------------------------------
+   ! Workspace: worker-count invariance + no compile-time nz cap
+   ! ------------------------------------------------------------------
+
+   subroutine test_nwork_invariance(error)
+      !! The column kernels run `ks%nwork` persistent workers over the
+      !! columns, each reusing its lane of `ks%ws` from one column to the
+      !! next.  A slot read before it is written within a column would
+      !! leak the previous column's leftovers into this one, and only show
+      !! up when a worker solves more than one column.  So: solve the same
+      !! heterogeneous domain (per-column shear amplitude, a dry column,
+      !! vanished bed layers under the massless merge) with the default
+      !! worker count (one column each), with ONE worker (every column in
+      !! sequence through the same lane) and with 7 (uneven striding), in
+      !! both the centre and the vertex form; `kd_int` / `tke_int` /
+      !! `kd_corner` must agree BITWISE.  Vertex form: compared on the
+      !! solved corners [2,nx]x[2,ny] and the cells all four of whose
+      !! corners are solved -- the ring corners are never written by
+      !! design, and unmapped on the GPU build they hold whatever the
+      !! implicit copyout's fresh device memory held.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks
+      integer, parameter :: NZ = 24
+      real(wp), parameter :: DZ = 5.0_wp, DT = 1800.0_wp
+      integer, parameter :: NW_TRY(2) = [1, 7]
+      real(wp), allocatable :: kd_ref(:, :, :), tke_ref(:, :, :), kdc_ref(:, :, :)
+      real(wp), allocatable :: wet_t(:, :), wet_u(:, :), wet_v(:, :)
+      integer :: i, j, nx, ny, nw_default, it
+      logical :: vertex
+      checks: block
+         call make_grid(grid, 6, 5)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_ks(ks, grid, NZ)
+         ks%massless_merge = .true.
+         call setup_shear_column(ms, NZ, DZ, 0.5_wp, 60.0_wp, 15.0_wp, 3.0e-5_wp)
+         ! Per-column variety: shear amplitude, a dry column, and three
+         ! vanished bed layers in a stripe of columns (merge path).
+         do j = 1, ny
+            do i = 1, nx + 1
+               ms%u_face_x_layer(i, j, :) = ms%u_face_x_layer(i, j, :)* &
+                                            (1.0_wp + 0.15_wp*real(i, wp) + 0.1_wp*real(j, wp))
+            end do
+         end do
+         do i = 1, nx, 3
+            ms%h_layer(i, :, 1:3) = 1.0e-6_wp
+         end do
+         ms%wet_mask(3, 3) = 0.0_wp
+         allocate (wet_t(nx, ny), wet_u(nx + 1, ny), wet_v(nx, ny + 1))
+         wet_t = 1.0_wp
+         wet_t(3, 3) = 0.0_wp
+         call make_wet_masks(wet_t, wet_u, wet_v, nx, ny)
+         nw_default = ks%nwork
+
+         do it = 1, 2
+            vertex = (it == 2)
+            if (vertex) call setup_vertex(ks, grid, NZ)
+            ks%nwork = nw_default
+            call kappa_shear_compute(grid, ks, ms, DT, wet_t, wet_u, wet_v)
+            kd_ref = ks%kd_int
+            tke_ref = ks%tke_int
+            if (vertex) kdc_ref = ks%kd_corner
+            call check(error, maxval(kd_ref) > 0.0_wp, &
+                       "nwork invariance: the shear must activate somewhere")
+            if (allocated(error)) exit checks
+            do i = 1, size(NW_TRY)
+               ks%nwork = NW_TRY(i)
+               ks%kd_int = -1.0_wp
+               ks%tke_int = -1.0_wp
+               if (vertex) ks%kd_corner(2:nx, 2:ny, :) = -1.0_wp
+               call kappa_shear_compute(grid, ks, ms, DT, wet_t, wet_u, wet_v)
+               if (vertex) then
+                  call check(error, all(ks%kd_corner(2:nx, 2:ny, :) == kdc_ref(2:nx, 2:ny, :)), &
+                             "nwork invariance: kd_corner depends on the worker count")
+                  if (allocated(error)) exit checks
+                  call check(error, all(ks%kd_int(2:nx - 1, 2:ny - 1, :) == &
+                                        kd_ref(2:nx - 1, 2:ny - 1, :)), &
+                             "nwork invariance: vertex kd_int depends on the worker count")
+               else
+                  call check(error, all(ks%kd_int == kd_ref) .and. all(ks%tke_int == tke_ref), &
+                             "nwork invariance: kd_int/tke_int depend on the worker count")
+               end if
+               if (allocated(error)) exit checks
+            end do
+         end do
+      end block checks
+      call ks%destroy()
+      call ms%destroy()
+   end subroutine test_nwork_invariance
+
+   subroutine test_deep_column(error)
+      !! 200 layers -- past the old `NZ_STACK_MAX = 128` cap the kernel's
+      !! per-thread arrays used to impose.  The workspace follows the
+      !! runtime nz, so the solve runs, stays finite and keeps the
+      !! activation structure (exact 0 at bed and surface, an interior
+      !! peak, non-negative).
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks
+      integer, parameter :: NZ = 200
+      real(wp), parameter :: DZ = 1.0_wp, DT = 1800.0_wp
+      integer :: ip, jp, k, k_max
+      real(wp) :: kd_max
+      checks: block
+         call make_grid(grid, 3, 3)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_ks(ks, grid, NZ)
+         call setup_shear_column(ms, NZ, DZ, 0.5_wp, 100.0_wp, 20.0_wp, 3.0e-5_wp)
+
+         call kappa_shear_compute(grid, ks, ms, DT)
+
+         ip = grid%nx_total/2
+         jp = grid%ny_total/2
+         call check(error, all(ieee_is_finite(ks%kd_int)), &
+                    "deep column: kd_int must be finite")
+         if (allocated(error)) exit checks
+         call check(error, ks%kd_int(ip, jp, 1) == 0.0_wp .and. &
+                    ks%kd_int(ip, jp, NZ + 1) == 0.0_wp, &
+                    "deep column: bed and surface kd_int must be exactly 0")
+         if (allocated(error)) exit checks
+         call check(error, minval(ks%kd_int) >= 0.0_wp, &
+                    "deep column: kd_int must be non-negative")
+         if (allocated(error)) exit checks
+         kd_max = 0.0_wp
+         k_max = 0
+         do k = 2, NZ
+            if (ks%kd_int(ip, jp, k) > kd_max) then
+               kd_max = ks%kd_int(ip, jp, k)
+               k_max = k
+            end if
+         end do
+         call check(error, kd_max > 0.0_wp .and. k_max > 2 .and. k_max < NZ, &
+                    "deep column: kd_int must peak in the interior")
+      end block checks
+      call ks%destroy()
+      call ms%destroy()
+   end subroutine test_deep_column
+
+   ! ------------------------------------------------------------------
    ! Test 8: partially-wet corner gather — hand-computed mask algebra
    ! ------------------------------------------------------------------
 
@@ -775,10 +922,10 @@ contains
       real(wp) :: h_layer(NXL, NYL, NZC), hT(NXL, NYL, NZC), hS(NXL, NYL, NZC)
       real(wp) :: u_face(NXL + 1, NYL, NZC), v_face(NXL, NYL + 1, NZC)
       real(wp) :: wet_t(NXL, NYL), wet_u(NXL + 1, NYL), wet_v(NXL, NYL + 1)
-      real(wp) :: h_sd(NZ_STACK_MAX), u_sd(NZ_STACK_MAX), v_sd(NZ_STACK_MAX)
-      real(wp) :: t_sd(NZ_STACK_MAX), s_sd(NZ_STACK_MAX)
-      real(wp) :: h_sd2(NZ_STACK_MAX), u_sd2(NZ_STACK_MAX), v_sd2(NZ_STACK_MAX)
-      real(wp) :: t_sd2(NZ_STACK_MAX), s_sd2(NZ_STACK_MAX)
+      real(wp) :: h_sd(NZC), u_sd(NZC), v_sd(NZC)
+      real(wp) :: t_sd(NZC), s_sd(NZC)
+      real(wp) :: h_sd2(NZC), u_sd2(NZC), v_sd2(NZC)
+      real(wp) :: t_sd2(NZC), s_sd2(NZC)
       real(wp), parameter :: TOL = 1.0e-14_wp
       real(wp) :: h_sw, t_exp, h_exp
       integer :: k, kg
@@ -817,7 +964,7 @@ contains
          v_face(IC - 1, JC, :) = 0.25_wp
          v_face(IC, JC, :) = -77.0_wp
 
-         call ks_gather_corner(NXL, NYL, NZC, IC, JC, h_layer, u_face, &
+         call ks_gather_corner(1, NXL, NYL, NZC, IC, JC, h_layer, u_face, &
                                v_face, hT, hS, wet_t, wet_u, wet_v, &
                                h_sd, u_sd, v_sd, t_sd, s_sd)
 
@@ -853,7 +1000,7 @@ contains
          hS(4, 4, :) = 5.0e5_wp
          u_face(IC, JC, :) = -1.0e4_wp
          v_face(IC, JC, :) = 2.0e4_wp
-         call ks_gather_corner(NXL, NYL, NZC, IC, JC, h_layer, u_face, &
+         call ks_gather_corner(1, NXL, NYL, NZC, IC, JC, h_layer, u_face, &
                                v_face, hT, hS, wet_t, wet_u, wet_v, &
                                h_sd2, u_sd2, v_sd2, t_sd2, s_sd2)
          same = .true.
