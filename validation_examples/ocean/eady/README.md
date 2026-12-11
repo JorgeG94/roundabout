@@ -46,6 +46,12 @@ tracer-advect drain) measure 1.93e-6 and 1.91e-6; the gfortran CPU build
 All under the default `mont` PGF; `form = "fv_lite"` reproduces every
 printed digit on this flat-bed z* setup.
 
+These reference numbers predate the hash-based noise (below), which changed
+the noise realisation on every compiler. On a gfortran 16 CPU build, the
+max|v| fit over days 30–60 is 1.885e-6 with the hash against 1.861e-6 with
+the old `random_number` noise (whole-array max|v| from `bench_ocean`, not
+the console `[diag]` line); the growth rate does not change.
+
 ## What to look for
 
 - **Day 0–1** — IG-wave shedding from the unbalanced IC (no balanced η,
@@ -96,9 +102,11 @@ construction.
 - The IC is hydrostatic-only (no balanced η); the first ~24 h is
   IG-wave shedding rather than linear growth. The fit windows above
   skip it.
-- The RNG realisation of the noise seed differs between compilers
-  (gfortran vs nvfortran `random_number`), which moves the day the mode
-  clears the noise by a few days; the growth rate does not change.
+- The ±0.5 mK noise is a hash of (`eady_pert_seed`, global i, global j, k),
+  not `random_number`, so it is the same on every compiler and every rank
+  layout. (`random_number` after `random_seed(put=)` is processor-
+  dependent, and its realisation moved the day the mode clears the noise
+  by a few days between compilers.)
 
 ## Tuning
 
