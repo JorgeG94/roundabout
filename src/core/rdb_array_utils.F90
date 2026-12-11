@@ -10,7 +10,7 @@ module rdb_array_utils
    private
 
    public :: fill_gpu
-   public :: ws_default_nwork
+   public :: ws_default_nwork, ws_balanced_nwork
 
    interface fill_gpu
       module procedure fill_gpu_1d
@@ -37,6 +37,26 @@ contains
       nwork = min(max(ncol, 1), NWORK_CAP)
       nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
    end function ws_default_nwork
+
+   pure function ws_balanced_nwork(ncol, cap) result(nwork)
+      !! Worker count that splits `ncol` columns EVENLY over at most `cap`
+      !! workers: `k = ceil(ncol/cap)` columns each, `nwork = ceil(ncol/k)`,
+      !! rounded up to whole `WS_LANES` blocks.  Every worker then walks `k` or
+      !! `k - 1` columns, and a cap of several resident waves keeps the last wave
+      !! of the launch from running mostly idle.  Measured on the face-velocity
+      !! remap (V100, 254 registers, so 20 480 resident threads; 119 808 columns):
+      !! `ws_default_nwork`'s 32 768 workers are 1.6 waves at 3-4 columns each
+      !! and ran 23 % slower than any whole-wave count (20 480 .. 163 840).
+      integer, intent(in) :: ncol
+      integer, intent(in) :: cap
+      integer :: nwork
+      integer :: n, k
+
+      n = max(ncol, 1)
+      k = (n + max(cap, 1) - 1)/max(cap, 1)
+      nwork = (n + k - 1)/k
+      nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+   end function ws_balanced_nwork
 
    pure subroutine fill_gpu_1d(arr, val)
       ! assumed-shape-ok: generic fill utility; must accept any rank-1 slice
