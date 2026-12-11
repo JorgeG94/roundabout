@@ -4,33 +4,25 @@ module rdb_driver
    !! `app/main.F90` uses `driver_run(cfg)` as the ocean entry point.
    use rdb_constants, only: wp
    use rdb_config, only: config_t
-   use rdb_ocean_state, only: ocean_state_restart_write, ocean_state_restart_read
-   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
    ! Setup and stepping are shared with the API and bench through rdb_ocean_engine.
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_ice, engine_step_finalize, &
                                engine_exit_data, engine_teardown, diag_vgrid_from_name
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_ocean_console, only: ocean_console_t
+   use rdb_restart_schedule, only: restart_schedule_t
    use rdb_sim_clock, only: sim_clock_t
-   use rdb_io_netcdf, only: output_rank_filename
    use pic_logger, only: logger => global_logger, &
                          debug_level, verbose_level, info_level, &
                          performance_level, warning_level, error_level
-   use pic_strings, only: to_string
-   use pic_io, only: to_char_count
-   use pic_types, only: int64
+   use pic_types, only: int64, dp
    use pic_timer, only: timer_type
-   use rdb_comm_env, only: comm_env_rank, comm_env_bcast_real, &
-                           comm_env_abort, comm_env_compute_rank, &
+   use rdb_comm_env, only: comm_env_rank, comm_env_abort, comm_env_compute_rank, &
                            comm_env_compute_size
    use rdb_profiler, only: profiler_init, profiler_start, profiler_stop, &
                            profiler_report, profiler_end
-   use rdb_banner, only: print_banner
    use rdb_mem_report, only: mem_host_rss_bytes, mem_log_state_budget, &
-                             mem_log_device_actuals, mem_log_device_growth, &
-                             mem_set_counted_budget, mem_log_computed_budget, &
-                             mem_log_computed_line
+                             mem_log_device_actuals, mem_set_counted_budget
    use pic_knowledge, only: get_knowledge
    implicit none
    private
@@ -96,78 +88,82 @@ contains
       if (ierr == OCEAN_STATUS_OK) call engine_teardown(engine)
    end subroutine driver_validate
 
-   subroutine report_throughput(global_cells, n_steps, elapsed, compute_size, &
-                                compute_rank, total_mcells)
-      !! Report horizontal throughput per GPU and in total.
-      real(wp), intent(in) :: global_cells
-      integer, intent(in) :: n_steps
-      real(wp), intent(in) :: elapsed
-      integer, intent(in) :: compute_size
-      integer, intent(in) :: compute_rank
-      real(wp), intent(out), optional :: total_mcells
-
-      real(wp) :: per_gpu, total
-
-      total = 0.0_wp
-      per_gpu = 0.0_wp
-      if (elapsed > 0.0_wp .and. compute_size > 0) then
-         total = global_cells*real(n_steps, wp)/elapsed/1.0e6_wp
-         per_gpu = total/real(compute_size, wp)
-      end if
-      if (present(total_mcells)) total_mcells = total
-      if (compute_rank == 0) then
-         call logger%info("  throughput: "//to_string(per_gpu)//" Mcells/s per GPU, "// &
-                          to_string(total)//" Mcells/s total ("// &
-                          to_string(compute_size)//" rank(s))")
-      end if
-   end subroutine report_throughput
-
    subroutine driver_run_ocean(cfg)
-      !! Run the full compute-rank lifecycle for the ocean regime.
+      !! Run the full compute-rank lifecycle for the ocean regime: set up and map the engine,
+      !! step to `t_end` with restarts and console reports at their cadences, then write the
+      !! last restart and tear down.
       type(config_t), intent(inout) :: cfg
 
       type(ocean_engine_t) :: engine
          !! Shared setup, state, and teardown context.
-      type(timer_type) :: setup_timer, t_enter_data
       type(ocean_console_t) :: console
          !! Console cadence and reports.
+      type(restart_schedule_t) :: restarts
+         !! Restart cadence and this rank's restart file.
       type(sim_clock_t) :: clock
          !! Loop state: time, step, and the wall timer.
       type(mpi_info_t) :: mpi_info
          !! This rank's world and compute ranks.
-
-      real(wp) :: wall_elapsed
-      real(wp) :: next_restart_time, t_restart
-      integer :: step_restart
-      logical :: use_restart_output
-      character(len=512) :: restart_filename
-      integer(int64) :: rss0, rss1
-      integer :: setup_ierr, step_ierr
-         !! Engine status codes.
+      real(dp) :: setup_seconds, enter_data_seconds
 
       call mpi_info%init()
-
-      if (cfg%use_io_server) then
-         if (mpi_info%is_coordinator()) then
-            call logger%warning("I/O server is not supported on the ocean path; "// &
-                                "diag manager writes serial NetCDF per rank.")
-         end if
+      if (cfg%use_io_server .and. mpi_info%is_coordinator()) then
+         call logger%warning("I/O server is not supported on the ocean path; "// &
+                             "diag manager writes serial NetCDF per rank.")
       end if
+
+      call setup_engine(engine, cfg, mpi_info, clock, setup_seconds, enter_data_seconds)
+      call console%init(cfg, engine, mpi_info%compute_rank)
+      call console%print_header(cfg, engine, setup_seconds, enter_data_seconds)
+      call restarts%init(cfg, clock, mpi_info%rank)
+
+      ! The first report captures the reference snapshot the drift columns are measured against.
+      call console%report(engine, clock)
+
+      call clock%wall%start()
+      call profiler_start("time_loop")
+      do while (clock%t < clock%t_end)
+         call advance_one_step(engine, cfg, clock)
+         if (restarts%due(clock)) call restarts%checkpoint(engine, clock)
+         if (console%due(clock)) call console%report(engine, clock)
+      end do
+      call profiler_stop("time_loop")
+      call console%print_summary(cfg, clock, mpi_info%compute_size)
+
+      call restarts%finish(engine, clock)
+      call shut_down(engine, console, clock, mpi_info)
+   end subroutine driver_run_ocean
+
+   subroutine setup_engine(engine, cfg, mpi_info, clock, setup_seconds, enter_data_seconds)
+      !! Set up the decomposition, state, physics, I/O and initial conditions, map the state to
+      !! the device, and start the clock at `t = 0` or at the restart time. Logs the host and
+      !! device memory on the coordinator; aborts every rank on a refused setup.
+      type(ocean_engine_t), intent(inout) :: engine
+      type(config_t), intent(inout) :: cfg
+      type(mpi_info_t), intent(in) :: mpi_info
+      type(sim_clock_t), intent(out) :: clock
+      real(dp), intent(out) :: setup_seconds
+         !! Wall time of the whole setup, device mapping included (s).
+      real(dp), intent(out) :: enter_data_seconds
+         !! Wall time of the device mapping alone (s).
+
+      type(timer_type) :: setup_timer, enter_data_timer
+      integer(int64) :: rss0, rss1
+      real(wp) :: t_restart
+      integer :: step_restart, ierr
 
       call setup_timer%start()
 
-      ! Record host memory before state allocation.
+      ! Host memory before state allocation.
       rss0 = mem_host_rss_bytes()
 
-      ! Set up decomposition, state, physics, I/O, and initial conditions.
-      call engine_setup(engine, cfg, setup_ierr, compute_rank=mpi_info%compute_rank, &
+      ! engine_setup handles warm-restart logging.
+      call engine_setup(engine, cfg, ierr, compute_rank=mpi_info%compute_rank, &
                         compute_size=mpi_info%compute_size, mpi_rank=mpi_info%rank, &
                         restart_file=cfg%restart_file, t_restart=t_restart, &
                         step_restart=step_restart)
-      if (setup_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
-      ! engine_setup handles warm-restart logging.
+      call abort_unless_ok(ierr)
 
-      ! Measure host growth and map ocean state to the device.
       rss1 = mem_host_rss_bytes()
       if (mpi_info%is_coordinator() .and. rss0 >= 0_int64 .and. rss1 >= 0_int64) then
          call mem_log_state_budget("ocean state", max(rss1 - rss0, 0_int64))
@@ -176,11 +172,11 @@ contains
       ! Initialize profiling before device mapping.
       call profiler_init()
 
-      call t_enter_data%start()
+      call enter_data_timer%start()
       call profiler_start("ocean_enter_data")
       call engine_enter_data(engine, cfg)
       call profiler_stop("ocean_enter_data")
-      call t_enter_data%stop()
+      call enter_data_timer%stop()
 
       ! Latch the counted state footprint for reconciliation.
       if (mpi_info%is_coordinator()) then
@@ -189,151 +185,70 @@ contains
       end if
 
       call setup_timer%stop()
-
-      if (mpi_info%is_coordinator()) then
-         call print_banner("ocean")
-         call logger%info("")
-         call logger%info("  Regime:   ocean ")
-         call logger%info("  Grid:     "//to_string(cfg%nx)//" x "//to_string(cfg%ny)// &
-                          " ("//to_char_count(int(cfg%nx, int64)*int(cfg%ny, int64))//")")
-         call logger%info("  Spacing:  dx = "//to_string(cfg%dx)//" m, dy = "// &
-                          to_string(cfg%dy)//" m")
-         call logger%info("  Layers:   "//to_string(cfg%nz_layers))
-         call logger%info("  Duration: "//to_string(cfg%t_end)//" s")
-         call logger%info("  Fixed dt: "//to_string(cfg%dt_fixed)//" s")
-         if (cfg%ocean%diag%enabled) then
-            call logger%info("  Diag:     "//trim(cfg%ocean%diag%filename)// &
-                             " every "//to_string(cfg%ocean%diag%dt_out)//" s")
-         end if
-         ! Report the state memory breakdown.
-         block
-            integer(int64) :: b_total, b_baro, b_layers
-            b_total = engine%state%bytes()
-            b_baro = engine%state%barotropic%bytes()
-            b_layers = 0_int64
-            if (engine%state%use_multilayer) b_layers = engine%state%multilayer%bytes()
-            call mem_log_computed_budget("ocean state", b_total)
-            call mem_log_computed_line("barotropic (C-grid)", b_baro)
-            call mem_log_computed_line("layers + tracers", b_layers)
-            call mem_log_computed_line("metrics + dyn-core + closures", &
-                                       max(b_total - b_baro - b_layers, 0_int64))
-         end block
-         call logger%info("  Setup time: "// &
-                          to_string(setup_timer%get_elapsed_time())//" s")
-         ! Setup and device transfer are reported separately.
-         call logger%info("    enter_data  : "// &
-                          to_string(t_enter_data%get_elapsed_time())//" s")
-         call logger%info("")
-         call logger%info("     Step         t (s)         dt (s)     Wall (s)  Remaining (s)")
-         call logger%info("  -------  ------------  ------------  -----------  -------------")
-      end if
+      setup_seconds = setup_timer%get_elapsed_time()
+      enter_data_seconds = enter_data_timer%get_elapsed_time()
 
       clock%t = t_restart
       clock%step = step_restart
       clock%dt = cfg%dt_fixed
       clock%t_end = cfg%t_end
+   end subroutine setup_engine
 
-      ! Configure restart cadence.
-      use_restart_output = (cfg%restart_interval > 0.0_wp)
-      if (use_restart_output) then
-         next_restart_time = clock%t + cfg%restart_interval
-      end if
+   subroutine advance_one_step(engine, cfg, clock)
+      !! Advance the ocean, then the sea ice, then the coupled surface forcing and diagnostics,
+      !! by one outer step (shortened to land on `t_end`). Aborts every rank on a failed stage.
+      type(ocean_engine_t), intent(inout) :: engine
+      type(config_t), intent(inout) :: cfg
+      type(sim_clock_t), intent(inout) :: clock
 
-      ! Bind engine components to the names used by the time loop.
-      associate (ocean_state => engine%state, grid => engine%grid, geo => engine%geo, &
-                 decomp => engine%decomp, evp_params => engine%evp_params)
+      integer :: ierr
 
-         ! Capture the first conservation snapshot. This collective runs on all ranks.
-         call console%init(cfg, engine, mpi_info%compute_rank)
-         call console%report(engine, clock)
+      clock%dt = min(cfg%dt_fixed, clock%t_end - clock%t)
 
-         if (mpi_info%is_coordinator()) call clock%wall%start()
+      call engine_step(engine, clock%dt, clock%t, ierr=ierr)
+      call abort_unless_ok(ierr)
+      call engine_step_ice(engine, cfg, clock%dt, clock%t, ierr=ierr)
+      call abort_unless_ok(ierr)
+      ! Assemble surface forcing and advance diagnostics after the ice step.
+      call engine_step_finalize(engine, clock%dt, clock%t, ierr=ierr)
+      call abort_unless_ok(ierr)
 
-         call profiler_start("time_loop")
+      clock%t = clock%t + clock%dt
+      clock%step = clock%step + 1
+   end subroutine advance_one_step
 
-         do while (clock%t < cfg%t_end)
-            clock%dt = min(cfg%dt_fixed, cfg%t_end - clock%t)
+   subroutine shut_down(engine, console, clock, mpi_info)
+      !! Unmap the device state, print the run totals, tear down the halo and the engine,
+      !! and report the profile.
+      type(ocean_engine_t), intent(inout) :: engine
+      type(ocean_console_t), intent(in) :: console
+      type(sim_clock_t), intent(inout) :: clock
+      type(mpi_info_t), intent(in) :: mpi_info
 
-            ! Update forcings and advance the dynamical core.
-            call engine_step(engine, clock%dt, clock%t, ierr=step_ierr)
-            if (step_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
+      call profiler_start("ocean_exit_data")
+      call engine_exit_data(engine)
+      call profiler_stop("ocean_exit_data")
 
-            ! Advance sea-ice physics when enabled.
-            call engine_step_ice(engine, cfg, clock%dt, clock%t, ierr=step_ierr)
-            if (step_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
+      call clock%wall%stop()
+      call console%print_totals(clock)
 
-            ! Assemble surface forcing and advance diagnostics after the ice step.
-            call engine_step_finalize(engine, clock%dt, clock%t, ierr=step_ierr)
-            if (step_ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
+      call profiler_start("xd_ocean_halo", nvtx_only=.true.)
+      call engine_teardown(engine)
+      call profiler_stop("xd_ocean_halo")
 
-            clock%t = clock%t + clock%dt
-            clock%step = clock%step + 1
+      ! Report profiling after device and halo teardown.
+      if (mpi_info%is_coordinator()) call profiler_report("Compute", root_region="time_loop")
+      call profiler_end()
 
-            ! Write a per-rank restart at the requested cadence.
-            if (use_restart_output .and. clock%t >= next_restart_time) then
-               ! Drain a partial tracer window before checkpointing.
-               call ocean_dyn_flush_tracer_window(grid, ocean_state%metrics, &
-                                                  ocean_state%dyn, ocean_state%continuity, &
-                                                  ocean_state%multilayer, bc=ocean_state%bc)
-               restart_filename = output_rank_filename(trim(cfg%output_dir), "restart", mpi_info%rank)
-               call ocean_state_restart_write(ocean_state, grid, decomp, &
-                                              trim(restart_filename), clock%t, clock%step)
-               next_restart_time = next_restart_time + cfg%restart_interval
-            end if
+      if (mpi_info%is_coordinator()) call get_knowledge()
+   end subroutine shut_down
 
-            if (console%due(clock)) call console%report(engine, clock)
-         end do
-         call profiler_stop("time_loop")
+   subroutine abort_unless_ok(ierr)
+      !! Abort every rank unless an engine stage returned `OCEAN_STATUS_OK`.
+      integer, intent(in) :: ierr
 
-         if (mpi_info%is_coordinator()) then
-            wall_elapsed = clock%wall%get_elapsed_time()
-            call logger%info("")
-            call logger%info("Solver complete: "//to_string(clock%step)//" steps in "// &
-                             to_string(wall_elapsed)//" s")
-            call report_throughput(real(cfg%nx, wp)*real(cfg%ny, wp), clock%step, &
-                                   wall_elapsed, mpi_info%compute_size, mpi_info%compute_rank)
-            ! Check device memory growth from lazy workspaces.
-            call mem_log_device_growth("ocean end of run")
-         end if
-
-         ! Drain the tracer window before the final checkpoint.
-         call ocean_dyn_flush_tracer_window(grid, ocean_state%metrics, &
-                                            ocean_state%dyn, ocean_state%continuity, &
-                                            ocean_state%multilayer, bc=ocean_state%bc)
-
-         ! Write a final restart while state is device-resident.
-         if (use_restart_output) then
-            restart_filename = output_rank_filename(trim(cfg%output_dir), "restart", mpi_info%rank)
-            call ocean_state_restart_write(ocean_state, grid, decomp, &
-                                           trim(restart_filename), clock%t, clock%step)
-         end if
-
-         ! Unmap device state, then tear down I/O and engine resources.
-         call profiler_start("ocean_exit_data")
-         call engine_exit_data(engine)
-         call profiler_stop("ocean_exit_data")
-
-         if (mpi_info%is_coordinator()) then
-            call clock%wall%stop()
-            call logger%info("Total steps: "//to_string(clock%step))
-            call logger%info("Total wall time: "// &
-                             to_string(clock%wall%get_elapsed_time())//" s")
-         end if
-
-         call profiler_start("xd_ocean_halo", nvtx_only=.true.)
-         call engine_teardown(engine)
-         call profiler_stop("xd_ocean_halo")
-
-         ! Report profiling after device and halo teardown.
-         if (mpi_info%is_coordinator()) then
-            call profiler_report("Compute", root_region="time_loop")
-         end if
-         call profiler_end()
-
-         if (mpi_info%is_coordinator()) call get_knowledge()
-
-      end associate
-   end subroutine driver_run_ocean
+      if (ierr /= OCEAN_STATUS_OK) call comm_env_abort(1)
+   end subroutine abort_unless_ok
 
    ! Private helper subroutines.
 

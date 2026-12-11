@@ -419,6 +419,7 @@ set(RDB_TESTS
     "test_ocean_accel_visc_rem|test_ocean_accel_visc_rem|collect_ocean_accel_visc_rem_tests|ocean_accel_visc_rem|ocean"
     "test_decomp|test_decomp|collect_decomp_tests|decomp|core"
     "test_driver_ocean|test_driver_ocean|collect_driver_ocean_tests|driver_ocean|ocean"
+    "test_restart_schedule|test_restart_schedule|collect_restart_schedule_tests|restart_schedule|ocean"
     # Per-test isolation for the rdb_api tests — each create/destroy of a solver
     # handle leaves residual state in the OpenMP-target present table on Aurora
     # ifx that poisons the next test's enter_data. One ctest binary per scenario
@@ -508,7 +509,8 @@ set(NETCDF_TESTS
     test_ocean_tracer_ratio_pc
     test_ocean_ice_evp
     test_ocean_ice_restart
-    test_driver_ocean)
+    test_driver_ocean
+    test_restart_schedule)
 
 # Tests that directly `use` modules from the NetCDF I/O subsystem (rdb_forcing,
 # rdb_gauges, rdb_output, ...).  Skipped when -DRDB_ENABLE_NETCDF=OFF because
@@ -555,7 +557,8 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_restart
-    test_driver_ocean)
+    test_driver_ocean
+    test_restart_schedule)
 
 # Template-generated tests that drive the real comm-env lifecycle (driver_run ->
 # comm_env_init).  In MPI builds, launch these under the MPI runner with 1 rank

@@ -3,6 +3,8 @@ module rdb_ocean_console
    !! Owns the console cadence and everything printed at it: the conservation block, the ice
    !! ledger line, the status line, the CFL-truncation line and the positive-definite limiter
    !! line. The driver asks `due` after each step and calls `report`; `report` is collective.
+   !! It also prints the run's bookends on the console rank: `print_header` after setup,
+   !! `print_summary` after the time loop and `print_totals` after the device unmap.
    use rdb_constants, only: wp
    use rdb_config, only: config_t
    use rdb_console_stats, only: console_stats_t
@@ -12,11 +14,14 @@ module rdb_ocean_console
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ice_cice_hooks, only: ice_cice_ledger_report
    use rdb_halo, only: halo_allreduce_sum
-   use rdb_mem_report, only: mem_log_device_growth
+   use rdb_mem_report, only: mem_log_device_growth, mem_log_computed_budget, &
+                             mem_log_computed_line
+   use rdb_banner, only: print_banner
    use rdb_sim_clock, only: sim_clock_t
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use pic_types, only: int64
+   use pic_types, only: int64, dp
+   use pic_io, only: to_char_count
    implicit none
    private
 
@@ -50,6 +55,9 @@ module rdb_ocean_console
       procedure :: init => ocean_console_init
       procedure :: due => ocean_console_due
       procedure :: report => ocean_console_report
+      procedure :: print_header => ocean_console_print_header
+      procedure :: print_summary => ocean_console_print_summary
+      procedure :: print_totals => ocean_console_print_totals
    end type ocean_console_t
 
 contains
@@ -161,8 +169,116 @@ contains
       end if
    end subroutine ocean_console_report
 
+   subroutine ocean_console_print_header(this, cfg, engine, setup_seconds, enter_data_seconds)
+      !! Print the startup report once setup and the device mapping are done: the banner,
+      !! the run configuration, the counted state memory, the setup timings and the
+      !! status-table heading. Host-only, not collective; prints on the console rank only.
+      class(ocean_console_t), intent(in) :: this
+      type(config_t), intent(in) :: cfg
+      type(ocean_engine_t), intent(in) :: engine
+      real(dp), intent(in) :: setup_seconds
+         !! Wall time of the whole setup, device mapping included (s).
+      real(dp), intent(in) :: enter_data_seconds
+         !! Wall time of the device mapping alone (s).
+
+      integer(int64) :: b_total, b_baro, b_layers
+
+      if (.not. this%is_root) return
+
+      call print_banner("ocean")
+      call logger%info("")
+      call logger%info("  Regime:   ocean ")
+      call logger%info("  Grid:     "//to_string(cfg%nx)//" x "//to_string(cfg%ny)// &
+                       " ("//to_char_count(int(cfg%nx, int64)*int(cfg%ny, int64))//")")
+      call logger%info("  Spacing:  dx = "//to_string(cfg%dx)//" m, dy = "// &
+                       to_string(cfg%dy)//" m")
+      call logger%info("  Layers:   "//to_string(cfg%nz_layers))
+      call logger%info("  Duration: "//to_string(cfg%t_end)//" s")
+      call logger%info("  Fixed dt: "//to_string(cfg%dt_fixed)//" s")
+      if (cfg%ocean%diag%enabled) then
+         call logger%info("  Diag:     "//trim(cfg%ocean%diag%filename)// &
+                          " every "//to_string(cfg%ocean%diag%dt_out)//" s")
+      end if
+
+      b_total = engine%state%bytes()
+      b_baro = engine%state%barotropic%bytes()
+      b_layers = 0_int64
+      if (engine%state%use_multilayer) b_layers = engine%state%multilayer%bytes()
+      call mem_log_computed_budget("ocean state", b_total)
+      call mem_log_computed_line("barotropic (C-grid)", b_baro)
+      call mem_log_computed_line("layers + tracers", b_layers)
+      call mem_log_computed_line("metrics + dyn-core + closures", &
+                                 max(b_total - b_baro - b_layers, 0_int64))
+
+      call logger%info("  Setup time: "//to_string(setup_seconds)//" s")
+      call logger%info("    enter_data  : "//to_string(enter_data_seconds)//" s")
+      call logger%info("")
+      call print_status_heading()
+   end subroutine ocean_console_print_header
+
+   subroutine ocean_console_print_summary(this, cfg, clock, compute_size)
+      !! Print the end-of-loop summary: steps, wall time, throughput, and any device-memory
+      !! growth from lazily allocated workspaces. Host-only; prints on the console rank only.
+      class(ocean_console_t), intent(in) :: this
+      type(config_t), intent(in) :: cfg
+      type(sim_clock_t), intent(in) :: clock
+      integer, intent(in) :: compute_size
+         !! Number of compute ranks.
+
+      real(wp) :: wall_elapsed
+
+      if (.not. this%is_root) return
+
+      wall_elapsed = clock%wall%get_elapsed_time()
+      call logger%info("")
+      call logger%info("Solver complete: "//to_string(clock%step)//" steps in "// &
+                       to_string(wall_elapsed)//" s")
+      call print_throughput(real(cfg%nx, wp)*real(cfg%ny, wp), clock%step, wall_elapsed, &
+                            compute_size)
+      call mem_log_device_growth("ocean end of run")
+   end subroutine ocean_console_print_summary
+
+   subroutine ocean_console_print_totals(this, clock)
+      !! Print the step count and the total wall time, device unmapping included.
+      !! Host-only; prints on the console rank only.
+      class(ocean_console_t), intent(in) :: this
+      type(sim_clock_t), intent(in) :: clock
+
+      if (.not. this%is_root) return
+
+      call logger%info("Total steps: "//to_string(clock%step))
+      call logger%info("Total wall time: "//to_string(clock%wall%get_elapsed_time())//" s")
+   end subroutine ocean_console_print_totals
+
+   subroutine print_throughput(global_cells, n_steps, elapsed, compute_size)
+      !! Print horizontal throughput per GPU and in total.
+      real(wp), intent(in) :: global_cells
+      integer, intent(in) :: n_steps
+      real(wp), intent(in) :: elapsed
+         !! Wall time of the time loop (s).
+      integer, intent(in) :: compute_size
+
+      real(wp) :: per_gpu, total
+
+      total = 0.0_wp
+      per_gpu = 0.0_wp
+      if (elapsed > 0.0_wp .and. compute_size > 0) then
+         total = global_cells*real(n_steps, wp)/elapsed/1.0e6_wp
+         per_gpu = total/real(compute_size, wp)
+      end if
+      call logger%info("  throughput: "//to_string(per_gpu)//" Mcells/s per GPU, "// &
+                       to_string(total)//" Mcells/s total ("// &
+                       to_string(compute_size)//" rank(s))")
+   end subroutine print_throughput
+
+   subroutine print_status_heading()
+      !! Column heading for `print_status_line`; keep the two in step.
+      call logger%info("     Step         t (s)         dt (s)     Wall (s)  Remaining (s)")
+      call logger%info("  -------  ------------  ------------  -----------  -------------")
+   end subroutine print_status_heading
+
    subroutine print_status_line(step, t, dt, wall, t_end)
-      !! Print status and estimated remaining time.
+      !! Print status and estimated remaining time, under `print_status_heading`'s columns.
       integer, intent(in) :: step
       real(wp), intent(in) :: t, dt, wall, t_end
 
