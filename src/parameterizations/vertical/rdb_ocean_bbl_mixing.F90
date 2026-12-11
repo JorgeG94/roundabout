@@ -53,25 +53,17 @@ module rdb_ocean_bbl_mixing
    !!
    !! Default off (`enable = .false.`): no state is allocated and the
    !! pipeline is bit-identical.
-#ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS
-#endif
+   use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS, WS_LANES
+   use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t
-   use rdb_ocean_tidal_mixing, only: column_layer_n2
+   use rdb_ocean_tidal_mixing, only: column_layer_n2_l
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value.
-#endif
 
    public :: ocean_bbl_mixing_t
    public :: bbl_mixing_set_tke
@@ -80,8 +72,23 @@ module rdb_ocean_bbl_mixing
    public :: bbl_mixing_compute_impl
    public :: bbl_column_sweep
    public :: bbl_mixing_merge_into_kt
+   public :: bbl_column_sweep_l
+   public :: bbl_mixing_workspace_cleanup
+   public :: bbl_mixing_set_nwork
 
-   integer, parameter :: NZL = NZ_STACK_MAX
+   integer, parameter :: B_HR = 1, B_HL = 2, B_TR = 3, B_SR = 4, B_T = 5, B_S = 6, B_N2 = 7
+      !! Slots of a worker's lane of `bbl_ws`: the raw thickness, the `max(h, 0)` thickness the
+      !! sweep integrates, the stored T and S, their donor-substituted columns, and N^2.
+   integer, parameter :: B_NSLOT = 7
+   integer, parameter :: B_LD = WS_LANES*B_NSLOT
+      !! Layer stride of a lane (slot-inside layout).
+   integer, parameter :: B_NWORK_CAP = merge(16384, 1024, WS_LANES > 1)
+      !! Most workers of the column kernel.
+   real(wp), allocatable, save :: bbl_ws(:, :, :, :)
+      !! Column workspace `(WS_LANES, B_NSLOT, nz+1, nblk)`, grown on demand and mapped on the
+      !! device (`bbl_mixing_workspace_ensure`); freed by `bbl_mixing_workspace_cleanup`.
+   integer, save :: bbl_nwork_override = 0
+      !! Test hook (`bbl_mixing_set_nwork`): > 0 fixes the worker count.
       !! Maximum number of layers a single column kernel can solve.
 
    type :: ocean_bbl_mixing_t
@@ -368,25 +375,43 @@ contains
       !! surface up to round-off).  `kd_max` enters only the unstratified
       !! branch; the stratified branch is the wall law scaled by
       !! `used/need`.
-      !$acc routine seq
+      !!
+      !! Plain-column entry of `bbl_column_sweep_l` (strides 1).
       integer, intent(in) :: nz, kbed
       real(wp), intent(in) :: h(nz), n2(nz)
       real(wp), intent(in) :: ustar, f_abs, tke_col, max_decay, omega2
       real(wp), intent(in) :: von_karman, kd_max
       logical, intent(in) :: use_omega
       real(wp), intent(out) :: kd(nz + 1)
+      call bbl_column_sweep_l(1, 1, nz, kbed, h, n2, ustar, f_abs, tke_col, max_decay, &
+                              use_omega, omega2, von_karman, kd_max, kd)
+   end subroutine bbl_column_sweep
+
+   pure subroutine bbl_column_sweep_l(ld, ldk, nz, kbed, h, n2, ustar, f_abs, tke_col, &
+                                      max_decay, use_omega, omega2, von_karman, &
+                                      kd_max, kd)
+      !! `bbl_column_sweep` on strided columns: `h` and `n2` have layer stride `ld` (a workspace
+      !! lane), `kd` interface stride `ldk` (`nx*ny` from `kd_int(i,j,1)`).
+      !$acc routine seq
+      integer, intent(in) :: ld, ldk
+      integer, intent(in) :: nz, kbed
+      real(wp), intent(in) :: h((nz - 1)*ld + 1), n2((nz - 1)*ld + 1)
+      real(wp), intent(in) :: ustar, f_abs, tke_col, max_decay, omega2
+      real(wp), intent(in) :: von_karman, kd_max
+      logical, intent(in) :: use_omega
+      real(wp), intent(out) :: kd(nz*ldk + 1)
 
       integer :: k
       real(wp) :: dtot, lam_inv, n2_min, rem, z, zt, den, kw, dzk, need, used, n2e
 
       do k = 1, nz + 1
-         kd(k) = 0.0_wp
+         kd((k - 1)*ldk + 1) = 0.0_wp
       end do
       if (.not. (ustar > 0.0_wp) .or. kbed < 1 .or. kbed >= nz) return
 
       dtot = H_DIV_EPS
       do k = kbed, nz
-         dtot = dtot + h(k)
+         dtot = dtot + h((k - 1)*ld + 1)
       end do
       lam_inv = max(1.0_wp/max_decay, f_abs/ustar)
       n2_min = 0.0_wp
@@ -395,14 +420,14 @@ contains
       z = 0.0_wp
       do k = kbed, nz - 1
          ! Joule loss across layer k, then serve its top interface K = k+1.
-         z = z + h(k)
-         rem = rem*rdb_sm_exp(-h(k)*lam_inv)
+         z = z + h((k - 1)*ld + 1)
+         rem = rem*rdb_sm_exp(-h((k - 1)*ld + 1)*lam_inv)
          zt = dtot - z
          den = ustar*dtot + f_abs*z*zt
          kw = 0.0_wp
          if (den > 0.0_wp) kw = von_karman*ustar*ustar*z*zt/den
-         dzk = 0.5_wp*(h(k) + h(k + 1))
-         n2e = max(n2(k), n2_min)
+         dzk = 0.5_wp*(h((k - 1)*ld + 1) + h(k*ld + 1))
+         n2e = max(n2((k - 1)*ld + 1), n2_min)
          need = kw*dzk*n2e
          used = 0.0_wp
          if (need > 0.0_wp) then
@@ -416,11 +441,11 @@ contains
             kw = 0.0_wp
          end if
          rem = max(rem - used, 0.0_wp)
-         kd(k + 1) = kw
+         kd(k*ldk + 1) = kw
       end do
-   end subroutine bbl_column_sweep
+   end subroutine bbl_column_sweep_l
 
-   pure subroutine bbl_mixing_compute(grid, this, ms)
+   subroutine bbl_mixing_compute(grid, this, ms)
       !! Fill `this%kd_int`.  Call at thermo cadence.  Outer shim:
       !! dereferences the tracer-registry concentration arrays on the host (the
       !! array-of-DT indirection blocks NVHPC device codegen).
@@ -439,14 +464,13 @@ contains
                                    this%von_karman, this%kd_max, this%kd_int)
    end subroutine bbl_mixing_compute
 
-   pure subroutine bbl_mixing_compute_impl(nx, ny, nz, h, c_t, c_s, wet, k_bot, &
-                                           eos, rho0, ustar_h, ke_loss, f_abs, &
-                                           effic, max_decay, use_omega, omega2, &
-                                           von_karman, kd_max, kd_int)
+   subroutine bbl_mixing_compute_impl(nx, ny, nz, h, c_t, c_s, wet, k_bot, &
+                                      eos, rho0, ustar_h, ke_loss, f_abs, &
+                                      effic, max_decay, use_omega, omega2, &
+                                      von_karman, kd_max, kd_int)
       !! Column kernel: gather, interface `N^2` (shared producer
-      !! `column_layer_n2`), sweep.  One `do concurrent (j, i)`; the
-      !! per-column scratch lives in `local()` stack arrays
-      !! (`NZ_STACK_MAX >= nz`).
+      !! `column_layer_n2_l`), sweep.  Sizes the module column workspace and
+      !! runs `bbl_mixing_column_kernel` on it (not `pure` for that).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h(nx, ny, nz)
       real(wp), intent(in) :: c_t(nx, ny, nz), c_s(nx, ny, nz)
@@ -462,35 +486,105 @@ contains
       logical, intent(in) :: use_omega
       real(wp), intent(inout) :: kd_int(nx, ny, nz + 1)
 
-      integer :: i, j, k
-      real(wp) :: h_col(NZL), hl_col(NZL), t_col(NZL), s_col(NZL), n2_col(NZL)
-      real(wp) :: kd_col(NZL + 1), hr_col(NZL), tr_col(NZL), sr_col(NZL)
+      integer :: nwork, nblk
 
-      do concurrent(j=1:ny, i=1:nx) &
-         local(k, h_col, hl_col, t_col, s_col, n2_col, kd_col, hr_col, tr_col, sr_col)
-         do k = 1, nz + 1
-            kd_int(i, j, k) = 0.0_wp
-         end do
-         if (wet(i, j) > 0.0_wp .and. ustar_h(i, j) > 0.0_wp) then
-            do k = 1, nz
-               h_col(k) = max(h(i, j, k), H_VANISHED)
-               hl_col(k) = max(h(i, j, k), 0.0_wp)
-               hr_col(k) = h(i, j, k)
-               tr_col(k) = c_t(i, j, k)
-               sr_col(k) = c_s(i, j, k)
-            end do
-            call rdb_vl_column_conc(nz, hr_col, tr_col, t_col)
-            call rdb_vl_column_conc(nz, hr_col, sr_col, s_col)
-            call column_layer_n2(eos, rho0, nz, h_col, t_col, s_col, n2_col)
-            call bbl_column_sweep(nz, k_bot(i, j), hl_col, n2_col, ustar_h(i, j), &
-                                  f_abs(i, j), effic*ke_loss(i, j), max_decay, &
-                                  use_omega, omega2, von_karman, kd_max, kd_col)
-            do k = 1, nz + 1
-               kd_int(i, j, k) = kd_col(k)
-            end do
-         end if
-      end do
+      nwork = bbl_nwork_override
+      if (nwork < 1) nwork = ws_balanced_nwork(nx*ny, B_NWORK_CAP)
+      nblk = nwork/WS_LANES + 1
+      if (allocated(bbl_ws)) then
+         if (size(bbl_ws, 3) < nz + 1 .or. size(bbl_ws, 4) < nblk) call bbl_mixing_workspace_cleanup()
+      end if
+      if (.not. allocated(bbl_ws)) then
+         allocate (bbl_ws(WS_LANES, B_NSLOT, nz + 1, nblk), source=0.0_wp)
+         !$acc enter data create(bbl_ws)
+      end if
+      call bbl_mixing_column_kernel(nx, ny, nz, h, c_t, c_s, wet, k_bot, eos, rho0, ustar_h, &
+                                    ke_loss, f_abs, effic, max_decay, use_omega, omega2, &
+                                    von_karman, kd_max, kd_int, nwork, size(bbl_ws, 4), bbl_ws)
    end subroutine bbl_mixing_compute_impl
+
+   subroutine bbl_mixing_workspace_cleanup()
+      !! Release the column workspace (engine exit-data path).
+      if (.not. allocated(bbl_ws)) return
+      !$acc exit data delete(bbl_ws)
+      deallocate (bbl_ws)
+   end subroutine bbl_mixing_workspace_cleanup
+
+   subroutine bbl_mixing_set_nwork(nwork)
+      !! Test hook: fix the column kernel's worker count (`<= 0` restores the default).
+      integer, intent(in) :: nwork
+      bbl_nwork_override = nwork
+   end subroutine bbl_mixing_set_nwork
+
+   pure subroutine bbl_mixing_column_kernel(nx, ny, nz, h, c_t, c_s, wet, k_bot, &
+                                            eos, rho0, ustar_h, ke_loss, f_abs, &
+                                            effic, max_decay, use_omega, omega2, &
+                                            von_karman, kd_max, kd_int, nwork, nblk, ws)
+      !! `nwork` persistent workers walk the columns; a worker keeps its
+      !! column (raw and floored h, stored and donor T/S, N^2) in its lane of
+      !! `ws` and the sweep writes `kd_int` in place.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h(nx, ny, nz)
+      real(wp), intent(in) :: c_t(nx, ny, nz), c_s(nx, ny, nz)
+         !! Temperature and salinity CONCENTRATION.  A filler's stored value
+         !! is read through its donor (`rdb_vl_column_conc`): the N^2 of an
+         !! interface next to a filler must not see the filler's stale water.
+      real(wp), intent(in) :: wet(nx, ny)
+      integer, intent(in) :: k_bot(nx, ny)
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: rho0
+      real(wp), intent(in) :: ustar_h(nx, ny), ke_loss(nx, ny), f_abs(nx, ny)
+      real(wp), intent(in) :: effic, max_decay, omega2, von_karman, kd_max
+      logical, intent(in) :: use_omega
+      real(wp), intent(inout) :: kd_int(nx, ny, nz + 1)
+
+      integer, intent(in) :: nwork, nblk
+         !! Workers, and blocks of `ws`.
+      real(wp), intent(inout) :: ws(WS_LANES, B_NSLOT, nz + 1, nblk)
+         !! Column workspace (`bbl_ws`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block
+         !! `(w-1)/WS_LANES+1`.
+
+      integer :: w, lane, blk, cell, i, j, k
+
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            if (wet(i, j) > 0.0_wp .and. ustar_h(i, j) > 0.0_wp) then
+               !$acc loop seq
+               do k = 1, nz
+                  ws(lane, B_HR, k, blk) = h(i, j, k)
+                  ws(lane, B_HL, k, blk) = max(h(i, j, k), 0.0_wp)
+                  ws(lane, B_TR, k, blk) = c_t(i, j, k)
+                  ws(lane, B_SR, k, blk) = c_s(i, j, k)
+               end do
+               call rdb_vl_column_conc_l(B_LD, nz, ws(lane, B_HR, 1, blk), ws(lane, B_TR, 1, blk), &
+                                         ws(lane, B_T, 1, blk))
+               call rdb_vl_column_conc_l(B_LD, nz, ws(lane, B_HR, 1, blk), ws(lane, B_SR, 1, blk), &
+                                         ws(lane, B_S, 1, blk))
+               ! The raw thickness: `column_layer_n2_l` floors it at H_VANISHED.
+               call column_layer_n2_l(eos, rho0, B_LD, B_LD, nz, ws(lane, B_HR, 1, blk), &
+                                      ws(lane, B_T, 1, blk), ws(lane, B_S, 1, blk), &
+                                      ws(lane, B_N2, 1, blk))
+               ! Writes every interface of the column: kd_int(i, j, 1:nz+1).
+               call bbl_column_sweep_l(B_LD, nx*ny, nz, k_bot(i, j), ws(lane, B_HL, 1, blk), &
+                                       ws(lane, B_N2, 1, blk), ustar_h(i, j), f_abs(i, j), &
+                                       effic*ke_loss(i, j), max_decay, use_omega, omega2, &
+                                       von_karman, kd_max, kd_int(i, j, 1))
+            else
+               !$acc loop seq
+               do k = 1, nz + 1
+                  kd_int(i, j, k) = 0.0_wp
+               end do
+            end if
+         end do
+      end do
+      !$acc end data
+   end subroutine bbl_mixing_column_kernel
 
    ! =================================================================
    ! Step 3: merge

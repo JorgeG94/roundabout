@@ -83,6 +83,8 @@ module rdb_ocean_engine
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup
    use rdb_ocean_min_thickness, only: min_thickness_workspace_cleanup
+   use rdb_ocean_bbl_mixing, only: bbl_mixing_workspace_cleanup
+   use rdb_ocean_tidal_mixing, only: tidal_mixing_workspace_cleanup
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY
@@ -2776,6 +2778,8 @@ contains
       call ice_cice_unbind()
       call diag_remap_workspace_cleanup()
       call min_thickness_workspace_cleanup()
+      call bbl_mixing_workspace_cleanup()
+      call tidal_mixing_workspace_cleanup()
       engine%device_mapped = .false.
    end subroutine engine_exit_data
 
