@@ -748,9 +748,13 @@ end do
   lane width a compile-time constant where you can (a runtime leading
   dimension cost ~50 % more instructions in kappa-shear). Shared column
   routines that also serve plain 1-D callers (`rdb_remap_column`) take it as a
-  dummy `ld` instead: one arithmetic, a measured ~25 % on the face-velocity
-  remap kernels (0.5 % of the step). It saves device memory only once the
-  largest launched frame shrinks; it does not make a kernel faster. The LFortran build pins a module-local copy of an
+  dummy `ld` instead: one arithmetic, ~19 % more instructions and ~10 %
+  slower on the face-velocity remap kernels. Size `nwork` to fill whole waves
+  of the launch (`ws_balanced_nwork`): a kernel at 254 registers holds only
+  20 480 threads on a V100, and the first remap port's 32 768 workers (1.6
+  waves, 3-4 columns each) were 23 % slower than an even split. The workspace
+  saves device memory only once the largest launched frame shrinks; it does
+  not make a kernel faster. The LFortran build pins a module-local copy of an
   imported dummy-bound parameter under `#ifdef LFORTRAN_PASSING`; a new
   importer needs one too.
 

@@ -25,7 +25,7 @@ module rdb_ocean_vcoord
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
    use rdb_remap_column, only: REMAP_NSLOT
-   use rdb_array_utils, only: ws_default_nwork
+   use rdb_array_utils, only: ws_balanced_nwork
    implicit none
    private
 #ifdef LFORTRAN_PASSING
@@ -42,6 +42,13 @@ module rdb_ocean_vcoord
       !! the layout is `rdb_ocean_remap`'s (its `S_*` slot parameters).
    integer, parameter, public :: REMAP_WS_NSLOT = REMAP_WS_NCOL + REMAP_NSLOT
       !! Slots of `ocean_vcoord_t%remap_ws`.
+   integer, parameter, public :: REMAP_NWORK_CAP = merge(65536, 1024, WS_LANES > 1)
+      !! Most workers of the column remap kernels (see `ocean_remap_nwork`).
+      !! GPU: 65 536, about three resident waves of a 254-register kernel on a
+      !! V100, so an even split loses little to the last wave; the workspace
+      !! costs `REMAP_WS_NSLOT*(nz+1)*8` bytes a worker (0.6 GB at `nz = 50`).
+      !! CPU: 1024, a few columns a core.
+   public :: ocean_remap_nwork
    public :: parse_ocean_vcoord_type
    public :: invert_density_targets
    public :: ocean_vcoord_z_fixed_target
@@ -262,7 +269,7 @@ module rdb_ocean_vcoord
       integer :: remap_nwork = 0
          !! Workers of the column remap kernels (`rdb_ocean_remap`: target
          !! closure, reference tracer remap, face velocities), set at init by
-         !! `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
+         !! `ocean_remap_nwork`.  May be LOWERED afterwards
          !! (tests), never raised above what `remap_ws` holds.
       real(wp), allocatable :: remap_ws(:, :, :, :)
          !! Warp-blocked column workspace of those kernels,
@@ -459,6 +466,15 @@ module rdb_ocean_vcoord
 
 contains
 
+   pure function ocean_remap_nwork(ncol) result(nwork)
+      !! Workers of the column remap kernels for `ncol` columns: an even split
+      !! under `REMAP_NWORK_CAP` (`rdb_array_utils :: ws_balanced_nwork`).
+      integer, intent(in) :: ncol
+      integer :: nwork
+
+      nwork = ws_balanced_nwork(ncol, REMAP_NWORK_CAP)
+   end function ocean_remap_nwork
+
    subroutine ocean_vcoord_init(this, grid, nz_ml)
       !! Allocate every per-column array the slot owns: `dsig`,
       !! `z_ref_global`, `target_h`, `z_ref`.  All sized once at init —
@@ -534,7 +550,7 @@ contains
       allocate (this%remap_q_r(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       allocate (this%remap_q_6(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       ! Column-remap workspace, sized for the larger face set (nx+1 or ny+1 faces).
-      this%remap_nwork = ws_default_nwork((grid%nx_total + 1)*(grid%ny_total + 1))
+      this%remap_nwork = ocean_remap_nwork((grid%nx_total + 1)*(grid%ny_total + 1))
       allocate (this%remap_ws(WS_LANES, nz_local + 1, REMAP_WS_NSLOT, &
                               this%remap_nwork/WS_LANES + 1), source=0.0_wp)
       this%is_init = .true.
