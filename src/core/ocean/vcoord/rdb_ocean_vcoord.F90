@@ -6,19 +6,36 @@ module rdb_ocean_vcoord
    !! tracer and EOS state. Lagrangian coordinates retain the current
    !! layer thicknesses, while other targets are built from geometry,
    !! bathymetry, and free-surface state as required by the family.
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
+                            VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, VCOORD_ZSTAR_FULL, &
+                            VCOORD_ZSTAR_SIGMA, VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM
+#else
    use rdb_constants, only: wp, REMAP_PPM, H_VANISHED, WS_LANES, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
                             VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
                             VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM
+#endif
    use rdb_grid, only: hgrid_t
    use rdb_vcoord, only: STRETCH_UNIFORM, STRETCH_LOG, parse_vcoord_type
    use rdb_eos, only: eos_t, eos_density_point
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+#ifndef LFORTRAN_PASSING
    use rdb_remap_column, only: REMAP_NSLOT
+#endif
    use rdb_array_utils, only: ws_balanced_nwork
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: REMAP_NSLOT = 17
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_remap_column :: REMAP_NSLOT`.
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: ocean_vcoord_t

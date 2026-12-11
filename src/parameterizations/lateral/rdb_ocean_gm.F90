@@ -109,7 +109,11 @@ module rdb_ocean_gm
    !!
    !! Refs: Gent & McWilliams (1990); Gent et al. (1995); Griffies (1998);
    !! Ferrari, Griffies, Nurser & Vallis (2010), Ocean Modelling 32, 143-156.
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH
+#else
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH, WS_LANES
+#endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -120,6 +124,12 @@ module rdb_ocean_gm
    use rdb_mem_report, only: arr_bytes
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    ! ---- Face-column workspace (`ocean_gm_t%ws`) ----

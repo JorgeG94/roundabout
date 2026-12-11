@@ -53,7 +53,11 @@ module rdb_ocean_bbl_mixing
    !!
    !! Default off (`enable = .false.`): no state is allocated and the
    !! pipeline is bit-identical.
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS
+#else
    use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS, WS_LANES
+#endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -63,6 +67,12 @@ module rdb_ocean_bbl_mixing
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: ocean_bbl_mixing_t

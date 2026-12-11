@@ -27,7 +27,11 @@ module rdb_ocean_wave_speed
    !!
    !! Diagnostic, default off (`[ocean.wavespeed] enable=false`) ⇒
    !! kernel never called, bit-identical.
+#ifdef LFORTRAN_PASSING
+   use rdb_constants, only: wp, GRAVITY
+#else
    use rdb_constants, only: wp, GRAVITY, WS_LANES
+#endif
    use rdb_grid, only: hgrid_t
    use rdb_remap_column, only: remap_column_plm_l
    use rdb_array_utils, only: ws_balanced_nwork
@@ -36,6 +40,12 @@ module rdb_ocean_wave_speed
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_mem_report, only: arr_bytes
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: ocean_wave_speed_t
