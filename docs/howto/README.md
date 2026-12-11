@@ -106,9 +106,10 @@ detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and the "Gotchas" section
   the device on entry/exit and bridges device inputs with implicit memcpys. Two
   sanctioned patterns: module-level allocatable + lazy `*_workspace_ensure` +
   `*_cleanup`, or a field on the slot mapped once in `enter_data`. Per-column
-  scratch uses fixed-size `NZ_STACK_MAX` stack arrays (a `local()` clause requires
-  fixed size; a dummy-sized automatic array crashes with
-  `CUDA_ERROR_ILLEGAL_ADDRESS`).
+  scratch goes in a warp-blocked workspace field (`rdb_constants :: WS_LANES`,
+  the `rdb_ocean_kappa_shear` pattern; follows the runtime nz), or, in older
+  kernels, fixed-size `NZ_STACK_MAX` stack arrays (a dummy-sized automatic array
+  crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`).
 - **A loop-invariant `select case` goes *inside* one `do concurrent`, not split
   into one loop per case.** Splitting roughly doubles GPU launches (~1.8× slower);
   a uniform branch inside one loop is ~free.
