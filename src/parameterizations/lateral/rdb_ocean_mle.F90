@@ -53,11 +53,7 @@ module rdb_ocean_mle
    !!
    !! References: Fox-Kemper, Ferrari & Hallberg (2008); Fox-Kemper et al.
    !! (2011).
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, GRAVITY, H_VANISHED
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -69,13 +65,6 @@ module rdb_ocean_mle
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_mle_t
    public :: mle_compute_transports
@@ -315,7 +304,6 @@ contains
    end function mle_bodner_timescale
 
    pure subroutine mle_layer_weights(h_face, nz, h_vel, a)
-      !$acc routine seq
       !! Per-layer transport weights a(k) = mu(sigma_top) - mu(sigma_bot),
       !! walking surface (k=nz) -> bed (k=1).  `sum_k a(k) = mu(0)-mu(-1) = 0`
       !! (closed cell => conservation).  Layers below the ML base get
@@ -324,23 +312,42 @@ contains
       !! `h_vel` is clamped to the column total inside the caller so the
       !! sigma walk reaches exactly -1 over the actual depth (guards the
       !! mld > column-depth case; mu(-1)=0 keeps sum a(k)=0 regardless).
+      !!
+      !! Plain-column entry of `mle_layer_weights_l` (`ld = 1`).
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_face(nz)   ! k=1 bed .. k=nz surface
       real(wp), intent(in) :: h_vel
       real(wp), intent(out) :: a(nz)       ! k=1 bed .. k=nz surface
+      integer :: k
+      do k = 1, nz
+         a(k) = h_face(k)
+      end do
+      call mle_layer_weights_l(1, nz, h_vel, a)
+   end subroutine mle_layer_weights
+
+   pure subroutine mle_layer_weights_l(ld, nz, h_vel, ha)
+      !$acc routine seq
+      !! `mle_layer_weights` IN PLACE on a column of layer stride `ld`: `ha` holds the face
+      !! thicknesses on entry and the weights on exit (each layer's thickness is read before its
+      !! weight overwrites it).  `ld = (nx+1)*ny` / `nx*(ny+1)` walks a face column of
+      !! `uhml` / `vhml` from its `(i,j,1)` element.
+      integer, intent(in) :: ld
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: h_vel
+      real(wp), intent(inout) :: ha((nz - 1)*ld + 1)
       integer :: k
       real(wp) :: ih_tot, sigma_top, sigma_bot, mu_top, mu_bot
       ih_tot = 1.0_wp/(h_vel + H_NEGLECT)
       sigma_top = 0.0_wp                   ! sigma=0 at surface (above k=nz)
       ! Walk surface -> bed.
       do k = nz, 1, -1
-         sigma_bot = sigma_top - h_face(k)*ih_tot   ! more negative going down
+         sigma_bot = sigma_top - ha((k - 1)*ld + 1)*ih_tot   ! more negative going down
          mu_top = mle_mu_shape(sigma_top)
          mu_bot = mle_mu_shape(sigma_bot)
-         a(k) = mu_top - mu_bot
+         ha((k - 1)*ld + 1) = mu_top - mu_bot
          sigma_top = sigma_bot
       end do
-   end subroutine mle_layer_weights
+   end subroutine mle_layer_weights_l
 
    ! =================================================================
    ! Compute kernel
@@ -384,7 +391,6 @@ contains
       logical :: use_open
       real(wp) :: h_remain, w, htot, rho_int
       real(wp) :: db, h_vel, f_abs, ustar, ts, uDml, vDml, i4dt, h_av, h_open
-      real(wp) :: a_stack(NZ_STACK_MAX), hf_stack(NZ_STACK_MAX)
       real(wp) :: a_fac, b_fac, mld_inst, mld_use, dt_flt
 
       if (.not. this%is_init) return
@@ -522,7 +528,7 @@ contains
          end do
       end if
       do concurrent(j=1:ny, i=2:nx) &
-         local(k, db, h_vel, f_abs, ustar, ts, uDml, h_av, h_open, a_stack, hf_stack)
+         local(k, db, h_vel, f_abs, ustar, ts, uDml, h_av, h_open)
          db = this%b_ml(i, j) - this%b_ml(i - 1, j)        ! b_E - b_W
          h_vel = 0.5_wp*(this%htot_ml(i - 1, j) + this%htot_ml(i, j))
          if (use_open) then
@@ -530,13 +536,12 @@ contains
             ! cell no deeper than the open column so sigma reaches -1.
             h_open = 0.0_wp
             do k = 1, nz
-               hf_stack(k) = this%uhml(i, j, k)
-               h_open = h_open + hf_stack(k)
+               h_open = h_open + this%uhml(i, j, k)
             end do
             h_vel = min(h_vel, h_open)
          else
             do k = 1, nz
-               hf_stack(k) = 0.5_wp*(ms%h_layer(i - 1, j, k) + ms%h_layer(i, j, k))
+               this%uhml(i, j, k) = 0.5_wp*(ms%h_layer(i - 1, j, k) + ms%h_layer(i, j, k))
             end do
          end if
          f_abs = abs(0.5_wp*(epbl%f_centre(i - 1, j) + epbl%f_centre(i, j)))
@@ -554,34 +559,38 @@ contains
          ! db/dx, so dy_cu*idxCu = dyCu/dxCu is the transport aspect ratio (FK streamfunction * face
          ! width).
          uDml = ts*metrics%dy_cu(i, j)*metrics%idxCu(i, j)*db*h_vel*h_vel
-         call mle_layer_weights(hf_stack, nz, h_vel, a_stack)
+         ! The face thicknesses staged in `uhml` become the weights a(k), in place.
+         call mle_layer_weights_l((nx + 1)*ny, nz, h_vel, this%uhml(i, j, 1))
          ! Per-layer availability cap (MOM6).  Donor is the WEST cell (i-1)
          ! for positive transport a(k)*uDml > 0, the EAST cell (i) for
          ! negative.  Shrinking the scalar uDml preserves sum_k a(k)=0.
          if (do_limit) then
             do k = 1, nz
-               if (a_stack(k)*uDml > 0.0_wp) then
+               if (this%uhml(i, j, k)*uDml > 0.0_wp) then
                   h_av = max(i4dt*metrics%areaT(i - 1, j)* &
                              (ms%h_layer(i - 1, j, k) - MLE_H_AVAIL_MIN), 0.0_wp)
-                  if (a_stack(k)*uDml > h_av) uDml = h_av/a_stack(k)
-               else if (a_stack(k)*uDml < 0.0_wp) then
+                  if (this%uhml(i, j, k)*uDml > h_av) uDml = h_av/this%uhml(i, j, k)
+               else if (this%uhml(i, j, k)*uDml < 0.0_wp) then
                   h_av = max(i4dt*metrics%areaT(i, j)* &
                              (ms%h_layer(i, j, k) - MLE_H_AVAIL_MIN), 0.0_wp)
-                  if (-a_stack(k)*uDml > h_av) uDml = -h_av/a_stack(k)
+                  if (-this%uhml(i, j, k)*uDml > h_av) uDml = -h_av/this%uhml(i, j, k)
                end if
             end do
          end if
          do k = 1, nz
-            this%uhml(i, j, k) = a_stack(k)*uDml
+            this%uhml(i, j, k) = this%uhml(i, j, k)*uDml
          end do
-         if (use_open) then
-            ! Exactly zero off the open set (a(k) = 0 there already; this
-            ! also holds should uDml ever be non-finite).
-            do k = 1, nz
-               if (.not. (hf_stack(k) > 0.0_wp)) this%uhml(i, j, k) = 0.0_wp
-            end do
-         end if
       end do
+      ! Exactly zero off the open set (a(k) = 0 there already; this also holds should uDml ever be
+      ! non-finite).  Its own host-gated kernel, like the staging one: `open_u` is the `(1,1,1)`
+      ! placeholder with the knob off and must not appear in the transport kernel.
+      if (use_open) then
+         do concurrent(k=1:nz, j=1:ny, i=2:nx)
+            if (.not. (metrics%open_u(i, j, k) > 0.5_wp .and. &
+                       rdb_vl_is_live(ms%h_layer(i - 1, j, k)) .and. &
+                       rdb_vl_is_live(ms%h_layer(i, j, k)))) this%uhml(i, j, k) = 0.0_wp
+         end do
+      end if
 
       ! ---- 2+3. v-face transports.  Mirror; wall faces j=1, j=ny+1 = 0.
       do concurrent(k=1:nz, i=1:nx)
@@ -601,19 +610,18 @@ contains
          end do
       end if
       do concurrent(j=2:ny, i=1:nx) &
-         local(k, db, h_vel, f_abs, ustar, ts, vDml, h_av, h_open, a_stack, hf_stack)
+         local(k, db, h_vel, f_abs, ustar, ts, vDml, h_av, h_open)
          db = this%b_ml(i, j) - this%b_ml(i, j - 1)        ! b_N - b_S
          h_vel = 0.5_wp*(this%htot_ml(i, j - 1) + this%htot_ml(i, j))
          if (use_open) then
             h_open = 0.0_wp
             do k = 1, nz
-               hf_stack(k) = this%vhml(i, j, k)
-               h_open = h_open + hf_stack(k)
+               h_open = h_open + this%vhml(i, j, k)
             end do
             h_vel = min(h_vel, h_open)
          else
             do k = 1, nz
-               hf_stack(k) = 0.5_wp*(ms%h_layer(i, j - 1, k) + ms%h_layer(i, j, k))
+               this%vhml(i, j, k) = 0.5_wp*(ms%h_layer(i, j - 1, k) + ms%h_layer(i, j, k))
             end do
          end if
          f_abs = abs(0.5_wp*(epbl%f_centre(i, j - 1) + epbl%f_centre(i, j)))
@@ -630,31 +638,37 @@ contains
          ! idyCv = 1/dyCv turns the raw db = b_N - b_S into db/dy; the
          ! dx_cv*idyCv = dxCv/dyCv aspect ratio mirrors the u-face above.
          vDml = ts*metrics%dx_cv(i, j)*metrics%idyCv(i, j)*db*h_vel*h_vel
-         call mle_layer_weights(hf_stack, nz, h_vel, a_stack)
+         ! The face thicknesses staged in `vhml` become the weights a(k), in place.
+         call mle_layer_weights_l(nx*(ny + 1), nz, h_vel, this%vhml(i, j, 1))
          ! Per-layer availability cap.  Donor is the SOUTH cell (i,j-1) for
          ! positive transport, the NORTH cell (i,j) for negative.
          if (do_limit) then
             do k = 1, nz
-               if (a_stack(k)*vDml > 0.0_wp) then
+               if (this%vhml(i, j, k)*vDml > 0.0_wp) then
                   h_av = max(i4dt*metrics%areaT(i, j - 1)* &
                              (ms%h_layer(i, j - 1, k) - MLE_H_AVAIL_MIN), 0.0_wp)
-                  if (a_stack(k)*vDml > h_av) vDml = h_av/a_stack(k)
-               else if (a_stack(k)*vDml < 0.0_wp) then
+                  if (this%vhml(i, j, k)*vDml > h_av) vDml = h_av/this%vhml(i, j, k)
+               else if (this%vhml(i, j, k)*vDml < 0.0_wp) then
                   h_av = max(i4dt*metrics%areaT(i, j)* &
                              (ms%h_layer(i, j, k) - MLE_H_AVAIL_MIN), 0.0_wp)
-                  if (-a_stack(k)*vDml > h_av) vDml = -h_av/a_stack(k)
+                  if (-this%vhml(i, j, k)*vDml > h_av) vDml = -h_av/this%vhml(i, j, k)
                end if
             end do
          end if
          do k = 1, nz
-            this%vhml(i, j, k) = a_stack(k)*vDml
+            this%vhml(i, j, k) = this%vhml(i, j, k)*vDml
          end do
-         if (use_open) then
-            do k = 1, nz
-               if (.not. (hf_stack(k) > 0.0_wp)) this%vhml(i, j, k) = 0.0_wp
-            end do
-         end if
       end do
+      ! Exactly zero off the open set (a(k) = 0 there already; this also holds should vDml ever be
+      ! non-finite).  Its own host-gated kernel, like the staging one: `open_v` is the `(1,1,1)`
+      ! placeholder with the knob off and must not appear in the transport kernel.
+      if (use_open) then
+         do concurrent(k=1:nz, j=2:ny, i=1:nx)
+            if (.not. (metrics%open_v(i, j, k) > 0.5_wp .and. &
+                       rdb_vl_is_live(ms%h_layer(i, j - 1, k)) .and. &
+                       rdb_vl_is_live(ms%h_layer(i, j, k)))) this%vhml(i, j, k) = 0.0_wp
+         end do
+      end if
 
       ! ---- Physical closed-wall face mask -------
       ! No MLE transport may cross a closed (land) boundary.  Array-edge zeroing above misses the

@@ -100,12 +100,12 @@ module rdb_constants
 #endif
    integer, parameter :: NZ_STACK_MAX = RDB_NZ_STACK_MAX
       !! Maximum vertical layers for per-column stack workspace inside `do concurrent`.
-      !! Stack arrays in the BBL-mixing, tidal-mixing, vdiff-BBL and MLE kernels, and
+      !! Stack arrays in the BBL-mixing, tidal-mixing and vdiff-BBL kernels, and
       !! the scratch of the plain 1-D `rdb_remap_column` / Redi column entry points, are
       !! dimensioned by this constant so the compiler can emit fixed-size thread-local storage on
       !! GPU.  The ALE remap kernels (`rdb_ocean_remap`), the RHO / HYCOM density target,
-      !! kappa-shear, Redi, GM, the min-thickness borrow, the wave speed, the diagnostic remaps and
-      !! the slopes' vertical fill no longer use it (see `WS_LANES`).
+      !! kappa-shear, Redi, GM, the min-thickness borrow, the wave speed, the diagnostic remaps,
+      !! the MLE and the slopes' vertical fill no longer use it (see `WS_LANES`).
       !!
       !! **The requirement is `NZ_STACK_MAX >= nz + 1`** (see `nz_stack_required`), enforced
       !! fail-loud by `validate_config`. It is kept small because the driver reserves CUDA

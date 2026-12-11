@@ -56,7 +56,8 @@ contains
                   new_unittest("fk_t14_metric_aspect", test_t14_metric_aspect), &
                   new_unittest("bodner_arrest_by_wind", test_bodner_arrest_wind), &
                   new_unittest("bodner_convective_arrest", test_bodner_convective), &
-                  new_unittest("bodner_cr_zero_inert", test_bodner_cr_zero) &
+                  new_unittest("bodner_cr_zero_inert", test_bodner_cr_zero), &
+                  new_unittest("fk_deep_column_weights", test_deep_column) &
                   ]
    end subroutine collect_ocean_foxkemper_tests
 
@@ -719,6 +720,93 @@ contains
       call destroy_cartesian_metrics(metrics)
       if (allocated(hTr0)) deallocate (hTr0)
    end subroutine test_t7_injection_seam
+
+   subroutine test_deep_column(error)
+      !! 150 uneven layers, the MLD 40 % down, a density front in x: every
+      !! interior x-face transport sums to zero over the column, has the
+      !! shape of `mle_layer_weights` on the same face thicknesses, and is
+      !! exactly zero below the mixed layer.  No compile-time bound on nz.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 150, NX_PHYS = 5, NY_PHYS = 3
+      real(wp), parameter :: DX = 1.0e4_wp
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_epbl_t) :: epbl
+      type(ocean_surface_stress_t) :: ss
+      type(ocean_mle_t) :: mle
+      real(wp) :: hf(NZ), a(NZ), col(NZ), htot, depth, scl, worst_sum, worst_shape, below
+      integer :: i, j, k, nx, ny, kref
+      checks: block
+         call grid%init(NX_PHYS, NY_PHYS, NGHOST, DX, DX)
+         call make_cartesian_metrics(metrics, grid)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call epbl%init(grid, nz_ml=NZ)
+         call ss%init(grid)
+         call mle%init(grid, nz_ml=NZ)
+         mle%enable = .true.
+         mle%ce = CE
+         mle%f_floor = F_FLOOR
+         do k = 1, NZ
+            do j = 1, ny
+               do i = 1, nx
+                  ms%h_layer(i, j, k) = 2.0_wp + real(mod(3*k + i + j, 7), wp)
+                  ms%rho_layer(i, j, k) = 1027.0_wp - 0.1_wp*real(i, wp) - 0.001_wp*real(k, wp)
+               end do
+            end do
+         end do
+         htot = sum(ms%h_layer(3, 2, :))
+         epbl%rho0 = RHO0
+         epbl%mld = 0.4_wp*htot
+         epbl%f_centre = 1.0e-4_wp
+         !$acc enter data copyin(ms, epbl, ss, mle)
+         call ms%enter_data()
+         call epbl%enter_data()
+         call ss%enter_data()
+         call mle%enter_data()
+         call mle_compute_transports(grid, metrics, mle, ms, epbl, ss=ss)
+         !$acc update self(mle%uhml)
+         call mle%exit_data()
+         call ss%exit_data()
+         call epbl%exit_data()
+         call ms%exit_data()
+         !$acc exit data delete(ms, epbl, ss, mle)
+         worst_sum = 0.0_wp
+         worst_shape = 0.0_wp
+         below = 0.0_wp
+         do j = 1, ny
+            do i = 2, nx
+               col = mle%uhml(i, j, :)
+               scl = maxval(abs(col))
+               call check(error, scl > 0.0_wp, "deep: the front must drive a transport")
+               if (allocated(error)) exit checks
+               worst_sum = max(worst_sum, abs(sum(col))/scl)
+               hf = 0.5_wp*(ms%h_layer(i - 1, j, :) + ms%h_layer(i, j, :))
+               call mle_layer_weights(hf, NZ, 0.5_wp*(epbl%mld(i - 1, j) + epbl%mld(i, j)), a)
+               kref = maxloc(abs(a), 1)
+               worst_shape = max(worst_shape, maxval(abs(col/col(kref) - a/a(kref))))
+               depth = 0.0_wp
+               do k = NZ, 1, -1
+                  if (depth >= epbl%mld(i, j) + 1.0_wp) below = max(below, abs(col(k)))
+                  depth = depth + hf(k)
+               end do
+            end do
+         end do
+         call check(error, worst_sum <= 1.0e-12_wp, "deep: each face column must carry no net transport")
+         if (allocated(error)) exit checks
+         call check(error, worst_shape <= 1.0e-10_wp, "deep: the transport must have the layer-weight shape")
+         if (allocated(error)) exit checks
+         call check(error, below == 0.0_wp, "deep: no transport below the mixed layer")
+      end block checks
+      call mle%destroy()
+      call ss%destroy()
+      call epbl%destroy()
+      call ms%destroy()
+      call destroy_cartesian_metrics(metrics)
+   end subroutine test_deep_column
 
    ! -----------------------------------------------------------------
    ! T8 — mle_fold_active gate: .false. suppresses fold to no-mle identity
