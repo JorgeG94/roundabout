@@ -23,7 +23,7 @@ module rdb_ice_basal_flux
    !! (registry deref on host).  The sample seam is reused by the column driver
    !! (rdb_ice_thermo_driver): one SST/SSS/T_f sample serves both fb and the column's ocean-side
    !! inputs, so they share one one-step-lagged snapshot.
-   use rdb_constants, only: H_DIV_EPS, wp, RHO_WATER, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: H_DIV_EPS, wp, RHO_WATER, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_freezing_point, TS_CONS_ABS

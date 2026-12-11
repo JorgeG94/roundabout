@@ -140,18 +140,6 @@ if(RDB_LFORTRAN_PASSING)
   add_compile_definitions(LFORTRAN_PASSING)
 endif()
 
-# NZ_STACK_MAX in rdb_constants: the per-column fixed-size stack workspace bound
-# inside do-concurrent kernels. Must stay >= nz + 1 (`validate_config` refuses
-# the run fail-loud otherwise). NOT 2*nz+2 — the Redi neutral-surface locals are
-# declared 2*NZ_STACK_MAX+2 and scale with this. 128 covers the largest shipped
-# case (nz=90) and test (nz=100).
-set(RDB_NZ_STACK_MAX
-    "128"
-    CACHE
-      STRING
-      "Max vertical layers for per-column stack workspace (lower for AMD/flang if the device link hits stack-frame limits)"
-)
-
 # Default build type
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE

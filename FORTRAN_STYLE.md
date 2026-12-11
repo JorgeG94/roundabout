@@ -731,15 +731,16 @@ end do
   `fort2` with no diagnostic, depending on file and module name length. Pass
   scalars instead; `intent(in)` bundles are fine.
 
-- **Device stack size.** Per-thread column arrays in a `do concurrent` must
-  have a compile-time size (a runtime-sized automatic array becomes a per-thread
-  device `malloc` and crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`), so the older
-  kernels size them with `NZ_STACK_MAX` (`rdb_constants`, set by the
-  `RDB_NZ_STACK_MAX` CMake option) and `validate_config` refuses a larger `nz`.
-  That cap costs device MEMORY, not time: CUDA reserves the largest launched
-  frame x 2048 threads x every SM (kappa-shear's 75 KB frame alone held ~7 GB
-  on a V100 at 128). For new column scratch use the warp-blocked workspace
-  instead (`rdb_constants :: WS_LANES`; worked examples
+- **Device stack size.** A per-thread column array in a `do concurrent` would
+  need a compile-time size (a runtime-sized automatic array becomes a per-thread
+  device `malloc` and crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`), and a
+  compile-time size caps `nz` and costs device MEMORY: CUDA reserves the
+  largest launched frame x 2048 threads x every SM (kappa-shear's old 75 KB
+  frame alone held ~7 GB on a V100 at 128 layers). No kernel keeps one: column
+  scratch goes in a 3-D field the kernel may overwrite (an in-place strided
+  core, `x((nz-1)*ld+1)` indexed `x((k-1)*ld+1)`, `rdb_ocean_gm`), is
+  recomputed where it is read (`rdb_ocean_vdiff` `bbl_faces_impl`), or uses
+  the warp-blocked workspace (`rdb_constants :: WS_LANES`; worked examples
   `rdb_ocean_kappa_shear`, the ALE remap kernels in `rdb_ocean_remap` and
   `rdb_ocean_redi`): `nwork` persistent workers, one device array
   `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES)` mapped in `enter_data`, helper
@@ -855,7 +856,7 @@ consumer's `contains` section:
 
 ```fortran
 module rdb_something
-   use rdb_constants, only: wp, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, H_VANISHED
    implicit none
    private
    public :: something_public
@@ -930,10 +931,9 @@ off**. Code has to compile on all of them.
   test cases, and their registration in `tests/tester.F90` and
   `tests/CMakeLists.txt`. A test that needs NetCDF as a whole goes in
   `NETCDF_REQUIRED_TESTS`.
-- **LFortran:** a new importer of `NZ_STACK_MAX` or `WS_LANES` used as a
-  dummy bound needs the module-local
-  `#ifdef LFORTRAN_PASSING` parameter its siblings carry, and the file count
-  in `.github/workflows/portability.yml` follows.
+- **LFortran:** a new importer of `WS_LANES` used as a dummy bound needs the
+  module-local `#ifdef LFORTRAN_PASSING` parameter `rdb_ocean_remap` and
+  `rdb_ocean_kappa_shear` carry.
 - Declaration order, `use, intrinsic` and the deferred-length character
   assignment above are portability rules too: each one is a compiler that
   accepted the code silently while another rejected or miscompiled it.

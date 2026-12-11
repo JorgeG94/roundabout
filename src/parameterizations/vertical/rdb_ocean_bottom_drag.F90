@@ -13,7 +13,7 @@
 !! `u_face_x_layer` / `v_face_y_layer`, the additive-tendency pattern of Coriolis, PGF and
 !! hvisc.
 module rdb_ocean_bottom_drag
-   use rdb_constants, only: wp, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t

@@ -19,11 +19,7 @@ module rdb_ocean_meke
    !!
    !! References: Jansen, Adcroft, Hallberg & Held (2015); Eden & Greatbatch
    !! (2008); Marshall, Maddison & Berloff (2012).
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_VANISHED, H_DIV_EPS, GRAVITY
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -35,13 +31,6 @@ module rdb_ocean_meke
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_meke_t
    public :: meke_step
@@ -252,10 +241,6 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
       if (nz < 1) nz = 1
-      if (nz > NZ_STACK_MAX) then
-         error stop "ocean_meke_init: nz_ml exceeds NZ_STACK_MAX "// &
-            "(raise NZ_STACK_MAX in rdb_constants)"
-      end if
       this%nx_total = nx
       this%ny_total = ny
       this%nz_ml = nz

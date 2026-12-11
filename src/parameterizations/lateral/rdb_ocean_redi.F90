@@ -51,11 +51,7 @@
 !! (`> H_VANISHED`).  Knob OFF => `kb = 1`, `kt = nz` on every face, the window IS the column
 !! and the arithmetic is the full-column form => byte-identical.
 module rdb_ocean_redi
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
-#endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -74,13 +70,6 @@ module rdb_ocean_redi
    use pic_logger, only: logger => global_logger
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    integer, parameter :: REDI_N_ITT_WARN = 100
       !! A Redi step that needs more than this many diffusive-CFL passes logs
@@ -102,7 +91,7 @@ module rdb_ocean_redi
    ! The coefficient and flux kernels run `nwork` persistent workers over their faces / cells;
    ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
    ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants ::
-   ! WS_LANES`), so the scratch follows the run's `nz` instead of a compile-time `NZ_STACK_MAX`.
+   ! WS_LANES`), so the scratch follows the run's `nz`.
    ! The SLOT index runs inside the layer index: column `S` of a lane is `ws(lane, S, k, blk)`,
    ! read through a dummy `x(REDI_LD, nz+1)` as `x(1, k)`, so every slot of a lane sits at a
    ! compile-time offset from one base and the column stride `REDI_LD` is a constant too (the
@@ -357,15 +346,15 @@ contains
    !> PPM continuous edge reconstruction of a layer scalar to interfaces
    !! (MOM6 `interface_scalar` with i_method=2).  `edge(1)`=surface,
    !! `edge(nk+1)`=bed in the MOM6 top-down sense (see module header on the
-   !! indexing convention).  1-D entry point of `redi_interface_scalar_l`.
+   !! indexing convention).  1-D HOST entry point of `redi_interface_scalar_l` (a kernel calls
+   !! the core on a workspace lane).
    pure subroutine redi_interface_scalar(nk, h, tr, edge, h_neglect)
-      !$acc routine seq
       integer, intent(in) :: nk
       real(wp), intent(in) :: h(nk)        !! layer thicknesses
       real(wp), intent(in) :: tr(nk)       !! layer scalar (e.g. T)
       real(wp), intent(out) :: edge(nk + 1)  !! interface scalar
       real(wp), intent(in), optional :: h_neglect  !! negligible thickness (default 1e-30)
-      real(wp) :: diff(NZ_STACK_MAX)  !! fixed-size device stack (dummy-sized automatic crashes on -stdpar=gpu)
+      real(wp) :: diff(nk)  !! the limited PLM slopes
       real(wp) :: hn
 
       hn = REDI_H_NEGLECT

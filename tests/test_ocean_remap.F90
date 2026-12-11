@@ -46,6 +46,7 @@ contains
                   new_unittest("zstar_full_tracer_conservation", test_zstar_full_tracer_conservation), &
                   new_unittest("uniform_tracer_stays_uniform", test_uniform_stays_uniform), &
                   new_unittest("column_helper_matches_analytic", test_column_helper_analytic), &
+                  new_unittest("column_helper_deep_column", test_column_helper_deep), &
                   new_unittest("faces_uniform_velocity_preserved", test_faces_uniform_u), &
                   new_unittest("faces_momentum_conserved_per_face", test_faces_momentum), &
                   new_unittest("step_remaps_centres_and_faces", test_step_full), &
@@ -425,6 +426,35 @@ contains
       call check(error, k_top < 4.0_wp, &
                  "column helper: expanded surface should pull in less-concentrated mass")
    end subroutine test_column_helper_analytic
+
+   subroutine test_column_helper_deep(error)
+      !! 300 layers (no compile-time bound on nz), three bed fillers: the
+      !! single-column helper conserves the column content and keeps every
+      !! live target inside the source range.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 300
+      real(wp) :: h_old(NZ), h_new(NZ), c_in(NZ), c(NZ)
+      real(wp) :: total_old, total_new
+      integer :: k
+
+      do k = 1, NZ
+         h_old(k) = 2.0_wp + real(mod(5*k, 7), wp)*0.5_wp
+         c_in(k) = 3.0_wp + 0.01_wp*real(k, wp) + 0.2_wp*real(mod(k*k, 5), wp)
+      end do
+      h_old(1:3) = 1.0e-6_wp
+      h_new = sum(h_old)/real(NZ, wp)
+      h_new(NZ) = sum(h_old) - sum(h_new(1:NZ - 1))
+      c = c_in
+      call ocean_remap_tracer_column(NZ, h_old, h_new, c, REMAP_PPM)
+      total_old = sum(h_old*c_in)
+      total_new = sum(h_new*c)
+      call check(error, abs(total_new - total_old) <= 1.0e-12_wp*abs(total_old), &
+                 "deep column helper: total tracer content must be conserved")
+      if (allocated(error)) return
+      call check(error, minval(c) >= minval(c_in(4:NZ)) - 1.0e-12_wp .and. &
+                 maxval(c) <= maxval(c_in(4:NZ)) + 1.0e-12_wp, &
+                 "deep column helper: targets must stay inside the live source range")
+   end subroutine test_column_helper_deep
 
    ! --------- Face-velocity remap (Layer 3b) ---------
 
@@ -1087,7 +1117,7 @@ contains
    end subroutine test_step_nwork_invariance
 
    subroutine test_step_deep_column(error)
-      !! A column deeper than the old compile-time cap (`NZ_STACK_MAX`, the
+      !! A column deeper than the old 128-layer compile-time cap (the
       !! per-thread column arrays the remap kernels used to hold): the
       !! workspace follows the run's `nz`, so a 200-layer column remaps through
       !! the reference tracer kernel and both face kernels, conserving each

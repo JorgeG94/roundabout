@@ -53,6 +53,7 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("redi_interface_scalar_ppm", test_interface_scalar), &
+                  new_unittest("redi_interface_scalar_deep_column", test_interface_scalar_deep), &
                   new_unittest("redi_interpolate_position", test_interpolate_position), &
                   new_unittest("redi_positions_identical", test_positions_identical), &
                   new_unittest("redi_positions_cooler", test_positions_cooler), &
@@ -169,6 +170,31 @@ contains
       call check(error, maxval(abs(edge - expect)) < TOL, &
                  "PPM interface scalar reconstruction mismatch")
    end subroutine test_interface_scalar
+
+   subroutine test_interface_scalar_deep(error)
+      !! 300 layers (no compile-time bound on nz): a linear profile on uniform
+      !! layers is reconstructed exactly at every interface whose stencil is
+      !! complete (`3..nk-1`); the outer two edges take the end layers' values
+      !! (zero boundary slope), as in the 4-layer case above.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NK = 300
+      real(wp) :: h(NK), tr(NK), edge(NK + 1), expect(NK + 1)
+      integer :: k
+
+      h = 10.0_wp
+      do k = 1, NK
+         tr(k) = 30.0_wp - 0.05_wp*real(k, wp)
+      end do
+      do k = 1, NK + 1
+         expect(k) = 30.0_wp - 0.05_wp*(real(k, wp) - 0.5_wp)
+      end do
+      call redi_interface_scalar(NK, h, tr, edge)
+      call check(error, maxval(abs(edge(3:NK - 1) - expect(3:NK - 1))) < 1.0e-10_wp, &
+                 "deep: PPM interface scalar must be exact for a linear profile")
+      if (allocated(error)) return
+      call check(error, edge(1) == tr(1) .and. edge(NK + 1) == tr(NK), &
+                 "deep: the outer edges must take the end layers' values")
+   end subroutine test_interface_scalar_deep
 
    ! --------------------------------------------------------------------------
    ! MOM6 lines ~2662-2682 (test_ifndp(v, dRhoNeg, Pneg, dRhoPos, Ppos, Ptrue)):
@@ -1214,10 +1240,10 @@ contains
    end subroutine test_nwork_invariance
 
    ! --------------------------------------------------------------------------
-   ! A column deeper than the compile-time `NZ_STACK_MAX` (128): the kernels'
+   ! A column deeper than the old 128-layer compile-time cap: the kernels'
    ! scratch is the runtime-sized workspace, so `nz = 200` runs, conserves
    ! both tracers in the closed basin and moves S down its cross-isopycnal
-   ! gradient.  (Before the workspace, `init` refused any `nz + 1 > NZ_STACK_MAX`.)
+   ! gradient.  (Before the workspace, `init` refused any `nz + 1 > 128`.)
    ! --------------------------------------------------------------------------
    subroutine test_deep_column(error)
       type(error_type), allocatable, intent(out) :: error
