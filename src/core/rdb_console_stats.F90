@@ -3,7 +3,7 @@ module rdb_console_stats
    !! The shared print layout for the periodic conservation + stability
    !! console line, used by the ocean driver.  The driver computes the
    !! totals (area-weighted device reductions over the ocean state), then
-   !! hands the scalars here; this module owns the reference-snapshot latching, the
+   !! hands them here as a `console_snapshot_t`; this module owns the reference-snapshot latching, the
    !! relative-drift arithmetic, the exact line format, and the NaN / CFL
    !! panic guards.
    !!
@@ -28,6 +28,7 @@ module rdb_console_stats
 
    public :: console_stats_t
    public :: conservation_budget_t
+   public :: console_snapshot_t
    public :: console_stats_report
 
    real(wp), parameter :: CFL_PANIC_THRESHOLD = 0.9_wp
@@ -103,56 +104,44 @@ module rdb_console_stats
          !! misleading `out 0` for a quantity whose flux isn't tracked yet.
    end type conservation_budget_t
 
+   type :: console_snapshot_t
+      !! Globally reduced, derived console quantities for one report: everything the formatter
+      !! prints, with no reference to the model state that produced it.
+      real(wp) :: t = 0.0_wp
+         !! Simulation time (s).
+      integer :: step = 0
+      real(wp) :: total_mass = 0.0_wp, total_ke = 0.0_wp
+      real(wp) :: total_salt = 0.0_wp, total_heat = 0.0_wp
+      real(wp) :: mean_S = 0.0_wp, mean_T = 0.0_wp, mean_age = 0.0_wp, max_cfl = 0.0_wp
+      logical :: has_salt = .false., has_temp = .false., has_age = .false.
+      type(conservation_budget_t) :: budget
+         !! Closed-budget terms (see `conservation_budget_t`).
+      logical :: exact = .false.
+         !! `.true.` when `mass_efp`/`salt_efp`/`heat_efp` are meaningful (EFP path).
+      type(efp_t) :: mass_efp, salt_efp, heat_efp
+         !! Fixed-point re-decompositions of `total_mass`/`total_salt`/`total_heat`.
+      logical :: ice_on = .false.
+      real(wp) :: mean_ci = 0.0_wp, mean_hi = 0.0_wp
+         !! Ocean-area-mean ice concentration / thickness (m).
+      real(wp) :: ice_totals(3) = 0.0_wp
+         !! `[wet area, ice-covered area, ice volume]` (m2, m2, m3).
+   end type console_snapshot_t
+
 contains
 
-   subroutine console_stats_report(this, t, step, total_mass, total_ke, &
-                                   mean_S, mean_T, max_cfl, total_salt, total_heat, &
-                                   has_salt, has_temp, mean_age, has_age, budget, is_root, &
-                                   mass_efp, salt_efp, heat_efp)
-      !! Emit one MOM6-style console block from pre-computed totals.  The
-      !! caller has already area-weighted + reduced each scalar over its
-      !! own state; this routine only latches the t=0 reference (first
-      !! call), formats the lines, and runs the panic guards.  When a
-      !! `budget` with `active=.true.` is passed, the `Error` column becomes
-      !! the boundary-flux + surface-source-corrected residual (see
-      !! `conservation_budget_t`) and the outflux / source are shown.
+   subroutine console_stats_report(this, snap, is_root)
+      !! Emit one MOM6-style console block from a pre-computed snapshot.  The caller has
+      !! already area-weighted + reduced each scalar over its own state; this routine only
+      !! latches the t=0 reference (first call), formats the lines, and runs the panic guards.
+      !! With `snap%budget` active for a quantity, its `Error` column becomes the
+      !! boundary-flux + surface-source-corrected residual (see `conservation_budget_t`) and
+      !! the outflux / source are shown.  The sea-ice line is printed last, after the guards.
       type(console_stats_t), intent(inout) :: this
-      real(wp), intent(in) :: t
-         !! Simulation time (s); the compact line reports `Day = t/86400`.
-      integer, intent(in) :: step
-      real(wp), intent(in) :: total_mass
-      real(wp), intent(in) :: total_ke
-         !! Absolute kinetic energy (J); the compact "En" column reports
-         !! KE per unit mass (m²/s²), the detail block the absolute value.
-      real(wp), intent(in) :: mean_S, mean_T
-         !! Volume-mean salinity / temperature (compact-line columns).
-      real(wp), intent(in) :: max_cfl
-      real(wp), intent(in) :: total_salt, total_heat
-         !! Column-integrated salt / heat (drift-block totals).
-      logical, intent(in) :: has_salt, has_temp
-         !! Whether a salinity / temperature tracer is registered.
-      real(wp), intent(in) :: mean_age
-         !! Volume-mean ideal age (s); printed in days when `has_age`.
-      logical, intent(in) :: has_age
-      type(conservation_budget_t), intent(in), optional :: budget
-         !! Cumulative boundary outflux + surface source that close the
-         !! extensive budgets; absent / inactive ⇒ raw drift.
-      logical, intent(in), optional :: is_root
-         !! Multi-rank print gate: `.false.` on non-root ranks suppresses all
-         !! logger output while the collective panic `error stop` still fires
-         !! on every rank (so a multi-rank abort stays consistent).  The
-         !! caller must have globally reduced the scalars first.  Absent ⇒
-         !! `.true.` (single-rank, bit-identical).
-      type(efp_t), intent(in), optional :: mass_efp, salt_efp, heat_efp
-         !! Order-invariant EFP totals for the SAME quantities as
-         !! `total_mass`/`total_salt`/`total_heat` (already globally
-         !! combined by the caller via `halo_allreduce_efp_list`).  Absent
-         !! ⇒ `exact_sums` stays `.false.` and the drift lines use plain
-         !! double subtraction.
-         !! When present, latches `mass0_efp`/etc. on the first call and
-         !! makes `emit_drift_line` form its residual via `efp_real_diff`
-         !! against the EFP reference rather than `(total - ref)` in
-         !! double.
+      type(console_snapshot_t), intent(in) :: snap
+      logical, intent(in) :: is_root
+         !! Multi-rank print gate: `.false.` on non-root ranks suppresses all logger output
+         !! while the collective panic `error stop` still fires on every rank (so a multi-rank
+         !! abort stays consistent).  The snapshot must already be globally reduced.
 
       real(wp) :: day, en_per_mass
       real(wp) :: m_out, s_out, h_out, m_src, s_src, h_src
@@ -161,43 +150,31 @@ contains
       character(len=256) :: line
       character(len=32) :: cfl_tok
 
-      day = t/86400.0_wp
-      root = .true.
-      if (present(is_root)) root = is_root
+      day = snap%t/86400.0_wp
+      root = is_root
 
-      mass_on = .false.
-      salt_on = .false.
-      heat_on = .false.
-      m_out = 0.0_wp
-      s_out = 0.0_wp
-      h_out = 0.0_wp
-      m_src = 0.0_wp
-      s_src = 0.0_wp
-      h_src = 0.0_wp
-      if (present(budget)) then
-         mass_on = budget%mass_active
-         salt_on = budget%salt_active
-         heat_on = budget%heat_active
-         m_out = budget%mass_out
-         s_out = budget%salt_out
-         h_out = budget%heat_out
-         m_src = budget%mass_src
-         s_src = budget%salt_src
-         h_src = budget%heat_src
-      end if
+      mass_on = snap%budget%mass_active
+      salt_on = snap%budget%salt_active
+      heat_on = snap%budget%heat_active
+      m_out = snap%budget%mass_out
+      s_out = snap%budget%salt_out
+      h_out = snap%budget%heat_out
+      m_src = snap%budget%mass_src
+      s_src = snap%budget%salt_src
+      h_src = snap%budget%heat_src
 
       ! MOM6-comparable "En" — kinetic energy per unit mass (m²/s²).
-      if (total_mass > 0.0_wp) then
-         en_per_mass = total_ke/total_mass
+      if (snap%total_mass > 0.0_wp) then
+         en_per_mass = snap%total_ke/snap%total_mass
       else
          en_per_mass = 0.0_wp
       end if
 
       if (.not. this%is_initialised) then
-         this%mass0 = total_mass
-         this%salt0 = total_salt
-         this%heat0 = total_heat
-         this%ke0 = total_ke
+         this%mass0 = snap%total_mass
+         this%salt0 = snap%total_salt
+         this%heat0 = snap%total_heat
+         this%ke0 = snap%total_ke
          this%mass_out0 = m_out
          this%salt_out0 = s_out
          this%heat_out0 = h_out
@@ -209,10 +186,12 @@ contains
          ! `exact_sums` then gates whether the drift lines below use
          ! `efp_real_diff` (fixed-point difference) instead of the double
          ! subtraction `(total - ref)`.
-         this%exact_sums = present(mass_efp)
-         if (present(mass_efp)) this%mass0_efp = mass_efp
-         if (present(salt_efp)) this%salt0_efp = salt_efp
-         if (present(heat_efp)) this%heat0_efp = heat_efp
+         this%exact_sums = snap%exact
+         if (snap%exact) then
+            this%mass0_efp = snap%mass_efp
+            this%salt0_efp = snap%salt_efp
+            this%heat0_efp = snap%heat_efp
+         end if
          this%is_initialised = .true.
       end if
 
@@ -228,19 +207,19 @@ contains
       ! Compact single-line summary (mirrors MOM6's "MOM Day N:" line).  The
       ! CFL column is a self-contained token (label + value, own leading
       ! spacing).
-      write (cfl_tok, "('  MaxCFL ',F8.5)") max_cfl
+      write (cfl_tok, "('  MaxCFL ',F8.5)") snap%max_cfl
       if (this%report_thermodynamics) then
          write (line, &
                 "('[stats] Day ',F8.3,'  step ',I8,&
                  &'  En ',ES10.3,A,&
                  &'  Mass ',ES12.5,'  Salt ',F8.3,'  Temp ',F8.3)") &
-            day, step, en_per_mass, trim(cfl_tok), total_mass, mean_S, mean_T
+            day, snap%step, en_per_mass, trim(cfl_tok), snap%total_mass, snap%mean_S, snap%mean_T
       else
          write (line, &
                 "('[stats] Day ',F8.3,'  step ',I8,&
                  &'  En ',ES10.3,A,&
                  &'  Mass ',ES12.5)") &
-            day, step, en_per_mass, trim(cfl_tok), total_mass
+            day, snap%step, en_per_mass, trim(cfl_tok), snap%total_mass
       end if
       if (root) call logger%info(trim(line))
 
@@ -250,40 +229,40 @@ contains
       ! boundaries + surface forcing don't masquerade as a leak).  Should
       ! stay ~1e-15; growth beyond means real non-conservation.
       if (root) then
-         if (this%exact_sums .and. present(mass_efp)) then
-            call emit_drift_line("Mass", total_mass, this%mass0, m_out, m_src, mass_on, &
-                                 residual_exact=real(efp_real_diff(mass_efp, this%mass0_efp), wp))
+         if (this%exact_sums .and. snap%exact) then
+            call emit_drift_line("Mass", snap%total_mass, this%mass0, m_out, m_src, mass_on, &
+                                 residual_exact=real(efp_real_diff(snap%mass_efp, this%mass0_efp), wp))
          else
-            call emit_drift_line("Mass", total_mass, this%mass0, m_out, m_src, mass_on)
+            call emit_drift_line("Mass", snap%total_mass, this%mass0, m_out, m_src, mass_on)
          end if
       end if
       if (this%report_thermodynamics) then
-         if (has_salt) then
+         if (snap%has_salt) then
             if (root) then
-               if (this%exact_sums .and. present(salt_efp)) then
-                  call emit_drift_line("Salt", total_salt, this%salt0, s_out, s_src, salt_on, &
-                                       residual_exact=real(efp_real_diff(salt_efp, this%salt0_efp), wp))
+               if (this%exact_sums .and. snap%exact) then
+                  call emit_drift_line("Salt", snap%total_salt, this%salt0, s_out, s_src, salt_on, &
+                                       residual_exact=real(efp_real_diff(snap%salt_efp, this%salt0_efp), wp))
                else
-                  call emit_drift_line("Salt", total_salt, this%salt0, s_out, s_src, salt_on)
+                  call emit_drift_line("Salt", snap%total_salt, this%salt0, s_out, s_src, salt_on)
                end if
             end if
          end if
-         if (has_temp) then
+         if (snap%has_temp) then
             if (root) then
-               if (this%exact_sums .and. present(heat_efp)) then
-                  call emit_drift_line("Heat", total_heat, this%heat0, h_out, h_src, heat_on, &
-                                       residual_exact=real(efp_real_diff(heat_efp, this%heat0_efp), wp))
+               if (this%exact_sums .and. snap%exact) then
+                  call emit_drift_line("Heat", snap%total_heat, this%heat0, h_out, h_src, heat_on, &
+                                       residual_exact=real(efp_real_diff(snap%heat_efp, this%heat0_efp), wp))
                else
-                  call emit_drift_line("Heat", total_heat, this%heat0, h_out, h_src, heat_on)
+                  call emit_drift_line("Heat", snap%total_heat, this%heat0, h_out, h_src, heat_on)
                end if
             end if
          end if
       end if
 
       ! Ideal-age line — volume-mean age in days (passive tracer).
-      if (has_age) then
+      if (snap%has_age) then
          write (line, "('    Age  : ',F12.4,'  days (volume-mean ideal age)')") &
-            mean_age/86400.0_wp
+            snap%mean_age/86400.0_wp
          if (root) call logger%info(trim(line))
       end if
 
@@ -292,9 +271,9 @@ contains
       ! tracks spin-up. ke0 = 0 for at-rest starts ⇒ ratio falls back to "—".
       if (this%ke0 > tiny(0.0_wp)) then
          write (line, "('    En   : ',ES16.9,'  Growth ',ES10.3,'x')") &
-            total_ke, total_ke/this%ke0
+            snap%total_ke, snap%total_ke/this%ke0
       else
-         write (line, "('    En   : ',ES16.9,'  Growth         —')") total_ke
+         write (line, "('    En   : ',ES16.9,'  Growth         —')") snap%total_ke
       end if
       if (root) call logger%info(trim(line))
 
@@ -306,30 +285,37 @@ contains
       ! report.  Test the active budget scalars now so a poisoned accumulator
       ! triggers the panic immediately — and the pre-abort line above shows
       ! which term is NaN.
-      if (any_nan(total_mass, total_ke, total_salt, total_heat, max_cfl) .or. &
+      if (any_nan(snap%total_mass, snap%total_ke, snap%total_salt, snap%total_heat, snap%max_cfl) .or. &
           (mass_on .and. (ieee_is_nan(m_out) .or. ieee_is_nan(m_src))) .or. &
           (salt_on .and. (ieee_is_nan(s_out) .or. ieee_is_nan(s_src))) .or. &
           (heat_on .and. (ieee_is_nan(h_out) .or. ieee_is_nan(h_src)))) then
          if (root) then
             call logger%error("============================================")
             call logger%error("[panic] NaN detected in console stats — aborting")
-            call logger%error("        last good t = "//to_string(t)// &
+            call logger%error("        last good t = "//to_string(snap%t)// &
                               " s (day "//to_string(day)//")")
-            call logger%error("        step "//to_string(step))
+            call logger%error("        step "//to_string(snap%step))
             call logger%error("============================================")
          end if
          error stop "console stats: NaN detected"
       end if
-      if (max_cfl > CFL_PANIC_THRESHOLD) then
+      if (snap%max_cfl > CFL_PANIC_THRESHOLD) then
          if (root) then
             call logger%error("============================================")
-            call logger%error("[panic] MaxCFL "//to_string(max_cfl)// &
+            call logger%error("[panic] MaxCFL "//to_string(snap%max_cfl)// &
                               " exceeded threshold "//to_string(CFL_PANIC_THRESHOLD))
             call logger%error("        Model on the cliff — aborting before NaN.")
-            call logger%error("        day "//to_string(day)//"  step "//to_string(step))
+            call logger%error("        day "//to_string(day)//"  step "//to_string(snap%step))
             call logger%error("============================================")
          end if
          error stop "console stats: CFL > panic threshold"
+      end if
+
+      ! Sea-ice line: ocean-area-weighted mean conc/thickness; absent ice (ice off) prints nothing.
+      if (snap%ice_on .and. root) then
+         write (line, "('    Ice  : conc ',F7.4,'  thick ',F9.4,' m  (ocean-area mean)')") &
+            snap%mean_ci, snap%mean_hi
+         call logger%info(trim(line))
       end if
    end subroutine console_stats_report
 

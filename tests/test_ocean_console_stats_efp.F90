@@ -33,7 +33,7 @@ module test_ocean_console_stats_efp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
-   use rdb_console_stats, only: console_stats_t
+   use rdb_console_stats, only: console_stats_t, console_snapshot_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report, &
                                       compute_total_h_efp, compute_total_tracer_efp, &
                                       compute_total_ke_efp, compute_ice_totals_efp, &
@@ -268,12 +268,13 @@ contains
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
       type(console_stats_t) :: stats_absent, stats_false
+      type(console_snapshot_t) :: snap
 
       call setup_state(grid, state)
       call ocean_state_enter_data(state)
 
       call ocean_console_stats_report(stats_absent, grid, state%metrics, state%multilayer, &
-                                      t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0)
+                                      t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0, snapshot=snap)
       call ocean_console_stats_report(stats_false, grid, state%metrics, state%multilayer, &
                                       t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0, &
                                       reproducing_sums=.false.)
@@ -295,6 +296,13 @@ contains
       if (allocated(error)) return
       call check(error,.not. stats_false%exact_sums, &
                  "reproducing_sums=false must NOT set console_stats_t%exact_sums")
+      if (allocated(error)) return
+      call check(error, snap%total_mass == stats_absent%mass0, &
+                 "snapshot%total_mass must equal the latched mass0 on the first call")
+      if (allocated(error)) return
+      call check(error, (.not. snap%exact) .and. (.not. snap%ice_on) .and. &
+                 all(snap%ice_totals == 0.0_wp), &
+                 "snapshot must report FP sums and zero ice totals without ice arrays")
    end subroutine test_console_reproducing_sums_off_bit_identical
 
    subroutine test_console_reproducing_sums_true_agrees_with_fp(error)
