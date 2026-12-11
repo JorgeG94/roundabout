@@ -129,11 +129,12 @@ module rdb_constants
       !! lane width should be a compile-time constant: a runtime leading dimension cost ~50 % more
       !! instructions in the kappa-shear column solve (V100).  The `rdb_remap_column` cores take
       !! the stride as a dummy `ld` (1 for the plain-column wrappers, `WS_LANES` from a kernel) so
-      !! one arithmetic serves both, at ~19 % more instructions in the face-velocity remap
-      !! (~10 % slower than its stack-frame version with an even worker split, V100).  Size
-      !! `nwork` so the launch fills whole waves (`rdb_array_utils :: ws_balanced_nwork`): 1.6
-      !! waves cost that kernel another ~13 %.  CPU builds use 1, so each worker's column stays
-      !! contiguous.
+      !! one arithmetic serves both; it costs nothing only where the core INLINES into the kernel
+      !! (a module-local copy, `rdb_remap_column_core.inc`: nvfortran does not inline the
+      !! ~20k-instruction dispatcher across modules), so `ld` folds to a constant.  Called across
+      !! modules it stayed a runtime stride: +19 % instructions, 254 registers.  Size `nwork` so the launch fills whole waves
+      !! (`rdb_array_utils :: ws_balanced_nwork`).  CPU builds use 1, so each worker's column
+      !! stays contiguous.
 
    ! ---- Vertical coordinate type constants ----
 

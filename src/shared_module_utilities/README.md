@@ -76,6 +76,20 @@ kernels. Included module-locally (`rdb_roquet_spv.inc`) it inlines: no stack,
 with bit-identical `[stats]`. Check the PTX (`-gpu=keep`, grep `call`) rather
 than assuming either way.
 
+The column-remap cores (`rdb_remap_column_core.inc`, ~1600 lines: the
+per-method reconstructions, the dispatcher, the target closure) are the
+largest case and break rule 2 on purpose. Called from `rdb_ocean_remap`'s
+kernels across the module boundary, the dispatcher stayed a device call: a
+callee-save frame, 254 registers, and its lane stride `ld` a runtime value
+(a pointer bump per array per layer, +19 % instructions). Included, it
+inlines, `ld` folds to the literal lane width, and a kernel loop that passes
+a literal method keeps only that method (face-velocity remap, V100: 157-168
+registers, PQM 245, no stack; 154.0 → 143.4 ms over the run against the old
+stack-frame kernel, bitwise equal). Each including module compiles its own
+copy, so include it only where a kernel calls it. Not every kernel gains:
+the target-closure kernel went 132 → 87 registers but ran 9 % slower
+(686 → 746 µs per call), so measure.
+
 One observable difference worth knowing: passing an array element to a
 function (either helper form) makes nvfortran report the enclosing array as
 `implicit copy(a(:,:,:))` rather than the sliced `copyin(a(:nx,:ny,:nz))` it
