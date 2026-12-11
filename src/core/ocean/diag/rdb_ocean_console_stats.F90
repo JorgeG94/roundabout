@@ -18,7 +18,7 @@ module rdb_ocean_console_stats
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_console_stats, only: console_stats_t, console_stats_report, &
-                                conservation_budget_t
+                                console_snapshot_t, conservation_budget_t
    use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
    use rdb_ocean_halo_counters, only: oh_counters_format
    use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_src, ocean_budget_out, &
@@ -50,6 +50,30 @@ module rdb_ocean_console_stats
        !! kernels with their FP twins (`compute_total_h`/`_tracer`/`_ke`).
 #endif
 
+   integer, parameter :: IX_H = 1, IX_KE = 2, IX_HEAT = 3, IX_SALT = 4, IX_AGE = 5
+   integer, parameter :: IX_WET = 6, IX_CI = 7, IX_HI = 8, IX_MOUT = 9, IX_MSRC = 10
+   integer, parameter :: IX_SB_SURF = 11, IX_SB_SPONGE = 12, IX_SB_ADV = 13, IX_SB_HDIFF = 14
+   integer, parameter :: IX_HB_SURF = 15, IX_HB_GEO = 16, IX_HB_SPONGE = 17, IX_HB_ADV = 18
+   integer, parameter :: IX_HB_HDIFF = 19, IX_HB_FRAZIL = 20
+   integer, parameter :: NSLOT = 20
+      !! Slot layout of one console block's sums: totals, ice areas, mass out/src, then the
+      !! salt and heat closed-budget terms. Fixed length so every collective's size is rank-uniform.
+
+   type :: console_sums_t
+      !! Sums behind one console block: rank-local after `console_gather`, global after
+      !! `console_combine`. An inactive slot is never written and stays zero.
+      real(wp) :: fp(NSLOT) = 0.0_wp
+         !! FP-path local sums; the GLOBAL sums on both paths after combine.
+      type(efp_t) :: efp(NSLOT)
+         !! EFP-path bins (default-initialised = exact zero).
+      real(wp) :: max_cfl = 0.0_wp
+      logical :: exact = .false.
+         !! `reproducing_sums`.
+      logical :: has_temp = .false., has_salt = .false., has_age = .false.
+      logical :: ice_on = .false.
+      logical :: mass_active = .false., salt_active = .false., heat_active = .false.
+   end type console_sums_t
+
 contains
 
    subroutine ocean_console_stats_report(this, grid, metrics, ms, t, dt, step, &
@@ -57,9 +81,9 @@ contains
                                          cfl_vanish_tol, heat_budget_frazil, &
                                          ice_aice, ice_vice, &
                                          compute_rank, reproducing_sums, &
-                                         budget_stage_weight, budget_out, ice_totals_out)
-       !! Compute current totals + means + max-CFL and emit a MOM6-style console block via the
-       !! shared `console_stats_report` formatter.
+                                         budget_stage_weight, budget_out, ice_totals_out, snapshot)
+       !! Gather, combine, derive and emit: compute current totals + means + max-CFL and print a
+       !! MOM6-style console block via the shared `console_stats_report` formatter.
        !!
        !! COLLECTIVE: must be called by ALL compute ranks. Per-rank local sums are reduced globally
        !! (`halo_allreduce_sum` / `_max`) before any derived quantity is formed; the shared
@@ -99,13 +123,12 @@ contains
       integer, intent(in) :: compute_rank
          !! Caller's compute-communicator rank (0 = print, others silent).
       logical, intent(in), optional :: reproducing_sums
-          !! `.true.` routes the `total_h`/`raw_ke`/`raw_heat`/`raw_salt`/`raw_age`/ice-area
-          !! reductions and their cross-rank combine through the order-invariant EFP path
+          !! `.true.` routes every reduction (totals, ice areas, mass out/src and the salt/heat
+          !! budget terms) and its cross-rank combine through the order-invariant EFP path
           !! (`rdb_efp` + `halo_allreduce_efp_list`, ONE collective) instead of the FP
-          !! `!$acc parallel loop reduction(+:acc)` kernels + seven `halo_allreduce_sum` calls.
-          !! Absent / `.false.` runs the FP path. The salt/heat closed-budget out/src terms
-          !! (section (d)) take the EFP path too (one extra collective per active budget), so every
-          !! printed number is independent of the rank count; the primary totals feeding the
+          !! `!$acc parallel loop reduction(+:acc)` kernels + one `halo_allreduce_sum` per slot.
+          !! Absent / `.false.` runs the FP path. Every printed number is independent of the
+          !! rank count on the EFP path; the primary totals feeding the
           !! `Error` residual use `efp_real_diff`. The cumulative `mass_out` is accumulated per
           !! step in EFP bins too (`mass_out_efp_on`, set from this knob); the cavity-only
           !! `mass_src` stays an FP running sum, booked on one tile (global cell (1,1)) so the
@@ -121,50 +144,78 @@ contains
           !! decomposition test compare them bitwise with the serial run.
       type(conservation_budget_t), intent(out), optional :: budget_out
           !! Hands the computed closed-budget totals (`mass_out`/`salt_out`/`heat_out`/`*_src`/
-          !! `*_active`, section (d)) back to the caller instead of only formatting them into the
+          !! `*_active`) back to the caller instead of only formatting them into the
           !! console line. Absent ⇒ inert. Consumer: `tests/mpi/test_ocean_decomp_bitid_mpi`, which
           !! asserts they are bit-identical across every `px x py` factorisation
           !! (`compare_budget`) and, on `periodic_sponge`, against the serial reference
           !! (`check_periodic_sponge_serial_out`); the EFP `reproducing_sums` path makes the
           !! boundary `out` terms order-invariant across rank counts.
 
-      ! (a) per-rank local sums; (b) global after allreduce; (c) derive.
-      real(wp) :: total_h, raw_ke, raw_heat, raw_salt, raw_age, max_cfl
-      real(wp) :: total_mass, total_ke, total_heat, total_salt
-      real(wp) :: mean_S, mean_T, mean_age
-      real(wp) :: tmp
-      logical :: hav
-      type(conservation_budget_t) :: bud
-      real(wp) :: b_salt_surf, b_salt_adv, b_salt_hdiff, b_salt_sponge
-      real(wp) :: b_heat_surf, b_heat_geo, b_heat_adv, b_heat_hdiff, b_heat_sponge
-      real(wp) :: b_heat_frazil
+      type(console_snapshot_t), intent(out), optional :: snapshot
+          !! The full derived snapshot handed to the formatter (see `console_snapshot_t`).
+
+      type(console_sums_t) :: loc, glob
+      type(console_snapshot_t) :: snap
+      logical :: hav, use_efp
       real(wp) :: bud_w
-      logical :: ice_on, use_efp
-      real(wp) :: l_wet_area, l_ci_area, l_hi_area
-      real(wp) :: g_wet_area, g_ci_area, g_hi_area
-      real(wp) :: mean_ci, mean_hi
-      character(len=256) :: ice_line
-      real(wp) :: g_mass_out, g_mass_src
-      type(efp_t) :: src_efp_v
-      logical :: src_efp_on
-      ! EFP local/global lists: fixed NVAL=9 layout regardless of gating (ice-off slots stay
-      ! zero-valued efp_t) so the collective's size never depends on a per-rank branch.
-      integer, parameter :: NVAL_EFP = 10
-      integer, parameter :: IX_H = 1, IX_KE = 2, IX_HEAT = 3, IX_SALT = 4, IX_AGE = 5
-      integer, parameter :: IX_WET = 6, IX_CI = 7, IX_HI = 8, IX_MOUT = 9
-      integer, parameter :: IX_MSRC = 10
-      type(efp_t) :: efp_local(NVAL_EFP), efp_global(NVAL_EFP)
-      type(efp_t) :: mass_efp_v, salt_efp_v, heat_efp_v
-      integer, parameter :: NVAL_BUD = 6
-         !! Closed-budget terms combined in ONE EFP collective per tracer
-         !! (salt uses 4 slots, heat 5 + frazil); unused slots stay zero.
-      type(efp_t) :: efp_bl(NVAL_BUD), efp_bg(NVAL_BUD)
-      logical :: gate_cfl
 
       use_efp = .false.
       if (present(reproducing_sums)) use_efp = reproducing_sums
+      hav = .true.
+      if (present(horiz_adv_budget_valid)) hav = horiz_adv_budget_valid
+      bud_w = RK2_STAGE_WEIGHT
+      if (present(budget_stage_weight)) bud_w = budget_stage_weight
 
-      ! ---- (a) per-rank local reductions over the subdomain ---------------
+      call console_gather(grid, metrics, ms, dt, use_efp, hav, loc, &
+                          cfl_vanish_tol, heat_budget_frazil, ice_aice, ice_vice)
+      call console_combine(loc, glob)
+      snap = console_derive(glob, t, step, bud_w)
+      if (present(budget_out)) budget_out = snap%budget
+      if (present(ice_totals_out)) ice_totals_out = snap%ice_totals
+      if (present(snapshot)) snapshot = snap
+
+      ! COLLECTIVE: all ranks call the formatter (its NaN/CFL panic error-stops on every rank);
+      ! `is_root` gates the printed lines to rank 0.
+      call console_stats_report(this, snap, is_root=(compute_rank == 0))
+
+      ! Halo-exchange counter line: cumulative semantic exchange counts, rank 0 only.
+      if (compute_rank == 0) call logger%info("    "//trim(oh_counters_format()))
+   end subroutine ocean_console_stats_report
+
+   subroutine console_gather(grid, metrics, ms, dt, use_efp, hav, loc, &
+                             cfl_vanish_tol, heat_budget_frazil, ice_aice, ice_vice)
+      !! Rank-local sums behind one console block, into `loc` (EFP bins on the EFP path, plain
+      !! FP otherwise). Reductions run on device; the tracer registry indirection is
+      !! dereferenced on the host before each flat-impl kernel. Gates (tracer registered, ice
+      !! arrays present, budget active, frazil present) are rank-uniform; a kernel behind a
+      !! closed gate does not run and its slot stays zero. Not pure (device kernels).
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(multilayer_state_t), intent(in) :: ms
+      real(wp), intent(in) :: dt
+      logical, intent(in) :: use_efp
+         !! `reproducing_sums`.
+      logical, intent(in) :: hav
+         !! Horizontal-advection budget validity (see `ocean_budget_is_active`).
+      type(console_sums_t), intent(out) :: loc
+      real(wp), intent(in), optional :: cfl_vanish_tol
+      real(wp), intent(in), optional :: heat_budget_frazil(:, :, :)
+      real(wp), intent(in), optional :: ice_aice(:, :)
+      real(wp), intent(in), optional :: ice_vice(:, :)
+
+      real(wp) :: l_wet_area, l_ci_area, l_hi_area
+      type(efp_t) :: src_efp_v
+      logical :: src_efp_on, gate_cfl
+
+      loc%exact = use_efp
+      loc%has_temp = ms%idx_temperature > 0
+      loc%has_salt = ms%idx_salinity > 0
+      loc%has_age = ms%idx_age > 0
+      loc%ice_on = present(ice_aice) .and. present(ice_vice)
+      loc%mass_active = ms%mass_out_tracked
+      loc%salt_active = ocean_budget_is_active(ms%idx_salinity, hav)
+      loc%heat_active = ocean_budget_is_active(ms%idx_temperature, hav)
+
       ! Physical integrals are area-weighted: `compute_total_*` fold areaT so `total_h` is
       ! Σ h·areaT [m³] (ghosts excluded ⇒ no double-count on a seam). The vanish gate applies to
       ! the LOCAL max before allreduce_max; MaxCFL is unaffected by `reproducing_sums` (max is
@@ -172,338 +223,240 @@ contains
       gate_cfl = .false.
       if (present(cfl_vanish_tol)) gate_cfl = cfl_vanish_tol > 0.0_wp
       if (gate_cfl) then
-         max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
-                                   metrics%idxT, metrics%idyT, dt, grid%nghost, &
-                                   ms%h_layer, cfl_vanish_tol)
+         loc%max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
+                                       metrics%idxT, metrics%idyT, dt, grid%nghost, &
+                                       ms%h_layer, cfl_vanish_tol)
       else
-         max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
-                                   metrics%idxT, metrics%idyT, dt, grid%nghost)
+         loc%max_cfl = compute_max_cfl(ms%u_face_x_layer, ms%v_face_y_layer, &
+                                       metrics%idxT, metrics%idyT, dt, grid%nghost)
       end if
 
-      ! Sea-ice conc/thickness area sums. `ice_on` is uniform across ranks (the ice arrays are
-      ! allocated on every rank iff ice%enable), so gating the three extra allreduces on it is
-      ! collective-safe. The global accumulators are pre-zeroed so the ice-off read of
-      ! `if (ice_on .and. g_wet_area > ...)` is defined even if `.and.` does not short-circuit.
-      g_wet_area = 0.0_wp
-      g_ci_area = 0.0_wp
-      g_hi_area = 0.0_wp
-      ice_on = present(ice_aice) .and. present(ice_vice)
-
       if (use_efp) then
-         ! ---- EFP path: k-slab-blocked fixed-point reductions, ONE combined collective
-         ! (`halo_allreduce_efp_list`) in place of the seven `halo_allreduce_sum` calls of the FP
-         ! branch.
-         efp_local = efp_t()
-         efp_local(IX_H) = compute_total_h_efp(ms%h_layer, metrics%areaT, grid%nghost)
-         efp_local(IX_KE) = compute_total_ke_efp(ms%h_layer, ms%u_face_x_layer, &
-                                                 ms%v_face_y_layer, metrics%areaT, grid%nghost)
+         ! ---- EFP path: k-slab-blocked fixed-point reductions.
+         loc%efp(IX_H) = compute_total_h_efp(ms%h_layer, metrics%areaT, grid%nghost)
+         loc%efp(IX_KE) = compute_total_ke_efp(ms%h_layer, ms%u_face_x_layer, &
+                                               ms%v_face_y_layer, metrics%areaT, grid%nghost)
          if (ms%idx_temperature > 0) then
-            efp_local(IX_HEAT) = compute_total_tracer_efp(ms%tracers(ms%idx_temperature)%c, ms%h_layer, &
-                                                          metrics%areaT, grid%nghost)
+            loc%efp(IX_HEAT) = compute_total_tracer_efp(ms%tracers(ms%idx_temperature)%c, ms%h_layer, &
+                                                        metrics%areaT, grid%nghost)
          end if
          if (ms%idx_salinity > 0) then
-            efp_local(IX_SALT) = compute_total_tracer_efp(ms%tracers(ms%idx_salinity)%c, ms%h_layer, &
-                                                          metrics%areaT, grid%nghost)
+            loc%efp(IX_SALT) = compute_total_tracer_efp(ms%tracers(ms%idx_salinity)%c, ms%h_layer, &
+                                                        metrics%areaT, grid%nghost)
          end if
          if (ms%idx_age > 0) then
-            efp_local(IX_AGE) = compute_total_tracer_efp(ms%tracers(ms%idx_age)%c, ms%h_layer, &
-                                                         metrics%areaT, grid%nghost)
+            loc%efp(IX_AGE) = compute_total_tracer_efp(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+                                                       metrics%areaT, grid%nghost)
          end if
-         if (ice_on) then
+         if (loc%ice_on) then
             call compute_ice_totals_efp(metrics%wet_T, metrics%areaT, ice_aice, ice_vice, &
                                         grid%nghost, &
-                                        efp_local(IX_WET), efp_local(IX_CI), efp_local(IX_HI))
+                                        loc%efp(IX_WET), loc%efp(IX_CI), loc%efp(IX_HI))
          end if
          if (ms%mass_out_efp_on) then
-            efp_local(IX_MOUT)%v = ms%mass_out_efp
-            efp_local(IX_MOUT)%poison = ms%mass_out_efp_poison
+            loc%efp(IX_MOUT)%v = ms%mass_out_efp
+            loc%efp(IX_MOUT)%poison = ms%mass_out_efp_poison
          else
-            efp_local(IX_MOUT) = efp_from_real(real(ms%mass_out, real64))
+            loc%efp(IX_MOUT) = efp_from_real(real(ms%mass_out, real64))
          end if
-         efp_local(IX_MSRC) = efp_from_real(real(ms%mass_src, real64))
+         loc%efp(IX_MSRC) = efp_from_real(real(ms%mass_src, real64))
          ! The surface fresh-water mass step books its source per call in EFP bins (owned cells,
          ! no collective); folded in only when it ran.
          if (any(ms%mass_src_efp /= 0_int64) .or. ms%mass_src_efp_poison /= 0_int64) then
             src_efp_v%v = ms%mass_src_efp
             src_efp_v%poison = ms%mass_src_efp_poison
-            efp_local(IX_MSRC) = efp_plus(efp_local(IX_MSRC), src_efp_v)
+            loc%efp(IX_MSRC) = efp_plus(loc%efp(IX_MSRC), src_efp_v)
          end if
-
-         call halo_allreduce_efp_list(efp_local, efp_global, NVAL_EFP)
-
-         total_h = real(efp_to_real(efp_global(IX_H)), wp)
-         raw_ke = real(efp_to_real(efp_global(IX_KE)), wp)
-         raw_heat = 0.0_wp
-         if (ms%idx_temperature > 0) raw_heat = real(efp_to_real(efp_global(IX_HEAT)), wp)
-         raw_salt = 0.0_wp
-         if (ms%idx_salinity > 0) raw_salt = real(efp_to_real(efp_global(IX_SALT)), wp)
-         raw_age = 0.0_wp
-         if (ms%idx_age > 0) raw_age = real(efp_to_real(efp_global(IX_AGE)), wp)
-         if (ice_on) then
-            g_wet_area = real(efp_to_real(efp_global(IX_WET)), wp)
-            g_ci_area = real(efp_to_real(efp_global(IX_CI)), wp)
-            g_hi_area = real(efp_to_real(efp_global(IX_HI)), wp)
+         ! Order-invariant budget terms, so `out` / `src` print the same digits on every rank
+         ! count.
+         if (loc%salt_active) then
+            loc%efp(IX_SB_SURF) = compute_total_content_efp(ms%salt_budget_surface, metrics%areaT, grid%nghost)
+            loc%efp(IX_SB_SPONGE) = compute_total_content_efp(ms%salt_budget_sponge, metrics%areaT, grid%nghost)
+            loc%efp(IX_SB_ADV) = compute_total_content_efp(ms%salt_budget_horiz_adv, metrics%areaT, grid%nghost)
+            loc%efp(IX_SB_HDIFF) = compute_total_content_efp(ms%salt_budget_hdiff, metrics%areaT, grid%nghost)
          end if
-         g_mass_out = real(efp_to_real(efp_global(IX_MOUT)), wp)
-         g_mass_src = real(efp_to_real(efp_global(IX_MSRC)), wp)
-
-         tmp = max_cfl
-         call halo_allreduce_max(tmp, max_cfl)
+         if (loc%heat_active) then
+            loc%efp(IX_HB_SURF) = compute_total_content_efp(ms%heat_budget_surface, metrics%areaT, grid%nghost)
+            loc%efp(IX_HB_GEO) = compute_total_content_efp(ms%heat_budget_geothermal, metrics%areaT, grid%nghost)
+            loc%efp(IX_HB_SPONGE) = compute_total_content_efp(ms%heat_budget_sponge, metrics%areaT, grid%nghost)
+            loc%efp(IX_HB_ADV) = compute_total_content_efp(ms%heat_budget_horiz_adv, metrics%areaT, grid%nghost)
+            loc%efp(IX_HB_HDIFF) = compute_total_content_efp(ms%heat_budget_hdiff, metrics%areaT, grid%nghost)
+            if (present(heat_budget_frazil)) then
+               loc%efp(IX_HB_FRAZIL) = compute_total_content_efp(heat_budget_frazil, metrics%areaT, grid%nghost)
+            end if
+         end if
       else
          ! ---- FP path ---------------------------------------------------
-         total_h = compute_total_h(ms%h_layer, metrics%areaT, grid%nghost)
-         raw_ke = compute_total_ke(ms%h_layer, ms%u_face_x_layer, &
-                                   ms%v_face_y_layer, metrics%areaT, grid%nghost)
+         loc%fp(IX_H) = compute_total_h(ms%h_layer, metrics%areaT, grid%nghost)
+         loc%fp(IX_KE) = compute_total_ke(ms%h_layer, ms%u_face_x_layer, &
+                                          ms%v_face_y_layer, metrics%areaT, grid%nghost)
          if (ms%idx_temperature > 0) then
-            raw_heat = compute_total_tracer(ms%tracers(ms%idx_temperature)%c, ms%h_layer, &
-                                            metrics%areaT, grid%nghost)
-         else
-            raw_heat = 0.0_wp
+            loc%fp(IX_HEAT) = compute_total_tracer(ms%tracers(ms%idx_temperature)%c, ms%h_layer, &
+                                                   metrics%areaT, grid%nghost)
          end if
          if (ms%idx_salinity > 0) then
-            raw_salt = compute_total_tracer(ms%tracers(ms%idx_salinity)%c, ms%h_layer, &
-                                            metrics%areaT, grid%nghost)
-         else
-            raw_salt = 0.0_wp
+            loc%fp(IX_SALT) = compute_total_tracer(ms%tracers(ms%idx_salinity)%c, ms%h_layer, &
+                                                   metrics%areaT, grid%nghost)
          end if
          ! Ideal-age tracer: passive, reported whenever registered (volume-mean).
          if (ms%idx_age > 0) then
-            raw_age = compute_total_tracer(ms%tracers(ms%idx_age)%c, ms%h_layer, &
-                                           metrics%areaT, grid%nghost)
-         else
-            raw_age = 0.0_wp
+            loc%fp(IX_AGE) = compute_total_tracer(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+                                                  metrics%areaT, grid%nghost)
          end if
-         if (ice_on) then
+         if (loc%ice_on) then
             call compute_ice_totals(metrics%wet_T, metrics%areaT, ice_aice, ice_vice, &
                                     grid%nghost, l_wet_area, l_ci_area, l_hi_area)
+            loc%fp(IX_WET) = l_wet_area
+            loc%fp(IX_CI) = l_ci_area
+            loc%fp(IX_HI) = l_hi_area
          end if
-
-         ! ---- (b) global allreduce — COLLECTIVE (all compute ranks) -------
-         ! 1-rank ⇒ identities. Distinct in/out temps avoid aliasing.
-         tmp = total_h
-         call halo_allreduce_sum(tmp, total_h)
-         tmp = raw_ke
-         call halo_allreduce_sum(tmp, raw_ke)
-         tmp = raw_heat
-         call halo_allreduce_sum(tmp, raw_heat)
-         tmp = raw_salt
-         call halo_allreduce_sum(tmp, raw_salt)
-         tmp = raw_age
-         call halo_allreduce_sum(tmp, raw_age)
-         tmp = max_cfl
-         call halo_allreduce_max(tmp, max_cfl)
-         if (ice_on) then
-            tmp = l_wet_area
-            call halo_allreduce_sum(tmp, g_wet_area)
-            tmp = l_ci_area
-            call halo_allreduce_sum(tmp, g_ci_area)
-            tmp = l_hi_area
-            call halo_allreduce_sum(tmp, g_hi_area)
-         end if
-         ! `g_mass_out` is computed in section (d) on this branch; the EFP branch above computes
-         ! it in the combined list, so guard against the section-(d) allreduce running twice.
-      end if
-
-      ! ---- (c) derive conserved totals + means from the GLOBAL sums -------
-      total_mass = total_h*RHO_WATER
-      total_ke = raw_ke*RHO_WATER
-      if (ms%idx_temperature > 0) then
-         if (total_h > 0.0_wp) then
-            mean_T = raw_heat/total_h
-         else
-            mean_T = 0.0_wp
-         end if
-         total_heat = raw_heat*RHO_WATER
-      else
-         total_heat = 0.0_wp
-         mean_T = 0.0_wp
-      end if
-      if (ms%idx_salinity > 0) then
-         if (total_h > 0.0_wp) then
-            mean_S = raw_salt/total_h
-         else
-            mean_S = 0.0_wp
-         end if
-         total_salt = raw_salt*RHO_WATER
-      else
-         total_salt = 0.0_wp
-         mean_S = 0.0_wp
-      end if
-      if (ms%idx_age > 0 .and. total_h > 0.0_wp) then
-         mean_age = raw_age/total_h
-      else
-         mean_age = 0.0_wp
-      end if
-      mean_ci = 0.0_wp
-      mean_hi = 0.0_wp
-      if (present(ice_totals_out)) ice_totals_out = [g_wet_area, g_ci_area, g_hi_area]
-      ! `.and.` is not guaranteed to short-circuit in Fortran, so the ice-off path could read the
-      ! g_* accumulators (assigned only inside `if (ice_on)`); they are pre-zeroed at the top of
-      ! section (a).
-      if (ice_on .and. g_wet_area > tiny(0.0_wp)) then
-         mean_ci = g_ci_area/g_wet_area
-         mean_hi = g_hi_area/g_wet_area
-      end if
-
-      ! ---- (d) closed salt/heat/mass budget — allreduced for multi-rank ---
-      hav = .true.
-      if (present(horiz_adv_budget_valid)) hav = horiz_adv_budget_valid
-
-      ! Mass out: cumulative open-boundary volume out (scalar accumulator). `g_mass_out` is
-      ! already combined on the EFP branch (packed into the same `halo_allreduce_efp_list` call
-      ! as the totals); the FP branch combines it here.
-      if (.not. use_efp) then
-         tmp = ms%mass_out
-         call halo_allreduce_sum(tmp, g_mass_out)
-         tmp = ms%mass_src
+         loc%fp(IX_MOUT) = ms%mass_out
+         loc%fp(IX_MSRC) = ms%mass_src
          src_efp_on = any(ms%mass_src_efp /= 0_int64) .or. ms%mass_src_efp_poison /= 0_int64
          if (src_efp_on) then
             src_efp_v%v = ms%mass_src_efp
             src_efp_v%poison = ms%mass_src_efp_poison
-            tmp = tmp + real(efp_to_real(src_efp_v), wp)
+            loc%fp(IX_MSRC) = loc%fp(IX_MSRC) + real(efp_to_real(src_efp_v), wp)
          end if
-         call halo_allreduce_sum(tmp, g_mass_src)
-      end if
-      bud%mass_out = g_mass_out
-      ! Tracked mass SOURCE, the mass twin of `salt_src`/`heat_src`. Zero except on the ice-shelf
-      ! real-freshwater path (`[ocean.cavity_melt] freshwater="mass"`) and its
-      ! `volume_compensation` sink. Already weighted per RK2 stage at accumulation time, like
-      ! `mass_out`, so no `bud_w` appears here.
-      bud%mass_src = g_mass_src
-      bud%mass_active = ms%mass_out_tracked
-
-      ! Salt / heat closed budget: local per-cell integrals, allreduced, then the weight+sign+ρ
-      ! scaling via the pure `ocean_budget_*` helpers. `b_salt_sponge` / `b_heat_sponge` fold in
-      ! alongside `b_heat_geo`; zero unless a sponge relaxes tracers.
-      bud_w = RK2_STAGE_WEIGHT
-      if (present(budget_stage_weight)) bud_w = budget_stage_weight
-      if (ocean_budget_is_active(ms%idx_salinity, hav)) then
-         if (use_efp) then
-            ! Order-invariant budget terms, so `out` / `src` print the same digits on every rank
-            ! count.
-            efp_bl = efp_t()
-            efp_bl(1) = compute_total_content_efp(ms%salt_budget_surface, metrics%areaT, grid%nghost)
-            efp_bl(2) = compute_total_content_efp(ms%salt_budget_sponge, metrics%areaT, grid%nghost)
-            efp_bl(3) = compute_total_content_efp(ms%salt_budget_horiz_adv, metrics%areaT, grid%nghost)
-            efp_bl(4) = compute_total_content_efp(ms%salt_budget_hdiff, metrics%areaT, grid%nghost)
-            call halo_allreduce_efp_list(efp_bl, efp_bg, NVAL_BUD)
-            b_salt_surf = real(efp_to_real(efp_bg(1)), wp)
-            b_salt_sponge = real(efp_to_real(efp_bg(2)), wp)
-            b_salt_adv = real(efp_to_real(efp_bg(3)), wp)
-            b_salt_hdiff = real(efp_to_real(efp_bg(4)), wp)
-         else
-            b_salt_surf = compute_total_content(ms%salt_budget_surface, metrics%areaT, grid%nghost)
-            b_salt_sponge = compute_total_content(ms%salt_budget_sponge, metrics%areaT, grid%nghost)
-            b_salt_adv = compute_total_content(ms%salt_budget_horiz_adv, metrics%areaT, grid%nghost)
-            b_salt_hdiff = compute_total_content(ms%salt_budget_hdiff, metrics%areaT, grid%nghost)
-            tmp = b_salt_surf
-            call halo_allreduce_sum(tmp, b_salt_surf)
-            tmp = b_salt_sponge
-            call halo_allreduce_sum(tmp, b_salt_sponge)
-            tmp = b_salt_adv
-            call halo_allreduce_sum(tmp, b_salt_adv)
-            tmp = b_salt_hdiff
-            call halo_allreduce_sum(tmp, b_salt_hdiff)
+         if (loc%salt_active) then
+            loc%fp(IX_SB_SURF) = compute_total_content(ms%salt_budget_surface, metrics%areaT, grid%nghost)
+            loc%fp(IX_SB_SPONGE) = compute_total_content(ms%salt_budget_sponge, metrics%areaT, grid%nghost)
+            loc%fp(IX_SB_ADV) = compute_total_content(ms%salt_budget_horiz_adv, metrics%areaT, grid%nghost)
+            loc%fp(IX_SB_HDIFF) = compute_total_content(ms%salt_budget_hdiff, metrics%areaT, grid%nghost)
          end if
-         bud%salt_src = ocean_budget_src(ocean_salt_src_sum(b_salt_surf, b_salt_sponge), &
-                                         stage_weight=bud_w)
-         bud%salt_out = ocean_budget_out(b_salt_adv, b_salt_hdiff, stage_weight=bud_w)
-         bud%salt_active = .true.
-      end if
-      if (ocean_budget_is_active(ms%idx_temperature, hav)) then
-         ! Sea-ice frazil source: full weight, see `ocean_frazil_heat_src`. Absent / ice-off ⇒ 0.
-         b_heat_frazil = 0.0_wp
-         if (use_efp) then
-            efp_bl = efp_t()
-            efp_bl(1) = compute_total_content_efp(ms%heat_budget_surface, metrics%areaT, grid%nghost)
-            efp_bl(2) = compute_total_content_efp(ms%heat_budget_geothermal, metrics%areaT, grid%nghost)
-            efp_bl(3) = compute_total_content_efp(ms%heat_budget_sponge, metrics%areaT, grid%nghost)
-            efp_bl(4) = compute_total_content_efp(ms%heat_budget_horiz_adv, metrics%areaT, grid%nghost)
-            efp_bl(5) = compute_total_content_efp(ms%heat_budget_hdiff, metrics%areaT, grid%nghost)
+         if (loc%heat_active) then
+            loc%fp(IX_HB_SURF) = compute_total_content(ms%heat_budget_surface, metrics%areaT, grid%nghost)
+            loc%fp(IX_HB_GEO) = compute_total_content(ms%heat_budget_geothermal, metrics%areaT, grid%nghost)
+            loc%fp(IX_HB_SPONGE) = compute_total_content(ms%heat_budget_sponge, metrics%areaT, grid%nghost)
+            loc%fp(IX_HB_ADV) = compute_total_content(ms%heat_budget_horiz_adv, metrics%areaT, grid%nghost)
+            loc%fp(IX_HB_HDIFF) = compute_total_content(ms%heat_budget_hdiff, metrics%areaT, grid%nghost)
             if (present(heat_budget_frazil)) then
-               efp_bl(6) = compute_total_content_efp(heat_budget_frazil, metrics%areaT, grid%nghost)
-            end if
-            call halo_allreduce_efp_list(efp_bl, efp_bg, NVAL_BUD)
-            b_heat_surf = real(efp_to_real(efp_bg(1)), wp)
-            b_heat_geo = real(efp_to_real(efp_bg(2)), wp)
-            b_heat_sponge = real(efp_to_real(efp_bg(3)), wp)
-            b_heat_adv = real(efp_to_real(efp_bg(4)), wp)
-            b_heat_hdiff = real(efp_to_real(efp_bg(5)), wp)
-            if (present(heat_budget_frazil)) b_heat_frazil = real(efp_to_real(efp_bg(6)), wp)
-         else
-            b_heat_surf = compute_total_content(ms%heat_budget_surface, metrics%areaT, grid%nghost)
-            b_heat_geo = compute_total_content(ms%heat_budget_geothermal, metrics%areaT, grid%nghost)
-            b_heat_sponge = compute_total_content(ms%heat_budget_sponge, metrics%areaT, grid%nghost)
-            b_heat_adv = compute_total_content(ms%heat_budget_horiz_adv, metrics%areaT, grid%nghost)
-            b_heat_hdiff = compute_total_content(ms%heat_budget_hdiff, metrics%areaT, grid%nghost)
-            tmp = b_heat_surf
-            call halo_allreduce_sum(tmp, b_heat_surf)
-            tmp = b_heat_geo
-            call halo_allreduce_sum(tmp, b_heat_geo)
-            tmp = b_heat_sponge
-            call halo_allreduce_sum(tmp, b_heat_sponge)
-            tmp = b_heat_adv
-            call halo_allreduce_sum(tmp, b_heat_adv)
-            tmp = b_heat_hdiff
-            call halo_allreduce_sum(tmp, b_heat_hdiff)
-            if (present(heat_budget_frazil)) then
-               b_heat_frazil = compute_total_content(heat_budget_frazil, &
-                                                     metrics%areaT, grid%nghost)
-               tmp = b_heat_frazil
-               call halo_allreduce_sum(tmp, b_heat_frazil)
+               loc%fp(IX_HB_FRAZIL) = compute_total_content(heat_budget_frazil, &
+                                                            metrics%areaT, grid%nghost)
             end if
          end if
-         bud%heat_src = ocean_budget_src(ocean_heat_src_sum(b_heat_surf, b_heat_geo, &
-                                                            b_heat_sponge), &
-                                         stage_weight=bud_w) &
-                        + ocean_frazil_heat_src(b_heat_frazil)
-         bud%heat_out = ocean_budget_out(b_heat_adv, b_heat_hdiff, stage_weight=bud_w)
-         bud%heat_active = .true.
       end if
+   end subroutine console_gather
 
-      if (present(budget_out)) budget_out = bud
+   subroutine console_combine(loc, glob)
+      !! Global sums from the rank-local ones. COLLECTIVE: every compute rank calls it with the
+      !! same flags. EFP path: ONE `halo_allreduce_efp_list` over all slots (exact: the bins are
+      !! integers, so slots do not interact), each slot then converted to `real(wp)`. FP path:
+      !! one scalar `halo_allreduce_sum` per slot (inactive slots reduce zeros). MaxCFL is a
+      !! `halo_allreduce_max`. `loc` and `glob` must be distinct objects.
+      type(console_sums_t), intent(in) :: loc
+      type(console_sums_t), intent(out) :: glob
+      integer :: i
 
-      ! ---- (e) hand off to the shared MOM6-style formatter ----------------
-      ! COLLECTIVE: all ranks call it (its NaN/CFL panic error-stops on every rank); `is_root`
-      ! gates the printed lines to rank 0.
-      !
-      ! The EFP path builds `mass_efp`/`salt_efp`/`heat_efp` from a single scalar multiply
-      ! (`total_mass = total_h*RHO_WATER`, formed above) re-decomposed via `efp_from_real`: a
-      ! lone multiplication has no accumulation-order issue, only the summation that produced
-      ! `total_h` needed fixed point. `console_stats_report` latches these as the EFP reference
-      ! and forms the `Error` residual via `efp_real_diff` (a fixed-point difference).
-      if (use_efp) then
-         mass_efp_v = efp_from_real(real(total_mass, real64))
-         salt_efp_v = efp_from_real(real(total_salt, real64))
-         heat_efp_v = efp_from_real(real(total_heat, real64))
-         call console_stats_report(this, t, step, total_mass, total_ke, &
-                                   mean_S, mean_T, max_cfl, total_salt, total_heat, &
-                                   has_salt=(ms%idx_salinity > 0), &
-                                   has_temp=(ms%idx_temperature > 0), &
-                                   mean_age=mean_age, has_age=(ms%idx_age > 0), &
-                                   budget=bud, is_root=(compute_rank == 0), &
-                                   mass_efp=mass_efp_v, salt_efp=salt_efp_v, heat_efp=heat_efp_v)
+      glob = loc
+      if (loc%exact) then
+         call halo_allreduce_efp_list(loc%efp, glob%efp, NSLOT)
+         do i = 1, NSLOT
+            glob%fp(i) = real(efp_to_real(glob%efp(i)), wp)
+         end do
       else
-         call console_stats_report(this, t, step, total_mass, total_ke, &
-                                   mean_S, mean_T, max_cfl, total_salt, total_heat, &
-                                   has_salt=(ms%idx_salinity > 0), &
-                                   has_temp=(ms%idx_temperature > 0), &
-                                   mean_age=mean_age, has_age=(ms%idx_age > 0), &
-                                   budget=bud, is_root=(compute_rank == 0))
+         do i = 1, NSLOT
+            call halo_allreduce_sum(loc%fp(i), glob%fp(i))
+         end do
+      end if
+      call halo_allreduce_max(loc%max_cfl, glob%max_cfl)
+   end subroutine console_combine
+
+   pure function console_derive(g, t, step, stage_weight) result(snap)
+      !! Conserved totals, means and closed-budget terms from the GLOBAL sums `g`, with the
+      !! per-stage weight and sign/density scaling applied by the `ocean_budget_*` helpers.
+      type(console_sums_t), intent(in) :: g
+      real(wp), intent(in) :: t
+      integer, intent(in) :: step
+      real(wp), intent(in) :: stage_weight
+         !! Per-outer-step weight of the salt/heat budget accumulators.
+      type(console_snapshot_t) :: snap
+
+      real(wp) :: total_h
+
+      snap%t = t
+      snap%step = step
+      snap%max_cfl = g%max_cfl
+      snap%has_temp = g%has_temp
+      snap%has_salt = g%has_salt
+      snap%has_age = g%has_age
+      total_h = g%fp(IX_H)
+      snap%total_mass = total_h*RHO_WATER
+      snap%total_ke = g%fp(IX_KE)*RHO_WATER
+      if (g%has_temp) then
+         if (total_h > 0.0_wp) then
+            snap%mean_T = g%fp(IX_HEAT)/total_h
+         else
+            snap%mean_T = 0.0_wp
+         end if
+         snap%total_heat = g%fp(IX_HEAT)*RHO_WATER
+      else
+         snap%total_heat = 0.0_wp
+         snap%mean_T = 0.0_wp
+      end if
+      if (g%has_salt) then
+         if (total_h > 0.0_wp) then
+            snap%mean_S = g%fp(IX_SALT)/total_h
+         else
+            snap%mean_S = 0.0_wp
+         end if
+         snap%total_salt = g%fp(IX_SALT)*RHO_WATER
+      else
+         snap%total_salt = 0.0_wp
+         snap%mean_S = 0.0_wp
+      end if
+      if (g%has_age .and. total_h > 0.0_wp) then
+         snap%mean_age = g%fp(IX_AGE)/total_h
+      else
+         snap%mean_age = 0.0_wp
       end if
 
-      ! Sea-ice line: ocean-area-weighted mean conc/thickness. Absent ice arrays (ice off) ⇒
-      ! ice_on = .false. ⇒ no line.
-      if (ice_on .and. compute_rank == 0) then
-         write (ice_line, "('    Ice  : conc ',F7.4,'  thick ',F9.4,' m  (ocean-area mean)')") &
-            mean_ci, mean_hi
-         call logger%info(trim(ice_line))
+      snap%ice_on = g%ice_on
+      snap%ice_totals = [g%fp(IX_WET), g%fp(IX_CI), g%fp(IX_HI)]
+      snap%mean_ci = 0.0_wp
+      snap%mean_hi = 0.0_wp
+      if (g%ice_on) then
+         if (g%fp(IX_WET) > tiny(0.0_wp)) then
+            snap%mean_ci = g%fp(IX_CI)/g%fp(IX_WET)
+            snap%mean_hi = g%fp(IX_HI)/g%fp(IX_WET)
+         end if
       end if
 
-      ! Halo-exchange counter line — cumulative semantic exchange counts,
-      ! rank 0 only (the shared formatter owns the physics lines above).
-      if (compute_rank == 0) call logger%info("    "//trim(oh_counters_format()))
-   end subroutine ocean_console_stats_report
+      ! Cumulative open-boundary volume out, and the tracked mass source (zero except on the
+      ! ice-shelf real-freshwater path and its volume-compensation sink); both are already
+      ! weighted per RK2 stage at accumulation time.
+      snap%budget%mass_out = g%fp(IX_MOUT)
+      snap%budget%mass_src = g%fp(IX_MSRC)
+      snap%budget%mass_active = g%mass_active
+      if (g%salt_active) then
+         snap%budget%salt_src = ocean_budget_src(ocean_salt_src_sum(g%fp(IX_SB_SURF), &
+                                                                    g%fp(IX_SB_SPONGE)), &
+                                                 stage_weight=stage_weight)
+         snap%budget%salt_out = ocean_budget_out(g%fp(IX_SB_ADV), g%fp(IX_SB_HDIFF), &
+                                                 stage_weight=stage_weight)
+         snap%budget%salt_active = .true.
+      end if
+      if (g%heat_active) then
+         ! Sea-ice frazil source: full weight, see `ocean_frazil_heat_src`; an unfilled slot is 0.
+         snap%budget%heat_src = ocean_budget_src(ocean_heat_src_sum(g%fp(IX_HB_SURF), &
+                                                                    g%fp(IX_HB_GEO), &
+                                                                    g%fp(IX_HB_SPONGE)), &
+                                                 stage_weight=stage_weight) &
+                                + ocean_frazil_heat_src(g%fp(IX_HB_FRAZIL))
+         snap%budget%heat_out = ocean_budget_out(g%fp(IX_HB_ADV), g%fp(IX_HB_HDIFF), &
+                                                 stage_weight=stage_weight)
+         snap%budget%heat_active = .true.
+      end if
+
+      ! The EFP totals are re-decompositions of the scalar products above (a lone multiply has
+      ! no accumulation-order issue; only the summation behind `total_h` needed fixed point).
+      snap%exact = g%exact
+      if (g%exact) then
+         snap%mass_efp = efp_from_real(real(snap%total_mass, real64))
+         snap%salt_efp = efp_from_real(real(snap%total_salt, real64))
+         snap%heat_efp = efp_from_real(real(snap%total_heat, real64))
+      end if
+   end function console_derive
 
    ! -------- device-side reductions over flat arrays -----------------
    ! Registry indirection is dereferenced once on the host before each call.

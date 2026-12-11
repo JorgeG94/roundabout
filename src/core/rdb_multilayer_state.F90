@@ -57,7 +57,7 @@ module rdb_multilayer_state
          !! Non-finite counter for `mass_out_efp`, mirroring `efp_t%poison` (a raw bin array
          !! here, not an `efp_t`; see `efp_t`'s docstring in `rdb_efp`).
          !! `ocean_accumulate_mass_out` adds a slab's poison count the way it adds the slab's
-         !! bins; `ocean_console_stats_report` folds it into `efp_local(IX_MOUT)%poison` so a
+         !! bins; `ocean_console_stats_report` folds it into `loc%efp(IX_MOUT)%poison` so a
          !! NaN/Inf flux_h_layer poisons the console's `Mass out` column instead of laundering
          !! into a finite number.
       logical :: mass_out_tracked = .false.
