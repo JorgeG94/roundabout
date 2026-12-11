@@ -10,13 +10,8 @@ module rdb_ocean_diag_fills
    !! `[ocean.ice] enable`; conditionally the ten `atm_*` prescribed-
    !! forcing passthroughs (tas/huss/uas/vas/psl/rlds/rsds/prra/prsn/cosz)
    !! when `[ocean.atm_forcing] enable`.
-#ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, H_VANISHED, &
+   use rdb_constants, only: wp, WS_LANES, H_VANISHED, &
                             REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, H_VANISHED, &
-                            REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4
-#endif
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
@@ -27,8 +22,9 @@ module rdb_ocean_diag_fills
                              DIAG_VGRID_DENSITY, DIAG_COORD_UNSET, &
                              DIAG_MISSING_VALUE
    use rdb_eos, only: eos_t, eos_density_point, TS_CONS_ABS
-   use rdb_ocean_vcoord, only: invert_density_targets
-   use rdb_remap_column, only: remap_column
+   use rdb_ocean_vcoord, only: invert_density_targets_l
+   use rdb_remap_column, only: remap_column_l, REMAP_NSLOT
+   use rdb_array_utils, only: ws_balanced_nwork
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
    use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
@@ -37,12 +33,6 @@ module rdb_ocean_diag_fills
                                 CD_FHOCN, CD_FSWTHRU, CD_FRESH, CD_FSALT, CD_EVAP, CD_ALBSNI, CD_EVAPI, CD_EVAPS, CD_MELTS, CD_FSWDN
    implicit none
    private
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: fill_ssh, fill_temperature, fill_salinity
    public :: fill_age
@@ -64,6 +54,7 @@ module rdb_ocean_diag_fills
    public :: remap_layer_to_z
    public :: remap_layer_to_sigma, remap_layer_to_zstar
    public :: remap_layer_to_density
+   public :: set_diag_col_nwork
    public :: coord_remap_proc
    public :: register_default_diags
    public :: is_canonical_diag_name
@@ -90,6 +81,26 @@ module rdb_ocean_diag_fills
        !! kernel (`remap_layer_to_vcoord_flat_impl`). `.false.` forces the per-column
        !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
        !! (`set_diag_remap_flat`; test hook, no input knob).
+
+   ! Column workspace of the per-column diagnostic remaps (`remap_layer_to_vcoord_impl`,
+   ! `remap_layer_to_density_impl`): `diag_col_ws(WS_LANES, n+2, DC_NSLOT, nblk)`, slot OUTSIDE
+   ! the level index (the layout `remap_column_l` takes its scratch in).  Worker `w` owns lane
+   ! `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`.  Lazily sized by
+   ! `diag_col_workspace_ensure`, released with the flat scratch below.
+   integer, parameter :: C_DZO = 1, C_DZN = 2, C_QO = 3, C_QN = 4
+      !! Source / target thickness and value columns.
+   integer, parameter :: C_RHOC = 5, C_ZIF = 6, C_RTGT = 7
+      !! Density remap: layer densities, target interfaces, target densities.
+   integer, parameter :: C_R0 = 8
+      !! First of the `REMAP_NSLOT` scratch slots of `remap_column_l`; the density inversion
+      !! borrows the first four before the remap runs.
+   integer, parameter :: DC_NSLOT = C_R0 - 1 + REMAP_NSLOT
+   integer, parameter :: DC_NWORK_CAP = merge(8192, 1024, WS_LANES > 1)
+      !! Most workers of a per-column diagnostic remap (cadence-bounded: a small cap keeps the
+      !! workspace small).
+   real(wp), allocatable, save :: diag_col_ws(:, :, :, :)
+   integer, save :: diag_col_nwork_override = 0
+      !! `> 0`: the per-column remaps use exactly this many workers (test hook).
 
    ! Device-resident scratch of the flat diagnostic remap: lazily sized by
    ! `diag_remap_workspace_ensure`, released by `diag_remap_workspace_cleanup` (engine teardown).
@@ -1445,11 +1456,51 @@ contains
    end subroutine diag_remap_workspace_ensure
 
    subroutine diag_remap_workspace_cleanup()
-      !! Release the flat remap's scratch (engine teardown; idempotent).
+      !! Release the flat remap's scratch and the per-column remaps' workspace (engine
+      !! teardown; idempotent).
+      if (allocated(diag_col_ws)) then
+         !$acc exit data delete(diag_col_ws)
+         deallocate (diag_col_ws)
+      end if
       if (.not. allocated(diag_remap_zo)) return
       !$acc exit data delete(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
       deallocate (diag_remap_zo, diag_remap_zn, diag_remap_dzn)
    end subroutine diag_remap_workspace_cleanup
+
+   subroutine diag_col_workspace_ensure(ncol, n, nwork)
+      !! Size + device-map `diag_col_ws` for work columns of `n` cells over `ncol` columns
+      !! (grow-only) and return the worker count of the per-column remaps.
+      integer, intent(in) :: ncol, n
+      integer, intent(out) :: nwork
+      integer :: nw_ws, nblk, nlev
+      nw_ws = min(DC_NWORK_CAP, ncol)
+      nw_ws = ((nw_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
+      nblk = nw_ws/WS_LANES + 1
+      nlev = n + 2
+      if (allocated(diag_col_ws)) then
+         if (size(diag_col_ws, 2) < nlev .or. size(diag_col_ws, 4) < nblk) then
+            nlev = max(nlev, size(diag_col_ws, 2))
+            nblk = max(nblk, size(diag_col_ws, 4))
+            !$acc exit data delete(diag_col_ws)
+            deallocate (diag_col_ws)
+         end if
+      end if
+      if (.not. allocated(diag_col_ws)) then
+         allocate (diag_col_ws(WS_LANES, nlev, DC_NSLOT, nblk), source=0.0_wp)
+         !$acc enter data create(diag_col_ws)
+      end if
+      nwork = max(1, min(nw_ws, ws_balanced_nwork(ncol, DC_NWORK_CAP)))
+      if (diag_col_nwork_override > 0) then
+         nwork = min(diag_col_nwork_override, (size(diag_col_ws, 4) - 1)*WS_LANES)
+      end if
+   end subroutine diag_col_workspace_ensure
+
+   subroutine set_diag_col_nwork(nwork)
+      !! Test hook: run the per-column diagnostic remaps with `nwork` workers (`0` restores the
+      !! balanced default).  The answers must not depend on it.
+      integer, intent(in) :: nwork
+      diag_col_nwork_override = max(nwork, 0)
+   end subroutine set_diag_col_nwork
 
    subroutine remap_layer_to_vcoord(coord_type, h_layer, levels, layer_buf, output_buf, &
                                     is_extensive)
@@ -1466,7 +1517,7 @@ contains
       real(wp), intent(in)    :: layer_buf(:, :, :)
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in)    :: is_extensive
-      integer :: nx, ny, nz, nz_out, n
+      integer :: nx, ny, nz, nz_out, n, nwork
       logical :: flat
       nx = size(layer_buf, 1)
       ny = size(layer_buf, 2)
@@ -1487,9 +1538,11 @@ contains
                                               DIAG_MISSING_VALUE, diag_remap_zo, &
                                               diag_remap_zn, diag_remap_dzn)
       else
+         call diag_col_workspace_ensure(nx*ny, n, nwork)
          call remap_layer_to_vcoord_impl(coord_type, h_layer, levels, layer_buf, output_buf, &
                                          is_extensive, diag_remap_method, diag_mask_vanished, &
-                                         DIAG_MISSING_VALUE)
+                                         DIAG_MISSING_VALUE, nwork, size(diag_col_ws, 2), &
+                                         size(diag_col_ws, 4), diag_col_ws)
       end if
    end subroutine remap_layer_to_vcoord
 
@@ -1533,8 +1586,8 @@ contains
        !! The remap of `remap_layer_to_vcoord_impl` (same source masking, target clipping, padding
        !! to `n = max(nz, nz_out)`, intensive / extensive and missing-value contract; read that
        !! docstring) for PCM / PLM / PPM, restructured for the device: ONE THREAD PER TARGET CELL
-       !! over flat scratch, instead of one thread per column carrying `NZ_STACK_MAX`-wide private
-       !! column arrays through `remap_column`.
+       !! over flat scratch, instead of one worker per column carrying its column arrays through
+       !! `remap_column_l`.
        !!
        !! Why: a time-MEAN diagnostic on a non-layer output grid is remapped EVERY step, and the
        !! per-column kernel (uncoalesced thread-private arrays; `remap_column` builds all `n`
@@ -1751,7 +1804,7 @@ contains
 
    pure subroutine remap_layer_to_vcoord_impl(coord_type, h_layer, levels, layer_buf, &
                                               output_buf, is_extensive, method, &
-                                              mask_vanished, missing)
+                                              mask_vanished, missing, nwork, nzw, nblk, ws)
       !! Per-column conservative layer→output-coordinate remap as a
       !! `do concurrent` over (j, i).  Builds the source column TOP-DOWN
       !! (work index 1 = surface = state k=nz) and the target cells from the
@@ -1778,22 +1831,23 @@ contains
        !! (`fill_tracer_impl`), which the donor-cell reconstruction would otherwise smear into
        !! every target cell of the column.
       !!
-      !! Fixed-size `NZ_STACK_MAX` stack locals via `local(...)` — automatic
-      !! arrays sized from a dummy crash NVHPC stdpar device codegen.
+      !! `nwork` workers walk the columns, each keeping its work columns in one lane of `ws`
+      !! (`diag_col_ws`; slot layout at the top of the module).
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
       ! size() derives loop bounds from the actual buffer dimensions.
       integer, intent(in)    :: coord_type
-      real(wp), intent(in)    :: h_layer(:, :, :)
+      real(wp), intent(in)    :: h_layer(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: levels(:)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: layer_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(inout) :: output_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       logical, intent(in)    :: is_extensive
       integer, intent(in)    :: method
       logical, intent(in)    :: mask_vanished
       real(wp), intent(in)    :: missing
-      integer :: i, j, k, m, nx, ny, nz, nz_out, n
-      real(wp) :: dz_old(NZ_STACK_MAX), dz_new(NZ_STACK_MAX)
-      real(wp) :: q_old(NZ_STACK_MAX), q_new(NZ_STACK_MAX)
+      integer, intent(in)    :: nwork, nzw, nblk
+         !! Workers, and the extents of `ws` (`>= n + 2` levels).
+      real(wp), intent(inout) :: ws(WS_LANES, nzw, DC_NSLOT, nblk)
+      integer :: i, j, k, m, nx, ny, nz, nz_out, n, w, lane, blk, cell
       real(wp) :: col_h, zf_prev, zf, dz, lvl_scale, href
       nx = size(layer_buf, 1)
       ny = size(layer_buf, 2)
@@ -1801,74 +1855,87 @@ contains
       nz_out = size(levels)
       n = max(nz, nz_out)
       href = levels(nz_out)   ! ZSTAR reference total depth (deepest interface)
-      do concurrent(j=1:ny, i=1:nx) &
-         local(dz_old, dz_new, q_old, q_new, k, m, col_h, zf_prev, zf, dz, lvl_scale)
-         ! --- source column TOP-DOWN: work index k = state index nz-k+1 ---
-         ! A vanished layer gets zero weight (see the docstring).
-         col_h = 0.0_wp
-         do k = 1, nz
-            dz_old(k) = h_layer(i, j, nz - k + 1)
-            if (rdb_vl_is_live(dz_old(k))) then
-               q_old(k) = layer_buf(i, j, nz - k + 1)
-            else
-               dz_old(k) = 0.0_wp
-               q_old(k) = 0.0_wp
-            end if
-            col_h = col_h + dz_old(k)
-         end do
-         if (is_extensive) then
+      if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
+         error stop "remap_layer_to_vcoord_impl: workspace smaller than n+2 levels x nwork workers"
+      end if
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, m, col_h, zf_prev, zf, dz, lvl_scale)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            ! --- source column TOP-DOWN: work index k = state index nz-k+1 ---
+            ! A vanished layer gets zero weight (see the docstring).
+            col_h = 0.0_wp
             do k = 1, nz
-               if (dz_old(k) > 1.0e-12_wp) then
-                  q_old(k) = q_old(k)/dz_old(k)   ! integral -> concentration
+               ws(lane, k, C_DZO, blk) = h_layer(i, j, nz - k + 1)
+               if (rdb_vl_is_live(ws(lane, k, C_DZO, blk))) then
+                  ws(lane, k, C_QO, blk) = layer_buf(i, j, nz - k + 1)
                else
-                  q_old(k) = 0.0_wp
+                  ws(lane, k, C_DZO, blk) = 0.0_wp
+                  ws(lane, k, C_QO, blk) = 0.0_wp
+               end if
+               col_h = col_h + ws(lane, k, C_DZO, blk)
+            end do
+            if (is_extensive) then
+               do k = 1, nz
+                  if (ws(lane, k, C_DZO, blk) > 1.0e-12_wp) then
+                     ws(lane, k, C_QO, blk) = ws(lane, k, C_QO, blk)/ws(lane, k, C_DZO, blk)   ! integral -> concentration
+                  else
+                     ws(lane, k, C_QO, blk) = 0.0_wp
+                  end if
+               end do
+            end if
+            ! pad the source to n with zero-thickness layers at the deep end
+            do k = nz + 1, n
+               ws(lane, k, C_DZO, blk) = 0.0_wp
+               ws(lane, k, C_QO, blk) = 0.0_wp
+            end do
+            ! --- per-column level->depth scale (loop-invariant, hoisted) ---
+            select case (coord_type)
+            case (DIAG_VGRID_SIGMA)
+               lvl_scale = col_h
+            case (DIAG_VGRID_ZSTAR)
+               if (href > 1.0e-12_wp) then
+                  lvl_scale = col_h/href
+               else
+                  lvl_scale = 1.0_wp
+               end if
+            case default   ! DIAG_VGRID_Z_FIXED: levels are absolute depths
+               lvl_scale = 1.0_wp
+            end select
+            ! --- target cells from scaled interfaces (implicit 0 surface),
+            !     clipped to the column total H so the totals match exactly ---
+            zf_prev = 0.0_wp
+            do m = 1, nz_out
+               zf = min(max(levels(m)*lvl_scale, 0.0_wp), col_h)
+               dz = zf - zf_prev
+               if (dz < 0.0_wp) dz = 0.0_wp
+               ws(lane, m, C_DZN, blk) = dz
+               zf_prev = zf
+            end do
+            do m = nz_out + 1, n
+               ws(lane, m, C_DZN, blk) = 0.0_wp
+            end do
+            call remap_column_l(method, WS_LANES, n, nzw, ws(lane, 1, C_DZO, blk), &
+                                ws(lane, 1, C_DZN, blk), ws(lane, 1, C_QO, blk), &
+                                ws(lane, 1, C_QN, blk), .false., .false., ws(lane, 1, C_R0, blk))
+            do m = 1, nz_out
+               if (mask_vanished .and. ws(lane, m, C_DZN, blk) <= VANISHED_TARGET_FLOOR) then
+                  ! Target cell overlaps no water (below-bottom / pinched-out):
+                  ! emit the missing sentinel instead of a misleading 0.
+                  output_buf(i, j, m) = missing
+               else if (is_extensive) then
+                  output_buf(i, j, m) = ws(lane, m, C_QN, blk)*ws(lane, m, C_DZN, blk)
+               else
+                  output_buf(i, j, m) = ws(lane, m, C_QN, blk)
                end if
             end do
-         end if
-         ! pad the source to n with zero-thickness layers at the deep end
-         do k = nz + 1, n
-            dz_old(k) = 0.0_wp
-            q_old(k) = 0.0_wp
-         end do
-         ! --- per-column level->depth scale (loop-invariant, hoisted) ---
-         select case (coord_type)
-         case (DIAG_VGRID_SIGMA)
-            lvl_scale = col_h
-         case (DIAG_VGRID_ZSTAR)
-            if (href > 1.0e-12_wp) then
-               lvl_scale = col_h/href
-            else
-               lvl_scale = 1.0_wp
-            end if
-         case default   ! DIAG_VGRID_Z_FIXED: levels are absolute depths
-            lvl_scale = 1.0_wp
-         end select
-         ! --- target cells from scaled interfaces (implicit 0 surface),
-         !     clipped to the column total H so the totals match exactly ---
-         zf_prev = 0.0_wp
-         do m = 1, nz_out
-            zf = min(max(levels(m)*lvl_scale, 0.0_wp), col_h)
-            dz = zf - zf_prev
-            if (dz < 0.0_wp) dz = 0.0_wp
-            dz_new(m) = dz
-            zf_prev = zf
-         end do
-         do m = nz_out + 1, n
-            dz_new(m) = 0.0_wp
-         end do
-         call remap_column(method, n, dz_old, dz_new, q_old, q_new)
-         do m = 1, nz_out
-            if (mask_vanished .and. dz_new(m) <= VANISHED_TARGET_FLOOR) then
-               ! Target cell overlaps no water (below-bottom / pinched-out):
-               ! emit the missing sentinel instead of a misleading 0.
-               output_buf(i, j, m) = missing
-            else if (is_extensive) then
-               output_buf(i, j, m) = q_new(m)*dz_new(m)
-            else
-               output_buf(i, j, m) = q_new(m)
-            end if
          end do
       end do
+      !$acc end data
    end subroutine remap_layer_to_vcoord_impl
 
    subroutine remap_layer_to_density(state_handle, z_out, layer_buf, output_buf, is_extensive)
@@ -1876,7 +1943,7 @@ contains
       !! `z_out(:)` = monotone-increasing target potential DENSITIES (kg/m³).
       !! Per column: layer potential density via device EOS at the diag
       !! reference pressure, invert the profile to target-interface depths
-      !! (`invert_density_targets`), then remap.  Lightest target → surface.
+      !! (`invert_density_targets_l`), then remap.  Lightest target → surface.
       !! `is_extensive=.false.` ⇒ INTENSIVE (weighted average); `.true.` ⇒
       !! EXTENSIVE (column integral redistributed across bins, Σ preserved).
       !! Public only for the unit-test suite.
@@ -1885,7 +1952,7 @@ contains
       real(wp), intent(in) :: layer_buf(:, :, :)
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in) :: is_extensive
-      integer :: it, is_
+      integer :: it, is_, nwork
       real(wp) :: pref
       select type (state => state_handle)
       class is (ocean_state_t)
@@ -1896,21 +1963,24 @@ contains
             call fill_zero_impl(output_buf)
             return
          end if
+         call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
+                                        max(size(layer_buf, 3), size(z_out)), nwork)
          call remap_layer_to_density_impl(state%multilayer%h_layer, &
                                           state%multilayer%tracers(it)%c, &
                                           state%multilayer%tracers(is_)%c, &
                                           state%eos, pref, z_out, &
                                           layer_buf, output_buf, is_extensive, &
-                                          diag_remap_method)
+                                          diag_remap_method, nwork, size(diag_col_ws, 2), &
+                                          size(diag_col_ws, 4), diag_col_ws)
       end select
    end subroutine remap_layer_to_density
 
    pure subroutine remap_layer_to_density_impl(h_layer, hT, hS, eos, rho_ref_p, &
                                                rho_tgt, layer_buf, output_buf, &
-                                               is_extensive, method)
+                                               is_extensive, method, nwork, nzw, nblk, ws)
        !! Per-column density-space remap, `do concurrent` over (j, i). Source column TOP-DOWN +
        !! layer potential density (EOS at `rho_ref_p`), invert the profile to interface depths
-       !! (`invert_density_targets`), then donor-cell remap. Cells outside the column density range
+       !! (`invert_density_targets_l`), then donor-cell remap. Cells outside the column density range
        !! read 0. Intensive/extensive as the z-remap.
        !!
        !! **Vanished source layers** carry zero weight exactly as in `remap_layer_to_vcoord_impl`
@@ -1918,29 +1988,25 @@ contains
        !! (the one above, else the first one below) rather than an EOS evaluation of the filler:
        !! the EOS substitutes reference T/S on a vanished layer, and the PPM edge between a live
        !! layer and a zero-thickness neighbour IS that neighbour's density
-       !! (`invert_density_targets`), so a `rho_0` filler would kink the profile the targets are
+       !! (`invert_density_targets_l`), so a `rho_0` filler would kink the profile the targets are
        !! inverted against. A column with no live layer keeps the `eos(0, 0)` fill.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
       ! size() derives loop bounds from the actual buffer dimensions.
-      real(wp), intent(in)    :: h_layer(:, :, :)
+      real(wp), intent(in)    :: h_layer(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: hT(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: hS(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       type(eos_t), intent(in) :: eos
       real(wp), intent(in)    :: rho_ref_p
       real(wp), intent(in)    :: rho_tgt(:)  ! assumed-shape-ok: diag fill — cadence-bounded
       real(wp), intent(in)    :: layer_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(inout) :: output_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       logical, intent(in)    :: is_extensive
       integer, intent(in)    :: method
-      integer :: i, j, k, m, nx, ny, nz, n_bin, n
-      real(wp) :: dz_old(NZ_STACK_MAX), dz_new(NZ_STACK_MAX)
-      real(wp) :: q_old(NZ_STACK_MAX), q_new(NZ_STACK_MAX)
-      ! z_iface holds n_bin+2 entries (`invert_density_targets` writes z_new(1:n_int+2) with
-      ! n_int = n_bin and reads z_iface(n_bin+2)), so it needs NZ_STACK_MAX+2: a density
-      ! diagnostic with n_rho_out == NZ_STACK_MAX (which the output-level guard permits) would
-      ! otherwise touch one element past the end.
-      real(wp) :: rhoc(NZ_STACK_MAX), z_iface(NZ_STACK_MAX + 2)
-      real(wp) :: rho_tgt_c(NZ_STACK_MAX)
+      integer, intent(in)    :: nwork, nzw, nblk
+         !! Workers, and the extents of `ws` (`>= n + 2` levels: the interfaces `C_ZIF` hold
+         !! `n_bin + 2` entries).
+      real(wp), intent(inout) :: ws(WS_LANES, nzw, DC_NSLOT, nblk)
+      integer :: i, j, k, m, nx, ny, nz, n_bin, n, w, lane, blk, cell
       real(wp) :: hh, tt, ss, rho_live
       logical :: seen_live
       nx = size(layer_buf, 1)
@@ -1948,82 +2014,98 @@ contains
       nz = size(layer_buf, 3)
       n_bin = size(rho_tgt)      ! number of density bins (output cells)
       n = max(nz, n_bin)
-      do concurrent(j=1:ny, i=1:nx) &
-         local(dz_old, dz_new, q_old, q_new, rhoc, z_iface, rho_tgt_c, &
-               k, m, hh, tt, ss, rho_live, seen_live)
-         ! --- source column TOP-DOWN + layer potential density ---
-         ! Vanished layers: zero weight, density of the nearest live layer
-         ! (see the docstring).
-         seen_live = .false.
-         rho_live = 0.0_wp
-         do k = 1, nz
-            hh = h_layer(i, j, nz - k + 1)
-            if (rdb_vl_is_live(hh)) then
-               dz_old(k) = hh
-               q_old(k) = layer_buf(i, j, nz - k + 1)
-               tt = hT(i, j, nz - k + 1)
-               ss = hS(i, j, nz - k + 1)
-               rhoc(k) = eos_density_point(eos, tt, ss, rho_ref_p)
-               if (.not. seen_live) then
-                  ! Back-fill the vanished run above the first live layer.
-                  do m = 1, k - 1
-                     rhoc(m) = rhoc(k)
-                  end do
-               end if
-               seen_live = .true.
-               rho_live = rhoc(k)
-            else
-               dz_old(k) = 0.0_wp
-               q_old(k) = 0.0_wp
-               if (seen_live) then
-                  rhoc(k) = rho_live
-               else
-                  rhoc(k) = eos_density_point(eos, 0.0_wp, 0.0_wp, rho_ref_p)
-               end if
-            end if
-         end do
-         if (is_extensive) then
+      if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
+         error stop "remap_layer_to_density_impl: workspace smaller than n+2 levels x nwork workers"
+      end if
+      !$acc data create(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, m, hh, tt, ss, rho_live, seen_live)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            ! --- source column TOP-DOWN + layer potential density ---
+            ! Vanished layers: zero weight, density of the nearest live layer
+            ! (see the docstring).
+            seen_live = .false.
+            rho_live = 0.0_wp
             do k = 1, nz
-               if (dz_old(k) > 1.0e-12_wp) then
-                  q_old(k) = q_old(k)/dz_old(k)
+               hh = h_layer(i, j, nz - k + 1)
+               if (rdb_vl_is_live(hh)) then
+                  ws(lane, k, C_DZO, blk) = hh
+                  ws(lane, k, C_QO, blk) = layer_buf(i, j, nz - k + 1)
+                  tt = hT(i, j, nz - k + 1)
+                  ss = hS(i, j, nz - k + 1)
+                  ws(lane, k, C_RHOC, blk) = eos_density_point(eos, tt, ss, rho_ref_p)
+                  if (.not. seen_live) then
+                     ! Back-fill the vanished run above the first live layer.
+                     do m = 1, k - 1
+                        ws(lane, m, C_RHOC, blk) = ws(lane, k, C_RHOC, blk)
+                     end do
+                  end if
+                  seen_live = .true.
+                  rho_live = ws(lane, k, C_RHOC, blk)
                else
-                  q_old(k) = 0.0_wp
+                  ws(lane, k, C_DZO, blk) = 0.0_wp
+                  ws(lane, k, C_QO, blk) = 0.0_wp
+                  if (seen_live) then
+                     ws(lane, k, C_RHOC, blk) = rho_live
+                  else
+                     ws(lane, k, C_RHOC, blk) = eos_density_point(eos, 0.0_wp, 0.0_wp, rho_ref_p)
+                  end if
                end if
             end do
-         end if
-         do k = nz + 1, n
-            dz_old(k) = 0.0_wp
-            q_old(k) = 0.0_wp
-         end do
-         ! --- invert instantaneous density to target-interface depths ---
-         ! n_bin output cells; the LAST cell absorbs to the bed so
-         ! Σ dz_new == H exactly (extensive conservation, densest mass kept).
-         ! Copy assumed-shape rho_tgt(:) into a contiguous fixed-size local
-         ! first: passing the assumed-shape actual to the explicit-shape
-         ! dummy makes flang emit host copy helpers absent in the AMD device
-         ! runtime → offload link fails.  Element reads off the descriptor OK.
-         do m = 1, n_bin
-            rho_tgt_c(m) = rho_tgt(m)
-         end do
-         call invert_density_targets(nz, dz_old, rhoc, n_bin, rho_tgt_c, z_iface)
-         do m = 1, n_bin - 1
-            dz_new(m) = z_iface(m + 1) - z_iface(m)
-            if (dz_new(m) < 0.0_wp) dz_new(m) = 0.0_wp
-         end do
-         dz_new(n_bin) = z_iface(n_bin + 2) - z_iface(n_bin)
-         if (dz_new(n_bin) < 0.0_wp) dz_new(n_bin) = 0.0_wp
-         do m = n_bin + 1, n
-            dz_new(m) = 0.0_wp
-         end do
-         call remap_column(method, n, dz_old, dz_new, q_old, q_new)
-         do m = 1, n_bin
             if (is_extensive) then
-               output_buf(i, j, m) = q_new(m)*dz_new(m)
-            else
-               output_buf(i, j, m) = q_new(m)
+               do k = 1, nz
+                  if (ws(lane, k, C_DZO, blk) > 1.0e-12_wp) then
+                     ws(lane, k, C_QO, blk) = ws(lane, k, C_QO, blk)/ws(lane, k, C_DZO, blk)
+                  else
+                     ws(lane, k, C_QO, blk) = 0.0_wp
+                  end if
+               end do
             end if
+            do k = nz + 1, n
+               ws(lane, k, C_DZO, blk) = 0.0_wp
+               ws(lane, k, C_QO, blk) = 0.0_wp
+            end do
+            ! --- invert instantaneous density to target-interface depths ---
+            ! n_bin output cells; the LAST cell absorbs to the bed so
+            ! Σ dz_new == H exactly (extensive conservation, densest mass kept).
+            ! Copy assumed-shape rho_tgt(:) into the lane first: passing the
+            ! assumed-shape actual to the explicit-shape dummy makes flang emit
+            ! host copy helpers absent in the AMD device runtime → offload link
+            ! fails.  Element reads off the descriptor OK.
+            do m = 1, n_bin
+               ws(lane, m, C_RTGT, blk) = rho_tgt(m)
+            end do
+            call invert_density_targets_l(WS_LANES, nz, n_bin, ws(lane, 1, C_DZO, blk), &
+                                          ws(lane, 1, C_RHOC, blk), ws(lane, 1, C_RTGT, blk), &
+                                          ws(lane, 1, C_ZIF, blk), ws(lane, 1, C_R0, blk), &
+                                          ws(lane, 1, C_R0 + 1, blk), ws(lane, 1, C_R0 + 2, blk), &
+                                          ws(lane, 1, C_R0 + 3, blk))
+            do m = 1, n_bin - 1
+               ws(lane, m, C_DZN, blk) = ws(lane, m + 1, C_ZIF, blk) - ws(lane, m, C_ZIF, blk)
+               if (ws(lane, m, C_DZN, blk) < 0.0_wp) ws(lane, m, C_DZN, blk) = 0.0_wp
+            end do
+            ws(lane, n_bin, C_DZN, blk) = ws(lane, n_bin + 2, C_ZIF, blk) - ws(lane, n_bin, C_ZIF, blk)
+            if (ws(lane, n_bin, C_DZN, blk) < 0.0_wp) ws(lane, n_bin, C_DZN, blk) = 0.0_wp
+            do m = n_bin + 1, n
+               ws(lane, m, C_DZN, blk) = 0.0_wp
+            end do
+            call remap_column_l(method, WS_LANES, n, nzw, ws(lane, 1, C_DZO, blk), &
+                                ws(lane, 1, C_DZN, blk), ws(lane, 1, C_QO, blk), &
+                                ws(lane, 1, C_QN, blk), .false., .false., ws(lane, 1, C_R0, blk))
+            do m = 1, n_bin
+               if (is_extensive) then
+                  output_buf(i, j, m) = ws(lane, m, C_QN, blk)*ws(lane, m, C_DZN, blk)
+               else
+                  output_buf(i, j, m) = ws(lane, m, C_QN, blk)
+               end if
+            end do
          end do
       end do
+      !$acc end data
    end subroutine remap_layer_to_density_impl
 
    subroutine fill_mld_epbl(state_handle, buf)

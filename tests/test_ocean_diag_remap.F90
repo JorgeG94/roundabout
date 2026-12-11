@@ -17,7 +17,7 @@
 !! ⇒ the surface (k=NZ) layer is the lightest, matching the lightest→surface
 !! density-bin convention.
 module test_ocean_diag_remap
-   use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, H_VANISHED
+   use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
    use rdb_ocean_diag, only: DIAG_OP_INSTANT, DIAG_VGRID_Z_FIXED, DIAG_VGRID_DENSITY, &
@@ -28,7 +28,7 @@ module test_ocean_diag_remap
                                    remap_layer_to_sigma, remap_layer_to_zstar, &
                                    remap_layer_to_density, &
                                    set_diag_remap_method, set_diag_mask_vanished, &
-                                   set_diag_remap_flat, coord_remap_proc
+                                   set_diag_remap_flat, coord_remap_proc, set_diag_col_nwork
    use rdb_driver, only: diag_vgrid_from_name
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use testdrive, only: error_type, check, new_unittest, unittest_type
@@ -59,6 +59,7 @@ contains
                   new_unittest("diag_remap_mask_on_reads_missing", test_mask_on_missing), &
                   new_unittest("diag_remap_ppm_higher_order", test_z_ppm_exact), &
                   new_unittest("diag_remap_flat_matches_column", test_flat_matches_column), &
+                  new_unittest("diag_remap_deep_column_nwork_invariance", test_deep_nwork), &
                   new_unittest("diag_remap_on_device_finite", test_on_device), &
                   new_unittest("diag_dispatch_honors_is_extensive", test_dispatch_extensive), &
                   new_unittest("diag_density_vgrid_from_namelist", test_density_vgrid_from_namelist), &
@@ -569,6 +570,96 @@ contains
          end select
       end subroutine remap_one
    end subroutine test_flat_matches_column
+
+   subroutine test_deep_nwork(error)
+      !! The per-column remaps on a 150-layer source and MORE output cells
+      !! (200 z levels, 160 density bins) than layers: no compile-time bound
+      !! on either.  PPM_H4 (which only the per-column kernel serves) and
+      !! the forced per-column PPM path, intensive and extensive, plus the
+      !! density remap: 1, 7 and the default workers agree bitwise, and the
+      !! extensive remaps keep every column's sum.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZL = 150, NZO = 200, NRHO = 160
+      integer, parameter :: NW(3) = [0, 1, 7]
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp), allocatable :: layer_buf(:, :, :), lev(:), rho(:)
+      real(wp), allocatable :: oz(:, :, :, :), od(:, :, :, :)
+      integer :: n1, n2, i, j, k, iw, ie, im, it, is_
+      real(wp) :: worst
+      checks: block
+         call grid%init(NX, NY, 1, DX, DX)
+         state%multilayer%nz_ml = NZL
+         call state%init(grid)
+         state%eos%rho0 = 1025.0_wp
+         state%eos%alpha_T = 1.0_wp
+         state%eos%beta_S = 0.0_wp
+         state%eos%T_ref = 0.0_wp
+         state%eos%S_ref = 0.0_wp
+         it = state%multilayer%idx_temperature
+         is_ = state%multilayer%idx_salinity
+         n1 = size(state%multilayer%h_layer, 1)
+         n2 = size(state%multilayer%h_layer, 2)
+         allocate (layer_buf(n1, n2, NZL), lev(NZO), rho(NRHO))
+         do k = 1, NZL
+            do j = 1, n2
+               do i = 1, n1
+                  state%multilayer%h_layer(i, j, k) = 4.0_wp*(1.0_wp + 0.2_wp*real(mod(i + 2*j + k, 5), wp))
+                  if (mod(k + i, 37) == 3) state%multilayer%h_layer(i, j, k) = 0.5_wp*H_VANISHED
+                  ! warm (light) at the surface k = NZL
+                  state%multilayer%tracers(it)%c(i, j, k) = 0.02_wp*real(k, wp) + 0.1_wp*real(i, wp)
+                  state%multilayer%tracers(is_)%c(i, j, k) = 0.0_wp
+                  layer_buf(i, j, k) = 3.0_wp + real(mod(5*k + i + j, 11), wp)
+               end do
+            end do
+         end do
+         do k = 1, NZO
+            lev(k) = 6.0_wp*real(k, wp)       ! to 1200 m, below every column: clipped targets
+         end do
+         do k = 1, NRHO
+            rho(k) = 1025.0_wp - 3.6_wp + 0.025_wp*real(k, wp)
+         end do
+         allocate (oz(n1, n2, NZO, size(NW)), od(n1, n2, NRHO, size(NW)))
+         call set_diag_remap_flat(.false.)
+         do ie = 1, 2
+            do im = 1, 2
+               call set_diag_remap_method(merge(REMAP_PPM_H4, REMAP_PPM, im == 1))
+               do iw = 1, size(NW)
+                  call set_diag_col_nwork(NW(iw))
+                  call remap_layer_to_z(state, lev, layer_buf, oz(:, :, :, iw), ie == 2)
+                  call remap_layer_to_density(state, rho, layer_buf, od(:, :, :, iw), ie == 2)
+               end do
+               call set_diag_col_nwork(0)
+               call check(error, all(oz(:, :, :, 2) == oz(:, :, :, 1)) .and. &
+                          all(oz(:, :, :, 3) == oz(:, :, :, 1)) .and. &
+                          all(od(:, :, :, 2) == od(:, :, :, 1)) .and. &
+                          all(od(:, :, :, 3) == od(:, :, :, 1)), &
+                          "deep: the diagnostic remaps must not depend on the worker count")
+               if (allocated(error)) exit checks
+               if (ie == 2) then
+                  worst = 0.0_wp
+                  do j = 1, n2
+                     do i = 1, n1
+                        worst = max(worst, abs(sum(oz(i, j, :, 1)) - sum(layer_buf(i, j, :), &
+                                                                         mask=state%multilayer%h_layer(i, j, :) > H_VANISHED)) &
+                                    /sum(layer_buf(i, j, :)))
+                        worst = max(worst, abs(sum(od(i, j, :, 1)) - sum(layer_buf(i, j, :), &
+                                                                         mask=state%multilayer%h_layer(i, j, :) > H_VANISHED)) &
+                                    /sum(layer_buf(i, j, :)))
+                     end do
+                  end do
+                  call check(error, worst <= 1.0e-12_wp, &
+                             "deep: the extensive remaps must keep every column's sum")
+                  if (allocated(error)) exit checks
+               end if
+            end do
+         end do
+      end block checks
+      call set_diag_col_nwork(0)
+      call set_diag_remap_flat(.true.)
+      call set_diag_remap_method(REMAP_PPM)
+      call state%destroy()
+   end subroutine test_deep_nwork
 
    subroutine test_on_device(error)
       !! Register a Z_FIXED and a DENSITY temperature diagnostic, fire both
