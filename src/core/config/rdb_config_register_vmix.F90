@@ -475,6 +475,11 @@ contains
       pr => cfg%ocean%thermo%sw_zeta2
       call g%add(nml_real("sw_zeta2", pr, &
                           "Shortwave band-2 e-folding depth", units="m"))
+      pr => cfg%ocean%thermo%sw_bed_absorb_minthick
+      call g%add(nml_real("sw_bed_absorb_minthick", pr, &
+                          "Minimum thickness over which shortwave reaching the bed is absorbed "// &
+                          "(MOM6 PEN_SW_ABSORB_MINTHICK; 0 = all in the deepest live layer)", &
+                          units="m"))
       ps => cfg%ocean%thermo%sw_scheme
       call g%add(nml_enum("sw_scheme", ps, &
                           "Penetrating-SW scheme: default (two-band), or manizza05 "// &

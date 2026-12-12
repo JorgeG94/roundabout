@@ -588,6 +588,7 @@ Thermodynamics master switch + scalar surface fluxes.
 | `sw_band_ratio` | `0.58` |  | Two-band shortwave band-1 weight R (Jerlov type I) |
 | `sw_zeta1` | `0.35` | m | Shortwave band-1 e-folding depth |
 | `sw_zeta2` | `23.0` | m | Shortwave band-2 e-folding depth |
+| `sw_bed_absorb_minthick` | `1.0` | m | Minimum thickness over which shortwave reaching the bed is absorbed (MOM6 PEN_SW_ABSORB_MINTHICK; 0 = all in the deepest live layer) |
 | `sw_scheme` | `"default"` |  | Penetrating-SW scheme: default (two-band), or manizza05 (chlorophyll-dependent N-band, Manizza et al. 2005) |
 | `sw_nbands` | `3` |  | manizza05: number of bands (3..6); NIR split evenly over bands 3..n |
 | `sw_blue_frac` | `0.5` |  | manizza05: blue share of the visible (0.42 of total) shortwave |

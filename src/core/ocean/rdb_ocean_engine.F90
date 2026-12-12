@@ -879,7 +879,8 @@ contains
       call engine%state%surface_flux%set_sw_penetration( &
          cfg%ocean%thermo%sw_pen_frac, cfg%ocean%thermo%sw_band_ratio, &
          cfg%ocean%thermo%sw_zeta1, cfg%ocean%thermo%sw_zeta2, &
-         sw_source=cfg%ocean%thermo%sw_source)
+         sw_source=cfg%ocean%thermo%sw_source, &
+         bed_minthick=cfg%ocean%thermo%sw_bed_absorb_minthick)
       call engine%state%surface_flux%set_restore( &
          cfg%ocean%restore%enable_restore_temp, &
          cfg%ocean%restore%enable_restore_salt, &

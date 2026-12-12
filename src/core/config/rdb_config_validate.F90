@@ -318,6 +318,13 @@ contains
             call logger%warning("[ocean.thermo] sw_chl_file is set but "// &
                                 "sw_scheme='default': the chlorophyll file is ignored")
          end if
+         ! `.not. (x >= 0)` also refuses a NaN (every comparison with NaN is false).
+         if (.not. (cfg%ocean%thermo%sw_bed_absorb_minthick >= 0.0_wp)) then
+            call logger%error("[ocean.thermo] sw_bed_absorb_minthick must be a "// &
+                              "thickness >= 0 m, got "// &
+                              to_string(cfg%ocean%thermo%sw_bed_absorb_minthick))
+            has_error = .true.
+         end if
       end if
 
       ! Sponge width

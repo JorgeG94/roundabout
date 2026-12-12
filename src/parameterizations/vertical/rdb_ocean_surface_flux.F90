@@ -312,6 +312,15 @@ module rdb_ocean_surface_flux
       real(wp) :: sw_zeta2 = 23.0_wp
          !! Band-2 e-folding depth (m) — the slowly-absorbed
          !! blue/green band.
+      real(wp) :: sw_bed_minthick = 0.0_wp
+         !! Minimum water thickness (m) that absorbs the shortwave still left
+         !! at the bed (MOM6 `PEN_SW_ABSORB_MINTHICK`; `[ocean.thermo]
+         !! sw_bed_absorb_minthick`, default 1 m).  The bed residual is
+         !! spread, thickness-weighted, over the deepest live layers until
+         !! they hold at least this much water, so a sliver just above
+         !! `H_VANISHED` at the base of a shallow column cannot take it all
+         !! (it heated such layers by hundreds of kelvin per thermo step).
+         !! `0` = all in the deepest live layer, the original rule.
       logical :: sw_chl = .false.
          !! `.true.` under `[ocean.thermo] sw_scheme = "manizza05"`: the
          !! deposition kernel, the KPP `B_0` coupling and the EPBL SW ledger
@@ -938,7 +947,7 @@ contains
    end subroutine ocean_surfflux_set_const
 
    subroutine ocean_surfflux_set_sw(this, sw_pen_frac, sw_band_ratio, &
-                                    sw_zeta1, sw_zeta2, sw_source)
+                                    sw_zeta1, sw_zeta2, sw_source, bed_minthick)
       !! Seed the shortwave-penetration band parameters and set the
       !! `has_sw` gate (`sw_pen_frac /= 0`).  Sibling to
       !! `set_surface_flux_const` — kept separate so existing callers of
@@ -955,7 +964,11 @@ contains
       class(ocean_surface_flux_t), intent(inout) :: this
       real(wp), intent(in) :: sw_pen_frac, sw_band_ratio, sw_zeta1, sw_zeta2
       character(len=*), intent(in), optional :: sw_source
+      real(wp), intent(in), optional :: bed_minthick
+         !! `sw_bed_minthick` (m); absent => 0, the original deepest-layer rule.
       this%sw_pen_frac = sw_pen_frac
+      this%sw_bed_minthick = 0.0_wp
+      if (present(bed_minthick)) this%sw_bed_minthick = max(bed_minthick, 0.0_wp)
       this%sw_band_ratio = sw_band_ratio
       this%sw_zeta1 = sw_zeta1
       this%sw_zeta2 = sw_zeta2
@@ -1520,7 +1533,10 @@ contains
       !! `I(d_top) - I(d_bot)`; the bed (the deepest live layer at or above
       !! `k = k_bot`; vanished layers are transparent) is treated as opaque
       !! (`I_bot := 0`) so the column absorbs all of `I0` and energy is
-      !! conserved exactly (Σ_k absorbed_k = I0).
+      !! conserved exactly (Σ_k absorbed_k = I0).  The light still left
+      !! above the bed is absorbed over the deepest live layers holding at
+      !! least `sf%sw_bed_minthick` of water, thickness-weighted (MOM6
+      !! `PEN_SW_ABSORB_MINTHICK`), never by a lone sliver.
       !!
       !! Additive-correction structure: the surface kernel already
       !! deposited the full `I0` lump at `k = nz`; this kernel removes it
@@ -1594,24 +1610,24 @@ contains
             if (sf%sw_from_qsw) then
                call apply_sw_penetration_nb_cover_impl(ms%tracers(idx_T)%c, &
                                                        ms%heat_budget_surface, ms%h_layer, ms%k_bot, ms%k_top, &
-                                                       ms%wet_mask, cover_frac, sf%sw_net, dt/(sf%rho0*sf%cp), &
+                                                       ms%wet_mask, cover_frac, sf%sw_net, dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, &
                                                        sf%sw_nb, sf%sw_frac, sf%sw_kappa, nz, nx, ny)
             else
                call apply_sw_penetration_nb_cover_impl(ms%tracers(idx_T)%c, &
                                                        ms%heat_budget_surface, ms%h_layer, ms%k_bot, ms%k_top, &
-                                                       ms%wet_mask, cover_frac, sf%Q_heat, dt/(sf%rho0*sf%cp), &
+                                                       ms%wet_mask, cover_frac, sf%Q_heat, dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, &
                                                        sf%sw_nb, sf%sw_frac, sf%sw_kappa, nz, nx, ny)
             end if
          else
             if (sf%sw_from_qsw) then
                call apply_sw_penetration_nb_impl(ms%tracers(idx_T)%c, &
                                                  ms%heat_budget_surface, ms%h_layer, ms%k_bot, ms%k_top, &
-                                                 ms%wet_mask, sf%sw_net, dt/(sf%rho0*sf%cp), &
+                                                 ms%wet_mask, sf%sw_net, dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, &
                                                  sf%sw_nb, sf%sw_frac, sf%sw_kappa, nz, nx, ny)
             else
                call apply_sw_penetration_nb_impl(ms%tracers(idx_T)%c, &
                                                  ms%heat_budget_surface, ms%h_layer, ms%k_bot, ms%k_top, &
-                                                 ms%wet_mask, sf%Q_heat, dt/(sf%rho0*sf%cp), &
+                                                 ms%wet_mask, sf%Q_heat, dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, &
                                                  sf%sw_nb, sf%sw_frac, sf%sw_kappa, nz, nx, ny)
             end if
          end if
@@ -1622,14 +1638,14 @@ contains
             call apply_sw_penetration_cover_impl(ms%tracers(idx_T)%c, &
                                                  ms%heat_budget_surface, &
                                                  ms%h_layer, ms%k_bot, ms%k_top, ms%wet_mask, cover_frac, sf%sw_net, &
-                                                 dt/(sf%rho0*sf%cp), sf%sw_pen_frac, &
+                                                 dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, sf%sw_pen_frac, &
                                                  sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                                  nz, nx, ny)
          else
             call apply_sw_penetration_cover_impl(ms%tracers(idx_T)%c, &
                                                  ms%heat_budget_surface, &
                                                  ms%h_layer, ms%k_bot, ms%k_top, ms%wet_mask, cover_frac, sf%Q_heat, &
-                                                 dt/(sf%rho0*sf%cp), sf%sw_pen_frac, &
+                                                 dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, sf%sw_pen_frac, &
                                                  sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                                  nz, nx, ny)
          end if
@@ -1639,14 +1655,14 @@ contains
          call apply_sw_penetration_impl(ms%tracers(idx_T)%c, &
                                         ms%heat_budget_surface, &
                                         ms%h_layer, ms%k_bot, ms%k_top, ms%wet_mask, sf%sw_net, &
-                                        dt/(sf%rho0*sf%cp), sf%sw_pen_frac, &
+                                        dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, sf%sw_pen_frac, &
                                         sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                         nz, nx, ny)
       else
          call apply_sw_penetration_impl(ms%tracers(idx_T)%c, &
                                         ms%heat_budget_surface, &
                                         ms%h_layer, ms%k_bot, ms%k_top, ms%wet_mask, sf%Q_heat, &
-                                        dt/(sf%rho0*sf%cp), sf%sw_pen_frac, &
+                                        dt/(sf%rho0*sf%cp), sf%sw_bed_minthick, sf%sw_pen_frac, &
                                         sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                         nz, nx, ny)
       end if
@@ -1703,7 +1719,7 @@ contains
    end function sw_pe_cost_shape
 
    pure subroutine apply_sw_penetration_impl(c, budget, h_layer, k_bot, k_top, wet_mask, &
-                                             sw_src, inv_scale, sw_pen_frac, R, &
+                                             sw_src, inv_scale, h_bed_min, sw_pen_frac, R, &
                                              zeta1, zeta2, nz, nx, ny)
       !! Per-column two-band shortwave redistribution.  Explicit-shape
       !! dummies so NVHPC stdpar compiles device kernels against static
@@ -1711,8 +1727,9 @@ contains
       !! by `h`.  A layer at or below `H_VANISHED` would refuse its share
       !! (`rdb_conc_add_source`), so it is treated as TRANSPARENT: the
       !! light it would have absorbed passes to the next live layer, and
-      !! the opaque-bed residual lands on the deepest LIVE layer — the
-      !! column absorbs exactly `I0` and the budget books exactly what was
+      !! the opaque-bed residual is absorbed by the deepest LIVE layers
+      !! holding `h_bed_min` of water, thickness-weighted — the column
+      !! absorbs exactly `I0` and the budget books exactly what was
       !! deposited.  The transmission `T(d)` is
       !! the shared `sw_transmission` (same-module ⇒ inlined by NVHPC),
       !! so the deposition and the boundary-layer coupling cannot diverge.
@@ -1732,23 +1749,26 @@ contains
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       integer, intent(in)     :: k_bot(nx, ny)
          !! `ms%k_bot` — the first LIVE layer counting up from the bed.  The
-         !! opaque-bed residual lands HERE, not on `k = 1`: under `z_fixed`
-         !! the layers below are inert fillers (`1` elsewhere ⇒ unchanged).
+         !! opaque-bed band starts HERE (or at the first live layer above),
+         !! not on `k = 1`: under `z_fixed` the layers below are inert
+         !! fillers (`1` elsewhere ⇒ unchanged).
       integer, intent(in)     :: k_top(nx, ny)
          !! `ms%k_top` — the first LIVE layer from the top.  The legacy surface
          !! lump `apply_surface_src_2d_impl` deposited on THIS layer is removed
          !! from the same one (`nz` unless the top has inert fillers).
       real(wp), intent(in)    :: wet_mask(nx, ny)
       real(wp), intent(in)    :: sw_src(nx, ny)
-      real(wp), intent(in)    :: inv_scale, sw_pen_frac, R, zeta1, zeta2
-      integer :: i, j, k, k_dep, kt
-      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add
+      real(wp), intent(in)    :: inv_scale, h_bed_min, sw_pen_frac, R, zeta1, zeta2
+         !! `h_bed_min` (m): water thickness that absorbs the bed residual.
+      integer :: i, j, k, k_dep, k_band, kt
+      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add, h_band, t_band
 
       do concurrent(j=1:ny, i=1:nx) local(i0col, d_top, d_bot, trans_top, &
-                                          trans_bot, absorbed, add, k, k_dep, kt)
+                                          trans_bot, absorbed, add, k, k_dep, k_band, kt, &
+                                          h_band, t_band)
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          i0col = sw_pen_frac*sw_src(i, j)*wet_mask(i, j)
-         ! Deepest LIVE layer takes the opaque-bed residual: `k_bot` is `1`
+         ! Deepest LIVE layer anchors the opaque-bed band below: `k_bot` is `1`
          ! off `z_fixed` and can itself be vanished (z* bed fillers), and a
          ! vanished layer refuses the deposit.  Vanished layers are
          ! TRANSPARENT: they absorb nothing and the light passes to the next
@@ -1761,17 +1781,38 @@ contains
                exit
             end if
          end do
+         ! Opaque-bed residual band (MOM6 PEN_SW_ABSORB_MINTHICK): the deepest
+         ! live layers, counted up from `k_dep`, until they hold `h_bed_min` of
+         ! water.  They absorb the light left at the band top thickness-weighted
+         ! instead of the deepest live layer taking it alone; a sliver just above
+         ! H_VANISHED at the base of a shallow column would otherwise heat by
+         ! hundreds of kelvin per thermo step.  `h_band = h(k_dep)` whenever that
+         ! layer already holds `h_bed_min` (or the knob is 0) => k_band = k_dep
+         ! and `h/h_band = 1` exactly: bit-identical to the one-layer rule.
+         k_band = k_dep
+         h_band = h_layer(i, j, k_dep)
+         do k = k_dep + 1, nz
+            if (h_band >= h_bed_min) exit
+            k_band = k
+            if (h_layer(i, j, k) > H_VANISHED) h_band = h_band + h_layer(i, j, k)
+         end do
          d_top = 0.0_wp
          trans_top = sw_transmission(d_top, R, zeta1, zeta2)
+         t_band = 0.0_wp
          do k = nz, k_dep, -1
             d_bot = d_top + h_layer(i, j, k)
-            if (k > k_dep) then
+            if (k > k_band) then
                trans_bot = sw_transmission(d_bot, R, zeta1, zeta2)
             else
-               trans_bot = 0.0_wp   ! bed opaque: column absorbs all of I0
+               trans_bot = 0.0_wp   ! bed opaque: the band absorbs all that is left
             end if
+            if (k == k_band) t_band = trans_top
             if (h_layer(i, j, k) > H_VANISHED) then
-               absorbed = i0col*(trans_top - trans_bot)
+               if (k > k_band) then
+                  absorbed = i0col*(trans_top - trans_bot)
+               else
+                  absorbed = i0col*t_band*(h_layer(i, j, k)/h_band)
+               end if
                add = inv_scale*absorbed
                if (k == kt) add = add - inv_scale*i0col   ! remove the surface lump
                c(i, j, k) = rdb_conc_add_source(c(i, j, k), h_layer(i, j, k), add)
@@ -1784,7 +1825,7 @@ contains
    end subroutine apply_sw_penetration_impl
 
    pure subroutine apply_sw_penetration_cover_impl(c, budget, h_layer, k_bot, k_top, wet_mask, &
-                                                   cover_frac, sw_src, inv_scale, &
+                                                   cover_frac, sw_src, inv_scale, h_bed_min, &
                                                    sw_pen_frac, R, zeta1, zeta2, nz, nx, ny)
       !! Ice-shelf-cover twin of `apply_sw_penetration_impl`: the
       !! open-water factor `1 - cover_frac` composes multiplicatively
@@ -1805,8 +1846,9 @@ contains
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       integer, intent(in)     :: k_bot(nx, ny)
          !! `ms%k_bot` — the first LIVE layer counting up from the bed.  The
-         !! opaque-bed residual lands HERE, not on `k = 1`: under `z_fixed`
-         !! the layers below are inert fillers (`1` elsewhere ⇒ unchanged).
+         !! opaque-bed band starts HERE (or at the first live layer above),
+         !! not on `k = 1`: under `z_fixed` the layers below are inert
+         !! fillers (`1` elsewhere ⇒ unchanged).
       integer, intent(in)     :: k_top(nx, ny)
          !! `ms%k_top` — the first LIVE layer from the top.  The legacy surface
          !! lump `apply_surface_src_2d_impl` deposited on THIS layer is removed
@@ -1814,15 +1856,17 @@ contains
       real(wp), intent(in)    :: wet_mask(nx, ny)
       real(wp), intent(in)    :: cover_frac(nx, ny)
       real(wp), intent(in)    :: sw_src(nx, ny)
-      real(wp), intent(in)    :: inv_scale, sw_pen_frac, R, zeta1, zeta2
-      integer :: i, j, k, k_dep, kt
-      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add
+      real(wp), intent(in)    :: inv_scale, h_bed_min, sw_pen_frac, R, zeta1, zeta2
+         !! `h_bed_min` (m): water thickness that absorbs the bed residual.
+      integer :: i, j, k, k_dep, k_band, kt
+      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add, h_band, t_band
 
       do concurrent(j=1:ny, i=1:nx) local(i0col, d_top, d_bot, trans_top, &
-                                          trans_bot, absorbed, add, k, k_dep, kt)
+                                          trans_bot, absorbed, add, k, k_dep, k_band, kt, &
+                                          h_band, t_band)
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          i0col = sw_pen_frac*sw_src(i, j)*wet_mask(i, j)*(1.0_wp - cover_frac(i, j))
-         ! Deepest LIVE layer takes the opaque-bed residual: `k_bot` is `1`
+         ! Deepest LIVE layer anchors the opaque-bed band below: `k_bot` is `1`
          ! off `z_fixed` and can itself be vanished (z* bed fillers), and a
          ! vanished layer refuses the deposit.  Vanished layers are
          ! TRANSPARENT: they absorb nothing and the light passes to the next
@@ -1835,17 +1879,38 @@ contains
                exit
             end if
          end do
+         ! Opaque-bed residual band (MOM6 PEN_SW_ABSORB_MINTHICK): the deepest
+         ! live layers, counted up from `k_dep`, until they hold `h_bed_min` of
+         ! water.  They absorb the light left at the band top thickness-weighted
+         ! instead of the deepest live layer taking it alone; a sliver just above
+         ! H_VANISHED at the base of a shallow column would otherwise heat by
+         ! hundreds of kelvin per thermo step.  `h_band = h(k_dep)` whenever that
+         ! layer already holds `h_bed_min` (or the knob is 0) => k_band = k_dep
+         ! and `h/h_band = 1` exactly: bit-identical to the one-layer rule.
+         k_band = k_dep
+         h_band = h_layer(i, j, k_dep)
+         do k = k_dep + 1, nz
+            if (h_band >= h_bed_min) exit
+            k_band = k
+            if (h_layer(i, j, k) > H_VANISHED) h_band = h_band + h_layer(i, j, k)
+         end do
          d_top = 0.0_wp
          trans_top = sw_transmission(d_top, R, zeta1, zeta2)
+         t_band = 0.0_wp
          do k = nz, k_dep, -1
             d_bot = d_top + h_layer(i, j, k)
-            if (k > k_dep) then
+            if (k > k_band) then
                trans_bot = sw_transmission(d_bot, R, zeta1, zeta2)
             else
-               trans_bot = 0.0_wp   ! bed opaque: column absorbs all of I0
+               trans_bot = 0.0_wp   ! bed opaque: the band absorbs all that is left
             end if
+            if (k == k_band) t_band = trans_top
             if (h_layer(i, j, k) > H_VANISHED) then
-               absorbed = i0col*(trans_top - trans_bot)
+               if (k > k_band) then
+                  absorbed = i0col*(trans_top - trans_bot)
+               else
+                  absorbed = i0col*t_band*(h_layer(i, j, k)/h_band)
+               end if
                add = inv_scale*absorbed
                if (k == kt) add = add - inv_scale*i0col   ! remove the surface lump
                c(i, j, k) = rdb_conc_add_source(c(i, j, k), h_layer(i, j, k), add)
@@ -1858,12 +1923,12 @@ contains
    end subroutine apply_sw_penetration_cover_impl
 
    pure subroutine apply_sw_penetration_nb_impl(c, budget, h_layer, k_bot, k_top, wet_mask, &
-                                                sw_src, inv_scale, nb, frac, kappa, nz, nx, ny)
+                                                sw_src, inv_scale, h_bed_min, nb, frac, kappa, nz, nx, ny)
       !! N-band (Manizza et al. 2005) twin of `apply_sw_penetration_impl`:
       !! the whole irradiance `I0 = sw_src*wet_mask` is split by `frac` into
       !! bands that decay as `exp(-kappa_n*d)` with the per-column `kappa`.
-      !! Same difference form, same opaque-bed residual in the first live
-      !! layer, same removal of the surface lump at `k = nz`, so the net
+      !! Same difference form, same opaque-bed band at the base of the
+      !! live column, same removal of the surface lump at `k = nz`, so the net
       !! column change is zero for any `kappa`.
       integer, intent(in)    :: nz, nx, ny, nb
       real(wp), intent(inout) :: c(nx, ny, nz)
@@ -1876,17 +1941,19 @@ contains
          !! from the same one (`nz` unless the top has inert fillers).
       real(wp), intent(in)    :: wet_mask(nx, ny)
       real(wp), intent(in)    :: sw_src(nx, ny)
-      real(wp), intent(in)    :: inv_scale
+      real(wp), intent(in)    :: inv_scale, h_bed_min
+         !! `h_bed_min` (m): water thickness that absorbs the bed residual.
       real(wp), intent(in)    :: frac(nb)
       real(wp), intent(in)    :: kappa(nx, ny, nb)
-      integer :: i, j, k, k_dep, kt
-      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add
+      integer :: i, j, k, k_dep, k_band, kt
+      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add, h_band, t_band
 
       do concurrent(j=1:ny, i=1:nx) local(i0col, d_top, d_bot, trans_top, &
-                                          trans_bot, absorbed, add, k, k_dep, kt)
+                                          trans_bot, absorbed, add, k, k_dep, k_band, kt, &
+                                          h_band, t_band)
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          i0col = sw_src(i, j)*wet_mask(i, j)
-         ! Deepest LIVE layer takes the opaque-bed residual: `k_bot` is `1`
+         ! Deepest LIVE layer anchors the opaque-bed band below: `k_bot` is `1`
          ! off `z_fixed` and can itself be vanished (z* bed fillers), and a
          ! vanished layer refuses the deposit.  Vanished layers are
          ! TRANSPARENT: they absorb nothing and the light passes to the next
@@ -1899,17 +1966,38 @@ contains
                exit
             end if
          end do
+         ! Opaque-bed residual band (MOM6 PEN_SW_ABSORB_MINTHICK): the deepest
+         ! live layers, counted up from `k_dep`, until they hold `h_bed_min` of
+         ! water.  They absorb the light left at the band top thickness-weighted
+         ! instead of the deepest live layer taking it alone; a sliver just above
+         ! H_VANISHED at the base of a shallow column would otherwise heat by
+         ! hundreds of kelvin per thermo step.  `h_band = h(k_dep)` whenever that
+         ! layer already holds `h_bed_min` (or the knob is 0) => k_band = k_dep
+         ! and `h/h_band = 1` exactly: bit-identical to the one-layer rule.
+         k_band = k_dep
+         h_band = h_layer(i, j, k_dep)
+         do k = k_dep + 1, nz
+            if (h_band >= h_bed_min) exit
+            k_band = k
+            if (h_layer(i, j, k) > H_VANISHED) h_band = h_band + h_layer(i, j, k)
+         end do
          d_top = 0.0_wp
          trans_top = sw_transmission_nb(d_top, i, j, nx, ny, nb, kappa, frac)
+         t_band = 0.0_wp
          do k = nz, k_dep, -1
             d_bot = d_top + h_layer(i, j, k)
-            if (k > k_dep) then
+            if (k > k_band) then
                trans_bot = sw_transmission_nb(d_bot, i, j, nx, ny, nb, kappa, frac)
             else
-               trans_bot = 0.0_wp   ! bed opaque: column absorbs all of I0
+               trans_bot = 0.0_wp   ! bed opaque: the band absorbs all that is left
             end if
+            if (k == k_band) t_band = trans_top
             if (h_layer(i, j, k) > H_VANISHED) then
-               absorbed = i0col*(trans_top - trans_bot)
+               if (k > k_band) then
+                  absorbed = i0col*(trans_top - trans_bot)
+               else
+                  absorbed = i0col*t_band*(h_layer(i, j, k)/h_band)
+               end if
                add = inv_scale*absorbed
                if (k == kt) add = add - inv_scale*i0col   ! remove the surface lump
                c(i, j, k) = rdb_conc_add_source(c(i, j, k), h_layer(i, j, k), add)
@@ -1922,7 +2010,7 @@ contains
    end subroutine apply_sw_penetration_nb_impl
 
    pure subroutine apply_sw_penetration_nb_cover_impl(c, budget, h_layer, k_bot, k_top, wet_mask, &
-                                                      cover_frac, sw_src, inv_scale, nb, frac, &
+                                                      cover_frac, sw_src, inv_scale, h_bed_min, nb, frac, &
                                                       kappa, nz, nx, ny)
       !! Ice-shelf-cover twin of `apply_sw_penetration_nb_impl`:
       !! `I0 = sw_src*wet_mask*(1 - cover_frac)`.
@@ -1938,17 +2026,19 @@ contains
       real(wp), intent(in)    :: wet_mask(nx, ny)
       real(wp), intent(in)    :: cover_frac(nx, ny)
       real(wp), intent(in)    :: sw_src(nx, ny)
-      real(wp), intent(in)    :: inv_scale
+      real(wp), intent(in)    :: inv_scale, h_bed_min
+         !! `h_bed_min` (m): water thickness that absorbs the bed residual.
       real(wp), intent(in)    :: frac(nb)
       real(wp), intent(in)    :: kappa(nx, ny, nb)
-      integer :: i, j, k, k_dep, kt
-      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add
+      integer :: i, j, k, k_dep, k_band, kt
+      real(wp) :: i0col, d_top, d_bot, trans_top, trans_bot, absorbed, add, h_band, t_band
 
       do concurrent(j=1:ny, i=1:nx) local(i0col, d_top, d_bot, trans_top, &
-                                          trans_bot, absorbed, add, k, k_dep, kt)
+                                          trans_bot, absorbed, add, k, k_dep, k_band, kt, &
+                                          h_band, t_band)
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          i0col = sw_src(i, j)*wet_mask(i, j)*(1.0_wp - cover_frac(i, j))
-         ! Deepest LIVE layer takes the opaque-bed residual: `k_bot` is `1`
+         ! Deepest LIVE layer anchors the opaque-bed band below: `k_bot` is `1`
          ! off `z_fixed` and can itself be vanished (z* bed fillers), and a
          ! vanished layer refuses the deposit.  Vanished layers are
          ! TRANSPARENT: they absorb nothing and the light passes to the next
@@ -1961,17 +2051,38 @@ contains
                exit
             end if
          end do
+         ! Opaque-bed residual band (MOM6 PEN_SW_ABSORB_MINTHICK): the deepest
+         ! live layers, counted up from `k_dep`, until they hold `h_bed_min` of
+         ! water.  They absorb the light left at the band top thickness-weighted
+         ! instead of the deepest live layer taking it alone; a sliver just above
+         ! H_VANISHED at the base of a shallow column would otherwise heat by
+         ! hundreds of kelvin per thermo step.  `h_band = h(k_dep)` whenever that
+         ! layer already holds `h_bed_min` (or the knob is 0) => k_band = k_dep
+         ! and `h/h_band = 1` exactly: bit-identical to the one-layer rule.
+         k_band = k_dep
+         h_band = h_layer(i, j, k_dep)
+         do k = k_dep + 1, nz
+            if (h_band >= h_bed_min) exit
+            k_band = k
+            if (h_layer(i, j, k) > H_VANISHED) h_band = h_band + h_layer(i, j, k)
+         end do
          d_top = 0.0_wp
          trans_top = sw_transmission_nb(d_top, i, j, nx, ny, nb, kappa, frac)
+         t_band = 0.0_wp
          do k = nz, k_dep, -1
             d_bot = d_top + h_layer(i, j, k)
-            if (k > k_dep) then
+            if (k > k_band) then
                trans_bot = sw_transmission_nb(d_bot, i, j, nx, ny, nb, kappa, frac)
             else
-               trans_bot = 0.0_wp   ! bed opaque: column absorbs all of I0
+               trans_bot = 0.0_wp   ! bed opaque: the band absorbs all that is left
             end if
+            if (k == k_band) t_band = trans_top
             if (h_layer(i, j, k) > H_VANISHED) then
-               absorbed = i0col*(trans_top - trans_bot)
+               if (k > k_band) then
+                  absorbed = i0col*(trans_top - trans_bot)
+               else
+                  absorbed = i0col*t_band*(h_layer(i, j, k)/h_band)
+               end if
                add = inv_scale*absorbed
                if (k == kt) add = add - inv_scale*i0col   ! remove the surface lump
                c(i, j, k) = rdb_conc_add_source(c(i, j, k), h_layer(i, j, k), add)

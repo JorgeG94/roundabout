@@ -21,6 +21,11 @@
 !!   * MONOTONE / TOP-WEIGHTED: surface layer gains the most below the
 !!     surface baseline-removal; deeper layers gain progressively less.
 !!   * BIT-IDENTITY: sw_pen_frac = 0 ⇒ the kernel makes no change.
+!!   * BED BAND (`sw_bed_absorb_minthick`, MOM6 PEN_SW_ABSORB_MINTHICK): in a
+!!     1.5 m column ending in a 2e-4 m live sliver over vanished fillers, the
+!!     light left at the bed is spread over the deepest >= 1 m of live water,
+!!     so the sliver warms like its neighbours (the one-layer rule heats it by
+!!     ~1e4 times more); a deep column is byte-identical to the one-layer rule.
 module test_ocean_sw_penetration
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -56,7 +61,10 @@ contains
                   new_unittest("sw_top_weighted_monotone", test_monotone), &
                   new_unittest("sw_frac_zero_bit_identity", test_bit_identity), &
                   new_unittest("negative_source_unreachable_via_q_sw", test_negative_source), &
-                  new_unittest("q_sw_source_penetrates_open_plus_ice_shortwave", test_open_plus_ice) &
+                  new_unittest("q_sw_source_penetrates_open_plus_ice_shortwave", test_open_plus_ice), &
+                  new_unittest("sw_bed_residual_spread_over_minthick", test_bed_band), &
+                  new_unittest("sw_bed_minthick_zero_is_one_layer_rule", test_bed_one_layer), &
+                  new_unittest("sw_bed_minthick_deep_column_bit_identity", test_bed_deep_bit_identity) &
                   ]
    end subroutine collect_ocean_sw_penetration_tests
 
@@ -421,5 +429,102 @@ contains
       if (allocated(hT_ic)) deallocate (hT_ic)
       call sf%destroy(); call eos%destroy(); call ms%destroy()
    end subroutine test_negative_source
+
+   ! ----- opaque-bed band (`sw_bed_absorb_minthick`) -------------------
+
+   subroutine shallow_column(h)
+      !! Bottom-up thicknesses of a 1.5 m shelf column: three 0.5 m layers
+      !! (k = 4..6), a live 2e-4 m sliver at its base (k = 3, just above
+      !! `H_VANISHED` = 1.5e-4) and two vanished 1e-4 m bed fillers (k = 1, 2).
+      real(wp), intent(out) :: h(NZ)
+      h = [1.0e-4_wp, 1.0e-4_wp, 2.0e-4_wp, 0.5_wp, 0.5_wp, 0.5_wp]
+   end subroutine shallow_column
+
+   subroutine bed_run(h, minthick, dc)
+      !! SW-only correction `dc = c_after - c_before` (K) of one column
+      !! profile `h` (every horizontal cell alike) with the bed band
+      !! thickness `minthick`, run on device.
+      real(wp), intent(in) :: h(NZ), minthick
+      real(wp), intent(out) :: dc(NZ)
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(eos_t) :: eos
+      type(ocean_surface_flux_t) :: sf
+      integer :: k, ic, jc
+      call make_grid(grid)
+      call setup(grid, ms, eos, sf, FRAC)
+      call sf%set_sw_penetration(FRAC, R, ZETA1, ZETA2, bed_minthick=minthick)
+      do k = 1, NZ
+         ms%h_layer(:, :, k) = h(k)
+      end do
+      call run_sw_only(grid, sf, ms)
+      ic = NGHOST + 2
+      jc = NGHOST + 2
+      dc = ms%tracers(ms%idx_temperature)%c(ic, jc, :) - eos%T_ref
+      call sf%destroy(); call eos%destroy(); call ms%destroy()
+   end subroutine bed_run
+
+   pure real(wp) function trans2(d)
+      real(wp), intent(in) :: d
+      trans2 = R*exp(-d/ZETA1) + (1.0_wp - R)*exp(-d/ZETA2)
+   end function trans2
+
+   subroutine test_bed_band(error)
+      !! minthick = 1 m: the band is k = 3..5 (2e-4 + 0.5 + 0.5 m >= 1 m); it
+      !! absorbs the light left at 0.5 m depth, thickness-weighted, so every
+      !! band layer warms by the same `inv_scale*I0*T(0.5)/h_band`; the top
+      !! layer absorbs `I0*(1 - T(0.5))` minus the removed surface lump; the
+      !! vanished fillers are untouched; the column heat change is zero.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: h(NZ), dc(NZ), inv_scale, i0, h_band, want_band, want_top
+      call shallow_column(h)
+      call bed_run(h, 1.0_wp, dc)
+      inv_scale = DT/(1035.0_wp*3992.0_wp)
+      i0 = FRAC*Q_HEAT
+      h_band = h(3) + h(4) + h(5)
+      want_band = inv_scale*i0*trans2(0.5_wp)/h_band
+      want_top = (inv_scale*i0*(1.0_wp - trans2(0.5_wp)) - inv_scale*i0)/h(6)
+      call check(error, all(abs(dc(3:5) - want_band) <= 1.0e-12_wp*want_band), &
+                 "band layers k=3..5 must warm alike by inv_scale*I0*T(0.5)/h_band")
+      if (allocated(error)) return
+      call check(error, abs(dc(6) - want_top) <= 1.0e-12_wp*abs(want_top), &
+                 "top layer: I0*(1 - T(0.5)) minus the surface lump")
+      if (allocated(error)) return
+      call check(error, all(dc(1:2) == 0.0_wp), "vanished bed fillers must be untouched")
+      if (allocated(error)) return
+      call check(error, abs(sum(h*dc)) <= 1.0e-12_wp*inv_scale*i0, &
+                 "the SW correction must conserve column heat")
+   end subroutine test_bed_band
+
+   subroutine test_bed_one_layer(error)
+      !! minthick = 0: the original rule -- the sliver alone absorbs the light
+      !! left at 1.5 m, `dc(3) = inv_scale*I0*T(1.5)/2e-4` (~175 K per
+      !! hour of 200 W/m2 here, the failure the band exists to prevent).
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: h(NZ), dc(NZ), dc_band(NZ), inv_scale, i0, want
+      call shallow_column(h)
+      call bed_run(h, 0.0_wp, dc)
+      inv_scale = DT/(1035.0_wp*3992.0_wp)
+      i0 = FRAC*Q_HEAT
+      want = inv_scale*i0*trans2(1.5_wp)/h(3)
+      call check(error, abs(dc(3) - want) <= 1.0e-12_wp*want, &
+                 "minthick = 0: the sliver takes the whole bed residual")
+      if (allocated(error)) return
+      call bed_run(h, 1.0_wp, dc_band)
+      call check(error, dc(3) > 1.0e3_wp*dc_band(3), &
+                 "the band must cut the sliver's heating by orders of magnitude")
+   end subroutine test_bed_one_layer
+
+   subroutine test_bed_deep_bit_identity(error)
+      !! Deep column (every layer 5 m >= 1 m): the band is the deepest layer
+      !! alone and `h/h_band = 1` exactly, so the default band is
+      !! byte-identical to the one-layer rule (minthick = 0).
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: h(NZ), dc0(NZ), dc1(NZ)
+      h = H_LAYER
+      call bed_run(h, 0.0_wp, dc0)
+      call bed_run(h, 1.0_wp, dc1)
+      call check(error, all(dc0 == dc1), "deep column: band must be byte-identical to the one-layer rule")
+   end subroutine test_bed_deep_bit_identity
 
 end module test_ocean_sw_penetration
