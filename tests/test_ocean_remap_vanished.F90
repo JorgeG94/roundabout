@@ -411,6 +411,7 @@ contains
          end do
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_ZSTAR_FULL
          vc%zstar_h_surf_target = 20.0_wp
          vc%zstar_n_surf = 2
@@ -441,6 +442,7 @@ contains
                end if
             end do
          end do
+         !$acc exit data delete(vc%remap_ws)
          call vc%destroy()
          call ms%destroy()
       end do

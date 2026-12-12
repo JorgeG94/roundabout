@@ -98,6 +98,7 @@ contains
 
          call setup_state(grid, ms, NX, NY, NZ, H0, S0)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_EULERIAN_Z
          nx_tot = grid%nx_total
          ny_tot = grid%ny_total
@@ -118,6 +119,7 @@ contains
 
       end block checks
       deallocate (h_before, hS_before, bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_eulerian_noop
@@ -140,6 +142,7 @@ contains
 
       call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), S0)
       call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       vc%coord_type = VCOORD_SIGMA
       nx_tot = grid%nx_total
       ny_tot = grid%ny_total
@@ -175,6 +178,7 @@ contains
                  "SIGMA orchestrator should redistribute non-uniform h to uniform target")
 
       deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_sigma_h
@@ -194,6 +198,7 @@ contains
 
       call setup_state(grid, ms, NX, NY, NZ, H0, S0)
       call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       vc%coord_type = VCOORD_SIGMA
       nx_tot = grid%nx_total
       ny_tot = grid%ny_total
@@ -239,6 +244,7 @@ contains
                  "SIGMA remap: per-column tracer integral must be conserved")
 
       deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_sigma_tracer_conservation
@@ -257,6 +263,7 @@ contains
 
       call setup_state(grid, ms, NX, NY, NZ, H0, S0)
       call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       vc%coord_type = VCOORD_SIGMA
       nx_tot = grid%nx_total
       ny_tot = grid%ny_total
@@ -280,6 +287,7 @@ contains
                  "bt_eta should match sum(h_layer) - bt_H_ref after remap")
 
       deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_sigma_bt_eta
@@ -303,6 +311,7 @@ contains
 
       call setup_state(grid, ms, NX, NY, NZ, H_BED/real(NZ, wp), S0)
       call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       vc%coord_type = VCOORD_ZSTAR_FULL
       vc%zstar_h_surf_target = 20.0_wp
       vc%zstar_n_surf = 2
@@ -344,6 +353,7 @@ contains
                  "ZSTAR_FULL +eta: per-column salt integral must be conserved")
 
       deallocate (bt_eta, bt_H_ref, h_bed_2d)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_zstar_full_tracer_conservation
@@ -365,6 +375,7 @@ contains
 
       call setup_state(grid, ms, NX, NY, NZ, H0, S0)
       call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       vc%coord_type = VCOORD_SIGMA
       nx_tot = grid%nx_total
       ny_tot = grid%ny_total
@@ -386,6 +397,7 @@ contains
                  "uniform concentration should stay uniform across remap")
 
       deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_uniform_stays_uniform
@@ -472,9 +484,12 @@ contains
       real(wp) :: max_du, max_dv
       integer :: nx_tot, ny_tot, i, j, k
       real(wp) :: layer_pattern_old(NZ), layer_pattern_new(NZ)
+      type(ocean_vcoord_t) :: vc
       checks: block
 
          call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          nx_tot = grid%nx_total
          ny_tot = grid%ny_total
 
@@ -489,7 +504,7 @@ contains
          allocate (u_face_x(nx_tot + 1, ny_tot, NZ), source=U0)
          allocate (v_face_y(nx_tot, ny_tot + 1, NZ), source=V0)
 
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, u_face_x, v_face_y)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u_face_x, v_face_y)
 
          max_du = maxval(abs(u_face_x - U0))
          max_dv = maxval(abs(v_face_y - V0))
@@ -500,6 +515,8 @@ contains
                     "uniform v: face remap should preserve uniform velocity")
 
       end block checks
+      !$acc exit data delete(vc%remap_ws)
+      call vc%destroy()
       deallocate (h_old, h_new, u_face_x, v_face_y)
    end subroutine test_faces_uniform_u
 
@@ -517,9 +534,12 @@ contains
       real(wp) :: layer_pattern_old(NZ), layer_pattern_new(NZ)
       real(wp) :: mom_old, mom_new, h_face_old, h_face_new, max_drift
       integer :: nx_tot, ny_tot, II, JJ, j, i, k
+      type(ocean_vcoord_t) :: vc
       checks: block
 
          call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          nx_tot = grid%nx_total
          ny_tot = grid%ny_total
 
@@ -540,7 +560,7 @@ contains
          allocate (u_before, source=u_face_x)
          allocate (v_before, source=v_face_y)
 
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, u_face_x, v_face_y)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u_face_x, v_face_y)
 
          ! Per-face momentum conservation check.
          max_drift = 0.0_wp
@@ -595,6 +615,8 @@ contains
                     "y-face momentum sum_k(h·v) must be conserved per face")
 
       end block checks
+      !$acc exit data delete(vc%remap_ws)
+      call vc%destroy()
       deallocate (h_old, h_new, u_face_x, v_face_y, u_before, v_before)
    end subroutine test_faces_momentum
 
@@ -621,6 +643,7 @@ contains
 
          call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), S0)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          nx_tot = grid%nx_total
          ny_tot = grid%ny_total
@@ -696,6 +719,7 @@ contains
 
       end block checks
       deallocate (bt_eta, bt_H_ref, hS_before)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_step_full
@@ -724,6 +748,7 @@ contains
 
          call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), S0)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          call budgets%init(grid)
          call budgets%register_contributor("ale_remap_mass", BUDGET_MASS, &
@@ -801,6 +826,7 @@ contains
       end block checks
       deallocate (bt_eta, bt_H_ref)
       call budgets%destroy()
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_ale_remap_budget_contributors
@@ -847,6 +873,7 @@ contains
 
       call setup_state(grid, ms, NX, NY, NZ, 1.0_wp, 0.0_wp)
       call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       vc%coord_type = VCOORD_SIGMA
       nx_tot = grid%nx_total
       ny_tot = grid%ny_total
@@ -900,6 +927,7 @@ contains
                     "remap driver: per-column heat content must be conserved to round-off")
 
       deallocate (bt_eta, bt_H_ref, tot_old, cont_old)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine closure_case
@@ -1072,6 +1100,7 @@ contains
       checks: block
          call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), 35.0_wp)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          vc%remap_stream = .false.
          vc%remap_vel_conserve_ke = .true.
@@ -1112,6 +1141,7 @@ contains
          end do
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_step_nwork_invariance
@@ -1135,6 +1165,7 @@ contains
       checks: block
          call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), 35.0_wp)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          vc%remap_stream = .false.
          allocate (bt_eta(grid%nx_total, grid%ny_total), source=0.0_wp)
@@ -1175,6 +1206,7 @@ contains
                     "deep column: face velocities not remapped within bounds")
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_step_deep_column
@@ -1197,6 +1229,7 @@ contains
       real(wp) :: ho(NZ), hn(NZ), q(NZ), qn(NZ), tol, worst, scale
       integer :: nxt, nyt, i, j, k, im, iz, dir, a, b, il, jl, nfx, nfy
       logical :: zf, lo_edge, hi_edge, changed
+      type(ocean_vcoord_t) :: vc
 
 #if defined(RDB_GPU_OFFLOAD) || defined(RDB_FP_REASSOC)
       ! The device contracts FMAs the host does not: measured worst 10 ulp of
@@ -1207,6 +1240,8 @@ contains
       tol = 0.0_wp
 #endif
       call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+      call vc%init(grid, nz_ml=NZ)
+      !$acc enter data create(vc%remap_ws)
       nxt = grid%nx_total
       nyt = grid%ny_total
       allocate (h_old(nxt, nyt, NZ), h_new(nxt, nyt, NZ))
@@ -1252,7 +1287,7 @@ contains
             zf = iz == 1
             u = u0
             v = v0
-            call ocean_apply_ale_remap_faces(grid, h_old, h_new, u, v, method=METHODS(im), zlevel_faces=zf)
+            call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u, v, method=METHODS(im), zlevel_faces=zf)
             worst = 0.0_wp
             changed = .false.
             do dir = 1, 2
@@ -1308,6 +1343,8 @@ contains
             if (allocated(error)) exit checks
          end do
       end do checks
+      !$acc exit data delete(vc%remap_ws)
+      call vc%destroy()
    end subroutine test_faces_every_method
 
 end module test_ocean_remap

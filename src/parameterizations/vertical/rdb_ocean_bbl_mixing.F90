@@ -556,7 +556,7 @@ contains
 
       integer :: w, lane, blk, cell, i, j, k
 
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1

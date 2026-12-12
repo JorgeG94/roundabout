@@ -311,7 +311,7 @@ contains
       integer :: w, lane, blk, cell, i, j, k
 
       call mt_ws_check(nz, nwork, nzw, nblk)
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -359,7 +359,7 @@ contains
       logical :: active, gw, ge
 
       call mt_ws_check(nz, nwork, nzw, nblk)
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, f, I, j, k, hnw, hne, active, gw, ge)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -415,7 +415,7 @@ contains
       logical :: active, gs, gn
 
       call mt_ws_check(nz, nwork, nzw, nblk)
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, f, i, J, k, hns, hnn, active, gs, gn)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
