@@ -1111,7 +1111,7 @@ contains
       else
          error stop "redi_calc_coeffs_dir: dir must be 1 or 2"
       end if
-      !$acc data create(ws, wss, iws)
+      !$acc data present(ws, wss, iws)
       do concurrent(w=1:nwork) local(lane, blk, f)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -1815,7 +1815,7 @@ contains
 
       ! Per-cell double-visit: each interior face is computed by both adjacent
       ! cells (race-free — every cell writes only its own dTr).
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, iaij)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1

@@ -31,6 +31,11 @@ Stripped (OpenACC-only, no OpenMP equivalent — emit as-is would fail):
   present(...)        whole clause + args
   if_present          keyword
 
+Tree-wide, after translation (`depure_pass`):
+  pure procedures that now hold an OpenMP directive gfortran forbids there,
+  and every pure procedure that calls one, lose `pure`
+  (`elemental` → `impure elemental`)
+
 Left untouched:
   do concurrent loops
   !$omp directives that already exist
@@ -607,14 +612,195 @@ def dedup_declare_target(lines: list[str]) -> tuple[list[str], int]:
     return out, removed
 
 
+# --- pure procedures that end up holding an OpenMP directive -----------------
+#
+# gfortran (-fopenmp) rejects every OpenMP directive inside a PURE procedure
+# except the declarative ones and `simd` ("OpenMP directive at (1) is not pure
+# and thus may not appear in a PURE procedure").  OpenACC has no such rule, so
+# a pure kernel may carry `!$acc data create(...)` or `!$acc update`, and its
+# translation (`!$omp target data` / `target update`) would not compile.  The
+# OpenMP build is the only consumer of the translated tree, so there `pure` is
+# dropped from such a procedure (`elemental` becomes `impure elemental`), and
+# then from every pure procedure that calls one, to a fixpoint: a pure
+# procedure may not call an impure one.  Purity is a compile-time promise with
+# no code-generation effect here, so dropping it changes no answer.  A call to
+# a de-pured procedure from inside a `do concurrent` cannot be fixed this way
+# (the loop body must stay pure) and is reported as a warning.
+#
+# Procedures are matched by NAME across the whole tree: an unrelated
+# procedure of the same name in another module is de-pured too (harmless, it
+# only weakens a promise), and a call through a `use ..., only: a => b` rename
+# or a generic interface is not seen (the build then fails loud).
+
+_PROC_PREFIX_WORDS = {
+    "pure", "impure", "elemental", "recursive", "non_recursive", "module",
+    "real", "integer", "logical", "complex", "character", "double",
+    "precision", "type", "class",
+}
+PROC_HEAD_RE = re.compile(
+    r"^(?P<lead>\s*)(?P<pre>(?:[a-z_]\w*(?:\s*\([^()]*\))?\s+)*?)"
+    r"(?P<kind>subroutine|function)\s+(?P<name>[a-z_]\w*)\b",
+    re.IGNORECASE,
+)
+PROC_END_RE = re.compile(r"^\s*end\s*(subroutine|function)\b", re.IGNORECASE)
+CALL_RE = re.compile(r"\bcall\s+([a-z_]\w*)", re.IGNORECASE)
+REF_RE = re.compile(r"\b([a-z_]\w*)\s*\(", re.IGNORECASE)
+DO_CONCURRENT_RE = re.compile(r"^\s*(?:[a-z_]\w*\s*:\s*)?do\s+concurrent\b",
+                              re.IGNORECASE)
+DO_OPEN_RE = re.compile(r"^\s*(?:[a-z_]\w*\s*:\s*)?do\b(?!\s*=)", re.IGNORECASE)
+END_DO_RE = re.compile(r"^\s*end\s*do\b", re.IGNORECASE)
+OMP_ANY_RE = re.compile(r"^\s*!\$omp\s+(?P<dir>[a-z][a-z ]*)", re.IGNORECASE)
+# Directives gfortran accepts inside a pure procedure.
+OMP_PURE_OK_RE = re.compile(r"^(declare\b|simd\b|end\s+simd\b)", re.IGNORECASE)
+_QUOTED_RE = re.compile(r"'[^']*'|\"[^\"]*\"")
+
+
+def _code_part(line: str) -> str:
+    """The Fortran statement text of `line`: strings blanked, comment cut."""
+    s = _QUOTED_RE.sub("''", line)
+    cut = s.find("!")
+    return s if cut < 0 else s[:cut]
+
+
+def _proc_head(line: str):
+    """Match a subroutine/function header; None for anything else."""
+    code = _code_part(line)
+    if re.match(r"^\s*end\b", code, re.IGNORECASE):
+        return None
+    m = PROC_HEAD_RE.match(code)
+    if not m:
+        return None
+    words = re.findall(r"[a-z_]\w*(?=\s*(?:\(|\s|$))",
+                       re.sub(r"\([^()]*\)", " ", m.group("pre")), re.IGNORECASE)
+    if any(w.lower() not in _PROC_PREFIX_WORDS for w in words):
+        return None
+    return m
+
+
+def scan_procedures(lines: list[str]) -> list[dict]:
+    """Every procedure in `lines`: name, header index, purity, whether its own
+    body (not a contained procedure's) holds an OpenMP directive a pure
+    procedure may not, the names it calls / references, and the names it calls
+    from inside a `do concurrent`."""
+    procs: list[dict] = []
+    stack: list[dict] = []
+    do_stack: list[bool] = []          # True => this do is a do concurrent
+    for idx, line in enumerate(lines):
+        m_omp = OMP_ANY_RE.match(line)
+        if m_omp:
+            if stack and not OMP_PURE_OK_RE.match(m_omp.group("dir")):
+                stack[-1]["has_omp"] = True
+            continue
+        m = _proc_head(line)
+        if m:
+            pre = m.group("pre").lower()
+            proc = {"name": m.group("name").lower(), "head": idx,
+                    "pure": bool(re.search(r"\bpure\b", pre)) or (
+                        "elemental" in pre and "impure" not in pre),
+                    "has_omp": False, "refs": set(), "dc_refs": set()}
+            procs.append(proc)
+            stack.append(proc)
+            continue
+        if PROC_END_RE.match(line):
+            if stack:
+                stack.pop()
+            continue
+        code = _code_part(line)
+        if not code.strip():
+            continue
+        if DO_CONCURRENT_RE.match(code):
+            do_stack.append(True)
+        elif DO_OPEN_RE.match(code):
+            do_stack.append(False)
+        elif END_DO_RE.match(code):
+            if do_stack:
+                do_stack.pop()
+        if not stack:
+            continue
+        names = {n.lower() for n in CALL_RE.findall(code)}
+        names |= {n.lower() for n in REF_RE.findall(code)}
+        stack[-1]["refs"] |= names
+        if any(do_stack):
+            stack[-1]["dc_refs"] |= names
+    return procs
+
+
+def _depure_header(line: str) -> str:
+    """Drop `pure` from a procedure header; `elemental` -> `impure elemental`."""
+    m = _proc_head(line)
+    pre = m.group("pre")
+    new = re.sub(r"\bpure\s+", "", pre, flags=re.IGNORECASE)
+    if re.search(r"\belemental\b", new, re.IGNORECASE) and not re.search(
+            r"\bimpure\b", new, re.IGNORECASE):
+        new = re.sub(r"\b(elemental)\b", r"impure \1", new, count=1,
+                     flags=re.IGNORECASE)
+    start = m.start("pre")
+    return line[:start] + new + line[start + len(pre):]
+
+
+def depure_pass(texts: dict[Path, list[str]], stats: Counter,
+                warnings: list[str]) -> set[Path]:
+    """Drop `pure` where the translated tree needs it (see the block comment
+    above).  Edits `texts` in place; returns the paths it changed."""
+    scans = {p: scan_procedures(lines) for p, lines in texts.items()}
+    impure: set[str] = set()
+    for procs in scans.values():
+        impure |= {q["name"] for q in procs if q["pure"] and q["has_omp"]}
+    if not impure:
+        return set()
+    seeds = set(impure)
+    changed = True
+    while changed:
+        changed = False
+        for procs in scans.values():
+            for q in procs:
+                if q["pure"] and q["name"] not in impure and q["refs"] & impure:
+                    impure.add(q["name"])
+                    changed = True
+    touched: set[Path] = set()
+    for path, procs in scans.items():
+        lines = texts[path]
+        for q in sorted(procs, key=lambda q: q["head"], reverse=True):
+            bad = q["dc_refs"] & impure
+            if bad:
+                warnings.append(
+                    f"{path}:{q['head'] + 1}: {q['name']} calls {', '.join(sorted(bad))} "
+                    "inside a do concurrent, which the de-pure pass made impure: "
+                    "the OpenMP build will reject it")
+            if not (q["pure"] and q["name"] in impure):
+                continue
+            head = lines[q["head"]]
+            lead = re.match(r"^\s*", head).group(0)
+            why = ("holds an OpenMP directive" if q["name"] in seeds
+                   else "calls a procedure that does")
+            lines[q["head"]:q["head"] + 1] = [
+                f"{lead}! [acc->omp] dropped pure: {why} (not allowed in a "
+                "pure procedure)\n",
+                _depure_header(head),
+            ]
+            stats["pure_dropped"] += 1
+            touched.add(path)
+    return touched
+
+
 def process_file(path: Path, write: bool, stats: Counter, warnings: list[str],
                  target: str = "gpu") -> int:
+    n, out = translate_file(path, stats, warnings, target)
+    if n and write:
+        path.write_text("".join(out))
+    return n
+
+
+def translate_file(path: Path, stats: Counter, warnings: list[str],
+                   target: str = "gpu") -> tuple[int, list[str]]:
+    """Translate one file in memory: (number of changed lines, new lines).
+    The new lines are empty when the file could not be read."""
     try:
         text = path.read_text()
     except (UnicodeDecodeError, OSError):
         # Dangling symlink / unreadable file: skip it rather than abort the run.
         warnings.append(f"{path}: unreadable, skipped")
-        return 0
+        return 0, []
     lines = text.splitlines(keepends=True)
     out: list[str] = []
     changed = 0
@@ -650,25 +836,22 @@ def process_file(path: Path, write: bool, stats: Counter, warnings: list[str],
     if n_dedup:
         stats["declare_target_deduped"] += n_dedup
         changed += n_dedup
-    if changed == 0:
-        return 0
-    if write:
-        path.write_text("".join(out))
-    return changed
+    return changed, out
 
 
-def _file_task(path: Path, write: bool = False,
-               target: str = "gpu") -> tuple[Path, int, Counter, list[str]]:
+def _file_task(path: Path, target: str = "gpu"
+               ) -> tuple[Path, int, list[str], Counter, list[str]]:
     """Whole-file unit of work, safe to run in a worker process.
 
-    `process_file` accumulates into caller-owned `stats`/`warnings`, so give it
-    private ones and hand them back for the parent to merge — a shared Counter
-    cannot cross a process boundary.
+    `translate_file` accumulates into caller-owned `stats`/`warnings`, so give
+    it private ones and hand them back for the parent to merge — a shared
+    Counter cannot cross a process boundary.  Nothing is written here: the
+    parent runs the tree-wide `depure_pass` on the results first.
     """
     stats: Counter = Counter()
     warnings: list[str] = []
-    n = process_file(path, write, stats, warnings, target)
-    return path, n, stats, warnings
+    n, out = translate_file(path, stats, warnings, target)
+    return path, n, out, stats, warnings
 
 
 def walk(roots: list[Path]) -> list[Path]:
@@ -708,13 +891,23 @@ def main() -> int:
     warnings: list[str] = []
     files_changed = 0
     jobs = resolve_jobs(args.jobs)
-    results = pmap(partial(_file_task, write=args.write, target=args.target),
+    results = pmap(partial(_file_task, target=args.target),
                    walk(roots), jobs, "acc_to_omp")
-    for path, n, fstats, fwarn in results:
+    texts: dict[Path, list[str]] = {}
+    counts: dict[Path, int] = {}
+    for path, n, out, fstats, fwarn in results:
         stats.update(fstats)
         warnings.extend(fwarn)
+        if out:
+            texts[path] = out
+            counts[path] = n
+    for path in depure_pass(texts, stats, warnings):
+        counts[path] = counts[path] + 1
+    for path, n in counts.items():
         if n:
             files_changed += 1
+            if args.write:
+                path.write_text("".join(texts[path]))
             verb = "rewrote" if args.write else "would rewrite"
             print(f"  {verb} {n:3d}  {path}")
 
@@ -725,7 +918,7 @@ def main() -> int:
              "declare", "set_device", "routine_seq",
              "clause_data", "clause_update", "continuation",
              "present_stripped", "if_present_stripped",
-             "graph_wrapper_dropped", "async_skipped",
+             "graph_wrapper_dropped", "async_skipped", "pure_dropped",
              "cpu_dropped", "cpu_clause_stripped")
     for k in order:
         v = stats.get(k, 0)

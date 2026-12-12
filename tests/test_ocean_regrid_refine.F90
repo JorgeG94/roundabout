@@ -98,6 +98,7 @@ contains
          ! Baseline: no dt argument (filter cannot fire).
          call setup_state(grid_a, ms_a, NX, NY, NZ, pattern, S0, T0)
          call vc_a%init(grid_a, nz_ml=NZ)
+         !$acc enter data create(vc_a%remap_ws)
          vc_a%coord_type = VCOORD_SIGMA
          nx_t = grid_a%nx_total
          ny_t = grid_a%ny_total
@@ -109,6 +110,7 @@ contains
          ! Filter present but τ=0 + dt passed: wtd=1 ⇒ jump to target.
          call setup_state(grid_b, ms_b, NX, NY, NZ, pattern, S0, T0)
          call vc_b%init(grid_b, nz_ml=NZ)
+         !$acc enter data create(vc_b%remap_ws)
          vc_b%coord_type = VCOORD_SIGMA
          vc_b%regrid_time_scale = 0.0_wp
          allocate (bt_eta_b(nx_t, ny_t), source=0.0_wp)
@@ -122,8 +124,10 @@ contains
       end block checks
       if (allocated(bt_eta_a)) deallocate (bt_eta_a, bt_H_ref_a)
       if (allocated(bt_eta_b)) deallocate (bt_eta_b, bt_H_ref_b)
+      !$acc exit data delete(vc_a%remap_ws)
       call vc_a%destroy()
       call ms_a%destroy()
+      !$acc exit data delete(vc_b%remap_ws)
       call vc_b%destroy()
       call ms_b%destroy()
    end subroutine test_tfilter_off
@@ -149,6 +153,7 @@ contains
          pattern = [90.0_wp, 95.0_wp, 105.0_wp, 110.0_wp]
          call setup_state(grid, ms, NX, NY, NZ, pattern, S0, T0)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          vc%regrid_time_scale = TAU
          nx_t = grid%nx_total
@@ -185,6 +190,7 @@ contains
                     "tfilter relaxes: column total conserved")
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_tfilter_relaxes
@@ -218,6 +224,7 @@ contains
          Sh0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :))
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          vc%regrid_time_scale = TAU
          nx_t = grid%nx_total
@@ -234,6 +241,7 @@ contains
          call check(error, abs(Sh1 - Sh0) < 1.0e-7_wp, "tfilter conserves: S*h")
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_tfilter_conserves
@@ -310,15 +318,18 @@ contains
       real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :)
       real(wp), allocatable :: ux_a(:, :, :), vy_a(:, :, :)
       real(wp), allocatable :: ux_b(:, :, :), vy_b(:, :, :)
+      type(ocean_vcoord_t) :: vc
       checks: block
          call setup_faces(grid, h_old, h_new, ux_a, vy_a, NX, NY, NZ)
+         call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          allocate (ux_b, source=ux_a)
          allocate (vy_b, source=vy_a)
 
          ! Baseline: no conserve_ke argument.
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux_a, vy_a, method=REMAP_PPM)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux_a, vy_a, method=REMAP_PPM)
          ! Explicit conserve_ke = .false. must match byte-for-byte.
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux_b, vy_b, &
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux_b, vy_b, &
                                           method=REMAP_PPM, conserve_ke=.false.)
 
          call check(error, maxval(abs(ux_a - ux_b)) == 0.0_wp, &
@@ -327,6 +338,8 @@ contains
          call check(error, maxval(abs(vy_a - vy_b)) == 0.0_wp, &
                     "ke off: v_face_y byte-identical")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
+      call vc%destroy()
       if (allocated(h_old)) deallocate (h_old, h_new, ux_a, vy_a, ux_b, vy_b)
    end subroutine test_vel_ke_off
 
@@ -345,8 +358,11 @@ contains
       real(wp) :: ke_old, ke_new, ke_base, ub_base, ub_ke
       integer :: I, J, k, nx_t, ny_t
       logical :: ke_ok, bar_ok
+      type(ocean_vcoord_t) :: vc
       checks: block
          call setup_faces(grid, h_old, h_new, ux, vy, NX, NY, NZ)
+         call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          allocate (ux0, source=ux)
          allocate (vy0, source=vy)
          allocate (ux_b, source=ux)
@@ -355,9 +371,9 @@ contains
          ny_t = grid%ny_total
 
          ! Momentum-only baseline remap (conserve_ke off).
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux_b, vy_b, method=REMAP_PPM)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux_b, vy_b, method=REMAP_PPM)
          ! KE-conserving remap on the same input.
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux, vy, &
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux, vy, &
                                           method=REMAP_PPM, conserve_ke=.true.)
 
          ! Per interior x-face:
@@ -404,6 +420,8 @@ contains
          call check(error, maxval(abs(ux - ux_b)) > 0.0_wp, &
                     "ke on: rescale must alter the remapped velocities")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
+      call vc%destroy()
       if (allocated(h_old)) deallocate (h_old, h_new, ux, vy, ux0, vy0, ux_b, vy_b)
    end subroutine test_vel_ke_conserves
 
@@ -436,6 +454,7 @@ contains
          Th0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_temperature)%c(1, 1, :))
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_SIGMA
          vc%regrid_time_scale = TAU
          vc%remap_vel_conserve_ke = .true.
@@ -470,6 +489,7 @@ contains
          call check(error, abs(Th1 - Th0) < 1.0e-6_wp, "device: T*h conserved")
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_on_device

@@ -1875,7 +1875,7 @@ contains
       if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "remap_layer_to_vcoord_impl: workspace smaller than n+2 levels x nwork workers"
       end if
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, m, col_h, zf_prev, zf, dz, lvl_scale)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -2034,7 +2034,7 @@ contains
       if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "remap_layer_to_density_impl: workspace smaller than n+2 levels x nwork workers"
       end if
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, m, hh, tt, ss, rho_live, seen_live)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1

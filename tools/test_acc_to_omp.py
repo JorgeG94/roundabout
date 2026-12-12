@@ -150,3 +150,117 @@ def test_continued_mixed_data_region_keeps_map():
     lines = out.splitlines()
     assert not lines[-1].rstrip().endswith("&")
     assert all(l.strip() not in ("!$omp", "!$omp&", "!$omp& &") for l in lines)
+
+
+def _translate_tree(files, target="gpu"):
+    """Translate {name: source} in memory, then run the tree-wide de-pure
+    pass; return ({name: text}, warnings)."""
+    texts, warnings, stats = {}, [], Counter()
+    for name, src in files.items():
+        lines = src.splitlines(keepends=True)
+        out = []
+        i = 0
+        while i < len(lines):
+            if acc_to_omp.ACC_DIR.match(lines[i]):
+                block, last = acc_to_omp.collect_block(lines, i, "acc")
+                out.extend(acc_to_omp.transform_block(
+                    block, stats, warnings, pathlib.Path(name), i + 1, target))
+                i = last + 1
+            else:
+                out.append(lines[i])
+                i += 1
+        out, _ = acc_to_omp.drop_bare_target_data(out)
+        texts[pathlib.Path(name)] = out
+    acc_to_omp.depure_pass(texts, stats, warnings)
+    return {str(p): "".join(v) for p, v in texts.items()}, warnings
+
+
+_KERNEL = ("module k\n"
+           "contains\n"
+           "   pure subroutine kern(n, ws)\n"
+           "      integer, intent(in) :: n\n"
+           "      real, intent(inout) :: ws(n)\n"
+           "      integer :: i\n"
+           "      !$acc data {clause}(ws)\n"
+           "      do concurrent(i=1:n)\n"
+           "         ws(i) = 0.0\n"
+           "      end do\n"
+           "      !$acc end data\n"
+           "   end subroutine kern\n"
+           "   pure subroutine outer(n, ws)\n"
+           "      integer, intent(in) :: n\n"
+           "      real, intent(inout) :: ws(n)\n"
+           "      call kern(n, ws)\n"
+           "   end subroutine outer\n"
+           "   pure elemental real function unrelated(x)\n"
+           "      real, intent(in) :: x\n"
+           "      unrelated = x\n"
+           "   end function unrelated\n"
+           "end module k\n")
+
+
+def test_pure_dropped_where_target_data_lands():
+    # `!$acc data create` in a pure kernel becomes `!$omp target data`, which
+    # gfortran refuses in a pure procedure: the kernel and its pure caller
+    # lose `pure`, an unrelated pure procedure keeps it.
+    out, warnings = _translate_tree({"k.F90": _KERNEL.format(clause="create")})
+    text = out["k.F90"]
+    assert "!$omp target data map(alloc: ws)" in text.replace("alloc:ws", "alloc: ws")
+    assert "   subroutine kern(n, ws)\n" in text
+    assert "   subroutine outer(n, ws)\n" in text
+    assert "pure elemental real function unrelated" in text
+    assert text.count("dropped pure") == 2
+    assert not warnings
+
+
+def test_pure_kept_when_present_drops_the_region():
+    # `present` translates to nothing, so the kernel stays pure.
+    out, _ = _translate_tree({"k.F90": _KERNEL.format(clause="present")})
+    text = out["k.F90"]
+    assert "!$omp target data" not in text
+    assert "pure subroutine kern" in text and "pure subroutine outer" in text
+    assert "dropped pure" not in text
+
+
+def test_pure_dropped_across_files_and_elemental_becomes_impure():
+    lib = ("module a\n"
+           "contains\n"
+           "   elemental subroutine bump(x)\n"
+           "      real, intent(inout) :: x\n"
+           "      !$acc update device(x)\n"
+           "   end subroutine bump\n"
+           "end module a\n")
+    user = ("module b\n"
+            "contains\n"
+            "   pure subroutine use_it(x)\n"
+            "      real, intent(inout) :: x\n"
+            "      call bump(x)\n"
+            "   end subroutine use_it\n"
+            "end module b\n")
+    out, _ = _translate_tree({"a.F90": lib, "b.F90": user})
+    assert "   impure elemental subroutine bump(x)\n" in out["a.F90"]
+    assert "   subroutine use_it(x)\n" in out["b.F90"]
+
+
+def test_declare_target_alone_keeps_pure():
+    src = ("module c\n"
+           "contains\n"
+           "   pure real function f(x)\n"
+           "      !$acc routine seq\n"
+           "      real, intent(in) :: x\n"
+           "      f = x\n"
+           "   end function f\n"
+           "end module c\n")
+    out, _ = _translate_tree({"c.F90": src})
+    assert "pure real function f(x)" in out["c.F90"]
+
+
+def test_depured_call_inside_do_concurrent_warns():
+    src = _KERNEL.format(clause="create").replace(
+        "      call kern(n, ws)\n",
+        "      integer :: j\n"
+        "      do concurrent(j=1:n)\n"
+        "         call kern(n, ws)\n"
+        "      end do\n")
+    _, warnings = _translate_tree({"k.F90": src})
+    assert any("inside a do concurrent" in w and "kern" in w for w in warnings)

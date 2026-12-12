@@ -592,7 +592,7 @@ contains
       rho0_l = this%rho0
       izeta = 1.0_wp/zeta_l
 
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) &
          local(lane, blk, cell, i, j, k, kbed, e_col, h_tot, n_bot, tke_coef, h2c, e_cap, &
                inv_int, hz, tke_bot, tke_rem, z_top, frac_top, tke_lay, &

@@ -35,8 +35,7 @@ module rdb_ocean_remap
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
-                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT, &
-                               ocean_remap_nwork
+                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT
    use rdb_eos, only: eos_t
    implicit none
    private
@@ -67,7 +66,7 @@ module rdb_ocean_remap
    public :: ocean_apply_ale_remap_faces
    public :: ocean_apply_ale_remap_step
    public :: ocean_remap_tracer_column   ! exposed for unit tests
-   public :: ocean_remap_tracer_field   ! reference kernel, exposed for the stream test
+   public :: ocean_remap_tracer_field_ws   ! reference kernel, exposed for the stream test
    public :: ocean_remap_tracer_field_stream
    public :: remap_use_stream
 
@@ -306,7 +305,7 @@ contains
       integer :: w, lane, blk, col, i, j, k
 
       call remap_ws_check(nz, nwork, nzw, nblk)
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, col, i, j, k)
          lane = mod(w - 1, RM_WL) + 1
          blk = (w - 1)/RM_WL + 1
@@ -340,71 +339,12 @@ contains
       end if
    end subroutine remap_ws_check
 
-   pure subroutine ocean_remap_tracer_field(nx, ny, nz, h_old, h_new, c, method, &
-                                            bnd_extrap, nonunif, budget, c_new_out, clamp_out)
-      !! Entry point with its own column workspace (unit tests); production
-      !! calls `ocean_remap_tracer_field_ws` on `vcoord%remap_ws`.
-      !! Flat-impl REFERENCE tracer remap on the stored concentration. Per
-      !! (i,j) column: donor-substituted `c_don` (`rdb_vl_column_conc`) →
-      !! per-column remap kernel on `c_don` → each filler's excess
-      !! `c_old − c_don` added back over its overlap
-      !! (`remap_add_filler_excess`) → bounding + empty-target fallback
-      !! (`remap_bound_column`) → `c = c_new`.  A filler's stale value never
-      !! enters a live cell's reconstruction stencil, and the column content
-      !! `sum(h_old·c_old)` is conserved exactly.
-      !! `budget` (optional): the per-cell `h_new·c_new − h_old·c_old`
-      !! increment (two standalone products) is accumulated into the slot
-      !! (heat/salt remap deltas) before overwriting.
-      !! Flat-arg so GPU codegen doesn't chase the array-of-derived-types pointer.
-      !!
-      !! **Concentration form** (White & Adcroft 2008; Griffies et al. 2020).
-      !! The reconstruction is built on `c_old` and integrated over the
-      !! overlap of old and new layers; a source filler reads its donor in the
-      !! stencil and carries its own excess as a uniform offset, so there is NO
-      !! read-side pool merge, NO write-side pool merge and NO defect fold
-      !! around the kernel.  The target concentration is bounded by the range
-      !! of the source cells that contributed to it, and a target with
-      !! `h_new <= 0` takes the mean of the source cell containing its bottom
-      !! interface; both are in `remap_bound_column`.  The content the bounding
-      !! moves, `h_new·(c_bounded − c_raw)`, is part of `budget`:
-      !! conservation is MEASURED by the slot, not assumed.
-      !!
-      !! **The `(h_old, h_new)` pair is the call boundary**: every caller
-      !! passes `vcoord%remap_h_old` and `vcoord%target_h` (the thickness the
-      !! regrid wrote into `ms%h_layer` right after).
-      integer, intent(in) :: nx, ny, nz, method
-      real(wp), intent(in) :: h_old(nx, ny, nz)
-      real(wp), intent(in) :: h_new(nx, ny, nz)
-      real(wp), intent(inout) :: c(nx, ny, nz)
-         !! Tracer concentration: read as `c_old`, overwritten with `c_new`.
-      logical, intent(in) :: bnd_extrap
-         !! Linear-exact boundary-cell reconstruction in the column kernel
-         !! (`[vcoord] remap_boundary_extrap`); `.false.` ⇒ the PCM
-         !! flatten.
-      logical, intent(in) :: nonunif
-         !! Non-uniform-grid PLM/PPM reconstruction weights in the column
-         !! kernel (`[vcoord] remap_nonuniform_weights`); `.false.` ⇒ the
-         !! equal-thickness specialisations.
-      real(wp), intent(inout), optional :: budget(nx, ny, nz)
-      real(wp), intent(inout), optional :: c_new_out(nx, ny, nz)
-         !! Diagnostic / test hook: the bounded target concentration.
-      real(wp), intent(inout), optional :: clamp_out(nx, ny, nz)
-         !! Diagnostic / test hook: the content the bounding moved,
-         !! `h_new·(c_bounded − c_raw)`.
-      real(wp), allocatable :: ws(:, :, :, :)
-      integer :: nwork
-
-      nwork = ocean_remap_nwork(nx*ny)
-      allocate (ws(RM_WL, nz + 1, RM_NSLOT, nwork/RM_WL + 1))
-      call ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, bnd_extrap, nonunif, &
-                                       nwork, nz + 1, nwork/RM_WL + 1, ws, &
-                                       budget, c_new_out, clamp_out)
-   end subroutine ocean_remap_tracer_field
-
    pure subroutine ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, &
                                                bnd_extrap, nonunif, nwork, nzw, nblk, ws, &
                                                budget, c_new_out, clamp_out)
-      !! Column kernel of `ocean_remap_tracer_field` on a caller workspace.
+      !! REFERENCE tracer remap on a caller workspace: production passes
+      !! `vcoord%remap_ws` (mapped once in `ocean_vcoord_enter_data`), a unit
+      !! test its own mapped array; nothing here allocates.
       !! Flat-impl REFERENCE tracer remap on the stored concentration. Per
       !! (i,j) column: donor-substituted `c_don` (`rdb_vl_column_conc`) →
       !! per-column remap kernel on `c_don` → each filler's excess
@@ -417,6 +357,10 @@ contains
       !! increment (two standalone products) is accumulated into the slot
       !! (heat/salt remap deltas) before overwriting.
       !! Flat-arg so GPU codegen doesn't chase the array-of-derived-types pointer.
+      !!
+      !! **The `(h_old, h_new)` pair is the call boundary**: every production
+      !! caller passes `vcoord%remap_h_old` and `vcoord%target_h` (the
+      !! thickness the regrid wrote into `ms%h_layer` right after).
       !!
       !! **Concentration form** (White & Adcroft 2008; Griffies et al. 2020).
       !! The reconstruction is built on `c_old` and integrated over the
@@ -466,7 +410,7 @@ contains
       ! Gate the budget write INSIDE the one loop (as vdiff does); splitting
       ! present(budget) into two loops makes NVHPC compile the no-budget branch
       ! ~25x slower.
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, col, i, j, k, p_new, p_old)
          lane = mod(w - 1, RM_WL) + 1
          blk = (w - 1)/RM_WL + 1
@@ -688,9 +632,10 @@ contains
       !! `nz >= 3`, uniform-weight edges, PCM boundary cells) and needs its
       !! global scratch buffers; everything else (other methods,
       !! `nz <= 2`, `remap_boundary_extrap`, `remap_nonuniform_weights`,
-      !! `[vcoord] remap_kernel = "reference"`) takes the stack-based
-      !! reference kernel.  The stream kernel itself contains no call into
-      !! stack-based code, hence the decision is taken here, not per column.
+      !! `[vcoord] remap_kernel = "reference"`) takes the per-column
+      !! reference kernel (one worker per column on `remap_ws`).  The stream
+      !! kernel has no per-column fallback, hence the decision is taken here,
+      !! not per column.
       type(ocean_vcoord_t), intent(in) :: vcoord
       integer, intent(in) :: nz, method
       logical, intent(in) :: bnd_extrap, nonunif
@@ -829,13 +774,13 @@ contains
                                                    c_old, z_old, z_new, &
                                                    q_lft, q_rgt, q_six, budget, &
                                                    c_new_out, clamp_out)
-      !! Parallel-in-`k` twin of `ocean_remap_tracer_field` for the default
+      !! Parallel-in-`k` twin of `ocean_remap_tracer_field_ws` for the default
       !! PPM column (`REMAP_PPM`, `nz >= 3`, `bnd_extrap = nonunif = .false.`),
       !! in concentration form: same bits as the reference on a filler-free
       !! column, no `nz`-sized local array, and almost all the work spread
       !! over one thread per CELL instead of one thread per column.  The
       !! caller (`remap_use_stream`) guarantees the preconditions; nothing here
-      !! calls stack-based code.
+      !! calls the per-column cores.
       !!
       !! **Kernels** (all inside this routine; global scratch in between):
       !!  1. `do concurrent(j,i)`, serial `k`: interface prefix sums
@@ -1105,7 +1050,7 @@ contains
       end do
    end subroutine ocean_remap_tracer_field_stream
 
-   subroutine ocean_apply_ale_remap_faces(grid, h_old, h_new, u_face_x, v_face_y, method, &
+   subroutine ocean_apply_ale_remap_faces(grid, vcoord, h_old, h_new, u_face_x, v_face_y, method, &
                                           conserve_ke, zlevel_faces, bnd_extrap, nonunif)
       !! Face-velocity pass of the ALE remap. Remaps u_face_x_layer and
       !! v_face_y_layer h_old→h_new using arithmetic-mean face thicknesses and
@@ -1115,6 +1060,10 @@ contains
       !! (momentum-conserving). Outer-wall faces take the adjacent cell's
       !! thickness verbatim (no across-cell to average).
       type(hgrid_t), intent(in) :: grid
+      type(ocean_vcoord_t), intent(inout) :: vcoord
+         !! Supplies the column workspace (`remap_ws`, `remap_nwork`); its
+         !! `remap_ws` must be device-mapped (`ocean_vcoord_enter_data`, or
+         !! `!$acc enter data create(vcoord%remap_ws)` in a test).
       real(wp), intent(in) :: h_old(:, :, :)
       real(wp), intent(in) :: h_new(:, :, :)
       real(wp), intent(inout) :: u_face_x(:, :, :)
@@ -1137,10 +1086,8 @@ contains
          !! Non-uniform-grid PLM/PPM weights (default `.false.` ⇒ the
          !! equal-thickness specialisations, bit-identical).
 
-      integer :: m, nx, ny, nz, nwork
+      integer :: m, nx, ny, nz, nwork, nzw, nblk
       logical :: ke, zf, be, nu
-      real(wp), allocatable :: ws(:, :, :, :)
-         !! Column workspace for the face kernels (this entry has no `vcoord`).
       m = REMAP_PPM
       if (present(method)) m = method
       ke = .false.
@@ -1155,12 +1102,13 @@ contains
       ny = grid%ny_total
       nz = size(u_face_x, 3)
 
-      nwork = ocean_remap_nwork((nx + 1)*(ny + 1))
-      allocate (ws(RM_WL, nz + 1, RM_NSLOT, nwork/RM_WL + 1))
+      nwork = vcoord%remap_nwork
+      nzw = size(vcoord%remap_ws, 2)
+      nblk = size(vcoord%remap_ws, 4)
       call remap_face_velocity_ws(1, nx, ny, nz, h_old, h_new, nx + 1, ny, u_face_x, m, ke, zf, be, nu, &
-                                  nwork, nz + 1, nwork/RM_WL + 1, ws)
+                                  nwork, nzw, nblk, vcoord%remap_ws)
       call remap_face_velocity_ws(2, nx, ny, nz, h_old, h_new, nx, ny + 1, v_face_y, m, ke, zf, be, nu, &
-                                  nwork, nz + 1, nwork/RM_WL + 1, ws)
+                                  nwork, nzw, nblk, vcoord%remap_ws)
    end subroutine ocean_apply_ale_remap_faces
 
    pure subroutine remap_face_velocity_ws(dir, nx, ny, nz, h_old, h_new, nfx, nfy, vel, method, &
@@ -1231,7 +1179,7 @@ contains
       else
          error stop "remap_face_velocity_ws: dir must be 1 or 2"
       end if
-      !$acc data create(ws)
+      !$acc data present(ws)
       select case (method)
       case (REMAP_PCM)
          do concurrent(w=1:nwork) local(lane, blk, col)
@@ -1666,7 +1614,7 @@ contains
       !! pipeline the production reference kernel runs (donor column ->
       !! `remap_column` -> `remap_add_filler_excess` -> `remap_bound_column`
       !! -> `c = c_new`), so this entry cannot drift from
-      !! `ocean_remap_tracer_field`. Production callers go through that one.
+      !! `ocean_remap_tracer_field_ws`. Production callers go through that one.
       integer, intent(in) :: nz, method
       real(wp), intent(in) :: h_old(nz), h_new(nz)
       real(wp), intent(inout) :: c_inout(nz)
