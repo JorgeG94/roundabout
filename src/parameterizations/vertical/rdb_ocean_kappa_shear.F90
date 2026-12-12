@@ -95,12 +95,14 @@ module rdb_ocean_kappa_shear
    public :: ks_gather_corner
 
    ! Column workspace slots.  Every per-column array of the solve lives in
-   ! `ws(KS_WL, nz_ws + 1, KS_NSLOT, nblk)` (a view of the shared column pool,
-   ! `rdb_column_pool :: col_pool`), one slot
-   ! per array, each `nz_ws + 1` long (the interface count; layer arrays
-   ! use the first nz).  A helper receives a slot as `x(KS_WL, nz + 1)`, passed
-   ! `ws(lane, 1, S_X, blk)`, and indexes it `x(1, k)`; helpers with
-   ! scratch of their own take the worker's whole view `wsl(KS_WL, nzw, KS_NSLOT)`.
+   ! `ws(KS_WL, KS_NSLOT, nz_ws + 1, nblk)` (a view of the shared column pool,
+   ! `rdb_column_pool :: col_pool`), one slot per array, each `nz_ws + 1` long
+   ! (the interface count; layer arrays use the first nz).  The slot sits INSIDE
+   ! the level index, so every slot of a lane at one level is one base plus a
+   ! compile-time offset (FORTRAN_STYLE.md, the column-workspace section).  A
+   ! helper receives a slot as `x(KS_LD, nz + 1)`, passed `ws(lane, S_X, 1, blk)`,
+   ! and indexes it `x(1, k)`; helpers with scratch of their own take the
+   ! worker's whole view `wsl(KS_WL, KS_NSLOT, nzw)`, read `wsl(1, S_X, k)`.
    ! Slots are disjoint, so no helper aliases another's array.
    ! -- column kernels: gathered column, precomputed geometry, result
    integer, parameter :: S_H_SD = 1
@@ -182,6 +184,9 @@ module rdb_ocean_kappa_shear
    integer, parameter :: S_LOCAL_SRC = 73
    integer, parameter :: KS_NSLOT = 73
       !! Number of real workspace slots.
+   integer, parameter :: KS_LD = KS_WL*KS_NSLOT
+      !! Distance between consecutive levels of one slot of one lane in `ws` (the slot
+      !! sits inside the level index): the leading dimension of every per-slot dummy.
    ! Corner-gather regularisers (vertex form).  Roles mirror MOM6's `H_tiny` / `H_subroundoff` /
    ! mask-sum `1e-36`:
    real(wp), parameter :: H_TINY_CORNER = 0.5_wp*H_DIV_EPS
@@ -312,7 +317,7 @@ module rdb_ocean_kappa_shear
          !! Levels (`nz + 1`) of the column workspace, fixed at `init`.
       integer :: ws_nblk = 0
          !! Blocks (`nwork/KS_WL + 1` at `init`) of the warp-blocked per-column scratch
-         !! `ws(KS_WL, ws_nzw, KS_NSLOT, ws_nblk)` (the shared column pool `col_pool`) and its
+         !! `ws(KS_WL, KS_NSLOT, ws_nzw, ws_nblk)` (the shared column pool `col_pool`) and its
          !! integer twin `iws(KS_WL, ws_nzw, ws_nblk)` for the massless-merge map `kc`
          !! (`col_ipool`): worker `w` owns lane `mod(w-1, KS_WL)+1` of block `(w-1)/KS_WL+1`
          !! (the last block is a never-written spare, see `init`).  Replaces per-thread column
@@ -356,10 +361,11 @@ contains
       ! Column workspace.  Sized for the larger of the two column sets
       ! (centres nx*ny; corners (nx-1)*(ny-1)), capped by the worker
       ! count -- the kernels stride the rest of the columns over it.
-      ! One spare trailing block: a helper receives `ws(lane, 1, slot, blk)`
-      ! as an explicit-shape `(KS_WL, nz + 1)` (or whole-view) dummy, and
-      ! sequence association needs that many elements after the passed one
-      ! -- lanes 2..KS_WL of the last real block would otherwise be short.
+      ! One spare trailing block: a helper receives `ws(lane, slot, 1, blk)`
+      ! as an explicit-shape `(KS_LD, nz + 1)` (or whole-view) dummy, and
+      ! sequence association needs that many elements (one block) after the
+      ! passed one -- every lane/slot of the last real block would otherwise
+      ! be short.
       this%nwork = ws_default_nwork(nx*ny)
       this%ws_nzw = nz + 1
       this%ws_nblk = this%nwork/KS_WL + 1
@@ -634,7 +640,7 @@ contains
       real(wp), intent(in) :: dt
       integer, intent(in) :: nzw, nblk
          !! Workspace extents: `nz_alloc + 1` interfaces, `nwork/KS_WL + 1` blocks.
-      real(wp), intent(inout) :: ws(KS_WL, nzw, KS_NSLOT, nblk)
+      real(wp), intent(inout) :: ws(KS_WL, KS_NSLOT, nzw, nblk)
          !! The column workspace (`col_pool`), passed flat: the kernel never reaches it through
          !! `this` (a derived-type component in an acc data region is not
          !! attached to the kernel's implicit copy of `this`).
@@ -674,8 +680,8 @@ contains
             ! ---- Default outputs (overwritten for wet columns) ----
             !$acc loop seq
             do k = 1, nz + 1
-               ws(lane, k, S_KAPPA_AVG_SD, blk) = 0.0_wp
-               ws(lane, k, S_TKE_AVG_SD, blk) = 0.0_wp
+               ws(lane, S_KAPPA_AVG_SD, k, blk) = 0.0_wp
+               ws(lane, S_TKE_AVG_SD, k, blk) = 0.0_wp
             end do
 
             if (ms%wet_mask(i, j) > 0.0_wp) then
@@ -685,10 +691,10 @@ contains
                !$acc loop seq
                do k = 1, nz
                   kg = nz + 1 - k
-                  ws(lane, k, S_H_SD, blk) = ms%h_layer(i, j, kg)
-                  ws(lane, k, S_U_SD, blk) = 0.5_wp*(ms%u_face_x_layer(i, j, kg) + &
+                  ws(lane, S_H_SD, k, blk) = ms%h_layer(i, j, kg)
+                  ws(lane, S_U_SD, k, blk) = 0.5_wp*(ms%u_face_x_layer(i, j, kg) + &
                                                      ms%u_face_x_layer(i + 1, j, kg))
-                  ws(lane, k, S_V_SD, blk) = 0.5_wp*(ms%v_face_y_layer(i, j, kg) + &
+                  ws(lane, S_V_SD, k, blk) = 0.5_wp*(ms%v_face_y_layer(i, j, kg) + &
                                                      ms%v_face_y_layer(i, j + 1, kg))
                end do
 
@@ -699,7 +705,7 @@ contains
                if (merge_on) then
                   !$acc loop seq
                   do k = 1, nz
-                     if (ws(lane, k, S_H_SD, blk) < H_VANISHED) then
+                     if (ws(lane, S_H_SD, k, blk) < H_VANISHED) then
                         do_merge = .true.
                         exit
                      end if
@@ -714,30 +720,30 @@ contains
                   !$acc loop seq
                   do k = 1, nz
                      kg = nz + 1 - k
-                     ws(lane, k, S_T_SD, blk) = hT(i, j, kg)
-                     ws(lane, k, S_S_SD, blk) = hS(i, j, kg)
+                     ws(lane, S_T_SD, k, blk) = hT(i, j, kg)
+                     ws(lane, S_S_SD, k, blk) = hS(i, j, kg)
                   end do
 
                   ! Build maps -> merge fields -> solve on nzc -> interp back.
-                  call massless_build_maps(KS_WL, ws(lane, 1, S_H_SD, blk), nz, H_VANISHED, nzc, &
-                                           ws(lane, 1, S_HC, blk), iws(lane, 1, blk), &
-                                           ws(lane, 1, S_KF, blk))
-                  call massless_merge_fields(KS_WL, ws(lane, 1, S_H_SD, blk), &
+                  call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, H_VANISHED, nzc, &
+                                           ws(lane, S_HC, 1, blk), iws(lane, 1, blk), &
+                                           ws(lane, S_KF, 1, blk))
+                  call massless_merge_fields(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), &
                                              iws(lane, 1, blk), nz, nzc, &
-                                             ws(lane, 1, S_U_SD, blk), &
-                                             ws(lane, 1, S_V_SD, blk), &
-                                             ws(lane, 1, S_T_SD, blk), &
-                                             ws(lane, 1, S_S_SD, blk), &
-                                             ws(lane, 1, S_UC, blk), &
-                                             ws(lane, 1, S_VC, blk), &
-                                             ws(lane, 1, S_TC, blk), &
-                                             ws(lane, 1, S_SC, blk), &
-                                             ws(lane, 1, S_HC_ACC, blk))
+                                             ws(lane, S_U_SD, 1, blk), &
+                                             ws(lane, S_V_SD, 1, blk), &
+                                             ws(lane, S_T_SD, 1, blk), &
+                                             ws(lane, S_S_SD, 1, blk), &
+                                             ws(lane, S_UC, 1, blk), &
+                                             ws(lane, S_VC, 1, blk), &
+                                             ws(lane, S_TC, 1, blk), &
+                                             ws(lane, S_SC, 1, blk), &
+                                             ws(lane, S_HC_ACC, 1, blk))
                   call ks_precompute(nzw, ws(lane, 1, 1, blk), nzc, this%lz_rescale, &
-                                     ws(lane, 1, S_HC, blk), &
-                                     ws(lane, 1, S_IDZ_S, blk), &
-                                     ws(lane, 1, S_IDZ_INT_S, blk), &
-                                     ws(lane, 1, S_HINT_S, blk), ws(lane, 1, S_IL2_S, blk))
+                                     ws(lane, S_HC, 1, blk), &
+                                     ws(lane, S_IDZ_S, 1, blk), &
+                                     ws(lane, S_IDZ_INT_S, 1, blk), &
+                                     ws(lane, S_HINT_S, 1, blk), ws(lane, S_IL2_S, 1, blk))
                   call ks_solve_column(nzw, ws(lane, 1, 1, blk), nzc, dt, f2_val, this%rho0, &
                                        this%ri_crit, this%shearmix_rate, &
                                        this%fri_curvature, this%c_n, this%c_s, &
@@ -746,39 +752,39 @@ contains
                                        this%max_inner_it, this%max_substep_it, &
                                        this%src_max_chg, this%vel_underflow, &
                                        this%eos, &
-                                       ws(lane, 1, S_HC, blk), ws(lane, 1, S_UC, blk), &
-                                       ws(lane, 1, S_VC, blk), ws(lane, 1, S_TC, blk), &
-                                       ws(lane, 1, S_SC, blk), &
-                                       ws(lane, 1, S_IDZ_S, blk), &
-                                       ws(lane, 1, S_IDZ_INT_S, blk), &
-                                       ws(lane, 1, S_HINT_S, blk), &
-                                       ws(lane, 1, S_IL2_S, blk), &
-                                       ws(lane, 1, S_KAPPA_C, blk), &
-                                       ws(lane, 1, S_TKE_C, blk))
-                  call massless_interp_back(KS_WL, ws(lane, 1, S_KAPPA_C, blk), &
-                                            iws(lane, 1, blk), ws(lane, 1, S_KF, blk), nz, &
-                                            ws(lane, 1, S_KAPPA_AVG_SD, blk))
-                  call massless_interp_back(KS_WL, ws(lane, 1, S_TKE_C, blk), &
-                                            iws(lane, 1, blk), ws(lane, 1, S_KF, blk), nz, &
-                                            ws(lane, 1, S_TKE_AVG_SD, blk))
+                                       ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
+                                       ws(lane, S_VC, 1, blk), ws(lane, S_TC, 1, blk), &
+                                       ws(lane, S_SC, 1, blk), &
+                                       ws(lane, S_IDZ_S, 1, blk), &
+                                       ws(lane, S_IDZ_INT_S, 1, blk), &
+                                       ws(lane, S_HINT_S, 1, blk), &
+                                       ws(lane, S_IL2_S, 1, blk), &
+                                       ws(lane, S_KAPPA_C, 1, blk), &
+                                       ws(lane, S_TKE_C, 1, blk))
+                  call massless_interp_back(KS_LD, KS_WL, ws(lane, S_KAPPA_C, 1, blk), &
+                                            iws(lane, 1, blk), ws(lane, S_KF, 1, blk), nz, &
+                                            ws(lane, S_KAPPA_AVG_SD, 1, blk))
+                  call massless_interp_back(KS_LD, KS_WL, ws(lane, S_TKE_C, 1, blk), &
+                                            iws(lane, 1, blk), ws(lane, S_KF, 1, blk), nz, &
+                                            ws(lane, S_TKE_AVG_SD, 1, blk))
                else
                   ! ---- Floor path (knob off, or knob on + healthy column): gather floor at
                   ! H_VANISHED, solve on nz.
                   !$acc loop seq
                   do k = 1, nz
                      kg = nz + 1 - k
-                     hk = max(ws(lane, k, S_H_SD, blk), H_VANISHED)
-                     ws(lane, k, S_H_SD, blk) = hk
-                     ws(lane, k, S_T_SD, blk) = hT(i, j, kg)
-                     ws(lane, k, S_S_SD, blk) = hS(i, j, kg)
+                     hk = max(ws(lane, S_H_SD, k, blk), H_VANISHED)
+                     ws(lane, S_H_SD, k, blk) = hk
+                     ws(lane, S_T_SD, k, blk) = hT(i, j, kg)
+                     ws(lane, S_S_SD, k, blk) = hS(i, j, kg)
                   end do
 
                   ! ---- Precompute the thickness grids (h_Int, 1/h, L_bdry) ----
                   call ks_precompute(nzw, ws(lane, 1, 1, blk), nz, this%lz_rescale, &
-                                     ws(lane, 1, S_H_SD, blk), &
-                                     ws(lane, 1, S_IDZ_S, blk), &
-                                     ws(lane, 1, S_IDZ_INT_S, blk), &
-                                     ws(lane, 1, S_HINT_S, blk), ws(lane, 1, S_IL2_S, blk))
+                                     ws(lane, S_H_SD, 1, blk), &
+                                     ws(lane, S_IDZ_S, 1, blk), &
+                                     ws(lane, S_IDZ_INT_S, 1, blk), &
+                                     ws(lane, S_HINT_S, 1, blk), ws(lane, S_IL2_S, 1, blk))
 
                   ! ---- Adaptive outer solve (background pre-step + EOS buoyancy derivatives are
                   !      done inside) ----
@@ -790,15 +796,15 @@ contains
                                        this%max_inner_it, this%max_substep_it, &
                                        this%src_max_chg, this%vel_underflow, &
                                        this%eos, &
-                                       ws(lane, 1, S_H_SD, blk), ws(lane, 1, S_U_SD, blk), &
-                                       ws(lane, 1, S_V_SD, blk), ws(lane, 1, S_T_SD, blk), &
-                                       ws(lane, 1, S_S_SD, blk), &
-                                       ws(lane, 1, S_IDZ_S, blk), &
-                                       ws(lane, 1, S_IDZ_INT_S, blk), &
-                                       ws(lane, 1, S_HINT_S, blk), &
-                                       ws(lane, 1, S_IL2_S, blk), &
-                                       ws(lane, 1, S_KAPPA_AVG_SD, blk), &
-                                       ws(lane, 1, S_TKE_AVG_SD, blk))
+                                       ws(lane, S_H_SD, 1, blk), ws(lane, S_U_SD, 1, blk), &
+                                       ws(lane, S_V_SD, 1, blk), ws(lane, S_T_SD, 1, blk), &
+                                       ws(lane, S_S_SD, 1, blk), &
+                                       ws(lane, S_IDZ_S, 1, blk), &
+                                       ws(lane, S_IDZ_INT_S, 1, blk), &
+                                       ws(lane, S_HINT_S, 1, blk), &
+                                       ws(lane, S_IL2_S, 1, blk), &
+                                       ws(lane, S_KAPPA_AVG_SD, 1, blk), &
+                                       ws(lane, S_TKE_AVG_SD, 1, blk))
                end if
             end if
 
@@ -807,8 +813,8 @@ contains
             !$acc loop seq
             do k = 1, nz + 1
                kg = nz + 2 - k
-               this%kd_int(i, j, kg) = ws(lane, k, S_KAPPA_AVG_SD, blk)
-               this%tke_int(i, j, kg) = ws(lane, k, S_TKE_AVG_SD, blk)
+               this%kd_int(i, j, kg) = ws(lane, S_KAPPA_AVG_SD, k, blk)
+               this%tke_int(i, j, kg) = ws(lane, S_TKE_AVG_SD, k, blk)
             end do
             this%kd_int(i, j, 1) = 0.0_wp
             this%kd_int(i, j, nz + 1) = 0.0_wp
@@ -928,7 +934,7 @@ contains
       real(wp), intent(in) :: dt
       integer, intent(in) :: nzw, nblk
          !! Workspace extents: `nz_alloc + 1` interfaces, `nwork/KS_WL + 1` blocks.
-      real(wp), intent(inout) :: ws(KS_WL, nzw, KS_NSLOT, nblk)
+      real(wp), intent(inout) :: ws(KS_WL, KS_NSLOT, nzw, nblk)
          !! The column workspace (`col_pool`), passed flat: the kernel never reaches it through
          !! `this` (a derived-type component in an acc data region is not
          !! attached to the kernel's implicit copy of `this`).
@@ -967,19 +973,19 @@ contains
             ! ---- Default outputs (kept for inactive / non-finite corners) ----
             !$acc loop seq
             do k = 1, nz + 1
-               ws(lane, k, S_KAPPA_AVG_SD, blk) = 0.0_wp
-               ws(lane, k, S_TKE_AVG_SD, blk) = 0.0_wp
+               ws(lane, S_KAPPA_AVG_SD, k, blk) = 0.0_wp
+               ws(lane, S_TKE_AVG_SD, k, blk) = 0.0_wp
             end do
 
             ! ---- Activity test: any adjacent velocity face open ----
             if ((wet_u(ic, jc - 1) + wet_u(ic, jc)) + &
                 (wet_v(ic - 1, jc) + wet_v(ic, jc)) > 0.0_wp) then
 
-               call ks_gather_corner(KS_WL, nx, ny, nz, ic, jc, h_layer, u_face, &
+               call ks_gather_corner(KS_LD, nx, ny, nz, ic, jc, h_layer, u_face, &
                                      v_face, hT, hS, wet_t, wet_u, wet_v, &
-                                     ws(lane, 1, S_H_SD, blk), ws(lane, 1, S_U_SD, blk), &
-                                     ws(lane, 1, S_V_SD, blk), ws(lane, 1, S_T_SD, blk), &
-                                     ws(lane, 1, S_S_SD, blk))
+                                     ws(lane, S_H_SD, 1, blk), ws(lane, S_U_SD, 1, blk), &
+                                     ws(lane, S_V_SD, 1, blk), ws(lane, S_T_SD, 1, blk), &
+                                     ws(lane, S_S_SD, 1, blk))
 
                ! ---- Non-finite guard (OBC ghost-corner armour).  max()
                ! and comparisons LAUNDER/skip NaN under relaxed FP, so an
@@ -989,11 +995,11 @@ contains
                col_ok = .true.
                !$acc loop seq
                do k = 1, nz
-                  if (.not. (ieee_is_finite(ws(lane, k, S_H_SD, blk)) .and. &
-                             ieee_is_finite(ws(lane, k, S_U_SD, blk)) .and. &
-                             ieee_is_finite(ws(lane, k, S_V_SD, blk)) .and. &
-                             ieee_is_finite(ws(lane, k, S_T_SD, blk)) .and. &
-                             ieee_is_finite(ws(lane, k, S_S_SD, blk)))) col_ok = .false.
+                  if (.not. (ieee_is_finite(ws(lane, S_H_SD, k, blk)) .and. &
+                             ieee_is_finite(ws(lane, S_U_SD, k, blk)) .and. &
+                             ieee_is_finite(ws(lane, S_V_SD, k, blk)) .and. &
+                             ieee_is_finite(ws(lane, S_T_SD, k, blk)) .and. &
+                             ieee_is_finite(ws(lane, S_S_SD, k, blk)))) col_ok = .false.
                end do
 
                if (col_ok) then
@@ -1003,7 +1009,7 @@ contains
                   if (merge_on) then
                      !$acc loop seq
                      do k = 1, nz
-                        if (ws(lane, k, S_H_SD, blk) < H_VANISHED) then
+                        if (ws(lane, S_H_SD, k, blk) < H_VANISHED) then
                            do_merge = .true.
                            exit
                         end if
@@ -1015,26 +1021,26 @@ contains
                   f2_val = this%f_corner(ic, jc)*this%f_corner(ic, jc)
 
                   if (do_merge) then
-                     call massless_build_maps(KS_WL, ws(lane, 1, S_H_SD, blk), nz, H_VANISHED, &
-                                              nzc, ws(lane, 1, S_HC, blk), &
-                                              iws(lane, 1, blk), ws(lane, 1, S_KF, blk))
-                     call massless_merge_fields(KS_WL, ws(lane, 1, S_H_SD, blk), &
+                     call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, H_VANISHED, &
+                                              nzc, ws(lane, S_HC, 1, blk), &
+                                              iws(lane, 1, blk), ws(lane, S_KF, 1, blk))
+                     call massless_merge_fields(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), &
                                                 iws(lane, 1, blk), nz, nzc, &
-                                                ws(lane, 1, S_U_SD, blk), &
-                                                ws(lane, 1, S_V_SD, blk), &
-                                                ws(lane, 1, S_T_SD, blk), &
-                                                ws(lane, 1, S_S_SD, blk), &
-                                                ws(lane, 1, S_UC, blk), &
-                                                ws(lane, 1, S_VC, blk), &
-                                                ws(lane, 1, S_TC, blk), &
-                                                ws(lane, 1, S_SC, blk), &
-                                                ws(lane, 1, S_HC_ACC, blk))
+                                                ws(lane, S_U_SD, 1, blk), &
+                                                ws(lane, S_V_SD, 1, blk), &
+                                                ws(lane, S_T_SD, 1, blk), &
+                                                ws(lane, S_S_SD, 1, blk), &
+                                                ws(lane, S_UC, 1, blk), &
+                                                ws(lane, S_VC, 1, blk), &
+                                                ws(lane, S_TC, 1, blk), &
+                                                ws(lane, S_SC, 1, blk), &
+                                                ws(lane, S_HC_ACC, 1, blk))
                      call ks_precompute(nzw, ws(lane, 1, 1, blk), nzc, this%lz_rescale, &
-                                        ws(lane, 1, S_HC, blk), &
-                                        ws(lane, 1, S_IDZ_S, blk), &
-                                        ws(lane, 1, S_IDZ_INT_S, blk), &
-                                        ws(lane, 1, S_HINT_S, blk), &
-                                        ws(lane, 1, S_IL2_S, blk))
+                                        ws(lane, S_HC, 1, blk), &
+                                        ws(lane, S_IDZ_S, 1, blk), &
+                                        ws(lane, S_IDZ_INT_S, 1, blk), &
+                                        ws(lane, S_HINT_S, 1, blk), &
+                                        ws(lane, S_IL2_S, 1, blk))
                      call ks_solve_column(nzw, ws(lane, 1, 1, blk), nzc, dt, f2_val, this%rho0, &
                                           this%ri_crit, this%shearmix_rate, &
                                           this%fri_curvature, this%c_n, this%c_s, &
@@ -1043,34 +1049,34 @@ contains
                                           this%max_inner_it, this%max_substep_it, &
                                           this%src_max_chg, this%vel_underflow, &
                                           this%eos, &
-                                          ws(lane, 1, S_HC, blk), ws(lane, 1, S_UC, blk), &
-                                          ws(lane, 1, S_VC, blk), ws(lane, 1, S_TC, blk), &
-                                          ws(lane, 1, S_SC, blk), &
-                                          ws(lane, 1, S_IDZ_S, blk), &
-                                          ws(lane, 1, S_IDZ_INT_S, blk), &
-                                          ws(lane, 1, S_HINT_S, blk), &
-                                          ws(lane, 1, S_IL2_S, blk), &
-                                          ws(lane, 1, S_KAPPA_C, blk), &
-                                          ws(lane, 1, S_TKE_C, blk))
-                     call massless_interp_back(KS_WL, ws(lane, 1, S_KAPPA_C, blk), &
-                                               iws(lane, 1, blk), ws(lane, 1, S_KF, blk), &
-                                               nz, ws(lane, 1, S_KAPPA_AVG_SD, blk))
-                     call massless_interp_back(KS_WL, ws(lane, 1, S_TKE_C, blk), &
-                                               iws(lane, 1, blk), ws(lane, 1, S_KF, blk), &
-                                               nz, ws(lane, 1, S_TKE_AVG_SD, blk))
+                                          ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
+                                          ws(lane, S_VC, 1, blk), ws(lane, S_TC, 1, blk), &
+                                          ws(lane, S_SC, 1, blk), &
+                                          ws(lane, S_IDZ_S, 1, blk), &
+                                          ws(lane, S_IDZ_INT_S, 1, blk), &
+                                          ws(lane, S_HINT_S, 1, blk), &
+                                          ws(lane, S_IL2_S, 1, blk), &
+                                          ws(lane, S_KAPPA_C, 1, blk), &
+                                          ws(lane, S_TKE_C, 1, blk))
+                     call massless_interp_back(KS_LD, KS_WL, ws(lane, S_KAPPA_C, 1, blk), &
+                                               iws(lane, 1, blk), ws(lane, S_KF, 1, blk), &
+                                               nz, ws(lane, S_KAPPA_AVG_SD, 1, blk))
+                     call massless_interp_back(KS_LD, KS_WL, ws(lane, S_TKE_C, 1, blk), &
+                                               iws(lane, 1, blk), ws(lane, S_KF, 1, blk), &
+                                               nz, ws(lane, S_TKE_AVG_SD, 1, blk))
                   else
                      ! Floor at H_VANISHED, solve on nz, as the column path (T,S need no back-out:
                      ! the gather already returns layer values).
                      !$acc loop seq
                      do k = 1, nz
-                        ws(lane, k, S_H_SD, blk) = max(ws(lane, k, S_H_SD, blk), H_VANISHED)
+                        ws(lane, S_H_SD, k, blk) = max(ws(lane, S_H_SD, k, blk), H_VANISHED)
                      end do
                      call ks_precompute(nzw, ws(lane, 1, 1, blk), nz, this%lz_rescale, &
-                                        ws(lane, 1, S_H_SD, blk), &
-                                        ws(lane, 1, S_IDZ_S, blk), &
-                                        ws(lane, 1, S_IDZ_INT_S, blk), &
-                                        ws(lane, 1, S_HINT_S, blk), &
-                                        ws(lane, 1, S_IL2_S, blk))
+                                        ws(lane, S_H_SD, 1, blk), &
+                                        ws(lane, S_IDZ_S, 1, blk), &
+                                        ws(lane, S_IDZ_INT_S, 1, blk), &
+                                        ws(lane, S_HINT_S, 1, blk), &
+                                        ws(lane, S_IL2_S, 1, blk))
                      call ks_solve_column(nzw, ws(lane, 1, 1, blk), nz, dt, f2_val, this%rho0, &
                                           this%ri_crit, this%shearmix_rate, &
                                           this%fri_curvature, this%c_n, this%c_s, &
@@ -1079,17 +1085,17 @@ contains
                                           this%max_inner_it, this%max_substep_it, &
                                           this%src_max_chg, this%vel_underflow, &
                                           this%eos, &
-                                          ws(lane, 1, S_H_SD, blk), &
-                                          ws(lane, 1, S_U_SD, blk), &
-                                          ws(lane, 1, S_V_SD, blk), &
-                                          ws(lane, 1, S_T_SD, blk), &
-                                          ws(lane, 1, S_S_SD, blk), &
-                                          ws(lane, 1, S_IDZ_S, blk), &
-                                          ws(lane, 1, S_IDZ_INT_S, blk), &
-                                          ws(lane, 1, S_HINT_S, blk), &
-                                          ws(lane, 1, S_IL2_S, blk), &
-                                          ws(lane, 1, S_KAPPA_AVG_SD, blk), &
-                                          ws(lane, 1, S_TKE_AVG_SD, blk))
+                                          ws(lane, S_H_SD, 1, blk), &
+                                          ws(lane, S_U_SD, 1, blk), &
+                                          ws(lane, S_V_SD, 1, blk), &
+                                          ws(lane, S_T_SD, 1, blk), &
+                                          ws(lane, S_S_SD, 1, blk), &
+                                          ws(lane, S_IDZ_S, 1, blk), &
+                                          ws(lane, S_IDZ_INT_S, 1, blk), &
+                                          ws(lane, S_HINT_S, 1, blk), &
+                                          ws(lane, S_IL2_S, 1, blk), &
+                                          ws(lane, S_KAPPA_AVG_SD, 1, blk), &
+                                          ws(lane, S_TKE_AVG_SD, 1, blk))
                   end if
                end if
             end if
@@ -1099,7 +1105,7 @@ contains
             !$acc loop seq
             do k = 1, nz + 1
                kg = nz + 2 - k
-               this%kd_corner(ic, jc, kg) = ws(lane, k, S_KAPPA_AVG_SD, blk)
+               this%kd_corner(ic, jc, kg) = ws(lane, S_KAPPA_AVG_SD, k, blk)
             end do
             this%kd_corner(ic, jc, 1) = 0.0_wp
             this%kd_corner(ic, jc, nz + 1) = 0.0_wp
@@ -1186,13 +1192,13 @@ contains
       !$acc routine seq
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
-      real(wp), intent(inout) :: wsl(KS_WL, nzw, KS_NSLOT)
+      real(wp), intent(inout) :: wsl(KS_WL, KS_NSLOT, nzw)
          !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       integer, intent(in) :: nz
       real(wp), intent(in) :: lz_rescale
-      real(wp), intent(in) :: h_sd(KS_WL, nz + 1)
-      real(wp), intent(out) :: idz_o(KS_WL, nz + 1), idz_int_o(KS_WL, nz + 1)
-      real(wp), intent(out) :: hint_o(KS_WL, nz + 1), il2_o(KS_WL, nz + 1)
+      real(wp), intent(in) :: h_sd(KS_LD, nz + 1)
+      real(wp), intent(out) :: idz_o(KS_LD, nz + 1), idz_int_o(KS_LD, nz + 1)
+      real(wp), intent(out) :: hint_o(KS_LD, nz + 1), il2_o(KS_LD, nz + 1)
 
       integer :: k
       real(wp) :: hk, hkm1, hkp1, norm_l, wt_a, wt_b, i_lz2, dtop
@@ -1226,17 +1232,17 @@ contains
       end if
       hint_o(1, nz + 1) = 0.0_wp
 
-      wsl(1, nz + 1, S_DBOT) = 0.0_wp
+      wsl(1, S_DBOT, nz + 1) = 0.0_wp
       do k = nz, 1, -1
-         wsl(1, k, S_DBOT) = wsl(1, k + 1, S_DBOT) + h_sd(1, k)
+         wsl(1, S_DBOT, k) = wsl(1, S_DBOT, k + 1) + h_sd(1, k)
       end do
       il2_o(1, 1) = 0.0_wp
       il2_o(1, nz + 1) = 0.0_wp
       dtop = 0.0_wp
       do k = 2, nz
          dtop = dtop + h_sd(1, k - 1)
-         if (dtop > 0.0_wp .and. wsl(1, k, S_DBOT) > 0.0_wp) then
-            il2_o(1, k) = i_lz2*(dtop + wsl(1, k, S_DBOT))**2/((dtop*wsl(1, k, S_DBOT))**2)
+         if (dtop > 0.0_wp .and. wsl(1, S_DBOT, k) > 0.0_wp) then
+            il2_o(1, k) = i_lz2*(dtop + wsl(1, S_DBOT, k))**2/((dtop*wsl(1, S_DBOT, k))**2)
          else
             il2_o(1, k) = 0.0_wp
          end if
@@ -1254,12 +1260,12 @@ contains
       !$acc routine seq
       integer, intent(in) :: nz, ks, ke
       real(wp), intent(in) :: dt_now, vel_underflow
-      real(wp), intent(in) :: dbuoy_t(KS_WL, nz + 1), dbuoy_s(KS_WL, nz + 1)
-      real(wp), intent(in) :: h_sd(KS_WL, nz + 1), idz_int_s(KS_WL, nz + 1)
-      real(wp), intent(in) :: u0(KS_WL, nz + 1), v0(KS_WL, nz + 1), t0(KS_WL, nz + 1), s0(KS_WL, nz + 1)
-      real(wp), intent(in) :: kappa_ps(KS_WL, nz + 1)
-      real(wp), intent(out) :: u_o(KS_WL, nz + 1), v_o(KS_WL, nz + 1), t_o(KS_WL, nz + 1), s_o(KS_WL, nz + 1)
-      real(wp), intent(out) :: c1_o(KS_WL, nz + 1), n2_o(KS_WL, nz + 1), s2_o(KS_WL, nz + 1)
+      real(wp), intent(in) :: dbuoy_t(KS_LD, nz + 1), dbuoy_s(KS_LD, nz + 1)
+      real(wp), intent(in) :: h_sd(KS_LD, nz + 1), idz_int_s(KS_LD, nz + 1)
+      real(wp), intent(in) :: u0(KS_LD, nz + 1), v0(KS_LD, nz + 1), t0(KS_LD, nz + 1), s0(KS_LD, nz + 1)
+      real(wp), intent(in) :: kappa_ps(KS_LD, nz + 1)
+      real(wp), intent(out) :: u_o(KS_LD, nz + 1), v_o(KS_LD, nz + 1), t_o(KS_LD, nz + 1), s_o(KS_LD, nz + 1)
+      real(wp), intent(out) :: c1_o(KS_LD, nz + 1), n2_o(KS_LD, nz + 1), s2_o(KS_LD, nz + 1)
 
       integer :: k, kk
       real(wp) :: a_b, a_a, b1, b1nz, d1, bd1
@@ -1399,14 +1405,14 @@ contains
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: c_n2, c_s2, ilambda2, kappa_0
       real(wp), intent(in) :: kappa_trunc, tke_bg, tol_err
-      real(wp), intent(in) :: n2_in(KS_WL, nz + 1), s2_in(KS_WL, nz + 1)
-      real(wp), intent(in) :: kappa_seed(KS_WL, nz + 1)
-      real(wp), intent(inout) :: k_q_io(KS_WL, nz + 1)
-      real(wp), intent(in) :: idz_s(KS_WL, nz + 1), hint_s(KS_WL, nz + 1), il2_s(KS_WL, nz + 1), e1_s(KS_WL, nz + 1)
-      real(wp), intent(out) :: tke_o(KS_WL, nz + 1), kappa_o(KS_WL, nz + 1)
-      real(wp), intent(inout) :: ksrc_sc(KS_WL, nz + 1), tkedec_sc(KS_WL, nz + 1)
-      real(wp), intent(inout) :: aq_sc(KS_WL, nz + 1), dq_sc(KS_WL, nz + 1), cq_sc(KS_WL, nz + 1)
-      real(wp), intent(inout) :: dk_sc(KS_WL, nz + 1), ck_sc(KS_WL, nz + 1), ild2_sc(KS_WL, nz + 1)
+      real(wp), intent(in) :: n2_in(KS_LD, nz + 1), s2_in(KS_LD, nz + 1)
+      real(wp), intent(in) :: kappa_seed(KS_LD, nz + 1)
+      real(wp), intent(inout) :: k_q_io(KS_LD, nz + 1)
+      real(wp), intent(in) :: idz_s(KS_LD, nz + 1), hint_s(KS_LD, nz + 1), il2_s(KS_LD, nz + 1), e1_s(KS_LD, nz + 1)
+      real(wp), intent(out) :: tke_o(KS_LD, nz + 1), kappa_o(KS_LD, nz + 1)
+      real(wp), intent(inout) :: ksrc_sc(KS_LD, nz + 1), tkedec_sc(KS_LD, nz + 1)
+      real(wp), intent(inout) :: aq_sc(KS_LD, nz + 1), dq_sc(KS_LD, nz + 1), cq_sc(KS_LD, nz + 1)
+      real(wp), intent(inout) :: dk_sc(KS_LD, nz + 1), ck_sc(KS_LD, nz + 1), ild2_sc(KS_LD, nz + 1)
 
       integer :: kk, k, k2, it
       integer :: ks_src, ke_src, ks_kap, ke_kap, ks_kp, ke_kp, ke_tke
@@ -1632,17 +1638,17 @@ contains
       !$acc routine seq
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
-      real(wp), intent(inout) :: wsl(KS_WL, nzw, KS_NSLOT)
+      real(wp), intent(inout) :: wsl(KS_WL, KS_NSLOT, nzw)
          !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       integer, intent(in) :: nz, itt_outer, max_substep_it, ks_kap, ke_kap
       real(wp), intent(in) :: dt_rem, ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: src_max_chg, tol_err, vel_underflow
-      real(wp), intent(in) :: dbuoy_t(KS_WL, nz + 1), dbuoy_s(KS_WL, nz + 1)
-      real(wp), intent(in) :: h_s(KS_WL, nz + 1), u_cur(KS_WL, nz + 1), v_cur(KS_WL, nz + 1)
-      real(wp), intent(in) :: t_cur(KS_WL, nz + 1), s_cur(KS_WL, nz + 1)
-      real(wp), intent(in) :: kappa_out_s(KS_WL, nz + 1), kappa_src_s(KS_WL, nz + 1)
-      real(wp), intent(in) :: local_src_s(KS_WL, nz + 1), local_src_avg_s(KS_WL, nz + 1)
-      real(wp), intent(in) :: idz_int_s(KS_WL, nz + 1)
+      real(wp), intent(in) :: dbuoy_t(KS_LD, nz + 1), dbuoy_s(KS_LD, nz + 1)
+      real(wp), intent(in) :: h_s(KS_LD, nz + 1), u_cur(KS_LD, nz + 1), v_cur(KS_LD, nz + 1)
+      real(wp), intent(in) :: t_cur(KS_LD, nz + 1), s_cur(KS_LD, nz + 1)
+      real(wp), intent(in) :: kappa_out_s(KS_LD, nz + 1), kappa_src_s(KS_LD, nz + 1)
+      real(wp), intent(in) :: local_src_s(KS_LD, nz + 1), local_src_avg_s(KS_LD, nz + 1)
+      real(wp), intent(in) :: idz_int_s(KS_LD, nz + 1)
       real(wp), intent(out) :: dt_now_r
          !! The chosen substep (s).
 
@@ -1659,9 +1665,9 @@ contains
       tol2_l = 2.0_wp*tol_err
 
       do kk = 1, nz + 1
-         wsl(1, kk, S_TOL_MAX) = kappa_src_s(1, kk) + src_max_chg*local_src_s(1, kk)
-         wsl(1, kk, S_TOL_MIN_A) = kappa_src_s(1, kk) - tol_dksrc_low*local_src_s(1, kk)
-         wsl(1, kk, S_TOL_CHG_A) = tol2_l*local_src_avg_s(1, kk)
+         wsl(1, S_TOL_MAX, kk) = kappa_src_s(1, kk) + src_max_chg*local_src_s(1, kk)
+         wsl(1, S_TOL_MIN_A, kk) = kappa_src_s(1, kk) - tol_dksrc_low*local_src_s(1, kk)
+         wsl(1, S_TOL_CHG_A, kk) = tol2_l*local_src_avg_s(1, kk)
       end do
 
       k_lo = max(ks_kap - 1, 2)
@@ -1679,27 +1685,27 @@ contains
                                  vel_underflow, dbuoy_t(1, 1), dbuoy_s(1, 1), h_s(1, 1), &
                                  idz_int_s(1, 1), u_cur(1, 1), v_cur(1, 1), t_cur(1, 1), &
                                  s_cur(1, 1), &
-                                 kappa_out_s(1, 1), wsl(1, 1, S_U_PR), wsl(1, 1, S_V_PR), &
-                                 wsl(1, 1, S_T_PR), wsl(1, 1, S_S_PR), &
-                                 wsl(1, 1, S_C1_PR), wsl(1, 1, S_N2_PR), wsl(1, 1, S_S2_PR))
+                                 kappa_out_s(1, 1), wsl(1, S_U_PR, 1), wsl(1, S_V_PR, 1), &
+                                 wsl(1, S_T_PR, 1), wsl(1, S_S_PR, 1), &
+                                 wsl(1, S_C1_PR, 1), wsl(1, S_N2_PR, 1), wsl(1, S_S2_PR, 1))
          idtt = 0.0_wp
          if (dt_tst > 0.0_wp) idtt = 1.0_wp/dt_tst
          valid_dt = .true.
          do kk = k_lo, k_hi
-            if (wsl(1, kk, S_N2_PR) < ri_crit*wsl(1, kk, S_S2_PR)) then
+            if (wsl(1, S_N2_PR, kk) < ri_crit*wsl(1, S_S2_PR, kk)) then
                ksrc_tst = ks_src_func(ri_crit, shearmix_rate, fri_curvature, &
-                                      wsl(1, kk, S_N2_PR), wsl(1, kk, S_S2_PR))
-               upper_t = max(wsl(1, kk, S_TOL_MAX), &
-                             kappa_src_s(1, kk) + idtt*wsl(1, kk, S_TOL_CHG_A))
-               lower_t = min(wsl(1, kk, S_TOL_MIN_A), &
-                             kappa_src_s(1, kk) - idtt*wsl(1, kk, S_TOL_CHG_A))
+                                      wsl(1, S_N2_PR, kk), wsl(1, S_S2_PR, kk))
+               upper_t = max(wsl(1, S_TOL_MAX, kk), &
+                             kappa_src_s(1, kk) + idtt*wsl(1, S_TOL_CHG_A, kk))
+               lower_t = min(wsl(1, S_TOL_MIN_A, kk), &
+                             kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
                if (ksrc_tst > upper_t .or. ksrc_tst < lower_t) then
                   valid_dt = .false.
                   exit
                end if
             else
-               lower_t = min(wsl(1, kk, S_TOL_MIN_A), &
-                             kappa_src_s(1, kk) - idtt*wsl(1, kk, S_TOL_CHG_A))
+               lower_t = min(wsl(1, S_TOL_MIN_A, kk), &
+                             kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
                if (0.0_wp < lower_t) then
                   valid_dt = .false.
                   exit
@@ -1720,27 +1726,27 @@ contains
                                     vel_underflow, dbuoy_t(1, 1), dbuoy_s(1, 1), h_s(1, 1), &
                                     idz_int_s(1, 1), u_cur(1, 1), v_cur(1, 1), t_cur(1, 1), &
                                     s_cur(1, 1), &
-                                    kappa_out_s(1, 1), wsl(1, 1, S_U_PR), wsl(1, 1, S_V_PR), &
-                                    wsl(1, 1, S_T_PR), wsl(1, 1, S_S_PR), &
-                                    wsl(1, 1, S_C1_PR), wsl(1, 1, S_N2_PR), wsl(1, 1, S_S2_PR))
+                                    kappa_out_s(1, 1), wsl(1, S_U_PR, 1), wsl(1, S_V_PR, 1), &
+                                    wsl(1, S_T_PR, 1), wsl(1, S_S_PR, 1), &
+                                    wsl(1, S_C1_PR, 1), wsl(1, S_N2_PR, 1), wsl(1, S_S2_PR, 1))
             idtt = 0.0_wp
             if (dt_try > 0.0_wp) idtt = 1.0_wp/dt_try
             valid_try = .true.
             do kk = k_lo, k_hi
-               if (wsl(1, kk, S_N2_PR) < ri_crit*wsl(1, kk, S_S2_PR)) then
+               if (wsl(1, S_N2_PR, kk) < ri_crit*wsl(1, S_S2_PR, kk)) then
                   ksrc_tst = ks_src_func(ri_crit, shearmix_rate, &
-                                         fri_curvature, wsl(1, kk, S_N2_PR), wsl(1, kk, S_S2_PR))
-                  upper_t = max(wsl(1, kk, S_TOL_MAX), &
-                                kappa_src_s(1, kk) + idtt*wsl(1, kk, S_TOL_CHG_A))
-                  lower_t = min(wsl(1, kk, S_TOL_MIN_A), &
-                                kappa_src_s(1, kk) - idtt*wsl(1, kk, S_TOL_CHG_A))
+                                         fri_curvature, wsl(1, S_N2_PR, kk), wsl(1, S_S2_PR, kk))
+                  upper_t = max(wsl(1, S_TOL_MAX, kk), &
+                                kappa_src_s(1, kk) + idtt*wsl(1, S_TOL_CHG_A, kk))
+                  lower_t = min(wsl(1, S_TOL_MIN_A, kk), &
+                                kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
                   if (ksrc_tst > upper_t .or. ksrc_tst < lower_t) then
                      valid_try = .false.
                      exit
                   end if
                else
-                  lower_t = min(wsl(1, kk, S_TOL_MIN_A), &
-                                kappa_src_s(1, kk) - idtt*wsl(1, kk, S_TOL_CHG_A))
+                  lower_t = min(wsl(1, S_TOL_MIN_A, kk), &
+                                kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
                   if (0.0_wp < lower_t) then
                      valid_try = .false.
                      exit
@@ -1771,7 +1777,7 @@ contains
       !$acc routine seq
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
-      real(wp), intent(inout) :: wsl(KS_WL, nzw, KS_NSLOT)
+      real(wp), intent(inout) :: wsl(KS_WL, KS_NSLOT, nzw)
          !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
@@ -1781,14 +1787,14 @@ contains
       real(wp), intent(in) :: c_n, c_s, lambda, kappa_0, kappa_seed_in
       real(wp), intent(in) :: kappa_trunc, tke_bg, tol_err, src_max_chg
       real(wp), intent(in) :: vel_underflow
-      real(wp), intent(in) :: h_sd(KS_WL, nz + 1), u_sd(KS_WL, nz + 1), v_sd(KS_WL, nz + 1)
-      real(wp), intent(in) :: t_sd(KS_WL, nz + 1), s_sd(KS_WL, nz + 1)
-      real(wp), intent(in) :: idz_s(KS_WL, nz + 1), idz_int_s(KS_WL, nz + 1)
-      real(wp), intent(in) :: hint_s(KS_WL, nz + 1), il2_s(KS_WL, nz + 1)
-      real(wp), intent(out) :: kappa_avg_sd(KS_WL, nz + 1), tke_avg_sd(KS_WL, nz + 1)
+      real(wp), intent(in) :: h_sd(KS_LD, nz + 1), u_sd(KS_LD, nz + 1), v_sd(KS_LD, nz + 1)
+      real(wp), intent(in) :: t_sd(KS_LD, nz + 1), s_sd(KS_LD, nz + 1)
+      real(wp), intent(in) :: idz_s(KS_LD, nz + 1), idz_int_s(KS_LD, nz + 1)
+      real(wp), intent(in) :: hint_s(KS_LD, nz + 1), il2_s(KS_LD, nz + 1)
+      real(wp), intent(out) :: kappa_avg_sd(KS_LD, nz + 1), tke_avg_sd(KS_LD, nz + 1)
 
       ! Work arrays: the S_U_C .. S_LOCAL_SRC slots of `wsl`, read
-      ! `wsl(1, k, S_X)` (surface-down).
+      ! `wsl(1, S_X, k)` (surface-down).
 
       integer :: k, kk, io, ii
       real(wp) :: k0dt, tke_min, c_n2, c_s2, ilambda2
@@ -1809,113 +1815,113 @@ contains
       ! ---- Background-diffusion pre-step (kappa_0) ----
       if (nz == 1) then
          b1_l = 1.0_wp/(h_sd(1, 1) + k0dt*idz_int_s(1, 2))
-         wsl(1, 1, S_U_C) = b1_l*h_sd(1, 1)*u_sd(1, 1)
-         wsl(1, 1, S_V_C) = b1_l*h_sd(1, 1)*v_sd(1, 1)
-         wsl(1, 1, S_T_C) = t_sd(1, 1)
-         wsl(1, 1, S_S_C) = s_sd(1, 1)
+         wsl(1, S_U_C, 1) = b1_l*h_sd(1, 1)*u_sd(1, 1)
+         wsl(1, S_V_C, 1) = b1_l*h_sd(1, 1)*v_sd(1, 1)
+         wsl(1, S_T_C, 1) = t_sd(1, 1)
+         wsl(1, S_S_C, 1) = s_sd(1, 1)
       else
          a1n = k0dt*idz_int_s(1, 2)
          b1_l = 1.0_wp/(h_sd(1, 1) + a1n)
-         wsl(1, 2, S_CQSAV) = a1n*b1_l
+         wsl(1, S_CQSAV, 2) = a1n*b1_l
          d1_l = h_sd(1, 1)*b1_l
-         wsl(1, 1, S_U_C) = b1_l*h_sd(1, 1)*u_sd(1, 1)
-         wsl(1, 1, S_V_C) = b1_l*h_sd(1, 1)*v_sd(1, 1)
-         wsl(1, 1, S_T_C) = b1_l*h_sd(1, 1)*t_sd(1, 1)
-         wsl(1, 1, S_S_C) = b1_l*h_sd(1, 1)*s_sd(1, 1)
+         wsl(1, S_U_C, 1) = b1_l*h_sd(1, 1)*u_sd(1, 1)
+         wsl(1, S_V_C, 1) = b1_l*h_sd(1, 1)*v_sd(1, 1)
+         wsl(1, S_T_C, 1) = b1_l*h_sd(1, 1)*t_sd(1, 1)
+         wsl(1, S_S_C, 1) = b1_l*h_sd(1, 1)*s_sd(1, 1)
          do k = 2, nz - 1
             a1c = a1n
             a1n = k0dt*idz_int_s(1, k + 1)
             bd1_l = h_sd(1, k) + d1_l*a1c
             b1_l = 1.0_wp/(bd1_l + a1n)
-            wsl(1, k, S_U_C) = b1_l*(h_sd(1, k)*u_sd(1, k) + a1c*wsl(1, k - 1, S_U_C))
-            wsl(1, k, S_V_C) = b1_l*(h_sd(1, k)*v_sd(1, k) + a1c*wsl(1, k - 1, S_V_C))
-            wsl(1, k, S_T_C) = b1_l*(h_sd(1, k)*t_sd(1, k) + a1c*wsl(1, k - 1, S_T_C))
-            wsl(1, k, S_S_C) = b1_l*(h_sd(1, k)*s_sd(1, k) + a1c*wsl(1, k - 1, S_S_C))
-            wsl(1, k + 1, S_CQSAV) = a1n*b1_l
+            wsl(1, S_U_C, k) = b1_l*(h_sd(1, k)*u_sd(1, k) + a1c*wsl(1, S_U_C, k - 1))
+            wsl(1, S_V_C, k) = b1_l*(h_sd(1, k)*v_sd(1, k) + a1c*wsl(1, S_V_C, k - 1))
+            wsl(1, S_T_C, k) = b1_l*(h_sd(1, k)*t_sd(1, k) + a1c*wsl(1, S_T_C, k - 1))
+            wsl(1, S_S_C, k) = b1_l*(h_sd(1, k)*s_sd(1, k) + a1c*wsl(1, S_S_C, k - 1))
+            wsl(1, S_CQSAV, k + 1) = a1n*b1_l
             d1_l = bd1_l*b1_l
          end do
          a1c = a1n
          base_l = h_sd(1, nz) + d1_l*a1c
          b1ns = 1.0_wp/(base_l + k0dt*idz_int_s(1, nz + 1))
          b1in = 1.0_wp/base_l
-         wsl(1, nz, S_U_C) = b1ns*(h_sd(1, nz)*u_sd(1, nz) + a1c*wsl(1, nz - 1, S_U_C))
-         wsl(1, nz, S_V_C) = b1ns*(h_sd(1, nz)*v_sd(1, nz) + a1c*wsl(1, nz - 1, S_V_C))
-         wsl(1, nz, S_T_C) = b1in*(h_sd(1, nz)*t_sd(1, nz) + a1c*wsl(1, nz - 1, S_T_C))
-         wsl(1, nz, S_S_C) = b1in*(h_sd(1, nz)*s_sd(1, nz) + a1c*wsl(1, nz - 1, S_S_C))
-         wsl(1, nz + 1, S_CQSAV) = 0.0_wp
+         wsl(1, S_U_C, nz) = b1ns*(h_sd(1, nz)*u_sd(1, nz) + a1c*wsl(1, S_U_C, nz - 1))
+         wsl(1, S_V_C, nz) = b1ns*(h_sd(1, nz)*v_sd(1, nz) + a1c*wsl(1, S_V_C, nz - 1))
+         wsl(1, S_T_C, nz) = b1in*(h_sd(1, nz)*t_sd(1, nz) + a1c*wsl(1, S_T_C, nz - 1))
+         wsl(1, S_S_C, nz) = b1in*(h_sd(1, nz)*s_sd(1, nz) + a1c*wsl(1, S_S_C, nz - 1))
+         wsl(1, S_CQSAV, nz + 1) = 0.0_wp
          do k = nz - 1, 1, -1
-            wsl(1, k, S_U_C) = wsl(1, k, S_U_C) + wsl(1, k + 1, S_CQSAV)*wsl(1, k + 1, S_U_C)
-            wsl(1, k, S_V_C) = wsl(1, k, S_V_C) + wsl(1, k + 1, S_CQSAV)*wsl(1, k + 1, S_V_C)
-            wsl(1, k, S_T_C) = wsl(1, k, S_T_C) + wsl(1, k + 1, S_CQSAV)*wsl(1, k + 1, S_T_C)
-            wsl(1, k, S_S_C) = wsl(1, k, S_S_C) + wsl(1, k + 1, S_CQSAV)*wsl(1, k + 1, S_S_C)
+            wsl(1, S_U_C, k) = wsl(1, S_U_C, k) + wsl(1, S_CQSAV, k + 1)*wsl(1, S_U_C, k + 1)
+            wsl(1, S_V_C, k) = wsl(1, S_V_C, k) + wsl(1, S_CQSAV, k + 1)*wsl(1, S_V_C, k + 1)
+            wsl(1, S_T_C, k) = wsl(1, S_T_C, k) + wsl(1, S_CQSAV, k + 1)*wsl(1, S_T_C, k + 1)
+            wsl(1, S_S_C, k) = wsl(1, S_S_C, k) + wsl(1, S_CQSAV, k + 1)*wsl(1, S_S_C, k + 1)
          end do
       end if
 
       ! ---- Frozen interface buoyancy derivatives ----
       ! Pressure accumulates downward (surface-relative, p(1)=0);
       ! dbuoy_dX = -(g/rho0) drho_dX = g*rho0*dSV_dX.
-      wsl(1, 1, S_DBUOY_T) = 0.0_wp
-      wsl(1, 1, S_DBUOY_S) = 0.0_wp
-      wsl(1, nz + 1, S_DBUOY_T) = 0.0_wp
-      wsl(1, nz + 1, S_DBUOY_S) = 0.0_wp
+      wsl(1, S_DBUOY_T, 1) = 0.0_wp
+      wsl(1, S_DBUOY_S, 1) = 0.0_wp
+      wsl(1, S_DBUOY_T, nz + 1) = 0.0_wp
+      wsl(1, S_DBUOY_S, nz + 1) = 0.0_wp
       p_int = 0.0_wp
       do kk = 2, nz
          dpres = GRAVITY*rho0*h_sd(1, kk - 1)
          p_int = p_int + dpres
-         t_int = 0.5_wp*(wsl(1, kk - 1, S_T_C) + wsl(1, kk, S_T_C))
-         s_int = 0.5_wp*(wsl(1, kk - 1, S_S_C) + wsl(1, kk, S_S_C))
+         t_int = 0.5_wp*(wsl(1, S_T_C, kk - 1) + wsl(1, S_T_C, kk))
+         s_int = 0.5_wp*(wsl(1, S_S_C, kk - 1) + wsl(1, S_S_C, kk))
          call rdb_svd_eos_specvol_derivs(eos, t_int, s_int, p_int, &
                                          dsv_dt_k, dsv_ds_k)
-         wsl(1, kk, S_DBUOY_T) = GRAVITY*rho0*dsv_dt_k
-         wsl(1, kk, S_DBUOY_S) = GRAVITY*rho0*dsv_ds_k
+         wsl(1, S_DBUOY_T, kk) = GRAVITY*rho0*dsv_dt_k
+         wsl(1, S_DBUOY_S, kk) = GRAVITY*rho0*dsv_ds_k
       end do
 
       ! ---- Initial N^2, S^2 ----
-      wsl(1, 1, S_N2) = 0.0_wp
-      wsl(1, nz + 1, S_N2) = 0.0_wp
-      wsl(1, 1, S_S2) = 0.0_wp
-      wsl(1, nz + 1, S_S2) = 0.0_wp
+      wsl(1, S_N2, 1) = 0.0_wp
+      wsl(1, S_N2, nz + 1) = 0.0_wp
+      wsl(1, S_S2, 1) = 0.0_wp
+      wsl(1, S_S2, nz + 1) = 0.0_wp
       do kk = 2, nz
          n2v = idz_int_s(1, &
-                         kk)*(wsl(1, kk, S_DBUOY_T)*(wsl(1, kk - 1, S_T_C) - wsl(1, kk, S_T_C)) + &
-                              wsl(1, kk, S_DBUOY_S)*(wsl(1, kk - 1, S_S_C) - wsl(1, kk, S_S_C)))
+                         kk)*(wsl(1, S_DBUOY_T, kk)*(wsl(1, S_T_C, kk - 1) - wsl(1, S_T_C, kk)) + &
+                              wsl(1, S_DBUOY_S, kk)*(wsl(1, S_S_C, kk - 1) - wsl(1, S_S_C, kk)))
          if (n2v < 0.0_wp) n2v = 0.0_wp
-         wsl(1, kk, S_N2) = n2v
-         wsl(1, kk, S_S2) = ((wsl(1, kk - 1, S_U_C) - wsl(1, kk, S_U_C))**2 + &
-                             (wsl(1, kk - 1, S_V_C) - wsl(1, kk, S_V_C))**2)* &
+         wsl(1, S_N2, kk) = n2v
+         wsl(1, S_S2, kk) = ((wsl(1, S_U_C, kk - 1) - wsl(1, S_U_C, kk))**2 + &
+                             (wsl(1, S_V_C, kk - 1) - wsl(1, S_V_C, kk))**2)* &
                             idz_int_s(1, kk)**2
       end do
 
       ! ---- e1 tail recursion ----
-      wsl(1, nz + 1, S_E1) = 0.0_wp
+      wsl(1, S_E1, nz + 1) = 0.0_wp
       ome_l = 1.0_wp
       eden2_l = kappa_0*idz_s(1, nz)
       do kk = nz, 2, -1
-         eden1_l = hint_s(1, kk)*sqrt(c_n2*wsl(1, kk, S_N2) + c_s2*wsl(1, kk, S_S2)) + ome_l*eden2_l
+         eden1_l = hint_s(1, kk)*sqrt(c_n2*wsl(1, S_N2, kk) + c_s2*wsl(1, S_S2, kk)) + ome_l*eden2_l
          eden2_l = kappa_0*idz_s(1, kk - 1)
          i_eden_l = 1.0_wp/(eden2_l + eden1_l)
-         wsl(1, kk, S_E1) = eden2_l*i_eden_l
+         wsl(1, S_E1, kk) = eden2_l*i_eden_l
          ome_l = eden1_l*i_eden_l
       end do
-      wsl(1, 1, S_E1) = 0.0_wp
+      wsl(1, S_E1, 1) = 0.0_wp
 
       ! ---- Outer-loop init ----
       do kk = 1, nz + 1
-         wsl(1, kk, S_K_Q) = 0.0_wp
-         wsl(1, kk, S_KAPPA_AVG) = 0.0_wp
-         wsl(1, kk, S_TKE_AVG) = 0.0_wp
-         wsl(1, kk, S_KAPPA) = kappa_seed_in
+         wsl(1, S_K_Q, kk) = 0.0_wp
+         wsl(1, S_KAPPA_AVG, kk) = 0.0_wp
+         wsl(1, S_TKE_AVG, kk) = 0.0_wp
+         wsl(1, S_KAPPA, kk) = kappa_seed_in
       end do
-      wsl(1, 1, S_KAPPA) = 0.0_wp
-      wsl(1, nz + 1, S_KAPPA) = 0.0_wp
+      wsl(1, S_KAPPA, 1) = 0.0_wp
+      wsl(1, S_KAPPA, nz + 1) = 0.0_wp
       dt_rem = dt
-      wsl(1, 1, S_LOCAL_SRC_AVG) = 0.0_wp
-      wsl(1, nz + 1, S_LOCAL_SRC_AVG) = 0.0_wp
+      wsl(1, S_LOCAL_SRC_AVG, 1) = 0.0_wp
+      wsl(1, S_LOCAL_SRC_AVG, nz + 1) = 0.0_wp
       do kk = 2, nz
          if (hint_s(1, kk) > 0.0_wp) then
-            wsl(1, kk, S_LOCAL_SRC_AVG) = 0.1_wp*k0dt*idz_int_s(1, kk)/hint_s(1, kk)
+            wsl(1, S_LOCAL_SRC_AVG, kk) = 0.1_wp*k0dt*idz_int_s(1, kk)/hint_s(1, kk)
          else
-            wsl(1, kk, S_LOCAL_SRC_AVG) = 0.0_wp
+            wsl(1, S_LOCAL_SRC_AVG, kk) = 0.0_wp
          end if
       end do
 
@@ -1924,82 +1930,82 @@ contains
          ! Step 1: K_src + seed TKE from previous kappa/K_Q.
          ks_src = nz + 2
          ke_src = 0
-         wsl(1, 1, S_KSRC) = 0.0_wp
-         wsl(1, nz + 1, S_KSRC) = 0.0_wp
+         wsl(1, S_KSRC, 1) = 0.0_wp
+         wsl(1, S_KSRC, nz + 1) = 0.0_wp
          do kk = 2, nz
-            wsl(1, kk, S_KSRC) = ks_src_func(ri_crit, shearmix_rate, fri_curvature, &
-                                             wsl(1, kk, S_N2), wsl(1, kk, S_S2))
-            if (wsl(1, kk, S_KSRC) > 0.0_wp) then
+            wsl(1, S_KSRC, kk) = ks_src_func(ri_crit, shearmix_rate, fri_curvature, &
+                                             wsl(1, S_N2, kk), wsl(1, S_S2, kk))
+            if (wsl(1, S_KSRC, kk) > 0.0_wp) then
                if (ks_src > kk) ks_src = kk
                ke_src = kk
             end if
          end do
          do kk = 1, nz + 1
-            wsl(1, kk, S_KAPPA_SRC) = wsl(1, kk, S_KSRC)
+            wsl(1, S_KAPPA_SRC, kk) = wsl(1, S_KSRC, kk)
          end do
 
          do kk = 2, nz
-            wsl(1, kk, S_TKEDEC) = sqrt(c_n2*wsl(1, kk, S_N2) + c_s2*wsl(1, kk, S_S2))
+            wsl(1, S_TKEDEC, kk) = sqrt(c_n2*wsl(1, S_N2, kk) + c_s2*wsl(1, S_S2, kk))
          end do
-         wsl(1, 1, S_TKE) = tke_bg
+         wsl(1, S_TKE, 1) = tke_bg
          do kk = 2, nz
-            if (wsl(1, kk, S_KAPPA) > 0.0_wp .and. wsl(1, kk, S_K_Q) > 0.0_wp) then
-               wsl(1, kk, S_TKE) = wsl(1, kk, S_KAPPA)/wsl(1, kk, S_K_Q)
+            if (wsl(1, S_KAPPA, kk) > 0.0_wp .and. wsl(1, S_K_Q, kk) > 0.0_wp) then
+               wsl(1, S_TKE, kk) = wsl(1, S_KAPPA, kk)/wsl(1, S_K_Q, kk)
             else
-               wsl(1, kk, S_TKE) = tke_min
+               wsl(1, S_TKE, kk) = tke_min
             end if
          end do
-         wsl(1, nz + 1, S_TKE) = tke_min
+         wsl(1, S_TKE, nz + 1) = tke_min
 
          do kk = 1, nz + 1
-            wsl(1, kk, S_KAPPA_OUT) = wsl(1, kk, S_KAPPA)
+            wsl(1, S_KAPPA_OUT, kk) = wsl(1, S_KAPPA, kk)
          end do
 
          if (ks_src > ke_src) then
             do kk = 1, nz + 1
-               wsl(1, kk, S_KAPPA_OUT) = 0.0_wp
+               wsl(1, S_KAPPA_OUT, kk) = 0.0_wp
             end do
             do kk = 2, nz
-               wsl(1, kk, S_ILD2) = 0.0_wp
+               wsl(1, S_ILD2, kk) = 0.0_wp
             end do
          else
             do kk = 1, nz + 1
-               wsl(1, kk, S_KQ_TMP) = wsl(1, kk, S_K_Q)
+               wsl(1, S_KQ_TMP, kk) = wsl(1, S_K_Q, kk)
             end do
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
-                                   tol_err, max_inner_it, wsl(1, 1, S_N2), wsl(1, 1, S_S2), &
-                                   wsl(1, 1, S_KAPPA), &
-                                   wsl(1, 1, S_KQ_TMP), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
-                                   wsl(1, 1, S_E1), wsl(1, 1, S_TKE), &
-                                   wsl(1, 1, S_KAPPA_OUT), wsl(1, 1, S_KSRC), wsl(1, 1, S_TKEDEC), &
-                                   wsl(1, 1, S_AQ), wsl(1, 1, S_DQ), wsl(1, 1, S_CQ), &
-                                   wsl(1, 1, S_DK), &
-                                   wsl(1, 1, S_CK), wsl(1, 1, S_ILD2))
+                                   tol_err, max_inner_it, wsl(1, S_N2, 1), wsl(1, S_S2, 1), &
+                                   wsl(1, S_KAPPA, 1), &
+                                   wsl(1, S_KQ_TMP, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
+                                   wsl(1, S_E1, 1), wsl(1, S_TKE, 1), &
+                                   wsl(1, S_KAPPA_OUT, 1), wsl(1, S_KSRC, 1), wsl(1, S_TKEDEC, 1), &
+                                   wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), wsl(1, S_CQ, 1), &
+                                   wsl(1, S_DK, 1), &
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1))
             do kk = 1, nz + 1
-               wsl(1, kk, S_K_Q) = wsl(1, kk, S_KQ_TMP)
+               wsl(1, S_K_Q, kk) = wsl(1, S_KQ_TMP, kk)
             end do
          end if
 
          ! local_src for the adaptive-dt bands: the K_src term, the kappa_0 background-change
          ! term, and the kappa diffusive-spreading term (added only when it is positive, a net
          ! inflow into the interface).
-         wsl(1, 1, S_LOCAL_SRC) = 0.0_wp
-         wsl(1, nz + 1, S_LOCAL_SRC) = 0.0_wp
+         wsl(1, S_LOCAL_SRC, 1) = 0.0_wp
+         wsl(1, S_LOCAL_SRC, nz + 1) = 0.0_wp
          do kk = 2, nz
             if (hint_s(1, kk) > 0.0_wp) then
-               wsl(1, kk, S_LOCAL_SRC) = wsl(1, kk, S_KSRC) + kappa_0* &
+               wsl(1, S_LOCAL_SRC, kk) = wsl(1, S_KSRC, kk) + kappa_0* &
                                          ((idz_s(1, kk - 1) + idz_s(1, kk))/ &
-                                          max(hint_s(1, kk), 1.0e-30_wp) + wsl(1, kk, S_ILD2))
-               n2v = idz_s(1, kk - 1)*(wsl(1, kk - 1, S_KAPPA_OUT) - wsl(1, kk, S_KAPPA_OUT)) + &
-                     idz_s(1, kk)*(wsl(1, kk + 1, S_KAPPA_OUT) - wsl(1, kk, S_KAPPA_OUT))
+                                          max(hint_s(1, kk), 1.0e-30_wp) + wsl(1, S_ILD2, kk))
+               n2v = idz_s(1, kk - 1)*(wsl(1, S_KAPPA_OUT, kk - 1) - wsl(1, S_KAPPA_OUT, kk)) + &
+                     idz_s(1, kk)*(wsl(1, S_KAPPA_OUT, kk + 1) - wsl(1, S_KAPPA_OUT, kk))
                if (n2v > 0.0_wp) then
-                  wsl(1, kk, S_LOCAL_SRC) = wsl(1, kk, S_LOCAL_SRC) + &
+                  wsl(1, S_LOCAL_SRC, kk) = wsl(1, S_LOCAL_SRC, kk) + &
                                             n2v/max(hint_s(1, kk), 1.0e-30_wp)
                end if
             else
-               wsl(1, kk, S_LOCAL_SRC) = wsl(1, kk, S_KSRC)
+               wsl(1, S_LOCAL_SRC, kk) = wsl(1, S_KSRC, kk)
             end if
          end do
 
@@ -2007,12 +2013,12 @@ contains
          ks_kap = nz + 2
          ke_kap = 0
          do kk = 2, nz
-            if (wsl(1, kk, S_KAPPA_OUT) > 0.0_wp) then
+            if (wsl(1, S_KAPPA_OUT, kk) > 0.0_wp) then
                if (ks_kap > kk) ks_kap = kk
                ke_kap = kk
             end if
          end do
-         if (ke_kap == nz) wsl(1, nz + 1, S_KAPPA_OUT) = 0.0_wp
+         if (ke_kap == nz) wsl(1, S_KAPPA_OUT, nz + 1) = 0.0_wp
          no_mixing = (ke_kap < ks_kap)
 
          ! Step 3: choose dt_now.
@@ -2021,24 +2027,24 @@ contains
          else
             call ks_adaptive_dt(nzw, wsl, nz, dt_rem, io, max_substep_it, ri_crit, &
                                 shearmix_rate, fri_curvature, src_max_chg, &
-                                tol_err, vel_underflow, wsl(1, 1, S_DBUOY_T), &
-                                wsl(1, 1, S_DBUOY_S), &
-                                h_sd(1, 1), wsl(1, 1, S_U_C), wsl(1, 1, S_V_C), &
-                                wsl(1, 1, S_T_C), wsl(1, 1, S_S_C), wsl(1, 1, S_KAPPA_OUT), &
-                                wsl(1, 1, S_KAPPA_SRC), wsl(1, 1, S_LOCAL_SRC), &
-                                wsl(1, 1, S_LOCAL_SRC_AVG), &
+                                tol_err, vel_underflow, wsl(1, S_DBUOY_T, 1), &
+                                wsl(1, S_DBUOY_S, 1), &
+                                h_sd(1, 1), wsl(1, S_U_C, 1), wsl(1, S_V_C, 1), &
+                                wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), wsl(1, S_KAPPA_OUT, 1), &
+                                wsl(1, S_KAPPA_SRC, 1), wsl(1, S_LOCAL_SRC, 1), &
+                                wsl(1, S_LOCAL_SRC_AVG, 1), &
                                 ks_kap, ke_kap, idz_int_s(1, 1), dt_now)
          end if
          do kk = 2, nz
-            wsl(1, kk, S_LOCAL_SRC_AVG) = wsl(1, kk, S_LOCAL_SRC_AVG) + &
-                                          dt_now*wsl(1, kk, S_LOCAL_SRC)
+            wsl(1, S_LOCAL_SRC_AVG, kk) = wsl(1, S_LOCAL_SRC_AVG, kk) + &
+                                          dt_now*wsl(1, S_LOCAL_SRC, kk)
          end do
          dt_wt = dt_now/dt
 
          if (no_mixing) then
             ! No source reappears; remaining kappa stays 0.
             do kk = 1, nz + 1
-               wsl(1, kk, S_TKE_AVG) = wsl(1, kk, S_TKE_AVG) + dt_wt*wsl(1, kk, S_TKE)
+               wsl(1, S_TKE_AVG, kk) = wsl(1, S_TKE_AVG, kk) + dt_wt*wsl(1, S_TKE, kk)
             end do
             dt_rem = 0.0_wp
          else
@@ -2046,33 +2052,33 @@ contains
             ks_ps = max(ks_kap - 1, 1)
             ke_ps = min(ke_kap, nz)
             call ks_projected_state(nz, dt_now, ks_ps, ke_ps, vel_underflow, &
-                                    wsl(1, 1, S_DBUOY_T), wsl(1, 1, S_DBUOY_S), h_sd(1, 1), &
-                                    idz_int_s(1, 1), wsl(1, 1, S_U_C), &
-                                    wsl(1, 1, S_V_C), wsl(1, 1, S_T_C), wsl(1, 1, S_S_C), &
-                                    wsl(1, 1, S_KAPPA_OUT), wsl(1, 1, S_U_PS), wsl(1, 1, S_V_PS), &
-                                    wsl(1, 1, S_T_PS), wsl(1, 1, S_S_PS), wsl(1, 1, S_C1_PS), &
-                                    wsl(1, 1, S_N2P), wsl(1, 1, S_S2P))
+                                    wsl(1, S_DBUOY_T, 1), wsl(1, S_DBUOY_S, 1), h_sd(1, 1), &
+                                    idz_int_s(1, 1), wsl(1, S_U_C, 1), &
+                                    wsl(1, S_V_C, 1), wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), &
+                                    wsl(1, S_KAPPA_OUT, 1), wsl(1, S_U_PS, 1), wsl(1, S_V_PS, 1), &
+                                    wsl(1, S_T_PS, 1), wsl(1, S_S_PS, 1), wsl(1, S_C1_PS, 1), &
+                                    wsl(1, S_N2P, 1), wsl(1, S_S2P, 1))
             do kk = 1, nz + 1
-               wsl(1, kk, S_KQ_TMP) = wsl(1, kk, S_K_Q)
+               wsl(1, S_KQ_TMP, kk) = wsl(1, S_K_Q, kk)
             end do
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
-                                   tol_err, max_inner_it, wsl(1, 1, S_N2P), wsl(1, 1, S_S2P), &
-                                   wsl(1, 1, S_KAPPA_OUT), &
-                                   wsl(1, 1, S_KQ_TMP), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
-                                   wsl(1, 1, S_E1), wsl(1, 1, S_TKE_PRED), &
-                                   wsl(1, 1, S_KAPPA_PRED), wsl(1, 1, S_KSRC), &
-                                   wsl(1, 1, S_TKEDEC), wsl(1, 1, S_AQ), wsl(1, 1, S_DQ), &
-                                   wsl(1, 1, S_CQ), wsl(1, 1, S_DK), &
-                                   wsl(1, 1, S_CK), wsl(1, 1, S_ILD2))
+                                   tol_err, max_inner_it, wsl(1, S_N2P, 1), wsl(1, S_S2P, 1), &
+                                   wsl(1, S_KAPPA_OUT, 1), &
+                                   wsl(1, S_KQ_TMP, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
+                                   wsl(1, S_E1, 1), wsl(1, S_TKE_PRED, 1), &
+                                   wsl(1, S_KAPPA_PRED, 1), wsl(1, S_KSRC, 1), &
+                                   wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
+                                   wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1))
             do kk = 1, nz + 1
-               wsl(1, kk, S_KAPPA_MID) = 0.5_wp*(wsl(1, kk, S_KAPPA_OUT) + wsl(1, kk, S_KAPPA_PRED))
+               wsl(1, S_KAPPA_MID, kk) = 0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + wsl(1, S_KAPPA_PRED, kk))
             end do
             ks_mid = nz + 2
             ke_mid = 0
             do kk = 1, nz + 1
-               if (wsl(1, kk, S_KAPPA_MID) > 0.0_wp) then
+               if (wsl(1, S_KAPPA_MID, kk) > 0.0_wp) then
                   if (ks_mid > kk) ks_mid = kk
                   ke_mid = kk
                end if
@@ -2082,53 +2088,53 @@ contains
 
             ! Corrector (real K_Q now).
             call ks_projected_state(nz, dt_now, ks_ps, ke_ps, vel_underflow, &
-                                    wsl(1, 1, S_DBUOY_T), wsl(1, 1, S_DBUOY_S), h_sd(1, 1), &
-                                    idz_int_s(1, 1), wsl(1, 1, S_U_C), &
-                                    wsl(1, 1, S_V_C), wsl(1, 1, S_T_C), wsl(1, 1, S_S_C), &
-                                    wsl(1, 1, S_KAPPA_MID), wsl(1, 1, S_U_PS), wsl(1, 1, S_V_PS), &
-                                    wsl(1, 1, S_T_PS), wsl(1, 1, S_S_PS), wsl(1, 1, S_C1_PS), &
-                                    wsl(1, 1, S_N2C), wsl(1, 1, S_S2C))
+                                    wsl(1, S_DBUOY_T, 1), wsl(1, S_DBUOY_S, 1), h_sd(1, 1), &
+                                    idz_int_s(1, 1), wsl(1, S_U_C, 1), &
+                                    wsl(1, S_V_C, 1), wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), &
+                                    wsl(1, S_KAPPA_MID, 1), wsl(1, S_U_PS, 1), wsl(1, S_V_PS, 1), &
+                                    wsl(1, S_T_PS, 1), wsl(1, S_S_PS, 1), wsl(1, S_C1_PS, 1), &
+                                    wsl(1, S_N2C, 1), wsl(1, S_S2C, 1))
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
-                                   tol_err, max_inner_it, wsl(1, 1, S_N2C), wsl(1, 1, S_S2C), &
-                                   wsl(1, 1, S_KAPPA_OUT), &
-                                   wsl(1, 1, S_K_Q), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
-                                   wsl(1, 1, S_E1), wsl(1, 1, S_TKE_FIN), &
-                                   wsl(1, 1, S_KAPPA_PRED2), wsl(1, 1, S_KSRC), &
-                                   wsl(1, 1, S_TKEDEC), wsl(1, 1, S_AQ), wsl(1, 1, S_DQ), &
-                                   wsl(1, 1, S_CQ), wsl(1, 1, S_DK), &
-                                   wsl(1, 1, S_CK), wsl(1, 1, S_ILD2))
+                                   tol_err, max_inner_it, wsl(1, S_N2C, 1), wsl(1, S_S2C, 1), &
+                                   wsl(1, S_KAPPA_OUT, 1), &
+                                   wsl(1, S_K_Q, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
+                                   wsl(1, S_E1, 1), wsl(1, S_TKE_FIN, 1), &
+                                   wsl(1, S_KAPPA_PRED2, 1), wsl(1, S_KSRC, 1), &
+                                   wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
+                                   wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1))
             dt_rem = dt_rem - dt_now
             do kk = 1, nz + 1
-               wsl(1, kk, S_KAPPA_AVG) = wsl(1, kk, S_KAPPA_AVG) + &
-                                         dt_wt*0.5_wp*(wsl(1, kk, S_KAPPA_OUT) + wsl(1, kk, S_KAPPA_PRED2))
-               wsl(1, kk, S_TKE_AVG) = wsl(1, kk, S_TKE_AVG) + &
-                                       dt_wt*0.5_wp*(wsl(1, kk, S_TKE_PRED) + wsl(1, kk, S_TKE_FIN))
-               wsl(1, kk, S_KAPPA) = wsl(1, kk, S_KAPPA_PRED2)
+               wsl(1, S_KAPPA_AVG, kk) = wsl(1, S_KAPPA_AVG, kk) + &
+                                         dt_wt*0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + wsl(1, S_KAPPA_PRED2, kk))
+               wsl(1, S_TKE_AVG, kk) = wsl(1, S_TKE_AVG, kk) + &
+                                       dt_wt*0.5_wp*(wsl(1, S_TKE_PRED, kk) + wsl(1, S_TKE_FIN, kk))
+               wsl(1, S_KAPPA, kk) = wsl(1, S_KAPPA_PRED2, kk)
             end do
-            wsl(1, 1, S_KAPPA) = 0.0_wp
-            wsl(1, nz + 1, S_KAPPA) = 0.0_wp
+            wsl(1, S_KAPPA, 1) = 0.0_wp
+            wsl(1, S_KAPPA, nz + 1) = 0.0_wp
 
             ! Step 5: full-column real-state advance for the next substep.
             if (dt_rem > 0.0_wp) then
                do kk = 1, nz + 1
-                  wsl(1, kk, S_KAPPA_MID) = 0.5_wp*(wsl(1, kk, S_KAPPA_OUT) + &
-                                                    wsl(1, kk, S_KAPPA_PRED2))
+                  wsl(1, S_KAPPA_MID, kk) = 0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + &
+                                                    wsl(1, S_KAPPA_PRED2, kk))
                end do
                call ks_projected_state(nz, dt_now, 1, nz, vel_underflow, &
-                                       wsl(1, 1, S_DBUOY_T), wsl(1, 1, S_DBUOY_S), h_sd(1, 1), &
-                                       idz_int_s(1, 1), wsl(1, 1, S_U_C), &
-                                       wsl(1, 1, S_V_C), wsl(1, 1, S_T_C), wsl(1, 1, S_S_C), &
-                                       wsl(1, 1, S_KAPPA_MID), wsl(1, 1, S_U_PS), &
-                                       wsl(1, 1, S_V_PS), &
-                                       wsl(1, 1, S_T_PS), wsl(1, 1, S_S_PS), wsl(1, 1, S_C1_PS), &
-                                       wsl(1, 1, S_N2), wsl(1, 1, S_S2))
+                                       wsl(1, S_DBUOY_T, 1), wsl(1, S_DBUOY_S, 1), h_sd(1, 1), &
+                                       idz_int_s(1, 1), wsl(1, S_U_C, 1), &
+                                       wsl(1, S_V_C, 1), wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), &
+                                       wsl(1, S_KAPPA_MID, 1), wsl(1, S_U_PS, 1), &
+                                       wsl(1, S_V_PS, 1), &
+                                       wsl(1, S_T_PS, 1), wsl(1, S_S_PS, 1), wsl(1, S_C1_PS, 1), &
+                                       wsl(1, S_N2, 1), wsl(1, S_S2, 1))
                do k = 1, nz
-                  wsl(1, k, S_U_C) = wsl(1, k, S_U_PS)
-                  wsl(1, k, S_V_C) = wsl(1, k, S_V_PS)
-                  wsl(1, k, S_T_C) = wsl(1, k, S_T_PS)
-                  wsl(1, k, S_S_C) = wsl(1, k, S_S_PS)
+                  wsl(1, S_U_C, k) = wsl(1, S_U_PS, k)
+                  wsl(1, S_V_C, k) = wsl(1, S_V_PS, k)
+                  wsl(1, S_T_C, k) = wsl(1, S_T_PS, k)
+                  wsl(1, S_S_C, k) = wsl(1, S_S_PS, k)
                end do
             end if
          end if
@@ -2137,18 +2143,18 @@ contains
       end do
 
       do kk = 1, nz + 1
-         kappa_avg_sd(1, kk) = wsl(1, kk, S_KAPPA_AVG)
-         tke_avg_sd(1, kk) = wsl(1, kk, S_TKE_AVG)
+         kappa_avg_sd(1, kk) = wsl(1, S_KAPPA_AVG, kk)
+         tke_avg_sd(1, kk) = wsl(1, S_TKE_AVG, kk)
       end do
       kappa_avg_sd(1, 1) = 0.0_wp
       kappa_avg_sd(1, nz + 1) = 0.0_wp
    end subroutine ks_solve_column
 
    pure function ks_ws_real(this) result(n)
-      !! Real elements of the column workspace `(KS_WL, ws_nzw, KS_NSLOT, ws_nblk)`.
+      !! Real elements of the column workspace `(KS_WL, KS_NSLOT, ws_nzw, ws_nblk)`.
       type(ocean_kappa_shear_t), intent(in) :: this
       integer(int64) :: n
-      n = int(KS_WL*KS_NSLOT, int64)*this%ws_nzw*this%ws_nblk
+      n = int(KS_LD, int64)*this%ws_nzw*this%ws_nblk
    end function ks_ws_real
 
    pure function ks_ws_int(this) result(n)

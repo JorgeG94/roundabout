@@ -87,7 +87,7 @@ contains
          s(1:NZ) = [35.0_wp, 35.2_wp, 35.3_wp, 35.5_wp, 35.6_wp, 35.65_wp, &
                     35.7_wp, 35.8_wp]
 
-         call massless_build_maps(LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
+         call massless_build_maps(LD1, LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
 
          call check(error, nzc == EXP_NZC, "golden: nzc must be 6")
          if (allocated(error)) exit checks
@@ -125,7 +125,7 @@ contains
          if (allocated(error)) exit checks
 
          ! merged fields: surface/bed pure-massive layers recover exactly
-         call massless_merge_fields(LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
+         call massless_merge_fields(LD1, LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
          call check(error, tc(1) == 22.0_wp .and. tc(3) == 18.0_wp .and. &
                     tc(6) == 12.0_wp, "golden: merged T pure layers")
          if (allocated(error)) exit checks
@@ -159,7 +159,7 @@ contains
             s(k) = 35.0_wp + 0.01_wp*real(k, wp)
          end do
 
-         call massless_build_maps(LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
+         call massless_build_maps(LD1, LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
 
          call check(error, nzc == NZ, "I1: nzc must equal nz")
          if (allocated(error)) exit checks
@@ -177,7 +177,7 @@ contains
          ! merged means: single-layer thickness-weighted mean = a*h/h.
          ! IEEE (a*h)/h is not guaranteed bit-identical to a, but a/h*h
          ! variants... we assert to 1 ULP.
-         call massless_merge_fields(LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
+         call massless_merge_fields(LD1, LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
          ok = .true.
          do k = 1, NZ
             if (abs(tc(k) - t(k)) > 1.0e-14_wp*max(abs(t(k)), 1.0_wp)) ok = .false.
@@ -190,7 +190,7 @@ contains
          do k = 1, NZ + 1
             qc(k) = 1.0e-3_wp*real(k*k - 3*k, wp)
          end do
-         call massless_interp_back(LD1, qc, kc, kf, NZ, q)
+         call massless_interp_back(LD1, LD1, qc, kc, kf, NZ, q)
          ok = .true.
          do k = 1, NZ + 1
             if (q(k) /= qc(k)) ok = .false.   ! BITWISE
@@ -223,8 +223,8 @@ contains
             s(k) = 34.5_wp + 0.05_wp*real(k, wp)
          end do
 
-         call massless_build_maps(LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
-         call massless_merge_fields(LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
+         call massless_build_maps(LD1, LD1, h, NZ, H_VANISHED, nzc, hc, kc, kf)
+         call massless_merge_fields(LD1, LD1, h, kc, NZ, nzc, u, v, t, s, uc, vc, tc, sc, hc_acc)
 
          ! mass conservation: sum(hc) == sum(h)  (same accumulation order)
          sum_h = 0.0_wp; sum_th = 0.0_wp; sum_sh = 0.0_wp

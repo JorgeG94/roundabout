@@ -772,8 +772,9 @@ end do
   the slots sit a runtime `nz` apart and each live array holds its own base
   pointer; Redi's coefficient kernel went to 255 registers and the Redi
   kernels ran 14 % slower than their stack frames, slot-inside 1 % faster
-  (V100, bit-identical). It follows the runtime `nz`, is coalesced like hardware local
-  memory, and measured bit-identical and time-neutral on kappa-shear. Keep the
+  (V100, bit-identical). It follows the runtime `nz` and is coalesced like hardware local
+  memory; on kappa-shear (73 slots) it cut the column kernel's stack 1344 -> 512 bytes and its
+  time 6 % (`benchmark_ale` 480x240x75, V100, bit-identical). Keep the
   lane width a compile-time constant where you can (a runtime leading
   dimension cost ~50 % more instructions in kappa-shear). Shared column
   routines that also serve plain 1-D callers (`rdb_remap_column`) take it as a
