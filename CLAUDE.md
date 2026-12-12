@@ -113,7 +113,8 @@ src/
                    surface_flux + surface_stress, wave_speed, geothermal
     lateral/       horizontal_viscosity, hdiff_tracer, lateral_mix, meke,
                    gm, redi, varmix, mle, isopycnal_slopes
-  framework/     god-state helpers: scratch_3d, safe_math, efp, mem_report
+  framework/     god-state helpers: scratch_3d, safe_math, efp, mem_report,
+                 column_pool (the one device workspace every per-column kernel shares)
   driver/        rdb_driver — driver_run (the compute-rank lifecycle)
   io/            banner, bathymetry, io_netcdf (+ output_rank_filename)
   comm/          ONE comm implementation (no stub twin) — always over pic_mpi_lib; the

@@ -126,7 +126,7 @@ contains
       call column_pool_cleanup()
    end subroutine test_unpoisoned_writable
 
-   subroutine fill_real(n, a, val)
+   pure subroutine fill_real(n, a, val)
       !! Device-side write (the pool is device-present after `column_pool_ensure`).
       integer(int64), intent(in) :: n
       real(wp), intent(inout) :: a(n)
@@ -137,7 +137,7 @@ contains
       end do
    end subroutine fill_real
 
-   subroutine fill_int(n, a, val)
+   pure subroutine fill_int(n, a, val)
       !! Device-side write of the integer pool.
       integer(int64), intent(in) :: n
       integer, intent(inout) :: a(n)

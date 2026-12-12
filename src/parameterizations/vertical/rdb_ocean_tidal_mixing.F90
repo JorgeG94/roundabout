@@ -449,7 +449,7 @@ contains
       if (nwork < 1) nwork = ws_balanced_nwork(grid%nx_total*grid%ny_total, TM_NWORK_CAP)
       nblk = tm_ws_nblk(nwork)
       call column_pool_ensure(tm_ws_elems(ms%nz_ml, nwork))
-      call tidal_mixing_column_kernel(grid, this, ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
+      call tidal_mixing_column_kernel(this, ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
                                       ms%tracers(ms%idx_temperature)%c, &
                                       ms%tracers(ms%idx_salinity)%c, &
                                       nwork, nblk, col_pool)
@@ -532,7 +532,7 @@ contains
       end do
    end subroutine column_layer_n2_l
 
-   pure subroutine tidal_mixing_column_kernel(grid, this, ms, nx, ny, nz, hT, hS, nwork, nblk, ws)
+   pure subroutine tidal_mixing_column_kernel(this, ms, nx, ny, nz, hT, hS, nwork, nblk, ws)
       !! Per-column St-Laurent flux-bookkeeping sweep.  `nwork` persistent workers walk the
       !! columns; each column is a serial upward sweep k=1(bed) -> nz(surface).  h, T and S are
       !! read in place, the two N^2 columns live in the worker's lane of `ws`, and each layer's
@@ -552,7 +552,6 @@ contains
       !!           masked where H < min_zbot.
       !!   sweep:  Inv_int normalization, TKE flux bookkeeping, per-layer Kd_add capped at
       !!           kd_max, deposited 50/50 at the two bounding interfaces.
-      type(hgrid_t), intent(in) :: grid
       type(ocean_tidal_mixing_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
       integer, intent(in) :: nx, ny, nz

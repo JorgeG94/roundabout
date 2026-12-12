@@ -1062,18 +1062,23 @@ contains
       !! which columns share a worker, so the remap step must give the SAME
       !! BITS with the default worker count, with 1 (every column through one
       !! lane) and with 7 (uneven striding): target closure, the reference
-      !! tracer kernel (PQM, stream off) and both face kernels with the KE
-      !! rescale on.
+      !! tracer kernel (stream off) and both face kernels with the KE rescale
+      !! on -- for every reconstruction (PCM, PLM, PPM, PPM_H4, PQM), each with
+      !! `remap_boundary_extrap` and `remap_nonuniform_weights` off and on,
+      !! since each method and knob reads its own slots.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 7, NY = 5, NZ = 12
       real(wp), parameter :: H_TOTAL = 600.0_wp
       integer, parameter :: NW_TRY(2) = [1, 7]
+      integer, parameter :: METHODS(5) = [REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM]
+      character(len=6), parameter :: MNAME(5) = [character(len=6) :: "PCM", "PLM", "PPM", "PPM_H4", "PQM"]
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
       type(ocean_vcoord_t) :: vc
       real(wp), allocatable :: bt_eta(:, :), bt_H_ref(:, :)
       real(wp), allocatable :: h_ref(:, :, :), s_ref(:, :, :), t_ref(:, :, :), u_ref(:, :, :), v_ref(:, :, :)
-      integer :: it, nw_default
+      integer :: it, nw_default, im, ib, iu
+      character(len=80) :: case_name
 
       checks: block
          call setup_state(grid, ms, NX, NY, NZ, H_TOTAL/real(NZ, wp), 35.0_wp)
@@ -1087,34 +1092,47 @@ contains
          call check(error, nw_default > maxval(NW_TRY), "default nwork should exceed the tried counts")
          if (allocated(error)) exit checks
 
-         do it = 0, size(NW_TRY)
-            call fill_varied_state(grid, ms, NZ, H_TOTAL)
-            bt_eta = 0.0_wp
-            vc%remap_nwork = nw_default
-            if (it > 0) vc%remap_nwork = NW_TRY(it)
-            call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PQM)
-            if (it == 0) then
-               h_ref = ms%h_layer
-               s_ref = ms%tracers(ms%idx_salinity)%c
-               t_ref = ms%tracers(ms%idx_temperature)%c
-               u_ref = ms%u_face_x_layer
-               v_ref = ms%v_face_y_layer
-               call check(error, all(ieee_is_finite(s_ref)) .and. all(ieee_is_finite(u_ref)), &
-                          "reference remap produced non-finite values")
-               if (allocated(error)) exit checks
-               call check(error, any(abs(s_ref - 35.0_wp) > 0.0_wp), "remap did not run")
-               if (allocated(error)) exit checks
-            else
-               call check(error, all(ms%h_layer == h_ref), "h_layer depends on the worker count")
-               if (allocated(error)) exit checks
-               call check(error, all(ms%tracers(ms%idx_salinity)%c == s_ref) .and. &
-                          all(ms%tracers(ms%idx_temperature)%c == t_ref), &
-                          "tracer remap depends on the worker count")
-               if (allocated(error)) exit checks
-               call check(error, all(ms%u_face_x_layer == u_ref) .and. all(ms%v_face_y_layer == v_ref), &
-                          "face-velocity remap depends on the worker count")
-               if (allocated(error)) exit checks
-            end if
+         do im = 1, size(METHODS)
+            do ib = 0, 1
+               do iu = 0, 1
+                  vc%remap_boundary_extrap = (ib == 1)
+                  vc%remap_nonuniform_weights = (iu == 1)
+                  write (case_name, '(a,a,l1,a,l1,a)') trim(MNAME(im)), &
+                     ' (boundary_extrap=', ib == 1, ', nonuniform_weights=', iu == 1, ')'
+                  do it = 0, size(NW_TRY)
+                     call fill_varied_state(grid, ms, NZ, H_TOTAL)
+                     bt_eta = 0.0_wp
+                     vc%remap_nwork = nw_default
+                     if (it > 0) vc%remap_nwork = NW_TRY(it)
+                     call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=METHODS(im))
+                     if (it == 0) then
+                        h_ref = ms%h_layer
+                        s_ref = ms%tracers(ms%idx_salinity)%c
+                        t_ref = ms%tracers(ms%idx_temperature)%c
+                        u_ref = ms%u_face_x_layer
+                        v_ref = ms%v_face_y_layer
+                        call check(error, all(ieee_is_finite(s_ref)) .and. all(ieee_is_finite(u_ref)), &
+                                   "reference remap produced non-finite values: "//trim(case_name))
+                        if (allocated(error)) exit checks
+                        call check(error, any(abs(s_ref - 35.0_wp) > 0.0_wp), &
+                                   "remap did not run: "//trim(case_name))
+                        if (allocated(error)) exit checks
+                     else
+                        call check(error, all(ms%h_layer == h_ref), &
+                                   "h_layer depends on the worker count: "//trim(case_name))
+                        if (allocated(error)) exit checks
+                        call check(error, all(ms%tracers(ms%idx_salinity)%c == s_ref) .and. &
+                                   all(ms%tracers(ms%idx_temperature)%c == t_ref), &
+                                   "tracer remap depends on the worker count: "//trim(case_name))
+                        if (allocated(error)) exit checks
+                        call check(error, all(ms%u_face_x_layer == u_ref) .and. &
+                                   all(ms%v_face_y_layer == v_ref), &
+                                   "face-velocity remap depends on the worker count: "//trim(case_name))
+                        if (allocated(error)) exit checks
+                     end if
+                  end do
+               end do
+            end do
          end do
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta, bt_H_ref)

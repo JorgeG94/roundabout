@@ -526,7 +526,7 @@ contains
       mt_nwork_override = max(nwork, 0)
    end subroutine min_thickness_set_nwork
 
-   function mt_kernel_nwork(nwork_ws, ncol) result(nwork)
+   pure function mt_kernel_nwork(nwork_ws, ncol) result(nwork)
       !! Workers for a kernel over `ncol` columns: the balanced count, at most the workspace's.
       integer, intent(in) :: nwork_ws, ncol
       integer :: nwork

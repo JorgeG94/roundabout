@@ -1565,7 +1565,10 @@ contains
                                               diag_remap_zn, diag_remap_dzn)
       else
          call diag_col_workspace_ensure(nx*ny, n, nwork, nlev, nblk)
-         call remap_layer_to_vcoord_impl(coord_type, h_layer, levels, layer_buf, output_buf, &
+         call remap_layer_to_vcoord_impl(coord_type, nx, ny, nz, nz_out, size(h_layer, 1), &
+                                         size(h_layer, 2), size(h_layer, 3), size(output_buf, 1), &
+                                         size(output_buf, 2), size(output_buf, 3), h_layer, &
+                                         levels, layer_buf, output_buf, &
                                          is_extensive, diag_remap_method, diag_mask_vanished, &
                                          DIAG_MISSING_VALUE, nwork, nlev, nblk, col_pool)
       end if
@@ -1827,7 +1830,8 @@ contains
       end do
    end subroutine remap_layer_to_vcoord_flat_impl
 
-   pure subroutine remap_layer_to_vcoord_impl(coord_type, h_layer, levels, layer_buf, &
+   pure subroutine remap_layer_to_vcoord_impl(coord_type, nx, ny, nz, nz_out, hx, hy, hz, &
+                                              ox, oy, oz, h_layer, levels, layer_buf, &
                                               output_buf, is_extensive, method, &
                                               mask_vanished, missing, nwork, nzw, nblk, ws)
       !! Per-column conservative layer→output-coordinate remap as a
@@ -1858,13 +1862,18 @@ contains
       !!
       !! `nwork` workers walk the columns, each keeping its work columns in one lane of `ws`
       !! (a region of `rdb_column_pool :: col_pool`; slot layout at the top of the module).
-      ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-      ! size() derives loop bounds from the actual buffer dimensions.
+      ! Explicit-shape: MEAN / INTEGRAL / MAX / MIN diagnostics run this every step, and PPM_H4
+      ! and mismatched shapes always take it, so it is not cadence-bounded.  Every array keeps
+      ! its own extents, as the caller's buffers have them.
       integer, intent(in)    :: coord_type
-      real(wp), intent(in)    :: h_layer(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(in)    :: levels(:)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(in)    :: layer_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(inout) :: output_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
+      integer, intent(in)    :: nx, ny, nz, nz_out
+         !! Extents of `layer_buf` (`nx, ny, nz`) and of `levels` (`nz_out`).
+      integer, intent(in)    :: hx, hy, hz, ox, oy, oz
+         !! Extents of `h_layer` and of `output_buf`.
+      real(wp), intent(in)    :: h_layer(hx, hy, hz)
+      real(wp), intent(in)    :: levels(nz_out)
+      real(wp), intent(in)    :: layer_buf(nx, ny, nz)
+      real(wp), intent(inout) :: output_buf(ox, oy, oz)
       logical, intent(in)    :: is_extensive
       integer, intent(in)    :: method
       logical, intent(in)    :: mask_vanished
@@ -1872,12 +1881,8 @@ contains
       integer, intent(in)    :: nwork, nzw, nblk
          !! Workers, and the extents of `ws` (`>= n + 2` levels).
       real(wp), intent(inout) :: ws(WS_LANES, nzw, DC_NSLOT, nblk)
-      integer :: i, j, k, m, nx, ny, nz, nz_out, n, w, lane, blk, cell
+      integer :: i, j, k, m, n, w, lane, blk, cell
       real(wp) :: col_h, zf_prev, zf, dz, lvl_scale, href
-      nx = size(layer_buf, 1)
-      ny = size(layer_buf, 2)
-      nz = size(layer_buf, 3)
-      nz_out = size(levels)
       n = max(nz, nz_out)
       href = levels(nz_out)   ! ZSTAR reference total depth (deepest interface)
       if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
@@ -1990,7 +1995,13 @@ contains
          end if
          call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
                                         max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
-         call remap_layer_to_density_impl(state%multilayer%h_layer, &
+         call remap_layer_to_density_impl(size(layer_buf, 1), size(layer_buf, 2), &
+                                          size(layer_buf, 3), size(z_out), &
+                                          size(state%multilayer%h_layer, 1), &
+                                          size(state%multilayer%h_layer, 2), &
+                                          size(state%multilayer%h_layer, 3), &
+                                          size(output_buf, 1), size(output_buf, 2), &
+                                          size(output_buf, 3), state%multilayer%h_layer, &
                                           state%multilayer%tracers(it)%c, &
                                           state%multilayer%tracers(is_)%c, &
                                           state%eos, pref, z_out, &
@@ -1999,7 +2010,8 @@ contains
       end select
    end subroutine remap_layer_to_density
 
-   pure subroutine remap_layer_to_density_impl(h_layer, hT, hS, eos, rho_ref_p, &
+   pure subroutine remap_layer_to_density_impl(nx, ny, nz, n_bin, hx, hy, hz, ox, oy, oz, &
+                                               h_layer, hT, hS, eos, rho_ref_p, &
                                                rho_tgt, layer_buf, output_buf, &
                                                is_extensive, method, nwork, nzw, nblk, ws)
        !! Per-column density-space remap, `do concurrent` over (j, i). Source column TOP-DOWN +
@@ -2014,29 +2026,30 @@ contains
        !! layer and a zero-thickness neighbour IS that neighbour's density
        !! (`invert_density_targets_l`), so a `rho_0` filler would kink the profile the targets are
        !! inverted against. A column with no live layer keeps the `eos(0, 0)` fill.
-      ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-      ! size() derives loop bounds from the actual buffer dimensions.
-      real(wp), intent(in)    :: h_layer(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(in)    :: hT(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(in)    :: hS(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
+      ! Explicit-shape: MEAN / INTEGRAL / MAX / MIN diagnostics run this every step, and every
+      ! density-space diagnostic takes it, so it is not cadence-bounded.  Every array keeps its
+      ! own extents.
+      integer, intent(in)    :: nx, ny, nz, n_bin
+         !! Extents of `layer_buf` (`nx, ny, nz`) and of `rho_tgt` (`n_bin` density bins).
+      integer, intent(in)    :: hx, hy, hz, ox, oy, oz
+         !! Extents of `h_layer` / `hT` / `hS` and of `output_buf`.
+      real(wp), intent(in)    :: h_layer(hx, hy, hz)
+      real(wp), intent(in)    :: hT(hx, hy, hz)
+      real(wp), intent(in)    :: hS(hx, hy, hz)
       type(eos_t), intent(in) :: eos
       real(wp), intent(in)    :: rho_ref_p
-      real(wp), intent(in)    :: rho_tgt(:)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(in)    :: layer_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      real(wp), intent(inout) :: output_buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
+      real(wp), intent(in)    :: rho_tgt(n_bin)
+      real(wp), intent(in)    :: layer_buf(nx, ny, nz)
+      real(wp), intent(inout) :: output_buf(ox, oy, oz)
       logical, intent(in)    :: is_extensive
       integer, intent(in)    :: method
       integer, intent(in)    :: nwork, nzw, nblk
          !! Workers, and the extents of `ws` (`>= n + 2` levels: the interfaces `C_ZIF` hold
          !! `n_bin + 2` entries).
       real(wp), intent(inout) :: ws(WS_LANES, nzw, DC_NSLOT, nblk)
-      integer :: i, j, k, m, nx, ny, nz, n_bin, n, w, lane, blk, cell
+      integer :: i, j, k, m, n, w, lane, blk, cell
       real(wp) :: hh, tt, ss, rho_live
       logical :: seen_live
-      nx = size(layer_buf, 1)
-      ny = size(layer_buf, 2)
-      nz = size(layer_buf, 3)
-      n_bin = size(rho_tgt)      ! number of density bins (output cells)
       n = max(nz, n_bin)
       if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "remap_layer_to_density_impl: workspace smaller than n+2 levels x nwork workers"
@@ -2096,10 +2109,10 @@ contains
             ! --- invert instantaneous density to target-interface depths ---
             ! n_bin output cells; the LAST cell absorbs to the bed so
             ! Σ dz_new == H exactly (extensive conservation, densest mass kept).
-            ! Copy assumed-shape rho_tgt(:) into the lane first: passing the
-            ! assumed-shape actual to the explicit-shape dummy makes flang emit
-            ! host copy helpers absent in the AMD device runtime → offload link
-            ! fails.  Element reads off the descriptor OK.
+            ! Copy rho_tgt into the lane first.  Added when rho_tgt was assumed-shape (passing
+            ! that actual to the helper's explicit-shape dummy made flang emit host copy helpers
+            ! absent in the AMD device runtime, so the offload link failed); kept, it costs
+            ! n_bin loads per column and the flang offload path is not re-proven without it.
             do m = 1, n_bin
                ws(lane, m, C_RTGT, blk) = rho_tgt(m)
             end do
