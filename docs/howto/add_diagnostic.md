@@ -98,8 +98,10 @@ not before) and a time-op test.
   in enter_data, detach in exit_data reverse order, dealloc in destroy). The I/O
   server gets a non-owning view.
 - **NVHPC stdpar landmines in `_impl`**: explicit-shape (not assumed-shape) args;
-  fixed-size stack arrays under `local()` (dummy-sized automatic arrays crash with
-  `CUDA_ERROR_ILLEGAL_ADDRESS`); avoid local names that shadow intrinsics (use
+  per-column scratch in a warp-blocked workspace (`diag_col_ws`, see
+  `remap_layer_to_vcoord_impl`), never a `local()` column array (a dummy-sized
+  automatic array crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`; a fixed size caps
+  `nz`); avoid local names that shadow intrinsics (use
   `scale_factor`, not `scale`); one `do concurrent` per time-op case, not
   case-inside-loop.
 - **The vertical remap is CONSERVATIVE** (donor-cell overlap integral via
