@@ -33,8 +33,12 @@ Stripped (OpenACC-only, no OpenMP equivalent — emit as-is would fail):
 
 Tree-wide, after translation (`depure_pass`):
   pure procedures that now hold an OpenMP directive gfortran forbids there,
-  and every pure procedure that calls one, lose `pure`
+  and every pure procedure that calls one -- directly, or through a type-bound
+  binding / generic, a generic interface or a use rename -- lose `pure`
   (`elemental` → `impure elemental`)
+
+Files: `*.F90`, `*.f90` and `*.inc` (the `#include`d procedure bodies of
+src/shared_module_utilities/, translated and de-pured like their includers).
 
 Left untouched:
   do concurrent loops
@@ -629,8 +633,27 @@ def dedup_declare_target(lines: list[str]) -> tuple[list[str], int]:
 #
 # Procedures are matched by NAME across the whole tree: an unrelated
 # procedure of the same name in another module is de-pured too (harmless, it
-# only weakens a promise), and a call through a `use ..., only: a => b` rename
-# or a generic interface is not seen (the build then fails loud).
+# only weakens a promise).  A call may also reach a procedure under ANOTHER
+# name, so the names a procedure references are resolved through a tree-wide
+# alias map (`scan_aliases`) before they are compared:
+#   - a type-bound binding        `procedure :: name => impl`   (`obj%name(...)`)
+#   - a type-bound generic        `generic :: g => b1, b2`      (via the bindings)
+#   - a generic interface block   `interface g / module procedure a, b`
+#                                 (and the interface bodies' own names)
+#   - a use rename                `use m, only: local => remote`
+# The map is by name too, so it over-approximates: a name that COULD resolve
+# to a de-pured procedure is treated as if it does (ambiguity => impure).
+# Not resolved: defined operators / assignment (`operator(+)`, `assignment(=)`),
+# procedure-pointer components and dummy procedures (their target is not
+# known statically), finalizers, and separate module procedures
+# (`module procedure` bodies in submodules -- host-only code here).  A miss
+# there fails loud in the OpenMP build rather than miscompiling.
+#
+# `*.inc` files (`src/shared_module_utilities/`, procedure bodies
+# `#include`d into a module's `contains`) are part of the tree for both the
+# translation and this pass: they are compiled as part of their includer, so
+# their directives must read the same as inline code, and a pure helper there
+# that calls a de-pured procedure must lose `pure` in the `.inc` itself.
 
 _PROC_PREFIX_WORDS = {
     "pure", "impure", "elemental", "recursive", "non_recursive", "module",
@@ -644,6 +667,9 @@ PROC_HEAD_RE = re.compile(
 )
 PROC_END_RE = re.compile(r"^\s*end\s*(subroutine|function)\b", re.IGNORECASE)
 CALL_RE = re.compile(r"\bcall\s+([a-z_]\w*)", re.IGNORECASE)
+# `call obj%name` with no argument list: REF_RE (below) needs the `(`, so the
+# binding name of an argument-less type-bound call is picked up here.
+CALL_TBP_NOARGS_RE = re.compile(r"\bcall\s+[^!]*%\s*([a-z_]\w*)\s*$", re.IGNORECASE)
 REF_RE = re.compile(r"\b([a-z_]\w*)\s*\(", re.IGNORECASE)
 DO_CONCURRENT_RE = re.compile(r"^\s*(?:[a-z_]\w*\s*:\s*)?do\s+concurrent\b",
                               re.IGNORECASE)
@@ -718,11 +744,143 @@ def scan_procedures(lines: list[str]) -> list[dict]:
         if not stack:
             continue
         names = {n.lower() for n in CALL_RE.findall(code)}
+        names |= {n.lower() for n in CALL_TBP_NOARGS_RE.findall(code)}
         names |= {n.lower() for n in REF_RE.findall(code)}
         stack[-1]["refs"] |= names
         if any(do_stack):
             stack[-1]["dc_refs"] |= names
     return procs
+
+
+_NAME = r"[a-z_]\w*"
+TYPE_DEF_RE = re.compile(
+    rf"^\s*type\s*(?:,[^:]*::|::)?\s*(?P<name>{_NAME})\s*(?:\([^()]*\))?\s*$",
+    re.IGNORECASE)
+END_TYPE_RE = re.compile(r"^\s*end\s*type\b", re.IGNORECASE)
+INTERFACE_RE = re.compile(r"^\s*(?P<abstract>abstract\s+)?interface\b\s*(?P<rest>.*)$",
+                          re.IGNORECASE)
+END_INTERFACE_RE = re.compile(r"^\s*end\s*interface\b", re.IGNORECASE)
+CONTAINS_RE = re.compile(r"^\s*contains\s*$", re.IGNORECASE)
+# `[module] procedure [::] a, b` inside a generic interface block.
+IFACE_PROC_RE = re.compile(r"^\s*(?:module\s+)?procedure\s*(?:::)?\s*(?P<list>.*)$",
+                           re.IGNORECASE)
+# Type-bound `procedure[(iface)][, attrs] [::] name [=> impl], ...`.
+TBP_RE = re.compile(r"^\s*procedure\s*(?P<iface>\([^()]*\))?\s*(?P<attrs>(?:,[^:]*)?)"
+                    r"\s*(?:::)?\s*(?P<list>.*)$", re.IGNORECASE)
+GENERIC_RE = re.compile(r"^\s*generic\s*(?:,[^:]*)?::\s*(?P<g>.+?)\s*=>\s*(?P<list>.*)$",
+                        re.IGNORECASE)
+USE_RE = re.compile(r"^\s*use\b(?:\s*,\s*(?:non_)?intrinsic\s*::|\s*::)?\s*"
+                    rf"(?P<mod>{_NAME})\s*(?:,(?P<rest>.*))?$", re.IGNORECASE)
+RENAME_RE = re.compile(rf"\b(?P<local>{_NAME})\s*=>\s*(?P<remote>{_NAME})\b(?!\s*\()",
+                       re.IGNORECASE)
+
+
+def _statements(lines: list[str]):
+    """Each Fortran statement of `lines` as one string: comments cut, strings
+    blanked, `&` continuations joined, `;`-separated statements split,
+    preprocessor lines skipped."""
+    buf = ""
+    for line in lines:
+        if line.lstrip().startswith("#"):
+            continue
+        code = _code_part(line).rstrip()
+        if buf:
+            code = re.sub(r"^\s*&", "", code)
+        if code.endswith("&"):
+            buf += code[:-1] + " "
+            continue
+        stmt, buf = buf + code, ""
+        for part in stmt.split(";"):
+            if part.strip():
+                yield part
+
+
+def _names(text: str) -> list[str]:
+    return [n.lower() for n in re.findall(_NAME, text, re.IGNORECASE)]
+
+
+def scan_aliases(lines: list[str]) -> dict[str, set[str]]:
+    """Names under which `lines` makes a procedure callable, each mapped to the
+    names it may resolve to (one step; `resolve_aliases` closes the chain):
+    type-bound bindings and generics, generic interface blocks (module
+    procedure lists + interface bodies) and use renames.  Defined operators
+    and assignment are skipped (never called by name)."""
+    alias: dict[str, set[str]] = {}
+
+    def add(name: str, targets) -> None:
+        targets = {t for t in targets if t != name and t != "null"}
+        if targets:
+            alias.setdefault(name, set()).update(targets)
+
+    in_type = type_contains = False
+    iface_stack: list[str | None] = []        # generic name, None if unnamed
+    for stmt in _statements(lines):
+        if in_type:
+            if END_TYPE_RE.match(stmt):
+                in_type = type_contains = False
+            elif CONTAINS_RE.match(stmt):
+                type_contains = True
+            elif type_contains:
+                m = GENERIC_RE.match(stmt)
+                if m:
+                    g = m.group("g").strip()
+                    if re.fullmatch(_NAME, g, re.IGNORECASE):
+                        add(g.lower(), _names(m.group("list")))
+                    continue
+                m = TBP_RE.match(stmt)
+                if m and not re.search(r"\bdeferred\b", m.group("attrs"), re.IGNORECASE):
+                    for item in m.group("list").split(","):
+                        if "=>" in item:
+                            b, impl = item.split("=>", 1)
+                            add(b.strip().lower(), _names(impl)[:1])
+            continue
+        m = INTERFACE_RE.match(stmt)
+        if m:
+            rest = m.group("rest").strip()
+            named = (not m.group("abstract")
+                     and re.fullmatch(_NAME, rest, re.IGNORECASE))
+            iface_stack.append(rest.lower() if named else None)
+            continue
+        if iface_stack:
+            if END_INTERFACE_RE.match(stmt):
+                iface_stack.pop()
+                continue
+            gen = iface_stack[-1]
+            if gen is None:
+                continue
+            m = IFACE_PROC_RE.match(stmt)
+            if m:
+                add(gen, _names(m.group("list")))
+                continue
+            m_head = _proc_head(stmt)
+            if m_head:
+                add(gen, [m_head.group("name").lower()])
+            continue
+        m = USE_RE.match(stmt)
+        if m and m.group("rest"):
+            rest = re.sub(r"^\s*only\s*:", "", m.group("rest"), flags=re.IGNORECASE)
+            for r in RENAME_RE.finditer(rest):
+                add(r.group("local").lower(), [r.group("remote").lower()])
+            continue
+        m = TYPE_DEF_RE.match(stmt)
+        if m and m.group("name").lower() != "is":       # not `type is (...)`
+            in_type = True
+    return alias
+
+
+def resolve_aliases(alias: dict[str, set[str]]) -> dict[str, set[str]]:
+    """Close the one-step alias map: every name -> every name it may reach
+    (itself included), through any chain of renames, generics and bindings."""
+    closed: dict[str, set[str]] = {}
+    for name in alias:
+        seen, todo = {name}, [name]
+        while todo:
+            for t in alias.get(todo.pop(), ()):
+                if t not in seen:
+                    seen.add(t)
+                    todo.append(t)
+        closed[name] = seen
+    return closed
 
 
 def _depure_header(line: str) -> str:
@@ -749,6 +907,23 @@ def depure_pass(texts: dict[Path, list[str]], stats: Counter,
     if not impure:
         return set()
     seeds = set(impure)
+    # A referenced name may be a binding, generic or rename of the procedure
+    # actually called: widen every reference to all the names it may resolve to.
+    alias: dict[str, set[str]] = {}
+    for lines in texts.values():
+        for name, targets in scan_aliases(lines).items():
+            alias.setdefault(name, set()).update(targets)
+    closed = resolve_aliases(alias)
+
+    def widen(names: set[str]) -> set[str]:
+        out = set(names)
+        for n in names:
+            out |= closed.get(n, set())
+        return out
+
+    for procs in scans.values():
+        for q in procs:
+            q["refs"], q["dc_refs"] = widen(q["refs"]), widen(q["dc_refs"])
     changed = True
     while changed:
         changed = False
@@ -859,10 +1034,12 @@ def walk(roots: list[Path]) -> list[Path]:
     for r in roots:
         if r.is_file():
             files.append(r); continue
-        for p in sorted(r.rglob("*.F90")):
-            files.append(p)
-        for p in sorted(r.rglob("*.f90")):
-            files.append(p)
+        # `*.inc`: procedure bodies `#include`d into a module's `contains`
+        # (src/shared_module_utilities/).  Compiled as part of the includer, so
+        # translated like it, and seen by the de-pure pass (a pure helper there
+        # may call -- or be called by -- a de-pured procedure).
+        for pattern in ("*.F90", "*.f90", "*.inc"):
+            files.extend(sorted(r.rglob(pattern)))
     return files
 
 
