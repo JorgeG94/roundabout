@@ -1,0 +1,135 @@
+# PROBE BRANCH ONLY -- not for merge.
+#
+# Question: can netcdf-fortran be built with LFortran and with Flang, so the
+# `RDB_ENABLE_NETCDF=OFF` build (and its `RDB_NO_NETCDF` guards) can be
+# retired? Every other workflow is deleted on this branch so that this is the
+# only thing that runs.
+#
+# Each leg uses the same conda compiler setup as the `conda-compilers` job in
+# portability.yml (on beta):
+#   1. netcdf-c from apt (C, so any build serves every Fortran compiler);
+#   2. netcdf-fortran built with THIS compiler (tools/build_netcdf_fortran.sh,
+#      which also compiles, links and runs a write/read smoke test);
+#   3. if 2 passes: Roundabout configured with NetCDF ON and built (and, on
+#      Flang, tested) -- what the portability legs would do without the
+#      NetCDF-off option.
+# Every step's logs are uploaded as an artifact.
+name: netcdf-fortran probe (flang, lfortran)
+
+on:
+  push:
+    branches: [ci/netcdf-fortran-probe]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.compiler }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: lfortran
+            version: "0.66.0"
+            lfortran_passing: true
+            testing: "OFF" # test drivers ICE on LFortran (see portability.yml)
+          - compiler: flang-new
+            version: "22.1.8"
+            lfortran_passing: false
+            testing: "ON"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # extra-packages deliberately empty (see portability.yml: anything else
+      # in the conda solve can downgrade LFortran).
+      - name: Set up compiler
+        uses: gha3mi/setup-fortran-conda@latest
+        with:
+          compiler: ${{ matrix.compiler }}
+          compiler-version: ${{ matrix.version }}
+
+      - name: Install a recent CMake
+        run: pip install --upgrade "cmake>=4.0"
+
+      - name: Resolve the Fortran driver
+        run: |
+          for c in ${{ matrix.compiler }} flang flang-new lfortran; do
+            if command -v "$c" >/dev/null 2>&1; then
+              echo "RDB_FC=$c" >> "$GITHUB_ENV"
+              echo "driver: $c -> $(command -v "$c")"
+              "$c" --version | head -2
+              break
+            fi
+          done
+          if ! grep -q RDB_FC "$GITHUB_ENV"; then
+            echo "::error::no Fortran driver found for '${{ matrix.compiler }}'"
+            exit 1
+          fi
+          echo "CC=${CC:-unset} -> $(command -v "${CC:-cc}" || true)"
+          cmake --version | head -1
+
+      - name: Install netcdf-c (apt)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnetcdf-dev
+          nc-config --version
+          nc-config --has-nc4
+
+      - name: Build netcdf-fortran with ${{ matrix.compiler }}
+        id: ncf
+        run: |
+          mkdir -p "$RUNNER_TEMP/ncf-work"
+          tools/build_netcdf_fortran.sh \
+            --fc "$RDB_FC" \
+            --netcdf-c /usr \
+            --prefix "$HOME/netcdff" \
+            --work-dir "$RUNNER_TEMP/ncf-work" \
+            --keep-build \
+            --jobs 2
+          echo "RDB_NETCDFF=$HOME/netcdff" >> "$GITHUB_ENV"
+          ls -l "$HOME/netcdff/include" "$HOME/netcdff/lib"
+
+      - name: Configure Roundabout with NetCDF ON
+        id: configure
+        if: steps.ncf.outcome == 'success'
+        run: |
+          set -o pipefail
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER="$RDB_FC" \
+            -DCMAKE_PREFIX_PATH="$RDB_NETCDFF;/usr" \
+            -DRDB_ENABLE_NETCDF=ON \
+            -DRDB_ENABLE_MPI=OFF \
+            -DRDB_ENABLE_GPU=OFF \
+            -DRDB_ENABLE_TESTING=${{ matrix.testing }} \
+            ${{ matrix.lfortran_passing && '-DRDB_LFORTRAN_PASSING=ON' || '' }} \
+            2>&1 | tee configure.log
+
+      - name: Build Roundabout
+        id: build
+        if: steps.configure.outcome == 'success'
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2 2>&1 | tee build.log
+
+      - name: Test Roundabout
+        if: steps.build.outcome == 'success' && matrix.testing == 'ON'
+        working-directory: build
+        run: ctest -R rdb --output-on-failure
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.compiler }}
+          path: |
+            ${{ runner.temp }}/ncf-work/*.log
+            ${{ runner.temp }}/ncf-work/ncf-build/CMakeFiles/CMakeConfigureLog.yaml
+            configure.log
+            build.log
+          if-no-files-found: ignore
