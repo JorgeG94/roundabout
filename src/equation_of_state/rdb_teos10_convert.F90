@@ -138,37 +138,7 @@ contains
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt  !! Potential temperature, p_ref=0 (degC).
       real(wp) :: ct  !! Conservative Temperature (degC).
-      real(wp) :: x2, x, y, pot_enthalpy
-
-      x2 = CT_SFAC*max(sa, 0.0_wp)
-      x = sqrt(x2)
-      y = pt*0.025_wp
-
-      pot_enthalpy = 61.01362420681071_wp &
-                     + y*(168776.46138048015_wp &
-                          + y*(-2735.2785605119625_wp &
-                               + y*(2574.2164453821433_wp &
-                                    + y*(-1536.6644434977543_wp &
-                                         + y*(545.7340497931629_wp &
-                                              + (-50.91091728474331_wp - 18.30489878927802_wp*y)*y))))) &
-                     + x2*(268.5520265845071_wp &
-                           + y*(-12019.028203559312_wp &
-                                + y*(3734.858026725145_wp &
-                                     + y*(-2046.7671145057618_wp &
-                                          + y*(465.28655623826234_wp &
-                                               + (-0.6370820302376359_wp - 10.650848542359153_wp*y)*y)))) &
-                           + x*(937.2099110620707_wp &
-                                + y*(588.1802812170108_wp &
-                                     + y*(248.39476522971285_wp &
-                                          + (-3.871557904936333_wp - 2.6268019854268356_wp*y)*y)) &
-                                + x*(-1687.914374187449_wp &
-                                     + x*(246.9598888781377_wp &
-                                          + x*(123.59576582457964_wp - 48.5891069025409_wp*x)) &
-                                     + y*(936.3206544460336_wp &
-                                          + y*(-942.7827304544439_wp &
-                                               + y*(369.4389437509002_wp &
-                                                    + (-33.83664947895248_wp - 9.987880382780322_wp*y)*y))))))
-      ct = pot_enthalpy/CP0
+      ct = rdb_ct_from_pt(sa, pt)
    end function ct_from_pt
 
    pure elemental subroutine ct_from_pt_derivs(sa, pt, ct, dct_dpt, dct_dsa)
@@ -189,46 +159,7 @@ contains
       real(wp), intent(out) :: ct  !! Conservative Temperature (degC).
       real(wp), intent(out) :: dct_dpt  !! dCT/dPT (dimensionless).
       real(wp), intent(out) :: dct_dsa  !! dCT/dSA ((degC)/(g/kg)).
-      real(wp) :: x2, x, y, dh_dy, dh_dx
-      real(wp) :: c1, c2, c3, c4, c5, c6, c7
-      real(wp) :: dc0, dc1, dc2, dc3, dc4, dc5, dc6
-
-      ct = ct_from_pt(sa, pt)
-
-      x2 = max(CT_SFAC*max(sa, 0.0_wp), 1.0e-20_wp)
-      x = sqrt(x2)
-      y = pt*0.025_wp
-
-      ! c_k(x): the y^k Horner coefficient of the pot_enthalpy polynomial,
-      ! k=1..7 (c0 is not needed -- dh_dy does not use it).
-      c1 = 168776.46138048015_wp + x2*(-12019.028203559312_wp + x*(588.1802812170108_wp + x*936.3206544460336_wp))
-      c2 = -2735.2785605119625_wp + x2*(3734.858026725145_wp + x*(248.39476522971285_wp + x*(-942.7827304544439_wp)))
-      c3 = 2574.2164453821433_wp + x2*(-2046.7671145057618_wp + x*(-3.871557904936333_wp + x*369.4389437509002_wp))
-      c4 = -1536.6644434977543_wp &
-           + x2*(465.28655623826234_wp + x*(-2.6268019854268356_wp + x*(-33.83664947895248_wp)))
-      c5 = 545.7340497931629_wp + x2*(-0.6370820302376359_wp + x2*(-9.987880382780322_wp))
-      c6 = -50.91091728474331_wp - x2*10.650848542359153_wp
-      c7 = -18.30489878927802_wp
-      dh_dy = c1 + y*(2.0_wp*c2 + y*(3.0_wp*c3 + y*(4.0_wp*c4 &
-                                                    + y*(5.0_wp*c5 + y*(6.0_wp*c6 + y*7.0_wp*c7)))))
-
-      ! dc_k/dx, k=0..6 (dc7/dx == 0: c7 has no x dependence).
-      dc0 = x*(2.0_wp*268.5520265845071_wp &
-               + x*(3.0_wp*937.2099110620707_wp &
-                    + x*(4.0_wp*(-1687.914374187449_wp) &
-                         + x*(5.0_wp*246.9598888781377_wp &
-                              + x*(6.0_wp*123.59576582457964_wp - 7.0_wp*48.5891069025409_wp*x)))))
-      dc1 = x*(2.0_wp*(-12019.028203559312_wp) + x*(3.0_wp*588.1802812170108_wp + x*4.0_wp*936.3206544460336_wp))
-      dc2 = x*(2.0_wp*3734.858026725145_wp + x*(3.0_wp*248.39476522971285_wp + x*4.0_wp*(-942.7827304544439_wp)))
-      dc3 = x*(2.0_wp*(-2046.7671145057618_wp) + x*(3.0_wp*(-3.871557904936333_wp) + x*4.0_wp*369.4389437509002_wp))
-      dc4 = x*(2.0_wp*465.28655623826234_wp &
-               + x*(3.0_wp*(-2.6268019854268356_wp) + x*4.0_wp*(-33.83664947895248_wp)))
-      dc5 = x*(2.0_wp*(-0.6370820302376359_wp) - 4.0_wp*9.987880382780322_wp*x2)
-      dc6 = -2.0_wp*10.650848542359153_wp*x
-      dh_dx = dc0 + y*(dc1 + y*(dc2 + y*(dc3 + y*(dc4 + y*(dc5 + y*dc6)))))
-
-      dct_dpt = 0.025_wp*dh_dy/CP0
-      dct_dsa = dh_dx*(CT_SFAC/(2.0_wp*x))/CP0
+      call rdb_ct_from_pt_derivs(sa, pt, ct, dct_dpt, dct_dsa)
    end subroutine ct_from_pt_derivs
 
    pure elemental function gibbs_pt0_pt0(sa, pt0) result(g_tt)
@@ -383,5 +314,7 @@ contains
          ct_f(i) = ct_freezing_poly(sa(i), p(i), sat_frac(i))
       end do
    end subroutine ct_freezing_poly_impl
+
+#include "rdb_teos10_ct.inc"
 
 end module rdb_teos10_convert

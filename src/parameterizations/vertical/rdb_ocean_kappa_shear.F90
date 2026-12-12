@@ -35,7 +35,42 @@ module rdb_ocean_kappa_shear
    use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_eos, only: eos_t, eos_specvol_derivs
+   ! For the module-local `rdb_eos_specvol_derivs.inc` copy called in the column solve.
+   use rdb_eos, only: eos_t, ALP000, ALP001, ALP002, ALP003, ALP010, ALP011, ALP012, ALP020, &
+                      ALP021, ALP030, ALP031, ALP040, ALP050, ALP100, ALP101, ALP102, ALP110, &
+                      ALP111, ALP120, ALP121, ALP130, ALP140, ALP200, ALP201, ALP210, ALP211, &
+                      ALP220, ALP230, ALP300, ALP301, ALP310, ALP320, ALP400, ALP410, ALP500, &
+                      BET000, BET001, BET002, BET003, BET010, BET011, BET012, BET020, BET021, &
+                      BET030, BET031, BET040, BET050, BET100, BET101, BET102, BET110, BET111, &
+                      BET120, BET121, BET130, BET140, BET200, BET201, BET210, BET211, BET220, &
+                      BET230, BET300, BET301, BET310, BET320, BET400, BET410, BET500, &
+                      EOS_VARIANT_ROQUET_RHO, EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_WRIGHT_97, &
+                      RALP000, RALP001, RALP002, RALP003, RALP010, RALP011, RALP012, RALP020, &
+                      RALP021, RALP030, RALP031, RALP040, RALP050, RALP100, RALP101, RALP102, &
+                      RALP110, RALP111, RALP120, RALP121, RALP130, RALP140, RALP200, RALP201, &
+                      RALP210, RALP211, RALP220, RALP230, RALP300, RALP301, RALP310, RALP320, &
+                      RALP400, RALP410, RALP500, RBET000, RBET001, RBET002, RBET003, RBET010, &
+                      RBET011, RBET012, RBET020, RBET021, RBET030, RBET031, RBET040, RBET050, &
+                      RBET100, RBET101, RBET102, RBET110, RBET111, RBET120, RBET121, RBET130, &
+                      RBET140, RBET200, RBET201, RBET210, RBET211, RBET220, RBET230, RBET300, &
+                      RBET301, RBET310, RBET320, RBET400, RBET410, RBET500, RHO000, RHO001, &
+                      RHO002, RHO003, RHO010, RHO011, RHO012, RHO013, RHO020, RHO021, RHO022, &
+                      RHO030, RHO031, RHO040, RHO041, RHO050, RHO060, RHO100, RHO101, RHO102, &
+                      RHO103, RHO110, RHO111, RHO112, RHO120, RHO121, RHO130, RHO131, RHO140, &
+                      RHO150, RHO200, RHO201, RHO202, RHO210, RHO211, RHO220, RHO221, RHO230, &
+                      RHO240, RHO300, RHO301, RHO310, RHO311, RHO320, RHO330, RHO400, RHO401, &
+                      RHO410, RHO420, RHO500, RHO510, RHO600, ROQ_R1_S0, ROQ_RDELTAS, ROQ_RHO_R00, &
+                      ROQ_RHO_R01, ROQ_RHO_R02, ROQ_RHO_R03, ROQ_RHO_R04, ROQ_RHO_R05, &
+                      ROQ_RHO_RDELTAS, ROQ_SR_FACTOR, ROQ_V00, ROQ_V01, ROQ_V02, ROQ_V03, ROQ_V04, &
+                      ROQ_V05, SPV000, SPV001, SPV002, SPV003, SPV010, SPV011, SPV012, SPV013, &
+                      SPV020, SPV021, SPV022, SPV030, SPV031, SPV040, SPV041, SPV050, SPV060, &
+                      SPV100, SPV101, SPV102, SPV103, SPV110, SPV111, SPV112, SPV120, SPV121, &
+                      SPV130, SPV131, SPV140, SPV150, SPV200, SPV201, SPV202, SPV210, SPV211, &
+                      SPV220, SPV221, SPV230, SPV240, SPV300, SPV301, SPV310, SPV311, SPV320, &
+                      SPV330, SPV400, SPV401, SPV410, SPV420, SPV500, SPV510, SPV600, TS_CONS_ABS, &
+                      WRIGHT_A1, WRIGHT_A2, WRIGHT_B0, WRIGHT_B1, WRIGHT_B2, WRIGHT_B3, WRIGHT_B4, &
+                      WRIGHT_B5, WRIGHT_C0, WRIGHT_C1, WRIGHT_C2, WRIGHT_C3, WRIGHT_C4, WRIGHT_C5
+   use rdb_teos10_convert, only: CT_SFAC, CP0
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
@@ -1829,8 +1864,8 @@ contains
          p_int = p_int + dpres
          t_int = 0.5_wp*(wsl(1, kk - 1, S_T_C) + wsl(1, kk, S_T_C))
          s_int = 0.5_wp*(wsl(1, kk - 1, S_S_C) + wsl(1, kk, S_S_C))
-         call eos_specvol_derivs(eos, t_int, s_int, p_int, &
-                                 dsv_dt_k, dsv_ds_k)
+         call rdb_svd_eos_specvol_derivs(eos, t_int, s_int, p_int, &
+                                         dsv_dt_k, dsv_ds_k)
          wsl(1, kk, S_DBUOY_T) = GRAVITY*rho0*dsv_dt_k
          wsl(1, kk, S_DBUOY_S) = GRAVITY*rho0*dsv_ds_k
       end do
@@ -2134,5 +2169,8 @@ contains
                + arr_bytes(this%f_corner) &
                + arr_bytes(this%kd_corner)
    end function ocean_kappa_shear_bytes
+
+#include "rdb_teos10_ct.inc"
+#include "rdb_eos_specvol_derivs.inc"
 
 end module rdb_ocean_kappa_shear
