@@ -773,7 +773,10 @@ contains
       !! solved corners [2,nx]x[2,ny] and the cells all four of whose
       !! corners are solved -- the ring corners are never written by
       !! design, and unmapped on the GPU build they hold whatever the
-      !! implicit copyout's fresh device memory held.
+      !! implicit copyout's fresh device memory held.  On the GPU build the
+      !! workers take columns from an atomic counter: the one-worker case is also
+      !! the gate for nvfortran's miscompile of the capture (the worker re-solves
+      !! its first column, every other column keeps its -1 sentinel).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
