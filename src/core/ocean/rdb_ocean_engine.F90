@@ -81,7 +81,9 @@ module rdb_ocean_engine
    use rdb_ocean_sponge, only: ocean_sponge_snapshot_reference, ocean_sponge_refresh_target
    use rdb_ocean_geothermal, only: ocean_geothermal_t
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
-                                   set_diag_mask_vanished, diag_remap_workspace_cleanup
+                                   set_diag_mask_vanished, diag_remap_workspace_cleanup, &
+                                   diag_col_workspace_reserve
+   use rdb_column_pool, only: column_pool_cleanup
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY
@@ -1838,6 +1840,16 @@ contains
                cfg%ocean%diag%rho_levels(1:cfg%ocean%diag%n_rho_levels), ierr=ierr)
             if (setup_failed(ierr)) return
          end if
+         ! Size the per-column diagnostic remaps' region of the shared column pool now, from
+         ! the widest output grid, so the first diagnostic fire does not grow it mid-run.
+         if (allocated(state%multilayer%h_layer)) then
+            call diag_col_workspace_reserve(size(state%multilayer%h_layer, 1)* &
+                                            size(state%multilayer%h_layer, 2), &
+                                            max(size(state%multilayer%h_layer, 3), &
+                                                state%diag%nz_out, state%diag%n_rho_out, &
+                                                state%diag%n_sigma_out, &
+                                                state%diag%n_zstar_out))
+         end if
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
                                    dt_out=cfg%ocean%diag%dt_out, &
                                    default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid))
@@ -2774,6 +2786,9 @@ contains
       call ice_sw_wiring_cleanup()
       call ice_cice_unbind()
       call diag_remap_workspace_cleanup()
+      ! The shared per-column kernel workspace (`rdb_column_pool`: remap, density targets,
+      ! kappa-shear, Redi, GM, wave speed, tidal/BBL mixing, min-thickness, diagnostic remaps).
+      call column_pool_cleanup()
       engine%device_mapped = .false.
    end subroutine engine_exit_data
 

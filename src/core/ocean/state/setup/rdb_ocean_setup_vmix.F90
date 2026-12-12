@@ -5,6 +5,7 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
    use rdb_bathymetry, only: load_static_2d_field
 #endif
    use rdb_ocean_tidal_mixing, only: tidal_mixing_fold_static_fields
+   use rdb_ocean_min_thickness, only: min_thickness_ws_reserve
    use rdb_ocean_status, only: OCEAN_STATUS_ERR_IO
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
@@ -118,6 +119,11 @@ contains
             call fail("[ocean.isopycnal]: conservative_floor=true is only "// &
                       "valid with vcoord_type='lagrangian' (isopycnal path).", ierr, OCEAN_STATUS_ERR_SETUP)
             return
+         end if
+         if (allocated(ocean_state%multilayer%h_layer)) then
+            call min_thickness_ws_reserve(size(ocean_state%multilayer%h_layer, 1), &
+                                          size(ocean_state%multilayer%h_layer, 2), &
+                                          size(ocean_state%multilayer%h_layer, 3))
          end if
          if (compute_rank == 0) then
             call logger%info("Isopycnal floor:  conservative_floor = ON "// &
@@ -797,15 +803,6 @@ contains
             return
          end if
 
-         ! Fail loud at configure: both kappa-shear kernels gather into fixed-size
-         ! NZ_STACK_MAX column arrays, so nz > NZ_STACK_MAX would silently overrun per-thread
-         ! stack.
-         if (ocean_state%multilayer%nz_ml > NZ_STACK_MAX) then
-            call fail("[ocean.kappa_shear]: nz_layers exceeds "// &
-                      "NZ_STACK_MAX (raise NZ_STACK_MAX in rdb_constants)", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
-         end if
-
          ! Every JHL08 knob.
          ks%ri_crit = kcfg%ri_crit
          ks%shearmix_rate = kcfg%shearmix_rate
@@ -1143,11 +1140,6 @@ contains
              bcfg%von_karman <= 0.0_wp .or. bcfg%kd_max <= 0.0_wp) then
             call fail("[ocean.bbl_mixing]: need effic >= 0, max_decay > 0, "// &
                       "von_karman > 0, kd_max > 0", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
-         end if
-         if (size(ocean_state%multilayer%h_layer, 3) > NZ_STACK_MAX) then
-            call fail("[ocean.bbl_mixing]: nz exceeds NZ_STACK_MAX (column stack)", &
-                      ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
          bm%effic = bcfg%effic

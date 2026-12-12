@@ -94,13 +94,117 @@ contains
                   new_unittest("hycom_refuses_rho_list_on_sigma", test_refuses_rho_list_sigma), &
                   new_unittest("hycom_refuses_rho_list_without_profile", &
                                test_refuses_rho_list_no_profile), &
-                  new_unittest("hycom_floor_stress_sweep", test_floor_stress_sweep) &
+                  new_unittest("hycom_floor_stress_sweep", test_floor_stress_sweep), &
+                  new_unittest("hycom_deep_column_nwork_invariance", test_deep_nwork) &
                   ]
    end subroutine collect_ocean_vcoord_hycom_tests
 
    ! -----------------------------------------------------------------
    ! Helpers
    ! -----------------------------------------------------------------
+
+   subroutine test_deep_nwork(error)
+      !! HYCOM on 160 layers (no compile-time bound on nz), every column a
+      !! different profile, on the device: the density inversion and the
+      !! remaps it drives give the same h, T and S bitwise for 1, 7 and the
+      !! default `remap_nwork`, keep each column's total and T, S content,
+      !! and move the interfaces.  Every column has its own depth, so
+      !! anything one column left in its lane is wrong for the next.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 160, NW(3) = [0, 1, 7]
+      real(wp), parameter :: H = 1600.0_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vcoord_t) :: vc
+      type(eos_t) :: eos
+      real(wp), allocatable :: bt_eta(:, :), bt_H_ref(:, :), h0(:, :, :), t0(:, :, :), s0(:, :, :)
+      real(wp), allocatable :: href(:, :, :), tref(:, :, :), sref(:, :, :)
+      real(wp) :: worst
+      integer :: i, j, k, nx, ny, iw, nw_default
+      checks: block
+         call make_eos(eos)
+         call grid%init(5, 4, 1, 1.0_wp, 1.0_wp)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         allocate (h0(nx, ny, NZ), t0(nx, ny, NZ), s0(nx, ny, NZ))
+         do k = 1, NZ
+            do j = 1, ny
+               do i = 1, nx
+                  h0(i, j, k) = H/real(NZ, wp)*(1.0_wp + 0.3_wp*real(mod(k + i + 2*j, 5) - 2, wp)/2.0_wp)
+                  ! warm, light surface; a small inversion every 23 layers
+                  t0(i, j, k) = 2.0_wp + 14.0_wp*real(k, wp)/real(NZ, wp) + 0.3_wp*real(i - j, wp) &
+                                - merge(0.2_wp, 0.0_wp, mod(k, 23) == 0)
+                  s0(i, j, k) = 34.5_wp + 0.004_wp*real(k, wp)
+               end do
+            end do
+         end do
+         allocate (bt_H_ref(nx, ny))
+         do j = 1, ny
+            do i = 1, nx
+               bt_H_ref(i, j) = H*(1.0_wp + 0.03_wp*real(i + 3*j, wp))
+               h0(i, j, :) = h0(i, j, :)*bt_H_ref(i, j)/sum(h0(i, j, :))
+            end do
+         end do
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call vc%init(grid, nz_ml=NZ)
+         vc%coord_type = VCOORD_HYCOM
+         ! A thin z* floor (0.5 m a layer, 80 m in all) so the density
+         ! inversion, not the floor, places most interfaces.
+         vc%z_fixed_h_ref = 0.05_wp*H
+         do k = 0, NZ
+            vc%rho_target(k) = lin_rho(19.0_wp, 34.5_wp) &
+                               + (lin_rho(1.0_wp, 35.2_wp) - lin_rho(19.0_wp, 34.5_wp))*real(k, wp)/real(NZ, wp)
+         end do
+         nw_default = vc%remap_nwork
+         call check(error, nw_default > maxval(NW), "default nwork should exceed the tried counts")
+         if (allocated(error)) exit checks
+         allocate (bt_eta(nx, ny), source=0.0_wp)
+         do iw = 1, size(NW)
+            ms%h_layer = h0
+            ms%tracers(ms%idx_temperature)%c = t0
+            ms%tracers(ms%idx_salinity)%c = s0
+            bt_eta = 0.0_wp           ! the remap re-derives eta from the column total
+            vc%remap_nwork = nw_default
+            if (NW(iw) > 0) vc%remap_nwork = NW(iw)
+            !$acc enter data copyin(ms, vc, bt_eta, bt_H_ref)
+            call ms%enter_data()
+            call vc%enter_data()
+            call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PPM, eos=eos)
+            !$acc update self(ms%h_layer, ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c)
+            call vc%exit_data()
+            call ms%exit_data()
+            !$acc exit data delete(ms, vc, bt_eta, bt_H_ref)
+            if (iw == 1) then
+               href = ms%h_layer
+               tref = ms%tracers(ms%idx_temperature)%c
+               sref = ms%tracers(ms%idx_salinity)%c
+               call check(error, maxval(abs(href - h0)) > 1.0_wp, "deep: the regrid must move the interfaces")
+               if (allocated(error)) exit checks
+               worst = 0.0_wp
+               do j = 1, ny
+                  do i = 1, nx
+                     worst = max(worst, abs(sum(href(i, j, :)) - bt_H_ref(i, j))/bt_H_ref(i, j), &
+                                 abs(sum(href(i, j, :)*tref(i, j, :)) - sum(h0(i, j, :)*t0(i, j, :))) &
+                                 /sum(h0(i, j, :)*t0(i, j, :)), &
+                                 abs(sum(href(i, j, :)*sref(i, j, :)) - sum(h0(i, j, :)*s0(i, j, :))) &
+                                 /sum(h0(i, j, :)*s0(i, j, :)))
+                  end do
+               end do
+               call check(error, worst <= 1.0e-12_wp, "deep: each column keeps its total and T, S content")
+               if (allocated(error)) exit checks
+            else
+               call check(error, all(ms%h_layer == href) .and. &
+                          all(ms%tracers(ms%idx_temperature)%c == tref) .and. &
+                          all(ms%tracers(ms%idx_salinity)%c == sref), &
+                          "deep: the HYCOM regrid must not depend on the worker count")
+               if (allocated(error)) exit checks
+            end if
+         end do
+      end block checks
+      call vc%destroy()
+      call ms%destroy()
+   end subroutine test_deep_nwork
 
    subroutine make_eos(eos)
       type(eos_t), intent(out) :: eos

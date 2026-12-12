@@ -30,15 +30,23 @@ module rdb_ocean_wave_speed
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY
 #else
-   use rdb_constants, only: wp, GRAVITY, NZ_STACK_MAX
+   use rdb_constants, only: wp, GRAVITY, WS_LANES
 #endif
    use rdb_grid, only: hgrid_t
-   use rdb_remap_column, only: remap_column_plm
+   use rdb_remap_column, only: remap_column_plm_l
+   use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_mem_report, only: arr_bytes
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WS_LANES = 1
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape
+      !! dummy bound inside a PURE call becomes an impure getter): `rdb_constants :: WS_LANES` on a CPU build.
+#endif
    private
 
    public :: ocean_wave_speed_t
@@ -47,16 +55,25 @@ module rdb_ocean_wave_speed
    public :: wavespeed_mode_column
    public :: wavespeed_rd
 
+   ! ---- Column workspace (slot inside the layer index; FORTRAN_STYLE.md) ----
+   ! A worker keeps its column in one lane `wsl(1, slot, k)` of `ws(WS_LANES,
+   ! W_NSLOT, nz+1, nblk)`, a region of the shared column pool
+   ! (`rdb_column_pool`).  Slots whose lives do not overlap share storage:
+   ! the EBT diagonal reuses the merged densities (dead once Igu/Igl are
+   ! built) and the raw target thicknesses reuse the Thomas pivots (dead once
+   ! the inverse iteration is done).
+   integer, parameter :: W_HC = 1, W_RC = 2, W_IGU = 3, W_IGL = 4, W_BP = 5, W_X = 6
+   integer, parameter :: W_DG = W_RC, W_DZN = W_BP
+   integer, parameter :: W_DZO = 7, W_QO = 8, W_QN = 9, W_PHI = 10, W_S0 = 11
+      !! `W_S0 .. W_S0+2`: the PLM remap's scratch (z_old, z_new, slope).
+   integer, parameter :: W_NSLOT = 13
+   integer, parameter :: W_LD = WS_LANES*W_NSLOT
+      !! Column stride of a workspace slot.
+   integer, parameter :: W_NWORK_CAP = merge(16384, 1024, WS_LANES > 1)
+      !! Most workers the column kernel uses (a slow-cadence diagnostic: a
+      !! modest cap keeps the workspace small).
+
    ! ---- Fixed numerical constants (NOT input knobs) ----
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran workaround: kept module-local rather than imported from
-      !! rdb_constants.  LFortran 0.64 lowers an *imported* parameter used to
-      !! dimension an explicit-shape dummy at a call site inside a PURE
-      !! procedure to an impure runtime getter (`__lcompilers_get_*`) and then
-      !! rejects it — a module-local parameter of the same value folds cleanly.
-      !! Must track rdb_constants%NZ_STACK_MAX (128).
-#endif
    integer, parameter :: MAX_ITT = 40
       !! Fixed bisection budget — no early exit (GPU-divergence-free).
    integer, parameter :: EBT_ITT = 64
@@ -143,6 +160,8 @@ module rdb_ocean_wave_speed
          !! Rd / dx (nondim) — the B2 resolution ratio.  `dx` here is
          !! `metrics%dxT` (metres), NOT `grid%dx` (degrees on
          !! spherical/supergrid/tripolar).
+      integer :: nwork_override = 0
+         !! `> 0`: the column kernel uses exactly this many workers (test hook).
    contains
       procedure :: init => ocean_wave_speed_init
       procedure :: destroy => ocean_wave_speed_destroy
@@ -179,6 +198,7 @@ contains
       allocate (this%ebt_struct(nx, ny, nzs), source=1.0_wp)
       allocate (this%rd(nx, ny), source=0.0_wp)
       allocate (this%rd_over_dx(nx, ny), source=0.0_wp)
+      call column_pool_reserve(wavespeed_ws_elems(nx*ny, nzs))
       this%is_init = .true.
    end subroutine ocean_wave_speed_init
 
@@ -318,13 +338,12 @@ contains
    pure subroutine wavespeed_cg1_column(nz, h_rak, rho_rak, rho0, cg1)
       !! First-baroclinic wave speed for ONE column (no EBT output).
       !! Thin wrapper over `wavespeed_mode_column` with `use_ebt=.false.`.
-      !$acc routine seq
       integer, intent(in) :: nz
-      real(wp), intent(in) :: h_rak(NZ_STACK_MAX), rho_rak(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_rak(nz), rho_rak(nz)
       real(wp), intent(in) :: rho0
       real(wp), intent(out) :: cg1
       real(wp) :: cg1_ebt
-      real(wp) :: phi(NZ_STACK_MAX)
+      real(wp) :: phi(max(nz, 1))
 
       call wavespeed_mode_column(nz, h_rak, rho_rak, rho0, .false., cg1, cg1_ebt, phi)
    end subroutine wavespeed_cg1_column
@@ -334,8 +353,7 @@ contains
       !! First-baroclinic wave speed `cg1` and (when `use_ebt`) the
       !! equivalent-barotropic speed `cg1_ebt` + structure `phi_rak` for ONE
       !! column.  `h_rak`/`rho_rak`/`phi_rak` are in Roundabout ordering
-      !! (k=1 bed, k=nz surface), fixed-size NZ_STACK_MAX arrays; only 1..nz
-      !! are read/written.  `cg1` is 0 for land / homogeneous / `kc<2` /
+      !! (k=1 bed, k=nz surface), `nz` layers each.  `cg1` is 0 for land / homogeneous / `kc<2` /
       !! sub-floor columns; those columns also get `cg1_ebt = 0` and
       !! `phi_rak = 0` (structure 0, not 1).  With `use_ebt = .false.`,
       !! `cg1_ebt`/`phi_rak` are set to 0 and the `cg1` arithmetic is
@@ -355,18 +373,40 @@ contains
       !! iterations at `lam (1 - EBT_SHIFT)`, normalised to 1 at the surface
       !! and remapped (conservative PLM, no boundary extrapolation) from the
       !! merged thicknesses to the raw ones.
-      !$acc routine seq
+      !!
+      !! Host entry of `wavespeed_mode_core` (`ldi = 1`, a one-column workspace).
       integer, intent(in) :: nz
-      real(wp), intent(in) :: h_rak(NZ_STACK_MAX), rho_rak(NZ_STACK_MAX)
+      real(wp), intent(in) :: h_rak(nz), rho_rak(nz)
       real(wp), intent(in) :: rho0
       logical, intent(in) :: use_ebt
       real(wp), intent(out) :: cg1, cg1_ebt
-      real(wp), intent(out) :: phi_rak(NZ_STACK_MAX)
+      real(wp), intent(out) :: phi_rak(nz)
+      real(wp), allocatable :: wsl(:, :, :)
+      integer :: k
 
-      ! column arrays (surface-down): 5 total (spec §7)
-      real(wp) :: hc(NZ_STACK_MAX), rc(NZ_STACK_MAX)
-      real(wp) :: gprime(NZ_STACK_MAX + 1)
-      real(wp) :: igu(NZ_STACK_MAX + 1), igl(NZ_STACK_MAX + 1)
+      allocate (wsl(WS_LANES, W_NSLOT, max(nz, 1) + 1), source=0.0_wp)
+      call wavespeed_mode_core(1, nz, size(wsl, 3), h_rak, rho_rak, rho0, use_ebt, cg1, cg1_ebt, &
+                               wsl)
+      do k = 1, nz
+         phi_rak(k) = wsl(1, W_PHI, k)
+      end do
+   end subroutine wavespeed_mode_column
+
+   pure subroutine wavespeed_mode_core(ldi, nz, nzw, h_rak, rho_rak, rho0, use_ebt, cg1, &
+                                       cg1_ebt, wsl)
+      !! The column solve of `wavespeed_mode_column` on a workspace lane.
+      !$acc routine seq
+      integer, intent(in) :: ldi
+         !! Layer stride of `h_rak` / `rho_rak` (1, or `nx*ny` for a column
+         !! of an `(nx,ny,nz)` field passed from its `(i,j,1)` element).
+      integer, intent(in) :: nz, nzw
+      real(wp), intent(in) :: h_rak((nz - 1)*ldi + 1), rho_rak((nz - 1)*ldi + 1)
+      real(wp), intent(in) :: rho0
+      logical, intent(in) :: use_ebt
+      real(wp), intent(out) :: cg1, cg1_ebt
+      real(wp), intent(inout) :: wsl(WS_LANES, W_NSLOT, nzw)
+         !! The worker's lane (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`;
+         !! the structure comes back in slot `W_PHI`.
       ! scalar carries (names avoid intrinsic shadows: no count/sum/sign/mod/...)
       integer :: k, kg, kc, ki, it, n_chg, slo, smid
       real(wp) :: g_rho0, drxh, hnew, hnew2, rnew2, gp
@@ -375,21 +415,23 @@ contains
 
       cg1 = 0.0_wp
       cg1_ebt = 0.0_wp
-      phi_rak = 0.0_wp
+      do k = 1, nz
+         wsl(1, W_PHI, k) = 0.0_wp
+      end do
       if (nz < 2) return
       g_rho0 = GRAVITY/rho0
 
       ! ---- gather (FLIP): rdb k=1(bed)..nz(surf) -> surface-down ----
       do k = 1, nz
          kg = nz + 1 - k          ! k=1 -> surface layer
-         hc(k) = h_rak(kg)
-         rc(k) = rho_rak(kg)
+         wsl(1, W_HC, k) = h_rak((kg - 1)*ldi + 1)
+         wsl(1, W_RC, k) = rho_rak((kg - 1)*ldi + 1)
       end do
 
       ! ---- drxh_sum on the RAW (unmerged) surface-down profile ----
       drxh = 0.0_wp
       do k = 2, nz
-         drxh = drxh + 0.5_wp*(hc(k - 1) + hc(k))*max(0.0_wp, rc(k) - rc(k - 1))
+         drxh = drxh + 0.5_wp*(wsl(1, W_HC, k - 1) + wsl(1, W_HC, k))*max(0.0_wp, wsl(1, W_RC, k) - wsl(1, W_RC, k - 1))
       end do
 
       ! ---- backtracking convective merge (last-committed compare) ----
@@ -399,27 +441,27 @@ contains
       ! stack occupies hc(1..kc); the next raw layer is hc(k) (k>kc).
       kc = 1
       do k = 2, nz
-         do_weld = ((rc(k) - rc(kc))*(hc(kc) + hc(k)) < 2.0_wp*TOL_MERGE*drxh)
+         do_weld = ((wsl(1, W_RC, k) - wsl(1, W_RC, kc))*(wsl(1, W_HC, kc) + wsl(1, W_HC, k)) < 2.0_wp*TOL_MERGE*drxh)
          if (do_weld) then
-            hnew = hc(kc) + hc(k)
-            rc(kc) = (hc(kc)*rc(kc) + hc(k)*rc(k))/hnew
-            hc(kc) = hnew
+            hnew = wsl(1, W_HC, kc) + wsl(1, W_HC, k)
+            wsl(1, W_RC, kc) = (wsl(1, W_HC, kc)*wsl(1, W_RC, kc) + wsl(1, W_HC, k)*wsl(1, W_RC, k))/hnew
+            wsl(1, W_HC, kc) = hnew
             ! backtrack: undo any inversion the weld created (looser tol)
             do
                if (kc < 2) exit
-               do_weld2 = ((rc(kc) - rc(kc - 1))*(hc(kc) + hc(kc - 1)) &
+               do_weld2 = ((wsl(1, W_RC, kc) - wsl(1, W_RC, kc - 1))*(wsl(1, W_HC, kc) + wsl(1, W_HC, kc - 1)) &
                            < TOL_MERGE*drxh)
                if (.not. do_weld2) exit
-               hnew2 = hc(kc) + hc(kc - 1)
-               rnew2 = (hc(kc)*rc(kc) + hc(kc - 1)*rc(kc - 1))/hnew2
-               rc(kc - 1) = rnew2
-               hc(kc - 1) = hnew2
+               hnew2 = wsl(1, W_HC, kc) + wsl(1, W_HC, kc - 1)
+               rnew2 = (wsl(1, W_HC, kc)*wsl(1, W_RC, kc) + wsl(1, W_HC, kc - 1)*wsl(1, W_RC, kc - 1))/hnew2
+               wsl(1, W_RC, kc - 1) = rnew2
+               wsl(1, W_HC, kc - 1) = hnew2
                kc = kc - 1
             end do
          else
             kc = kc + 1
-            hc(kc) = hc(k)
-            rc(kc) = rc(k)
+            wsl(1, W_HC, kc) = wsl(1, W_HC, k)
+            wsl(1, W_RC, kc) = wsl(1, W_RC, k)
          end if
       end do
 
@@ -428,15 +470,14 @@ contains
       ! ---- gprime, Igu, Igl at interfaces K=2..kc ----
       s2tot = 0.0_wp
       do ki = 2, kc
-         gp = g_rho0*(rc(ki) - rc(ki - 1))
-         gprime(ki) = gp
+         gp = g_rho0*(wsl(1, W_RC, ki) - wsl(1, W_RC, ki - 1))
          if (gp > 0.0_wp) then
-            igu(ki) = 1.0_wp/(gp*hc(ki - 1))
-            igl(ki) = 1.0_wp/(gp*hc(ki))
-            s2tot = s2tot + gp*(hc(ki - 1) + hc(ki))
+            wsl(1, W_IGU, ki) = 1.0_wp/(gp*wsl(1, W_HC, ki - 1))
+            wsl(1, W_IGL, ki) = 1.0_wp/(gp*wsl(1, W_HC, ki))
+            s2tot = s2tot + gp*(wsl(1, W_HC, ki - 1) + wsl(1, W_HC, ki))
          else
-            igu(ki) = 0.0_wp
-            igl(ki) = 0.0_wp
+            wsl(1, W_IGU, ki) = 0.0_wp
+            wsl(1, W_IGL, ki) = 0.0_wp
          end if
       end do
 
@@ -449,21 +490,21 @@ contains
             lam_probe = 1.0_wp/MIN_SPEED2
             exit
          end if
-         n_chg = sturm_count(igu, igl, kc, lam_probe)
+         n_chg = sturm_count(nzw, wsl, kc, lam_probe)
          if (n_chg >= 1) exit
          lam_probe = lam_probe*2.0_wp
       end do
       ! safety: no mode-1 found below the cap
-      if (sturm_count(igu, igl, kc, lam_probe) < 1) return
+      if (sturm_count(nzw, wsl, kc, lam_probe) < 1) return
 
       lam_lo = lam_probe*0.5_wp
       lam_hi = lam_probe
 
       ! ---- fixed-budget bisection on sign(det) (NO early exit) ----
-      slo = det_sign(igu, igl, kc, lam_lo)
+      slo = det_sign(nzw, wsl, kc, lam_lo)
       do it = 1, MAX_ITT
          lam_mid = 0.5_wp*(lam_lo + lam_hi)
-         smid = det_sign(igu, igl, kc, lam_mid)
+         smid = det_sign(nzw, wsl, kc, lam_mid)
          if (smid == slo) then
             lam_lo = lam_mid
          else
@@ -474,44 +515,40 @@ contains
       if (lam_mid > 0.0_wp) cg1 = 1.0_wp/sqrt(lam_mid)
 
       if (use_ebt .and. cg1 > 0.0_wp) then
-         call ebt_column(nz, kc, hc, h_rak, igu, igl, cg1_ebt, phi_rak)
+         call ebt_column(ldi, nz, nzw, kc, h_rak, cg1_ebt, wsl)
       end if
-   end subroutine wavespeed_mode_column
+   end subroutine wavespeed_mode_core
 
-   pure subroutine ebt_column(nz, kc, hc, h_rak, igu, igl, cg1_ebt, phi_rak)
+   pure subroutine ebt_column(ldi, nz, nzw, kc, h_rak, cg1_ebt, wsl)
       !! EBT eigenvalue + structure on the committed stack (see
       !! `wavespeed_mode_column`).  `hc(1:kc)` are the merged thicknesses
       !! (surface-down); `h_rak(1:nz)` the raw bottom-up ones.
       !$acc routine seq
-      integer, intent(in) :: nz, kc
-      real(wp), intent(in) :: hc(NZ_STACK_MAX)
-      real(wp), intent(in) :: h_rak(NZ_STACK_MAX)
-      real(wp), intent(in) :: igu(NZ_STACK_MAX + 1), igl(NZ_STACK_MAX + 1)
+      integer, intent(in) :: ldi, nz, nzw, kc
+      real(wp), intent(in) :: h_rak((nz - 1)*ldi + 1)
       real(wp), intent(out) :: cg1_ebt
-      real(wp), intent(out) :: phi_rak(NZ_STACK_MAX)
-
-      real(wp) :: dg(NZ_STACK_MAX), bp(NZ_STACK_MAX), x(NZ_STACK_MAX)
-      real(wp) :: dzo(NZ_STACK_MAX), dzn(NZ_STACK_MAX)
-      real(wp) :: qo(NZ_STACK_MAX), qn(NZ_STACK_MAX)
+      real(wp), intent(inout) :: wsl(WS_LANES, W_NSLOT, nzw)
       real(wp) :: lam_lo, lam_hi, lam_mid, lam, sig, q, xmax, rowsum
       integer :: k, it, nneg, kg
 
       cg1_ebt = 0.0_wp
-      phi_rak = 0.0_wp
+      do k = 1, nz
+         wsl(1, W_PHI, k) = 0.0_wp
+      end do
 
       ! ---- diagonal (surface-down layer rows) ----
-      dg(1) = igu(2)
+      wsl(1, W_DG, 1) = wsl(1, W_IGU, 2)
       do k = 2, kc - 1
-         dg(k) = igl(k) + igu(k + 1)
+         wsl(1, W_DG, k) = wsl(1, W_IGL, k) + wsl(1, W_IGU, k + 1)
       end do
-      dg(kc) = 3.0_wp*igl(kc)
+      wsl(1, W_DG, kc) = 3.0_wp*wsl(1, W_IGL, kc)
 
       ! ---- Gershgorin upper bound ----
       lam_hi = 0.0_wp
       do k = 1, kc
-         rowsum = dg(k)
-         if (k >= 2) rowsum = rowsum + igl(k)
-         if (k < kc) rowsum = rowsum + igu(k + 1)
+         rowsum = wsl(1, W_DG, k)
+         if (k >= 2) rowsum = rowsum + wsl(1, W_IGL, k)
+         if (k < kc) rowsum = rowsum + wsl(1, W_IGU, k + 1)
          lam_hi = max(lam_hi, rowsum)
       end do
       lam_lo = 0.0_wp
@@ -519,12 +556,12 @@ contains
       ! ---- fixed-budget bisection on the Sturm count (pivots < 0) ----
       do it = 1, EBT_ITT
          lam_mid = 0.5_wp*(lam_lo + lam_hi)
-         q = dg(1) - lam_mid
+         q = wsl(1, W_DG, 1) - lam_mid
          nneg = 0
          if (q < 0.0_wp) nneg = 1
          do k = 2, kc
             if (abs(q) < EBT_PIVMIN) q = EBT_PIVMIN
-            q = dg(k) - lam_mid - igu(k)*igl(k)/q
+            q = wsl(1, W_DG, k) - lam_mid - wsl(1, W_IGU, k)*wsl(1, W_IGL, k)/q
             if (q < 0.0_wp) nneg = nneg + 1
          end do
          if (nneg >= 1) then
@@ -540,44 +577,46 @@ contains
       ! ---- inverse iteration (Thomas on the shifted rows) ----
       sig = lam*(1.0_wp - EBT_SHIFT)
       do k = 1, kc
-         x(k) = 1.0_wp
+         wsl(1, W_X, k) = 1.0_wp
       end do
       do it = 1, EBT_NINV
-         bp(1) = dg(1) - sig
+         wsl(1, W_BP, 1) = wsl(1, W_DG, 1) - sig
          do k = 2, kc
-            bp(k) = dg(k) - sig - igu(k)*igl(k)/bp(k - 1)
-            x(k) = x(k) + igl(k)/bp(k - 1)*x(k - 1)
+            wsl(1, W_BP, k) = wsl(1, W_DG, k) - sig - wsl(1, W_IGU, k)*wsl(1, W_IGL, k)/wsl(1, W_BP, k - 1)
+            wsl(1, W_X, k) = wsl(1, W_X, k) + wsl(1, W_IGL, k)/wsl(1, W_BP, k - 1)*wsl(1, W_X, k - 1)
          end do
-         x(kc) = x(kc)/bp(kc)
+         wsl(1, W_X, kc) = wsl(1, W_X, kc)/wsl(1, W_BP, kc)
          do k = kc - 1, 1, -1
-            x(k) = (x(k) + igu(k + 1)*x(k + 1))/bp(k)
+            wsl(1, W_X, k) = (wsl(1, W_X, k) + wsl(1, W_IGU, k + 1)*wsl(1, W_X, k + 1))/wsl(1, W_BP, k)
          end do
          xmax = 0.0_wp
          do k = 1, kc
-            xmax = max(xmax, abs(x(k)))
+            xmax = max(xmax, abs(wsl(1, W_X, k)))
          end do
          do k = 1, kc
-            x(k) = x(k)/xmax
+            wsl(1, W_X, k) = wsl(1, W_X, k)/xmax
          end do
       end do
 
       ! ---- surface normalisation; zero surface value => structure 0 ----
-      if (x(1) == 0.0_wp) return
-      xmax = 1.0_wp/x(1)
+      if (wsl(1, W_X, 1) == 0.0_wp) return
+      xmax = 1.0_wp/wsl(1, W_X, 1)
       do k = 1, kc
-         qo(k) = max(0.0_wp, x(k)*xmax)
-         dzo(k) = hc(k)
+         wsl(1, W_QO, k) = max(0.0_wp, wsl(1, W_X, k)*xmax)
+         wsl(1, W_DZO, k) = wsl(1, W_HC, k)
       end do
       ! pad the committed stack to nz layers with zero-thickness copies of
       ! the bed value, then PLM-remap onto the raw (surface-down) thicknesses
       do k = kc + 1, nz
-         qo(k) = qo(kc)
-         dzo(k) = 0.0_wp
+         wsl(1, W_QO, k) = wsl(1, W_QO, kc)
+         wsl(1, W_DZO, k) = 0.0_wp
       end do
       do k = 1, nz
-         dzn(k) = h_rak(nz + 1 - k)
+         wsl(1, W_DZN, k) = h_rak((nz + 1 - k - 1)*ldi + 1)
       end do
-      call remap_column_plm(nz, dzo, dzn, qo, qn)
+      call remap_column_plm_l(W_LD, nz, wsl(1, W_DZO, 1), wsl(1, W_DZN, 1), wsl(1, W_QO, 1), &
+                              wsl(1, W_QN, 1), .false., .false., wsl(1, W_S0, 1), &
+                              wsl(1, W_S0 + 1, 1), wsl(1, W_S0 + 2, 1))
 
       ! flip back to bottom-up (surface value pinned to exactly 1: the
       ! surface raw layer lies inside committed layer 1, whose PLM slope is
@@ -585,22 +624,24 @@ contains
       ! value above them (remap returns 0 for dz_new <= 0)
       do k = 1, nz
          kg = nz + 1 - k
-         if (dzn(k) > 0.0_wp) then
-            phi_rak(kg) = max(0.0_wp, qn(k))
-            if (k == 1) phi_rak(kg) = 1.0_wp
+         if (wsl(1, W_DZN, k) > 0.0_wp) then
+            wsl(1, W_PHI, kg) = max(0.0_wp, wsl(1, W_QN, k))
+            if (k == 1) wsl(1, W_PHI, kg) = 1.0_wp
          else if (k > 1) then
-            phi_rak(kg) = phi_rak(kg + 1)
+            wsl(1, W_PHI, kg) = wsl(1, W_PHI, kg + 1)
          else
-            phi_rak(kg) = 1.0_wp
+            wsl(1, W_PHI, kg) = 1.0_wp
          end if
       end do
    end subroutine ebt_column
 
-   pure integer function sturm_count(igu, igl, kc, lam) result(n_chg)
+   pure integer function sturm_count(nzw, wsl, kc, lam) result(n_chg)
       !! Number of Sturm-sequence sign changes (eigenvalues < lam) via
       !! the three-term determinant recursion with dynamic rescaling.
       !$acc routine seq
-      real(wp), intent(in) :: igu(NZ_STACK_MAX + 1), igl(NZ_STACK_MAX + 1)
+      integer, intent(in) :: nzw
+      real(wp), intent(in) :: wsl(WS_LANES, W_NSLOT, nzw)
+         !! Workspace lane holding Igu / Igl.
       integer, intent(in) :: kc
       real(wp), intent(in) :: lam
       integer :: k, prev_s, cur_s
@@ -608,7 +649,7 @@ contains
 
       n_chg = 0
       detm1 = 1.0_wp
-      det = (igu(2) + igl(2)) - lam
+      det = (wsl(1, W_IGU, 2) + wsl(1, W_IGL, 2)) - lam
       prev_s = 1
       cur_s = merge(1, -1, det >= 0.0_wp)
       if (cur_s /= prev_s) n_chg = n_chg + 1
@@ -623,8 +664,8 @@ contains
          end if
          detm2 = C2_SCALE*detm1*sfac
          detm1 = C2_SCALE*det*sfac
-         dval = (igu(k) + igl(k)) - lam
-         offl = igu(k)*igl(k - 1)
+         dval = (wsl(1, W_IGU, k) + wsl(1, W_IGL, k)) - lam
+         offl = wsl(1, W_IGU, k)*wsl(1, W_IGL, k - 1)
          det = dval*detm1 - offl*detm2
          cur_s = merge(1, -1, det >= 0.0_wp)
          if (cur_s /= prev_s) n_chg = n_chg + 1
@@ -632,17 +673,19 @@ contains
       end do
    end function sturm_count
 
-   pure integer function det_sign(igu, igl, kc, lam) result(sgn)
+   pure integer function det_sign(nzw, wsl, kc, lam) result(sgn)
       !! Sign of det(M(lam)) on rows 2..kc (Sturm/Hallberg recursion).
       !$acc routine seq
-      real(wp), intent(in) :: igu(NZ_STACK_MAX + 1), igl(NZ_STACK_MAX + 1)
+      integer, intent(in) :: nzw
+      real(wp), intent(in) :: wsl(WS_LANES, W_NSLOT, nzw)
+         !! Workspace lane holding Igu / Igl.
       integer, intent(in) :: kc
       real(wp), intent(in) :: lam
       integer :: k
       real(wp) :: det, detm1, detm2, dval, offl, absd, sfac
 
       detm1 = 1.0_wp
-      det = (igu(2) + igl(2)) - lam
+      det = (wsl(1, W_IGU, 2) + wsl(1, W_IGL, 2)) - lam
       do k = 3, kc
          absd = abs(det)
          sfac = 1.0_wp
@@ -653,8 +696,8 @@ contains
          end if
          detm2 = C2_SCALE*detm1*sfac
          detm1 = C2_SCALE*det*sfac
-         dval = (igu(k) + igl(k)) - lam
-         offl = igu(k)*igl(k - 1)
+         dval = (wsl(1, W_IGU, k) + wsl(1, W_IGL, k)) - lam
+         offl = wsl(1, W_IGU, k)*wsl(1, W_IGL, k - 1)
          det = dval*detm1 - offl*detm2
       end do
       sgn = merge(1, -1, det >= 0.0_wp)
@@ -677,7 +720,7 @@ contains
    ! Main compute (outer shim + column kernel)
    ! =================================================================
 
-   pure subroutine wavespeed_compute(grid, metrics, this, ms)
+   subroutine wavespeed_compute(grid, metrics, this, ms)
       !! Fill `this%cg1`, `this%rd`, `this%rd_over_dx` over the domain
       !! (and `cg1_ebt` + `ebt_struct` when `use_ebt`).
       !! `rho_layer` is a top-level allocatable that reaches the device
@@ -686,11 +729,12 @@ contains
       !! Host guards + dereference here; the explicit-shape `do
       !! concurrent` kernel lives in `wavespeed_compute_impl`
       !! (outer-shim + flat-impl pattern — mirrors `varmix_compute`).
+      !! Not `pure`: sizes and maps the column workspace on first use.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_wave_speed_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
-      integer :: nx, ny, nz, nze
+      integer :: nx, ny, nz, nze, nwork_ws, nwork, nblk
 
       if (.not. this%is_init) return
       if (.not. this%enable) return
@@ -714,23 +758,35 @@ contains
             "(ocean_wave_speed_init nz_ml)"
       end if
 
+      ! Column workspace: a `(WS_LANES, W_NSLOT, nz+1, nblk)` region of the shared pool
+      ! (`rdb_column_pool`); one spare block keeps the last lane's sequence association
+      ! conforming.
+      nwork_ws = wavespeed_ws_nwork(nx*ny)
+      nblk = nwork_ws/WS_LANES + 1
+      call column_pool_ensure(wavespeed_ws_elems(nx*ny, nz))
+      nwork = max(1, min(nwork_ws, ws_balanced_nwork(nx*ny, W_NWORK_CAP)))
+      if (this%nwork_override > 0) nwork = min(this%nwork_override, nwork_ws)
+
       call wavespeed_compute_impl(nx, ny, nz, this%rho0, this%use_ebt, &
                                   ms%h_layer, ms%rho_layer, ms%wet_mask, &
                                   this%f_centre, this%beta_centre, metrics%dxT, &
                                   this%cg1, this%rd, this%rd_over_dx, &
-                                  this%cg1_ebt, nze, this%ebt_struct)
+                                  this%cg1_ebt, nze, this%ebt_struct, nwork, &
+                                  nz + 1, nblk, col_pool)
    end subroutine wavespeed_compute
 
    pure subroutine wavespeed_compute_impl(nx, ny, nz, rho0, use_ebt, h_layer, &
                                           rho_layer, wet_mask, f_centre, beta_centre, &
-                                          dxT, cg1, rd, rd_over_dx, cg1_ebt, nze, ebt_struct)
+                                          dxT, cg1, rd, rd_over_dx, cg1_ebt, nze, ebt_struct, &
+                                          nwork, nzw, nblk, ws)
       !! Flat-impl wavespeed kernel (explicit-shape; NVHPC
       !! descriptor-walk-free).  Per-column Sturm-Liouville solve
       !! (`wavespeed_cg1_column`) + the deformation-radius blend
       !! (`wavespeed_rd`), then the metres-denominated resolution ratio
       !! `rd_over_dx = rd / dxT`.  With `use_ebt`, the same column launch
       !! also writes `cg1_ebt` and `ebt_struct` (0 on land / degenerate
-      !! columns); with it off neither is touched.
+      !! columns); with it off neither is touched.  `nwork` persistent
+      !! workers walk the cells, each in its lane of `ws`.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: rho0
       logical, intent(in) :: use_ebt
@@ -741,37 +797,68 @@ contains
       integer, intent(in) :: nze
          !! Third extent of `ebt_struct` (== nz whenever `use_ebt`).
       real(wp), intent(inout) :: cg1_ebt(nx, ny), ebt_struct(nx, ny, nze)
+      integer, intent(in) :: nwork, nzw, nblk
+         !! Workers, and the extents of `ws`.
+      real(wp), intent(inout) :: ws(WS_LANES, W_NSLOT, nzw, nblk)
 
-      integer :: i, j, k
-      real(wp) :: h_col(NZ_STACK_MAX), rho_col(NZ_STACK_MAX), phi_col(NZ_STACK_MAX)
+      integer :: w, lane, blk, cell, i, j, k
       real(wp) :: cg1_v, rd_v, ebt_v
+      logical :: wet
 
-      do concurrent(j=1:ny, i=1:nx) &
-         local(k, h_col, rho_col, phi_col, cg1_v, rd_v, ebt_v)
-         cg1_v = 0.0_wp
-         rd_v = 0.0_wp
-         ebt_v = 0.0_wp
-         phi_col = 0.0_wp
-         if (wet_mask(i, j) > 0.0_wp .and. nz >= 2) then
-            do k = 1, nz
-               h_col(k) = h_layer(i, j, k)
-               rho_col(k) = rho_layer(i, j, k)
-            end do
-            call wavespeed_mode_column(nz, h_col, rho_col, rho0, use_ebt, &
-                                       cg1_v, ebt_v, phi_col)
-            rd_v = wavespeed_rd(cg1_v, f_centre(i, j), beta_centre(i, j))
-         end if
-         cg1(i, j) = cg1_v
-         rd(i, j) = rd_v
-         rd_over_dx(i, j) = rd_v/max(dxT(i, j), F_DENOM_FLOOR)
-         if (use_ebt) then
-            cg1_ebt(i, j) = ebt_v
-            do k = 1, nz
-               ebt_struct(i, j, k) = phi_col(k)
-            end do
-         end if
+      if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
+         error stop "wavespeed_compute_impl: workspace smaller than nz+1 levels x nwork workers"
+      end if
+      !$acc data present(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, cg1_v, rd_v, ebt_v, wet)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            cg1_v = 0.0_wp
+            rd_v = 0.0_wp
+            ebt_v = 0.0_wp
+            wet = wet_mask(i, j) > 0.0_wp .and. nz >= 2
+            if (wet) then
+               call wavespeed_mode_core(nx*ny, nz, nzw, h_layer(i, j, 1), rho_layer(i, j, 1), &
+                                        rho0, use_ebt, cg1_v, ebt_v, ws(lane, 1, 1, blk))
+               rd_v = wavespeed_rd(cg1_v, f_centre(i, j), beta_centre(i, j))
+            end if
+            cg1(i, j) = cg1_v
+            rd(i, j) = rd_v
+            rd_over_dx(i, j) = rd_v/max(dxT(i, j), F_DENOM_FLOOR)
+            if (use_ebt) then
+               cg1_ebt(i, j) = ebt_v
+               !$acc loop seq
+               do k = 1, nz
+                  if (wet) then
+                     ebt_struct(i, j, k) = ws(lane, W_PHI, k, blk)
+                  else
+                     ebt_struct(i, j, k) = 0.0_wp
+                  end if
+               end do
+            end if
+         end do
       end do
+      !$acc end data
    end subroutine wavespeed_compute_impl
+
+   pure function wavespeed_ws_nwork(ncol) result(nwork)
+      !! Workers the column workspace holds for `ncol` columns (whole lanes, capped).
+      integer, intent(in) :: ncol
+      integer :: nwork
+      nwork = min(W_NWORK_CAP, ncol)
+      nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+   end function wavespeed_ws_nwork
+
+   pure function wavespeed_ws_elems(ncol, nz) result(n)
+      !! Elements of the `(WS_LANES, W_NSLOT, nz+1, nwork/WS_LANES + 1)` region of the shared
+      !! column pool.
+      integer, intent(in) :: ncol, nz
+      integer(int64) :: n
+      n = int(WS_LANES*W_NSLOT, int64)*(nz + 1)*(wavespeed_ws_nwork(ncol)/WS_LANES + 1)
+   end function wavespeed_ws_elems
 
    pure function ocean_wave_speed_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the wave speed slot

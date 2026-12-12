@@ -310,15 +310,17 @@ contains
       real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :)
       real(wp), allocatable :: ux_a(:, :, :), vy_a(:, :, :)
       real(wp), allocatable :: ux_b(:, :, :), vy_b(:, :, :)
+      type(ocean_vcoord_t) :: vc
       checks: block
          call setup_faces(grid, h_old, h_new, ux_a, vy_a, NX, NY, NZ)
+         call vc%init(grid, nz_ml=NZ)
          allocate (ux_b, source=ux_a)
          allocate (vy_b, source=vy_a)
 
          ! Baseline: no conserve_ke argument.
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux_a, vy_a, method=REMAP_PPM)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux_a, vy_a, method=REMAP_PPM)
          ! Explicit conserve_ke = .false. must match byte-for-byte.
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux_b, vy_b, &
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux_b, vy_b, &
                                           method=REMAP_PPM, conserve_ke=.false.)
 
          call check(error, maxval(abs(ux_a - ux_b)) == 0.0_wp, &
@@ -327,6 +329,7 @@ contains
          call check(error, maxval(abs(vy_a - vy_b)) == 0.0_wp, &
                     "ke off: v_face_y byte-identical")
       end block checks
+      call vc%destroy()
       if (allocated(h_old)) deallocate (h_old, h_new, ux_a, vy_a, ux_b, vy_b)
    end subroutine test_vel_ke_off
 
@@ -345,8 +348,10 @@ contains
       real(wp) :: ke_old, ke_new, ke_base, ub_base, ub_ke
       integer :: I, J, k, nx_t, ny_t
       logical :: ke_ok, bar_ok
+      type(ocean_vcoord_t) :: vc
       checks: block
          call setup_faces(grid, h_old, h_new, ux, vy, NX, NY, NZ)
+         call vc%init(grid, nz_ml=NZ)
          allocate (ux0, source=ux)
          allocate (vy0, source=vy)
          allocate (ux_b, source=ux)
@@ -355,9 +360,9 @@ contains
          ny_t = grid%ny_total
 
          ! Momentum-only baseline remap (conserve_ke off).
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux_b, vy_b, method=REMAP_PPM)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux_b, vy_b, method=REMAP_PPM)
          ! KE-conserving remap on the same input.
-         call ocean_apply_ale_remap_faces(grid, h_old, h_new, ux, vy, &
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, ux, vy, &
                                           method=REMAP_PPM, conserve_ke=.true.)
 
          ! Per interior x-face:
@@ -404,6 +409,7 @@ contains
          call check(error, maxval(abs(ux - ux_b)) > 0.0_wp, &
                     "ke on: rescale must alter the remapped velocities")
       end block checks
+      call vc%destroy()
       if (allocated(h_old)) deallocate (h_old, h_new, ux, vy, ux0, vy0, ux_b, vy_b)
    end subroutine test_vel_ke_conserves
 

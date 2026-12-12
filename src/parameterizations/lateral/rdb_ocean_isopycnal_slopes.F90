@@ -35,11 +35,7 @@ module rdb_ocean_isopycnal_slopes
    !!
    !! Default off (`[ocean.slopes] enable=false`): the slot is allocated but
    !! `ocean_slopes_compute` no-ops => bit-identical.
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, GRAVITY, H_VANISHED, H_DIV_EPS
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -48,13 +44,6 @@ module rdb_ocean_isopycnal_slopes
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_slopes_t
    public :: ocean_slopes_compute
@@ -103,6 +92,9 @@ module rdb_ocean_isopycnal_slopes
          !! Geopotential interface height (m, positive up from `z = 0`),
          !! `(nx, ny, nz+1)`: `e_int(:,:,1) = −bathy` (bed), then bottom-up
          !! cumulative `+ h_layer`; `(:,:,nz+1)` = column top.
+      real(wp), allocatable :: fill_c1(:, :, :)
+         !! `(nx, ny, nz)` scratch of `ocean_slopes_vert_fill_ts`: the Thomas
+         !! sweep's back-substitution coefficients (step-internal).
 
       ! ---- Static geometry ----
       real(wp), allocatable :: bathy(:, :)
@@ -137,12 +129,6 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
       if (nz < 1) nz = 1
-      ! Fail loud at configure: vert_fill uses NZ_STACK_MAX-sized column
-      ! locals; nz beyond that silently overruns the GPU stack.
-      if (nz > NZ_STACK_MAX) then
-         error stop "ocean_slopes_init: nz_ml exceeds NZ_STACK_MAX "// &
-            "(raise NZ_STACK_MAX in rdb_constants)"
-      end if
       this%nx_total = nx
       this%ny_total = ny
       this%nz_ml = nz
@@ -154,6 +140,7 @@ contains
       allocate (this%t_fill(nx, ny, nz), source=0.0_wp)
       allocate (this%s_fill(nx, ny, nz), source=0.0_wp)
       allocate (this%e_int(nx, ny, nz + 1), source=0.0_wp)
+      allocate (this%fill_c1(nx, ny, nz), source=0.0_wp)
       allocate (this%bathy(nx, ny), source=0.0_wp)
       this%bathy_set = .false.
       this%is_init = .true.
@@ -192,6 +179,7 @@ contains
       if (allocated(this%t_fill)) deallocate (this%t_fill)
       if (allocated(this%s_fill)) deallocate (this%s_fill)
       if (allocated(this%e_int)) deallocate (this%e_int)
+      if (allocated(this%fill_c1)) deallocate (this%fill_c1)
       if (allocated(this%bathy)) deallocate (this%bathy)
       this%bathy_set = .false.
       this%nx_total = 0
@@ -215,6 +203,7 @@ contains
       !$acc enter data copyin(this%slope_x, this%slope_y)
       !$acc enter data copyin(this%n2_u, this%n2_v)
       !$acc enter data copyin(this%t_fill, this%s_fill, this%e_int)
+      !$acc enter data create(this%fill_c1)
       !$acc enter data copyin(this%bathy)
    end subroutine ocean_slopes_enter_data_impl
 
@@ -230,6 +219,7 @@ contains
       type(ocean_slopes_t), intent(inout) :: this
       if (.not. this%is_init) return
       !$acc exit data delete(this%bathy)
+      !$acc exit data delete(this%fill_c1)
       !$acc exit data delete(this%t_fill, this%s_fill, this%e_int)
       !$acc exit data delete(this%n2_u, this%n2_v)
       !$acc exit data delete(this%slope_x, this%slope_y)
@@ -289,7 +279,7 @@ contains
       ! (1) Vert-fill T/S into the scratch (massless layers diffused).
       call ocean_slopes_vert_fill_ts(nx, ny, nz, h_layer, t_htr, s_htr, &
                                      slopes%kd_smooth, dt, &
-                                     slopes%t_fill, slopes%s_fill)
+                                     slopes%t_fill, slopes%s_fill, slopes%fill_c1)
 
       ! (2) Geopotential interface heights: bed at -D, then Σ h_layer.
       call ocean_slopes_build_e(nx, ny, nz, slopes%bathy, h_layer, slopes%e_int)
@@ -372,7 +362,7 @@ contains
    end subroutine ocean_slopes_build_e
 
    subroutine ocean_slopes_vert_fill_ts(nx, ny, nz, h_layer, t_htr, s_htr, &
-                                        kd_smooth, dt, t_fill, s_fill)
+                                        kd_smooth, dt, t_fill, s_fill, c1)
       !! Fill massless layers in T/S with sensible values via one pass of
       !! constant-`kappa·dt` vertical diffusion — a SINGLE forward-elim +
       !! back-sub Thomas sweep per column (no iteration).  Operates on the
@@ -381,9 +371,11 @@ contains
       !!
       !! `kap_dt_x2 = 2·kappa·dt`; the inter-layer entrainment is
       !! `ent(K) = kap_dt_x2 / ((h(k)+h(k+1)) + h_neglect)`.  Surface +
-      !! bed boundary rows close the tridiagonal exactly.  Column locals
-      !! are fixed-size (`NZ_STACK_MAX`) so the `local()` clause is legal
-      !! on `-stdpar=gpu` (dummy-sized automatics crash).
+      !! bed boundary rows close the tridiagonal exactly.  The sweep reads
+      !! T/S straight from the input, rolls the entrainment through two
+      !! scalars (`ent_k = ent(k)`, `ent_kp = ent(k+1)`) and keeps the
+      !! back-substitution coefficients in the `(nx,ny,nz)` scratch `c1`,
+      !! so there is no column-sized local (and no bound on `nz`).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: t_htr(nx, ny, nz)
@@ -391,13 +383,13 @@ contains
       real(wp), intent(in) :: kd_smooth, dt
       real(wp), intent(out) :: t_fill(nx, ny, nz)
       real(wp), intent(out) :: s_fill(nx, ny, nz)
+      real(wp), intent(out) :: c1(nx, ny, nz)
+         !! Scratch: `c1(i,j,k) = ent(k)·b1(k-1)`, read back by the back substitution.
 
       integer :: i, j, k
       real(wp) :: kap_dt_x2, h_neglect, h0c
-      real(wp) :: ent(NZ_STACK_MAX + 1)
-      real(wp) :: c1(NZ_STACK_MAX)
+      real(wp) :: ent_k, ent_kp
       real(wp) :: b1, d1, h_tr
-      real(wp) :: t_in(NZ_STACK_MAX), s_in(NZ_STACK_MAX)
 
       kap_dt_x2 = 2.0_wp*kd_smooth*dt
       h_neglect = H_DIV_EPS
@@ -417,39 +409,36 @@ contains
       ! orientation, so the bottom-up index runs the published sweep with
       ! "k=1" as the first boundary row.
       do concurrent(j=1:ny, i=1:nx) &
-         local(k, ent, c1, b1, d1, h_tr, t_in, s_in)
-         ! T,S are the stored concentrations.
-         do k = 1, nz
-            t_in(k) = t_htr(i, j, k)
-            s_in(k) = s_htr(i, j, k)
-         end do
-
-         ! Forward elimination — first (bed) boundary row at k=1.
-         ent(2) = kap_dt_x2/((h_layer(i, j, 1) + h_layer(i, j, 2)) + h0c)
+         local(k, ent_k, ent_kp, b1, d1, h_tr)
+         ! Forward elimination — first (bed) boundary row at k=1.  T,S are
+         ! the stored concentrations, read in place.
+         ent_kp = kap_dt_x2/((h_layer(i, j, 1) + h_layer(i, j, 2)) + h0c)
          h_tr = h_layer(i, j, 1) + h_neglect
-         b1 = 1.0_wp/(h_tr + ent(2))
+         b1 = 1.0_wp/(h_tr + ent_kp)
          d1 = b1*h_tr
-         t_fill(i, j, 1) = (b1*h_tr)*t_in(1)
-         s_fill(i, j, 1) = (b1*h_tr)*s_in(1)
+         t_fill(i, j, 1) = (b1*h_tr)*t_htr(i, j, 1)
+         s_fill(i, j, 1) = (b1*h_tr)*s_htr(i, j, 1)
          do k = 2, nz - 1
-            ent(k + 1) = kap_dt_x2/((h_layer(i, j, k) + h_layer(i, j, k + 1)) + h0c)
+            ent_k = ent_kp
+            ent_kp = kap_dt_x2/((h_layer(i, j, k) + h_layer(i, j, k + 1)) + h0c)
             h_tr = h_layer(i, j, k) + h_neglect
-            c1(k) = ent(k)*b1
-            b1 = 1.0_wp/((h_tr + d1*ent(k)) + ent(k + 1))
-            d1 = b1*(h_tr + d1*ent(k))
-            t_fill(i, j, k) = b1*(h_tr*t_in(k) + ent(k)*t_fill(i, j, k - 1))
-            s_fill(i, j, k) = b1*(h_tr*s_in(k) + ent(k)*s_fill(i, j, k - 1))
+            c1(i, j, k) = ent_k*b1
+            b1 = 1.0_wp/((h_tr + d1*ent_k) + ent_kp)
+            d1 = b1*(h_tr + d1*ent_k)
+            t_fill(i, j, k) = b1*(h_tr*t_htr(i, j, k) + ent_k*t_fill(i, j, k - 1))
+            s_fill(i, j, k) = b1*(h_tr*s_htr(i, j, k) + ent_k*s_fill(i, j, k - 1))
          end do
          ! Last (surface) boundary row at k=nz.
-         c1(nz) = ent(nz)*b1
+         ent_k = ent_kp
+         c1(i, j, nz) = ent_k*b1
          h_tr = h_layer(i, j, nz) + h_neglect
-         b1 = 1.0_wp/(h_tr + d1*ent(nz))
-         t_fill(i, j, nz) = b1*(h_tr*t_in(nz) + ent(nz)*t_fill(i, j, nz - 1))
-         s_fill(i, j, nz) = b1*(h_tr*s_in(nz) + ent(nz)*s_fill(i, j, nz - 1))
+         b1 = 1.0_wp/(h_tr + d1*ent_k)
+         t_fill(i, j, nz) = b1*(h_tr*t_htr(i, j, nz) + ent_k*t_fill(i, j, nz - 1))
+         s_fill(i, j, nz) = b1*(h_tr*s_htr(i, j, nz) + ent_k*s_fill(i, j, nz - 1))
          ! Back substitution.
          do k = nz - 1, 1, -1
-            t_fill(i, j, k) = t_fill(i, j, k) + c1(k + 1)*t_fill(i, j, k + 1)
-            s_fill(i, j, k) = s_fill(i, j, k) + c1(k + 1)*s_fill(i, j, k + 1)
+            t_fill(i, j, k) = t_fill(i, j, k) + c1(i, j, k + 1)*t_fill(i, j, k + 1)
+            s_fill(i, j, k) = s_fill(i, j, k) + c1(i, j, k + 1)*s_fill(i, j, k + 1)
          end do
       end do
    end subroutine ocean_slopes_vert_fill_ts
@@ -718,6 +707,7 @@ contains
                + arr_bytes(this%t_fill) &
                + arr_bytes(this%s_fill) &
                + arr_bytes(this%e_int) &
+               + arr_bytes(this%fill_c1) &
                + arr_bytes(this%bathy)
    end function ocean_slopes_bytes
 

@@ -46,8 +46,8 @@
 !   The FV-lite / FV-Wright `rho_face*dz_centre` correction has the same
 !   hazard and is not yet ported.
 !
-! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`
-! (and `NZ_STACK_MAX` if it includes the column procedures).  Everything here
+! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`.
+! Everything here
 ! is `pure` and device-callable.
 !
 ! Do NOT add state, logging, or anything impure to this file.
@@ -104,6 +104,21 @@
 
    pure subroutine rdb_vl_column_conc(nz, h_col, c_in, c_col)
       !$acc routine seq
+      !! 1-D entry point of `rdb_vl_column_conc_l` (`ld_vl = 1`): the donor
+      !! substitution on a plain column.  Same body, same bits.
+      integer, intent(in) :: nz
+         !! Number of layers in the column; `k = 1` is the bed.
+      real(wp), intent(in) :: h_col(nz)
+         !! Layer thicknesses (m).
+      real(wp), intent(in) :: c_in(nz)
+         !! Stored layer concentration.
+      real(wp), intent(out) :: c_col(nz)
+         !! Layer concentration with fillers replaced by their donor's.
+      call rdb_vl_column_conc_l(1, nz, h_col(1), c_in(1), c_col(1))
+   end subroutine rdb_vl_column_conc
+
+   pure subroutine rdb_vl_column_conc_l(ld_vl, nz, h_col, c_in, c_col)
+      !$acc routine seq
       !! DONOR-SUBSTITUTED concentration of every layer of a column: the
       !! stored `c` on a live layer; on a vanished layer, the concentration of
       !! its DONOR (the nearest live layer above it; the topmost live layer
@@ -116,26 +131,35 @@
       !! for a consumer that integrates it over a depth the filler does not
       !! occupy (the FV-MOM6 cross-face Boole integral, the BBL stratification):
       !! those read through this substitution.
+      integer, intent(in) :: ld_vl
+         !! Layer stride: 1 for a plain column, `WS_LANES` for one lane of a
+         !! warp-blocked workspace (`rdb_constants :: WS_LANES`), `nx*ny` for
+         !! a column of a 3-D field updated in place.
       integer, intent(in) :: nz
          !! Number of layers in the column; `k = 1` is the bed.
-      real(wp), intent(in) :: h_col(NZ_STACK_MAX)
-         !! Layer thicknesses (m).
-      real(wp), intent(in) :: c_in(NZ_STACK_MAX)
-         !! Stored layer concentration.
-      real(wp), intent(out) :: c_col(NZ_STACK_MAX)
-         !! Layer concentration with fillers replaced by their donor's.
+      real(wp), intent(in) :: h_col((nz - 1)*ld_vl + 1)
+         !! Layer thicknesses (m), layer `k` at `(k - 1)*ld_vl + 1`.  Declared
+         !! to the last element read, so a strided column of a 3-D field
+         !! (`ld_vl = nx*ny`, passed `h(i, j, 1)`) conforms for every `(i, j)`.
+      real(wp), intent(in) :: c_in((nz - 1)*ld_vl + 1)
+         !! Stored layer concentration, same layout.
+      real(wp), intent(inout) :: c_col((nz - 1)*ld_vl + 1)
+         !! Layer concentration with fillers replaced by their donor's.  `inout`,
+         !! not `out`: a strided dummy spans the other columns' elements between
+         !! its strides, which `intent(out)` would make undefined on entry — in a
+         !! `do concurrent` over columns, another iteration's data.
       integer :: k_vl, k_top_vl, k_don_vl
 
       k_top_vl = 0
       do k_vl = nz, 1, -1
-         if (h_col(k_vl) > H_VANISHED) then
+         if (h_col((k_vl - 1)*ld_vl + 1) > H_VANISHED) then
             k_top_vl = k_vl
             exit
          end if
       end do
       if (k_top_vl == 0) then
          do k_vl = 1, nz
-            c_col(k_vl) = 0.0_wp
+            c_col((k_vl - 1)*ld_vl + 1) = 0.0_wp
          end do
          return
       end if
@@ -143,11 +167,11 @@
       ! topmost live layer while the walk is still in the run above it.
       k_don_vl = k_top_vl
       do k_vl = nz, 1, -1
-         if (h_col(k_vl) > H_VANISHED) then
-            c_col(k_vl) = c_in(k_vl)
+         if (h_col((k_vl - 1)*ld_vl + 1) > H_VANISHED) then
+            c_col((k_vl - 1)*ld_vl + 1) = c_in((k_vl - 1)*ld_vl + 1)
             k_don_vl = k_vl
          else
-            c_col(k_vl) = c_in(k_don_vl)
+            c_col((k_vl - 1)*ld_vl + 1) = c_in((k_don_vl - 1)*ld_vl + 1)
          end if
       end do
-   end subroutine rdb_vl_column_conc
+   end subroutine rdb_vl_column_conc_l

@@ -386,6 +386,8 @@ after its `end block`:
   `*_workspace_ensure`, mapped to the device, and released by a `*_cleanup`
   in the exit-data path. That is the required pattern for per-step GPU
   kernels (see below), not a violation of this rule. Document it as such.
+  Warp-blocked per-column scratch has ONE such owner, `rdb_column_pool`
+  (below); a kernel module does not keep its own.
 
 ### No Naked Output
 
@@ -731,12 +733,67 @@ end do
   `fort2` with no diagnostic, depending on file and module name length. Pass
   scalars instead; `intent(in)` bundles are fine.
 
-- **Device stack size.** The GPU thread stack is small, so per-thread
-  automatic arrays are bounded by `NZ_STACK_MAX` (`rdb_constants`, set by the
-  `RDB_NZ_STACK_MAX` CMake option). Size column scratch with it, and let
-  `validate_config` refuse a larger `nz`. The LFortran build pins a
-  module-local copy under `#ifdef LFORTRAN_PASSING`; a new importer needs one
-  too.
+- **Device stack size.** A per-thread column array in a `do concurrent` would
+  need a compile-time size (a runtime-sized automatic array becomes a per-thread
+  device `malloc` and crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`), and a
+  compile-time size caps `nz` and costs device MEMORY: CUDA reserves the
+  largest launched frame x 2048 threads x every SM (kappa-shear's old 75 KB
+  frame alone held ~7 GB on a V100 at 128 layers). No kernel keeps one: column
+  scratch goes in a 3-D field the kernel may overwrite (an in-place strided
+  core, `x((nz-1)*ld+1)` indexed `x((k-1)*ld+1)`, `rdb_ocean_gm`), is
+  recomputed where it is read (`rdb_ocean_vdiff` `bbl_faces_impl`), or uses
+  the warp-blocked workspace (`rdb_constants :: WS_LANES`; worked examples
+  `rdb_ocean_kappa_shear`, the ALE remap kernels in `rdb_ocean_remap` and
+  `rdb_ocean_redi`): `nwork` persistent workers, one device array
+  `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES + 1)`, which is a VIEW of the
+  shared column pool (`rdb_column_pool`), not an array of the closure:
+  the owner keeps the extents (`nzw`, `nblk`), calls
+  `column_pool_reserve(<elements>)` at setup (so the pool is allocated once,
+  at the first step, and the setup memory report counts it), then
+  `column_pool_ensure(<elements>)` before EVERY launch and passes `col_pool`
+  (or `col_pool(offset)` for a second region, `col_ipool` for integer
+  scratch) to the kernel's explicit-shape `ws` dummy, which opens
+  `!$acc data present(ws)`. The kernels run one after another on one queue
+  and none keeps anything in its workspace between launches, so they share
+  the memory (every closure on, at the worker caps: 3.6 GiB of separate
+  workspaces at `nz = 75` became one 1.4 GiB pool; 9.6 to 3.6 GiB at
+  `nz = 200`). `RDB_DEBUG_POISON_COLUMN_POOL=1` NaN-fills the pool before
+  every launch: a run that stays bit-identical under it reads nothing it
+  did not write in the same launch (list a new owner's unit test in
+  `RDB_COLUMN_POOL_POISON_TESTS`, `tests/CMakeLists.txt`, to run it so). Then
+  helper dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and
+  read `x(1, k)`. Keep the spare last block: a helper's dummy spans
+  `WS_LANES*(nz + 1)` elements from `ws(lane, ...)`, so lane `lane` of the
+  last used block reaches `lane - 1` elements past it (reading past the
+  array is silent on the GPU). When a kernel keeps many column arrays live at once, put the
+  slot INSIDE the layer index instead, `ws(WS_LANES, nslot, nz + 1, nblk)`
+  read through `x(WS_LANES*nslot, nz + 1)` (`rdb_ocean_redi`): every slot of
+  a lane is then one base plus a compile-time offset. With the slot outside,
+  the slots sit a runtime `nz` apart and each live array holds its own base
+  pointer; Redi's coefficient kernel went to 255 registers and the Redi
+  kernels ran 14 % slower than their stack frames, slot-inside 1 % faster
+  (V100, bit-identical). It follows the runtime `nz`, is coalesced like hardware local
+  memory, and measured bit-identical and time-neutral on kappa-shear. Keep the
+  lane width a compile-time constant where you can (a runtime leading
+  dimension cost ~50 % more instructions in kappa-shear). Shared column
+  routines that also serve plain 1-D callers (`rdb_remap_column`) take it as a
+  dummy `ld` instead, and a kernel module that calls them includes its own
+  copy (`src/shared_module_utilities/rdb_remap_column_core.inc`): nvfortran
+  does not inline a routine that large across modules, but a module-local
+  copy inlines, `ld` folds to a constant, the call frame goes, and a
+  `select case` outside the loop that hands each loop a literal method drops
+  the other methods' code (254 to ~160 registers). Measured on the face
+  remap (V100): called across modules, +19 % instructions and 11 % slower
+  than the old stack-frame kernel; included and method-specialised, 7 %
+  faster (`rdb_ocean_remap :: remap_face_velocity_ws`).
+  Size `nwork` to fill whole waves
+  of the launch (`ws_balanced_nwork`): a kernel at 254 registers holds only
+  20 480 threads on a V100, and the first remap port's 32 768 workers (1.6
+  waves, 3-4 columns each) were 23 % slower than an even split. The workspace
+  saves device memory only once the largest launched frame shrinks; it does
+  not make a kernel faster. The LFortran build pins a module-local copy of an
+  imported dummy-bound parameter under `#ifdef LFORTRAN_PASSING`; a new
+  importer needs one too.
 
 - **Cross-iteration read/write of the same array (Jacobi vs Gauss–Seidel).**
   A `do concurrent` that reads a neighbour's element and writes its own element
@@ -819,7 +876,7 @@ consumer's `contains` section:
 
 ```fortran
 module rdb_something
-   use rdb_constants, only: wp, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, H_VANISHED
    implicit none
    private
    public :: something_public
@@ -894,9 +951,9 @@ off**. Code has to compile on all of them.
   test cases, and their registration in `tests/tester.F90` and
   `tests/CMakeLists.txt`. A test that needs NetCDF as a whole goes in
   `NETCDF_REQUIRED_TESTS`.
-- **LFortran:** a new importer of `NZ_STACK_MAX` needs the module-local
-  `#ifdef LFORTRAN_PASSING` parameter its siblings carry, and the file count
-  in `.github/workflows/portability.yml` follows.
+- **LFortran:** a new importer of `WS_LANES` used as a dummy bound needs the
+  module-local `#ifdef LFORTRAN_PASSING` parameter `rdb_ocean_remap` and
+  `rdb_ocean_kappa_shear` carry.
 - Declaration order, `use, intrinsic` and the deferred-length character
   assignment above are portability rules too: each one is a compiler that
   accepted the code silently while another rejected or miscompiled it.

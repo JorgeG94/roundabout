@@ -1,13 +1,7 @@
 !! Runtime configuration (TOML input)
 module rdb_config
    !! Reads simulation parameters from a TOML input file
-#ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, DEG2RAD, SEAWATER_CP_DEFAULT, &
-                            nz_stack_required, nz_stack_is_sufficient
-#else
-   use rdb_constants, only: NZ_STACK_MAX, wp, DEG2RAD, SEAWATER_CP_DEFAULT, &
-                            nz_stack_required, nz_stack_is_sufficient
-#endif
+   use rdb_constants, only: wp, DEG2RAD, SEAWATER_CP_DEFAULT
    use pic_logger, only: logger => global_logger
    use rdb_error_ring, only: fail, error_ring_push
    use pic_strings, only: to_string
@@ -22,13 +16,6 @@ module rdb_config
    use rdb_ocean_bulk_flux, only: bulk_flux_config_t, bulk_flux_config_n_iter_ok
    implicit none
    private
-
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    ! ------------------------------------------------------------------
    ! Retired coastal-legacy `[tracer]` linear-EOS quartet.
@@ -176,11 +163,9 @@ module rdb_config
       !! arrays only (`z_levels`, `sigma_levels`, `zstar_levels`,
       !! `rho_levels`, all host-side input storage, never mapped to
       !! device); the diag manager's actual output buffers are
-      !! allocated to the USED count (`n_z_levels`, ...), not this bound,
-      !! and are independently capped by `NZ_STACK_MAX` (128 by default,
-      !! `rdb_constants`) which already covered 128 before this change.
+      !! allocated to the USED count (`n_z_levels`, ...), not this bound.
       !! Existing inputs are unaffected: `n_z_levels` (etc.) they set
-      !! stays <= 64 <= 128, so this is bit-identical for them.
+      !! stays <= 64, so this is bit-identical for them.
    integer, parameter :: MAX_OCEAN_LAYER_RHO_INIT = 64
       !! Maximum number of per-layer density init entries.
    integer, parameter :: MAX_Z_FIXED_DZ = 128
@@ -4654,8 +4639,8 @@ module rdb_config
       character(len=16) :: remap_kernel = "stream"
          !! Tracer-remap kernel of the default PPM path: `"stream"` (default,
          !! `ocean_remap_tracer_field_stream` — k-parallel kernels over
-         !! global scratch, no `NZ_STACK_MAX` column stacks) or
-         !! `"reference"` (`ocean_remap_tracer_field`, the stack-based
+         !! global scratch) or
+         !! `"reference"` (`ocean_remap_tracer_field_ws`, the per-column
          !! oracle).  Both compute the remap in concentration form and agree
          !! to a few ulp (FMA contraction; `test_ocean_remap_stream` allows 16),
          !! so the default is a performance choice and `"reference"` is the

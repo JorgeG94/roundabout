@@ -1,5 +1,5 @@
 !! Streaming tracer remap (`ocean_remap_tracer_field_stream`) vs the
-!! stack-based reference (`ocean_remap_tracer_field`), both in CONCENTRATION
+!! per-column reference (`ocean_remap_tracer_field_ws`), both in CONCENTRATION
 !! form (White & Adcroft 2008): `c_old` -> PPM on `c` -> overlap integral ->
 !! bounded `c_new` -> `c = c_new`, with no pool merge and no defect fold.
 !!
@@ -28,8 +28,8 @@
 !! zero-thickness source / target cells interleaved with live ones, and
 !! random dyadic grids with zeros.
 !!
-!! `nz = 200` exceeds `NZ_STACK_MAX`, where the reference cannot run: the
-!! stream alone is checked against (a)-(c).  `nz = 1, 2` and every
+!! At `nz = 200` (past the old 128-layer compile-time cap) the stream alone is
+!! checked against (a)-(c).  `nz = 1, 2` and every
 !! non-default option must dispatch to the reference (`remap_use_stream`).
 !!
 !! Device residency (`mem:separate`): every array a kernel touches, scratch
@@ -37,11 +37,11 @@
 !! `update self` on the arrays (never on a derived type).
 module test_ocean_remap_stream
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, H_VANISHED
+   use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, H_VANISHED, WS_LANES
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_remap, only: ocean_remap_tracer_field, ocean_remap_tracer_field_stream, &
+   use rdb_ocean_remap, only: ocean_remap_tracer_field_ws, ocean_remap_tracer_field_stream, &
                               remap_use_stream
-   use rdb_ocean_vcoord, only: ocean_vcoord_t
+   use rdb_ocean_vcoord, only: ocean_vcoord_t, ocean_remap_nwork, REMAP_WS_NSLOT
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
    private
@@ -62,6 +62,10 @@ module test_ocean_remap_stream
       !! nz = 3, 4, 7, 50, 128 with the flag).  Do NOT set this to `0`: the
       !! GPU build still contracts (its host code and device kernels), so
       !! the tolerance stays at 16 ulp.
+   real(wp), allocatable :: ref_ws(:, :, :, :)
+      !! Column workspace of the reference kernel, shared by every case:
+      !! allocated and device-mapped once, regrown only when a case needs
+      !! more layers or workers (`ref_remap`).
 
 contains
 
@@ -79,6 +83,34 @@ contains
                   new_unittest("stale_filler_donor_stencil", test_stale_filler) &
                   ]
    end subroutine collect_ocean_remap_stream_tests
+
+   subroutine ref_remap(nx, ny, nz, h_old, h_new, c, method, bnd_extrap, nonunif, &
+                        budget, c_new_out, clamp_out)
+      !! The reference kernel on the shared `ref_ws` (grown and re-mapped only
+      !! when this case needs more than the last one).
+      integer, intent(in) :: nx, ny, nz, method
+      real(wp), intent(in) :: h_old(nx, ny, nz), h_new(nx, ny, nz)
+      real(wp), intent(inout) :: c(nx, ny, nz)
+      logical, intent(in) :: bnd_extrap, nonunif
+      real(wp), intent(inout), optional :: budget(nx, ny, nz)
+      real(wp), intent(inout), optional :: c_new_out(nx, ny, nz)
+      real(wp), intent(inout), optional :: clamp_out(nx, ny, nz)
+      integer :: nwork
+      nwork = ocean_remap_nwork(nx*ny)
+      if (allocated(ref_ws)) then
+         if (size(ref_ws, 2) < nz + 1 .or. (size(ref_ws, 4) - 1)*WS_LANES < nwork) then
+            !$acc exit data delete(ref_ws)
+            deallocate (ref_ws)
+         end if
+      end if
+      if (.not. allocated(ref_ws)) then
+         allocate (ref_ws(WS_LANES, nz + 1, REMAP_WS_NSLOT, nwork/WS_LANES + 1), source=0.0_wp)
+         !$acc enter data create(ref_ws)
+      end if
+      call ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, bnd_extrap, nonunif, &
+                                       nwork, size(ref_ws, 2), size(ref_ws, 4), ref_ws, &
+                                       budget, c_new_out, clamp_out)
+   end subroutine ref_remap
 
    subroutine test_nz3(error)
       type(error_type), allocatable, intent(out) :: error
@@ -524,9 +556,9 @@ contains
 
       !$acc enter data copyin(h_old, h_new, tr_ref, tr_str, bud_ref, bud_str, cn_ref, cn_str, cl_ref, cl_str)
       !$acc enter data copyin(c_old, z_old, z_new, q_lft, q_rgt, q_six)
-      call ocean_remap_tracer_field(NC, 1, nz, h_old, h_new, tr_ref, REMAP_PPM, &
-                                    .false., .false., budget=bud_ref, &
-                                    c_new_out=cn_ref, clamp_out=cl_ref)
+      call ref_remap(NC, 1, nz, h_old, h_new, tr_ref, REMAP_PPM, &
+                     .false., .false., budget=bud_ref, &
+                     c_new_out=cn_ref, clamp_out=cl_ref)
       call ocean_remap_tracer_field_stream(NC, 1, nz, h_old, h_new, tr_str, &
                                            c_old, z_old, z_new, q_lft, q_rgt, q_six, &
                                            budget=bud_str, c_new_out=cn_str, clamp_out=cl_str)
@@ -569,8 +601,8 @@ contains
       tr_ref = tr0
       tr_str = tr0
       !$acc update device(tr_ref, tr_str)
-      call ocean_remap_tracer_field(NC, 1, nz, h_old, h_new, tr_ref, REMAP_PPM, &
-                                    .false., .false.)
+      call ref_remap(NC, 1, nz, h_old, h_new, tr_ref, REMAP_PPM, &
+                     .false., .false.)
       call ocean_remap_tracer_field_stream(NC, 1, nz, h_old, h_new, tr_str, &
                                            c_old, z_old, z_new, q_lft, q_rgt, q_six)
       !$acc update self(tr_ref, tr_str)
@@ -610,7 +642,7 @@ contains
    end subroutine compare_kernels
 
    subroutine test_nz200(error)
-      !! `nz = 200 > NZ_STACK_MAX`: only the stream can run.  Conservation
+      !! `nz = 200`, the stream alone (past the old 128-layer cap).  Conservation
       !! (with the recorded bounding amount), bounding and the empty-target
       !! fallback hold on every column.
       type(error_type), allocatable, intent(out) :: error
@@ -760,8 +792,8 @@ contains
             cn = 0.0_wp
             cl = 0.0_wp
             !$acc enter data copyin(h_old, h_new, hTr, bud, cn, cl)
-            call ocean_remap_tracer_field(NCOL, 1, NZ, h_old, h_new, hTr, METHODS(im), &
-                                          .true., nu, budget=bud, c_new_out=cn, clamp_out=cl)
+            call ref_remap(NCOL, 1, NZ, h_old, h_new, hTr, METHODS(im), &
+                           .true., nu, budget=bud, c_new_out=cn, clamp_out=cl)
             !$acc update self(hTr, bud, cn, cl)
             !$acc exit data delete(h_old, h_new, hTr, bud, cn, cl)
             do ic = 1, NCOL
@@ -850,8 +882,8 @@ contains
                                                     c_old, z_old, z_new, q_lft, q_rgt, q_six, &
                                                     c_new_out=cn, clamp_out=cl)
             else
-               call ocean_remap_tracer_field(NCOL, 1, NZ, h_old, h_new, c, REMAP_PPM, &
-                                             .false., .false., c_new_out=cn, clamp_out=cl)
+               call ref_remap(NCOL, 1, NZ, h_old, h_new, c, REMAP_PPM, &
+                              .false., .false., c_new_out=cn, clamp_out=cl)
             end if
             !$acc update self(c, cn, cl)
             !$acc exit data delete(h_old, h_new, c, cn, cl, c_old, z_old, z_new, q_lft, q_rgt, q_six)

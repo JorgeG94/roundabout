@@ -35,6 +35,7 @@ module rdb_driver
                              mem_set_counted_budget, mem_log_computed_budget, &
                              mem_log_computed_line
    use pic_knowledge, only: get_knowledge
+   use rdb_column_pool, only: column_pool_reserved_bytes
    implicit none
    private
 
@@ -221,6 +222,8 @@ contains
             call mem_log_computed_line("layers + tracers", b_layers)
             call mem_log_computed_line("metrics + dyn-core + closures", &
                                        max(b_total - b_baro - b_layers, 0_int64))
+            call mem_log_computed_line("column pool (maps at 1st step)", &
+                                       column_pool_reserved_bytes())
          end block
          call logger%info("  Setup time: "// &
                           to_string(setup_timer%get_elapsed_time())//" s")

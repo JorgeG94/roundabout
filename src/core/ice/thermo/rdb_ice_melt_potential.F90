@@ -65,7 +65,7 @@ module rdb_ice_melt_potential
    !! Off by default (`[ocean.ice] hfreeze = -1`): the kernel is then never
    !! called and nothing changes.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, RHO_WATER, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_freezing_point

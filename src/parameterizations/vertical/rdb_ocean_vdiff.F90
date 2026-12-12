@@ -34,11 +34,7 @@
 !! Per-column work is serial in k (Thomas recurrence); parallelism
 !! is `do concurrent (j, i)`.
 module rdb_ocean_vdiff
-#ifdef LFORTRAN_PASSING
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, GRAVITY
-#else
-   use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, NZ_STACK_MAX, GRAVITY
-#endif
    use rdb_grid, only: hgrid_t
    use rdb_eos, only: eos_t, eos_density_derivs
    use rdb_multilayer_state, only: multilayer_state_t
@@ -52,12 +48,6 @@ module rdb_ocean_vdiff
    use pic_logger, only: logger => global_logger
    implicit none
    private
-#ifdef LFORTRAN_PASSING
-   integer, parameter :: NZ_STACK_MAX = 64
-      !! LFortran 0.64 workaround: module-local copy of the rdb_constants value
-      !! (an imported parameter used as an explicit-shape dummy bound inside a
-      !! PURE call becomes an impure getter under LFortran). Keep in sync (=64).
-#endif
 
    public :: ocean_vdiff_t
    public :: vdiff_apply_momentum
@@ -889,23 +879,15 @@ contains
       !! Cell concentrations of one tracer through THE vanished-layer column
       !! rule (`rdb_vl_column_conc`): `c` on a live layer, the donor's
       !! concentration on a filler, never a quotient by a near-zero or
-      !! negative thickness.
+      !! negative thickness.  Read and written in place (layer stride `nx*ny`).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h(nx, ny, nz)
       real(wp), intent(in) :: htr(nx, ny, nz)
       real(wp), intent(inout) :: conc(nx, ny, nz)
-      integer :: i, j, k
-      real(wp) :: hc(NZ_STACK_MAX), qc(NZ_STACK_MAX), cc(NZ_STACK_MAX)
+      integer :: i, j
 
-      do concurrent(j=1:ny, i=1:nx) local(hc, qc, cc, k)
-         do k = 1, nz
-            hc(k) = h(i, j, k)
-            qc(k) = htr(i, j, k)
-         end do
-         call rdb_vl_column_conc(nz, hc, qc, cc)
-         do k = 1, nz
-            conc(i, j, k) = cc(k)
-         end do
+      do concurrent(j=1:ny, i=1:nx)
+         call rdb_vl_column_conc_l(nx*ny, nz, h(i, j, 1), htr(i, j, 1), conc(i, j, 1))
       end do
    end subroutine bbl_column_conc_impl
 
@@ -941,8 +923,8 @@ contains
       real(wp), parameter :: EPS_NEG = 1.0e-30_wp
          !! MOM6 `h_neglect` / `dz_neglect` (Boussinesq, m).
       integer :: i, j, k, il, ir, jl, jr, im, ip, jm, jp
-      real(wp) :: hav(NZ_STACK_MAX), tv(NZ_STACK_MAX), sv(NZ_STACK_MAX)
-      real(wp) :: hl, hr, un, press, cd_sqrt, u2_bg, ustar, ustarsq
+      real(wp) :: hav_k, hav_k1, tv_k, tv_k1, sv_k, sv_k1
+      real(wp) :: un, press, cd_sqrt, u2_bg, ustar, ustarsq
       real(wp) :: htot_vel, hwtot, hutot, thtot, shtot, hweight, vt
       real(wp) :: wa, wb, wc, wd, wsum, t_eos, s_eos
       real(wp) :: drdt, drds, htot, oldfn, dfn, dh, c2f, root, thick
@@ -950,7 +932,8 @@ contains
       cd_sqrt = sqrt(cd)
       u2_bg = bg_vel*bg_vel
       do concurrent(j=1:nv, i=1:nu) &
-         local(il, ir, jl, jr, im, ip, jm, jp, k, hav, tv, sv, hl, hr, un, press, &
+         local(il, ir, jl, jr, im, ip, jm, jp, k, hav_k, hav_k1, tv_k, tv_k1, sv_k, sv_k1, &
+               un, press, &
                ustar, ustarsq, htot_vel, hwtot, hutot, thtot, shtot, hweight, vt, &
                wa, wb, wc, wd, wsum, t_eos, s_eos, drdt, drds, &
                htot, oldfn, dfn, dh, c2f, root, thick)
@@ -968,28 +951,12 @@ contains
          kv_bbl(i, j) = 0.0_wp
          bbl_thick(i, j) = hbbl
          if (wet(il, jl)*wet(ir, jr) > 0.0_wp) then
-            ! ---- 1. face thickness, T, S, bottom pressure (lines 491-516, 791-803)
+            ! ---- 1. bottom pressure (lines 491-516, 791-803).  The face thickness and T, S
+            ! of layer k (`bbl_face_h`, `bbl_face_c`) are re-derived where they are read.
             press = 0.0_wp
+            !$acc loop seq
             do k = 1, nz
-               hl = h(il, jl, k)
-               hr = h(ir, jr, k)
-               if (x_face) then
-                  un = u_x(i, j, k)
-               else
-                  un = v_y(i, j, k)
-               end if
-               if (un*(hr - hl) >= 0.0_wp) then
-                  hav(k) = 2.0_wp*hl*hr/(hl + hr + EPS_NEG)
-               else
-                  hav(k) = 0.5_wp*(hl + hr)
-               end if
-               press = press + rho0*GRAVITY*0.5_wp*(hl + hr)
-               tv(k) = 0.0_wp
-               sv(k) = 0.0_wp
-               if (use_eos) then
-                  tv(k) = 0.5_wp*(conc_t(il, jl, k) + conc_t(ir, jr, k))
-                  sv(k) = 0.5_wp*(conc_s(il, jl, k) + conc_s(ir, jr, k))
-               end if
+               press = press + rho0*GRAVITY*0.5_wp*(h(il, jl, k) + h(ir, jr, k))
             end do
 
             ! ---- 2. u_bbl and u* over the bottom HBBL ----
@@ -998,11 +965,13 @@ contains
             hutot = 0.0_wp
             thtot = 0.0_wp
             shtot = 0.0_wp
+            !$acc loop seq
             do k = 1, nz
                if (htot_vel >= hbbl) exit
-               hweight = min(hbbl - htot_vel, hav(k))
+               hav_k = bbl_face_h(x_face, nx, ny, nz, i, j, k, il, jl, ir, jr, u_x, v_y, h)
+               hweight = min(hbbl - htot_vel, hav_k)
                if (hweight < 1.5_wp*ANGSTROM + EPS_NEG) cycle
-               htot_vel = htot_vel + hav(k)
+               htot_vel = htot_vel + hav_k
                hwtot = hwtot + hweight
                if (form == BBL_FORM_QUADRATIC) then
                   ! `set_v_at_u` / `set_u_at_v`: masked, thickness-weighted
@@ -1038,8 +1007,8 @@ contains
                   end if
                   hutot = hutot + hweight*sqrt(un*un + vt*vt + u2_bg)
                end if
-               thtot = thtot + hweight*tv(k)
-               shtot = shtot + hweight*sv(k)
+               thtot = thtot + hweight*bbl_face_c(use_eos, ncx, ncy, ncz, conc_t, il, jl, ir, jr, k)
+               shtot = shtot + hweight*bbl_face_c(use_eos, ncx, ncy, ncz, conc_s, il, jl, ir, jr, k)
             end do
             if (hwtot <= 0.0_wp .or. form == BBL_FORM_LINEAR) then
                ustar = cd_sqrt*bg_vel
@@ -1066,25 +1035,34 @@ contains
             thtot = 0.0_wp
             shtot = 0.0_wp
             oldfn = 0.0_wp
+            !$acc loop seq
             do k = 1, nz - 1
-               if (hav(k) <= 0.0_wp) cycle
+               hav_k = bbl_face_h(x_face, nx, ny, nz, i, j, k, il, jl, ir, jr, u_x, v_y, h)
+               if (hav_k <= 0.0_wp) cycle
+               tv_k = bbl_face_c(use_eos, ncx, ncy, ncz, conc_t, il, jl, ir, jr, k)
+               sv_k = bbl_face_c(use_eos, ncx, ncy, ncz, conc_s, il, jl, ir, jr, k)
                ! Δρ·h of the BBL with everything below homogenised.
-               oldfn = drdt*(thtot - tv(k)*htot) + drds*(shtot - sv(k)*htot)
+               oldfn = drdt*(thtot - tv_k*htot) + drds*(shtot - sv_k*htot)
                if (oldfn >= ustarsq) exit
-               dfn = (drdt*(tv(k) - tv(k + 1)) + drds*(sv(k) - sv(k + 1)))*(hav(k) + htot)
+               tv_k1 = bbl_face_c(use_eos, ncx, ncy, ncz, conc_t, il, jl, ir, jr, k + 1)
+               sv_k1 = bbl_face_c(use_eos, ncx, ncy, ncz, conc_s, il, jl, ir, jr, k + 1)
+               dfn = (drdt*(tv_k - tv_k1) + drds*(sv_k - sv_k1))*(hav_k + htot)
                if (oldfn + dfn <= ustarsq) then
-                  dh = hav(k)
+                  dh = hav_k
                else
-                  dh = hav(k)*sqrt((ustarsq - oldfn)/dfn)
+                  dh = hav_k*sqrt((ustarsq - oldfn)/dfn)
                end if
                htot = htot + dh
-               thtot = thtot + tv(k)*dh
-               shtot = shtot + sv(k)*dh
+               thtot = thtot + tv_k*dh
+               shtot = shtot + sv_k*dh
             end do
             ! The top layer might be part of the BBL.
-            if (oldfn < ustarsq .and. hav(nz) > 0.0_wp) then
-               if (drdt*(thtot - tv(nz)*htot) + drds*(shtot - sv(nz)*htot) < ustarsq) then
-                  htot = htot + hav(nz)
+            hav_k1 = bbl_face_h(x_face, nx, ny, nz, i, j, nz, il, jl, ir, jr, u_x, v_y, h)
+            if (oldfn < ustarsq .and. hav_k1 > 0.0_wp) then
+               tv_k1 = bbl_face_c(use_eos, ncx, ncy, ncz, conc_t, il, jl, ir, jr, nz)
+               sv_k1 = bbl_face_c(use_eos, ncx, ncy, ncz, conc_s, il, jl, ir, jr, nz)
+               if (drdt*(thtot - tv_k1*htot) + drds*(shtot - sv_k1*htot) < ustarsq) then
+                  htot = htot + hav_k1
                end if
             end if
 
@@ -1113,6 +1091,47 @@ contains
          end if
       end do
    end subroutine bbl_faces_impl
+
+   pure function bbl_face_h(x_face, nx, ny, nz, i, j, k, il, jl, ir, jr, u_x, v_y, h) result(hav)
+      !! Layer `k` thickness at face `(i, j)` of `bbl_faces_impl` (MOM6 `set_viscous_BBL`,
+      !! lines 491-516): the harmonic mean of the two cells where the normal flow runs from
+      !! the thinner one, the arithmetic mean otherwise.
+      !$acc routine seq
+      logical, intent(in) :: x_face
+      integer, intent(in) :: nx, ny, nz, i, j, k, il, jl, ir, jr
+      real(wp), intent(in) :: u_x(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_y(nx, ny + 1, nz)
+      real(wp), intent(in) :: h(nx, ny, nz)
+      real(wp) :: hav
+      real(wp), parameter :: EPS_NEG = 1.0e-30_wp
+      real(wp) :: hl, hr, un
+
+      hl = h(il, jl, k)
+      hr = h(ir, jr, k)
+      if (x_face) then
+         un = u_x(i, j, k)
+      else
+         un = v_y(i, j, k)
+      end if
+      if (un*(hr - hl) >= 0.0_wp) then
+         hav = 2.0_wp*hl*hr/(hl + hr + EPS_NEG)
+      else
+         hav = 0.5_wp*(hl + hr)
+      end if
+   end function bbl_face_h
+
+   pure function bbl_face_c(use_eos, ncx, ncy, ncz, conc, il, jl, ir, jr, k) result(cv)
+      !! Layer `k` face mean of a cell concentration in `bbl_faces_impl`; `0` without an EOS
+      !! (then `conc` is a `(1,1,1)` placeholder and is not read).
+      !$acc routine seq
+      logical, intent(in) :: use_eos
+      integer, intent(in) :: ncx, ncy, ncz, il, jl, ir, jr, k
+      real(wp), intent(in) :: conc(ncx, ncy, ncz)
+      real(wp) :: cv
+
+      cv = 0.0_wp
+      if (use_eos) cv = 0.5_wp*(conc(il, jl, k) + conc(ir, jr, k))
+   end function bbl_face_c
 
    pure subroutine fill_bbl_constants(kv_bbl, bbl_thick, kv_val, thick_val, nu, nv)
       !! The historical constant-piston glue (`bbl_per_face = .false.`).
@@ -1641,8 +1660,8 @@ contains
       real(wp) :: zacc, zcol_l, zcol_r, d_min, i_hbbl, kv_bbl, bbl_thick
       ! Sliding window over the face-thickness / height-above-bed stack:
       ! `hv_0/hv_p` = hvel(k/k+1), `zi_0/zi_p` = zint(k/k+1).  It
-      ! replaces the `hvel(NZ_STACK_MAX)` / `zint(NZ_STACK_MAX)` `local()`
-      ! stacks, which at nz ~ 100 live in GPU local memory.  With the fused
+      ! replaces per-thread `hvel(:)` / `zint(:)` `local()` column stacks,
+      ! which at nz ~ 100 live in GPU local memory.  With the fused
       ! sweep below: 2082 -> 957 us per launch on the NK=100 double gyre
       ! (512x256, GH200).
       real(wp) :: hv_0, hv_p, zi_0, zi_p

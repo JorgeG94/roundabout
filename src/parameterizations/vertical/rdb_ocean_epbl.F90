@@ -42,7 +42,7 @@ module rdb_ocean_epbl
    !! diffusivity run underneath, and `epbl_merge_into_kv_kt` folds `kd_int` into `vmix%kv` /
    !! `vmix%kt` additively (MOM6 EPBL_IS_ADDITIVE) or by max, every stage; `epbl_compute` itself
    !! runs at thermo cadence.
-   use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED, NZ_STACK_MAX
+   use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
@@ -319,7 +319,7 @@ module rdb_ocean_epbl
       ! ---- Iteration-invariant column workspaces ----
       ! Filled once per call by the column prep sweep; read by every MLD iteration.  All
       ! (nx, ny, nz).  Everything else the sweep needs is carried as scalars: no per-column work
-      ! arrays, no NZ_STACK_MAX locals.
+      ! arrays, no per-thread column locals.
       type(scratch_3d_buffer_t) :: t0
          !! Pre-mixing layer temperature (degC).
       type(scratch_3d_buffer_t) :: s0

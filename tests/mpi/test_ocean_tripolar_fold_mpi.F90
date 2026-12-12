@@ -387,7 +387,7 @@ contains
       !! (px > 1; the periodic wrap link is an MPI seam as well).  On the tile
       !! that column is an ARRAY-EDGE face with no cell beyond it, on the
       !! serial run an interior face, and two one-sided writers treat it as
-      !! an edge: the ALE face remap (`remap_x_face_velocity`, `I = 1:nx+1`)
+      !! an edge: the ALE face remap (`remap_face_velocity_ws`, `I = 1:nx+1`)
       !! gives it the adjacent cell's thickness AFTER the stage-end exchange
       !! (u; refreshed at the next stage entry before any owned value reads
       !! it), and the static land mask's face product `wet_T(i-1)*wet_T(i)`

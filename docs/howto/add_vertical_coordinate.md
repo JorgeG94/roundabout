@@ -39,7 +39,7 @@ where the `select case (coord_type)` lives:
   rather than silently falling back.
 - Density-space coordinates (`VCOORD_RHO`, `VCOORD_HYCOM`) take a separate
   entry, `ocean_vcoord_compute_target_h_rho(..., T, S, eos, hybrid)`, because
-  they need the EOS and an interface inversion (`invert_density_targets`);
+  they need the EOS and an interface inversion (`invert_density_targets_l`);
   its kernel is the flat `ocean_vcoord_rho_target`, one same-module
   `!$acc routine seq` `ocean_vcoord_rho_target_column` call per column.
 - The per-column-reference coordinate (`VCOORD_ZSTAR_FULL`) is special-cased
@@ -214,7 +214,7 @@ as the assertions the rigid-top slice must flip.
   `H_DIV_EPS`).
 - `src/core/ocean/vcoord/rdb_ocean_vcoord.F90` — `ocean_vcoord_t`,
   `parse_ocean_vcoord_type`, `ocean_vcoord_compute_target_h[_rho]`,
-  `ocean_vcoord_build_zref_full`, `invert_density_targets`.
+  `ocean_vcoord_build_zref_full`, `invert_density_targets_l`.
 - `src/ALE/rdb_vcoord.F90` — `parse_vcoord_type`, `parse_remap_method`,
   `STRETCH_*`, and the column-level reference generators.
 - `src/ALE/rdb_ocean_remap.F90` — the remap driver + the no-op early returns;

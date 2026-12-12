@@ -20,7 +20,8 @@ module test_ocean_bbl_mixing
    use rdb_eos, only: eos_t, EOS_VARIANT_LINEAR
    use rdb_ocean_bbl_mixing, only: ocean_bbl_mixing_t, bbl_column_sweep, &
                                    bbl_mixing_set_tke_impl, bbl_mixing_compute_impl, &
-                                   bbl_mixing_merge_into_kt
+                                   bbl_mixing_merge_into_kt, bbl_mixing_set_nwork
+   use rdb_ocean_tidal_mixing, only: column_layer_n2
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_setup, only: configure_ocean_bbl_mixing
    use rdb_error_ring, only: error_ring_clear, error_ring_get
@@ -47,7 +48,8 @@ contains
                   new_unittest("fail_loud", test_fail_loud), &
                   new_unittest("merge_kt_only_additive", test_merge), &
                   new_unittest("column_kernel_n2", test_column_kernel_n2), &
-                  new_unittest("column_kernel_filler_donor", test_column_kernel_filler) &
+                  new_unittest("column_kernel_filler_donor", test_column_kernel_filler), &
+                  new_unittest("column_kernel_deep_nwork_invariance", test_column_kernel_deep) &
                   ]
    end subroutine collect_ocean_bbl_mixing_tests
 
@@ -508,5 +510,85 @@ contains
       call check(error, all(kd == kd_ref), &
                  "filler column: kd_int must not depend on a filler's stale T/S (donor read)")
    end subroutine test_column_kernel_filler
+
+   subroutine test_column_kernel_deep(error)
+      !! 150 layers (no compile-time bound on nz), every column its own
+      !! thickness, stratification and bed power, three over bed fillers
+      !! holding stale water, one dry: 1, 7 and the default workers give the
+      !! same `kd_int` bitwise, and every filler-free column matches the host
+      !! `column_layer_n2` + `bbl_column_sweep` (exactly on CPU, to the FMA
+      !! rounding on the GPU).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 6, NY = 5, NZ = 150, NW(3) = [0, 1, 7]
+      type(eos_t) :: eos
+      real(wp) :: h(NX, NY, NZ), ct(NX, NY, NZ), cs(NX, NY, NZ), wet(NX, NY)
+      integer :: kb(NX, NY)
+      real(wp) :: ust(NX, NY), ke(NX, NY), fa(NX, NY), kd(NX, NY, NZ + 1), kd_ref(NX, NY, NZ + 1)
+      real(wp) :: hf(NZ), n2(NZ), kdc(NZ + 1), worst, rho0_l
+      integer :: i, j, k, iw, ic
+
+      eos%variant = EOS_VARIANT_LINEAR
+      eos%alpha_T = 0.2_wp
+      eos%beta_S = 1035.0_wp*7.6e-4_wp
+      eos%rho0 = 1035.0_wp
+      rho0_l = eos%rho0   ! a separate scalar: `eos%rho0` itself would map `eos` partially
+      do k = 1, NZ
+         do j = 1, NY
+            do i = 1, NX
+               h(i, j, k) = 3.0_wp + real(mod(k + i + 2*j, 4), wp) + 0.5_wp*real(i, wp)
+               ct(i, j, k) = 4.0_wp + (0.002_wp + 0.0005_wp*real(j, wp))*real(k, wp) &
+                             + 0.001_wp*real(mod(3*k + i, 5), wp)
+               cs(i, j, k) = 35.0_wp - 0.0002_wp*real(k*i, wp)
+            end do
+         end do
+      end do
+      wet = 1.0_wp
+      kb = 1
+      do ic = 1, 3
+         kb(ic + 1, 3) = 1 + ic
+         h(ic + 1, 3, 1:ic) = 1.0e-5_wp
+         ct(ic + 1, 3, 1:ic) = -30.0_wp
+      end do
+      wet(NX, NY) = 0.0_wp
+      do j = 1, NY
+         do i = 1, NX
+            ust(i, j) = 0.005_wp + 0.001_wp*real(i + j, wp)
+            ke(i, j) = 1.0e-5_wp*real(1 + mod(i*j, 4), wp)
+            fa(i, j) = 1.0e-4_wp*real(mod(i + j, 3), wp)
+         end do
+      end do
+
+      !$acc enter data copyin(h, ct, cs, wet, kb, ust, ke, fa) create(kd)
+      do iw = 1, size(NW)
+         call bbl_mixing_set_nwork(NW(iw))
+         call bbl_mixing_compute_impl(NX, NY, NZ, h, ct, cs, wet, kb, eos, rho0_l, ust, ke, fa, &
+                                      0.5_wp, 200.0_wp, .true., OM2, VK, 0.1_wp, kd)
+         !$acc update self(kd)
+         if (iw == 1) then
+            kd_ref = kd
+         else
+            call check(error, all(kd == kd_ref), "deep: kd_int must not depend on the worker count")
+            if (allocated(error)) exit
+         end if
+      end do
+      call bbl_mixing_set_nwork(0)
+      !$acc exit data delete(h, ct, cs, wet, kb, ust, ke, fa, kd)
+      if (allocated(error)) return
+      call check(error, any(kd_ref > 0.0_wp) .and. all(kd_ref(NX, NY, :) == 0.0_wp), &
+                 "deep: wet columns mix, the dry one does not")
+      if (allocated(error)) return
+      worst = 0.0_wp
+      do j = 1, NY
+         do i = 1, NX
+            if (kb(i, j) /= 1 .or. wet(i, j) <= 0.0_wp) cycle
+            hf = max(h(i, j, :), 1.5e-4_wp)
+            call column_layer_n2(eos, rho0_l, NZ, hf, ct(i, j, :), cs(i, j, :), n2)
+            call bbl_column_sweep(NZ, 1, h(i, j, :), n2, ust(i, j), fa(i, j), 0.5_wp*ke(i, j), &
+                                  200.0_wp, .true., OM2, VK, 0.1_wp, kdc)
+            worst = max(worst, maxval(abs(kd_ref(i, j, :) - kdc))/maxval(abs(kdc)))
+         end do
+      end do
+      call check(error, worst <= 1.0e-11_wp, "deep: kd_int must match the host column")
+   end subroutine test_column_kernel_deep
 
 end module test_ocean_bbl_mixing

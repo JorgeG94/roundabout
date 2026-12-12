@@ -281,7 +281,14 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "LFortran")
   # outright ("--std: At Most 1 required but received 2"), which kills the
   # dependency builds before the project is reached. pic likewise sets no
   # standard flags for LFortran.
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -O3")
+  #
+  # --legacy-array-sections: the column kernels hand one lane of a warp-blocked
+  # workspace to a lane-strided core by passing an array ELEMENT to an
+  # explicit-shape dummy (`ws(l, 1, 1, b)` with stride `ld`), i.e. sequence
+  # association (F2018 15.5.2.11) -- standard Fortran, which LFortran refuses
+  # unless this flag is given ("Passing a scalar argument to an array dummy
+  # argument is not allowed").
+  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -O3 --legacy-array-sections")
   set(CMAKE_Fortran_FLAGS_DEBUG "")
   set(CMAKE_Fortran_FLAGS_RELEASE "")
 endif()

@@ -79,7 +79,7 @@
 module rdb_ocean_surface_fw_mass
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, RHO_WATER, NZ_STACK_MAX
+   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, RHO_WATER
    use rdb_grid, only: hgrid_t
    use rdb_efp, only: efp_t, EFP_DIGITS, EFP_MAX_SUMMANDS, efp_carry
    use rdb_ocean_console_stats, only: efp_decompose_impl

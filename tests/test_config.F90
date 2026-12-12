@@ -1,8 +1,7 @@
 !! Unit tests for configuration reading (TOML) and the validation gates behind it
 module test_config
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use rdb_constants, only: wp, DEG2RAD, NZ_STACK_MAX, &
-                            nz_stack_required, nz_stack_is_sufficient
+   use rdb_constants, only: wp, DEG2RAD
    use rdb_config, only: config_t, read_config, read_config_from_toml_string, &
                          resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL, BT_HALO_AUTO_WIDTH, BT_HALO_AUTO_MIN_NINNER, BT_HALO_AUTO_LADDER, &
@@ -78,7 +77,7 @@ contains
                   new_unittest("diag_density_requires_rho_levels", test_diag_density_requires_rho_levels), &
                   new_unittest("ice_hlim_count_leading_run", test_ice_hlim_count_leading_run), &
                   new_unittest("ice_hlim_spec_validity", test_ice_hlim_spec_validity), &
-                  new_unittest("nz_stack_guard_refuses_oversized_nz", test_nz_stack_guard), &
+                  new_unittest("deep_column_accepted", test_deep_column_accepted), &
                   new_unittest("pv_weno_nghost_gate_radius_plus_one", test_pv_weno_nghost_gate), &
                   new_unittest("implicit_drag_hbbl_needs_effective_glue", test_glue_hbbl_gate), &
                   new_unittest("varmix_res_fn_power_must_be_positive", test_varmix_resfn_power), &
@@ -92,61 +91,22 @@ contains
                   ]
    end subroutine collect_config_tests
 
-   subroutine test_nz_stack_guard(error)
-      !! Per-column stack-workspace guard.  Every layered kernel (BPG, ALE
-      !! remap, kappa-shear, Redi, diag remap) carries fixed-size
-      !! `NZ_STACK_MAX` thread-local column arrays; overrunning them
-      !! corrupts thread-local storage SILENTLY (wrong answers, no crash).
-      !! `validate_config` therefore refuses such a run outright.  Tested
-      !! at the predicate level (house pattern — see
-      !! `test_diag_density_requires_rho_levels`) rather than by exercising
-      !! the fatal `error stop`.
-      !!
-      !! The requirement is `nz + 1`, NOT `2*nz + 2`: Redi's neutral-surface
-      !! locals are declared `2*NZ_STACK_MAX + 2` and scale with the constant.
+   subroutine test_deep_column_accepted(error)
+      !! No kernel sizes per-thread scratch by a compile-time layer bound, so
+      !! `validate_config` sets no ceiling on `nz`: 400 layers validate.
       type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr
 
-      checks: block
-         ! The rule itself: nz + 1.
-         call check(error, nz_stack_required(50) == 51, &
-                    "nz_stack_required(50) must be 51 (nz + 1)")
-         if (allocated(error)) exit checks
-
-         ! A comfortably-sized run is accepted.
-         call check(error, nz_stack_is_sufficient(1), &
-                    "nz = 1 must always fit")
-         if (allocated(error)) exit checks
-
-         ! The exact boundary: nz = NZ_STACK_MAX - 1 needs NZ_STACK_MAX, fits.
-         call check(error, nz_stack_is_sufficient(NZ_STACK_MAX - 1), &
-                    "nz = NZ_STACK_MAX - 1 needs exactly NZ_STACK_MAX => must fit")
-         if (allocated(error)) exit checks
-
-         ! One past it: nz = NZ_STACK_MAX needs NZ_STACK_MAX + 1 => REFUSED.
-         ! This is the off-by-one that the `+1`-indexed arrays (k-eps S2/N2,
-         ! si_closures kapS/kapT, ml_settling_tracer) would overrun.
-         call check(error,.not. nz_stack_is_sufficient(NZ_STACK_MAX), &
-                    "nz = NZ_STACK_MAX needs nz+1 slots => must be REFUSED")
-         if (allocated(error)) exit checks
-
-         ! Grossly oversized is refused.
-         call check(error,.not. nz_stack_is_sufficient(NZ_STACK_MAX + 500), &
-                    "nz far above NZ_STACK_MAX must be REFUSED")
-         if (allocated(error)) exit checks
-
-         ! The shipped envelope must actually be buildable with the
-         ! compiled default: nz = 90 is the largest shipped input
-         ! (acc_channel_kitchensink_xl) and nz = 100 the largest test.
-         ! If either of these ever fails, the default was lowered too far.
-         call check(error, nz_stack_is_sufficient(90), &
-                    "largest shipped input (nz=90) must fit the compiled NZ_STACK_MAX")
-         if (allocated(error)) exit checks
-
-         call check(error, nz_stack_is_sufficient(100), &
-                    "largest test case (nz=100) must fit the compiled NZ_STACK_MAX")
-         if (allocated(error)) exit checks
-      end block checks
-   end subroutine test_nz_stack_guard
+      ierr = -999
+      call read_config_from_toml_string(SIM_GRID//"[nonhydrostatic]"//NL//"nz_layers = 400"//NL, &
+                                        cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. cfg%nz_layers == 400, &
+                 "deep column: the input must read with nz_layers = 400")
+      if (allocated(error)) return
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "deep column: validate_config must accept nz = 400")
+   end subroutine test_deep_column_accepted
 
    subroutine test_pv_weno_nghost_gate(error)
       !! `validate_config` asks the WENO PV face interpolation for a halo of
