@@ -1,9 +1,9 @@
 # Plan: the ice–ocean 2Δt fix (implicit drag + time-mean tilt SSH) as a mergeable change
 
-Written 2026-12-09, on `beta` at 99542fbc; updated 2026-12-10. The work is to be done on a machine with MPI and GPUs:
+Written 2026-12-09, on `beta` at 99542fbc; updated 2026-12-11. The work is to be done on a machine with MPI and GPUs:
 the decomposition gates need several ranks, and the full GPU `ctest` needs one GPU per rank.
 
-## 0. State of this branch (WIP, 2026-12-10)
+## 0. State of this branch (WIP, 2026-12-11)
 
 This branch carries the fix as it was proven: **debug switches read from the environment**, one
 rank only. **Not mergeable as is**; §3 turns it into config options with the MPI pieces.
@@ -30,9 +30,27 @@ failure is the regression gate to make pass.
 - The remaining problem was a Weddell / Maud Rise open-ocean polynya (convection to the bed by
   year 2), not a numerical one: it came from missing freshwater. Adding JRA55-do river + calving runoff
   (`[ocean.dataovr]`, `rivermix_depth = 40`) and weak WOA13 SSS restoring (1/6 m/day, max Δ 0.5,
-  net zero) removed it. Year 2, whole Weddell (60–75S, 60W–40E):
-  **8 cells deeper than 1 km at peak, against ~9000 at 5 km without**; year 2 was weaker than
-  year 1 (the old setup got worse each year). Two years, both with the switches, no instability.
+  net zero) removed it.
+- **Six years (2190 days) with both switches + runoff + restoring, no instability** (one GH200,
+  ~22 s per simulated day, salt 34.636 → 34.629 over years 3–6). Daily scan of the whole Weddell
+  (60–75S, 60W–40E), EPBL MLD:
+
+  | run | deepest MLD | days with a cell > 1 km | most cells > 1 km on one day |
+  |---|---|---|---|
+  | old setup, year 1 / year 2 (to day 625) | 3989 m / 5005 m (bed) | 152 / 178 | 5360 / 9456 |
+  | fix + runoff + restoring, year 1 | 2846 m | 106 | 1054 |
+  | year 2 | 3280 m | 73 | 21 |
+  | year 3 | 1086 m | 8 | 1 |
+  | year 4 | 1155 m | 7 | 1 |
+  | year 5 | 944 m | 0 | 0 |
+  | year 6 | 876 m | 0 | 0 |
+
+- Not part of this fix, still open: the Weddell box surface drifts fresh (summer minimum
+  33.91 → 33.40 psu over years 1–6, WOA13 minimum 33.82), still falling 0.05–0.08 psu/yr. Suspects:
+  the `max_delta_sss = 0.5` cap, the runoff/calving spreading, ice export/melt. Needs a box budget.
+- Year 6 was resumed from a day-2125 periodic restart after the process was killed. The resumed run
+  matches En / salt / temperature but not bitwise (MaxCFL differs in the 3rd digit): λ / u_ref are
+  not restart state yet (§3).
 
 ## 1. What is broken
 
