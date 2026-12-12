@@ -823,7 +823,7 @@ contains
       if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "wavespeed_compute_impl: workspace smaller than nz+1 levels x nwork workers"
       end if
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, cg1_v, rd_v, ebt_v, wet)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1

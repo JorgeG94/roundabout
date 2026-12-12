@@ -626,11 +626,13 @@ contains
       if (nz + 1 > nzw) error stop "kappa_shear_column_kernel: workspace has fewer layers than nz"
       if (nwork < 1 .or. nwork > KS_WL*(nblk - 1)) error stop "kappa_shear_column_kernel: nwork out of range"
 
-      ! The workspace is scratch: `create` maps it whole when the caller has
-      ! not (`enter_data` normally has, which makes this a no-op).  Without
-      ! it the implicit clause copies only the slots the loop body names,
-      ! and the helpers' slots (reached by sequence association) fault.
-      !$acc data create(ws, iws)
+      ! The caller maps the workspace (`enter_data`); `present` names it
+      ! whole.  Without a clause the implicit one covers only the slots the
+      ! loop body names, and the helpers' slots (reached by sequence
+      ! association) fault.  `present`, not `create`: the kernel is `pure`,
+      ! and the OpenMP translation drops `present` but turns `create` into
+      ! a `target data` region, which a pure procedure may not hold.
+      !$acc data present(ws, iws)
       do concurrent(w=1:nwork) &
          local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge)
          lane = mod(w - 1, KS_WL) + 1
@@ -923,7 +925,7 @@ contains
       if (nz + 1 > nzw) error stop "kappa_shear_vertex_kernel: workspace has fewer layers than nz"
       if (nwork < 1 .or. nwork > KS_WL*(nblk - 1)) error stop "kappa_shear_vertex_kernel: nwork out of range"
 
-      !$acc data create(ws, iws)
+      !$acc data present(ws, iws)
       do concurrent(w=1:nwork) &
          local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok)
          lane = mod(w - 1, KS_WL) + 1

@@ -289,7 +289,7 @@ module rdb_ocean_vcoord
       logical :: remap_stream = .true.
          !! Tracer remap kernel: `.true.` (default, `[vcoord] remap_kernel =
          !! "stream"`) dispatches the default-PPM tracer remap to the
-         !! streaming kernel, `.false.` to the stack-based reference.
+         !! streaming kernel, `.false.` to the per-column reference.
          !! Same semantics either way (concentration-form remap).
       integer :: remap_method = REMAP_PPM
          !! ALE remap reconstruction order (REMAP_PCM/PLM/PPM/PPM_H4/PQM).
@@ -2138,7 +2138,7 @@ contains
 
       if (.not. this%is_init) return
       ! Inflation floor must be STRICTLY above H_VANISHED: the remap drain
-      ! (`ocean_remap_tracer_field`) gates on `h_old > H_FLOOR` (== H_VANISHED)
+      ! (`ocean_remap_tracer_field_ws`) gates on `h_old > H_FLOOR` (== H_VANISHED)
       ! with a strict `>`, so a layer sitting exactly at H_VANISHED has its
       ! tracer concentration zeroed when this column is fed back as `h_old`
       ! on the next regrid.  Floor at 2·H_VANISHED so inflated layers always
@@ -2258,7 +2258,7 @@ contains
       ! shared-memory reductions whose scratch fell outside the kernel's
       ! shared allocation — compute-sanitizer: invalid `__shared__` write in
       ! the `donate` reduction, every RHO/HYCOM run, both EOS.)
-      !$acc data create(ws)
+      !$acc data present(ws)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1

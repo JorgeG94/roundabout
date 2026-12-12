@@ -4640,7 +4640,7 @@ module rdb_config
          !! Tracer-remap kernel of the default PPM path: `"stream"` (default,
          !! `ocean_remap_tracer_field_stream` — k-parallel kernels over
          !! global scratch) or
-         !! `"reference"` (`ocean_remap_tracer_field`, the stack-based
+         !! `"reference"` (`ocean_remap_tracer_field_ws`, the per-column
          !! oracle).  Both compute the remap in concentration form and agree
          !! to a few ulp (FMA contraction; `test_ocean_remap_stream` allows 16),
          !! so the default is a performance choice and `"reference"` is the

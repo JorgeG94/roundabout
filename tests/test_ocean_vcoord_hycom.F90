@@ -148,6 +148,7 @@ contains
          ms%nz_ml = NZ
          call ms%init(grid)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! A thin z* floor (0.5 m a layer, 80 m in all) so the density
          ! inversion, not the floor, places most interfaces.
@@ -202,6 +203,7 @@ contains
             end if
          end do
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_deep_nwork
@@ -319,6 +321,7 @@ contains
          call setup_column(grid, ms, NZ, h_lay, T_lay, S_lay)
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! Production floor: uniform z* in METRES (setup writes max_depth
          ! here); max_depth = H, so the nominal layer is H/NZ.
@@ -344,6 +347,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - H) < 1.0e-8_wp, &
                     "surface-band: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_surface_band_zstar
@@ -375,6 +379,7 @@ contains
          call setup_column(grid, ms, NZ, h_lay, T_lay, S_lay)
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! NON-uniform dsig, TOP-DOWN (surface->bed): fine surface, coarse
          ! bed.  The slot stores dsig BOTTOM-UP (dsig(NZ)=surface), so flip.
@@ -402,6 +407,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - H) < 1.0e-8_wp, &
                     "nonuniform-dsig: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_nonuniform_dsig_flip
@@ -435,6 +441,7 @@ contains
          call setup_column(grid, ms, NZ, h_lay, T_lay, S_lay)
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! Production floor: uniform z* in METRES (setup writes max_depth
          ! here); max_depth = H, so the nominal layer is H/NZ.
@@ -466,6 +473,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - col_extent) < 1.0e-8_wp, &
                     "free-surface: column total conserved (= H+eta)")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_free_surface_stretching
@@ -499,6 +507,7 @@ contains
          Sh0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :))
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! Production floor: uniform z* in METRES (setup writes max_depth
          ! here); max_depth = H, so the nominal layer is H/NZ.
@@ -532,6 +541,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - H) < 1.0e-8_wp, &
                     "conserves: total (multi regrid)")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_conserves
@@ -560,6 +570,7 @@ contains
          call setup_column(grid, ms, NZ, h_lay, T_lay, S_lay)
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! Production floor: uniform z* in METRES (setup writes max_depth
          ! here); max_depth = H, so the nominal layer is H/NZ.
@@ -587,6 +598,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - H) < 1.0e-8_wp, &
                     "unstratified: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_unstratified_surface_protected
@@ -622,6 +634,7 @@ contains
          ny = grid%ny_total
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! Production floor: uniform z* in METRES (setup writes max_depth
          ! here); max_depth = H, so the nominal layer is H/NZ.
@@ -664,6 +677,7 @@ contains
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta)
       if (allocated(bt_H_ref)) deallocate (bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_on_device
@@ -690,6 +704,7 @@ contains
          h_lay = H/real(NZ, wp)
          call setup_column(grid, ms, NZ, h_lay, T_lay, S_lay)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          ! Surface-first nominal thicknesses (m): fine surface, coarse bed.
          dz_td = [30.0_wp, 30.0_wp, 60.0_wp, 90.0_wp, 150.0_wp, 240.0_wp]
@@ -716,6 +731,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - H) < 1.0e-8_wp, &
                     "profile: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_nonuniform_profile_flip
@@ -750,6 +766,7 @@ contains
          h_lay = H/real(NZ, wp)
          call setup_column(grid, ms, NZ, h_lay, T_lay, S_lay)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_HYCOM
          dz_td = [10.0_wp, 20.0_wp, 40.0_wp, 80.0_wp, 150.0_wp, 300.0_wp]
          call ocean_vcoord_set_z_fixed_profile(vc, dz_td)
@@ -779,6 +796,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - H) < 1.0e-9_wp, &
                     "shallow: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_zstar_floor_metres_shallow
@@ -814,7 +832,9 @@ contains
          call setup_column(grid, ms_h, NZ, h_lay, T_lay, S_lay)
          call setup_column(grid, ms_r, NZ, h_lay, T_lay, S_lay)
          call vc_h%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc_h%remap_ws)
          call vc_r%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc_r%remap_ws)
          vc_h%coord_type = VCOORD_HYCOM
          vc_r%coord_type = VCOORD_RHO
          vc_h%z_fixed_h_ref = real(NZ, wp)      ! 1 m nominal layers
@@ -835,7 +855,9 @@ contains
          call check(error, all(ms_h%h_layer(1, 1, :) == ms_r%h_layer(1, 1, :)), &
                     "strong-strat: HYCOM == RHO bit-for-bit (density sets every interface)")
       end block checks
+      !$acc exit data delete(vc_h%remap_ws)
       call vc_h%destroy()
+      !$acc exit data delete(vc_r%remap_ws)
       call vc_r%destroy()
       call ms_h%destroy()
       call ms_r%destroy()
@@ -1021,6 +1043,7 @@ contains
       do coord = 1, 2
          do prof = 1, 3
             call vc%init(grid, nz_ml=NZ)
+            !$acc enter data create(vc%remap_ws)
             vc%coord_type = merge(VCOORD_HYCOM, VCOORD_RHO, coord == 1)
             vc%zstar_h_min = 1.0e-4_wp
             select case (prof)
@@ -1112,6 +1135,7 @@ contains
                   end do
                end do
             end do
+            !$acc exit data delete(vc%remap_ws)
             call vc%destroy()
          end do
       end do

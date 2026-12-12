@@ -759,7 +759,7 @@ contains
       else
          nfi = nx*(ny - 1)
       end if
-      !$acc data create(ws)
+      !$acc data present(ws)
       if (dir == 1) then
          do concurrent(w=1:nwork) local(lane, blk, f)
             lane = mod(w - 1, WS_LANES) + 1

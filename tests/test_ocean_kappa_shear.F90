@@ -88,6 +88,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: nz
       call ks%init(grid, nz_ml=nz)
+      !$acc enter data create(ks%ws, ks%iws)
       ks%enable = .true.
       ks%eos%variant = EOS_VARIANT_LINEAR
       ks%eos%alpha_T = ALPHA_LIN_KS
@@ -206,6 +207,7 @@ contains
          call check(error, tke_max_interior < 1.0e-15_wp, &
                     "no-source column: interior tke_int should be near TKE_min")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_no_source
@@ -278,6 +280,7 @@ contains
          call check(error, k_max > 2 .and. k_max < NZ, &
                     "activation: kd_int max must be in the interior, not at boundary")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_activation
@@ -393,6 +396,7 @@ contains
                     "golden profile: max relative error exceeds tolerance")
       end block checks
 900   continue
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_golden_profile
@@ -467,6 +471,7 @@ contains
          call check(error, kd_max2 < kd_max1/5.0_wp, &
                     "self-limiting: max kd_int must drop > 5x after shear reduction")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_self_limiting
@@ -497,6 +502,7 @@ contains
          nx = grid%nx_total
          ny = grid%ny_total
          call ks%init(grid, nz_ml=NZ)
+         !$acc enter data create(ks%ws, ks%iws)
          ks%prandtl_turb = PR
 
          ! Fill kd_int with a deterministic pattern: 0 at K=1,NZ+1; else K*1e-3
@@ -545,6 +551,7 @@ contains
       end block checks
       if (allocated(kv)) deallocate (kv)
       if (allocated(kt)) deallocate (kt)
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
    end subroutine test_merge
 
@@ -693,6 +700,7 @@ contains
                     ks%kd_int(ng + 1, ng + 1, NZ + 1) == 0.0_wp, &
                     "vertex geometric: bed and surface interfaces must be exactly 0")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_vertex_eq_column
@@ -750,6 +758,7 @@ contains
                     "isolated wet cell: kd_int must be exactly 0 everywhere "// &
                     "(all four corners fail the any-face-open activity test)")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_vertex_isolated_wet_cell
@@ -844,6 +853,7 @@ contains
             end do
          end do
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_nwork_invariance
@@ -894,6 +904,7 @@ contains
          call check(error, kd_max > 0.0_wp .and. k_max > 2 .and. k_max < NZ, &
                     "deep column: kd_int must peak in the interior")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_deep_column
@@ -1181,6 +1192,7 @@ contains
                     "bitwise — a mismatch means a kernel read/wrote a stale "// &
                     "or poisoned HOST copy (missing device map)")
       end block checks
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
       call ms%destroy()
    end subroutine test_vertex_device_resident
@@ -1213,6 +1225,7 @@ contains
          nx = grid%nx_total
          ny = grid%ny_total
          call ks%init(grid, nz_ml=NZ)
+         !$acc enter data create(ks%ws, ks%iws)
          ks%prandtl_turb = PR
          do k = 2, NZ
             ks%kd_int(:, :, k) = real(k, wp)*1.0e-3_wp
@@ -1244,6 +1257,7 @@ contains
                     "column merge: kv must keep the prandtl_turb*kd add")
       end block checks
       if (allocated(kv)) deallocate (kv, kt)
+      !$acc exit data delete(ks%ws, ks%iws)
       call ks%destroy()
    end subroutine test_vertex_kv_merge_skips_kv
 

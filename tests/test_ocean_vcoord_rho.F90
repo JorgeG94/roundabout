@@ -166,6 +166,7 @@ contains
          rho_warm = lin_rho(18.0_wp, S_REF)
          rho_cold = lin_rho(4.0_wp, S_REF)
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_RHO
          ! rho_target(0)=light(surface) .. rho_target(NZ)=dense(bed).
          ! interior target = midpoint of the jump -> interface on z=h_surf.
@@ -191,6 +192,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - 100.0_wp) < 1.0e-9_wp, &
                     "two-layer: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_two_layer_jump
@@ -225,6 +227,7 @@ contains
          Sh0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :))
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_RHO
          ! Targets span the column's density range (lightest=surface).
          rmin = rho_lay(NZ)   ! surface (warmest, lightest)
@@ -274,6 +277,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - 100.0_wp) < 1.0e-8_wp, &
                     "linear strat: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_linear_strat
@@ -303,6 +307,7 @@ contains
          Sh0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :))
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_RHO
          rmin = lin_rho(10.01_wp, S_REF) - 0.2_wp
          rmax = lin_rho(9.99_wp, S_REF) + 0.2_wp
@@ -329,6 +334,7 @@ contains
          if (allocated(error)) exit checks
          call check(error, abs(Sh1 - Sh0) < 1.0e-8_wp, "unstable: S*h conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_unstable
@@ -361,6 +367,7 @@ contains
          ny = grid%ny_total
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_RHO
          rmin = lin_rho(16.0_wp, S_REF)
          rmax = lin_rho(4.0_wp, S_REF)
@@ -401,6 +408,7 @@ contains
       end block checks
       if (allocated(bt_eta)) deallocate (bt_eta)
       if (allocated(bt_H_ref)) deallocate (bt_H_ref)
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_on_device
@@ -431,6 +439,7 @@ contains
          end do
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_RHO
          vc%zstar_h_min = 1.0e-4_wp   ! floor above the 1e-6 vanished layers
          do k = 0, NZ
@@ -447,6 +456,7 @@ contains
          call check(error, max_dh < 1.0e-12_wp, &
                     "vanished: <=1-survivor fast path keeps h_new = h_old")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_vanished
@@ -482,6 +492,7 @@ contains
          Sh0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :))
 
          call vc%init(grid, nz_ml=NZ)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = VCOORD_RHO
          rmin = lin_rho(10.0_wp, S_REF) - 1.0_wp
          rmax = lin_rho(10.0_wp, S_REF) + 1.0_wp
@@ -507,6 +518,7 @@ contains
          call check(error, abs(sum(ms%h_layer(1, 1, :)) - 100.0_wp) < 1.0e-8_wp, &
                     "multi-regrid: column total conserved")
       end block checks
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine test_multi_regrid
@@ -550,6 +562,7 @@ contains
          Th0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_temperature)%c(1, 1, :))
          Sh0 = sum(ms%h_layer(1, 1, :)*ms%tracers(ms%idx_salinity)%c(1, 1, :))
          call vc%init(grid, nz_ml=nz)
+         !$acc enter data create(vc%remap_ws)
          vc%coord_type = coord
          do k = 0, nz
             vc%rho_target(k) = rho_lo + (rho_hi - rho_lo)*real(k, wp)/real(nz, wp)
@@ -591,6 +604,7 @@ contains
                     <= 1.0e-13_wp*max(abs(Sh0), 1.0_wp), label//": S*h conserved")
       end block checks
 900   continue
+      !$acc exit data delete(vc%remap_ws)
       call vc%destroy()
       call ms%destroy()
    end subroutine check_thin_column
