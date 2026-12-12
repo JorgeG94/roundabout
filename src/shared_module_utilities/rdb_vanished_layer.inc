@@ -143,8 +143,11 @@
          !! (`ld_vl = nx*ny`, passed `h(i, j, 1)`) conforms for every `(i, j)`.
       real(wp), intent(in) :: c_in((nz - 1)*ld_vl + 1)
          !! Stored layer concentration, same layout.
-      real(wp), intent(out) :: c_col((nz - 1)*ld_vl + 1)
-         !! Layer concentration with fillers replaced by their donor's.
+      real(wp), intent(inout) :: c_col((nz - 1)*ld_vl + 1)
+         !! Layer concentration with fillers replaced by their donor's.  `inout`,
+         !! not `out`: a strided dummy spans the other columns' elements between
+         !! its strides, which `intent(out)` would make undefined on entry — in a
+         !! `do concurrent` over columns, another iteration's data.
       integer :: k_vl, k_top_vl, k_don_vl
 
       k_top_vl = 0

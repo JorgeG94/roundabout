@@ -5,6 +5,7 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
    use rdb_bathymetry, only: load_static_2d_field
 #endif
    use rdb_ocean_tidal_mixing, only: tidal_mixing_fold_static_fields
+   use rdb_ocean_min_thickness, only: min_thickness_ws_reserve
    use rdb_ocean_status, only: OCEAN_STATUS_ERR_IO
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
@@ -118,6 +119,11 @@ contains
             call fail("[ocean.isopycnal]: conservative_floor=true is only "// &
                       "valid with vcoord_type='lagrangian' (isopycnal path).", ierr, OCEAN_STATUS_ERR_SETUP)
             return
+         end if
+         if (allocated(ocean_state%multilayer%h_layer)) then
+            call min_thickness_ws_reserve(size(ocean_state%multilayer%h_layer, 1), &
+                                          size(ocean_state%multilayer%h_layer, 2), &
+                                          size(ocean_state%multilayer%h_layer, 3))
          end if
          if (compute_rank == 0) then
             call logger%info("Isopycnal floor:  conservative_floor = ON "// &

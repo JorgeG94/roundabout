@@ -152,7 +152,8 @@ limit (decay law, log layer, similarity profile) where one exists.
   the slot mapped once in `enter_data`. Per-column scratch goes in a
   warp-blocked workspace (`ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES + 1)`,
   with the spare last block, as a region of the shared `rdb_column_pool`:
-  `column_pool_ensure` before every launch, pass `col_pool`; the
+  `column_pool_reserve` at init, `column_pool_ensure` before every launch,
+  pass `col_pool`, and add the unit test to `RDB_COLUMN_POOL_POISON_TESTS`; the
   `rdb_ocean_kappa_shear` pattern; no compile-time nz cap) or a 3-D field
   the kernel may overwrite, never a per-thread `local()` column array (a
   dummy-sized automatic array crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`; a

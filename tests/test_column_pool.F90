@@ -78,32 +78,34 @@ contains
 
       call column_pool_cleanup()
       call column_pool_set_poison(.true.)
-      n = 4099_int64
-      ni = 517_int64
-      call column_pool_ensure(n, ni)
-      nbad = count_finite(size(col_pool, kind=int64), col_pool)
-      ibad = count_not_poison(size(col_ipool, kind=int64), col_ipool)
-      call check(error, nbad == 0_int64 .and. ibad == 0_int64, &
-                 "poison on: a fresh pool must read NaN / -huge on the device")
-      if (allocated(error)) goto 99
+      checks: block
+         n = 4099_int64
+         ni = 517_int64
+         call column_pool_ensure(n, ni)
+         nbad = count_finite(size(col_pool, kind=int64), col_pool)
+         ibad = count_not_poison(size(col_ipool, kind=int64), col_ipool)
+         call check(error, nbad == 0_int64 .and. ibad == 0_int64, &
+                    "poison on: a fresh pool must read NaN / -huge on the device")
+         if (allocated(error)) exit checks
 
-      ! A kernel dirties it (as a launch would), the next ensure must re-poison it.
-      call fill_real(size(col_pool, kind=int64), col_pool, 1.0_wp)
-      call fill_int(size(col_ipool, kind=int64), col_ipool, 3)
-      call column_pool_ensure(n, ni)
-      nbad = count_finite(size(col_pool, kind=int64), col_pool)
-      ibad = count_not_poison(size(col_ipool, kind=int64), col_ipool)
-      call check(error, nbad == 0_int64 .and. ibad == 0_int64, &
-                 "poison on: ensure must re-poison what the previous launch wrote")
-      if (allocated(error)) goto 99
+         ! A kernel dirties it (as a launch would), the next ensure must re-poison it.
+         call fill_real(size(col_pool, kind=int64), col_pool, 1.0_wp)
+         call fill_int(size(col_ipool, kind=int64), col_ipool, 3)
+         call column_pool_ensure(n, ni)
+         nbad = count_finite(size(col_pool, kind=int64), col_pool)
+         ibad = count_not_poison(size(col_ipool, kind=int64), col_ipool)
+         call check(error, nbad == 0_int64 .and. ibad == 0_int64, &
+                    "poison on: ensure must re-poison what the previous launch wrote")
+         if (allocated(error)) exit checks
 
-      ! A grow remaps the pool; the new device copy must be poisoned too.
-      call column_pool_ensure(3*n, 2*ni)
-      nbad = count_finite(size(col_pool, kind=int64), col_pool)
-      ibad = count_not_poison(size(col_ipool, kind=int64), col_ipool)
-      call check(error, nbad == 0_int64 .and. ibad == 0_int64, &
-                 "poison on: a grown pool must read NaN / -huge on the device")
-99    call column_pool_set_poison(.false.)
+         ! A grow remaps the pool; the new device copy must be poisoned too.
+         call column_pool_ensure(3*n, 2*ni)
+         nbad = count_finite(size(col_pool, kind=int64), col_pool)
+         ibad = count_not_poison(size(col_ipool, kind=int64), col_ipool)
+         call check(error, nbad == 0_int64 .and. ibad == 0_int64, &
+                    "poison on: a grown pool must read NaN / -huge on the device")
+      end block checks
+      call column_pool_set_poison(.false.)
       call column_pool_cleanup()
    end subroutine test_poison_on_device
 
