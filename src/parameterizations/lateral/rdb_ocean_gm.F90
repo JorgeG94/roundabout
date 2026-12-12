@@ -236,7 +236,11 @@ module rdb_ocean_gm
          !! layer `k`), rebuilt from the current `h_layer` by each kernel that reads them.
       integer :: nwork = 0
          !! Workers the column workspace is sized for; a face kernel uses
-         !! `min(nwork, ws_balanced_nwork(its face count, GM_NWORK_CAP))`.
+         !! `min(nwork, ws_balanced_nwork(its face count, GM_NWORK_CAP))`.  May be LOWERED after
+         !! `init` (a test does), never raised past it.
+      integer :: ws_nblk = 0
+         !! Blocks of the column workspace, fixed at `init` (`nwork/WS_LANES + 1`: whole blocks
+         !! plus the spare one), so lowering `nwork` afterwards cannot drop the spare block.
    contains
       procedure, non_overridable :: init => ocean_gm_init
       procedure, non_overridable :: destroy => ocean_gm_destroy
@@ -274,10 +278,11 @@ contains
       ! their faces evenly within it (`gm_kernel_nwork`).  No compile-time bound on `nz`.
       this%nwork = min(GM_NWORK_CAP, (nx + 1)*(ny + 1))
       this%nwork = ((this%nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
-      ! The workspace itself is a `(WS_LANES, GM_NSLOT, nz+1, nwork/WS_LANES + 1)` region of the
-      ! shared column pool (`rdb_column_pool`; one spare block keeps the last lane's sequence
+      ! The workspace itself is a `(WS_LANES, GM_NSLOT, nz+1, ws_nblk)` region of the shared
+      ! column pool (`rdb_column_pool`; one spare block keeps the last lane's sequence
       ! association conforming), sized before every launch.
-      call column_pool_reserve(gm_ws_size(nz, this%nwork))
+      this%ws_nblk = this%nwork/WS_LANES + 1
+      call column_pool_reserve(gm_ws_size(nz, this%ws_nblk))
       this%is_init = .true.
    end subroutine ocean_gm_init
 
@@ -291,6 +296,7 @@ contains
       if (allocated(this%gm_src)) deallocate (this%gm_src)
       if (allocated(this%e_int)) deallocate (this%e_int)
       this%nwork = 0
+      this%ws_nblk = 0
       this%nx_total = 0
       this%ny_total = 0
       this%nz_ml = 0
@@ -422,7 +428,7 @@ contains
          real(wp), intent(in) :: ebt(nx, ny, nz)
          real(wp), intent(in) :: cgd(nx, ny)
             !! `cg1` when FGNV is on, else an inert `(nx,ny)` stand-in.
-         call column_pool_ensure(gm_ws_size(nz, this%nwork))
+         call column_pool_ensure(gm_ws_size(nz, this%ws_nblk))
          ! Explicit-shape flat-impl: pass the top-level allocatables so NVHPC does not
          ! descriptor-walk per launch.  Without the external VarMix base, `this%khth_u/khth_v` is a
          ! placeholder for the `khth_ext_*` dummy, gated off with `use_ext`.
@@ -447,7 +453,7 @@ contains
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
                                     use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                    this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
+                                    this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
             else
                call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                     this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -461,7 +467,7 @@ contains
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
                                     use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                    this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
+                                    this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
             end if
          else if (use_ext) then
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
@@ -476,7 +482,7 @@ contains
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
                                  use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                 this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
+                                 this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
          else
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                  this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -490,7 +496,7 @@ contains
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
                                  use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                 this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
+                                 this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
          end if
       end subroutine gm_dispatch
    end subroutine gm_compute_transports
@@ -752,8 +758,9 @@ contains
       real(wp), intent(inout) :: ws(WS_LANES, GM_NSLOT, nzw, nblk)
       integer :: w, lane, blk, f, nfi
 
-      if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
-         error stop "gm_column_dir: workspace smaller than nz+1 levels x nwork workers"
+      ! `nblk - 1`: the last block is the spare one the helpers' sequence association needs.
+      if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk - 1) then
+         error stop "gm_column_dir: workspace smaller than nz+1 levels x nwork workers + spare block"
       end if
       if (dir == 1) then
          nfi = (nx - 1)*ny
@@ -1410,11 +1417,11 @@ contains
       if (use_open) open = op_ka > 0.0_wp .and. op_kb > 0.0_wp
    end function gm_work_open
 
-   pure function gm_ws_size(nz, nwork) result(n)
-      !! Elements of the `(WS_LANES, GM_NSLOT, nz+1, nwork/WS_LANES + 1)` column workspace.
-      integer, intent(in) :: nz, nwork
+   pure function gm_ws_size(nz, nblk) result(n)
+      !! Elements of the `(WS_LANES, GM_NSLOT, nz+1, nblk)` column workspace.
+      integer, intent(in) :: nz, nblk
       integer(int64) :: n
-      n = int(WS_LANES*GM_NSLOT, int64)*(nz + 1)*(nwork/WS_LANES + 1)
+      n = int(WS_LANES*GM_NSLOT, int64)*(nz + 1)*nblk
    end function gm_ws_size
 
    pure function ocean_gm_bytes(this) result(nbytes)

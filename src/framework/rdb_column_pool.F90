@@ -8,15 +8,17 @@ module rdb_column_pool
    !! owns it: one `real(wp)` array `col_pool` and one integer array `col_ipool`, sized to the
    !! largest single request and device-mapped once.
    !!
-   !! Measured footprint it replaces (one rank, every closure on, worker caps reached):
+   !! Footprint it replaces, computed from the workspace array shapes (one rank, every closure
+   !! on, worker caps reached):
    !! 3.6 GiB of separate workspaces at `nz = 75` (largest single one 1.4 GiB, kappa-shear),
    !! 9.6 GiB at `nz = 200` (largest 3.6 GiB).
    !!
    !! Protocol:
-   !!   * An owner MAY call `column_pool_reserve` at init with its largest request (elements),
-   !!     so the first `column_pool_ensure` allocates the final size once instead of growing.
-   !!     It records a size only: nothing is allocated or mapped before the device is bound.
-   !!   * Before EVERY launch the owner calls `column_pool_ensure(nreal, nint)` (a size compare
+   !!   * An owner MUST call `column_pool_reserve` at setup with its largest request (elements),
+   !!     computed by the same function its `column_pool_ensure` calls, so the pool is allocated
+   !!     once at the first launch and the setup memory report counts all of it.  It records a
+   !!     size only: nothing is allocated or mapped before the device is bound.
+   !!   * Before EVERY launch the owner calls `column_pool_ensure(nreal, nints)` (a size compare
    !!     when nothing has to grow) and passes `col_pool` / `col_ipool` (or an element of them,
    !!     for a second region of the same kernel) to the kernel's explicit-shape `ws` dummies,
    !!     which map onto the pool by sequence association.  Kernels open `!$acc data
@@ -51,28 +53,28 @@ module rdb_column_pool
 
 contains
 
-   subroutine column_pool_reserve(nreal, nint)
+   subroutine column_pool_reserve(nreal, nints)
       !! Announce a request (elements) so the first `column_pool_ensure` allocates it at once.
       !! Records the size only; safe before the device is bound.
       integer(int64), intent(in) :: nreal
-      integer(int64), intent(in), optional :: nint
+      integer(int64), intent(in), optional :: nints
       reserve_real = max(reserve_real, nreal)
-      if (present(nint)) reserve_int = max(reserve_int, nint)
+      if (present(nints)) reserve_int = max(reserve_int, nints)
    end subroutine column_pool_reserve
 
-   subroutine column_pool_ensure(nreal, nint)
-      !! Make `col_pool` at least `nreal` and `col_ipool` at least `nint` elements (and at least
+   subroutine column_pool_ensure(nreal, nints)
+      !! Make `col_pool` at least `nreal` and `col_ipool` at least `nints` elements (and at least
       !! every reserved size), device-mapped.  Grow-only: an array that has to grow is unmapped,
       !! reallocated and remapped (its contents are scratch).  Call before every launch.
       integer(int64), intent(in) :: nreal
-      integer(int64), intent(in), optional :: nint
+      integer(int64), intent(in), optional :: nints
       integer(int64) :: need_r, need_i, i
       real(wp) :: qnan
       integer :: ipoison
 
       need_r = max(nreal, reserve_real, 1_int64)
       need_i = max(reserve_int, 1_int64)
-      if (present(nint)) need_i = max(need_i, nint)
+      if (present(nints)) need_i = max(need_i, nints)
       if (allocated(col_pool)) then
          if (size(col_pool, kind=int64) < need_r) then
             !$acc exit data delete(col_pool)
@@ -124,7 +126,7 @@ contains
       reserve_int = 0_int64
    end subroutine column_pool_cleanup
 
-   function column_pool_reserved_bytes() result(nbytes)
+   pure function column_pool_reserved_bytes() result(nbytes)
       !! Bytes the pool will hold once mapped: the reserved sizes (or the live ones, if larger).
       !! Not part of the state's counted mapping: the pool maps at the first launch, so the
       !! memory report logs it on its own line and its growth after setup as device growth.

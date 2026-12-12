@@ -57,13 +57,17 @@ contains
       !! remap (V100, 254 registers, so 20 480 resident threads; 119 808 columns):
       !! `ws_default_nwork`'s 32 768 workers are 1.6 waves at 3-4 columns each
       !! and ran 23 % slower than any whole-wave count (20 480 .. 163 840).
+      !! The cap is first rounded DOWN to whole blocks (at least one), so the
+      !! result never exceeds `max(cap, WS_LANES)` (every cap in the tree is a
+      !! whole number of blocks already).
       integer, intent(in) :: ncol
       integer, intent(in) :: cap
       integer :: nwork
-      integer :: n, k
+      integer :: n, k, capw
 
       n = max(ncol, 1)
-      k = (n + max(cap, 1) - 1)/max(cap, 1)
+      capw = max(WS_LANES, (max(cap, 1)/WS_LANES)*WS_LANES)
+      k = (n + capw - 1)/capw
       nwork = (n + k - 1)/k
       nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
    end function ws_balanced_nwork

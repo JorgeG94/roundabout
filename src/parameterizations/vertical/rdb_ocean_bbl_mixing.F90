@@ -96,7 +96,6 @@ module rdb_ocean_bbl_mixing
       !! Most workers of the column kernel.
    integer, save :: bbl_nwork_override = 0
       !! Test hook (`bbl_mixing_set_nwork`): > 0 fixes the worker count.
-      !! Maximum number of layers a single column kernel can solve.
 
    type :: ocean_bbl_mixing_t
       logical :: is_init = .false.

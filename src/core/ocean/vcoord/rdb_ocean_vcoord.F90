@@ -46,7 +46,7 @@ module rdb_ocean_vcoord
       !! the layout is `rdb_ocean_remap`'s (its `S_*` slot parameters).
    integer, parameter, public :: REMAP_WS_NSLOT = REMAP_WS_NCOL + REMAP_NSLOT
       !! Slots of the column-remap workspace (`ocean_vcoord_remap_ws_size`).
-   integer, parameter, public :: REMAP_NWORK_CAP = merge(65536, 1024, WS_LANES > 1)
+   integer, parameter :: REMAP_NWORK_CAP = merge(65536, 1024, WS_LANES > 1)
       !! Most workers of the column remap kernels (see `ocean_remap_nwork`).
       !! GPU: 65 536, about three resident waves of a 254-register kernel on a
       !! V100, so an even split loses little to the last wave; the workspace

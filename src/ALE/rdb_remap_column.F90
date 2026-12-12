@@ -68,7 +68,7 @@ module rdb_remap_column
    integer, parameter, public :: REMAP_NSLOT = 17
       !! Workspace slots `remap_column_l` needs (PQM's; every other method
       !! uses a prefix of them), each `nz + 1` long.
-   integer, parameter, public :: REMAP_CLOSE_NSLOT = 2
+   integer, parameter :: REMAP_CLOSE_NSLOT = 2
       !! Workspace slots `remap_close_column_l` needs, each `nz + 1` long.
    integer, parameter :: PCM_NSLOT = 2
       !! Slots of the plain-column PCM wrapper: z_old, z_new.
