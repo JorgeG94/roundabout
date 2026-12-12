@@ -356,7 +356,6 @@ if(RDB_ENABLE_NETCDF)
     APPEND
     IO_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_io_netcdf.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_banner.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_bathymetry.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_diag_netcdf.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/io/rdb_ocean_restart_io.F90)
@@ -373,8 +372,10 @@ endif()
 # (declared above in CORE_SOURCES) plus rdb_ocean_halo/rdb_ocean_boundary_data/
 # rdb_ocean_periodic/rdb_ocean_fold_apply/rdb_ocean_dyn (KERNEL_SOURCES/
 # COMM_SOURCES, declared above too). CICE-port ice step hooks bound to the
-# engine's state (D11.4): used by the engine.
+# engine's state (D11.4): used by the engine. The startup banner (pic only, no
+# NetCDF) is printed by the console, so it is compiled with it.
 set(ENGINE_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_banner.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_cice_hooks.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/rdb_ocean_engine.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/rdb_ocean_console.F90)
