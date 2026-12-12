@@ -743,9 +743,12 @@ end do
   the warp-blocked workspace (`rdb_constants :: WS_LANES`; worked examples
   `rdb_ocean_kappa_shear`, the ALE remap kernels in `rdb_ocean_remap` and
   `rdb_ocean_redi`): `nwork` persistent workers, one device array
-  `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES)` mapped in `enter_data`, helper
-  dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and read
-  `x(1, k)`. When a kernel keeps many column arrays live at once, put the
+  `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES + 1)` mapped in `enter_data`,
+  helper dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and
+  read `x(1, k)`. Keep the spare last block: a helper's dummy spans
+  `WS_LANES*(nz + 1)` elements from `ws(lane, ...)`, so lane `lane` of the
+  last used block reaches `lane - 1` elements past it (reading past the
+  array is silent on the GPU). When a kernel keeps many column arrays live at once, put the
   slot INSIDE the layer index instead, `ws(WS_LANES, nslot, nz + 1, nblk)`
   read through `x(WS_LANES*nslot, nz + 1)` (`rdb_ocean_redi`): every slot of
   a lane is then one base plus a compile-time offset. With the slot outside,
