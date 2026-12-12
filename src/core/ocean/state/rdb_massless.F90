@@ -22,11 +22,13 @@ module rdb_massless
    !! column kernel; these run once per merged column per compute (thermo cadence), so the call
    !! cost is acceptable.
    !!
-   !! ARRAY LAYOUT: every column array is a `x(ld, nz)` (layer) or `x(ld, nz + 1)` (interface)
-   !! dummy read as `x(1, k)`, so a caller passes either a plain 1-D column (`ld = 1`) or one lane
-   !! of a warp-blocked workspace (`ld = WS_LANES`, actual `ws(lane, 1, slot, blk)`, see
-   !! `rdb_constants :: WS_LANES`).  Nothing is sized at compile time, and the one scratch array
-   !! the merge needs (`hc_acc`) is the caller's.
+   !! ARRAY LAYOUT: every real column array is a `x(ld, nz)` (layer) or `x(ld, nz + 1)`
+   !! (interface) dummy read as `x(1, k)`, and the integer map is `kc(ldk, nz + 1)`, so a caller
+   !! passes either a plain 1-D column (`ld = ldk = 1`) or one lane of a warp-blocked workspace
+   !! (see `rdb_constants :: WS_LANES`): `ld` is the distance between one column's levels in the
+   !! real workspace (`WS_LANES*nslot` when the slot sits inside the level index, as in
+   !! kappa-shear) and `ldk` the same distance in the caller's integer workspace.  Nothing is
+   !! sized at compile time, and the one scratch array the merge needs (`hc_acc`) is the caller's.
    use rdb_constants, only: wp, H_DIV_EPS
    implicit none
    private
@@ -37,7 +39,7 @@ module rdb_massless
 
 contains
 
-   pure subroutine massless_build_maps(ld, h, nz, h_min, nzc, hc, kc, kf)
+   pure subroutine massless_build_maps(ld, ldk, h, nz, h_min, nzc, hc, kc, kf)
       !! Build the merged massive-layer grid and the maps `kc`, `kf`.
       !! `kc(k)` (k=1..nz) = merged-layer index original layer `k` folds into;
       !! `kc(nz+1) = nzc+1` is the bed sentinel. `kf(K)` = fractional position
@@ -49,6 +51,8 @@ contains
       !$acc routine seq
       integer, intent(in) :: ld
          !! Leading dimension (lane stride) of every column array.
+      integer, intent(in) :: ldk
+         !! Leading dimension (lane stride) of the integer map `kc`.
       integer, intent(in) :: nz
       real(wp), intent(in) :: h(ld, nz)
          !! Local surface-down layer thicknesses (m), >= 0.
@@ -58,7 +62,7 @@ contains
          !! Number of merged massive layers (<= nz).
       real(wp), intent(out) :: hc(ld, nz)
          !! Merged thicknesses (m), valid 1..nzc.
-      integer, intent(out) :: kc(ld, nz + 1)
+      integer, intent(out) :: kc(ldk, nz + 1)
          !! Layer/interface -> merged index, valid 1..nz+1 (sentinel at nz+1).
       real(wp), intent(out) :: kf(ld, nz + 1)
          !! Fractional interface weight, valid 1..nz+1.
@@ -98,7 +102,7 @@ contains
       kf(1, nz + 1) = 0.0_wp
    end subroutine massless_build_maps
 
-   pure subroutine massless_merge_fields(ld, h, kc, nz, nzc, &
+   pure subroutine massless_merge_fields(ld, ldk, h, kc, nz, nzc, &
                                          u, v, t, s, uc, vc, tc, sc, hc_acc)
       !! Thickness-weighted merged means for u, v, T, S — the solver receives
       !! MEANS, not integrals, and must not re-divide. Accumulation runs in the
@@ -107,9 +111,11 @@ contains
       !$acc routine seq
       integer, intent(in) :: ld
          !! Leading dimension (lane stride) of every column array.
+      integer, intent(in) :: ldk
+         !! Leading dimension (lane stride) of the integer map `kc`.
       integer, intent(in) :: nz, nzc
       real(wp), intent(in) :: h(ld, nz)
-      integer, intent(in) :: kc(ld, nz + 1)
+      integer, intent(in) :: kc(ldk, nz + 1)
       real(wp), intent(in) :: u(ld, nz), v(ld, nz), t(ld, nz), s(ld, nz)
       real(wp), intent(out) :: uc(ld, nz), vc(ld, nz), tc(ld, nz), sc(ld, nz)
       real(wp), intent(out) :: hc_acc(ld, nz)
@@ -147,7 +153,7 @@ contains
       end do
    end subroutine massless_merge_fields
 
-   pure subroutine massless_interp_back(ld, qc, kc, kf, nz, q)
+   pure subroutine massless_interp_back(ld, ldk, qc, kc, kf, nz, q)
       !! Inverse map: interpolate an interface quantity `qc(1:nzc+1)` on the
       !! merged grid back to the original `nz+1` interfaces. `kf==0` takes a
       !! pure lookup; interior interfaces take the linear blend between merged
@@ -156,10 +162,12 @@ contains
       !$acc routine seq
       integer, intent(in) :: ld
          !! Leading dimension (lane stride) of every column array.
+      integer, intent(in) :: ldk
+         !! Leading dimension (lane stride) of the integer map `kc`.
       integer, intent(in) :: nz
       real(wp), intent(in) :: qc(ld, nz + 1)
          !! Interface quantity on the merged grid (valid 1..nzc+1).
-      integer, intent(in) :: kc(ld, nz + 1)
+      integer, intent(in) :: kc(ldk, nz + 1)
       real(wp), intent(in) :: kf(ld, nz + 1)
       real(wp), intent(out) :: q(ld, nz + 1)
          !! Interface quantity on the original grid (filled 1..nz+1).
