@@ -37,10 +37,17 @@ jobs:
             version: "0.66.0"
             lfortran_passing: true
             testing: "OFF" # test drivers ICE on LFortran (see portability.yml)
+            # netcdf-fortran's F77 layer calls external functions without an
+            # explicit interface (run 2: "function interface must be specified
+            # explicitly; you can enable implicit interfaces with
+            # `--implicit-interface`" in netcdf4.F90), and passes array
+            # elements to array dummies.
+            ncf_fflags: "--implicit-interface --legacy-array-sections"
           - compiler: flang-new
             version: "22.1.8"
             lfortran_passing: false
             testing: "ON"
+            ncf_fflags: ""
 
     steps:
       - name: Checkout
@@ -100,7 +107,8 @@ jobs:
             --prefix "$HOME/netcdff" \
             --work-dir "$RUNNER_TEMP/ncf-work" \
             --keep-build \
-            --jobs 2
+            --jobs 2 \
+            ${{ matrix.ncf_fflags && format('--fflags "{0}"', matrix.ncf_fflags) || '' }}
           echo "RDB_NETCDFF=$HOME/netcdff" >> "$GITHUB_ENV"
           ls -l "$HOME/netcdff/include" "$HOME/netcdff/lib"
 
