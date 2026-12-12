@@ -1,6 +1,9 @@
 """Unit tests for the ACC->OpenMP translator's loop-clause handling.
 
-Run with: pytest tools/test_acc_to_omp.py
+Run with: python3 -m unittest tools/test_acc_to_omp.py   (standard library;
+the pre-commit hook), or pytest tools/test_acc_to_omp.py.  The tests are plain
+`test_*` functions; `load_tests` at the bottom hands them to unittest, giving a
+`tmp_path` argument a fresh temporary directory as pytest's fixture does.
 
 Focus: OpenACC-only loop-mapping clauses (gang/vector/worker/num_gangs/
 vector_length/...) must be dropped from the converted loop directive — they are
@@ -11,7 +14,14 @@ vector`).
 """
 import importlib.util
 import pathlib
+import sys
 from collections import Counter
+
+# acc_to_omp.py imports its siblings (_parallel, _progress) by bare name.
+# pytest puts this directory on sys.path; `python3 -m unittest` does not.
+_TOOLS = str(pathlib.Path(__file__).resolve().parent)
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
 
 _SPEC = importlib.util.spec_from_file_location(
     "acc_to_omp", pathlib.Path(__file__).parent / "acc_to_omp.py")
@@ -453,3 +463,29 @@ def test_inc_translated_and_depured_in_place(tmp_path):
     assert "   subroutine inc_helper(n, ws)\n" in out
     assert "dropped pure: calls a procedure that does" in out
     assert "   pure real function inc_leaf(x)\n" in out
+
+
+# --- standard-library runner -----------------------------------------------
+# `python3 -m unittest` collects through this hook (pytest ignores it), so the
+# suite runs where pytest is not installed, as the pre-commit hook does.
+
+def load_tests(loader, standard_tests, pattern):
+    import inspect
+    import tempfile
+    import unittest
+
+    def case(fn):
+        def run():
+            if "tmp_path" in inspect.signature(fn).parameters:
+                with tempfile.TemporaryDirectory() as d:
+                    fn(pathlib.Path(d))
+            else:
+                fn()
+        run.__name__ = run.__qualname__ = fn.__name__
+        return unittest.FunctionTestCase(run, description=fn.__name__)
+
+    suite = unittest.TestSuite()
+    for name, obj in sorted(globals().items()):
+        if name.startswith("test_") and inspect.isfunction(obj):
+            suite.addTest(case(obj))
+    return suite
