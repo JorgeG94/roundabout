@@ -795,6 +795,18 @@ end do
   not make a kernel faster. The LFortran build pins a module-local copy of an
   imported dummy-bound parameter under `#ifdef LFORTRAN_PASSING`; a new
   importer needs one too.
+  When the per-column cost varies a lot (an iterative solve), the striding
+  `do slot = w, ncol, nwork` leaves lanes idle while the slowest lane of the
+  warp finishes; `rdb_ocean_kappa_shear` instead has a worker take its next
+  column from a device counter (`!$acc atomic capture`), on the nvfortran GPU
+  build only (`#ifdef __NVCOMPILER_OPENACC_GPU`; elsewhere `slot = w +
+  (itc - 1)*nwork`): 16 % off the kernel, 27 % on the heaviest-shear day,
+  bit-identical. Copy its shape exactly -- one increment-then-read capture at
+  the TOP of a bounded `do itc = 1, ncol` (`do while` hangs), exit on `slot >
+  ncol`. nvfortran 26.9 at `-O1` and up compiles a second capture before the
+  loop, or the read-then-increment form, into a loop that re-reads the first
+  column every iteration, and its `-acc=multicore` backend drops columns; the
+  one-worker `kshear_nwork_invariance` case catches both.
 
 - **Cross-iteration read/write of the same array (Jacobi vs Gauss–Seidel).**
   A `do concurrent` that reads a neighbour's element and writes its own element

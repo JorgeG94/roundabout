@@ -304,8 +304,9 @@ module rdb_ocean_kappa_shear
 
       ! ---- Column workspace (allocated by `init`) ----
       integer :: nwork = 0
-         !! Persistent workers the column kernels run; worker `w` solves
-         !! columns `w, w + nwork, ...`.  0 before `init`, which sizes it
+         !! Persistent workers the column kernels run; a worker takes its next
+         !! column from a shared counter on OpenACC builds, else columns
+         !! `w, w + nwork, ...`.  0 before `init`, which sizes it
          !! (and the workspace) by `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
          !! (the answer does not depend on it -- `kshear_nwork_invariance`),
          !! never raised past the allocation.
@@ -356,7 +357,7 @@ contains
 
       ! Column workspace.  Sized for the larger of the two column sets
       ! (centres nx*ny; corners (nx-1)*(ny-1)), capped by the worker
-      ! count -- the kernels stride the rest of the columns over it.
+      ! count -- the workers share out the rest of the columns.
       ! One spare trailing block: a helper receives `ws(lane, slot, 1, blk)`
       ! as an explicit-shape `(KS_LD, nz + 1)` (or whole-view) dummy, and
       ! sequence association needs that many elements (one block) after the
@@ -582,6 +583,7 @@ contains
          call kappa_shear_vertex_kernel(this, grid%nx_total, grid%ny_total, &
                                         ms%nz_ml, dt, nzw, &
                                         nblk, col_pool, col_ipool, &
+                                        col_ipool(ks_ws_int(this)), &
                                         ms%h_layer, ms%u_face_x_layer, &
                                         ms%v_face_y_layer, &
                                         ms%tracers(ms%idx_temperature)%c, &
@@ -598,14 +600,15 @@ contains
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
                                         nzw, nblk, &
-                                        col_pool, col_ipool)
+                                        col_pool, col_ipool, col_ipool(ks_ws_int(this)))
       end if
    end subroutine kappa_shear_compute
 
    pure subroutine kappa_shear_column_kernel(grid, this, ms, hT, hS, dt, &
-                                             nzw, nblk, ws, iws)
+                                             nzw, nblk, ws, iws, ctr)
       !! Per-column JHL08 solve.  One `do concurrent` over the
-      !! `this%nwork` persistent workers; worker `w` solves columns
+      !! `this%nwork` persistent workers; a worker takes its next column
+      !! from the shared counter `ctr` on OpenACC builds, else columns
       !! `w, w + nwork, ...` (column `c` is cell `(mod(c-1,nx)+1,
       !! (c-1)/nx+1)`), each serially in surface-down order, with its
       !! per-column arrays in its lane of the warp-blocked workspace
@@ -643,9 +646,11 @@ contains
          !! attached to the kernel's implicit copy of `this`).
       integer, intent(inout) :: iws(KS_WL, nzw, nblk)
          !! The integer workspace (`col_ipool`), passed flat (same reason).
+      integer, intent(inout) :: ctr(1)
+         !! The column-scheduling counter: the integer pool's element after `iws`.
 
       integer :: i, j, k, kg, nx, ny, nz, nzc, nwork, ncol
-      integer :: w, slot, lane, blk
+      integer :: w, slot, lane, blk, itc
       real(wp) :: f2_val, hk
       logical :: merge_on, do_merge
 
@@ -664,13 +669,38 @@ contains
       ! association) fault.  `present`, not `create`: the kernel is `pure`,
       ! and the OpenMP translation drops `present` but turns `create` into
       ! a `target data` region, which a pure procedure may not hold.
-      !$acc data present(ws, iws)
+      !$acc data present(ws, iws, ctr)
+      ! Column scheduling.  On the nvfortran OpenACC GPU build a worker takes its next column
+      ! from the shared counter `ctr` each time it finishes one, so a lane whose columns converge
+      ! early keeps working instead of idling until the slowest lane of its warp is done (the
+      ! per-column cost varies several-fold with the shear: outer substeps and Picard
+      ! iterations).  Every other build takes columns `w, w + nwork, ...`: gfortran, ifx and
+      ! Flang have no atomic inside `do concurrent` here, and nvfortran's `-acc=multicore`
+      ! backend loses columns with it.  The answer is the same either way: a column's solve
+      ! reads nothing but its own gather and the lane's workspace, which it writes before
+      ! reading (the poison and nwork-invariance tests check both).
+      ! The shape is load-bearing on nvfortran 26.9 (-O1 and up): ONE increment-then-read
+      ! capture at the top of each iteration.  A second capture before the loop, or the
+      ! read-then-increment form, compiles into a loop that re-reads the worker's first column
+      ! on every iteration -- `kshear_nwork_invariance` (one worker, all columns) fails then.
+      do concurrent(w=1:1)
+         ctr(w) = 0
+      end do
       do concurrent(w=1:nwork) &
-         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge)
+         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
-         do slot = w, ncol, nwork
+         do itc = 1, ncol
+#ifdef __NVCOMPILER_OPENACC_GPU
+            !$acc atomic capture
+            ctr(1) = ctr(1) + 1
+            slot = ctr(1)
+            !$acc end atomic
+#else
+            slot = w + (itc - 1)*nwork
+#endif
+            if (slot > ncol) exit
             i = mod(slot - 1, nx) + 1
             j = (slot - 1)/nx + 1
 
@@ -896,7 +926,7 @@ contains
    end subroutine ks_gather_corner
 
    pure subroutine kappa_shear_vertex_kernel(this, nx, ny, nz, dt, nzw, nblk, &
-                                             ws, iws, h_layer, &
+                                             ws, iws, ctr, h_layer, &
                                              u_face, v_face, hT, hS, &
                                              wet_t, wet_u, wet_v)
       !! Per-CORNER JHL08 solve (MOM6 vertex form, Pass B) over the interior corners [2,nx]x[2,ny],
@@ -922,6 +952,8 @@ contains
          !! attached to the kernel's implicit copy of `this`).
       integer, intent(inout) :: iws(KS_WL, nzw, nblk)
          !! The integer workspace (`col_ipool`), passed flat (same reason).
+      integer, intent(inout) :: ctr(1)
+         !! The column-scheduling counter: the integer pool's element after `iws`.
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: u_face(nx + 1, ny, nz)
       real(wp), intent(in) :: v_face(nx, ny + 1, nz)
@@ -932,7 +964,7 @@ contains
       real(wp), intent(in) :: wet_v(nx, ny + 1)
 
       integer :: ic, jc, k, kg, nzc, nwork, ncol
-      integer :: w, slot, lane, blk
+      integer :: w, slot, lane, blk, itc
       real(wp) :: f2_val
       logical :: merge_on, do_merge, col_ok
 
@@ -942,13 +974,38 @@ contains
       if (nz + 1 > nzw) error stop "kappa_shear_vertex_kernel: workspace has fewer layers than nz"
       if (nwork < 1 .or. nwork > KS_WL*(nblk - 1)) error stop "kappa_shear_vertex_kernel: nwork out of range"
 
-      !$acc data present(ws, iws)
+      !$acc data present(ws, iws, ctr)
+      ! Column scheduling.  On the nvfortran OpenACC GPU build a worker takes its next column
+      ! from the shared counter `ctr` each time it finishes one, so a lane whose columns converge
+      ! early keeps working instead of idling until the slowest lane of its warp is done (the
+      ! per-column cost varies several-fold with the shear: outer substeps and Picard
+      ! iterations).  Every other build takes columns `w, w + nwork, ...`: gfortran, ifx and
+      ! Flang have no atomic inside `do concurrent` here, and nvfortran's `-acc=multicore`
+      ! backend loses columns with it.  The answer is the same either way: a column's solve
+      ! reads nothing but its own gather and the lane's workspace, which it writes before
+      ! reading (the poison and nwork-invariance tests check both).
+      ! The shape is load-bearing on nvfortran 26.9 (-O1 and up): ONE increment-then-read
+      ! capture at the top of each iteration.  A second capture before the loop, or the
+      ! read-then-increment form, compiles into a loop that re-reads the worker's first column
+      ! on every iteration -- `kshear_nwork_invariance` (one worker, all columns) fails then.
+      do concurrent(w=1:1)
+         ctr(w) = 0
+      end do
       do concurrent(w=1:nwork) &
-         local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok)
+         local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok, itc)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
-         do slot = w, ncol, nwork
+         do itc = 1, ncol
+#ifdef __NVCOMPILER_OPENACC_GPU
+            !$acc atomic capture
+            ctr(1) = ctr(1) + 1
+            slot = ctr(1)
+            !$acc end atomic
+#else
+            slot = w + (itc - 1)*nwork
+#endif
+            if (slot > ncol) exit
             ic = mod(slot - 1, nx - 1) + 2
             jc = (slot - 1)/(nx - 1) + 2
 
@@ -2152,10 +2209,11 @@ contains
    end function ks_ws_real
 
    pure function ks_ws_int(this) result(n)
-      !! Integer elements of the workspace twin `(KS_WL, ws_nzw, ws_nblk)`.
+      !! Integer elements of the workspace twin `(KS_WL, ws_nzw, ws_nblk)` plus the
+      !! column-scheduling counter, which is the last of them.
       type(ocean_kappa_shear_t), intent(in) :: this
       integer(int64) :: n
-      n = int(KS_WL, int64)*this%ws_nzw*this%ws_nblk
+      n = int(KS_WL, int64)*this%ws_nzw*this%ws_nblk + 1
    end function ks_ws_int
 
    pure function ocean_kappa_shear_bytes(this) result(nbytes)
