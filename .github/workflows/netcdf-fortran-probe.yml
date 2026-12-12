@@ -7,7 +7,8 @@
 #
 # Each leg uses the same conda compiler setup as the `conda-compilers` job in
 # portability.yml (on beta):
-#   1. netcdf-c from apt (C, so any build serves every Fortran compiler);
+#   1. netcdf-c from conda-forge in a separate env (C, so any build serves
+#      every Fortran compiler);
 #   2. netcdf-fortran built with THIS compiler (tools/build_netcdf_fortran.sh,
 #      which also compiles, links and runs a write/read smoke test);
 #   3. if 2 passes: Roundabout configured with NetCDF ON and built (and, on
@@ -73,12 +74,21 @@ jobs:
           echo "CC=${CC:-unset} -> $(command -v "${CC:-cc}" || true)"
           cmake --version | head -1
 
-      - name: Install netcdf-c (apt)
+      # netcdf-c from conda-forge, in its OWN environment: installing it into
+      # the compiler's env would put it in the same solve and could downgrade
+      # LFortran. (The first probe run used apt's libnetcdf-dev, which the conda
+      # toolchain cannot see: apt installs it under /usr/lib/x86_64-linux-gnu,
+      # and CMake searches that multiarch dir only when the C compiler reports
+      # the architecture, which conda's clang does not -- netcdf-fortran's
+      # configure stopped at "libnetcdf not found".)
+      - name: Install netcdf-c (conda-forge, separate env)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libnetcdf-dev
-          nc-config --version
-          nc-config --has-nc4
+          NCENV="$RUNNER_TEMP/ncenv"
+          conda create -y -q -p "$NCENV" -c conda-forge --override-channels libnetcdf
+          echo "NCENV=$NCENV" >> "$GITHUB_ENV"
+          "$NCENV/bin/nc-config" --version
+          "$NCENV/bin/nc-config" --has-nc4
+          ls "$NCENV/lib" | grep -E '^libnetcdf' || true
 
       - name: Build netcdf-fortran with ${{ matrix.compiler }}
         id: ncf
@@ -86,7 +96,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ncf-work"
           tools/build_netcdf_fortran.sh \
             --fc "$RDB_FC" \
-            --netcdf-c /usr \
+            --netcdf-c "$NCENV" \
             --prefix "$HOME/netcdff" \
             --work-dir "$RUNNER_TEMP/ncf-work" \
             --keep-build \
@@ -102,7 +112,7 @@ jobs:
           cmake -B build -S . \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_Fortran_COMPILER="$RDB_FC" \
-            -DCMAKE_PREFIX_PATH="$RDB_NETCDFF;/usr" \
+            -DCMAKE_PREFIX_PATH="$RDB_NETCDFF;$NCENV" \
             -DRDB_ENABLE_NETCDF=ON \
             -DRDB_ENABLE_MPI=OFF \
             -DRDB_ENABLE_GPU=OFF \
