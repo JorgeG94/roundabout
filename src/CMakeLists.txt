@@ -41,6 +41,7 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_tracer.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_scratch_3d.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_mem_report.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/framework/rdb_column_pool.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_barotropic_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_barotropic_workstate.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_multilayer_state.F90

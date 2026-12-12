@@ -33,6 +33,8 @@ module rdb_ocean_diag_fills
    use rdb_remap_column, only: remap_column_l, REMAP_NSLOT
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
    use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
@@ -100,10 +102,10 @@ module rdb_ocean_diag_fills
        !! (`set_diag_remap_flat`; test hook, no input knob).
 
    ! Column workspace of the per-column diagnostic remaps (`remap_layer_to_vcoord_impl`,
-   ! `remap_layer_to_density_impl`): `diag_col_ws(WS_LANES, n+2, DC_NSLOT, nblk)`, slot OUTSIDE
-   ! the level index (the layout `remap_column_l` takes its scratch in).  Worker `w` owns lane
-   ! `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`.  Lazily sized by
-   ! `diag_col_workspace_ensure`, released with the flat scratch below.
+   ! `remap_layer_to_density_impl`): a `(WS_LANES, n+2, DC_NSLOT, nblk)` region of the shared
+   ! column pool (`rdb_column_pool`), slot OUTSIDE the level index (the layout
+   ! `remap_column_l` takes its scratch in).  Worker `w` owns lane `mod(w-1, WS_LANES)+1` of
+   ! block `(w-1)/WS_LANES+1`.  Sized by `diag_col_workspace_ensure` before every launch.
    integer, parameter :: C_DZO = 1, C_DZN = 2, C_QO = 3, C_QN = 4
       !! Source / target thickness and value columns.
    integer, parameter :: C_RHOC = 5, C_ZIF = 6, C_RTGT = 7
@@ -115,7 +117,6 @@ module rdb_ocean_diag_fills
    integer, parameter :: DC_NWORK_CAP = merge(8192, 1024, WS_LANES > 1)
       !! Most workers of a per-column diagnostic remap (cadence-bounded: a small cap keeps the
       !! workspace small).
-   real(wp), allocatable, save :: diag_col_ws(:, :, :, :)
    integer, save :: diag_col_nwork_override = 0
       !! `> 0`: the per-column remaps use exactly this many workers (test hook).
 
@@ -1473,42 +1474,29 @@ contains
    end subroutine diag_remap_workspace_ensure
 
    subroutine diag_remap_workspace_cleanup()
-      !! Release the flat remap's scratch and the per-column remaps' workspace (engine
-      !! teardown; idempotent).
-      if (allocated(diag_col_ws)) then
-         !$acc exit data delete(diag_col_ws)
-         deallocate (diag_col_ws)
-      end if
+      !! Release the flat remap's scratch (engine teardown; idempotent).
       if (.not. allocated(diag_remap_zo)) return
       !$acc exit data delete(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
       deallocate (diag_remap_zo, diag_remap_zn, diag_remap_dzn)
    end subroutine diag_remap_workspace_cleanup
 
-   subroutine diag_col_workspace_ensure(ncol, n, nwork)
-      !! Size + device-map `diag_col_ws` for work columns of `n` cells over `ncol` columns
-      !! (grow-only) and return the worker count of the per-column remaps.
+   subroutine diag_col_workspace_ensure(ncol, n, nwork, nlev, nblk)
+      !! Workspace extents of a per-column remap with work columns of `n` cells over `ncol`
+      !! columns, the shared pool made large enough for them, and the worker count.
       integer, intent(in) :: ncol, n
       integer, intent(out) :: nwork
-      integer :: nw_ws, nblk, nlev
+      integer, intent(out) :: nlev, nblk
+         !! Levels (`n + 2`) and blocks (one spare) of the `(WS_LANES, nlev, DC_NSLOT, nblk)`
+         !! region the kernel views `col_pool` as.
+      integer :: nw_ws
       nw_ws = min(DC_NWORK_CAP, ncol)
       nw_ws = ((nw_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
       nblk = nw_ws/WS_LANES + 1
       nlev = n + 2
-      if (allocated(diag_col_ws)) then
-         if (size(diag_col_ws, 2) < nlev .or. size(diag_col_ws, 4) < nblk) then
-            nlev = max(nlev, size(diag_col_ws, 2))
-            nblk = max(nblk, size(diag_col_ws, 4))
-            !$acc exit data delete(diag_col_ws)
-            deallocate (diag_col_ws)
-         end if
-      end if
-      if (.not. allocated(diag_col_ws)) then
-         allocate (diag_col_ws(WS_LANES, nlev, DC_NSLOT, nblk), source=0.0_wp)
-         !$acc enter data create(diag_col_ws)
-      end if
+      call column_pool_ensure(int(WS_LANES*DC_NSLOT, int64)*nlev*nblk)
       nwork = max(1, min(nw_ws, ws_balanced_nwork(ncol, DC_NWORK_CAP)))
       if (diag_col_nwork_override > 0) then
-         nwork = min(diag_col_nwork_override, (size(diag_col_ws, 4) - 1)*WS_LANES)
+         nwork = min(diag_col_nwork_override, (nblk - 1)*WS_LANES)
       end if
    end subroutine diag_col_workspace_ensure
 
@@ -1534,7 +1522,7 @@ contains
       real(wp), intent(in)    :: layer_buf(:, :, :)
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in)    :: is_extensive
-      integer :: nx, ny, nz, nz_out, n, nwork
+      integer :: nx, ny, nz, nz_out, n, nwork, nlev, nblk
       logical :: flat
       nx = size(layer_buf, 1)
       ny = size(layer_buf, 2)
@@ -1555,11 +1543,10 @@ contains
                                               DIAG_MISSING_VALUE, diag_remap_zo, &
                                               diag_remap_zn, diag_remap_dzn)
       else
-         call diag_col_workspace_ensure(nx*ny, n, nwork)
+         call diag_col_workspace_ensure(nx*ny, n, nwork, nlev, nblk)
          call remap_layer_to_vcoord_impl(coord_type, h_layer, levels, layer_buf, output_buf, &
                                          is_extensive, diag_remap_method, diag_mask_vanished, &
-                                         DIAG_MISSING_VALUE, nwork, size(diag_col_ws, 2), &
-                                         size(diag_col_ws, 4), diag_col_ws)
+                                         DIAG_MISSING_VALUE, nwork, nlev, nblk, col_pool)
       end if
    end subroutine remap_layer_to_vcoord
 
@@ -1849,7 +1836,7 @@ contains
        !! every target cell of the column.
       !!
       !! `nwork` workers walk the columns, each keeping its work columns in one lane of `ws`
-      !! (`diag_col_ws`; slot layout at the top of the module).
+      !! (a region of `rdb_column_pool :: col_pool`; slot layout at the top of the module).
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
       ! size() derives loop bounds from the actual buffer dimensions.
       integer, intent(in)    :: coord_type
@@ -1969,7 +1956,7 @@ contains
       real(wp), intent(in) :: layer_buf(:, :, :)
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in) :: is_extensive
-      integer :: it, is_, nwork
+      integer :: it, is_, nwork, nlev, nblk
       real(wp) :: pref
       select type (state => state_handle)
       class is (ocean_state_t)
@@ -1981,14 +1968,13 @@ contains
             return
          end if
          call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
-                                        max(size(layer_buf, 3), size(z_out)), nwork)
+                                        max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
          call remap_layer_to_density_impl(state%multilayer%h_layer, &
                                           state%multilayer%tracers(it)%c, &
                                           state%multilayer%tracers(is_)%c, &
                                           state%eos, pref, z_out, &
                                           layer_buf, output_buf, is_extensive, &
-                                          diag_remap_method, nwork, size(diag_col_ws, 2), &
-                                          size(diag_col_ws, 4), diag_col_ws)
+                                          diag_remap_method, nwork, nlev, nblk, col_pool)
       end select
    end subroutine remap_layer_to_density
 

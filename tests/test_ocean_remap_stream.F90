@@ -712,7 +712,6 @@ contains
       call grid%init(4, 4, 1, 1.0_wp, 1.0_wp)
       do nz = 1, 4
          call vc%init(grid, nz_ml=nz)
-         !$acc enter data create(vc%remap_ws)
          vc%remap_stream = .true.
          if (nz <= 2) then
             call check(error, remap_use_stream(vc, nz, REMAP_PPM, .false., .false.), .false., &
@@ -737,7 +736,6 @@ contains
                        "remap_kernel = reference must use the reference")
             if (allocated(error)) return
          end if
-         !$acc exit data delete(vc%remap_ws)
          call vc%destroy()
       end do
    end subroutine test_dispatch

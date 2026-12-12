@@ -336,6 +336,7 @@ set(RDB_TESTS
     "test_rdb_calendar|test_rdb_calendar|collect_rdb_calendar_tests|rdb_calendar|core"
     "test_regrid_latlon|test_regrid_latlon|collect_regrid_latlon_tests|regrid_latlon|ocean"
     "test_scratch_3d_device|test_scratch_3d_device|collect_scratch_3d_device_tests|scratch_3d_device|core"
+    "test_column_pool|test_column_pool|collect_column_pool_tests|column_pool|core"
     "test_remap|test_remap|collect_remap_tests|remap|core"
     "test_remap_pqm|test_remap_pqm|collect_remap_pqm_tests|remap_pqm|core"
     "test_remap_boundary_extrap|test_remap_boundary_extrap|collect_remap_boundary_extrap_tests|remap_boundary_extrap|core"

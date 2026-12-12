@@ -266,7 +266,6 @@ contains
       integer, intent(in) :: nz
       logical, intent(in) :: merge_on
       call ks%init(grid, nz_ml=nz)
-      !$acc enter data create(ks%ws, ks%iws)
       ks%enable = .true.
       ks%massless_merge = merge_on
       ks%eos%variant = EOS_VARIANT_LINEAR
@@ -367,8 +366,6 @@ contains
          call check(error, differ, &
                     "merge-on vs off must differ on a vanished column")
       end block checks
-      !$acc exit data delete(ks_on%ws, ks_on%iws)
-      !$acc exit data delete(ks_off%ws, ks_off%iws)
       call ks_on%destroy(); call ks_off%destroy()
       call ms_on%destroy(); call ms_off%destroy()
    end subroutine test_kshear_merge
@@ -411,8 +408,6 @@ contains
          call check(error, bitwise, &
                     "I1 end-to-end: merge on == off bitwise on a healthy column")
       end block checks
-      !$acc exit data delete(ks_on%ws, ks_on%iws)
-      !$acc exit data delete(ks_off%ws, ks_off%iws)
       call ks_on%destroy(); call ks_off%destroy()
       call ms_on%destroy(); call ms_off%destroy()
    end subroutine test_kshear_identity

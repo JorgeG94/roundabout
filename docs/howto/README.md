@@ -106,8 +106,9 @@ detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and the "Gotchas" section
   the device on entry/exit and bridges device inputs with implicit memcpys. Two
   sanctioned patterns: module-level allocatable + lazy `*_workspace_ensure` +
   `*_cleanup`, or a field on the slot mapped once in `enter_data`. Per-column
-  scratch goes in a warp-blocked workspace field (`rdb_constants :: WS_LANES`,
-  the `rdb_ocean_kappa_shear` pattern; follows the runtime nz) or a 3-D field the
+  scratch goes in a warp-blocked workspace on the shared `rdb_column_pool`
+  (`rdb_constants :: WS_LANES`, the `rdb_ocean_kappa_shear` pattern; follows the
+  runtime nz) or a 3-D field the
   kernel may overwrite, never a per-thread column array (a dummy-sized automatic
   array crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`; a fixed size caps nz).
 - **A loop-invariant `select case` goes *inside* one `do concurrent`, not split

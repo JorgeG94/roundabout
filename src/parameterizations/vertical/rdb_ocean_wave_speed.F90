@@ -35,6 +35,7 @@ module rdb_ocean_wave_speed
    use rdb_grid, only: hgrid_t
    use rdb_remap_column, only: remap_column_plm_l
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use, intrinsic :: iso_fortran_env, only: int64, real64
@@ -56,7 +57,8 @@ module rdb_ocean_wave_speed
 
    ! ---- Column workspace (slot inside the layer index; FORTRAN_STYLE.md) ----
    ! A worker keeps its column in one lane `wsl(1, slot, k)` of `ws(WS_LANES,
-   ! W_NSLOT, nz+1, nblk)`.  Slots whose lives do not overlap share storage:
+   ! W_NSLOT, nz+1, nblk)`, a region of the shared column pool
+   ! (`rdb_column_pool`).  Slots whose lives do not overlap share storage:
    ! the EBT diagonal reuses the merged densities (dead once Igu/Igl are
    ! built) and the raw target thicknesses reuse the Thomas pivots (dead once
    ! the inverse iteration is done).
@@ -158,10 +160,6 @@ module rdb_ocean_wave_speed
          !! Rd / dx (nondim) — the B2 resolution ratio.  `dx` here is
          !! `metrics%dxT` (metres), NOT `grid%dx` (degrees on
          !! spherical/supergrid/tripolar).
-      real(wp), allocatable :: ws(:, :, :, :)
-         !! Column workspace `(WS_LANES, W_NSLOT, nz+1, nwork/WS_LANES + 1)`,
-         !! sized and device-mapped by the first `wavespeed_compute` (one
-         !! spare block keeps the last lane's sequence association conforming).
       integer :: nwork_override = 0
          !! `> 0`: the column kernel uses exactly this many workers (test hook).
    contains
@@ -213,7 +211,6 @@ contains
       if (allocated(this%ebt_struct)) deallocate (this%ebt_struct)
       if (allocated(this%rd)) deallocate (this%rd)
       if (allocated(this%rd_over_dx)) deallocate (this%rd_over_dx)
-      if (allocated(this%ws)) deallocate (this%ws)
    end subroutine ocean_wave_speed_destroy
 
    subroutine ocean_wave_speed_enter_data(this)
@@ -247,9 +244,6 @@ contains
       if (allocated(this%rd_over_dx)) then
          !$acc enter data copyin(this%rd_over_dx)
       end if
-      if (allocated(this%ws)) then
-         !$acc enter data create(this%ws)
-      end if
    end subroutine ocean_wave_speed_enter_data_impl
 
    subroutine ocean_wave_speed_exit_data(this)
@@ -262,9 +256,6 @@ contains
 
    subroutine ocean_wave_speed_exit_data_impl(this)
       type(ocean_wave_speed_t), intent(inout) :: this
-      if (allocated(this%ws)) then
-         !$acc exit data delete(this%ws)
-      end if
       if (allocated(this%rd_over_dx)) then
          !$acc exit data delete(this%rd_over_dx)
       end if
@@ -768,17 +759,11 @@ contains
 
       nwork_ws = min(W_NWORK_CAP, nx*ny)
       nwork_ws = ((nwork_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
+      ! Column workspace: a `(WS_LANES, W_NSLOT, nz+1, nblk)` region of the shared pool
+      ! (`rdb_column_pool`); one spare block keeps the last lane's sequence association
+      ! conforming.
       nblk = nwork_ws/WS_LANES + 1
-      if (allocated(this%ws)) then
-         if (size(this%ws, 3) < nz + 1 .or. size(this%ws, 4) < nblk) then
-            !$acc exit data delete(this%ws)
-            deallocate (this%ws)
-         end if
-      end if
-      if (.not. allocated(this%ws)) then
-         allocate (this%ws(WS_LANES, W_NSLOT, nz + 1, nblk), source=0.0_wp)
-         !$acc enter data create(this%ws)
-      end if
+      call column_pool_ensure(int(WS_LANES*W_NSLOT, int64)*(nz + 1)*nblk)
       nwork = max(1, min(nwork_ws, ws_balanced_nwork(nx*ny, W_NWORK_CAP)))
       if (this%nwork_override > 0) nwork = min(this%nwork_override, nwork_ws)
 
@@ -787,7 +772,7 @@ contains
                                   this%f_centre, this%beta_centre, metrics%dxT, &
                                   this%cg1, this%rd, this%rd_over_dx, &
                                   this%cg1_ebt, nze, this%ebt_struct, nwork, &
-                                  size(this%ws, 3), size(this%ws, 4), this%ws)
+                                  nz + 1, nblk, col_pool)
    end subroutine wavespeed_compute
 
    pure subroutine wavespeed_compute_impl(nx, ny, nz, rho0, use_ebt, h_layer, &
@@ -871,8 +856,7 @@ contains
                + arr_bytes(this%cg1_ebt) &
                + arr_bytes(this%ebt_struct) &
                + arr_bytes(this%rd) &
-               + arr_bytes(this%rd_over_dx) &
-               + arr_bytes(this%ws)
+               + arr_bytes(this%rd_over_dx)
    end function ocean_wave_speed_bytes
 
 end module rdb_ocean_wave_speed

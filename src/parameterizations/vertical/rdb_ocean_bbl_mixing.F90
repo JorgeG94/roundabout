@@ -59,6 +59,7 @@ module rdb_ocean_bbl_mixing
    use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS, WS_LANES
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t
@@ -83,20 +84,16 @@ module rdb_ocean_bbl_mixing
    public :: bbl_column_sweep
    public :: bbl_mixing_merge_into_kt
    public :: bbl_column_sweep_l
-   public :: bbl_mixing_workspace_cleanup
    public :: bbl_mixing_set_nwork
 
    integer, parameter :: B_HR = 1, B_HL = 2, B_TR = 3, B_SR = 4, B_T = 5, B_S = 6, B_N2 = 7
-      !! Slots of a worker's lane of `bbl_ws`: the raw thickness, the `max(h, 0)` thickness the
+      !! Slots of a worker's lane of the column workspace: the raw thickness, the `max(h, 0)` thickness the
       !! sweep integrates, the stored T and S, their donor-substituted columns, and N^2.
    integer, parameter :: B_NSLOT = 7
    integer, parameter :: B_LD = WS_LANES*B_NSLOT
       !! Layer stride of a lane (slot-inside layout).
    integer, parameter :: B_NWORK_CAP = merge(16384, 1024, WS_LANES > 1)
       !! Most workers of the column kernel.
-   real(wp), allocatable, save :: bbl_ws(:, :, :, :)
-      !! Column workspace `(WS_LANES, B_NSLOT, nz+1, nblk)`, grown on demand and mapped on the
-      !! device (`bbl_mixing_workspace_ensure`); freed by `bbl_mixing_workspace_cleanup`.
    integer, save :: bbl_nwork_override = 0
       !! Test hook (`bbl_mixing_set_nwork`): > 0 fixes the worker count.
       !! Maximum number of layers a single column kernel can solve.
@@ -479,8 +476,9 @@ contains
                                       effic, max_decay, use_omega, omega2, &
                                       von_karman, kd_max, kd_int)
       !! Column kernel: gather, interface `N^2` (shared producer
-      !! `column_layer_n2_l`), sweep.  Sizes the module column workspace and
-      !! runs `bbl_mixing_column_kernel` on it (not `pure` for that).
+      !! `column_layer_n2_l`), sweep.  Sizes its region of the shared column
+      !! pool (`rdb_column_pool`) and runs `bbl_mixing_column_kernel` on it
+      !! (not `pure` for that).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h(nx, ny, nz)
       real(wp), intent(in) :: c_t(nx, ny, nz), c_s(nx, ny, nz)
@@ -500,25 +498,14 @@ contains
 
       nwork = bbl_nwork_override
       if (nwork < 1) nwork = ws_balanced_nwork(nx*ny, B_NWORK_CAP)
+      ! A `(WS_LANES, B_NSLOT, nz+1, nblk)` region of the shared pool (one spare block, so the
+      ! last lane's sequence association stays inside it).
       nblk = nwork/WS_LANES + 1
-      if (allocated(bbl_ws)) then
-         if (size(bbl_ws, 3) < nz + 1 .or. size(bbl_ws, 4) < nblk) call bbl_mixing_workspace_cleanup()
-      end if
-      if (.not. allocated(bbl_ws)) then
-         allocate (bbl_ws(WS_LANES, B_NSLOT, nz + 1, nblk), source=0.0_wp)
-         !$acc enter data create(bbl_ws)
-      end if
+      call column_pool_ensure(int(WS_LANES*B_NSLOT, int64)*(nz + 1)*nblk)
       call bbl_mixing_column_kernel(nx, ny, nz, h, c_t, c_s, wet, k_bot, eos, rho0, ustar_h, &
                                     ke_loss, f_abs, effic, max_decay, use_omega, omega2, &
-                                    von_karman, kd_max, kd_int, nwork, size(bbl_ws, 4), bbl_ws)
+                                    von_karman, kd_max, kd_int, nwork, nblk, col_pool)
    end subroutine bbl_mixing_compute_impl
-
-   subroutine bbl_mixing_workspace_cleanup()
-      !! Release the column workspace (engine exit-data path).
-      if (.not. allocated(bbl_ws)) return
-      !$acc exit data delete(bbl_ws)
-      deallocate (bbl_ws)
-   end subroutine bbl_mixing_workspace_cleanup
 
    subroutine bbl_mixing_set_nwork(nwork)
       !! Test hook: fix the column kernel's worker count (`<= 0` restores the default).
@@ -551,7 +538,7 @@ contains
       integer, intent(in) :: nwork, nblk
          !! Workers, and blocks of `ws`.
       real(wp), intent(inout) :: ws(WS_LANES, B_NSLOT, nz + 1, nblk)
-         !! Column workspace (`bbl_ws`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block
+         !! Column workspace (a region of `rdb_column_pool :: col_pool`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block
          !! `(w-1)/WS_LANES+1`.
 
       integer :: w, lane, blk, cell, i, j, k

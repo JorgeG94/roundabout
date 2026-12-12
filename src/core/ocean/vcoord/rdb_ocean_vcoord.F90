@@ -26,6 +26,7 @@ module rdb_ocean_vcoord
    use rdb_remap_column, only: REMAP_NSLOT
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    implicit none
 
 #ifdef LFORTRAN_PASSING
@@ -40,23 +41,24 @@ module rdb_ocean_vcoord
 
    public :: ocean_vcoord_t
    integer, parameter, public :: REMAP_WS_NCOL = 6
-      !! Column slots of `ocean_vcoord_t%remap_ws` ahead of the
+      !! Column slots of the column-remap workspace ahead of the
       !! `REMAP_NSLOT` scratch slots of `rdb_remap_column :: remap_column_l`;
       !! the layout is `rdb_ocean_remap`'s (its `S_*` slot parameters).
    integer, parameter, public :: REMAP_WS_NSLOT = REMAP_WS_NCOL + REMAP_NSLOT
-      !! Slots of `ocean_vcoord_t%remap_ws`.
+      !! Slots of the column-remap workspace (`ocean_vcoord_remap_ws_size`).
    integer, parameter, public :: REMAP_NWORK_CAP = merge(65536, 1024, WS_LANES > 1)
       !! Most workers of the column remap kernels (see `ocean_remap_nwork`).
       !! GPU: 65 536, about three resident waves of a 254-register kernel on a
       !! V100, so an even split loses little to the last wave; the workspace
       !! costs `REMAP_WS_NSLOT*(nz+1)*8` bytes a worker (0.6 GB at `nz = 50`).
       !! CPU: 1024, a few columns a core.
-   ! Slots of `remap_ws` the RHO / HYCOM target kernel uses (it runs before,
+   ! Slots of the column-remap workspace the RHO / HYCOM target kernel uses (it runs before,
    ! never during, the remap kernels that own the rest of the layout).
    ! `R_HNEW` reuses the inversion's left-edge slot, dead by then.
    integer, parameter :: R_HC = 1, R_RHOC = 2, R_RTGT = 3, R_ZNEW = 4, R_RL = 5, R_RR = 6
    integer, parameter :: R_EDGE = 7, R_ZOLD = 8, R_HNEW = R_RL
    public :: ocean_remap_nwork
+   public :: ocean_vcoord_remap_ws_size, ocean_vcoord_remap_ws_ensure
    public :: parse_ocean_vcoord_type
    public :: invert_density_targets_l
    public :: ocean_vcoord_z_fixed_target
@@ -278,12 +280,14 @@ module rdb_ocean_vcoord
          !! Workers of the column remap kernels (`rdb_ocean_remap`: target
          !! closure, reference tracer remap, face velocities), set at init by
          !! `ocean_remap_nwork`.  May be LOWERED afterwards
-         !! (tests), never raised above what `remap_ws` holds.
-      real(wp), allocatable :: remap_ws(:, :, :, :)
-         !! Warp-blocked column workspace of those kernels,
-         !! `(WS_LANES, nz+1, REMAP_WS_NSLOT, remap_nwork/WS_LANES + 1)`
-         !! (see `rdb_constants :: WS_LANES`): their per-column scratch, so it
-         !! follows the run's `nz`.
+         !! (tests), never raised above what the workspace holds.
+      integer :: remap_nzw = 0
+         !! Levels (`nz+1`) of the column workspace, fixed at init.
+      integer :: remap_nblk = 0
+         !! Blocks of the column workspace (`remap_nwork/WS_LANES + 1` at init).  The workspace
+         !! is the warp-blocked `(WS_LANES, remap_nzw, REMAP_WS_NSLOT, remap_nblk)` view (see
+         !! `rdb_constants :: WS_LANES`) of the shared column pool `rdb_column_pool :: col_pool`,
+         !! sized before every launch by `ocean_vcoord_remap_ws_ensure`.
 
       ! ---- Tuning knobs ----
       logical :: remap_stream = .true.
@@ -474,6 +478,21 @@ module rdb_ocean_vcoord
 
 contains
 
+   pure function ocean_vcoord_remap_ws_size(this) result(n)
+      !! Elements of the column-remap workspace
+      !! `(WS_LANES, remap_nzw, REMAP_WS_NSLOT, remap_nblk)`.
+      class(ocean_vcoord_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(WS_LANES*REMAP_WS_NSLOT, int64)*this%remap_nzw*this%remap_nblk
+   end function ocean_vcoord_remap_ws_size
+
+   subroutine ocean_vcoord_remap_ws_ensure(this)
+      !! Make the shared column pool hold the column-remap workspace (and map it).  Called
+      !! before every launch of a kernel that takes it; not `pure` (it may grow the pool).
+      class(ocean_vcoord_t), intent(in) :: this
+      call column_pool_ensure(ocean_vcoord_remap_ws_size(this))
+   end subroutine ocean_vcoord_remap_ws_ensure
+
    pure function ocean_remap_nwork(ncol) result(nwork)
       !! Workers of the column remap kernels for `ncol` columns: an even split
       !! under `REMAP_NWORK_CAP` (`rdb_array_utils :: ws_balanced_nwork`).
@@ -559,8 +578,9 @@ contains
       allocate (this%remap_q_6(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       ! Column-remap workspace, sized for the larger face set (nx+1 or ny+1 faces).
       this%remap_nwork = ocean_remap_nwork((grid%nx_total + 1)*(grid%ny_total + 1))
-      allocate (this%remap_ws(WS_LANES, nz_local + 1, REMAP_WS_NSLOT, &
-                              this%remap_nwork/WS_LANES + 1), source=0.0_wp)
+      this%remap_nzw = nz_local + 1
+      this%remap_nblk = this%remap_nwork/WS_LANES + 1
+      call column_pool_reserve(ocean_vcoord_remap_ws_size(this))
       this%is_init = .true.
    end subroutine ocean_vcoord_init
 
@@ -587,8 +607,9 @@ contains
       if (allocated(this%remap_q_l)) deallocate (this%remap_q_l)
       if (allocated(this%remap_q_r)) deallocate (this%remap_q_r)
       if (allocated(this%remap_q_6)) deallocate (this%remap_q_6)
-      if (allocated(this%remap_ws)) deallocate (this%remap_ws)
       this%remap_nwork = 0
+      this%remap_nzw = 0
+      this%remap_nblk = 0
       this%nx_total = 0
       this%ny_total = 0
       this%nz_ml = 0
@@ -615,7 +636,6 @@ contains
       !$acc enter data copyin(this%remap_conc_t, this%remap_conc_s)
       !$acc enter data copyin(this%remap_c_old)
       !$acc enter data copyin(this%remap_z_old, this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
-      !$acc enter data create(this%remap_ws)
    end subroutine ocean_vcoord_enter_data_impl
 
    subroutine ocean_vcoord_exit_data(this)
@@ -629,7 +649,6 @@ contains
    subroutine ocean_vcoord_exit_data_impl(this)
       type(ocean_vcoord_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%remap_ws)
       !$acc exit data delete(this%remap_z_old, this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
       !$acc exit data delete(this%remap_c_old)
       !$acc exit data delete(this%remap_conc_t, this%remap_conc_s)
@@ -1995,7 +2014,7 @@ contains
       end function bed_layer
    end function ocean_vcoord_count_bed_steps
 
-   pure subroutine ocean_vcoord_compute_target_h_rho(this, total_h, eta, T, S, eos, hybrid)
+   subroutine ocean_vcoord_compute_target_h_rho(this, total_h, eta, T, S, eos, hybrid)
       !! Thin polymorphic wrapper for the isopycnal (`VCOORD_RHO`) and
       !! hybrid z*/isopycnal (`VCOORD_HYCOM`) target-grid build.  Mirrors
       !! `ocean_vcoord_compute_target_h` (resolves the concrete type so
@@ -2026,11 +2045,11 @@ contains
       end select
    end subroutine ocean_vcoord_compute_target_h_rho
 
-   pure subroutine ocean_vcoord_compute_target_h_rho_impl(this, total_h, eta, T, S, eos, hybrid)
+   subroutine ocean_vcoord_compute_target_h_rho_impl(this, total_h, eta, T, S, eos, hybrid)
       !! Isopycnal regrid: place layer interfaces on the prescribed
       !! `rho_target(0:nz)` potential-density surfaces.  ONE
       !! `do concurrent` of persistent workers over the columns, each running
-      !! the full density-space inversion in its lane of `remap_ws` — no host
+      !! the full density-space inversion in its lane of the column-remap workspace — no host
       !! loop, no per-call allocate.
       !!
       !! Algorithm (clean-room from Bleck 2002 / White & Adcroft 2008;
@@ -2163,13 +2182,13 @@ contains
          floor_mode = HYCOM_FLOOR_SIGMA
          h_nominal = 0.0_wp
       end if
+      call ocean_vcoord_remap_ws_ensure(this)
       call ocean_vcoord_rho_target(this%nx_total, this%ny_total, this%nz_ml, &
                                    this%target_h, this%remap_h_old, total_h, eta, &
                                    T, S, this%dsig, this%z_fixed_dz, this%rho_target, eos, &
                                    this%rho_ref_pressure, this%zstar_h_min, &
                                    h_floor_eff, hybrid, floor_mode, h_nominal, &
-                                   this%remap_nwork, size(this%remap_ws, 2), &
-                                   size(this%remap_ws, 4), this%remap_ws)
+                                   this%remap_nwork, this%remap_nzw, this%remap_nblk, col_pool)
    end subroutine ocean_vcoord_compute_target_h_rho_impl
 
    pure subroutine ocean_vcoord_rho_target(nx, ny, nz, target_h, remap_h_old, &
@@ -2239,9 +2258,9 @@ contains
       integer, intent(in), value :: nwork
          !! Workers (`remap_nwork`).
       integer, intent(in), value :: nzw, nblk
-         !! Extents of `ws` (`size(remap_ws, 2)`, `size(remap_ws, 4)`).
+         !! Extents of `ws` (`remap_nzw`, `remap_nblk`).
       real(wp), intent(inout) :: ws(WS_LANES, nzw, REMAP_WS_NSLOT, nblk)
-         !! The column-remap workspace `remap_ws`; a worker keeps its column in
+         !! The column-remap workspace (`col_pool`); a worker keeps its column in
          !! lane `ws(lane, :, R_*, blk)`.
 
       integer :: w, lane, blk, cell, i, j
@@ -2335,7 +2354,7 @@ contains
       integer, intent(in), value :: nzw
          !! Levels of a workspace slot (`>= nz + 1`).
       real(wp), intent(inout) :: wsl(WS_LANES, nzw, REMAP_WS_NSLOT)
-         !! The worker's lane of `remap_ws` (`ws(lane, 1, 1, blk)`), indexed
+         !! The worker's lane of the workspace (`ws(lane, 1, 1, blk)`), indexed
          !! `(1, k, slot)`: the compacted column `R_HC` / `R_RHOC`, the interior
          !! targets `R_RTGT`, the interfaces `R_ZNEW`, the thicknesses `R_HNEW`
          !! and the inversion's scratch.
@@ -2746,8 +2765,7 @@ contains
                + arr_bytes(this%remap_z_new) &
                + arr_bytes(this%remap_q_l) &
                + arr_bytes(this%remap_q_r) &
-               + arr_bytes(this%remap_q_6) &
-               + arr_bytes(this%remap_ws)
+               + arr_bytes(this%remap_q_6)
    end function ocean_vcoord_bytes
 
 end module rdb_ocean_vcoord

@@ -115,6 +115,7 @@ module rdb_ocean_gm
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH, WS_LANES
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -234,11 +235,8 @@ module rdb_ocean_gm
          !! Interface heights `(nx,ny,nz+1)` (m, bed-up from `z = -D`, interface `k` below
          !! layer `k`), rebuilt from the current `h_layer` by each kernel that reads them.
       integer :: nwork = 0
-         !! Workers `ws` is sized for; a face kernel uses
+         !! Workers the column workspace is sized for; a face kernel uses
          !! `min(nwork, ws_balanced_nwork(its face count, GM_NWORK_CAP))`.
-      real(wp), allocatable :: ws(:, :, :, :)
-         !! `(WS_LANES, GM_NSLOT, nz+1, nwork/WS_LANES + 1)`; slot layout at the top of this
-         !! module.  One spare block keeps the last lane's sequence association conforming.
    contains
       procedure, non_overridable :: init => ocean_gm_init
       procedure, non_overridable :: destroy => ocean_gm_destroy
@@ -276,7 +274,10 @@ contains
       ! their faces evenly within it (`gm_kernel_nwork`).  No compile-time bound on `nz`.
       this%nwork = min(GM_NWORK_CAP, (nx + 1)*(ny + 1))
       this%nwork = ((this%nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
-      allocate (this%ws(WS_LANES, GM_NSLOT, nz + 1, this%nwork/WS_LANES + 1), source=0.0_wp)
+      ! The workspace itself is a `(WS_LANES, GM_NSLOT, nz+1, nwork/WS_LANES + 1)` region of the
+      ! shared column pool (`rdb_column_pool`; one spare block keeps the last lane's sequence
+      ! association conforming), sized before every launch.
+      call column_pool_reserve(gm_ws_size(nz, this%nwork))
       this%is_init = .true.
    end subroutine ocean_gm_init
 
@@ -289,7 +290,6 @@ contains
       if (allocated(this%vhD)) deallocate (this%vhD)
       if (allocated(this%gm_src)) deallocate (this%gm_src)
       if (allocated(this%e_int)) deallocate (this%e_int)
-      if (allocated(this%ws)) deallocate (this%ws)
       this%nwork = 0
       this%nx_total = 0
       this%ny_total = 0
@@ -311,7 +311,7 @@ contains
       if (.not. this%is_init) return
       !$acc enter data copyin(this%khth_u, this%khth_v)
       !$acc enter data copyin(this%uhD, this%vhD, this%gm_src)
-      !$acc enter data create(this%e_int, this%ws)
+      !$acc enter data create(this%e_int)
    end subroutine ocean_gm_enter_data_impl
 
    subroutine ocean_gm_exit_data(this)
@@ -325,7 +325,7 @@ contains
    subroutine ocean_gm_exit_data_impl(this)
       type(ocean_gm_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%e_int, this%ws)
+      !$acc exit data delete(this%e_int)
       !$acc exit data delete(this%uhD, this%vhD, this%gm_src)
       !$acc exit data delete(this%khth_u, this%khth_v)
    end subroutine ocean_gm_exit_data_impl
@@ -422,6 +422,7 @@ contains
          real(wp), intent(in) :: ebt(nx, ny, nz)
          real(wp), intent(in) :: cgd(nx, ny)
             !! `cg1` when FGNV is on, else an inert `(nx,ny)` stand-in.
+         call column_pool_ensure(gm_ws_size(nz, this%nwork))
          ! Explicit-shape flat-impl: pass the top-level allocatables so NVHPC does not
          ! descriptor-walk per launch.  Without the external VarMix base, `this%khth_u/khth_v` is a
          ! placeholder for the `khth_ext_*` dummy, gated off with `use_ext`.
@@ -446,7 +447,7 @@ contains
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
                                     use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                    this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
+                                    this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
             else
                call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                     this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -460,7 +461,7 @@ contains
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
                                     use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                    this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
+                                    this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
             end if
          else if (use_ext) then
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
@@ -475,7 +476,7 @@ contains
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
                                  use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                 this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
+                                 this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
          else
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                  this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -489,7 +490,7 @@ contains
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
                                  use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                 this%e_int, this%nwork, size(this%ws, 3), size(this%ws, 4), this%ws)
+                                 this%e_int, this%nwork, nz + 1, this%nwork/WS_LANES + 1, col_pool)
          end if
       end subroutine gm_dispatch
    end subroutine gm_compute_transports
@@ -1409,6 +1410,13 @@ contains
       if (use_open) open = op_ka > 0.0_wp .and. op_kb > 0.0_wp
    end function gm_work_open
 
+   pure function gm_ws_size(nz, nwork) result(n)
+      !! Elements of the `(WS_LANES, GM_NSLOT, nz+1, nwork/WS_LANES + 1)` column workspace.
+      integer, intent(in) :: nz, nwork
+      integer(int64) :: n
+      n = int(WS_LANES*GM_NSLOT, int64)*(nz + 1)*(nwork/WS_LANES + 1)
+   end function gm_ws_size
+
    pure function ocean_gm_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the GM slot
       !! (0 when unallocated). One arr_bytes term per array — add a
@@ -1420,8 +1428,7 @@ contains
                + arr_bytes(this%uhD) &
                + arr_bytes(this%vhD) &
                + arr_bytes(this%gm_src) &
-               + arr_bytes(this%e_int) &
-               + arr_bytes(this%ws)
+               + arr_bytes(this%e_int)
    end function ocean_gm_bytes
 
 #include "rdb_vanished_layer.inc"

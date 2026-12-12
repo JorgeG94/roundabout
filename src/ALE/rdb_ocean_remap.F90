@@ -35,7 +35,9 @@ module rdb_ocean_remap
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
-                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT
+                               VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT, &
+                               ocean_vcoord_remap_ws_ensure
+   use rdb_column_pool, only: col_pool
    use rdb_eos, only: eos_t
    implicit none
    private
@@ -81,12 +83,12 @@ module rdb_ocean_remap
       !! pure `remap_column_l` this module gets from `rdb_remap_column_core.inc`.  Keep in sync (=17).
 #else
    integer, parameter :: RM_WL = WS_LANES
-      !! Lane width of `ocean_vcoord_t%remap_ws` (`rdb_constants :: WS_LANES`).
+      !! Lane width of the column-remap workspace (`rdb_constants :: WS_LANES`).
    integer, parameter :: RM_NSLOT = REMAP_WS_NSLOT
-      !! Slots of `ocean_vcoord_t%remap_ws`.
+      !! Slots of the column-remap workspace.
 #endif
 
-   ! Slot layout of the column-remap workspace `ocean_vcoord_t%remap_ws`,
+   ! Slot layout of the column-remap workspace (a view of the shared `rdb_column_pool`),
    ! `ws(RM_WL, nz+1, RM_NSLOT, nblk)`: worker `w` owns lane `mod(w-1, RM_WL)+1`
    ! of block `(w-1)/RM_WL+1` and walks the columns `w, w+nwork, ...`.  Every
    ! per-column array of the remap kernels lives in a slot instead of a
@@ -113,7 +115,7 @@ module rdb_ocean_remap
 
 contains
 
-   pure subroutine ocean_apply_ale_remap_centres(grid, vcoord, ms, bt_eta, bt_H_ref, method, eos, dt)
+   subroutine ocean_apply_ale_remap_centres(grid, vcoord, ms, bt_eta, bt_H_ref, method, eos, dt)
       !! Orchestrate the centre-cell pass of the ALE remap step (h_layer +
       !! tracers). Public only for the unit-test suite.
       !! Sequence: skip if EULERIAN_Z/LAGRANGIAN; snapshot column total + h_old;
@@ -211,8 +213,9 @@ contains
 
       ! --- 4c. Close each target column onto its source total (bit for bit) so
       ! the overlap sweep neither drops nor dilutes the top sliver.
+      call ocean_vcoord_remap_ws_ensure(vcoord)
       call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h, &
-                                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
+                                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
 
       ! --- 5. Remap every tracer ---
       use_stream = remap_use_stream(vcoord, nz, m, vcoord%remap_boundary_extrap, &
@@ -229,10 +232,11 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%heat_budget_remap)
                else
+                  call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
-                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, &
+                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool, &
                      budget=ms%heat_budget_remap)
                end if
             case (TRACER_BUDGET_SALT)
@@ -243,10 +247,11 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%salt_budget_remap)
                else
+                  call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
-                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, &
+                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool, &
                      budget=ms%salt_budget_remap)
                end if
             case default
@@ -256,10 +261,11 @@ contains
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6)
                else
+                  call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
-                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
+                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
                end if
             end select
          end do
@@ -297,9 +303,9 @@ contains
       integer, intent(in) :: nwork
          !! Workers (`vcoord%remap_nwork`).
       integer, intent(in) :: nzw, nblk
-         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+         !! Extents of `ws` (`vcoord%remap_nzw`, `vcoord%remap_nblk`).
       real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
-         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! Column-remap workspace (`col_pool`); slot layout at the top
          !! of this module.
 
       integer :: w, lane, blk, col, i, j, k
@@ -343,7 +349,7 @@ contains
                                                bnd_extrap, nonunif, nwork, nzw, nblk, ws, &
                                                budget, c_new_out, clamp_out)
       !! REFERENCE tracer remap on a caller workspace: production passes
-      !! `vcoord%remap_ws` (mapped once in `ocean_vcoord_enter_data`), a unit
+      !! the shared column pool (`ocean_vcoord_remap_ws_ensure`), a unit
       !! test its own mapped array; nothing here allocates.
       !! Flat-impl REFERENCE tracer remap on the stored concentration. Per
       !! (i,j) column: donor-substituted `c_don` (`rdb_vl_column_conc`) →
@@ -393,9 +399,9 @@ contains
       integer, intent(in) :: nwork
          !! Workers (`vcoord%remap_nwork`).
       integer, intent(in) :: nzw, nblk
-         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+         !! Extents of `ws` (`vcoord%remap_nzw`, `vcoord%remap_nblk`).
       real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
-         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! Column-remap workspace (`col_pool`); slot layout at the top
          !! of this module.
       real(wp), intent(inout), optional :: budget(nx, ny, nz)
       real(wp), intent(inout), optional :: c_new_out(nx, ny, nz)
@@ -633,7 +639,7 @@ contains
       !! global scratch buffers; everything else (other methods,
       !! `nz <= 2`, `remap_boundary_extrap`, `remap_nonuniform_weights`,
       !! `[vcoord] remap_kernel = "reference"`) takes the per-column
-      !! reference kernel (one worker per column on `remap_ws`).  The stream
+      !! reference kernel (one worker per column on the column workspace).  The stream
       !! kernel has no per-column fallback, hence the decision is taken here,
       !! not per column.
       type(ocean_vcoord_t), intent(in) :: vcoord
@@ -1061,9 +1067,8 @@ contains
       !! thickness verbatim (no across-cell to average).
       type(hgrid_t), intent(in) :: grid
       type(ocean_vcoord_t), intent(inout) :: vcoord
-         !! Supplies the column workspace (`remap_ws`, `remap_nwork`); its
-         !! `remap_ws` must be device-mapped (`ocean_vcoord_enter_data`, or
-         !! `!$acc enter data create(vcoord%remap_ws)` in a test).
+         !! Supplies the column workspace extents (`remap_nwork`, `remap_nzw`,
+         !! `remap_nblk`); the workspace is the shared column pool.
       real(wp), intent(in) :: h_old(:, :, :)
       real(wp), intent(in) :: h_new(:, :, :)
       real(wp), intent(inout) :: u_face_x(:, :, :)
@@ -1103,12 +1108,14 @@ contains
       nz = size(u_face_x, 3)
 
       nwork = vcoord%remap_nwork
-      nzw = size(vcoord%remap_ws, 2)
-      nblk = size(vcoord%remap_ws, 4)
+      nzw = vcoord%remap_nzw
+      nblk = vcoord%remap_nblk
+      call ocean_vcoord_remap_ws_ensure(vcoord)
       call remap_face_velocity_ws(1, nx, ny, nz, h_old, h_new, nx + 1, ny, u_face_x, m, ke, zf, be, nu, &
-                                  nwork, nzw, nblk, vcoord%remap_ws)
+                                  nwork, nzw, nblk, col_pool)
+      call ocean_vcoord_remap_ws_ensure(vcoord)
       call remap_face_velocity_ws(2, nx, ny, nz, h_old, h_new, nx, ny + 1, v_face_y, m, ke, zf, be, nu, &
-                                  nwork, nzw, nblk, vcoord%remap_ws)
+                                  nwork, nzw, nblk, col_pool)
    end subroutine ocean_apply_ale_remap_faces
 
    pure subroutine remap_face_velocity_ws(dir, nx, ny, nz, h_old, h_new, nfx, nfy, vel, method, &
@@ -1165,9 +1172,9 @@ contains
       integer, intent(in) :: nwork
          !! Workers (`vcoord%remap_nwork`).
       integer, intent(in) :: nzw, nblk
-         !! Extents of `ws` (`size(vcoord%remap_ws, 2)` and `, 4)`).
+         !! Extents of `ws` (`vcoord%remap_nzw`, `vcoord%remap_nblk`).
       real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
-         !! Column-remap workspace (`vcoord%remap_ws`); slot layout at the top
+         !! Column-remap workspace (`col_pool`); slot layout at the top
          !! of this module.
       integer :: w, lane, blk, col
 
@@ -1356,7 +1363,7 @@ contains
       end do
    end subroutine rescale_anomaly_ke
 
-   pure subroutine ocean_apply_ale_remap_step(grid, vcoord, ms, bt_eta, bt_H_ref, method, eos, dt)
+   subroutine ocean_apply_ale_remap_step(grid, vcoord, ms, bt_eta, bt_H_ref, method, eos, dt)
       !! Top-level entry the driver calls between outer steps: snapshot h_old once,
       !! remap centres (h_layer + tracers) AND faces using the same snapshot, then
       !! re-derive bt_eta. Returns early for EULERIAN_Z/LAGRANGIAN.
@@ -1445,8 +1452,9 @@ contains
 
       ! 3c. Close each target column onto its source total, bit for bit: the
       ! overlap sweep drops (short) or dilutes (long) the top sliver otherwise.
+      call ocean_vcoord_remap_ws_ensure(vcoord)
       call ocean_remap_close_targets(nx, ny, nz, vcoord%remap_h_old, ms%k_top, vcoord%target_h, &
-                                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
+                                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
 
       ! `vcoord%remap_h_old` and `vcoord%target_h` are the exact pair every
       ! column kernel below consumes, and neither is overwritten by steps 4-7
@@ -1468,10 +1476,11 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%heat_budget_remap)
                else
+                  call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      bnd_extrap, nonunif, &
-               vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, budget=ms%heat_budget_remap)
+                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool, budget=ms%heat_budget_remap)
                end if
             case (TRACER_BUDGET_SALT)
                if (use_stream) then
@@ -1481,10 +1490,11 @@ contains
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
                      budget=ms%salt_budget_remap)
                else
+                  call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      bnd_extrap, nonunif, &
-               vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws, budget=ms%salt_budget_remap)
+                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool, budget=ms%salt_budget_remap)
                end if
             case default
                if (use_stream) then
@@ -1493,10 +1503,11 @@ contains
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6)
                else
+                  call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, m, &
                      bnd_extrap, nonunif, &
-                     vcoord%remap_nwork, size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
+                     vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
                end if
             end select
          end do
@@ -1506,14 +1517,16 @@ contains
       ! gated on the vcoord knob (default off ⇒ momentum-only, bit-identical).
       conserve_ke = vcoord%remap_vel_conserve_ke
       if (allocated(ms%u_face_x_layer) .and. allocated(ms%v_face_y_layer)) then
+         call ocean_vcoord_remap_ws_ensure(vcoord)
          call remap_face_velocity_ws(1, nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, nx + 1, ny, &
                                      ms%u_face_x_layer, m, conserve_ke, &
                                      vcoord%zfixed_closed_faces, bnd_extrap, nonunif, vcoord%remap_nwork, &
-                                     size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
+                                     vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
+         call ocean_vcoord_remap_ws_ensure(vcoord)
          call remap_face_velocity_ws(2, nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, nx, ny + 1, &
                                      ms%v_face_y_layer, m, conserve_ke, &
                                      vcoord%zfixed_closed_faces, bnd_extrap, nonunif, vcoord%remap_nwork, &
-                                     size(vcoord%remap_ws, 2), size(vcoord%remap_ws, 4), vcoord%remap_ws)
+                                     vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
       end if
 
       ! 6. h_layer = target_h; capture mass-budget delta
