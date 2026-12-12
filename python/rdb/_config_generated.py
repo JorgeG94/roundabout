@@ -3263,6 +3263,14 @@ class OceanThermo(Group):
         default=23.0,
     )
 
+    sw_bed_absorb_minthick = Real(
+        'sw_bed_absorb_minthick',
+        doc='Minimum thickness over which shortwave reaching the bed is absorbed (MOM6 PEN_SW_ABSORB_MINTHICK; 0 = all in the deepest live layer)',
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
     sw_scheme = Enum(
         'sw_scheme',
         doc='Penetrating-SW scheme: default (two-band), or manizza05 (chlorophyll-dependent N-band, Manizza et al. 2005)',
@@ -8273,4 +8281,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 906
+N_KNOBS = 907

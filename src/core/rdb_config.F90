@@ -315,6 +315,12 @@ module rdb_config
          !! Band-1 (red/near-IR) e-folding depth (m).
       real(wp) :: sw_zeta2 = 23.0_wp
          !! Band-2 (blue/green) e-folding depth (m).
+      real(wp) :: sw_bed_absorb_minthick = 1.0_wp
+         !! Minimum water thickness (m) over which the penetrating shortwave
+         !! still left at the bed is absorbed (MOM6 `PEN_SW_ABSORB_MINTHICK`).
+         !! The residual is spread, thickness-weighted, over the deepest live
+         !! layers until they hold at least this much water.  `0` puts it
+         !! all in the deepest live layer (the pre-2026-12 rule).
       character(len=32) :: sw_source = "net_heat"
          !! (PR-21) Irradiance source for shortwave penetration + the
          !! boundary-layer SW coupling.  `"net_heat"` (default,
