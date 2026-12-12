@@ -42,7 +42,7 @@ module rdb_ocean_min_thickness
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_remap_column, only: remap_column_ppm_l
    use rdb_array_utils, only: ws_balanced_nwork
-   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use, intrinsic :: iso_fortran_env, only: int64
 
    implicit none
@@ -57,6 +57,7 @@ module rdb_ocean_min_thickness
    public :: ocean_apply_conservative_min_thickness
    public :: min_thickness_target_column   ! exposed for unit tests
    public :: min_thickness_set_nwork        ! test hook
+   public :: min_thickness_ws_reserve
 
    integer, parameter :: M_HO = 1, M_HN = 2, M_QO = 3, M_QN = 4
       !! Workspace slots: source / target thickness, source / remapped value.
@@ -215,14 +216,13 @@ contains
 
       call build_target_field(nx, ny, nz, ms%h_layer, h_floor, grounded_mask, h_new)
 
-      nwork_ws = min(MT_NWORK_CAP, (nx + 1)*(ny + 1))
-      nwork_ws = ((nwork_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
       ! Column workspace: a `(WS_LANES, MT_NSLOT, nz+1, nwork_ws/WS_LANES + 1)` region of the
       ! shared pool (`rdb_column_pool`); one spare block keeps the last lane's sequence
       ! association conforming.  Ensured before every launch (the pool's protocol).
+      nwork_ws = mt_ws_nwork(nx, ny)
       nzw = nz + 1
       nblk = nwork_ws/WS_LANES + 1
-      nws = int(WS_LANES*MT_NSLOT, int64)*nzw*nblk
+      nws = mt_ws_elems(nx, ny, nz)
 
       if (allocated(ms%tracers)) then
          do t = 1, size(ms%tracers)
@@ -496,6 +496,28 @@ contains
          end if
       end do
    end subroutine assign_h_layer
+
+   pure function mt_ws_nwork(nx, ny) result(nwork)
+      !! Workers the column workspace holds (whole lanes, capped; the largest face set).
+      integer, intent(in) :: nx, ny
+      integer :: nwork
+      nwork = min(MT_NWORK_CAP, (nx + 1)*(ny + 1))
+      nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+   end function mt_ws_nwork
+
+   pure function mt_ws_elems(nx, ny, nz) result(n)
+      !! Elements of the `(WS_LANES, MT_NSLOT, nz+1, nwork/WS_LANES + 1)` pool region.
+      integer, intent(in) :: nx, ny, nz
+      integer(int64) :: n
+      n = int(WS_LANES*MT_NSLOT, int64)*(nz + 1)*(mt_ws_nwork(nx, ny)/WS_LANES + 1)
+   end function mt_ws_elems
+
+   subroutine min_thickness_ws_reserve(nx, ny, nz)
+      !! Announce the column workspace to the shared pool at setup (only when the
+      !! conservative floor is on), so the pool is sized before the first step.
+      integer, intent(in) :: nx, ny, nz
+      call column_pool_reserve(mt_ws_elems(nx, ny, nz))
+   end subroutine min_thickness_ws_reserve
 
    subroutine min_thickness_set_nwork(nwork)
       !! Test hook: run every remap kernel with `nwork` workers (at most the workspace's;

@@ -853,7 +853,7 @@ contains
 
    pure subroutine redi_ws_check(nz, nwork, nzw, nblk)
       !! Fail loud on a column workspace that cannot hold `nwork` workers of an
-      !! `nz`-layer column (`ocean_redi_t%ws` / `%iws`).
+      !! `nz`-layer column (its regions of `col_pool` / `col_ipool`).
       integer, intent(in) :: nz, nwork, nzw, nblk
       if (nz + 1 > nzw) error stop "rdb_ocean_redi: workspace shorter than nz + 1"
       if (nwork < 1 .or. nwork > WS_LANES*(nblk - 1)) then
@@ -1716,7 +1716,7 @@ contains
       logical, intent(in) :: is_left
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(WS_LANES, REDI_NSLOT, nzw)
-         !! The worker's lane of `ocean_redi_t%ws` (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`.
+         !! The worker's lane of the `col_pool` workspace (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`.
 
       integer :: k, ks, knat, nk, koff
       real(wp) :: dtdiff, flx

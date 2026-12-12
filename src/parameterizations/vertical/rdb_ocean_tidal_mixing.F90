@@ -54,7 +54,7 @@ module rdb_ocean_tidal_mixing
                             H_VANISHED, H_DIV_EPS, WS_LANES
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
-   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_specvol_derivs
@@ -279,6 +279,7 @@ contains
       allocate (this%h2(nx, ny), source=0.0_wp)
       allocate (this%c_e(nx, ny), source=0.0_wp)
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
+      call column_pool_reserve(tm_ws_elems(nz, ws_balanced_nwork(nx*ny, TM_NWORK_CAP)))
 
       this%is_init = .true.
    end subroutine ocean_tidal_mixing_init
@@ -446,15 +447,29 @@ contains
 
       nwork = tm_nwork_override
       if (nwork < 1) nwork = ws_balanced_nwork(grid%nx_total*grid%ny_total, TM_NWORK_CAP)
-      ! Column workspace: a `(WS_LANES, TM_NSLOT, nz+1, nblk)` region of the shared pool (one
-      ! spare block, so the last lane's sequence association stays inside it).
-      nblk = nwork/WS_LANES + 1
-      call column_pool_ensure(int(WS_LANES*TM_NSLOT, int64)*(ms%nz_ml + 1)*nblk)
+      nblk = tm_ws_nblk(nwork)
+      call column_pool_ensure(tm_ws_elems(ms%nz_ml, nwork))
       call tidal_mixing_column_kernel(grid, this, ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
                                       ms%tracers(ms%idx_temperature)%c, &
                                       ms%tracers(ms%idx_salinity)%c, &
                                       nwork, nblk, col_pool)
    end subroutine tidal_mixing_compute
+
+   pure function tm_ws_nblk(nwork) result(nblk)
+      !! Blocks of the column workspace for `nwork` workers: whole blocks plus one spare, so the
+      !! last lane's sequence association stays inside it (also for a test-hook `nwork` that is
+      !! not a multiple of `WS_LANES`).
+      integer, intent(in) :: nwork
+      integer :: nblk
+      nblk = (nwork + WS_LANES - 1)/WS_LANES + 1
+   end function tm_ws_nblk
+
+   pure function tm_ws_elems(nz, nwork) result(n)
+      !! Elements of the `(WS_LANES, TM_NSLOT, nz+1, nblk)` region of the shared column pool.
+      integer, intent(in) :: nz, nwork
+      integer(int64) :: n
+      n = int(WS_LANES*TM_NSLOT, int64)*(nz + 1)*tm_ws_nblk(nwork)
+   end function tm_ws_elems
 
    subroutine tidal_mixing_set_nwork(nwork)
       !! Test hook: fix the column kernel's worker count (`<= 0` restores the default).

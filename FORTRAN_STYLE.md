@@ -748,6 +748,8 @@ end do
   `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES + 1)`, which is a VIEW of the
   shared column pool (`rdb_column_pool`), not an array of the closure:
   the owner keeps the extents (`nzw`, `nblk`), calls
+  `column_pool_reserve(<elements>)` at setup (so the pool is allocated once,
+  at the first step, and the setup memory report counts it), then
   `column_pool_ensure(<elements>)` before EVERY launch and passes `col_pool`
   (or `col_pool(offset)` for a second region, `col_ipool` for integer
   scratch) to the kernel's explicit-shape `ws` dummy, which opens
@@ -757,7 +759,8 @@ end do
   workspaces at `nz = 75` became one 1.4 GiB pool; 9.6 to 3.6 GiB at
   `nz = 200`). `RDB_DEBUG_POISON_COLUMN_POOL=1` NaN-fills the pool before
   every launch: a run that stays bit-identical under it reads nothing it
-  did not write in the same launch. Then
+  did not write in the same launch (list a new owner's unit test in
+  `RDB_COLUMN_POOL_POISON_TESTS`, `tests/CMakeLists.txt`, to run it so). Then
   helper dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and
   read `x(1, k)`. Keep the spare last block: a helper's dummy spans
   `WS_LANES*(nz + 1)` elements from `ws(lane, ...)`, so lane `lane` of the
