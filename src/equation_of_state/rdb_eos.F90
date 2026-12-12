@@ -12,7 +12,7 @@ module rdb_eos
    !! ocean-state dependency; model-specific shims own that interface.
    use rdb_constants, only: wp, H_VANISHED, SEAWATER_CP_DEFAULT
    use rdb_grid, only: hgrid_t
-   use rdb_teos10_convert, only: SR_FACTOR, CP0, CT_SFAC, ct_from_pt, ct_from_pt_derivs, &
+   use rdb_teos10_convert, only: SR_FACTOR, CP0, CT_SFAC, ct_from_pt, &
                                  ct_freezing_poly
    implicit none
    private
@@ -451,6 +451,23 @@ module rdb_eos
              RHO500, RHO510, RHO600
    public :: ROQ_RHO_R00, ROQ_RHO_R01, ROQ_RHO_R02, ROQ_RHO_R03, ROQ_RHO_R04, ROQ_RHO_R05
    public :: ROQ_RHO_RDELTAS
+   ! The SpV / density derivative tables, for the consumers of
+   ! `rdb_eos_specvol_derivs.inc` (see that file's header).
+   public :: ALP000, ALP001, ALP002, ALP003, ALP010, ALP011, ALP012, ALP020, ALP021, ALP030, &
+             ALP031, ALP040, ALP050, ALP100, ALP101, ALP102, ALP110, ALP111, ALP120, ALP121, &
+             ALP130, ALP140, ALP200, ALP201, ALP210, ALP211, ALP220, ALP230, ALP300, ALP301, &
+             ALP310, ALP320, ALP400, ALP410, ALP500, BET000, BET001, BET002, BET003, BET010, &
+             BET011, BET012, BET020, BET021, BET030, BET031, BET040, BET050, BET100, BET101, &
+             BET102, BET110, BET111, BET120, BET121, BET130, BET140, BET200, BET201, BET210, &
+             BET211, BET220, BET230, BET300, BET301, BET310, BET320, BET400, BET410, BET500, &
+             RALP000, RALP001, RALP002, RALP003, RALP010, RALP011, RALP012, RALP020, RALP021, &
+             RALP030, RALP031, RALP040, RALP050, RALP100, RALP101, RALP102, RALP110, RALP111, &
+             RALP120, RALP121, RALP130, RALP140, RALP200, RALP201, RALP210, RALP211, RALP220, &
+             RALP230, RALP300, RALP301, RALP310, RALP320, RALP400, RALP410, RALP500, RBET000, &
+             RBET001, RBET002, RBET003, RBET010, RBET011, RBET012, RBET020, RBET021, RBET030, &
+             RBET031, RBET040, RBET050, RBET100, RBET101, RBET102, RBET110, RBET111, RBET120, &
+             RBET121, RBET130, RBET140, RBET200, RBET201, RBET210, RBET211, RBET220, RBET230, &
+             RBET300, RBET301, RBET310, RBET320, RBET400, RBET410, RBET500
 
    ! d(RHO)/dzt (-> d(rho)/dCT) coefficients -- mirrors RHO* exactly as
    ! the SpV table's ALP* mirrors SPV* (differentiate-the-Horner, one
@@ -1181,15 +1198,7 @@ contains
       real(wp), intent(out) :: SR   !! Reference Salinity (g/kg).
       real(wp), intent(out) :: CT   !! Conservative Temperature (degC).
       real(wp), intent(out) :: dct_dpt, dct_dsr
-      if (cons) then
-         SR = S_sp
-         CT = T_pt
-         dct_dpt = 1.0_wp
-         dct_dsr = 0.0_wp
-      else
-         SR = S_sp*ROQ_SR_FACTOR
-         call ct_from_pt_derivs(SR, T_pt, CT, dct_dpt, dct_dsr)
-      end if
+      call rdb_svd_model_ct_derivs(T_pt, S_sp, SR, CT, dct_dpt, dct_dsr, cons)
    end subroutine roquet_model_ct_derivs
 
    pure subroutine roquet_spv_point(T_pt, S_sp, p, sv, dsv_dt_model, dsv_ds_model, cons)
@@ -1227,81 +1236,7 @@ contains
          !! factor, no PT->CT conversion, unit Jacobian.
       real(wp), intent(in) :: T_pt, S_sp, p
       real(wp), intent(out) :: sv, dsv_dt_model, dsv_ds_model
-
-      real(wp) :: SR, CT, dct_dpt, dct_dsr
-      real(wp) :: zt, zs, zp
-      real(wp) :: sv_ts0, sv_ts1, sv_ts2, sv_ts3, sv_0s0, sv_00p
-      real(wp) :: dvdzt0, dvdzt1, dvdzt2, dvdzt3, dsv_dct
-      real(wp) :: dvdzs0, dvdzs1, dvdzs2, dvdzs3, dsv_dsa
-
-      ! SR and CT = ct_from_pt(SR, PT) + analytic dCT/dPT, dCT/dSR, through
-      ! the one conversion both Roquet points share. The module floors its
-      ! internal x2 at a tiny positive so dct_dsr never hits 0/0 at SP=0
-      ! (fresh water) -- bit-identical for any real-ocean salinity.
-      call roquet_model_ct_derivs(T_pt, S_sp, SR, CT, dct_dpt, dct_dsr, cons)
-
-      zt = CT
-      if (cons) then
-         zs = sqrt(abs(S_sp + ROQ_RDELTAS)*ROQ_R1_S0)
-      else
-         zs = sqrt(abs(S_sp*ROQ_SR_FACTOR + ROQ_RDELTAS)*ROQ_R1_S0)
-      end if
-      zp = p
-
-      ! --- specific volume SV(zs, zt, zp) ---
-      sv_ts3 = SPV003 + (zs*SPV103 + zt*SPV013)
-      sv_ts2 = SPV002 + (zs*(SPV102 + zs*SPV202) &
-                         + zt*(SPV012 + (zs*SPV112 + zt*SPV022)))
-      sv_ts1 = SPV001 + (zs*(SPV101 + zs*(SPV201 + zs*(SPV301 + zs*SPV401))) &
-                         + zt*(SPV011 + (zs*(SPV111 + zs*(SPV211 + zs*SPV311)) &
-                                         + zt*(SPV021 + (zs*(SPV121 + zs*SPV221) &
-                                                         + zt*(SPV031 + (zs*SPV131 + zt*SPV041)))))))
-      sv_ts0 = zt*(SPV010 &
-                   + (zs*(SPV110 + zs*(SPV210 + zs*(SPV310 + zs*(SPV410 + zs*SPV510)))) &
-                      + zt*(SPV020 + (zs*(SPV120 + zs*(SPV220 + zs*(SPV320 + zs*SPV420))) &
-                                      + zt*(SPV030 + (zs*(SPV130 + zs*(SPV230 + zs*SPV330)) &
-                                                      + zt*(SPV040 + (zs*(SPV140 + zs*SPV240) &
-                                                                      + zt*(SPV050 + (zs*SPV150 + zt*SPV060))))))))))
-      sv_0s0 = SPV000 + zs*(SPV100 + zs*(SPV200 + zs*(SPV300 + zs*(SPV400 &
-                                                                   + zs*(SPV500 + zs*SPV600)))))
-      sv_00p = zp*(ROQ_V00 + zp*(ROQ_V01 + zp*(ROQ_V02 + zp*(ROQ_V03 &
-                                                             + zp*(ROQ_V04 + zp*ROQ_V05)))))
-      sv = ((sv_ts0 + sv_0s0) + zp*(sv_ts1 + zp*(sv_ts2 + zp*sv_ts3))) + sv_00p
-
-      ! --- dSV/dCT ---
-      dvdzt3 = ALP003
-      dvdzt2 = ALP002 + (zs*ALP102 + zt*ALP012)
-      dvdzt1 = ALP001 + (zs*(ALP101 + zs*(ALP201 + zs*ALP301)) &
-                         + zt*(ALP011 + (zs*(ALP111 + zs*ALP211) &
-                                         + zt*(ALP021 + (zs*ALP121 + zt*ALP031)))))
-      dvdzt0 = ALP000 + (zs*(ALP100 + zs*(ALP200 + zs*(ALP300 + zs*(ALP400 + zs*ALP500)))) &
-                         + zt*(ALP010 + (zs*(ALP110 + zs*(ALP210 + zs*(ALP310 + zs*ALP410))) &
-                                         + zt*(ALP020 + (zs*(ALP120 + zs*(ALP220 + zs*ALP320)) &
-                                                         + zt*(ALP030 + (zt*(ALP040 + (zs*ALP140 + zt*ALP050)) &
-                                                                         + zs*(ALP130 + zs*ALP230))))))))
-      dsv_dct = dvdzt0 + zp*(dvdzt1 + zp*(dvdzt2 + zp*dvdzt3))
-
-      ! --- dSV/dSA (per-coef 0.5*r1_S0 folded into BET; residual /zs here) ---
-      dvdzs3 = BET003
-      dvdzs2 = BET002 + (zs*BET102 + zt*BET012)
-      dvdzs1 = BET001 + (zs*(BET101 + zs*(BET201 + zs*BET301)) &
-                         + zt*(BET011 + (zs*(BET111 + zs*BET211) &
-                                         + zt*(BET021 + (zs*BET121 + zt*BET031)))))
-      dvdzs0 = BET000 + (zs*(BET100 + zs*(BET200 + zs*(BET300 + zs*(BET400 + zs*BET500)))) &
-                         + zt*(BET010 + (zs*(BET110 + zs*(BET210 + zs*(BET310 + zs*BET410))) &
-                                         + zt*(BET020 + (zs*(BET120 + zs*(BET220 + zs*BET320)) &
-                                                         + zt*(BET030 + (zt*(BET040 + (zs*BET140 + zt*BET050)) &
-                                                                         + zs*(BET130 + zs*BET230))))))))
-      dsv_dsa = (dvdzs0 + zp*(dvdzs1 + zp*(dvdzs2 + zp*dvdzs3)))/zs
-
-      ! Chain rule to the model variables (PT, SP).  The SP route includes
-      ! the CT-via-SR coupling (CT depends on SR = SP·factor).
-      dsv_dt_model = dsv_dct*dct_dpt
-      if (cons) then
-         dsv_ds_model = dsv_dsa + dsv_dct*dct_dsr
-      else
-         dsv_ds_model = (dsv_dsa + dsv_dct*dct_dsr)*ROQ_SR_FACTOR
-      end if
+      call rdb_svd_spv_point(T_pt, S_sp, p, sv, dsv_dt_model, dsv_ds_model, cons)
    end subroutine roquet_spv_point
 
    pure subroutine roquet_spv_ts_coeffs(T_pt, S_sp, sv0, sv1, sv2, sv3, cons)
@@ -1417,74 +1352,7 @@ contains
          !! factor, no PT->CT conversion, unit Jacobian.
       real(wp), intent(in) :: T_pt, S_sp, p
       real(wp), intent(out) :: rho, drho_dt_model, drho_ds_model
-
-      real(wp) :: SR, CT, dct_dpt, dct_dsr
-      real(wp) :: zt, zs, zp
-      real(wp) :: rho_ts0, rho_ts1, rho_ts2, rho_ts3, rho_0s0, rho_00p
-      real(wp) :: drdzt0, drdzt1, drdzt2, drdzt3, drho_dct
-      real(wp) :: drdzs0, drdzs1, drdzs2, drdzs3, drho_dsa
-
-      ! Same shared conversion as `roquet_spv_point`.
-      call roquet_model_ct_derivs(T_pt, S_sp, SR, CT, dct_dpt, dct_dsr, cons)
-
-      zt = CT
-      zs = sqrt(abs(SR + ROQ_RHO_RDELTAS)*ROQ_R1_S0)
-      zp = p
-
-      ! --- density RHO(zs, zt, zp) ---
-      rho_ts3 = RHO003 + (zs*RHO103 + zt*RHO013)
-      rho_ts2 = RHO002 + (zs*(RHO102 + zs*RHO202) &
-                          + zt*(RHO012 + (zs*RHO112 + zt*RHO022)))
-      rho_ts1 = RHO001 + (zs*(RHO101 + zs*(RHO201 + zs*(RHO301 + zs*RHO401))) &
-                          + zt*(RHO011 + (zs*(RHO111 + zs*(RHO211 + zs*RHO311)) &
-                                          + zt*(RHO021 + (zs*(RHO121 + zs*RHO221) &
-                                                          + zt*(RHO031 + (zs*RHO131 + zt*RHO041)))))))
-      rho_ts0 = zt*(RHO010 &
-                    + (zs*(RHO110 + zs*(RHO210 + zs*(RHO310 + zs*(RHO410 + zs*RHO510)))) &
-                       + zt*(RHO020 + (zs*(RHO120 + zs*(RHO220 + zs*(RHO320 + zs*RHO420))) &
-                                       + zt*(RHO030 + (zs*(RHO130 + zs*(RHO230 + zs*RHO330)) &
-                                                       + zt*(RHO040 + (zs*(RHO140 + zs*RHO240) &
-                                                                       + zt*(RHO050 + (zs*RHO150 + zt*RHO060))))))))))
-      rho_0s0 = RHO000 + zs*(RHO100 + zs*(RHO200 + zs*(RHO300 + zs*(RHO400 &
-                                                                    + zs*(RHO500 + zs*RHO600)))))
-      rho_00p = zp*(ROQ_RHO_R00 + zp*(ROQ_RHO_R01 + zp*(ROQ_RHO_R02 + zp*(ROQ_RHO_R03 &
-                                                                          + zp*(ROQ_RHO_R04 + zp*ROQ_RHO_R05)))))
-      rho = ((rho_ts0 + rho_0s0) + zp*(rho_ts1 + zp*(rho_ts2 + zp*rho_ts3))) + rho_00p
-
-      ! --- d(rho)/dCT ---
-      drdzt3 = RALP003
-      drdzt2 = RALP002 + (zs*RALP102 + zt*RALP012)
-      drdzt1 = RALP001 + (zs*(RALP101 + zs*(RALP201 + zs*RALP301)) &
-                          + zt*(RALP011 + (zs*(RALP111 + zs*RALP211) &
-                                           + zt*(RALP021 + (zs*RALP121 + zt*RALP031)))))
-      drdzt0 = RALP000 + (zs*(RALP100 + zs*(RALP200 + zs*(RALP300 + zs*(RALP400 + zs*RALP500)))) &
-                          + zt*(RALP010 + (zs*(RALP110 + zs*(RALP210 + zs*(RALP310 + zs*RALP410))) &
-                                           + zt*(RALP020 + (zs*(RALP120 + zs*(RALP220 + zs*RALP320)) &
-                                                            + zt*(RALP030 + (zt*(RALP040 + (zs*RALP140 + zt*RALP050)) &
-                                                                             + zs*(RALP130 + zs*RALP230))))))))
-      drho_dct = drdzt0 + zp*(drdzt1 + zp*(drdzt2 + zp*drdzt3))
-
-      ! --- d(rho)/dSA (per-coef 0.5*r1_S0 folded into RBET; residual /zs) ---
-      drdzs3 = RBET003
-      drdzs2 = RBET002 + (zs*RBET102 + zt*RBET012)
-      drdzs1 = RBET001 + (zs*(RBET101 + zs*(RBET201 + zs*RBET301)) &
-                          + zt*(RBET011 + (zs*(RBET111 + zs*RBET211) &
-                                           + zt*(RBET021 + (zs*RBET121 + zt*RBET031)))))
-      drdzs0 = RBET000 + (zs*(RBET100 + zs*(RBET200 + zs*(RBET300 + zs*(RBET400 + zs*RBET500)))) &
-                          + zt*(RBET010 + (zs*(RBET110 + zs*(RBET210 + zs*(RBET310 + zs*RBET410))) &
-                                           + zt*(RBET020 + (zs*(RBET120 + zs*(RBET220 + zs*RBET320)) &
-                                                            + zt*(RBET030 + (zt*(RBET040 + (zs*RBET140 + zt*RBET050)) &
-                                                                             + zs*(RBET130 + zs*RBET230))))))))
-      drho_dsa = (drdzs0 + zp*(drdzs1 + zp*(drdzs2 + zp*drdzs3)))/zs
-
-      ! Chain rule to the model variables (PT, SP); same structure as
-      ! roquet_spv_point's chain rule, for density instead of SV.
-      drho_dt_model = drho_dct*dct_dpt
-      if (cons) then
-         drho_ds_model = drho_dsa + drho_dct*dct_dsr
-      else
-         drho_ds_model = (drho_dsa + drho_dct*dct_dsr)*ROQ_SR_FACTOR
-      end if
+      call rdb_svd_rho_point(T_pt, S_sp, p, rho, drho_dt_model, drho_ds_model, cons)
    end subroutine roquet_rho_point
 
    pure function roquet_rho_value(T_pt, S_sp, p, cons) result(rho)
@@ -1550,41 +1418,7 @@ contains
          !! dSV/dT (m^3/kg/degC); > 0 for warm-expands water.
       real(wp), intent(out) :: dsv_ds
          !! dSV/dS (m^3/kg/PSU); < 0 (salt contracts).
-
-      real(wp) :: T_sq, p_0, lambda, big_p, inv_p, inv_p2
-      real(wp) :: dp0_dt, dlam_dt, dp0_ds, dlam_ds
-      real(wp) :: sv_roq
-      real(wp) :: rho_roq, drho_dt_roq, drho_ds_roq, inv_rho2
-
-      if (eos%variant == EOS_VARIANT_ROQUET_SPV) then
-         call roquet_spv_point(T, S, p, sv_roq, dsv_dt, dsv_ds, eos%ts_convention == TS_CONS_ABS)
-      else if (eos%variant == EOS_VARIANT_ROQUET_RHO) then
-         ! dSV/dX = -drho/dX / rho^2 (SV = 1/rho).
-         call roquet_rho_point(T, S, p, rho_roq, drho_dt_roq, drho_ds_roq, eos%ts_convention == TS_CONS_ABS)
-         inv_rho2 = 1.0_wp/(rho_roq*rho_roq)
-         dsv_dt = -drho_dt_roq*inv_rho2
-         dsv_ds = -drho_ds_roq*inv_rho2
-      else if (eos%variant == EOS_VARIANT_WRIGHT_97) then
-         T_sq = T*T
-         p_0 = WRIGHT_B0 + WRIGHT_B1*T + WRIGHT_B2*T_sq + WRIGHT_B3*T_sq*T + &
-               WRIGHT_B4*S + WRIGHT_B5*S*T
-         lambda = WRIGHT_C0 + WRIGHT_C1*T + WRIGHT_C2*T_sq + WRIGHT_C3*T_sq*T + &
-                  WRIGHT_C4*S + WRIGHT_C5*S*T
-         dp0_dt = WRIGHT_B1 + 2.0_wp*WRIGHT_B2*T + 3.0_wp*WRIGHT_B3*T_sq + &
-                  WRIGHT_B5*S
-         dlam_dt = WRIGHT_C1 + 2.0_wp*WRIGHT_C2*T + 3.0_wp*WRIGHT_C3*T_sq + &
-                   WRIGHT_C5*S
-         dp0_ds = WRIGHT_B4 + WRIGHT_B5*T
-         dlam_ds = WRIGHT_C4 + WRIGHT_C5*T
-         big_p = p + p_0
-         inv_p = 1.0_wp/big_p
-         inv_p2 = inv_p*inv_p
-         dsv_dt = WRIGHT_A1 + dlam_dt*inv_p - lambda*dp0_dt*inv_p2
-         dsv_ds = WRIGHT_A2 + dlam_ds*inv_p - lambda*dp0_ds*inv_p2
-      else
-         dsv_dt = eos%alpha_T/(eos%rho0*eos%rho0)
-         dsv_ds = -eos%beta_S/(eos%rho0*eos%rho0)
-      end if
+      call rdb_svd_eos_specvol_derivs(eos, T, S, p, dsv_dt, dsv_ds)
    end subroutine eos_specvol_derivs
 
    pure elemental subroutine eos_buoyancy_coeffs(eos, T, S, p, alpha_T, beta_S)
@@ -1935,5 +1769,7 @@ contains
 
 #include "rdb_roquet_spv.inc"
 #include "rdb_roquet_rho.inc"
+#include "rdb_teos10_ct.inc"
+#include "rdb_eos_specvol_derivs.inc"
 
 end module rdb_eos
