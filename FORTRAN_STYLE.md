@@ -386,6 +386,8 @@ after its `end block`:
   `*_workspace_ensure`, mapped to the device, and released by a `*_cleanup`
   in the exit-data path. That is the required pattern for per-step GPU
   kernels (see below), not a violation of this rule. Document it as such.
+  Warp-blocked per-column scratch has ONE such owner, `rdb_column_pool`
+  (below); a kernel module does not keep its own.
 
 ### No Naked Output
 
@@ -743,7 +745,19 @@ end do
   the warp-blocked workspace (`rdb_constants :: WS_LANES`; worked examples
   `rdb_ocean_kappa_shear`, the ALE remap kernels in `rdb_ocean_remap` and
   `rdb_ocean_redi`): `nwork` persistent workers, one device array
-  `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES + 1)` mapped in `enter_data`,
+  `ws(WS_LANES, nz + 1, nslot, nwork/WS_LANES + 1)`, which is a VIEW of the
+  shared column pool (`rdb_column_pool`), not an array of the closure:
+  the owner keeps the extents (`nzw`, `nblk`), calls
+  `column_pool_ensure(<elements>)` before EVERY launch and passes `col_pool`
+  (or `col_pool(offset)` for a second region, `col_ipool` for integer
+  scratch) to the kernel's explicit-shape `ws` dummy, which opens
+  `!$acc data present(ws)`. The kernels run one after another on one queue
+  and none keeps anything in its workspace between launches, so they share
+  the memory (every closure on, at the worker caps: 3.6 GiB of separate
+  workspaces at `nz = 75` became one 1.4 GiB pool; 9.6 to 3.6 GiB at
+  `nz = 200`). `RDB_DEBUG_POISON_COLUMN_POOL=1` NaN-fills the pool before
+  every launch: a run that stays bit-identical under it reads nothing it
+  did not write in the same launch. Then
   helper dummies `x(WS_LANES, nz + 1)` passed `ws(lane, 1, slot, blk)` and
   read `x(1, k)`. Keep the spare last block: a helper's dummy spans
   `WS_LANES*(nz + 1)` elements from `ws(lane, ...)`, so lane `lane` of the

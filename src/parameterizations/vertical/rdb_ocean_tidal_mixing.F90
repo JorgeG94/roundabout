@@ -54,6 +54,7 @@ module rdb_ocean_tidal_mixing
                             H_VANISHED, H_DIV_EPS, WS_LANES
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_specvol_derivs
@@ -77,19 +78,15 @@ module rdb_ocean_tidal_mixing
    public :: polzin_stretched_scale
    public :: column_layer_n2
    public :: column_layer_n2_l
-   public :: tidal_mixing_workspace_cleanup
    public :: tidal_mixing_set_nwork
 
    integer, parameter :: TM_N2 = 1, TM_N2L = 2, TM_NSLOT = 2
-      !! Slots of a worker's lane of `tm_ws`: the interface N^2 column and the layer-form N^2
+      !! Slots of a worker's lane of the column workspace: the interface N^2 column and the layer-form N^2
       !! (`n2_mean_interfaces` / Polzin).
    integer, parameter :: TM_LD = WS_LANES*TM_NSLOT
       !! Layer stride of a lane (slot-inside layout).
    integer, parameter :: TM_NWORK_CAP = merge(16384, 1024, WS_LANES > 1)
       !! Most workers of the column kernel.
-   real(wp), allocatable, save :: tm_ws(:, :, :, :)
-      !! Column workspace `(WS_LANES, TM_NSLOT, nz+1, nblk)`, grown on demand and mapped on the
-      !! device (`tidal_mixing_workspace_ensure`); freed by `tidal_mixing_workspace_cleanup`.
    integer, save :: tm_nwork_override = 0
       !! Test hook (`tidal_mixing_set_nwork`): > 0 fixes the worker count.
 
@@ -435,47 +432,29 @@ contains
       !! thermo cadence with the thermo dt.  Outer shim: dereferences the tracer-registry `c`
       !! arrays on the host (the array-of-DT indirection blocks NVHPC device codegen), then
       !! forwards to the column kernel.  `dt` is unused (the diagnostic Kd is steady) but kept
-      !! for signature parity with the other interior closures.  Not `pure`: it sizes the module
-      !! column workspace.
+      !! for signature parity with the other interior closures.  Not `pure`: it sizes the shared
+      !! column pool (`rdb_column_pool`).
       type(hgrid_t), intent(in) :: grid
       type(ocean_tidal_mixing_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
       real(wp), intent(in) :: dt
 
-      integer :: nwork
+      integer :: nwork, nblk
 
       if (dt < 0.0_wp) return
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
 
       nwork = tm_nwork_override
       if (nwork < 1) nwork = ws_balanced_nwork(grid%nx_total*grid%ny_total, TM_NWORK_CAP)
-      call tidal_mixing_workspace_ensure(ms%nz_ml, nwork)
+      ! Column workspace: a `(WS_LANES, TM_NSLOT, nz+1, nblk)` region of the shared pool (one
+      ! spare block, so the last lane's sequence association stays inside it).
+      nblk = nwork/WS_LANES + 1
+      call column_pool_ensure(int(WS_LANES*TM_NSLOT, int64)*(ms%nz_ml + 1)*nblk)
       call tidal_mixing_column_kernel(grid, this, ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
                                       ms%tracers(ms%idx_temperature)%c, &
                                       ms%tracers(ms%idx_salinity)%c, &
-                                      nwork, size(tm_ws, 4), tm_ws)
+                                      nwork, nblk, col_pool)
    end subroutine tidal_mixing_compute
-
-   subroutine tidal_mixing_workspace_ensure(nz, nwork)
-      !! Grow `tm_ws` to `nz+1` levels and `nwork` workers (plus one spare block, so the last
-      !! lane's sequence association stays inside the array) and map it on the device.
-      integer, intent(in) :: nz, nwork
-      integer :: nblk
-      nblk = nwork/WS_LANES + 1
-      if (allocated(tm_ws)) then
-         if (size(tm_ws, 3) >= nz + 1 .and. size(tm_ws, 4) >= nblk) return
-         call tidal_mixing_workspace_cleanup()
-      end if
-      allocate (tm_ws(WS_LANES, TM_NSLOT, nz + 1, nblk), source=0.0_wp)
-      !$acc enter data create(tm_ws)
-   end subroutine tidal_mixing_workspace_ensure
-
-   subroutine tidal_mixing_workspace_cleanup()
-      !! Release the column workspace (engine exit-data path).
-      if (.not. allocated(tm_ws)) return
-      !$acc exit data delete(tm_ws)
-      deallocate (tm_ws)
-   end subroutine tidal_mixing_workspace_cleanup
 
    subroutine tidal_mixing_set_nwork(nwork)
       !! Test hook: fix the column kernel's worker count (`<= 0` restores the default).
@@ -570,7 +549,7 @@ contains
       integer, intent(in) :: nwork, nblk
          !! Workers, and blocks of `ws`.
       real(wp), intent(inout) :: ws(WS_LANES, TM_NSLOT, nz + 1, nblk)
-         !! Column workspace (`tm_ws`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block
+         !! Column workspace (a region of `rdb_column_pool :: col_pool`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block
          !! `(w-1)/WS_LANES+1`.
 
       integer :: i, j, k, kbed, w, lane, blk, cell

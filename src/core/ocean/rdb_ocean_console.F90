@@ -17,6 +17,7 @@ module rdb_ocean_console
    use rdb_mem_report, only: mem_log_device_growth, mem_log_computed_budget, &
                              mem_log_computed_line
    use rdb_banner, only: print_banner
+   use rdb_column_pool, only: column_pool_reserved_bytes
    use rdb_sim_clock, only: sim_clock_t
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
@@ -209,6 +210,8 @@ contains
       call mem_log_computed_line("layers + tracers", b_layers)
       call mem_log_computed_line("metrics + dyn-core + closures", &
                                  max(b_total - b_baro - b_layers, 0_int64))
+      call mem_log_computed_line("column pool (maps at 1st step)", &
+                                 column_pool_reserved_bytes())
 
       call logger%info("  Setup time: "//to_string(setup_seconds)//" s")
       call logger%info("    enter_data  : "//to_string(enter_data_seconds)//" s")
