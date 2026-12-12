@@ -35,7 +35,7 @@ module rdb_ocean_wave_speed
    use rdb_grid, only: hgrid_t
    use rdb_remap_column, only: remap_column_plm_l
    use rdb_array_utils, only: ws_balanced_nwork
-   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use, intrinsic :: iso_fortran_env, only: int64, real64
@@ -198,6 +198,7 @@ contains
       allocate (this%ebt_struct(nx, ny, nzs), source=1.0_wp)
       allocate (this%rd(nx, ny), source=0.0_wp)
       allocate (this%rd_over_dx(nx, ny), source=0.0_wp)
+      call column_pool_reserve(wavespeed_ws_elems(nx*ny, nzs))
       this%is_init = .true.
    end subroutine ocean_wave_speed_init
 
@@ -757,13 +758,12 @@ contains
             "(ocean_wave_speed_init nz_ml)"
       end if
 
-      nwork_ws = min(W_NWORK_CAP, nx*ny)
-      nwork_ws = ((nwork_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
       ! Column workspace: a `(WS_LANES, W_NSLOT, nz+1, nblk)` region of the shared pool
       ! (`rdb_column_pool`); one spare block keeps the last lane's sequence association
       ! conforming.
+      nwork_ws = wavespeed_ws_nwork(nx*ny)
       nblk = nwork_ws/WS_LANES + 1
-      call column_pool_ensure(int(WS_LANES*W_NSLOT, int64)*(nz + 1)*nblk)
+      call column_pool_ensure(wavespeed_ws_elems(nx*ny, nz))
       nwork = max(1, min(nwork_ws, ws_balanced_nwork(nx*ny, W_NWORK_CAP)))
       if (this%nwork_override > 0) nwork = min(this%nwork_override, nwork_ws)
 
@@ -843,6 +843,22 @@ contains
       end do
       !$acc end data
    end subroutine wavespeed_compute_impl
+
+   pure function wavespeed_ws_nwork(ncol) result(nwork)
+      !! Workers the column workspace holds for `ncol` columns (whole lanes, capped).
+      integer, intent(in) :: ncol
+      integer :: nwork
+      nwork = min(W_NWORK_CAP, ncol)
+      nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+   end function wavespeed_ws_nwork
+
+   pure function wavespeed_ws_elems(ncol, nz) result(n)
+      !! Elements of the `(WS_LANES, W_NSLOT, nz+1, nwork/WS_LANES + 1)` region of the shared
+      !! column pool.
+      integer, intent(in) :: ncol, nz
+      integer(int64) :: n
+      n = int(WS_LANES*W_NSLOT, int64)*(nz + 1)*(wavespeed_ws_nwork(ncol)/WS_LANES + 1)
+   end function wavespeed_ws_elems
 
    pure function ocean_wave_speed_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the wave speed slot

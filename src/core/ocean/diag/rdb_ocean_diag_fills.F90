@@ -33,7 +33,7 @@ module rdb_ocean_diag_fills
    use rdb_remap_column, only: remap_column_l, REMAP_NSLOT
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
-   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
@@ -73,7 +73,7 @@ module rdb_ocean_diag_fills
    public :: remap_layer_to_z
    public :: remap_layer_to_sigma, remap_layer_to_zstar
    public :: remap_layer_to_density
-   public :: set_diag_col_nwork
+   public :: set_diag_col_nwork, diag_col_workspace_reserve
    public :: coord_remap_proc
    public :: register_default_diags
    public :: is_canonical_diag_name
@@ -1489,16 +1489,37 @@ contains
          !! Levels (`n + 2`) and blocks (one spare) of the `(WS_LANES, nlev, DC_NSLOT, nblk)`
          !! region the kernel views `col_pool` as.
       integer :: nw_ws
-      nw_ws = min(DC_NWORK_CAP, ncol)
-      nw_ws = ((nw_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
+      nw_ws = diag_col_ws_nwork(ncol)
       nblk = nw_ws/WS_LANES + 1
       nlev = n + 2
-      call column_pool_ensure(int(WS_LANES*DC_NSLOT, int64)*nlev*nblk)
+      call column_pool_ensure(diag_col_ws_elems(ncol, n))
       nwork = max(1, min(nw_ws, ws_balanced_nwork(ncol, DC_NWORK_CAP)))
       if (diag_col_nwork_override > 0) then
          nwork = min(diag_col_nwork_override, (nblk - 1)*WS_LANES)
       end if
    end subroutine diag_col_workspace_ensure
+
+   pure function diag_col_ws_nwork(ncol) result(nwork)
+      !! Workers the per-column remap workspace holds for `ncol` columns (whole lanes, capped).
+      integer, intent(in) :: ncol
+      integer :: nwork
+      nwork = min(DC_NWORK_CAP, ncol)
+      nwork = ((nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
+   end function diag_col_ws_nwork
+
+   pure function diag_col_ws_elems(ncol, n) result(nelem)
+      !! Elements of the `(WS_LANES, n+2, DC_NSLOT, nwork/WS_LANES + 1)` pool region.
+      integer, intent(in) :: ncol, n
+      integer(int64) :: nelem
+      nelem = int(WS_LANES*DC_NSLOT, int64)*(n + 2)*(diag_col_ws_nwork(ncol)/WS_LANES + 1)
+   end function diag_col_ws_elems
+
+   subroutine diag_col_workspace_reserve(ncol, n)
+      !! Announce the per-column remap workspace (work columns of `n` cells over `ncol`
+      !! columns) to the shared pool at setup, so the first diagnostic fire does not grow it.
+      integer, intent(in) :: ncol, n
+      call column_pool_reserve(diag_col_ws_elems(ncol, n))
+   end subroutine diag_col_workspace_reserve
 
    subroutine set_diag_col_nwork(nwork)
       !! Test hook: run the per-column diagnostic remaps with `nwork` workers (`0` restores the

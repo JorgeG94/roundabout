@@ -79,10 +79,11 @@ contains
             deallocate (col_pool)
          end if
       end if
-      ! `create`, not `copyin`: the contents are scratch (written before they are read in every
-      ! launch), so there is nothing on the host worth the transfer.
+      ! No `source=` and `create`, not `copyin`: the contents are scratch (written before they
+      ! are read in every launch), so neither copy is worth initialising — a zero fill would
+      ! first-touch up to GiBs of host pages per rank for nothing.
       if (.not. allocated(col_pool)) then
-         allocate (col_pool(need_r), source=0.0_wp)
+         allocate (col_pool(need_r))
          !$acc enter data create(col_pool)
       end if
       if (allocated(col_ipool)) then
@@ -92,7 +93,7 @@ contains
          end if
       end if
       if (.not. allocated(col_ipool)) then
-         allocate (col_ipool(need_i), source=0)
+         allocate (col_ipool(need_i))
          !$acc enter data create(col_ipool)
       end if
 
@@ -143,14 +144,15 @@ contains
    end subroutine column_pool_set_poison
 
    function poison_from_environment() result(mode)
-      !! 1 when `RDB_DEBUG_POISON_COLUMN_POOL` is set, non-empty and not `0`, else 0.
+      !! 1 when `RDB_DEBUG_POISON_COLUMN_POOL` is set, non-empty and not `0`, else 0.  A value
+      !! longer than the buffer (`status = -1`, truncated) is a set value, not an unset one.
       integer :: mode
       character(len=8) :: val
       integer :: n, stat
       mode = 0
       call get_environment_variable("RDB_DEBUG_POISON_COLUMN_POOL", val, length=n, status=stat)
-      if (stat /= 0 .or. n == 0) return
-      if (trim(val) == "0") return
+      if ((stat /= 0 .and. stat /= -1) .or. n == 0) return
+      if (stat == 0 .and. trim(adjustl(val)) == "0") return
       mode = 1
       call logger%warning("RDB_DEBUG_POISON_COLUMN_POOL: the column pool is NaN-filled before "// &
                           "every kernel launch (debug; slower)")

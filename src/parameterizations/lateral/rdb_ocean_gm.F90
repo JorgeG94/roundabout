@@ -133,7 +133,7 @@ module rdb_ocean_gm
 #endif
    private
 
-   ! ---- Face-column workspace (`ocean_gm_t%ws`) ----
+   ! ---- Face-column workspace (a region of `rdb_column_pool :: col_pool`) ----
    ! The u- and v-face column kernels run `nwork` persistent workers over their interior faces;
    ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
    ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, GM_NSLOT, nz+1, nblk)`, read through a dummy
@@ -827,7 +827,7 @@ contains
       !! default GM (it would change GM answers and needs an analytical test, Psi -> 0 through the
       !! top layer).
       !!
-      !! `wsl` is the worker's lane of `ocean_gm_t%ws` (`ws(lane, 1, 1, blk)`),
+      !! `wsl` is the worker's lane of the column workspace in `col_pool` (`ws(lane, 1, 1, blk)`),
       !! indexed `(1, slot, k)`.
       integer, intent(in) :: dir, f
       integer, intent(in) :: nx, ny, nz, nfx, nfy

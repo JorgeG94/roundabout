@@ -59,7 +59,7 @@ module rdb_ocean_bbl_mixing
    use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS, WS_LANES
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
-   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t
@@ -164,6 +164,7 @@ contains
       allocate (this%ke_loss_bbl(nx, ny), source=0.0_wp)
       allocate (this%f_abs_h(nx, ny), source=0.0_wp)
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
+      call column_pool_reserve(bbl_ws_elems(nz, ws_balanced_nwork(nx*ny, B_NWORK_CAP)))
       this%is_init = .true.
    end subroutine ocean_bbl_mixing_init
 
@@ -498,14 +499,28 @@ contains
 
       nwork = bbl_nwork_override
       if (nwork < 1) nwork = ws_balanced_nwork(nx*ny, B_NWORK_CAP)
-      ! A `(WS_LANES, B_NSLOT, nz+1, nblk)` region of the shared pool (one spare block, so the
-      ! last lane's sequence association stays inside it).
-      nblk = nwork/WS_LANES + 1
-      call column_pool_ensure(int(WS_LANES*B_NSLOT, int64)*(nz + 1)*nblk)
+      nblk = bbl_ws_nblk(nwork)
+      call column_pool_ensure(bbl_ws_elems(nz, nwork))
       call bbl_mixing_column_kernel(nx, ny, nz, h, c_t, c_s, wet, k_bot, eos, rho0, ustar_h, &
                                     ke_loss, f_abs, effic, max_decay, use_omega, omega2, &
                                     von_karman, kd_max, kd_int, nwork, nblk, col_pool)
    end subroutine bbl_mixing_compute_impl
+
+   pure function bbl_ws_nblk(nwork) result(nblk)
+      !! Blocks of the column workspace for `nwork` workers: whole blocks plus one spare, so the
+      !! last lane's sequence association stays inside it (also for a test-hook `nwork` that is
+      !! not a multiple of `WS_LANES`).
+      integer, intent(in) :: nwork
+      integer :: nblk
+      nblk = (nwork + WS_LANES - 1)/WS_LANES + 1
+   end function bbl_ws_nblk
+
+   pure function bbl_ws_elems(nz, nwork) result(n)
+      !! Elements of the `(WS_LANES, B_NSLOT, nz+1, nblk)` region of the shared column pool.
+      integer, intent(in) :: nz, nwork
+      integer(int64) :: n
+      n = int(WS_LANES*B_NSLOT, int64)*(nz + 1)*bbl_ws_nblk(nwork)
+   end function bbl_ws_elems
 
    subroutine bbl_mixing_set_nwork(nwork)
       !! Test hook: fix the column kernel's worker count (`<= 0` restores the default).

@@ -625,6 +625,27 @@ set(RDB_TEST_REGIMES ocean core ocean+core)
 set(RDB_ICE_LEDGER_MIRROR_TESTS
     test_cice_flux test_cice_step_plan test_cice_tripole test_cice_engine
     test_cice_therm1_ledger test_cice_forcing)
+# Tests of the closures that take their column scratch from the shared pool
+# (src/framework/rdb_column_pool.F90). Each runs a second time as
+# rdb_<name>_poison with RDB_DEBUG_POISON_COLUMN_POOL=1, which NaN-fills the
+# pool before every launch: a kernel that reads a slot it did not write in the
+# same launch then fails its test instead of silently reading another closure's
+# data.
+set(RDB_COLUMN_POOL_POISON_TESTS
+    test_ocean_remap
+    test_ocean_remap_vanished
+    test_ocean_massless
+    test_ocean_vcoord_hycom
+    test_ocean_vcoord_rho
+    test_ocean_kappa_shear
+    test_ocean_redi
+    test_ocean_gm
+    test_ocean_gm_work
+    test_ocean_wave_speed
+    test_ocean_tidal_mixing
+    test_ocean_bbl_mixing
+    test_ocean_min_thickness
+    test_ocean_diag_remap)
 foreach(row ${RDB_TESTS})
   string(REPLACE "|" ";" fields "${row}")
   list(LENGTH fields n_fields)
@@ -725,6 +746,19 @@ foreach(row ${RDB_TESTS})
   if(${test_name} IN_LIST NETCDF_TESTS)
     set_tests_properties(rdb_${test_name} PROPERTIES ENVIRONMENT
                                                      "OMP_NUM_THREADS=1")
+  endif()
+  if(${test_name} IN_LIST RDB_COLUMN_POOL_POISON_TESTS)
+    if(RDB_ENABLE_MPI AND ${test_name} IN_LIST MPI_LAUNCH_TESTS)
+      add_test(NAME rdb_${test_name}_poison
+               COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 1
+                       $<TARGET_FILE:${test_name}>)
+    else()
+      add_test(NAME rdb_${test_name}_poison COMMAND ${test_name})
+    endif()
+    set_tests_properties(
+      rdb_${test_name}_poison
+      PROPERTIES LABELS "${TEST_REGIME_LABELS}" ENVIRONMENT
+                 "OMP_NUM_THREADS=1;RDB_DEBUG_POISON_COLUMN_POOL=1")
   endif()
   # SENTINEL: nvfortran 26.5 miscompiles `transfer()` inside `do concurrent`
   # (~95% of elements wrong, a shifted-index bug; the sentinel source documents
