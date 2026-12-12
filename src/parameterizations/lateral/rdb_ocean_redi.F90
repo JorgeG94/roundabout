@@ -57,6 +57,7 @@ module rdb_ocean_redi
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -97,7 +98,7 @@ module rdb_ocean_redi
    real(wp), parameter :: REDI_H_NEGLECT = 1.0e-30_wp
       !! Default negligible thickness of the PPM edge reconstruction (MOM6 `h_neglect`).
 
-   ! ---- Column workspace (`ocean_redi_t%ws` / `%wss` / `%iws`) ----
+   ! ---- Column workspace (`ws` / `wss` / `iws`: regions of the shared `rdb_column_pool`) ----
    ! The coefficient and flux kernels run `nwork` persistent workers over their faces / cells;
    ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
    ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants ::
@@ -238,14 +239,15 @@ module rdb_ocean_redi
          !! Workers the workspace holds.  Each kernel runs
          !! `min(nwork, ws_balanced_nwork(its column count, REDI_NWORK_CAP))`;
          !! may be LOWERED after `init` (tests), never raised.
-      real(wp), allocatable :: ws(:, :, :, :)
-         !! `(WS_LANES, REDI_NSLOT, nz+1, nwork/WS_LANES + 1)`; slot layout at
-         !! the top of this module.  One spare block keeps the last lane's
-         !! sequence association conforming.
-      real(wp), allocatable :: wss(:, :, :, :)
-         !! `(WS_LANES, REDI_NSSLOT, 2*(nz+1), nwork/WS_LANES + 1)`: PoL, PoR, hEff.
-      integer, allocatable :: iws(:, :, :, :)
-         !! `(WS_LANES, REDI_NISLOT, 2*(nz+1), nwork/WS_LANES + 1)`: KoL, KoR.
+      integer :: ws_nzw = 0
+         !! Levels (`nz+1`) of the column workspace, fixed at `init`.
+      integer :: ws_nblk = 0
+         !! Blocks of the column workspace (`nwork/WS_LANES + 1` at `init`; one spare block keeps
+         !! the last lane's sequence association conforming).  The workspace is three regions of
+         !! the shared column pool (`rdb_column_pool`), sized before every launch:
+         !! `ws(WS_LANES, REDI_NSLOT, nzw, nblk)` (slot layout at the top of this module) then
+         !! `wss(WS_LANES, REDI_NSSLOT, 2*nzw, nblk)` (PoL, PoR, hEff) in `col_pool`, and
+         !! `iws(WS_LANES, REDI_NISLOT, 2*nzw, nblk)` (KoL, KoR) in `col_ipool`.
    contains
       procedure, non_overridable :: init => ocean_redi_init
       procedure, non_overridable :: destroy => ocean_redi_destroy
@@ -683,9 +685,9 @@ contains
       ! within it (`redi_kernel_nwork`).  No compile-time bound on `nz`.
       this%nwork = min(REDI_NWORK_CAP, max(nx + 1, nx)*max(ny + 1, ny))
       this%nwork = ((this%nwork + WS_LANES - 1)/WS_LANES)*WS_LANES
-      allocate (this%ws(WS_LANES, REDI_NSLOT, nz + 1, this%nwork/WS_LANES + 1), source=0.0_wp)
-      allocate (this%wss(WS_LANES, REDI_NSSLOT, 2*(nz + 1), this%nwork/WS_LANES + 1), source=0.0_wp)
-      allocate (this%iws(WS_LANES, REDI_NISLOT, 2*(nz + 1), this%nwork/WS_LANES + 1), source=0)
+      this%ws_nzw = nz + 1
+      this%ws_nblk = this%nwork/WS_LANES + 1
+      call column_pool_reserve(redi_ws_real(this), redi_ws_int(this))
       this%is_init = .true.
    end subroutine ocean_redi_init
 
@@ -709,10 +711,9 @@ contains
       if (allocated(this%khtr_u)) deallocate (this%khtr_u)
       if (allocated(this%khtr_v)) deallocate (this%khtr_v)
       if (allocated(this%tr_snap)) deallocate (this%tr_snap)
-      if (allocated(this%ws)) deallocate (this%ws)
-      if (allocated(this%wss)) deallocate (this%wss)
-      if (allocated(this%iws)) deallocate (this%iws)
       this%nwork = 0
+      this%ws_nzw = 0
+      this%ws_nblk = 0
       this%nx_total = 0
       this%ny_total = 0
       this%nz_ml = 0
@@ -736,7 +737,6 @@ contains
       !$acc enter data copyin(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc enter data copyin(this%khtr_u, this%khtr_v)
       !$acc enter data copyin(this%tr_snap)
-      !$acc enter data create(this%ws, this%wss, this%iws)
    end subroutine ocean_redi_enter_data_impl
 
    subroutine ocean_redi_exit_data(this)
@@ -750,7 +750,6 @@ contains
    subroutine ocean_redi_exit_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%ws, this%wss, this%iws)
       !$acc exit data delete(this%tr_snap)
       !$acc exit data delete(this%khtr_u, this%khtr_v)
       !$acc exit data delete(this%uKb, this%uKt, this%vKb, this%vKt)
@@ -800,6 +799,7 @@ contains
          call redi_open_windows_y(nx, ny, nz, ms%h_layer, metrics%open_v, &
                                   this%vKb, this%vKt)
       end if
+      call column_pool_ensure(redi_ws_real(this), redi_ws_int(this))
       call redi_calc_coeffs_dir(1, nx, ny, nz, this%nsurf, nx + 1, ny, eos, &
                                 ms%h_layer, &
                                 ms%tracers(ms%idx_temperature)%c, &
@@ -807,7 +807,9 @@ contains
                                 metrics%wet_u, this%uKb, this%uKt, &
                                 this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
                                 redi_kernel_nwork(this%nwork, (nx - 1)*ny), &
-                                size(this%ws, 3), size(this%ws, 4), this%ws, this%wss, this%iws)
+                                this%ws_nzw, this%ws_nblk, col_pool, &
+                                col_pool(redi_ws_wss_offset(this)), col_ipool)
+      call column_pool_ensure(redi_ws_real(this), redi_ws_int(this))
       call redi_calc_coeffs_dir(2, nx, ny, nz, this%nsurf, nx, ny + 1, eos, &
                                 ms%h_layer, &
                                 ms%tracers(ms%idx_temperature)%c, &
@@ -815,8 +817,30 @@ contains
                                 metrics%wet_v, this%vKb, this%vKt, &
                                 this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
                                 redi_kernel_nwork(this%nwork, nx*(ny - 1)), &
-                                size(this%ws, 3), size(this%ws, 4), this%ws, this%wss, this%iws)
+                                this%ws_nzw, this%ws_nblk, col_pool, &
+                                col_pool(redi_ws_wss_offset(this)), col_ipool)
    end subroutine redi_calc_coeffs
+
+   pure function redi_ws_real(this) result(n)
+      !! Real elements of the column workspace: `ws` then `wss`, back to back in `col_pool`.
+      type(ocean_redi_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(WS_LANES, int64)*(REDI_NSLOT + 2*REDI_NSSLOT)*this%ws_nzw*this%ws_nblk
+   end function redi_ws_real
+
+   pure function redi_ws_wss_offset(this) result(n)
+      !! Index in `col_pool` of the first element of `wss` (just past `ws`).
+      type(ocean_redi_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(WS_LANES, int64)*REDI_NSLOT*this%ws_nzw*this%ws_nblk + 1
+   end function redi_ws_wss_offset
+
+   pure function redi_ws_int(this) result(n)
+      !! Integer elements of the column workspace (`iws`, in `col_ipool`).
+      type(ocean_redi_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(WS_LANES, int64)*REDI_NISLOT*2*this%ws_nzw*this%ws_nblk
+   end function redi_ws_int
 
    pure function redi_kernel_nwork(nwork_ws, ncol) result(nwork)
       !! Workers of one Redi kernel over `ncol` faces or cells: the
@@ -1456,6 +1480,7 @@ contains
             ! pre-step field (order-independent — see `tr_snap`).  Re-taken
             ! every pass: pass p+1 diffuses the pass-p result.
             call redi_snapshot(nx, ny, nz, ms%tracers(it)%c, this%tr_snap)
+            call column_pool_ensure(redi_ws_real(this), redi_ws_int(this))
             call redi_apply_flux_impl(nx, ny, nz, this%nsurf, dt, &
                                       nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
                                       this%khtr_u, this%khtr_v, &
@@ -1467,7 +1492,7 @@ contains
                                       this%uKb, this%uKt, this%vKb, this%vKt, &
                                       metrics%use_closed_faces, use_cap, cfl_cap, n_itt, &
                                       redi_kernel_nwork(this%nwork, nx*ny), &
-                                      size(this%ws, 3), size(this%ws, 4), this%ws)
+                                      this%ws_nzw, this%ws_nblk, col_pool)
             ! Closed-budget bookkeeping (salt / heat): fold the realised Redi change into the same
             ! lateral-diffusion accumulator `tracer_hdiff` uses.  Interior faces cancel in the interior
             ! sum, leaving the flux through the OPEN physical faces, which the console `out` column must
@@ -1899,10 +1924,7 @@ contains
                + arr_bytes(this%vKt) &
                + arr_bytes(this%khtr_u) &
                + arr_bytes(this%khtr_v) &
-               + arr_bytes(this%tr_snap) &
-               + arr_bytes(this%ws) &
-               + arr_bytes(this%wss) &
-               + arr_bytes(this%iws)
+               + arr_bytes(this%tr_snap)
    end function ocean_redi_bytes
 
 #include "rdb_vanished_layer.inc"

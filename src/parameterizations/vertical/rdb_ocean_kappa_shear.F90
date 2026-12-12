@@ -32,6 +32,7 @@ module rdb_ocean_kappa_shear
    use rdb_massless, only: massless_build_maps, massless_merge_fields, &
                            massless_interp_back
    use rdb_array_utils, only: ws_default_nwork
+   use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_specvol_derivs
@@ -59,7 +60,8 @@ module rdb_ocean_kappa_shear
    public :: ks_gather_corner
 
    ! Column workspace slots.  Every per-column array of the solve lives in
-   ! `ocean_kappa_shear_t%ws(KS_WL, nz_ws + 1, KS_NSLOT, nblk)`, one slot
+   ! `ws(KS_WL, nz_ws + 1, KS_NSLOT, nblk)` (a view of the shared column pool,
+   ! `rdb_column_pool :: col_pool`), one slot
    ! per array, each `nz_ws + 1` long (the interface count; layer arrays
    ! use the first nz).  A helper receives a slot as `x(KS_WL, nz + 1)`, passed
    ! `ws(lane, 1, S_X, blk)`, and indexes it `x(1, k)`; helpers with
@@ -268,21 +270,20 @@ module rdb_ocean_kappa_shear
       integer :: nwork = 0
          !! Persistent workers the column kernels run; worker `w` solves
          !! columns `w, w + nwork, ...`.  0 before `init`, which sizes it
-         !! (and `ws`) by `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
+         !! (and the workspace) by `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
          !! (the answer does not depend on it -- `kshear_nwork_invariance`),
          !! never raised past the allocation.
-      real(wp), allocatable :: ws(:, :, :, :)
-         !! Warp-blocked per-column scratch, `(KS_WL, nz + 1, KS_NSLOT,
-         !! nwork/KS_WL + 1)`: worker `w` owns lane `mod(w-1, KS_WL)+1` of
-         !! block `(w-1)/KS_WL+1` (the last block is a never-written spare,
-         !! see `init`).  Replaces per-thread column arrays, so nz is not
-         !! capped at compile time and the
-         !! footprint is `nwork` columns instead of the CUDA local-memory
-         !! reservation (largest frame x 2048 threads x every SM).  Never
-         !! read before it is written within a column; not restart state.
-      integer, allocatable :: iws(:, :, :)
-         !! Integer twin of `ws` for the massless-merge map `kc`,
-         !! `(KS_WL, nz + 1, nwork/KS_WL + 1)`.
+      integer :: ws_nzw = 0
+         !! Levels (`nz + 1`) of the column workspace, fixed at `init`.
+      integer :: ws_nblk = 0
+         !! Blocks (`nwork/KS_WL + 1` at `init`) of the warp-blocked per-column scratch
+         !! `ws(KS_WL, ws_nzw, KS_NSLOT, ws_nblk)` (the shared column pool `col_pool`) and its
+         !! integer twin `iws(KS_WL, ws_nzw, ws_nblk)` for the massless-merge map `kc`
+         !! (`col_ipool`): worker `w` owns lane `mod(w-1, KS_WL)+1` of block `(w-1)/KS_WL+1`
+         !! (the last block is a never-written spare, see `init`).  Replaces per-thread column
+         !! arrays, so nz is not capped at compile time and the footprint is `nwork` columns
+         !! instead of the CUDA local-memory reservation (largest frame x 2048 threads x every
+         !! SM).  Never read before it is written within a column; not restart state.
    contains
       procedure, non_overridable :: init => ocean_kappa_shear_init
       procedure, non_overridable :: init_vertex => ocean_kappa_shear_init_vertex
@@ -325,8 +326,9 @@ contains
       ! sequence association needs that many elements after the passed one
       ! -- lanes 2..KS_WL of the last real block would otherwise be short.
       this%nwork = ws_default_nwork(nx*ny)
-      allocate (this%ws(KS_WL, nz + 1, KS_NSLOT, this%nwork/KS_WL + 1), source=0.0_wp)
-      allocate (this%iws(KS_WL, nz + 1, this%nwork/KS_WL + 1), source=0)
+      this%ws_nzw = nz + 1
+      this%ws_nblk = this%nwork/KS_WL + 1
+      call column_pool_reserve(ks_ws_real(this), ks_ws_int(this))
 
       this%is_init = .true.
    end subroutine ocean_kappa_shear_init
@@ -363,9 +365,9 @@ contains
       if (allocated(this%tke_int)) deallocate (this%tke_int)
       if (allocated(this%f_corner)) deallocate (this%f_corner)
       if (allocated(this%kd_corner)) deallocate (this%kd_corner)
-      if (allocated(this%ws)) deallocate (this%ws)
-      if (allocated(this%iws)) deallocate (this%iws)
       this%nwork = 0
+      this%ws_nzw = 0
+      this%ws_nblk = 0
    end subroutine ocean_kappa_shear_destroy
 
    subroutine ocean_kappa_shear_enter_data(this)
@@ -393,14 +395,6 @@ contains
       if (allocated(this%kd_corner)) then
          !$acc enter data copyin(this%kd_corner)
       end if
-      ! Scratch: `create`, no host payload worth copying (every slot is
-      ! written before it is read within a column).
-      if (allocated(this%ws)) then
-         !$acc enter data create(this%ws)
-      end if
-      if (allocated(this%iws)) then
-         !$acc enter data create(this%iws)
-      end if
    end subroutine ocean_kappa_shear_enter_data_impl
 
    subroutine ocean_kappa_shear_exit_data(this)
@@ -413,12 +407,6 @@ contains
 
    subroutine ocean_kappa_shear_exit_data_impl(this)
       type(ocean_kappa_shear_t), intent(inout) :: this
-      if (allocated(this%iws)) then
-         !$acc exit data delete(this%iws)
-      end if
-      if (allocated(this%ws)) then
-         !$acc exit data delete(this%ws)
-      end if
       if (allocated(this%kd_corner)) then
          !$acc exit data delete(this%kd_corner)
       end if
@@ -518,7 +506,7 @@ contains
    ! Main compute (outer shim)
    ! =================================================================
 
-   pure subroutine kappa_shear_compute(grid, this, ms, dt, wet_t, wet_u, wet_v)
+   subroutine kappa_shear_compute(grid, this, ms, dt, wet_t, wet_u, wet_v)
       !! Run kappa-shear over the domain: fill `this%kd_int` (interface diffusivity).  Call at
       !! thermo cadence with the thermo dt.  Outer shim: dereferences the tracer-registry `c`
       !! arrays on the host (the array-of-DT indirection blocks NVHPC device codegen), then
@@ -541,16 +529,22 @@ contains
          !! u-face open mask (`metrics%wet_u`), (nx+1,ny).
       real(wp), intent(in), optional :: wet_v(:, :)  ! assumed-shape-ok: host shim; thermo cadence
          !! v-face open mask (`metrics%wet_v`), (nx,ny+1).
+      integer :: nzw, nblk
 
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
 
+      ! Workspace extents as LOCALS: the kernels also take `this`, and a component of it passed
+      ! by reference is mapped on its own first, which leaves `this` "partially present".
+      nzw = this%ws_nzw
+      nblk = this%ws_nblk
+      call column_pool_ensure(ks_ws_real(this), ks_ws_int(this))
       if (this%at_vertex) then
          if (.not. (present(wet_t) .and. present(wet_u) .and. present(wet_v))) then
             error stop "kappa_shear_compute: at_vertex requires the wet_t/wet_u/wet_v masks"
          end if
          call kappa_shear_vertex_kernel(this, grid%nx_total, grid%ny_total, &
-                                        ms%nz_ml, dt, size(this%ws, 2), &
-                                        size(this%ws, 4), this%ws, this%iws, &
+                                        ms%nz_ml, dt, nzw, &
+                                        nblk, col_pool, col_ipool, &
                                         ms%h_layer, ms%u_face_x_layer, &
                                         ms%v_face_y_layer, &
                                         ms%tracers(ms%idx_temperature)%c, &
@@ -566,8 +560,8 @@ contains
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
-                                        size(this%ws, 2), size(this%ws, 4), &
-                                        this%ws, this%iws)
+                                        nzw, nblk, &
+                                        col_pool, col_ipool)
       end if
    end subroutine kappa_shear_compute
 
@@ -578,7 +572,7 @@ contains
       !! `w, w + nwork, ...` (column `c` is cell `(mod(c-1,nx)+1,
       !! (c-1)/nx+1)`), each serially in surface-down order, with its
       !! per-column arrays in its lane of the warp-blocked workspace
-      !! `this%ws` (see `KS_NSLOT`).  The column solve bodies are the
+      !! `ws` (see `KS_NSLOT`).  The column solve bodies are the
       !! same-module pure `!$acc routine seq` helpers below.
       !!
       !! Pipeline:
@@ -606,11 +600,11 @@ contains
       integer, intent(in) :: nzw, nblk
          !! Workspace extents: `nz_alloc + 1` interfaces, `nwork/KS_WL + 1` blocks.
       real(wp), intent(inout) :: ws(KS_WL, nzw, KS_NSLOT, nblk)
-         !! `this%ws`, passed flat: the kernel never reaches it through
+         !! The column workspace (`col_pool`), passed flat: the kernel never reaches it through
          !! `this` (a derived-type component in an acc data region is not
          !! attached to the kernel's implicit copy of `this`).
       integer, intent(inout) :: iws(KS_WL, nzw, nblk)
-         !! `this%iws`, passed flat (same reason).
+         !! The integer workspace (`col_ipool`), passed flat (same reason).
 
       integer :: i, j, k, kg, nx, ny, nz, nzc, nwork, ncol
       integer :: w, slot, lane, blk
@@ -900,11 +894,11 @@ contains
       integer, intent(in) :: nzw, nblk
          !! Workspace extents: `nz_alloc + 1` interfaces, `nwork/KS_WL + 1` blocks.
       real(wp), intent(inout) :: ws(KS_WL, nzw, KS_NSLOT, nblk)
-         !! `this%ws`, passed flat: the kernel never reaches it through
+         !! The column workspace (`col_pool`), passed flat: the kernel never reaches it through
          !! `this` (a derived-type component in an acc data region is not
          !! attached to the kernel's implicit copy of `this`).
       integer, intent(inout) :: iws(KS_WL, nzw, nblk)
-         !! `this%iws`, passed flat (same reason).
+         !! The integer workspace (`col_ipool`), passed flat (same reason).
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: u_face(nx + 1, ny, nz)
       real(wp), intent(in) :: v_face(nx, ny + 1, nz)
@@ -1158,7 +1152,7 @@ contains
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
       real(wp), intent(inout) :: wsl(KS_WL, nzw, KS_NSLOT)
-         !! This worker's workspace view, `this%ws(lane, 1, 1, blk)`.
+         !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       integer, intent(in) :: nz
       real(wp), intent(in) :: lz_rescale
       real(wp), intent(in) :: h_sd(KS_WL, nz + 1)
@@ -1604,7 +1598,7 @@ contains
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
       real(wp), intent(inout) :: wsl(KS_WL, nzw, KS_NSLOT)
-         !! This worker's workspace view, `this%ws(lane, 1, 1, blk)`.
+         !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       integer, intent(in) :: nz, itt_outer, max_substep_it, ks_kap, ke_kap
       real(wp), intent(in) :: dt_rem, ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: src_max_chg, tol_err, vel_underflow
@@ -1743,7 +1737,7 @@ contains
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
       real(wp), intent(inout) :: wsl(KS_WL, nzw, KS_NSLOT)
-         !! This worker's workspace view, `this%ws(lane, 1, 1, blk)`.
+         !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
       integer, intent(in) :: nz, max_inner_it, max_substep_it
@@ -2115,6 +2109,20 @@ contains
       kappa_avg_sd(1, nz + 1) = 0.0_wp
    end subroutine ks_solve_column
 
+   pure function ks_ws_real(this) result(n)
+      !! Real elements of the column workspace `(KS_WL, ws_nzw, KS_NSLOT, ws_nblk)`.
+      type(ocean_kappa_shear_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(KS_WL*KS_NSLOT, int64)*this%ws_nzw*this%ws_nblk
+   end function ks_ws_real
+
+   pure function ks_ws_int(this) result(n)
+      !! Integer elements of the workspace twin `(KS_WL, ws_nzw, ws_nblk)`.
+      type(ocean_kappa_shear_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(KS_WL, int64)*this%ws_nzw*this%ws_nblk
+   end function ks_ws_int
+
    pure function ocean_kappa_shear_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the kappa-shear slot (0 when unallocated).  One
       !! `arr_bytes` term per array: add a term here when a new allocatable joins the type.
@@ -2124,9 +2132,7 @@ contains
                + arr_bytes(this%kd_int) &
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
-               + arr_bytes(this%kd_corner) &
-               + arr_bytes(this%ws) &
-               + arr_bytes(this%iws)
+               + arr_bytes(this%kd_corner)
    end function ocean_kappa_shear_bytes
 
 end module rdb_ocean_kappa_shear

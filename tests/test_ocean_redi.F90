@@ -1201,7 +1201,7 @@ contains
 
    ! --------------------------------------------------------------------------
    ! The coefficient and flux kernels run `rd%nwork` persistent workers, each
-   ! reusing its lane of the column workspace `rd%ws` / `rd%iws` from one face
+   ! reusing its lane of the column workspace (`rdb_column_pool`) from one face
    ! (or cell) to the next.  A slot read before it is written within a column
    ! would leak the previous column's leftovers into this one, and only show
    ! up when a worker visits more than one column.  So: the same heterogeneous

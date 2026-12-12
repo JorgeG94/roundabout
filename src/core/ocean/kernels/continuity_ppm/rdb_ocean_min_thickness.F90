@@ -30,10 +30,9 @@ module rdb_ocean_min_thickness
    !!
    !! COLUMN SCRATCH: the target builder works in place on the 3-D fields (column stride
    !! `nx*ny`).  The three remap kernels run `nwork` persistent workers over their cells / faces,
-   !! each keeping its columns in one lane of the module workspace `mt_ws(WS_LANES, MT_NSLOT,
-   !! nz+1, nblk)` (slot inside the layer index; FORTRAN_STYLE.md), sized on first use by
-   !! `min_thickness_workspace_ensure` and released by `min_thickness_workspace_cleanup`
-   !! (engine teardown).  No compile-time bound on `nz`.
+   !! each keeping its columns in one lane of a `(WS_LANES, MT_NSLOT, nz+1, nblk)` workspace
+   !! (slot inside the layer index; FORTRAN_STYLE.md): a region of the shared column pool
+   !! (`rdb_column_pool`).  No compile-time bound on `nz`.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
 #else
@@ -43,6 +42,8 @@ module rdb_ocean_min_thickness
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_remap_column, only: remap_column_ppm_l
    use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure
+   use, intrinsic :: iso_fortran_env, only: int64
 
    implicit none
 
@@ -55,7 +56,6 @@ module rdb_ocean_min_thickness
 
    public :: ocean_apply_conservative_min_thickness
    public :: min_thickness_target_column   ! exposed for unit tests
-   public :: min_thickness_workspace_cleanup
    public :: min_thickness_set_nwork        ! test hook
 
    integer, parameter :: M_HO = 1, M_HN = 2, M_QO = 3, M_QN = 4
@@ -63,15 +63,12 @@ module rdb_ocean_min_thickness
    integer, parameter :: M_S0 = 5
       !! First of PPM's six scratch slots (z_old, z_new, q_L, q_R, q6, dq_cw).
    integer, parameter :: MT_NSLOT = 10
-      !! Slots of `mt_ws`.
+      !! Slots of the column workspace.
    integer, parameter :: MT_LD = WS_LANES*MT_NSLOT
-      !! Column stride of an `mt_ws` slot.
+      !! Column stride of a workspace slot.
    integer, parameter :: MT_NWORK_CAP = merge(16384, 1024, WS_LANES > 1)
       !! Most workers a remap kernel uses (the borrow is rare and patchy: a modest cap keeps the
       !! workspace small).
-   real(wp), allocatable, save :: mt_ws(:, :, :, :)
-      !! `(WS_LANES, MT_NSLOT, nz+1, nwork/WS_LANES + 1)`, device-mapped; one spare block keeps
-      !! the last lane's sequence association conforming.
    integer, save :: mt_nwork_override = 0
       !! `> 0`: every kernel uses exactly this many workers (test hook).
 
@@ -206,6 +203,7 @@ contains
          !! Minimum layer thickness (m); the isopycnal `angstrom_h`.
 
       integer :: nx, ny, nz, t, n_grounded, nwork_ws, nzw, nblk
+      integer(int64) :: nws
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -219,25 +217,31 @@ contains
 
       nwork_ws = min(MT_NWORK_CAP, (nx + 1)*(ny + 1))
       nwork_ws = ((nwork_ws + WS_LANES - 1)/WS_LANES)*WS_LANES
-      call min_thickness_workspace_ensure(nz, nwork_ws)
-      nzw = size(mt_ws, 3)
-      nblk = size(mt_ws, 4)
+      ! Column workspace: a `(WS_LANES, MT_NSLOT, nz+1, nwork_ws/WS_LANES + 1)` region of the
+      ! shared pool (`rdb_column_pool`); one spare block keeps the last lane's sequence
+      ! association conforming.  Ensured before every launch (the pool's protocol).
+      nzw = nz + 1
+      nblk = nwork_ws/WS_LANES + 1
+      nws = int(WS_LANES*MT_NSLOT, int64)*nzw*nblk
 
       if (allocated(ms%tracers)) then
          do t = 1, size(ms%tracers)
             if (.not. allocated(ms%tracers(t)%c)) cycle
+            call column_pool_ensure(nws)
             call remap_tracer_grounded(nx, ny, nz, ms%h_layer, h_new, grounded_mask, &
                                        ms%tracers(t)%c, mt_kernel_nwork(nwork_ws, nx*ny), &
-                                       nzw, nblk, mt_ws)
+                                       nzw, nblk, col_pool)
          end do
       end if
 
+      call column_pool_ensure(nws)
       call remap_x_face_grounded(nx, ny, nz, ms%h_layer, h_new, grounded_mask, &
                                  ms%u_face_x_layer, mt_kernel_nwork(nwork_ws, (nx + 1)*ny), &
-                                 nzw, nblk, mt_ws)
+                                 nzw, nblk, col_pool)
+      call column_pool_ensure(nws)
       call remap_y_face_grounded(nx, ny, nz, ms%h_layer, h_new, grounded_mask, &
                                  ms%v_face_y_layer, mt_kernel_nwork(nwork_ws, nx*(ny + 1)), &
-                                 nzw, nblk, mt_ws)
+                                 nzw, nblk, col_pool)
 
       call assign_h_layer(nx, ny, nz, h_new, grounded_mask, ms%h_layer)
    end subroutine ocean_apply_conservative_min_thickness
@@ -460,7 +464,7 @@ contains
       !$acc routine seq
       !! PPM remap of the lane's `M_QO` column from the `M_HO` to the `M_HN`
       !! thicknesses into `M_QN` (default closures, as `remap_column(REMAP_PPM, ...)`).
-      !! `wsl` is the worker's lane of `mt_ws` (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`.
+      !! `wsl` is the worker's lane of the workspace (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`.
       integer, intent(in) :: nz, nzw
       real(wp), intent(inout) :: wsl(WS_LANES, MT_NSLOT, nzw)
       call remap_column_ppm_l(MT_LD, nz, wsl(1, M_HO, 1), wsl(1, M_HN, 1), wsl(1, M_QO, 1), &
@@ -492,27 +496,6 @@ contains
          end if
       end do
    end subroutine assign_h_layer
-
-   subroutine min_thickness_workspace_ensure(nz, nwork)
-      !! Size + device-map `mt_ws` for `nz` layers and `nwork` workers (grow-only: a larger
-      !! workspace is reused; the kernels take its extents explicitly).
-      integer, intent(in) :: nz, nwork
-      integer :: nblk
-      nblk = nwork/WS_LANES + 1
-      if (allocated(mt_ws)) then
-         if (size(mt_ws, 3) >= nz + 1 .and. size(mt_ws, 4) >= nblk) return
-         call min_thickness_workspace_cleanup()
-      end if
-      allocate (mt_ws(WS_LANES, MT_NSLOT, nz + 1, nblk), source=0.0_wp)
-      !$acc enter data create(mt_ws)
-   end subroutine min_thickness_workspace_ensure
-
-   subroutine min_thickness_workspace_cleanup()
-      !! Release `mt_ws` (engine teardown; idempotent).
-      if (.not. allocated(mt_ws)) return
-      !$acc exit data delete(mt_ws)
-      deallocate (mt_ws)
-   end subroutine min_thickness_workspace_cleanup
 
    subroutine min_thickness_set_nwork(nwork)
       !! Test hook: run every remap kernel with `nwork` workers (at most the workspace's;

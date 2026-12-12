@@ -33,8 +33,9 @@ as `do concurrent`. (See `fill_ke` / `fill_ke_impl` for the cleanest example.)
    `rdb_ocean_diag_fills.F90` (always-on default):
    - a shim `fill_<name>` (host `select type`) + a `pure fill_<name>_impl`
      (`do concurrent`), modelled on an existing derived fill;
-   - explicit-shape args; column scratch in a warp-blocked workspace (the
-     `diag_col_ws` pattern in `rdb_ocean_diag_fills`) or read in place through
+   - explicit-shape args; column scratch in a warp-blocked workspace on the
+     shared column pool (the `diag_col_workspace_ensure` pattern in
+     `rdb_ocean_diag_fills`) or read in place through
      a strided core, never a per-thread column array;
    - add it to the module `public ::` list;
    - for a derived field, add a `CATALOG` entry in `ensure_catalog_initialised`
@@ -98,7 +99,7 @@ not before) and a time-op test.
   in enter_data, detach in exit_data reverse order, dealloc in destroy). The I/O
   server gets a non-owning view.
 - **NVHPC stdpar landmines in `_impl`**: explicit-shape (not assumed-shape) args;
-  per-column scratch in a warp-blocked workspace (`diag_col_ws`, see
+  per-column scratch in a warp-blocked workspace (the shared column pool, see
   `remap_layer_to_vcoord_impl`), never a `local()` column array (a dummy-sized
   automatic array crashes with `CUDA_ERROR_ILLEGAL_ADDRESS`; a fixed size caps
   `nz`); avoid local names that shadow intrinsics (use
