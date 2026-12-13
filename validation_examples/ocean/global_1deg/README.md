@@ -701,12 +701,13 @@ unforced reference, so it is left for its own change.
 release showcase for the SIS2 port on a real global ocean. `global_1deg_wind.toml`
 plus `[ocean.ice] enable=true`, Winton (2000) two-layer column
 thermodynamics, multi-category ITD (`ncat=5`), and category ice/snow
-transport (`transport=true`). **EVP dynamics on the fold and realistic
-(bulk-formula / JRA55-do) atmospheric forcing for ice are post-v0.1.0** —
-see "Configure-time refusal" and "No invented forcing" below; the
-dynamic-ice showcases are the regional `validation_examples/ocean/sea_ice/`
-and `sea_ice_pack/` cases, which run EVP on a plain wall/periodic domain
-with no tripolar fold.
+transport (`transport=true`), with `dynamics=false`. When this run was
+measured, EVP dynamics on the fold was refused at configure; that refusal
+has since been lifted (§7.1), but the run below has not been repeated with
+EVP on. Realistic (bulk-formula / JRA55-do) atmospheric forcing for THIS
+input's SIS2-port ice is still absent (§7.2); the CICE-port inputs of §8
+and §9 have it. The other dynamic-ice showcases are the regional
+`validation_examples/ocean/sea_ice/` and `sea_ice_pack/` cases.
 
 Measured on one V100 (nvfortran 26.5, `-gpu=cc70,mem:separate`), 2026-10-07,
 branch `validate/global-1deg-ice-v010` off `beta` at `4fe9e6464` — the #178
@@ -717,30 +718,31 @@ input (verified identical to the one used here, ignoring comments):
 device memory (throughput 0.760 Mcells/s). Exit 0; `grep -i 'nan\|trunc'
 run.log` finds nothing — no NaN and no CFL truncation anywhere in the run.
 This re-measures a run originally taken before #178 (and before #181's
-fold-row conservation review); see §7.3/§7.5/§7.6 for what changed.
+fold-row conservation review); see §7.3/§7.5/§7.6 for what changed. Every
+number in §7 is for **`dynamics=false`, under the envelope of that date**.
 
-### 7.1 Configure-time refusal: EVP dynamics is incompatible with the fold
+### 7.1 EVP dynamics on the fold: refused when measured, accepted now
 
 The release checklist for this run asked for thermodynamics + ITD + EVP
-dynamics + the ice-ocean stress blend. `./rdb --validate-only` on a
-`dynamics=true` copy of this input refuses it outright:
+dynamics + the ice-ocean stress blend. On 2026-10-07, `./rdb --validate-only`
+on a `dynamics=true` copy of this input refused it, on any rank count:
+the v1 EVP ghost-wrap contract was plain periodic/wall only, with no
+fold-aware velocity exchange. So the input shipped, and was measured, with
+`dynamics=false`.
 
-```
-[ocean.ice] dynamics=true requires every [ocean.bc] edge to be 'wall' or 'periodic' (v1: no OBC/tidal/sponge/clamped/Chapman edges for ice dynamics)
-[ocean.ice] dynamics=true is incompatible with north='tripolar_fold' (v1: plain periodic/wall ghost policy only)
-Configuration validation failed — see errors above
-VALIDATE-ONLY: REFUSED by validate_config: global_1deg_ice_dyntest.toml
-```
+**That refusal is gone.** `validate_config` now accepts `[ocean.ice]
+dynamics=true` with `north='tripolar_fold'`: every other edge must still be
+`wall` or `periodic`, and the fold needs `nghost >= 2` (this input has 3).
+The face velocities fold through the px-aware dispatcher, so the run is
+allowed on any rank count, `px > 1` included (`test_ocean_ice_evp_fold`).
+A `dynamics=true` copy of this input now passes `validate_config`.
 
-This refusal is **unconditional on `north='tripolar_fold'`** — it fires on
-one rank exactly as it would on four, which is stricter than "EVP-on-the-fold
-needs more than one rank." EVP's ghost-wrap contract is plain periodic/wall
-only; it has no fold-aware velocity exchange. So this input ships with
-`dynamics=false`: ice velocity falls back to sampling the ocean surface
-layer (still advected by `transport=true`, just with no independent
-rheology), and the EVP ice-ocean stress blend does not apply — momentum
-reaches the ocean as the ice-blind wind-stress snapshot (documented
-divergence D7). EVP-on-the-fold is filed as a post-v0.1.0 issue.
+The shipped input keeps `dynamics=false`, because that is what §7.2–§7.6
+measured. With it, ice velocity falls back to sampling the ocean surface
+layer: the ice is still advected (`transport=true`), but it has no
+independent rheology. The EVP ice-ocean stress blend does not apply, so
+momentum reaches the ocean as the ice-blind wind-stress snapshot (documented
+divergence D7). A year with EVP on, on this grid, has not been measured.
 
 ### 7.2 No invented forcing: the IC is already supercooled at both poles
 
@@ -926,7 +928,8 @@ its own category at zero energetic cost... category 5 is unbounded
 above."* That alone is sufficient to explain a handful of scattered cells
 growing without bound over a year, independent of the fold. **This is not
 fixed here** (no physics was patched for this task); it is filed as a
-follow-up alongside the EVP-on-the-fold issue, and the fold-row-excluded
+follow-up (the EVP-on-the-fold refusal filed with it has since been lifted,
+§7.1), and the fold-row-excluded
 Arctic volume numbers in §7.4 are kept for continuity with the prior
 write-up even though the fold's own contribution is now minor.
 
@@ -976,9 +979,11 @@ run's own measurements now also happen to agree with.
   bulk formulae, no 2-D fields, no file input, no seasonal or diurnal
   cycle. Coupling this to the JRA55-do fields this input already reads
   for wind is filed as a post-v0.1.0 issue.
-- **No EVP dynamics on this grid** (§7.1) — ice drifts only by sampling the
+- **No EVP dynamics in this run** (§7.1) — ice drifts only by sampling the
   ocean surface current; no independent rheology, no ice-ocean stress
-  blend, no ridging-relevant internal stress. Filed as a post-v0.1.0 issue.
+  blend, no ridging-relevant internal stress. The configure-time refusal
+  that forced this has since been lifted; the run has not been repeated
+  with `dynamics=true`.
 - **An unbounded single-cell ice-thickness growth** (§7.5) — no longer
   concentrated at the tripolar fold row on the #178-fixed model (the fold
   row's share of final Arctic ice volume dropped from 7.9% to 1.46%), but
@@ -989,10 +994,11 @@ run's own measurements now also happen to agree with.
   divergence D7) — the ice feels the full wind-stress snapshot rather than
   a concentration-weighted bulk drag law, more consequential here than in
   the regional cases since dynamics is off.
-- **No freshwater/mass coupling at all** — sea ice carries no weight and
+- **No freshwater/mass coupling in this input** — sea ice carries no weight and
   exchanges no real mass with the ocean (only the virtual-salt and heat
   paths are closed); `Mass`'s `src` reads exactly `0.000E+00` throughout
-  this run for that reason (§7.3).
+  this run for that reason (§7.3). Real mass needs the CICE-port ice
+  (`scheme="cice"`): see §8.
 - **No ridging, melt ponds, or lateral melt** (documented, `compress_ice`
   is area compaction only — directly implicated in §7.5's unbounded
   category-5 growth), and the usual 1° limits already documented in §5 for
@@ -1022,17 +1028,29 @@ differs from the parent.
 export RDB_DATA_DIR=/somewhere/with/20GB
 python3 tools/fetch_om1deg.py                       # grid, bathymetry (+ WOA13)
 python3 tools/om1deg_prepare_inputs.py              # bathy_om1deg.nc + ic_woa13_jan.nc
-# the nine JRA55-do 1958 atmosphere files (GFDL's reanalysis.tgz, ~12 GB, padded files)
-# -> $RDB_DATA_DIR/JRA55do/ ; one-line filelists, in $RDB_DATA_DIR/OM_1deg/filelists/:
+# the nine JRA55-do atmosphere files of ONE year -> $RDB_DATA_DIR/JRA55do/, from either source
+# below (keep only one source's files in that directory); one-line filelists, in
+# $RDB_DATA_DIR/OM_1deg/filelists/:
 for v in tas huss uas vas psl rlds rsds prra prsn; do
-  ls $RDB_DATA_DIR/JRA55do/${v}_*.padded.nc > $RDB_DATA_DIR/OM_1deg/filelists/$v.txt; done
+  ls $RDB_DATA_DIR/JRA55do/${v}_*.nc > $RDB_DATA_DIR/OM_1deg/filelists/$v.txt; done
 ```
 
-`tools/fetch_om1deg.py --jra-wind` fetches only `uas`/`vas` from that tarball. **GFDL's
-tarball holds the nine atmosphere variables and no runoff**, so the runoff fields
-(`friver`, liquid, and `licalvf`, frozen/calving, of JRA55-do v1.4.0, Tsujino et al., 2018;
-input4MIPs `land`/`landIce`, `source_id MRI-JRA55-do-1-4-0`) have to be downloaded from
-input4MIPs/ESGF by hand. Then put them on the model grid, onto the model's own bathymetry:
+Two sources serve the atmosphere files:
+
+- **GFDL's `reanalysis.tgz`** (1958 only, ~12 GB): the nine atmosphere variables as
+  `*.padded.nc` files, and **no runoff**. `tools/fetch_om1deg.py --jra-wind` fetches only
+  `uas`/`vas` from it.
+- **The ESGF input4MIPs data node** (JRA55-do v1.4.0, Tsujino et al., 2018; `source_id
+  MRI-JRA55-do-1-4-0`, version `v20190429`), any year, over HTTPS or Globus:
+  <https://g-52ba3.fd635.8443.data.globus.org/user_pub_work/input4MIPs/CMIP6/OMIP/MRI/MRI-JRA55-do-1-4-0/>.
+  The atmosphere is under `atmos/3hrPt` (instantaneous: `tas`, `huss`, `uas`, `vas`, `psl`)
+  and `atmos/3hr` (interval means: `rlds`, `rsds`, `prra`, `prsn`); the runoff under
+  `land/day/friver` (liquid) and `landIce/day/licalvf` (frozen/calving). These files are not
+  padded and not named `*.padded.nc`, which is why the filelist glob above is `${v}_*.nc`.
+  This is the source of the repeat-year (RYF 1991) run of §9.
+
+The runoff fields (`friver`, `licalvf`) come only from ESGF. Put them on the model grid, onto
+the model's own bathymetry:
 
 ```bash
 nvfortran -O2 $(nf-config --fflags) -o om_runoff_to_model tools/om_runoff_to_model.f90 $(nf-config --flibs)
@@ -1046,6 +1064,15 @@ model-grid totals and the mass moved from land to the coast, and at the end the 
 land cells that carried mass and the farthest move. It takes about one minute for a 0.25
 degree source on the 360 x 320 mosaic (the point map is built once, not per record).
 See `docs/howto/prepare_runoff_file.md`.
+
+**Known limit: calving south of the grid.** The 1° mosaic's southern edge is at about
+77.88°S, and about 9-15 % of the JRA55-do `licalvf` calving lies south of it (Antarctic ice
+shelves that the grid does not reach). The tool discards a point poleward of the mosaic, so
+with `--global` the frozen-runoff conversion stops with a fatal error (this was found by the
+§9 run, 2026-12). The run of §9 used a workaround: before regridding, the calving south of
+77.5°S was folded onto the first in-grid latitude row, conserving mass. The script that does
+it is not in the repository, and the tool itself is unchanged (fixing it is a separate
+change). Liquid runoff (`friver`) is not affected.
 
 ## 9. ACCESS-OM3 vertical-mixing settings: `global_1deg_ice_om3.toml`
 
@@ -1065,7 +1092,37 @@ the atmosphere-driven fluxes of its dynamic steps (the "Surface flux at `dt_ther
 evaluated per 1800 s step, and a step that straddles the 3-hourly radiation interval edge takes
 its flux from both records, so the energy of every radiation interval is still delivered exactly.
 
-Measured so far: a 30-day run on one V100 with the SYNTHETIC runoff files of Sec. 8 --
+First measured: a 30-day run on one V100 with the SYNTHETIC runoff files of Sec. 8 --
 finite, budgets at round-off, about 8 minutes (taken at `dt_therm_ratio = 2`, before the
-shortwave window could straddle the radiation interval; to be re-measured at ratio 4).
-It has not been compared with OM3 output.
+shortwave window could straddle the radiation interval).
+
+### 9.1 Two-year run with real forcing (2026-12-13)
+
+Run and reported by the `rdb-dynamo` session, 2026-12-13, on one GH200, at `beta`
+`6d6b2ce27` (which carries the bed-shortwave fix, `[ocean.thermo] sw_bed_absorb_minthick`
+at its 1 m default; see below).
+
+**Configuration.** This input: EPBL + kappa-shear, `dt_fixed = 1800`, `dt_therm_ratio = 4`,
+`diabatic_first = false`, `freshwater = "mass"` with the ice load. Repeat-year forcing,
+JRA55-do RYF 1991 from the ESGF source of Sec. 8.1, with real liquid and frozen runoff
+(the calving south of the grid folded in by the workaround of Sec. 8.1). Weak sea-surface
+salinity restoring to WOA13. **The SSS restoring is not in the committed input**: the run
+added it, reading `sss_woa13_om1deg.nc`, which a script not yet in the repository builds.
+Cold start, two years, daily 3-D output (about 20 GB per simulated year).
+
+**Result.**
+
+- Exit 0. 730 days in 3964 s of wall time: **43.6 simulated years per day**.
+- Console budget errors for mass, salt and heat: 0 (EFP sums).
+- `En` about 1e-3 m2/s2, steady after about six months; `MaxCFL` below 0.1.
+- No thin layer warmer than about 31.5 °C.
+- Ocean-area-mean ice concentration 0.037-0.051 and thickness 0.03-0.08 m, with a seasonal
+  cycle. The year-2 peaks are slightly higher than year 1's, so the ice is still settling.
+- Global-mean temperature 3.60 → 3.65 °C over the two years.
+
+**The crash the fix removed.** Before the bed-shortwave fix, the same run crashed at day
+104. The shortwave that reached the bed was deposited into sub-metre z* bed slivers, which
+heated up to 811 °C. The sea-ice dynamics then aborted with `ICE_ERR_DYN_VEL` at the fold
+cell (37, 320). Restart files written before the fix are not usable.
+
+The run has not been compared with OM3 output.
