@@ -222,7 +222,8 @@ contains
    end subroutine profiler_stop
 
    function profiler_get_time(name) result(t)
-      !! Accumulated time (s) for a named region. Public for the unit-test suite only.
+      !! Accumulated time (s) for a named region on THIS rank (0 if never timed). Used by the
+      !! unit-test suite and by the driver's end-of-run rank-balance report.
       character(len=*), intent(in) :: name
       real(dp) :: t
       integer :: idx

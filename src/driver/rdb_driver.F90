@@ -20,10 +20,11 @@ module rdb_driver
    use rdb_comm_env, only: comm_env_rank, comm_env_abort, comm_env_compute_rank, &
                            comm_env_compute_size
    use rdb_profiler, only: profiler_init, profiler_start, profiler_stop, &
-                           profiler_report, profiler_end
+                           profiler_report, profiler_end, profiler_get_time
    use rdb_mem_report, only: mem_host_rss_bytes, mem_log_state_budget, &
                              mem_log_device_actuals, mem_set_counted_budget
    use pic_knowledge, only: get_knowledge
+   use rdb_halo, only: halo_allreduce_sum_vec
    implicit none
    private
 
@@ -238,10 +239,74 @@ contains
 
       ! Report profiling after device and halo teardown.
       if (mpi_info%is_coordinator()) call profiler_report("Compute", root_region="time_loop")
+      call report_rank_balance(mpi_info)
       call profiler_end()
 
       if (mpi_info%is_coordinator()) call get_knowledge()
    end subroutine shut_down
+
+   subroutine report_rank_balance(mpi_info)
+      !! Load balance across compute ranks: for the main profiler regions, the min / mean / max
+      !! accumulated time over ranks, the slowest rank, and max/mean (1.00 = perfect balance);
+      !! then the per-rank time of the most imbalanced region (a region that ends in a collective,
+      !! like the thermodynamic block, books the fast ranks' wait and so reads balanced; the work
+      !! itself shows in the region nested inside it). Every rank's value is gathered with
+      !! ONE `halo_allreduce_sum_vec` per region (each slot has exactly one contributor, so the
+      !! gather is exact). COLLECTIVE over the compute ranks; runs once, after the time loop.
+      !! Silent on one rank.
+      type(mpi_info_t), intent(in) :: mpi_info
+      character(len=*), parameter :: REGIONS(10) = [character(len=32) :: &
+                                                     "time_loop", "ocean_deferred_thermo", &
+                                                     "ice_cice", "ocean_vmix_compute", &
+                                                     "ocean_barotropic_solver", "ocean_comms_bt", &
+                                                     "ocean_comms_ml", "ocean_continuity", &
+                                                     "ocean_gm", "ocean_redi"]
+      integer :: nranks, me, r, k, rmax, kworst
+      real(wp), allocatable :: loc(:), glob(:, :)
+      real(wp) :: tmin, tmax, tmean, worst
+      character(len=160) :: line
+
+      nranks = comm_env_compute_size()
+      if (nranks <= 1) return
+      me = comm_env_compute_rank()
+      allocate (loc(nranks), glob(nranks, size(REGIONS)))
+      do k = 1, size(REGIONS)
+         loc = 0.0_wp
+         loc(me + 1) = real(profiler_get_time(trim(REGIONS(k))), wp)
+         call halo_allreduce_sum_vec(loc, glob(:, k), nranks)
+      end do
+      if (.not. mpi_info%is_coordinator()) return
+
+      call logger%info("Rank balance over "//to_str(nranks)//" compute ranks "// &
+                       "(accumulated s; imbalance = max/mean):")
+      write (line, '(a32,4a11,a8)') "region", "min", "mean", "max", "imbalance", "slowest"
+      call logger%info(trim(line))
+      kworst = 0; worst = 0.0_wp
+      do k = 1, size(REGIONS)
+         tmin = minval(glob(:, k)); tmax = maxval(glob(:, k)); tmean = sum(glob(:, k))/nranks
+         if (tmax <= 0.0_wp) cycle
+         rmax = maxloc(glob(:, k), dim=1) - 1
+         write (line, '(a32,3f11.3,f11.2,i8)') REGIONS(k), tmin, tmean, tmax, tmax/max(tmean, tiny(1.0_wp)), rmax
+         call logger%info(trim(line))
+         if (tmax - tmean > worst) then
+            worst = tmax - tmean; kworst = k
+         end if
+      end do
+      if (kworst == 0) return
+      call logger%info("Per-rank "//trim(REGIONS(kworst))//" (s; largest max - mean), rank: time")
+      do r = 1, nranks, 8
+         write (line, '(8(i6,":",f8.2))') (k - 1, glob(k, kworst), k = r, min(r + 7, nranks))
+         call logger%info(trim(line))
+      end do
+   contains
+      pure function to_str(i) result(s)
+         integer, intent(in) :: i
+         character(len=:), allocatable :: s
+         character(len=16) :: buf
+         write (buf, '(i0)') i
+         s = trim(buf)
+      end function to_str
+   end subroutine report_rank_balance
 
    subroutine abort_unless_ok(ierr)
       !! Abort every rank unless an engine stage returned `OCEAN_STATUS_OK`.
