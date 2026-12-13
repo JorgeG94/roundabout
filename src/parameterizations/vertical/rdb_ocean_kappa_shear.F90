@@ -305,7 +305,8 @@ module rdb_ocean_kappa_shear
       ! ---- Column workspace (allocated by `init`) ----
       integer :: nwork = 0
          !! Persistent workers the column kernels run; a worker takes its next
-         !! column from a shared counter on OpenACC builds, else columns
+         !! column from a shared counter on the nvfortran GPU build
+         !! (`__NVCOMPILER_OPENACC_GPU`), else columns
          !! `w, w + nwork, ...`.  0 before `init`, which sizes it
          !! (and the workspace) by `rdb_array_utils :: ws_default_nwork`.  May be LOWERED afterwards
          !! (the answer does not depend on it -- `kshear_nwork_invariance`),
@@ -608,7 +609,8 @@ contains
                                              nzw, nblk, ws, iws, ctr)
       !! Per-column JHL08 solve.  One `do concurrent` over the
       !! `this%nwork` persistent workers; a worker takes its next column
-      !! from the shared counter `ctr` on OpenACC builds, else columns
+      !! from the shared counter `ctr` on the nvfortran GPU build
+      !! (`__NVCOMPILER_OPENACC_GPU`), else columns
       !! `w, w + nwork, ...` (column `c` is cell `(mod(c-1,nx)+1,
       !! (c-1)/nx+1)`), each serially in surface-down order, with its
       !! per-column arrays in its lane of the warp-blocked workspace
