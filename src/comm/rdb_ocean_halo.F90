@@ -1599,14 +1599,9 @@ contains
          if (need_w) rk_w = ew_rank_west()
          nu = (ng + 1)*nyt
          nv = ng*nyt1
-         if (need_e) then
-            call blk_pack(on_device, nxt1, nyt, u, nxl + 1, 1, ng + 1, nyt, oh_buf_send_east, oh_cap_ew, 0)
-            call blk_pack(on_device, nxt, nyt1, v, nxl + 1, 1, ng, nyt1, oh_buf_send_east, oh_cap_ew, nu)
-         end if
-         if (need_w) then
-            call blk_pack(on_device, nxt1, nyt, u, ng + 2, 1, ng, nyt, oh_buf_send_west, oh_cap_ew, 0)
-            call blk_pack(on_device, nxt, nyt1, v, ng + 1, 1, ng, nyt1, oh_buf_send_west, oh_cap_ew, ng*nyt)
-         end if
+         call blk_pack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ew, &
+                           need_e, nxl + 1, 1, ng + 1, nyt, nxl + 1, 1, ng, nyt1, oh_buf_send_east, &
+                           need_w, ng + 2, 1, ng, nyt, ng + 1, 1, ng, nyt1, oh_buf_send_west)
          nreq = 0
          if (on_device) then
             if (need_e) then
@@ -1643,15 +1638,9 @@ contains
             call oh_count_msgs(nreq/2)
             call waitall(reqs(1:nreq), stats(1:nreq))
          end if
-         if (need_w) then
-            call blk_unpack(on_device, nxt1, nyt, u, 1, 1, ng + 1, nyt, oh_buf_recv_west, oh_cap_ew, 0)
-            call blk_unpack(on_device, nxt, nyt1, v, 1, 1, ng, nyt1, oh_buf_recv_west, oh_cap_ew, nu)
-         end if
-         if (need_e) then
-            call blk_unpack(on_device, nxt1, nyt, u, ng + nxl + 2, 1, ng, nyt, oh_buf_recv_east, oh_cap_ew, 0)
-            call blk_unpack(on_device, nxt, nyt1, v, ng + nxl + 1, 1, ng, nyt1, oh_buf_recv_east, oh_cap_ew, &
-                            ng*nyt)
-         end if
+         call blk_unpack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ew, &
+                             need_w, 1, 1, ng + 1, nyt, 1, 1, ng, nyt1, oh_buf_recv_west, &
+                             need_e, ng + nxl + 2, 1, ng, nyt, ng + nxl + 1, 1, ng, nyt1, oh_buf_recv_east)
       end if
 
       ! ---- Y pass (spans the full i extent, x ghosts included) ----
@@ -1665,14 +1654,9 @@ contains
          if (need_s) rk_s = ns_rank_south()
          nu = ng*nxt1
          nv = (ng + 1)*nxt
-         if (need_n) then
-            call blk_pack(on_device, nxt1, nyt, u, 1, nyl + 1, nxt1, ng, oh_buf_send_north, oh_cap_ns, 0)
-            call blk_pack(on_device, nxt, nyt1, v, 1, nyl + 1, nxt, ng + 1, oh_buf_send_north, oh_cap_ns, nu)
-         end if
-         if (need_s) then
-            call blk_pack(on_device, nxt1, nyt, u, 1, ng + 1, nxt1, ng, oh_buf_send_south, oh_cap_ns, 0)
-            call blk_pack(on_device, nxt, nyt1, v, 1, ng + 2, nxt, ng, oh_buf_send_south, oh_cap_ns, nu)
-         end if
+         call blk_pack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ns, &
+                           need_n, 1, nyl + 1, nxt1, ng, 1, nyl + 1, nxt, ng + 1, oh_buf_send_north, &
+                           need_s, 1, ng + 1, nxt1, ng, 1, ng + 2, nxt, ng, oh_buf_send_south)
          nreq = 0
          if (on_device) then
             if (need_n) then
@@ -1709,16 +1693,119 @@ contains
             call oh_count_msgs(nreq/2)
             call waitall(reqs(1:nreq), stats(1:nreq))
          end if
-         if (need_s) then
-            call blk_unpack(on_device, nxt1, nyt, u, 1, 1, nxt1, ng, oh_buf_recv_south, oh_cap_ns, 0)
-            call blk_unpack(on_device, nxt, nyt1, v, 1, 1, nxt, ng + 1, oh_buf_recv_south, oh_cap_ns, nu)
-         end if
-         if (need_n) then
-            call blk_unpack(on_device, nxt1, nyt, u, 1, ng + nyl + 1, nxt1, ng, oh_buf_recv_north, oh_cap_ns, 0)
-            call blk_unpack(on_device, nxt, nyt1, v, 1, ng + nyl + 2, nxt, ng, oh_buf_recv_north, oh_cap_ns, nu)
-         end if
+         call blk_unpack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ns, &
+                             need_s, 1, 1, nxt1, ng, 1, 1, nxt, ng + 1, oh_buf_recv_south, &
+                             need_n, 1, ng + nyl + 1, nxt1, ng, 1, ng + nyl + 2, nxt, ng, oh_buf_recv_north)
       end if
    end subroutine ocean_halo_face_pair_2d
+
+   subroutine blk_pack_uv2(on_dev, nxu, nyu, u, nxv, nyv, v, ncap, &
+                           do1, ui1, uj1, una1, unb1, vi1, vj1, vna1, vnb1, buf1, &
+                           do2, ui2, uj2, una2, unb2, vi2, vj2, vna2, vnb2, buf2)
+      !! `blk_pack` of a u block then a v block into each of TWO buffers, in ONE kernel.
+      !! Buffer `d` (when `dod`) receives `u(uid:uid+unad-1, ujd:ujd+unbd-1)` at `bufd(1:)`
+      !! then `v(vid:..., vjd:...)` right after it (offset `unad*unbd`), i fastest: exactly the
+      !! layout of the four `blk_pack` calls of one pass of `ocean_halo_face_pair_2d`, so the
+      !! messages are byte-identical. One launch (and one stream sync) per pass instead of four:
+      !! the face pair is exchanged every sea-ice EVP subcycle, where the copies themselves are
+      !! a few microseconds and the per-launch overhead dominated.
+      logical, intent(in) :: on_dev, do1, do2
+      integer, intent(in) :: nxu, nyu, nxv, nyv, ncap
+      integer, intent(in) :: ui1, uj1, una1, unb1, vi1, vj1, vna1, vnb1
+      integer, intent(in) :: ui2, uj2, una2, unb2, vi2, vj2, vna2, vnb2
+      real(wp), intent(in) :: u(nxu, nyu), v(nxv, nyv)
+      real(wp), intent(inout) :: buf1(ncap), buf2(ncap)
+      integer :: d, m, mm, a, b, nu1, nu2, n1, n2, nmax
+
+      nu1 = una1*unb1; n1 = 0
+      if (do1) n1 = nu1 + vna1*vnb1
+      nu2 = una2*unb2; n2 = 0
+      if (do2) n2 = nu2 + vna2*vnb2
+      nmax = max(n1, n2)
+      if (nmax == 0) return
+      if (on_dev) then
+         do concurrent(d=1:2, m=1:nmax) local(mm, a, b)
+            if (d == 1 .and. m <= n1) then
+               if (m <= nu1) then
+                  a = mod(m - 1, una1) + 1; b = (m - 1)/una1 + 1
+                  buf1(m) = u(ui1 + a - 1, uj1 + b - 1)
+               else
+                  mm = m - nu1; a = mod(mm - 1, vna1) + 1; b = (mm - 1)/vna1 + 1
+                  buf1(m) = v(vi1 + a - 1, vj1 + b - 1)
+               end if
+            else if (d == 2 .and. m <= n2) then
+               if (m <= nu2) then
+                  a = mod(m - 1, una2) + 1; b = (m - 1)/una2 + 1
+                  buf2(m) = u(ui2 + a - 1, uj2 + b - 1)
+               else
+                  mm = m - nu2; a = mod(mm - 1, vna2) + 1; b = (mm - 1)/vna2 + 1
+                  buf2(m) = v(vi2 + a - 1, vj2 + b - 1)
+               end if
+            end if
+         end do
+      else
+         if (do1) then
+            call blk_pack(.false., nxu, nyu, u, ui1, uj1, una1, unb1, buf1, ncap, 0)
+            call blk_pack(.false., nxv, nyv, v, vi1, vj1, vna1, vnb1, buf1, ncap, nu1)
+         end if
+         if (do2) then
+            call blk_pack(.false., nxu, nyu, u, ui2, uj2, una2, unb2, buf2, ncap, 0)
+            call blk_pack(.false., nxv, nyv, v, vi2, vj2, vna2, vnb2, buf2, ncap, nu2)
+         end if
+      end if
+   end subroutine blk_pack_uv2
+
+   subroutine blk_unpack_uv2(on_dev, nxu, nyu, u, nxv, nyv, v, ncap, &
+                             do1, ui1, uj1, una1, unb1, vi1, vj1, vna1, vnb1, buf1, &
+                             do2, ui2, uj2, una2, unb2, vi2, vj2, vna2, vnb2, buf2)
+      !! Inverse of `blk_pack_uv2`: ONE kernel unpacks both buffers' u and v blocks. The four
+      !! target blocks of one pass are disjoint (west vs east ghosts, u vs v arrays), so the
+      !! fused writes are race-free and the result equals the four `blk_unpack` calls.
+      logical, intent(in) :: on_dev, do1, do2
+      integer, intent(in) :: nxu, nyu, nxv, nyv, ncap
+      integer, intent(in) :: ui1, uj1, una1, unb1, vi1, vj1, vna1, vnb1
+      integer, intent(in) :: ui2, uj2, una2, unb2, vi2, vj2, vna2, vnb2
+      real(wp), intent(inout) :: u(nxu, nyu), v(nxv, nyv)
+      real(wp), intent(in) :: buf1(ncap), buf2(ncap)
+      integer :: d, m, mm, a, b, nu1, nu2, n1, n2, nmax
+
+      nu1 = una1*unb1; n1 = 0
+      if (do1) n1 = nu1 + vna1*vnb1
+      nu2 = una2*unb2; n2 = 0
+      if (do2) n2 = nu2 + vna2*vnb2
+      nmax = max(n1, n2)
+      if (nmax == 0) return
+      if (on_dev) then
+         do concurrent(d=1:2, m=1:nmax) local(mm, a, b)
+            if (d == 1 .and. m <= n1) then
+               if (m <= nu1) then
+                  a = mod(m - 1, una1) + 1; b = (m - 1)/una1 + 1
+                  u(ui1 + a - 1, uj1 + b - 1) = buf1(m)
+               else
+                  mm = m - nu1; a = mod(mm - 1, vna1) + 1; b = (mm - 1)/vna1 + 1
+                  v(vi1 + a - 1, vj1 + b - 1) = buf1(m)
+               end if
+            else if (d == 2 .and. m <= n2) then
+               if (m <= nu2) then
+                  a = mod(m - 1, una2) + 1; b = (m - 1)/una2 + 1
+                  u(ui2 + a - 1, uj2 + b - 1) = buf2(m)
+               else
+                  mm = m - nu2; a = mod(mm - 1, vna2) + 1; b = (mm - 1)/vna2 + 1
+                  v(vi2 + a - 1, vj2 + b - 1) = buf2(m)
+               end if
+            end if
+         end do
+      else
+         if (do1) then
+            call blk_unpack(.false., nxu, nyu, u, ui1, uj1, una1, unb1, buf1, ncap, 0)
+            call blk_unpack(.false., nxv, nyv, v, vi1, vj1, vna1, vnb1, buf1, ncap, nu1)
+         end if
+         if (do2) then
+            call blk_unpack(.false., nxu, nyu, u, ui2, uj2, una2, unb2, buf2, ncap, 0)
+            call blk_unpack(.false., nxv, nyv, v, vi2, vj2, vna2, vnb2, buf2, ncap, nu2)
+         end if
+      end if
+   end subroutine blk_unpack_uv2
 
    subroutine blk_pack(on_dev, nx1, ny1, fld, i0, j0, na, nb, buf, ncap, off)
       !! Copy the block `fld(i0:i0+na-1, j0:j0+nb-1)` into `buf(off+1:)`, i fastest.
