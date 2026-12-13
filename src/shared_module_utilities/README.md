@@ -90,6 +90,18 @@ copy, so include it only where a kernel calls it. Not every kernel gains:
 the target-closure kernel went 132 → 87 registers but ran 9 % slower
 (686 → 746 µs per call), so measure.
 
+`rdb_eos_specvol_derivs.inc` (~245 lines: `eos_specvol_derivs` and the
+Roquet point routines it dispatches to) is the second deliberate exception
+to rule 2, for the same reason. The kappa-shear column solve calls it at
+every interface of every column; out of line, it and the
+`rdb_teos10_convert` call under it stayed real device calls with stack
+frames, ~11 % of the kernel's stall samples (nvfortran, V100,
+`benchmark_ale_large`). Included, together with `rdb_teos10_ct.inc` ahead of
+it, both calls are gone: stack 1520 → 1344 bytes, 9.4 % fewer executed
+instructions, kappa-shear ~2 % faster, bitwise equal. Only `rdb_eos` (whose
+public routines are thin wrappers over it) and `rdb_ocean_kappa_shear`
+include it.
+
 One observable difference worth knowing: passing an array element to a
 function (either helper form) makes nvfortran report the enclosing array as
 `implicit copy(a(:,:,:))` rather than the sliced `copyin(a(:nx,:ny,:nz))` it
@@ -131,6 +143,8 @@ every module that includes them.
 | `rdb_rel_vort_corner.inc` | The C-grid corner relative vorticity ζ (circulation form, with the C1 free-/no-slip factor) — `rdb_rvc_zeta_corner`. One consumer today, the `vorticity_z` derived diag; `rdb_coriolis_adv`'s four `q_corner` passes still carry inline twins of it, marked in the source, pending migration. |
 | `rdb_roquet_spv.inc` | The VALUE of the Roquet et al. (2015) SpV polynomial (ΔS = 24), split into its (T, S) part (`rdb_roq_ts_coeffs`) and its pressure part (`rdb_roq_spv_p`) — `rdb_eos`'s `roquet_spv_ts_coeffs` / `roquet_spv_value` and the FV-MOM6 PGF's per-EOS density integrals. Also carries `rdb_roq_ct_of`, the shared PT->CT helper `rdb_roquet_rho.inc` calls too (one of three copies of the TEOS-10 polynomial tree-wide — see the file header). The consumer imports the coefficient table from `rdb_eos` (see the file header). |
 | `rdb_roquet_rho.inc` | The VALUE of the Roquet et al. (2015) in-situ-DENSITY polynomial (ΔS = 32, independent fit from the SpV one above — same paper, not bit-identical), split into its (T, S) part (`rdb_roq_rho_ts_coeffs`, calling `rdb_roquet_spv.inc`'s `rdb_roq_ct_of`) and its pressure part (`rdb_roq_rho_p`, no reciprocal) — `rdb_eos`'s `roquet_rho_ts_coeffs` / `roquet_rho_value` and the FV-MOM6 PGF's `roquet_rho_pcm_dpa_intz` / `_face`. Must be `#include`d AFTER `rdb_roquet_spv.inc` in the same module `contains` (needs `rdb_roq_ct_of` in scope). |
+| `rdb_teos10_ct.inc` | TEOS-10 Conservative Temperature from potential temperature (McDougall & Barker 2011; GSW `gsw_ct_from_pt`): the value `rdb_ct_from_pt` and the analytic derivatives `rdb_ct_from_pt_derivs` (dCT/dPT, dCT/dSA). `rdb_teos10_convert`'s `ct_from_pt` / `ct_from_pt_derivs` are thin wrappers over it; `rdb_eos` and `rdb_ocean_kappa_shear` include it ahead of `rdb_eos_specvol_derivs.inc`. Two of the three texts of the PT->CT polynomial tree-wide (the third is `rdb_roquet_spv.inc`'s `rdb_roq_ct_of`). The consumer supplies `wp`, `CT_SFAC` and `CP0`. |
+| `rdb_eos_specvol_derivs.inc` | The specific-volume sensitivities dSV/dT and dSV/dS of the active equation of state at a point (`rdb_svd_eos_specvol_derivs`) and the fused Roquet SpV / density points it dispatches to. Include AFTER `rdb_teos10_ct.inc`. Consumers: `rdb_eos` (`eos_specvol_derivs` and the Roquet point routines are thin wrappers over it) and the kappa-shear column solve. The second deliberate exception to rule 2 (size; see above). The consumer supplies the EOS types and coefficient tables listed in the file header, all from `rdb_eos`. |
 | `rdb_vanished_layer.inc` | The vanished-layer predicate and donor read (tracers are concentrations; a filler keeps its last value) — `rdb_vl_is_live`, `rdb_vl_column_conc`. Contract: the header of the file itself. |
 | `rdb_bed_live_face.inc` | The "is this layer live at this face" rule (#178) used to walk a static bed index `k_bot_u/v` up to the first row still live after a free-surface drawdown — `rdb_blf_is_live`. Consumers: `rdb_ocean_vdiff`'s bed-BC row placement, `rdb_ocean_bottom_drag`'s explicit/implicit-fold drag and HBBL band walk — they must agree on `kb_live` for the same face or the drag law samples one row while the solver glues the BC to another. |
 | `rdb_tracer_conc.inc` | Tracer source deposits into a concentration: `rdb_conc_add_source` (`c + src/(h + h_neglect)`), `rdb_conc_accepted_source` (the part a layer takes) and `rdb_conc_add_source_mass` (source plus a thickness change). A layer at or below `H_VANISHED` refuses a deposit and keeps `c`; callers book `rdb_conc_accepted_source`. Consumers: the surface flux, SSS restore, geothermal, cavity-flux and KPP non-local deposits. |

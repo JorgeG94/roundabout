@@ -23,8 +23,9 @@
 ! Everything here is `pure` and device-callable.  Do NOT add state, logging, or anything impure.
 !
 ! The PT->CT surface polynomial `rdb_roq_ct_of` is ONE of THREE copies of the same TEOS-10
-! polynomial; the others are `ct_from_pt` and `ct_from_pt_derivs` in `rdb_teos10_convert` (what
-! `rdb_eos`'s Roquet points call, through `roquet_model_ct`).  Change one, change all three:
+! polynomial; the others are `rdb_ct_from_pt` and `rdb_ct_from_pt_derivs` in `rdb_teos10_ct.inc`
+! (`rdb_teos10_convert`'s `ct_from_pt` / `ct_from_pt_derivs` are thin wrappers over them, and
+! `rdb_eos_specvol_derivs.inc`'s Roquet points call them).  Change one, change all three:
 ! `test_ocean_eos_roquet :: roquet_3d_fill_matches_point` ties this copy to the point routine
 ! (1e-9) and `roquet_model_ct_pins_gsw` ties that to TEOS-10.  `rdb_roq_ts_coeffs` and
 ! `rdb_roquet_rho.inc`'s `rdb_roq_rho_ts_coeffs` (dS = 32 instead of 24) both call
@@ -34,7 +35,7 @@
    pure function rdb_roq_ct_of(t_roq, s_roq, cons_roq) result(ct_roq)
       !$acc routine seq
       !! CT = ct_from_pt(SR, PT), the GSW surface polynomial (McDougall & Barker 2011; GSW
-      !! `gsw_ct_from_pt`), same nesting as `rdb_teos10_convert`'s `ct_from_pt`.  Kept as an
+      !! `gsw_ct_from_pt`), same nesting as `rdb_teos10_ct.inc`'s `rdb_ct_from_pt`.  Kept as an
       !! inline module-local copy (a cross-module call would not inline; see file header).
       !! Shared by `rdb_roq_ts_coeffs` (dS = 24) and `rdb_roq_rho_ts_coeffs` (dS = 32): the
       !! conversion does not depend on the dS offset the caller folds into `zs` afterwards.
