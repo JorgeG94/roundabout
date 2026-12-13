@@ -14,7 +14,6 @@ module rdb_coriolis_adv
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
    use, intrinsic :: iso_fortran_env, only: int64, real64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
@@ -768,7 +767,8 @@ contains
             ! the energy-scheme clamp.  Absolute vorticity is read directly
             ! (q_corner holds zeta here, no h recovery).  Non-finite input
             ! passes through unclamped: min/max would launder NaN into a bound.
-            if (ieee_is_finite(this%pv_flux_x%data(i, j, k))) then
+            ! abs(x) <= huge(x) = ieee_is_finite(x), without a call (see the energy-form passes)
+            if (abs(this%pv_flux_x%data(i, j, k)) <= huge(this%pv_flux_x%data(i, j, k))) then
                av_a = this%q_corner%data(i, j, k) + this%f_corner(i, j)
                av_b = this%q_corner%data(i, j + 1, k) + this%f_corner(i, j + 1)
                fv1 = av_b*v(i - 1, j + 1, k)
@@ -848,7 +848,8 @@ contains
             ! by corners (i,j) [west] and (i+1,j) [east]; each pairs with
             ! -u(.,j) and -u(.,j-1) on its own i-column (u(i,.) west,
             ! u(i+1,.) east) -- the energy-scheme neighbours.
-            if (ieee_is_finite(this%pv_flux_y%data(i, j, k))) then
+            ! abs(x) <= huge(x) = ieee_is_finite(x), without a call (see the energy-form passes)
+            if (abs(this%pv_flux_y%data(i, j, k)) <= huge(this%pv_flux_y%data(i, j, k))) then
                av_a = this%q_corner%data(i, j, k) + this%f_corner(i, j)
                av_b = this%q_corner%data(i + 1, j, k) + this%f_corner(i + 1, j)
                fv1 = -av_b*u(i + 1, j, k)
@@ -1743,7 +1744,11 @@ contains
             ! Non-finite pv_part passes through unclamped: nvfortran -fast
             ! lowers min/max to a NaN-blind select that would launder it
             ! into one of the bounds (the velocity-form clamp guards alike).
-            if (ieee_is_finite(pv_part)) then
+            ! Finite test as `abs(x) <= huge(x)` (false for NaN and +-Inf, as ieee_is_finite),
+            ! NOT ieee_is_finite / transfer: either is a call that stops nvfortran collapsing
+            ! this nest, which then ran on nz thread blocks (75 for a 75x546x726 nest). The
+            ! comparison survives -fast (only min/max and if/else clamps launder NaN).
+            if (abs(pv_part) <= huge(pv_part)) then
                pv_part = min(pv_part, max(max(fv1, fv2), max(fv3, fv4)))
                pv_part = max(pv_part, min(min(fv1, fv2), min(fv3, fv4)))
             end if
@@ -1817,7 +1822,11 @@ contains
             ! Non-finite pv_part passes through unclamped: nvfortran -fast
             ! lowers min/max to a NaN-blind select that would launder it
             ! into one of the bounds (the velocity-form clamp guards alike).
-            if (ieee_is_finite(pv_part)) then
+            ! Finite test as `abs(x) <= huge(x)` (false for NaN and +-Inf, as ieee_is_finite),
+            ! NOT ieee_is_finite / transfer: either is a call that stops nvfortran collapsing
+            ! this nest, which then ran on nz thread blocks (75 for a 75x546x726 nest). The
+            ! comparison survives -fast (only min/max and if/else clamps launder NaN).
+            if (abs(pv_part) <= huge(pv_part)) then
                pv_part = min(pv_part, max(max(fv1, fv2), max(fv3, fv4)))
                pv_part = max(pv_part, min(min(fv1, fv2), min(fv3, fv4)))
             end if
