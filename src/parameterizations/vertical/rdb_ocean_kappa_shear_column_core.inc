@@ -1,7 +1,7 @@
 ! Kappa-shear column core, shared by the local column kernel and the migrated-record kernel
 ! (one source text => the same arithmetic on whichever rank solves the column).
 ! In: ws(lane, S_H_SD/U/V/T/S_SD, 1:nz, blk) surface-down, f2_val, merge_on.
-! Out: ws(lane, S_KAPPA_AVG_SD / S_TKE_AVG_SD, 1:nz+1, blk).
+! Out: ws(lane, S_KAPPA_AVG_SD / S_TKE_AVG_SD, 1:nz+1, blk), n_out (outer substeps).
             do_merge = .false.
             if (merge_on) then
                !$acc loop seq
@@ -47,7 +47,7 @@
                                     ws(lane, S_HINT_S, 1, blk), &
                                     ws(lane, S_IL2_S, 1, blk), &
                                     ws(lane, S_KAPPA_C, 1, blk), &
-                                    ws(lane, S_TKE_C, 1, blk))
+                                    ws(lane, S_TKE_C, 1, blk), n_out)
                call massless_interp_back(KS_LD, KS_WL, ws(lane, S_KAPPA_C, 1, blk), &
                                          iws(lane, 1, blk), ws(lane, S_KF, 1, blk), nz, &
                                          ws(lane, S_KAPPA_AVG_SD, 1, blk))
@@ -82,5 +82,5 @@
                                     ws(lane, S_HINT_S, 1, blk), &
                                     ws(lane, S_IL2_S, 1, blk), &
                                     ws(lane, S_KAPPA_AVG_SD, 1, blk), &
-                                    ws(lane, S_TKE_AVG_SD, 1, blk))
+                                    ws(lane, S_TKE_AVG_SD, 1, blk), n_out)
             end if
