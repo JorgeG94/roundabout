@@ -997,7 +997,7 @@ contains
       type(hgrid_t) :: grid
       type(ocean_vcoord_t) :: vc
       type(eos_t) :: eos
-      real(wp), allocatable :: eta(:, :)
+      real(wp), allocatable :: eta(:, :), ctl(:, :, :), csl(:, :, :)
       real(wp) :: hs(22), etas(4), dz(NZ), hsrc(NZ), t_col(NZ)
       real(wp) :: f, tot, hmin, rlo, rhi, hc, e
       integer :: ih, ie, it, ip, ig, k, nbad, ncase, prof, coord
@@ -1015,6 +1015,7 @@ contains
       eos%is_init = .true.
       call grid%init(1, 1, 0, 1.0_wp, 1.0_wp)
       allocate (eta(grid%nx_total, grid%ny_total))
+      allocate (ctl(grid%nx_total, grid%ny_total, NZ), csl(grid%nx_total, grid%ny_total, NZ))
       nbad = 0
       ncase = 0
       first_bad = ""
@@ -1084,14 +1085,14 @@ contains
                            end do
                            do k = 1, NZ
                               vc%remap_h_old(:, :, k) = hsrc(k)
-                              vc%remap_conc_t(:, :, k) = t_col(k)
+                              ctl(:, :, k) = t_col(k)
                            end do
-                           vc%remap_conc_s = 34.2_wp
+                           csl = 34.2_wp
                            tot = sum(hsrc)
                            eta = e
                            vc%remap_h_ref = tot - e
-                           call vc%compute_target_h_rho(vc%remap_h_ref, eta, vc%remap_conc_t, &
-                                                        vc%remap_conc_s, eos, &
+                           call vc%compute_target_h_rho(vc%remap_h_ref, eta, ctl, &
+                                                        csl, eos, &
                                                         hybrid=(coord == 1))
                            ncase = ncase + 1
                            hmin = minval(vc%target_h(1, 1, :))

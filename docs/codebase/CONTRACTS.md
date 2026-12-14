@@ -27,6 +27,7 @@ is the bug.
 | Real surface fresh-water mass (P − E, runoff slots) | module header of `src/parameterizations/vertical/rdb_ocean_surface_fw_mass.F90`; summary below |
 | Strided-hybrid column loops, scratch buffers | module header of `src/framework/rdb_scratch_3d.F90` |
 | Shared per-column kernel workspace (`col_pool` / `col_ipool`): `column_pool_reserve` at setup, `column_pool_ensure` before every launch, scratch only, poison-tested | module header of `src/framework/rdb_column_pool.F90` |
+| Shared whole-field call scratch (`fld_pool` / `fld_ipool`): `field_pool_reserve` at setup, `field_pool_acquire` / `field_pool_release` around one call of ONE owner (no nesting), only arrays written and last read inside that call, poison-tested (`RDB_DEBUG_POISON_FIELD_POOL`) | module header of `src/framework/rdb_field_pool.F90` |
 | Joining the checkpoint | `ocean_state_build_restart_registry`, `src/core/ocean/state/ocean_state/rdb_ocean_state_restart.F90` |
 | Diagnostics are pull-only | module header of `src/core/ocean/diag/rdb_ocean_diag.F90` |
 | Order-invariant global sums | `src/framework/rdb_efp.F90` |

@@ -141,6 +141,7 @@ contains
       ms%nz_ml = nz
       call ms%init(grid)
       call vmix%init(grid, nz_ml=nz)
+      call vmix%ensure_kd_bg()   ! the cases read or set kd_bg directly, whatever the knob
       ms%h_layer = layer_h
    end subroutine make_state
 

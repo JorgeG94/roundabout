@@ -27,6 +27,7 @@ module rdb_ocean_vcoord
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
+   use rdb_field_pool, only: fld_pool, field_pool_reserve
    implicit none
 
 #ifdef LFORTRAN_PASSING
@@ -58,6 +59,7 @@ module rdb_ocean_vcoord
    integer, parameter :: R_HC = 1, R_RHOC = 2, R_RTGT = 3, R_ZNEW = 4, R_RL = 5, R_RR = 6
    integer, parameter :: R_EDGE = 7, R_ZOLD = 8, R_HNEW = R_RL
    public :: ocean_remap_nwork
+   public :: ocean_vcoord_fp_real, ocean_vcoord_fp_bind, ocean_vcoord_fp_unbind
    public :: ocean_vcoord_remap_ws_size, ocean_vcoord_remap_ws_ensure
    public :: parse_ocean_vcoord_type
    public :: invert_density_targets_l
@@ -254,27 +256,27 @@ module rdb_ocean_vcoord
          !! H reference (total_h − bt_eta) scratch, shape `(nx, ny)`.
       real(wp), allocatable :: remap_h_old(:, :, :)
          !! Snapshot of `h_layer` before the remap, shape `(nx, ny, nz)`.
-      real(wp), allocatable :: remap_conc_t(:, :, :)
+      real(wp), pointer, contiguous :: remap_conc_t(:, :, :) => null()
          !! Layer-mean T concentration scratch for the `VCOORD_RHO`
          !! density inversion, shape `(nx, ny, nz)`.  Built from
          !! the stored `c` (donor-substituted on a vanished layer) once per remap.
-      real(wp), allocatable :: remap_conc_s(:, :, :)
+      real(wp), pointer, contiguous :: remap_conc_s(:, :, :) => null()
          !! Layer-mean S concentration scratch for `VCOORD_RHO`, shape
          !! `(nx, ny, nz)`.
-      real(wp), allocatable :: remap_c_old(:, :, :)
+      real(wp), pointer, contiguous :: remap_c_old(:, :, :) => null()
          !! Streaming tracer remap scratch (`ocean_remap_tracer_field_stream`):
          !! SOURCE concentration `c_old` of every layer (a filler reads its
          !! donor's), shape `(nx, ny, nz)`.
-      real(wp), allocatable :: remap_z_old(:, :, :)
+      real(wp), pointer, contiguous :: remap_z_old(:, :, :) => null()
          !! Streaming tracer remap scratch: source interface heights
          !! (`z_old(k)` = top of layer `k`), shape `(nx, ny, nz)`.
-      real(wp), allocatable :: remap_z_new(:, :, :)
+      real(wp), pointer, contiguous :: remap_z_new(:, :, :) => null()
          !! Streaming tracer remap scratch: target interface heights.
-      real(wp), allocatable :: remap_q_l(:, :, :)
+      real(wp), pointer, contiguous :: remap_q_l(:, :, :) => null()
          !! Streaming tracer remap scratch: limited PPM left edge per source cell.
-      real(wp), allocatable :: remap_q_r(:, :, :)
+      real(wp), pointer, contiguous :: remap_q_r(:, :, :) => null()
          !! Streaming tracer remap scratch: limited PPM right edge per source cell.
-      real(wp), allocatable :: remap_q_6(:, :, :)
+      real(wp), pointer, contiguous :: remap_q_6(:, :, :) => null()
          !! Streaming tracer remap scratch: PPM curvature `q6` per source cell.
       integer :: remap_nwork = 0
          !! Workers of the column remap kernels (`rdb_ocean_remap`: target
@@ -568,19 +570,13 @@ contains
       allocate (this%remap_total_h(grid%nx_total, grid%ny_total), source=0.0_wp)
       allocate (this%remap_h_ref(grid%nx_total, grid%ny_total), source=0.0_wp)
       allocate (this%remap_h_old(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_conc_t(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_conc_s(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_c_old(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_z_old(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_z_new(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_q_l(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_q_r(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
-      allocate (this%remap_q_6(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       ! Column-remap workspace, sized for the larger face set (nx+1 or ny+1 faces).
       this%remap_nwork = ocean_remap_nwork((grid%nx_total + 1)*(grid%ny_total + 1))
       this%remap_nzw = nz_local + 1
       this%remap_nblk = this%remap_nwork/WS_LANES + 1
       call column_pool_reserve(ocean_vcoord_remap_ws_size(this))
+      ! The remap's per-call scratch: 8 cell-centre fields in the shared field pool.
+      call field_pool_reserve(ocean_vcoord_fp_real(this), 0_int64)
       this%is_init = .true.
    end subroutine ocean_vcoord_init
 
@@ -599,14 +595,7 @@ contains
       if (allocated(this%remap_total_h)) deallocate (this%remap_total_h)
       if (allocated(this%remap_h_ref)) deallocate (this%remap_h_ref)
       if (allocated(this%remap_h_old)) deallocate (this%remap_h_old)
-      if (allocated(this%remap_conc_t)) deallocate (this%remap_conc_t)
-      if (allocated(this%remap_conc_s)) deallocate (this%remap_conc_s)
-      if (allocated(this%remap_c_old)) deallocate (this%remap_c_old)
-      if (allocated(this%remap_z_old)) deallocate (this%remap_z_old)
-      if (allocated(this%remap_z_new)) deallocate (this%remap_z_new)
-      if (allocated(this%remap_q_l)) deallocate (this%remap_q_l)
-      if (allocated(this%remap_q_r)) deallocate (this%remap_q_r)
-      if (allocated(this%remap_q_6)) deallocate (this%remap_q_6)
+      call ocean_vcoord_fp_unbind(this)
       this%remap_nwork = 0
       this%remap_nzw = 0
       this%remap_nblk = 0
@@ -633,9 +622,6 @@ contains
       !$acc enter data copyin(this%z_fixed_zi, this%z_fixed_dz)
       !$acc enter data copyin(this%rho_target)
       !$acc enter data copyin(this%remap_total_h, this%remap_h_ref, this%remap_h_old)
-      !$acc enter data copyin(this%remap_conc_t, this%remap_conc_s)
-      !$acc enter data copyin(this%remap_c_old)
-      !$acc enter data copyin(this%remap_z_old, this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
    end subroutine ocean_vcoord_enter_data_impl
 
    subroutine ocean_vcoord_exit_data(this)
@@ -649,9 +635,6 @@ contains
    subroutine ocean_vcoord_exit_data_impl(this)
       type(ocean_vcoord_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%remap_z_old, this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
-      !$acc exit data delete(this%remap_c_old)
-      !$acc exit data delete(this%remap_conc_t, this%remap_conc_s)
       !$acc exit data delete(this%remap_h_old, this%remap_h_ref, this%remap_total_h)
       !$acc exit data delete(this%rho_target)
       !$acc exit data delete(this%z_fixed_zi, this%z_fixed_dz)
@@ -2757,15 +2740,47 @@ contains
                + arr_bytes(this%rho_target) &
                + arr_bytes(this%remap_total_h) &
                + arr_bytes(this%remap_h_ref) &
-               + arr_bytes(this%remap_h_old) &
-               + arr_bytes(this%remap_conc_t) &
-               + arr_bytes(this%remap_conc_s) &
-               + arr_bytes(this%remap_c_old) &
-               + arr_bytes(this%remap_z_old) &
-               + arr_bytes(this%remap_z_new) &
-               + arr_bytes(this%remap_q_l) &
-               + arr_bytes(this%remap_q_r) &
-               + arr_bytes(this%remap_q_6)
+               + arr_bytes(this%remap_h_old)
+      ! The remap's per-call scratch (`remap_conc_*`, the stream fields) is field-pool memory.
    end function ocean_vcoord_bytes
+
+   pure function ocean_vcoord_fp_real(this) result(n)
+      !! Real elements of the ALE remap's field-pool layout (`ocean_vcoord_fp_bind`).
+      class(ocean_vcoord_t), intent(in) :: this
+      integer(int64) :: n
+      n = 8*int(this%nx_total, int64)*this%ny_total*this%nz_ml
+   end function ocean_vcoord_fp_real
+
+   subroutine ocean_vcoord_fp_bind(this)
+      !! Point the remap's per-call scratch (`remap_conc_t/s`, `remap_c_old`, `remap_z_old/new`,
+      !! `remap_q_l/r/6`, each `(nx,ny,nz)`) at consecutive regions of the field pool, which
+      !! the caller has acquired (`rdb_ocean_remap`); `ocean_vcoord_fp_unbind` before release.
+      class(ocean_vcoord_t), intent(inout) :: this
+      integer(int64) :: nc, o
+      nc = int(this%nx_total, int64)*this%ny_total*this%nz_ml
+      o = 1
+      this%remap_conc_t(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_conc_s(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_c_old(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_z_old(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_z_new(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_q_l(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_q_r(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      this%remap_q_6(1:this%nx_total, 1:this%ny_total, 1:this%nz_ml) => fld_pool(o:o + nc - 1)
+   end subroutine ocean_vcoord_fp_bind
+
+   subroutine ocean_vcoord_fp_unbind(this)
+      !! Nullify the remap's field-pool views (end of the remap call, and teardown).
+      class(ocean_vcoord_t), intent(inout) :: this
+      nullify (this%remap_conc_t, this%remap_conc_s, this%remap_c_old, this%remap_z_old, &
+               this%remap_z_new, this%remap_q_l, this%remap_q_r, this%remap_q_6)
+   end subroutine ocean_vcoord_fp_unbind
 
 end module rdb_ocean_vcoord

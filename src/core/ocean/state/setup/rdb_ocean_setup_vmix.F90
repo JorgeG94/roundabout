@@ -284,6 +284,7 @@ contains
 
       ! Bryan-Lewis depth-varying background (default off).
       ocean_state%vmix%bkgnd_profile = cfg%ocean%vmix%bkgnd_profile
+      if (ocean_state%vmix%bkgnd_profile) call ocean_state%vmix%ensure_kd_bg()
       ocean_state%vmix%bkgnd_kd_sfc = cfg%ocean%vmix%bkgnd_kd_sfc
       ocean_state%vmix%bkgnd_kd_deep = cfg%ocean%vmix%bkgnd_kd_deep
       ocean_state%vmix%bkgnd_z0 = cfg%ocean%vmix%bkgnd_z0

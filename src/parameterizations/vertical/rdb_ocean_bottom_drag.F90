@@ -92,8 +92,11 @@ module rdb_ocean_bottom_drag
 
       logical :: channel_drag = .false.
          !! Enable the per-layer lateral side-wall (channel) Rayleigh drag (MOM6 CHANNEL_DRAG
-         !! analogue).  Default `.false.`: the channel-drag kernels are no-ops.  Driver writes from
-         !! `cfg%ocean%bdrag%channel_drag` at init.
+         !! analogue).  Default `.false.`: the channel-drag kernels are skipped and
+         !! `lambda_side_u/v` are never allocated.  Driver writes from
+         !! `cfg%ocean%bdrag%channel_drag` after `init`, before `enter_data` (which builds them).
+      integer :: fp_nx = 0, fp_ny = 0, fp_nz = 0
+         !! Extents latched at `init` for the lazily built `lambda_side_u/v`.
       real(wp) :: cdrag_side = 0.0_wp
          !! Side-wall drag coefficient (dimensionless).  Zero (default): zero side-drag rate even when
          !! `channel_drag = .true.`.
@@ -154,8 +157,11 @@ contains
       call this%dv_drag%init(nx, ny + 1, nz, "ocean_bdrag_dv_drag")
       allocate (this%lambda_bot_u(nx + 1, ny), source=0.0_wp)
       allocate (this%lambda_bot_v(nx, ny + 1), source=0.0_wp)
-      call this%lambda_side_u%init(nx + 1, ny, nz, "ocean_bdrag_lambda_side_u")
-      call this%lambda_side_v%init(nx, ny + 1, nz, "ocean_bdrag_lambda_side_v")
+      ! `lambda_side_u/v` exist only with `channel_drag` (set after `init`): allocated and
+      ! mapped by `enter_data`, never otherwise (compute and apply skip without them).
+      this%fp_nx = nx
+      this%fp_ny = ny
+      this%fp_nz = nz
       this%is_init = .true.
    end subroutine ocean_bdrag_init
 
@@ -183,6 +189,10 @@ contains
       call scratch_3d_buffer_enter_data_impl(this%du_drag)
       call scratch_3d_buffer_enter_data_impl(this%dv_drag)
       !$acc enter data copyin(this%lambda_bot_u, this%lambda_bot_v)
+      if (this%channel_drag .and. .not. allocated(this%lambda_side_u%data)) then
+         call this%lambda_side_u%init(this%fp_nx + 1, this%fp_ny, this%fp_nz, "ocean_bdrag_lambda_side_u")
+         call this%lambda_side_v%init(this%fp_nx, this%fp_ny + 1, this%fp_nz, "ocean_bdrag_lambda_side_v")
+      end if
       call scratch_3d_buffer_enter_data_impl(this%lambda_side_u)
       call scratch_3d_buffer_enter_data_impl(this%lambda_side_v)
    end subroutine ocean_bdrag_enter_data_impl
@@ -726,6 +736,8 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
+      ! Off (the default): no rates exist and the apply is skipped (`u/(1 + dt·0)` is `u`).
+      if (.not. this%channel_drag) return
       call compute_channel_drag_rates(this%lambda_side_u%data, this%lambda_side_v%data, &
                                       ms%u_face_x_layer, ms%v_face_y_layer, &
                                       ms%h_layer, metrics%wet_q, &
@@ -841,6 +853,8 @@ contains
       integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: lwait
 
+      ! Off (the default): the rates are identically zero, so the apply is the identity.
+      if (.not. this%channel_drag) return
       lwait = .true.
       if (present(no_wait)) lwait = .not. no_wait
 

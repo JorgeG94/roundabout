@@ -121,8 +121,9 @@ The detail, symptoms and gating tests for each are in `docs/codebase/GOTCHAS.md`
 - **GPU memory is `mem:separate`,** so there are no implicit host/device copies.
   Map every array a kernel touches, scratch companions included. Update or map
   component arrays, never a whole derived type with allocatable components.
-- **No allocation in per-step kernels.** Use module workspaces or the shared
-  `rdb_column_pool`.
+- **No allocation in per-step kernels.** Use module workspaces, the shared
+  `rdb_column_pool`, or `rdb_field_pool` for whole-field scratch that lives
+  for one call.
 - **Use explicit-shape dummies in `do concurrent` kernels** (pre-commit enforces
   this), and never wrap a kernel in `associate` over a derived-type component.
 - **Clamps launder NaN** under relaxed floating point. A clamp that can see

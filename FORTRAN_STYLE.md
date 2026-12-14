@@ -389,7 +389,12 @@ after its `end block`:
   in the exit-data path. That is the required pattern for per-step GPU
   kernels (see below), not a violation of this rule. Document it as such.
   Warp-blocked per-column scratch has ONE such owner, `rdb_column_pool`
-  (below); a kernel module does not keep its own.
+  (below); a kernel module does not keep its own.  Whole-field scratch that
+  one call of a slot fills and consumes (written and last read inside that
+  call, across several launches) has one owner too, `rdb_field_pool`: the
+  slot reserves its layout at init and acquires / releases the pool around
+  the call instead of keeping its own 3-D arrays (protocol in the module
+  header).
 
 ### No Naked Output
 

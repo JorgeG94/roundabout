@@ -63,6 +63,7 @@ module rdb_ocean_pressure_force
                                         PGF_RECON_PLM, PGF_RECON_PPM
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
    public :: ocean_pressure_force_t
@@ -445,38 +446,19 @@ module rdb_ocean_pressure_force
       !! rho_ref) · g · h(k)²` (mid-point rule).
       type(scratch_3d_buffer_t) :: intz_dpa
          !! Per-layer ∫ dpa dz, shape (nx, ny, nz), units Pa·m.
-      ! Horizontal integrals at faces — average of the two adjacent
-      ! cells.  `intx_pa(K) = 0.5·(pa_L + pa_R)` at interface K;
-      ! `intx_dpa(k) = 0.5·(Rlay(k) − rho_ref) · g · (h_L + h_R)`
-      ! within layer k.  Surface BC fixes intx_pa at top; deeper
-      ! values come from `intx_pa(K+1) = intx_pa(K) + intx_dpa(k)`.
-      type(scratch_3d_buffer_t) :: intx_pa
-         !! u-face ∫ pa across x, shape (nx+1, ny, nz+1), units Pa·m.
-      type(scratch_3d_buffer_t) :: inty_pa
-         !! v-face ∫ pa across y, shape (nx, ny+1, nz+1), units Pa·m.
-      type(scratch_3d_buffer_t) :: intx_dpa
-         !! u-face ∫ dpa, shape (nx+1, ny, nz), units Pa·m.
-      type(scratch_3d_buffer_t) :: inty_dpa
-         !! v-face ∫ dpa, shape (nx, ny+1, nz), units Pa·m.
-      type(scratch_3d_buffer_t) :: conc_T
-         !! Layer-mean temperature the in-situ PCM and reconstruction
-         !! kernels read, shape (nx, ny, nz): the stored `T` on a live layer, the
-         !! donor live layer's on a vanished one (Pass C of both kernels).
-         !! Filled once per call by a per-column pass, so no later pass walks
-         !! a column.  Unused by the `rho_layer` path.
-      type(scratch_3d_buffer_t) :: conc_S
-         !! Layer-mean salinity, as `conc_T`.
-
-      ! ---- In-layer reconstruction scratch (reconstruct_for_pressure) ----
-      !! Per-column PLM/PPM top (shallower) and bottom (deeper) edge
-      !! values of the layer-mean T and S, shape (nx, ny, nz).  Filled
-      !! by `compute_fv_mom6_reconstruct_impl`'s edge-build pass; consumed
-      !! by the 5-point Boole quadrature.  Allocated only when
-      !! `reconstruct_for_pressure` (or `scratch_gated = .false.`).
-      type(scratch_3d_buffer_t) :: recon_T_t
-      type(scratch_3d_buffer_t) :: recon_T_b
-      type(scratch_3d_buffer_t) :: recon_S_t
-      type(scratch_3d_buffer_t) :: recon_S_b
+      ! ---- FV_MOM6 call scratch: the shared field pool (`rdb_field_pool`) ----
+      ! Held by `ocean_pressure_force_compute` for its FV_MOM6 branch only (`pgf_fp_offsets`):
+      ! the face integrals `intx_pa (nx+1,ny,nz+1)`, `inty_pa (nx,ny+1,nz+1)` (`intx_pa(K) =
+      ! 0.5·(pa_L + pa_R)` at interface K, `intx_pa(K+1) = intx_pa(K) + intx_dpa(k)`),
+      ! `intx_dpa (nx+1,ny,nz)`, `inty_dpa (nx,ny+1,nz)`, the layer-mean `conc_T`/`conc_S
+      ! (nx,ny,nz)`, and with `reconstruct_for_pressure` the PLM/PPM top/bottom edges
+      ! `recon_T_t/b`, `recon_S_t/b (nx,ny,nz)` of the Boole quadrature.
+      logical :: fp_fv_mom6 = .false.
+         !! The FV_MOM6 pool layout is reserved (the gate's `need_fv_mom6`).
+      logical :: fp_recon = .false.
+         !! The layout includes the reconstruction edges (the gate's `need_recon`).
+      integer :: fp_nx = 0, fp_ny = 0, fp_nz = 0
+         !! Extents of the pool layout, latched at `init`.
    contains
       procedure, non_overridable :: init => ocean_pressure_force_init
       procedure, non_overridable :: destroy => ocean_pressure_force_destroy
@@ -604,21 +586,15 @@ contains
          call this%e_face%init(nx, ny, nz + 1, "ocean_pgf_fv_mom6_e_face")
          call this%pa%init(nx, ny, nz + 1, "ocean_pgf_fv_mom6_pa")
          call this%intz_dpa%init(nx, ny, nz, "ocean_pgf_fv_mom6_intz_dpa")
-         call this%intx_pa%init(nx + 1, ny, nz + 1, "ocean_pgf_fv_mom6_intx_pa")
-         call this%inty_pa%init(nx, ny + 1, nz + 1, "ocean_pgf_fv_mom6_inty_pa")
-         call this%intx_dpa%init(nx + 1, ny, nz, "ocean_pgf_fv_mom6_intx_dpa")
-         call this%inty_dpa%init(nx, ny + 1, nz, "ocean_pgf_fv_mom6_inty_dpa")
-         call this%conc_T%init(nx, ny, nz, "ocean_pgf_fv_mom6_conc_T")
-         call this%conc_S%init(nx, ny, nz, "ocean_pgf_fv_mom6_conc_S")
       end if
-
-      ! In-layer reconstruction edge scratch (nx, ny, nz).
-      if (need_recon) then
-         call this%recon_T_t%init(nx, ny, nz, "ocean_pgf_recon_T_t")
-         call this%recon_T_b%init(nx, ny, nz, "ocean_pgf_recon_T_b")
-         call this%recon_S_t%init(nx, ny, nz, "ocean_pgf_recon_S_t")
-         call this%recon_S_b%init(nx, ny, nz, "ocean_pgf_recon_S_b")
-      end if
+      ! The face integrals, layer-mean T/S and (with `need_recon`) the reconstruction edges
+      ! are FV_MOM6 call scratch in the shared field pool.
+      this%fp_fv_mom6 = need_fv_mom6
+      this%fp_recon = need_recon
+      this%fp_nx = nx
+      this%fp_ny = ny
+      this%fp_nz = nz
+      if (need_fv_mom6) call field_pool_reserve(pgf_fp_real(this), 0_int64)
 
       ! Bathymetry copy.  Default zero = flat bed.  Driver overwrites
       ! via `set_bathymetry` after `state%barotropic%b` is populated.
@@ -639,16 +615,6 @@ contains
       call this%e_face%destroy()
       call this%pa%destroy()
       call this%intz_dpa%destroy()
-      call this%intx_pa%destroy()
-      call this%inty_pa%destroy()
-      call this%intx_dpa%destroy()
-      call this%inty_dpa%destroy()
-      call this%conc_T%destroy()
-      call this%conc_S%destroy()
-      call this%recon_T_t%destroy()
-      call this%recon_T_b%destroy()
-      call this%recon_S_t%destroy()
-      call this%recon_S_b%destroy()
       if (allocated(this%b)) deallocate (this%b)
    end subroutine ocean_pressure_force_destroy
 
@@ -691,16 +657,6 @@ contains
       call scratch_3d_buffer_enter_data_impl(this%e_face)
       call scratch_3d_buffer_enter_data_impl(this%pa)
       call scratch_3d_buffer_enter_data_impl(this%intz_dpa)
-      call scratch_3d_buffer_enter_data_impl(this%intx_pa)
-      call scratch_3d_buffer_enter_data_impl(this%inty_pa)
-      call scratch_3d_buffer_enter_data_impl(this%intx_dpa)
-      call scratch_3d_buffer_enter_data_impl(this%inty_dpa)
-      call scratch_3d_buffer_enter_data_impl(this%conc_T)
-      call scratch_3d_buffer_enter_data_impl(this%conc_S)
-      call scratch_3d_buffer_enter_data_impl(this%recon_T_t)
-      call scratch_3d_buffer_enter_data_impl(this%recon_T_b)
-      call scratch_3d_buffer_enter_data_impl(this%recon_S_t)
-      call scratch_3d_buffer_enter_data_impl(this%recon_S_b)
       !$acc enter data copyin(this%b)
    end subroutine ocean_pressure_force_enter_data_impl
 
@@ -723,20 +679,10 @@ contains
       call scratch_3d_buffer_exit_data_impl(this%e_face)
       call scratch_3d_buffer_exit_data_impl(this%pa)
       call scratch_3d_buffer_exit_data_impl(this%intz_dpa)
-      call scratch_3d_buffer_exit_data_impl(this%intx_pa)
-      call scratch_3d_buffer_exit_data_impl(this%inty_pa)
-      call scratch_3d_buffer_exit_data_impl(this%intx_dpa)
-      call scratch_3d_buffer_exit_data_impl(this%inty_dpa)
-      call scratch_3d_buffer_exit_data_impl(this%conc_T)
-      call scratch_3d_buffer_exit_data_impl(this%conc_S)
-      call scratch_3d_buffer_exit_data_impl(this%recon_T_t)
-      call scratch_3d_buffer_exit_data_impl(this%recon_T_b)
-      call scratch_3d_buffer_exit_data_impl(this%recon_S_t)
-      call scratch_3d_buffer_exit_data_impl(this%recon_S_b)
       !$acc exit data delete(this%b)
    end subroutine ocean_pressure_force_exit_data_impl
 
-   pure subroutine ocean_pressure_force_compute(grid, metrics, pgf, ms, eos)
+   subroutine ocean_pressure_force_compute(grid, metrics, pgf, ms, eos)
       !! Compute the hydrostatic pressure-gradient acceleration at every
       !! C-grid face. Variants (see the OPGF_VARIANT_* / GPRIME / FV_MOM6
       !! constants for the per-variant formulas): MONT (layer-mean ρgh),
@@ -765,6 +711,7 @@ contains
          !! non-reconstruct variant tests) need not thread it through.
 
       integer :: i, j, k, nx, ny, nz
+      integer(int64) :: fo(10), fn
       real(wp) :: inv_rho0, g_over_rho0
       real(wp) :: p_centre_left, p_centre_right
       real(wp) :: p_centre_below, p_centre_above
@@ -895,6 +842,9 @@ contains
          ! Layer-integrated pressure differences with face-thickness
          ! divisor.  See OPGF_VARIANT_FV_MOM6 doc above.
       else if (pgf%variant == OPGF_VARIANT_FV_MOM6) then
+         ! Call scratch: the FV_MOM6 layout of the shared field pool, held to the branch end.
+         call field_pool_acquire(pgf_fp_real(pgf), 0_int64, "pressure_force")
+         call pgf_fp_offsets(pgf, fo, fn)
          if (pgf%reconstruct_for_pressure .and. present(eos) .and. &
              ms%idx_salinity > 0 .and. ms%idx_temperature > 0) then
             ! In-layer PLM/PPM reconstruction: build per-layer Boole
@@ -904,13 +854,13 @@ contains
                                                   ms%tracers(ms%idx_salinity)%c, &
                                                   ms%tracers(ms%idx_temperature)%c, &
                                                   pgf%b, eos, &
-                                                  pgf%recon_S_t%data, pgf%recon_S_b%data, &
-                                                  pgf%recon_T_t%data, pgf%recon_T_b%data, &
-                                                  pgf%conc_T%data, pgf%conc_S%data, &
+                                                  fld_pool(fo(7)), fld_pool(fo(8)), &
+                                                  fld_pool(fo(9)), fld_pool(fo(10)), &
+                                                  fld_pool(fo(5)), fld_pool(fo(6)), &
                                                   pgf%e_face%data, pgf%pa%data, &
                                                   pgf%intz_dpa%data, &
-                                                  pgf%intx_pa%data, pgf%inty_pa%data, &
-                                                  pgf%intx_dpa%data, pgf%inty_dpa%data, &
+                                                  fld_pool(fo(1)), fld_pool(fo(2)), &
+                                                  fld_pool(fo(3)), fld_pool(fo(4)), &
                                                   pgf%dpdx_face%data, pgf%dpdy_face%data, &
                                                   pgf%rho0, pgf%rho_ref, pgf%h_neglect, &
                                                   pgf%gfs_scale, pgf%recon_scheme, &
@@ -922,11 +872,11 @@ contains
             call compute_fv_mom6_insitu_pcm_impl(ms%h_layer, &
                                                  ms%tracers(ms%idx_salinity)%c, &
                                                  ms%tracers(ms%idx_temperature)%c, &
-                                                 pgf%b, pgf%conc_T%data, pgf%conc_S%data, &
+                                                 pgf%b, fld_pool(fo(5)), fld_pool(fo(6)), &
                                                  pgf%e_face%data, pgf%pa%data, &
                                                  pgf%intz_dpa%data, &
-                                                 pgf%intx_pa%data, pgf%inty_pa%data, &
-                                                 pgf%intx_dpa%data, pgf%inty_dpa%data, &
+                                                 fld_pool(fo(1)), fld_pool(fo(2)), &
+                                                 fld_pool(fo(3)), fld_pool(fo(4)), &
                                                  pgf%dpdx_face%data, pgf%dpdy_face%data, &
                                                  pgf%rho0, pgf%rho_ref, pgf%h_neglect, &
                                                  pgf%gfs_scale, pgf%mass_weight, &
@@ -938,14 +888,15 @@ contains
             call compute_fv_mom6_impl(ms%h_layer, ms%rho_layer, pgf%b, &
                                       pgf%e_face%data, pgf%pa%data, &
                                       pgf%intz_dpa%data, &
-                                      pgf%intx_pa%data, pgf%inty_pa%data, &
-                                      pgf%intx_dpa%data, pgf%inty_dpa%data, &
+                                      fld_pool(fo(1)), fld_pool(fo(2)), &
+                                      fld_pool(fo(3)), fld_pool(fo(4)), &
                                       pgf%dpdx_face%data, pgf%dpdy_face%data, &
                                       pgf%rho0, pgf%rho_ref, pgf%h_neglect, &
                                       pgf%gfs_scale, pgf%mass_weight, &
                                       ms%p_top, pgf%p_top_in_bc, &
                                       metrics%idxCu, metrics%idyCv, nx, ny, nz)
          end if
+         call field_pool_release("pressure_force")
       else
 
          ! ---- Pass 1: hydrostatic integration per column ----
@@ -3793,18 +3744,47 @@ contains
                + this%dpdy_face%bytes() &
                + this%e_face%bytes() &
                + this%pa%bytes() &
-               + this%intz_dpa%bytes() &
-               + this%intx_pa%bytes() &
-               + this%inty_pa%bytes() &
-               + this%intx_dpa%bytes() &
-               + this%inty_dpa%bytes() &
-               + this%conc_T%bytes() &
-               + this%conc_S%bytes() &
-               + this%recon_T_t%bytes() &
-               + this%recon_T_b%bytes() &
-               + this%recon_S_t%bytes() &
-               + this%recon_S_b%bytes()
+               + this%intz_dpa%bytes()
+      ! The FV_MOM6 call scratch is field-pool memory, counted on its own report line.
    end function ocean_pressure_force_bytes
+
+   pure function pgf_fp_real(this) result(n)
+      !! Real elements of the FV_MOM6 field-pool layout (`pgf_fp_offsets`).
+      type(ocean_pressure_force_t), intent(in) :: this
+      integer(int64) :: n
+      integer(int64) :: o(10)
+      call pgf_fp_offsets(this, o, n)
+   end function pgf_fp_real
+
+   pure subroutine pgf_fp_offsets(this, o, ntot)
+      !! Offsets into `fld_pool` of the FV_MOM6 call scratch: `intx_pa`, `inty_pa`,
+      !! `intx_dpa`, `inty_dpa`, `conc_T`, `conc_S`, then (with `fp_recon`) `recon_S_t`,
+      !! `recon_S_b`, `recon_T_t`, `recon_T_b`; without it those four alias `conc_T`
+      !! (never passed then).  `ntot` is the layout's length.
+      type(ocean_pressure_force_t), intent(in) :: this
+      integer(int64), intent(out) :: o(10), ntot
+      integer(int64) :: nx, ny, nz, nc
+      integer :: q
+      nx = this%fp_nx
+      ny = this%fp_ny
+      nz = this%fp_nz
+      nc = nx*ny*nz
+      o(1) = 1
+      o(2) = o(1) + (nx + 1)*ny*(nz + 1)
+      o(3) = o(2) + nx*(ny + 1)*(nz + 1)
+      o(4) = o(3) + (nx + 1)*ny*nz
+      o(5) = o(4) + nx*(ny + 1)*nz
+      o(6) = o(5) + nc
+      ntot = o(6) + nc - 1
+      if (this%fp_recon) then
+         do q = 7, 10
+            o(q) = ntot + 1
+            ntot = ntot + nc
+         end do
+      else
+         o(7:10) = o(5)
+      end if
+   end subroutine pgf_fp_offsets
 
 #include "rdb_roquet_spv.inc"
 #include "rdb_roquet_rho.inc"

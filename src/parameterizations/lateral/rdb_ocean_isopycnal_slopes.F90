@@ -42,6 +42,7 @@ module rdb_ocean_isopycnal_slopes
    use rdb_eos, only: eos_t, eos_density_specvol_derivs
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 
@@ -88,13 +89,9 @@ module rdb_ocean_isopycnal_slopes
          !! Massless-layer-filled temperature scratch, `(nx, ny, nz)`.
       real(wp), allocatable :: s_fill(:, :, :)
          !! Massless-layer-filled salinity scratch, `(nx, ny, nz)`.
-      real(wp), allocatable :: e_int(:, :, :)
-         !! Geopotential interface height (m, positive up from `z = 0`),
-         !! `(nx, ny, nz+1)`: `e_int(:,:,1) = −bathy` (bed), then bottom-up
-         !! cumulative `+ h_layer`; `(:,:,nz+1)` = column top.
-      real(wp), allocatable :: fill_c1(:, :, :)
-         !! `(nx, ny, nz)` scratch of `ocean_slopes_vert_fill_ts`: the Thomas
-         !! sweep's back-substitution coefficients (step-internal).
+      ! The geopotential interface height `e_int (nx,ny,nz+1)` (`e_int(:,:,1) = −bathy`, then
+      ! bottom-up `+ h_layer`) and the vert-fill Thomas coefficients `fill_c1 (nx,ny,nz)` are
+      ! call scratch of `ocean_slopes_compute_impl`, in the shared field pool.
 
       ! ---- Static geometry ----
       real(wp), allocatable :: bathy(:, :)
@@ -139,8 +136,7 @@ contains
       allocate (this%n2_v(nx, ny + 1, nz + 1), source=0.0_wp)
       allocate (this%t_fill(nx, ny, nz), source=0.0_wp)
       allocate (this%s_fill(nx, ny, nz), source=0.0_wp)
-      allocate (this%e_int(nx, ny, nz + 1), source=0.0_wp)
-      allocate (this%fill_c1(nx, ny, nz), source=0.0_wp)
+      call field_pool_reserve(int(nx, int64)*ny*(2*nz + 1), 0_int64)
       allocate (this%bathy(nx, ny), source=0.0_wp)
       this%bathy_set = .false.
       this%is_init = .true.
@@ -178,8 +174,6 @@ contains
       if (allocated(this%n2_v)) deallocate (this%n2_v)
       if (allocated(this%t_fill)) deallocate (this%t_fill)
       if (allocated(this%s_fill)) deallocate (this%s_fill)
-      if (allocated(this%e_int)) deallocate (this%e_int)
-      if (allocated(this%fill_c1)) deallocate (this%fill_c1)
       if (allocated(this%bathy)) deallocate (this%bathy)
       this%bathy_set = .false.
       this%nx_total = 0
@@ -202,8 +196,7 @@ contains
       if (.not. this%is_init) return
       !$acc enter data copyin(this%slope_x, this%slope_y)
       !$acc enter data copyin(this%n2_u, this%n2_v)
-      !$acc enter data copyin(this%t_fill, this%s_fill, this%e_int)
-      !$acc enter data create(this%fill_c1)
+      !$acc enter data copyin(this%t_fill, this%s_fill)
       !$acc enter data copyin(this%bathy)
    end subroutine ocean_slopes_enter_data_impl
 
@@ -219,8 +212,7 @@ contains
       type(ocean_slopes_t), intent(inout) :: this
       if (.not. this%is_init) return
       !$acc exit data delete(this%bathy)
-      !$acc exit data delete(this%fill_c1)
-      !$acc exit data delete(this%t_fill, this%s_fill, this%e_int)
+      !$acc exit data delete(this%t_fill, this%s_fill)
       !$acc exit data delete(this%n2_u, this%n2_v)
       !$acc exit data delete(this%slope_x, this%slope_y)
    end subroutine ocean_slopes_exit_data_impl
@@ -266,6 +258,7 @@ contains
       type(ocean_slopes_t), intent(inout) :: slopes
       type(multilayer_state_t), intent(in) :: ms
       integer :: nx, ny, nz
+      integer(int64) :: o_e, o_c1
       real(wp), intent(in) :: h_layer(slopes%nx_total, slopes%ny_total, slopes%nz_ml)
       real(wp), intent(in) :: t_htr(slopes%nx_total, slopes%ny_total, slopes%nz_ml)
       real(wp), intent(in) :: s_htr(slopes%nx_total, slopes%ny_total, slopes%nz_ml)
@@ -275,26 +268,30 @@ contains
       ny = slopes%ny_total
       nz = slopes%nz_ml
       if (ms%nz_ml /= nz) return
+      ! Call scratch: `e_int (nx,ny,nz+1)` then `fill_c1 (nx,ny,nz)` in the field pool.
+      o_e = 1
+      o_c1 = 1 + int(nx, int64)*ny*(nz + 1)
+      call field_pool_acquire(int(nx, int64)*ny*(2*nz + 1), 0_int64, "slopes")
 
       ! (1) Vert-fill T/S into the scratch (massless layers diffused).
       call ocean_slopes_vert_fill_ts(nx, ny, nz, h_layer, t_htr, s_htr, &
                                      slopes%kd_smooth, dt, &
-                                     slopes%t_fill, slopes%s_fill, slopes%fill_c1)
+                                     slopes%t_fill, slopes%s_fill, fld_pool(o_c1))
 
       ! (2) Geopotential interface heights: bed at -D, then Σ h_layer.
-      call ocean_slopes_build_e(nx, ny, nz, slopes%bathy, h_layer, slopes%e_int)
+      call ocean_slopes_build_e(nx, ny, nz, slopes%bathy, h_layer, fld_pool(o_e))
 
       ! (3) u-face slopes + N².
       call ocean_slopes_pass_x(nx, ny, nz, eos, slopes%rho0, &
                                slopes%min_dz_for_n2, h_layer, &
-                               slopes%t_fill, slopes%s_fill, slopes%e_int, &
+                               slopes%t_fill, slopes%s_fill, fld_pool(o_e), &
                                metrics%idxCu, metrics%wet_u, &
                                slopes%slope_x, slopes%n2_u)
 
       ! (4) v-face slopes + N².
       call ocean_slopes_pass_y(nx, ny, nz, eos, slopes%rho0, &
                                slopes%min_dz_for_n2, h_layer, &
-                               slopes%t_fill, slopes%s_fill, slopes%e_int, &
+                               slopes%t_fill, slopes%s_fill, fld_pool(o_e), &
                                metrics%idyCv, metrics%wet_v, &
                                slopes%slope_y, slopes%n2_v)
 
@@ -312,6 +309,7 @@ contains
                                             slopes%slope_y, slopes%n2_u, &
                                             slopes%n2_v)
       end if
+      call field_pool_release("slopes")
    end subroutine ocean_slopes_compute_impl
 
    pure subroutine ocean_slopes_mask_open_column(nx, ny, nz, open_u, open_v, &
@@ -706,8 +704,6 @@ contains
                + arr_bytes(this%n2_v) &
                + arr_bytes(this%t_fill) &
                + arr_bytes(this%s_fill) &
-               + arr_bytes(this%e_int) &
-               + arr_bytes(this%fill_c1) &
                + arr_bytes(this%bathy)
    end function ocean_slopes_bytes
 
