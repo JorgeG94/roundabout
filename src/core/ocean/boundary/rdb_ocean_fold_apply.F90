@@ -32,6 +32,7 @@ module rdb_ocean_fold_apply
    !! optional `device_resident` only matters on that path (host-side setup
    !! calls pass `.false.`, as for the halo primitives).
    use rdb_constants, only: wp
+   use rdb_profiler, only: profiler_start, profiler_stop
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
@@ -39,6 +40,7 @@ module rdb_ocean_fold_apply
                              fold_north_v_face, fold_north_corner
    use rdb_ocean_fold_exchange, only: ocean_fold_is_distributed, ocean_fold_begin, &
                                       ocean_fold_pack, ocean_fold_exchange, &
+                                      ocean_fold_exchange_post, ocean_fold_exchange_wait, &
                                       ocean_fold_unpack, ocean_fold_end, &
                                       FOLD_STAG_T, FOLD_STAG_U, FOLD_STAG_V, &
                                       FOLD_STAG_CORNER
@@ -51,6 +53,7 @@ module rdb_ocean_fold_apply
    public :: ocean_fold_wrap_time_means
    public :: ocean_fold_wrap_stress
    public :: ocean_fold_wrap_face_pair
+   public :: ocean_fold_face_pair_begin, ocean_fold_face_pair_finish
    public :: ocean_fold_wrap_visc_rem
    public :: ocean_fold_wrap_centre_flat
    public :: ocean_fold_wrap_centre_vector_pair
@@ -315,19 +318,92 @@ contains
       if (present(negate)) neg = negate
 
       if (ocean_fold_is_distributed()) then
+         call profiler_start("facepair_fold_pack")
          call ocean_fold_begin(2*(grid%nghost + 1))
          call ocean_fold_pack(u, nxt + 1, nyt, FOLD_STAG_U, device_resident)
          call ocean_fold_pack(v, nxt, nyt + 1, FOLD_STAG_V, device_resident)
+         call profiler_stop("facepair_fold_pack")
+         call profiler_start("facepair_fold_mpi")
          call ocean_fold_exchange(device_resident)
+         call profiler_stop("facepair_fold_mpi")
+         call profiler_start("facepair_fold_unpack")
          call ocean_fold_unpack(u, nxt + 1, nyt, FOLD_STAG_U, neg, device_resident)
          call ocean_fold_unpack(v, nxt, nyt + 1, FOLD_STAG_V, neg, device_resident)
          call ocean_fold_end()
+         call profiler_stop("facepair_fold_unpack")
          return
       end if
 
       call fold_north_u_face(u, nxt + 1, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
       call fold_north_v_face(v, nxt, nyt + 1, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
    end subroutine ocean_fold_wrap_face_pair
+
+   subroutine ocean_fold_face_pair_begin(grid, bc, u, v, device_resident)
+      !! Split form of `ocean_fold_wrap_face_pair`, first half: on the distributed fold (px > 1)
+      !! open the group, pack `u` and `v` and POST the owner-routed messages without waiting, so the
+      !! caller can run the pair's neighbour exchange while the fold messages are in flight.  The fold
+      !! sends read only OWNED faces (the module header of `rdb_ocean_fold_exchange`), which the
+      !! neighbour exchange never writes, and `ocean_fold_face_pair_finish` unpacks AFTER that exchange,
+      !! so the result is bitwise the sequential exchange -> `ocean_fold_wrap_face_pair`.  No-op when
+      !! not folding or when the fold is local (px = 1: `finish` runs the local kernels).
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      real(wp), intent(inout) :: u(grid%nx_total + 1, grid%ny_total)
+         !! x-face field (nx_total+1, ny_total).
+      real(wp), intent(inout) :: v(grid%nx_total, grid%ny_total + 1)
+         !! y-face field (nx_total, ny_total+1).
+      logical, intent(in), optional :: device_resident
+         !! `.false.` for host-side calls.
+      integer :: nxt, nyt
+
+      if (.not. bc%north_fold) return
+      if (.not. ocean_fold_is_distributed()) return
+      nxt = grid%nx_total
+      nyt = grid%ny_total
+      call profiler_start("facepair_fold_pack")
+      call ocean_fold_begin(2*(grid%nghost + 1))
+      call ocean_fold_pack(u, nxt + 1, nyt, FOLD_STAG_U, device_resident)
+      call ocean_fold_pack(v, nxt, nyt + 1, FOLD_STAG_V, device_resident)
+      call ocean_fold_exchange_post(device_resident)
+      call profiler_stop("facepair_fold_pack")
+   end subroutine ocean_fold_face_pair_begin
+
+   subroutine ocean_fold_face_pair_finish(grid, bc, u, v, device_resident, negate)
+      !! Second half (see `ocean_fold_face_pair_begin`): wait for the posted fold messages and unpack
+      !! them, or run the local fold kernels when the fold is not distributed.  Call after the pair's
+      !! neighbour exchange + periodic wrap, exactly where `ocean_fold_wrap_face_pair` was called.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      real(wp), intent(inout) :: u(grid%nx_total + 1, grid%ny_total)
+         !! x-face field (nx_total+1, ny_total).
+      real(wp), intent(inout) :: v(grid%nx_total, grid%ny_total + 1)
+         !! y-face field (nx_total, ny_total+1).
+      logical, intent(in), optional :: device_resident
+         !! `.false.` for host-side calls.
+      logical, intent(in), optional :: negate
+         !! `.true.` (default) = true-vector pair; `.false.` = scalar pair.
+      integer :: nxt, nyt
+      logical :: neg
+
+      if (.not. bc%north_fold) return
+      nxt = grid%nx_total
+      nyt = grid%ny_total
+      neg = .true.
+      if (present(negate)) neg = negate
+      if (ocean_fold_is_distributed()) then
+         call profiler_start("facepair_fold_mpi")
+         call ocean_fold_exchange_wait()
+         call profiler_stop("facepair_fold_mpi")
+         call profiler_start("facepair_fold_unpack")
+         call ocean_fold_unpack(u, nxt + 1, nyt, FOLD_STAG_U, neg, device_resident)
+         call ocean_fold_unpack(v, nxt, nyt + 1, FOLD_STAG_V, neg, device_resident)
+         call ocean_fold_end()
+         call profiler_stop("facepair_fold_unpack")
+         return
+      end if
+      call fold_north_u_face(u, nxt + 1, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
+      call fold_north_v_face(v, nxt, nyt + 1, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
+   end subroutine ocean_fold_face_pair_finish
 
    subroutine ocean_fold_wrap_visc_rem(grid, bc, visc_rem_u, visc_rem_v, device_resident)
       !! Fold the viscous-remnant pair: `visc_rem_u` (u-face) and `visc_rem_v` (v-face), the
