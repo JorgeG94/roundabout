@@ -49,11 +49,13 @@ if(RDB_ENABLE_NVTX)
   message(STATUS "NVTX profiling enabled")
 endif()
 if(RDB_ENABLE_CALIPER)
-  # caliper-config pulls CUDAToolkit -> Threads, which needs a C compiler enabled.
+  # caliper-config pulls CUDAToolkit -> Threads, which needs C enabled.
   enable_language(C)
+  # cmake/Findcaliper.cmake: an installed Caliper if one is found, else Caliper
+  # fetched and built as a subproject. Here, BEFORE compiler_flags, so a fetched
+  # Caliper's Fortran wrapper is not compiled with rdb's offload flags.
   find_package(caliper REQUIRED)
   list(APPEND RDB_COMPILE_DEFS USE_CALIPER)
-  message(STATUS "Caliper profiling enabled (${caliper_DIR})")
 endif()
 
 # Compiler-specific flags (mutates CMAKE_Fortran_FLAGS* and RDB_COMPILE_DEFS)
@@ -157,8 +159,21 @@ if(RDB_ENABLE_MPI)
 endif()
 target_link_libraries(${core_objs} PUBLIC ${libraries_to_link})
 if(RDB_ENABLE_CALIPER)
-  # caliper_mod (the Fortran wrapper) is in libcaliper; the imported target carries its .mod dir.
+  # caliper_mod (the Fortran wrapper) is in libcaliper; the `caliper` target,
+  # installed or fetched, carries its .mod directory in its include dirs.
   target_link_libraries(${core_objs} PUBLIC caliper)
+  if(CALIPER_RDB_MODE STREQUAL "fetched")
+    # A fetched caliper_mod.mod is a BUILD product of a Caliper OBJECT library
+    # that rdb does not link (libcaliper takes its objects), so Ninja's Fortran
+    # module scan does not know who provides it, and a library link edge only
+    # orders object compiles behind Caliper's own order-only deps, not behind
+    # its compiled objects. A utility target is waited on in full by both
+    # generators, so rdb's objects compile after libcaliper (and its .mod)
+    # exist.
+    add_custom_target(rdb_caliper_built)
+    add_dependencies(rdb_caliper_built caliper)
+    add_dependencies(${core_objs} rdb_caliper_built)
+  endif()
 endif()
 if(RDB_ENABLE_NVTX AND CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
   target_compile_options(${core_objs} PUBLIC "-cudalib=nvtx")

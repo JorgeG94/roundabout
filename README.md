@@ -207,6 +207,7 @@ cmake -B build -S . -DRDB_ENABLE_NETCDF=OFF && cmake --build build
 | `RDB_GPU_ARCH` | `cc70` | GPU compute capability (e.g. `cc70`, `cc80`, `cc90`) |
 | `RDB_ENABLE_NETCDF` | `ON` | Build the NetCDF-backed I/O subsystem (driver, diagnostics, restart, forcing, main executable). Disable for portability testing on platforms where NetCDF is inconvenient — kernels and benchmarks still build |
 | `RDB_BUILD_SHARED` | `OFF` | Build `librdb_core` as a shared library instead of a static archive |
+| `RDB_ENABLE_CALIPER` | `OFF` | Also forward every profiler region to [LLNL Caliper](https://github.com/LLNL/Caliper) (cross-rank aggregated profiles; CUPTI GPU activity on the NVHPC GPU build). Uses an installed Caliper when `find_package(caliper CONFIG)` finds one (`caliper_DIR` / `caliper_ROOT` / `CMAKE_PREFIX_PATH`), else fetches and builds it (`FETCHCONTENT_SOURCE_DIR_CALIPER=<checkout>` to build a local copy); the configure summary's `Caliper:` line says which. Inert at run time unless `RDB_CALIPER_CONFIG` names a Caliper config, e.g. `RDB_CALIPER_CONFIG='runtime-report(profile.mpi,output=cali.txt)'` |
 | `RDB_EXTRA_FORTRAN_FLAGS` | *(empty)* | Extra Fortran flags, appended after every flag the project sets (so they win). Mainly for CPU targeting: **nvfortran targets the build host's CPU by default** — nothing here sets `-tp`, and neither `-fast` nor the build type changes it — so a binary built on a login node can die with SIGILL on a compute node. Pass e.g. `-DRDB_EXTRA_FORTRAN_FLAGS=-tp=haswell` (NVHPC) or `-march=x86-64-v3` (GNU/ifx/flang) to pin it |
 
 ### Dependencies
@@ -216,6 +217,7 @@ cmake -B build -S . -DRDB_ENABLE_NETCDF=OFF && cmake --build build
 - **Required**: [test-drive](https://github.com/JorgeG94/test-drive) (unit testing) — fetched automatically
 - **Optional**: NetCDF-Fortran (bathymetry I/O, diagnostics, restart, forcing) — required for the main executable; skip with `-DRDB_ENABLE_NETCDF=OFF` for kernel-only portability builds
 - **Optional**: MPI (multi-GPU, via `mpi_f08`)
+- **Optional**: [Caliper](https://github.com/LLNL/Caliper) (profiling, `-DRDB_ENABLE_CALIPER=ON`) — an installed one if found, otherwise fetched and built automatically (`cmake/Findcaliper.cmake`). Building it needs a C++ compiler (`-DCMAKE_CXX_COMPILER`, e.g. the Cray `CC` wrapper). On a Cray PE whose `cc` wrapper FindMPI cannot introspect, the MPI C hints are derived from `CRAY_MPICH_DIR`
 
 #### Getting NetCDF-Fortran
 

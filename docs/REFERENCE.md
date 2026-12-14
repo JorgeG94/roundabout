@@ -1356,4 +1356,4 @@ stable past day 580 on a single V100:
 | I/O strategy | Per-rank files + offline merge (`tools/merge_output.py`) | Eliminates the MPI gather |
 | Build system | CMake | Multi-configuration support, industry standard |
 | Configuration | TOML (toml-f), schema-validated | One strict schema validates every key, range and enum; the schema generates `docs/generated_nml_knobs.md` |
-| Dependencies | `pic`, `pic-mpi`, `test-drive`, NetCDF-Fortran | Reuse tested types, MPI wrappers, testing |
+| Dependencies | `pic`, `pic-mpi`, `test-drive`, NetCDF-Fortran; optional LLNL Caliper (`RDB_ENABLE_CALIPER`, found or fetched) | Reuse tested types, MPI wrappers, testing; cross-rank profiles |
