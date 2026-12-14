@@ -241,7 +241,7 @@ module rdb_ocean_redi
       ! and per-face sublayer fluxes (computed ONCE per face instead of once per adjacent cell);
       ! i-fastest: neighbouring GPU lanes own neighbouring columns/faces, so every access coalesces.  Allocated by `init(enable_speed=.true.)`, mapped with
       ! the rest of the slot, counted in `bytes`; unallocated => the double-visit kernel runs.
-      integer :: tracer_batch = 1
+      integer :: tracer_batch = 4
          !! Tracers per fast-path launch (`[ocean.redi] tracer_batch`), latched before `init`.
       real(wp), allocatable :: rc_tl(:, :, :, :), rc_ti(:, :, :, :), rc_al(:, :, :, :), rc_ar(:, :, :, :)
       real(wp), allocatable :: flx_u(:, :, :, :), flx_v(:, :, :, :)

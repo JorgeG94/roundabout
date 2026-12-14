@@ -791,6 +791,9 @@ call g%add(nml_logical("use_closure", pl, "Master switch for the interior closur
       pi => cfg%ocean%vmix%dt_tracer_advect_ratio
       call g%add(nml_int("dt_tracer_advect_ratio", pi, &
                          "Horizontal tracer advect runs at ratio*dt_dyn (MOM6 DT_TRACER_ADVECT)", min=1))
+      pi => cfg%ocean%vmix%drain_tracer_batch
+      call g%add(nml_int("drain_tracer_batch", pi, "Batched ppm_h3 window drain: tracers per "// &
+                         "flux/update launch (memory grows with it; bitwise for any value)", min=1, max=64))
       ps => cfg%ocean%vmix%tracer_advection_scheme
       call g%add(nml_enum("tracer_advection_scheme", ps, &
                           "Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm, ppm_h3", &
