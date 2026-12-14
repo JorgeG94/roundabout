@@ -4,10 +4,12 @@ The conventions for all Fortran in this repository: `src/`, `app/`, `tests/`
 and `benchmarks/`. Dependencies (`pic`, `pic-mpi`, `test-drive`) follow their
 own.
 
-This guide is the *how*. [`CLAUDE.md`](CLAUDE.md) is the companion: its
-**Gotchas** section records the traps that have already cost real debugging
-time (GPU data motion, compiler bugs, the thin-layer constants), and it wins
-where the two disagree. Much of what follows is enforced by the pre-commit
+This guide is the *how*. [`AGENTS.md`](AGENTS.md) is the repository-wide
+task/validation companion. The traps that have already cost real debugging
+time (GPU data motion, compiler bugs, the thin-layer constants) are in
+[`docs/codebase/GOTCHAS.md`](docs/codebase/GOTCHAS.md), which wins where the two
+disagree; seam contracts are in [`docs/codebase/CONTRACTS.md`](docs/codebase/CONTRACTS.md).
+Much of what follows is enforced by the pre-commit
 hooks and CI (see [Enforcement](#enforcement)); the rest is checked in review,
 including by the `pr-review` skill (`.claude/skills/pr-review/SKILL.md`).
 
@@ -619,8 +621,8 @@ device-resident; only diagnostic output and user callbacks move data back.
   Update the component arrays.
 - Tests must map everything they hand to a kernel, state **and** scratch
   companions. A test that only runs on the CPU build passes while being
-  GPU-broken; verify device data motion on the GPU build. `CLAUDE.md`'s
-  *Writing GPU tests* gotcha has the full checklist.
+  GPU-broken; verify device data motion on the GPU build.
+  `docs/codebase/GOTCHAS.md`'s *Writing GPU tests* entry has the full checklist.
 
 ### Required pattern for every `*_enter_data` / `*_exit_data`
 
@@ -826,7 +828,8 @@ end do
   `omp_set_default_device(gpu_rank)` sets only the OpenMP device; the OpenACC
   device stays 0 unless `!$acc set device_num(gpu_rank)` is called too.
   `rdb_comm_env::comm_env_setup_roles` does both. With CUDA-aware MPI, also pin
-  `CUDA_VISIBLE_DEVICES` per rank before `MPI_Init` (see `CLAUDE.md`, *MPI*).
+  `CUDA_VISIBLE_DEVICES` per rank before `MPI_Init` (see
+  `docs/codebase/GOTCHAS.md`, *MPI*).
 
 - **OpenMP target offload is not our path.** We compile `-stdpar=gpu
   -acc=gpu`, not `-mp=gpu`. Don't mix `!$omp target` directives with
@@ -1071,9 +1074,9 @@ end module rdb_ocean_example
   `no-mpi-in-rdb`, `dc-assumed-shape`, `dc-intrinsic-shadow`, `dc-transfer`,
   `decl-order`, `openmp-portability`,
   `check-closure-matrix`, `test-regime-labels`, `check-bytes-accounting`.
-  Run `pre-commit run --all` before committing.
+  Run `pre-commit run --all-files` before committing.
 - **CI**: the compiler matrix above, the MPI legs, the tier-2 stability sweep
   and the pre-commit hooks run on every PR.
-- **Review**: everything the hooks can't check, using this guide and
-  `CLAUDE.md`. The `pr-review` skill (`.claude/skills/pr-review/SKILL.md`)
+- **Review**: everything the hooks can't check, using this guide,
+  `AGENTS.md` and `docs/codebase/GOTCHAS.md`. The `pr-review` skill (`.claude/skills/pr-review/SKILL.md`)
   encodes the checklist; comment `/claude-review` on a PR to run it.

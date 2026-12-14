@@ -5,13 +5,13 @@ description: Review a roundabout branch, PR, or working-tree diff against the pr
 
 # roundabout PR review
 
-Review changed Fortran against `FORTRAN_STYLE.md` and the rules in `CLAUDE.md`
+Review changed Fortran against `FORTRAN_STYLE.md` and the rules in `AGENTS.md`
 (its *Gotchas* section is the list of things that have already cost real
 debugging time). The point of this skill is the part **no hook catches** — read
 what CI and the hooks already report first, so you never spend a finding on it,
 then read the diff for the rules below.
 
-`CLAUDE.md` wins where it and `FORTRAN_STYLE.md` disagree. When a finding
+`AGENTS.md` and `docs/codebase/GOTCHAS.md` win where they and `FORTRAN_STYLE.md` disagree. When a finding
 rests on a rule, name its section (e.g. "FORTRAN_STYLE.md, Error Handling").
 
 ## 1. Establish the target
@@ -229,7 +229,7 @@ three counts still agree.
   knob or extension seam is added, removed or renamed:
   `docs/CLOSURE_MATRIX.md`, `docs/CAPABILITIES_AND_LIMITATIONS.md`,
   `docs/codebase/CONTRACTS.md` (and the owning module's `!!` docstring), the relevant `docs/howto/` guide, and
-  `CLAUDE.md` when the change creates a new gotcha. A doc that now disagrees
+  `docs/codebase/GOTCHAS.md` when the change creates a new gotcha. A doc that now disagrees
   with the code is a bug.
 
 ## 4. Coverage

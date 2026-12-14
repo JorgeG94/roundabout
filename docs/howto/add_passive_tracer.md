@@ -153,4 +153,5 @@ skipped the tracer; the tracking check won't.
   two shipped packages.
 - `src/core/ocean/diag/rdb_ocean_diag_fills.F90` — `fill_*` +
   `register_one_canonical`.
-- The "Tracer registry" bullet of the top-level [`CLAUDE.md`](../../CLAUDE.md).
+- The tracer invariants in [`AGENTS.md`](../../AGENTS.md) and the tracer state
+  and transport docstrings.

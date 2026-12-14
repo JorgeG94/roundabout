@@ -148,4 +148,5 @@ without your BC is byte-for-byte unchanged.
 - `src/core/rdb_config.F90` — `ocean_bc_config_t`;
   `src/core/config/rdb_config_validate.F90` — `validate_config`;
   `src/core/ocean/state/setup/rdb_ocean_setup_bc.F90` — `configure_ocean_bc`.
-- The "Boundaries" bullet of the top-level [`CLAUDE.md`](../../CLAUDE.md).
+- The boundary conventions in [`AGENTS.md`](../../AGENTS.md) and the owning
+  boundary module docstrings.

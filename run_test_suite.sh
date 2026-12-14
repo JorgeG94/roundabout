@@ -30,7 +30,7 @@
 #   JOBS         parallel jobs for `cmake --build` ONLY (default: nproc).
 #
 # ctest itself is ALWAYS serial: on a GPU build every worker shares one
-# device, and `ctest -j` there means spurious failures and hangs (CLAUDE.md).
+# device, and `ctest -j` there means spurious failures and hangs (AGENTS.md).
 # Building in parallel is fine.
 #
 # Toolchain: run this in the shell you build in (compiler / MPI / NetCDF
@@ -94,7 +94,7 @@ if [ -z "$build_dir" ]; then
       build_dir="${candidates[0]}"
     elif [ "${#candidates[@]}" -eq 0 ]; then
       echo "run_test_suite.sh: no CMake build dir found -- configure one first" \
-           "(CLAUDE.md 'Build'), or pass --build-dir DIR" >&2
+           "(AGENTS.md 'Build'), or pass --build-dir DIR" >&2
       exit 2
     else
       echo "run_test_suite.sh: several build dirs found; pass --build-dir DIR:" \

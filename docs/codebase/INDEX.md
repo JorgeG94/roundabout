@@ -85,7 +85,8 @@ rdb/
 │                                       ROADMAP_OCEAN.md, …
 ├── cmake/                              Build options, toolchain guards, compiler flags,
 │                                    dependency finders
-├── CLAUDE.md                           Agent-facing project instructions
+├── AGENTS.md                           Agent-facing project instructions
+├── CLAUDE.md                           Imports AGENTS.md for Claude Code
 ├── FORTRAN_STYLE.md                    Coding style guide
 └── CMakeLists.txt                      Build system entry point
 ```

@@ -17,7 +17,7 @@ Input formats
    doubles the resolution of the NK model-grid interfaces, so the model
    interfaces are the EVEN-index entries, `zeta[::2]`.  Requires the
    `netCDF4` package (present in this project's python3.10; never
-   `pip install` -- see CLAUDE.md).  If the file instead carries a plain
+   `pip install` -- see AGENTS.md).  If the file instead carries a plain
    `dz` variable (already model-grid layer thicknesses, NK values), it is
    read directly.
 
@@ -37,7 +37,7 @@ roundabout's `[vcoord] z_fixed_dz` is documented and enforced
 SURFACE-FIRST (`src/core/rdb_config.F90`: "z_fixed_profile = 'list' needs
 exactly nz_layers ... leading positive z_fixed_dz entries (surface first,
 no gaps)"). The internal bottom-up table the kernels actually index
-(k=1 = bed, k=nz = surface, per CLAUDE.md's Vertical Layer Convention) is
+(k=1 = bed, k=nz = surface, per docs/codebase/GOTCHAS.md's vertical layer convention) is
 built by FLIPPING this surface-first list --
 `ocean_vcoord_set_z_fixed_profile` in
 `src/core/ocean/vcoord/rdb_ocean_vcoord.F90` does the flip.

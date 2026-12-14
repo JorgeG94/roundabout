@@ -46,7 +46,7 @@ Options:
 
 References:
   - FORTRAN_STYLE.md §Do Concurrent + OpenACC — explicit-shape dummies in kernels
-  - CLAUDE.md Gotchas — "Assumed-shape dummies in do concurrent kernels"
+  - docs/codebase/GOTCHAS.md — "Assumed-shape dummies in do concurrent kernels"
   - Memory: feedback_nvhpc_explicit_shape_kernels
 """
 from __future__ import annotations

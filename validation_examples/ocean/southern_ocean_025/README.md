@@ -26,7 +26,7 @@ mesoscale eddies instead of appearing only as smoothed jets and fronts (the
 ## 1. Reproduce it
 
 ```bash
-# see CLAUDE.md "MPI" + this file's Sec. 5 for the HPC-X/openmpi-5.0.5 gotcha
+# see docs/codebase/GOTCHAS.md "MPI" + this file's Sec. 5 for the HPC-X/openmpi-5.0.5 gotcha
 module unload openmpi/5.0.5
 module load nvhpc misc/nvhpc-build/25.5/netcdf-c misc/nvhpc-build/25.5/netcdf-fortran hdf5
 export LD_LIBRARY_PATH=<HPC-X ompi5>/lib:<netcdf-fortran>/lib:<netcdf-c>/lib:<hdf5>/lib:<hdf5>/lib64:<nvhpc>/compilers/lib:$LD_LIBRARY_PATH

@@ -73,7 +73,7 @@ the kernel; the guide's job is to tell you *where the seam is and what to edit*.
 
 ## Anatomy of a capability (the standard workflow)
 
-Every guide is a specialisation of this. From the top-level `CLAUDE.md`:
+Every guide is a specialisation of this. From the top-level `AGENTS.md`:
 
 1. **Input knob, default = off.** Preserves bit-identity for existing inputs
    and tests. This is non-negotiable — every existing run must stay byte-for-byte.
@@ -96,7 +96,7 @@ The solver is GPU-native via `do concurrent` + OpenACC. State arrays stay
 device-resident; only diagnostic output triggers D→H copies. These rules recur in
 every guide — they're collected here so the guides can just point at them. Full
 detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and the "Gotchas" section of
-[`CLAUDE.md`](../../CLAUDE.md).
+[`AGENTS.md`](../../AGENTS.md).
 
 - **`do concurrent` loop order is `(k, j, i)` / `(j, i)` — j outer, i inner.**
   The reverse kills NVHPC GPU coalescing.
@@ -146,10 +146,10 @@ detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and the "Gotchas" section
 
 This repo is set up to be navigated by an agent. A few things make that work well:
 
-- **The top-level [`CLAUDE.md`](../../CLAUDE.md) is the agent's primary brief** — it
-  carries the architecture, the layer convention, the GPU rules, and a "Gotchas"
-  section that is essentially a list of mistakes an LLM would otherwise make. Point
-  the assistant at it first.
+- **The top-level [`AGENTS.md`](../../AGENTS.md) is the agent's primary brief** — it
+  carries the build/test workflow, the rules and the invariants, and points at
+  [`docs/codebase/GOTCHAS.md`](../codebase/GOTCHAS.md), essentially a list of
+  mistakes an LLM would otherwise make. Point the assistant at it first.
 - **Give the assistant the relevant guide from this directory** as the task seam,
   plus the owning module's `!!` docstring (look it up in `docs/codebase/CONTRACTS.md`).
 - **The assistant cannot see GPU correctness from the source.** NVHPC stdpar +
