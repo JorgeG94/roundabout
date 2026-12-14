@@ -18,6 +18,7 @@ module rdb_ocean_console
                              mem_log_computed_line
    use rdb_banner, only: print_banner
    use rdb_column_pool, only: column_pool_reserved_bytes
+   use rdb_field_pool, only: field_pool_reserved_bytes
    use rdb_sim_clock, only: sim_clock_t
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
@@ -212,6 +213,8 @@ contains
                                  max(b_total - b_baro - b_layers, 0_int64))
       call mem_log_computed_line("column pool (maps at 1st step)", &
                                  column_pool_reserved_bytes())
+      call mem_log_computed_line("field pool (maps at 1st use)", &
+                                 field_pool_reserved_bytes())
       ! Per-slot breakdown (>= 1 % of the counted state), largest first: where the footprint lives.
       block
          integer, parameter :: N_SLOTS = 36

@@ -534,9 +534,9 @@ module rdb_ocean_vmix
       ! Per-interface tracer-background diffusivity (m^2/s), shape
       ! (nx, ny, nz+1).  Filled by `vmix_bkgnd_fill` (called from
       ! `vmix_assemble`) each stage from the current column thicknesses
-      ! when `bkgnd_profile` is on; otherwise never read.  Allocated in
-      ! `init` so the enter_data orchestrator maps it unconditionally
-      ! (avoids a lazy device attach on an already-mapped parent).
+      ! when `bkgnd_profile` is on; otherwise never read, and never
+      ! allocated: setup builds it (`ensure_kd_bg`) for that knob BEFORE
+      ! the slot is mapped (no lazy device attach on a mapped parent).
       real(wp), allocatable :: kd_bg(:, :, :)
          !! Bryan-Lewis depth-profile tracer background (m^2/s) at
          !! interfaces.  kv background floor = bkgnd_prandtl * kd_bg.
@@ -547,6 +547,7 @@ module rdb_ocean_vmix
       procedure, non_overridable :: exit_data => ocean_vmix_exit_data
       procedure, non_overridable :: bytes => ocean_vmix_bytes
       procedure, non_overridable :: seed_backgrounds => vmix_seed_backgrounds
+      procedure, non_overridable :: ensure_kd_bg => vmix_ensure_kd_bg
    end type ocean_vmix_t
 
    ! Position-independent exp/pow/cbrt/atan/acosh/sin (`rdb_sm_*`): the mixing
@@ -762,8 +763,7 @@ contains
       allocate (this%kv(nx, ny, nz + 1))
       allocate (this%kt(nx, ny, nz + 1))
       allocate (this%ks(nx, ny, nz + 1))
-      allocate (this%kd_bg(nx, ny, nz + 1))
-      ! kv_bg/kt_bg/ks_bg + kv/kt/ks/kd_bg all seed from pp81_* here
+      ! kv_bg/kt_bg/ks_bg + kv/kt/ks (+ kd_bg once `ensure_kd_bg` built it) seed from pp81_* here
       ! (structural invariant, see `vmix_seed_backgrounds`).  The SAME
       ! call re-derives them after `[ocean.vmix] pp81_*` reaches the
       ! slot at configure — see `rdb_ocean_setup.F90:configure_ocean_lateral`.
@@ -775,6 +775,18 @@ contains
 
       this%is_init = .true.
    end subroutine ocean_vmix_init
+
+   subroutine vmix_ensure_kd_bg(this)
+      !! Build the per-interface Bryan-Lewis background `kd_bg (nx,ny,nz+1)`, seeded to
+      !! `pp81_kappa_bg` as `vmix_seed_backgrounds` would, if it does not exist yet.  It is read
+      !! only under `bkgnd_profile`, so setup calls this for that knob and nothing else allocates
+      !! it (one 3-D interface field saved on every other configuration).  Host side, BEFORE the
+      !! slot (or its parent) is mapped: `enter_data` refuses the knob without it.
+      class(ocean_vmix_t), intent(inout) :: this
+      if (allocated(this%kd_bg)) return
+      allocate (this%kd_bg(size(this%kt, 1), size(this%kt, 2), size(this%kt, 3)), &
+                source=this%pp81_kappa_bg)
+   end subroutine vmix_ensure_kd_bg
 
    pure subroutine vmix_seed_backgrounds(this, skip_kv)
       !! Seed `kv_bg`/`kt_bg`/`ks_bg` and the `kv`/`kt`/`ks`/`kd_bg` arrays
@@ -836,7 +848,7 @@ contains
 
       this%kt = this%pp81_kappa_bg
       this%ks = this%pp81_kappa_bg
-      this%kd_bg = this%pp81_kappa_bg
+      if (allocated(this%kd_bg)) this%kd_bg = this%pp81_kappa_bg
 
       ! Zero the closed-BC boundary interfaces on ks unconditionally (ks
       ! is never restart state).
@@ -898,6 +910,12 @@ contains
       end if
       if (allocated(this%gamma_s)) then
          !$acc enter data copyin(this%gamma_s)
+      end if
+      ! The Bryan-Lewis field exists only with `bkgnd_profile`, built by `ensure_kd_bg` before
+      ! the parent is mapped (a member allocated after its parent's copyin would need a lazy attach).
+      if (this%bkgnd_profile .and. .not. allocated(this%kd_bg)) then
+         error stop "ocean_vmix_enter_data: bkgnd_profile is on but kd_bg was never built; "// &
+            "call vmix%ensure_kd_bg() after setting the knob, before mapping"
       end if
       if (allocated(this%kd_bg)) then
          !$acc enter data copyin(this%kd_bg)

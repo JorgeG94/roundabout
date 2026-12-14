@@ -96,6 +96,8 @@ contains
       real(wp) :: test_cfl, uhh_val, area, ker_conc, oracle, err
       real(wp) :: aLd, aRd, a6d
       real(wp), allocatable :: F(:, :, :)
+      real(wp), allocatable :: uhh(:, :, :), trw(:, :, :), pal(:, :, :), par(:, :, :), pa6(:, :, :)
+         !! The drain kernels' scratch (the slot's own copies are field-pool call scratch, null here).
       checks: block
          call grid%init(NXP, NYP, NGHOST, DX, DY)
          call make_cartesian_metrics(metrics, grid)
@@ -105,6 +107,8 @@ contains
          call ms%init(grid)
          ct%windowed_advection = .true.   ! opt in: continuity_t default is now .false.
          call ct%init(grid, nz_ml=NZ)
+         allocate (uhh(nx + 1, ny, NZ), source=0.0_wp)
+         allocate (trw(nx, ny, NZ), pal(nx, ny, NZ), par(nx, ny, NZ), pa6(nx, ny, NZ), source=0.0_wp)
          area = DX*DY
 
          ms%h_layer = H0
@@ -120,7 +124,7 @@ contains
          end do
          ! hprev_work = H0 everywhere (used by parabola + swept CFL).
          ct%hprev_work = H0
-         ct%uhh_x = 0.0_wp
+         uhh = 0.0_wp
 
          donor = NGHOST + 4         ! a well-interior cell
          face = donor + 1           ! east face of donor (donor = left cell)
@@ -128,26 +132,26 @@ contains
          uhh_val = test_cfl*area*H0
          k = 1
          j = NGHOST + 1
-         ct%uhh_x(face, j, k) = uhh_val
+         uhh(face, j, k) = uhh_val
 
          allocate (F(nx + 1, ny, NZ))
          call map_in(ms, ct)
          !$acc enter data copyin(metrics)
          call metrics%enter_data()
-         !$acc data copy(F)
+         !$acc data copy(F, trw, pal, par, pa6) copyin(uhh)
          call drain_parabola_x(nx, ny, NZ, metrics%wet_T, ms%tracers(ms%idx_salinity)%c, &
-                               ct%hprev_work, ct%tr_work, ct%pal, ct%par, ct%pa6, ct%uhh_x)
-         call drain_swept_flux_x(nx, ny, NZ, metrics%areaT, ct%uhh_x, &
-                                 ct%hprev_work, ct%pal, ct%par, ct%pa6, F)
-         !$acc update self(F, ct%pal, ct%par, ct%pa6)
+                               ct%hprev_work, trw, pal, par, pa6, uhh)
+         call drain_swept_flux_x(nx, ny, NZ, metrics%areaT, uhh, &
+                                 ct%hprev_work, pal, par, pa6, F)
+         !$acc update self(F, pal, par, pa6)
          !$acc end data
          call metrics%exit_data()
          !$acc exit data delete(metrics)
          call map_out(ms, ct)
 
-         aLd = ct%pal(donor, j, k)
-         aRd = ct%par(donor, j, k)
-         a6d = ct%pa6(donor, j, k)
+         aLd = pal(donor, j, k)
+         aRd = par(donor, j, k)
+         a6d = pa6(donor, j, k)
          oracle = aRd - 0.5_wp*test_cfl*((aRd - aLd) &
                                          - a6d*(1.0_wp - (2.0_wp/3.0_wp)*test_cfl))
          ker_conc = F(face, j, k)/uhh_val
@@ -1203,6 +1207,8 @@ contains
       integer :: j, k, nx, ny, ifc
       real(wp) :: area
       real(wp), allocatable :: F(:, :, :)
+      real(wp), allocatable :: uhh(:, :, :), trw(:, :, :), pal(:, :, :), par(:, :, :), pa6(:, :, :)
+         !! The drain kernels' scratch (the slot's own copies are field-pool call scratch, null here).
       checks: block
          call grid%init(NXP, NYP, NGHOST, DX, DY)
          call make_cartesian_metrics(metrics, grid)
@@ -1212,20 +1218,22 @@ contains
          call ms%init(grid)
          ct%windowed_advection = .true.   ! opt in: continuity_t default is now .false.
          call ct%init(grid, nz_ml=NZ)
+         allocate (uhh(nx + 1, ny, NZ), source=0.0_wp)
+         allocate (trw(nx, ny, NZ), pal(nx, ny, NZ), par(nx, ny, NZ), pa6(nx, ny, NZ), source=0.0_wp)
          area = DX*DY
 
          ms%h_layer = H0
          ! Constant tracer => flat PPM reconstruction (aL=aR, a6=0).
          ms%tracers(ms%idx_salinity)%c = 2.0_wp
          ct%hprev_work = H0
-         ct%uhh_x = 0.0_wp
+         uhh = 0.0_wp
          ! Edge faces with OOB-triggering signs + one interior face.
          ifc = NGHOST + 3                       ! a well-interior face
          do k = 1, NZ
             do j = 1, ny
-               ct%uhh_x(1, j, k) = 0.5_wp*area*H0     ! u>0 at face 1  -> pre-fix reads cell 0
-               ct%uhh_x(nx + 1, j, k) = -0.5_wp*area*H0  ! u<0 at face nx+1 -> reads cell nx+1
-               ct%uhh_x(ifc, j, k) = 0.37_wp*area*H0
+               uhh(1, j, k) = 0.5_wp*area*H0     ! u>0 at face 1  -> pre-fix reads cell 0
+               uhh(nx + 1, j, k) = -0.5_wp*area*H0  ! u<0 at face nx+1 -> reads cell nx+1
+               uhh(ifc, j, k) = 0.37_wp*area*H0
             end do
          end do
 
@@ -1233,11 +1241,11 @@ contains
          call map_in(ms, ct)
          !$acc enter data copyin(metrics)
          call metrics%enter_data()
-         !$acc data copy(F)
+         !$acc data copy(F, trw, pal, par, pa6) copyin(uhh)
          call drain_parabola_x(nx, ny, NZ, metrics%wet_T, ms%tracers(ms%idx_salinity)%c, &
-                               ct%hprev_work, ct%tr_work, ct%pal, ct%par, ct%pa6, ct%uhh_x)
-         call drain_swept_flux_x(nx, ny, NZ, metrics%areaT, ct%uhh_x, &
-                                 ct%hprev_work, ct%pal, ct%par, ct%pa6, F)
+                               ct%hprev_work, trw, pal, par, pa6, uhh)
+         call drain_swept_flux_x(nx, ny, NZ, metrics%areaT, uhh, &
+                                 ct%hprev_work, pal, par, pa6, F)
          !$acc update self(F)
          !$acc end data
          call metrics%exit_data()
@@ -1273,6 +1281,8 @@ contains
       integer :: i, k, nx, ny, jfc
       real(wp) :: area
       real(wp), allocatable :: F(:, :, :)
+      real(wp), allocatable :: uhh(:, :, :), trw(:, :, :), pal(:, :, :), par(:, :, :), pa6(:, :, :)
+         !! The drain kernels' scratch (the slot's own copies are field-pool call scratch, null here).
       checks: block
          call grid%init(NXP, NYP, NGHOST, DX, DY)
          call make_cartesian_metrics(metrics, grid)
@@ -1282,18 +1292,20 @@ contains
          call ms%init(grid)
          ct%windowed_advection = .true.   ! opt in: continuity_t default is now .false.
          call ct%init(grid, nz_ml=NZ)
+         allocate (uhh(nx, ny + 1, NZ), source=0.0_wp)
+         allocate (trw(nx, ny, NZ), pal(nx, ny, NZ), par(nx, ny, NZ), pa6(nx, ny, NZ), source=0.0_wp)
          area = DX*DY
 
          ms%h_layer = H0
          ms%tracers(ms%idx_salinity)%c = 2.0_wp
          ct%hprev_work = H0
-         ct%uhh_y = 0.0_wp
+         uhh = 0.0_wp
          jfc = NGHOST + 3
          do k = 1, NZ
             do i = 1, nx
-               ct%uhh_y(i, 1, k) = 0.5_wp*area*H0       ! u>0 at face 1   -> reads row 0
-               ct%uhh_y(i, ny + 1, k) = -0.5_wp*area*H0  ! u<0 at face ny+1 -> reads row ny+1
-               ct%uhh_y(i, jfc, k) = 0.37_wp*area*H0
+               uhh(i, 1, k) = 0.5_wp*area*H0       ! u>0 at face 1   -> reads row 0
+               uhh(i, ny + 1, k) = -0.5_wp*area*H0  ! u<0 at face ny+1 -> reads row ny+1
+               uhh(i, jfc, k) = 0.37_wp*area*H0
             end do
          end do
 
@@ -1301,11 +1313,11 @@ contains
          call map_in(ms, ct)
          !$acc enter data copyin(metrics)
          call metrics%enter_data()
-         !$acc data copy(F)
+         !$acc data copy(F, trw, pal, par, pa6) copyin(uhh)
          call drain_parabola_y(nx, ny, NZ, metrics%wet_T, ms%tracers(ms%idx_salinity)%c, &
-                               ct%hprev_work, ct%tr_work, ct%pal, ct%par, ct%pa6, ct%uhh_y)
-         call drain_swept_flux_y(nx, ny, NZ, metrics%areaT, ct%uhh_y, &
-                                 ct%hprev_work, ct%pal, ct%par, ct%pa6, F)
+                               ct%hprev_work, trw, pal, par, pa6, uhh)
+         call drain_swept_flux_y(nx, ny, NZ, metrics%areaT, uhh, &
+                                 ct%hprev_work, pal, par, pa6, F)
          !$acc update self(F)
          !$acc end data
          call metrics%exit_data()

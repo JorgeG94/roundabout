@@ -69,7 +69,8 @@ rdb/
 │   │                                    rdb_ocean_{meke,gm,redi,varmix,mle,isopycnal_slopes}
 │   ├── framework/                      rdb_scratch_3d (scratch_3d_buffer_t), rdb_safe_math,
 │   │                                    rdb_efp, rdb_mem_report, rdb_column_pool
-│   │                                    (shared per-column kernel workspace)
+│   │                                    (shared per-column kernel workspace), rdb_field_pool
+│   │                                    (shared whole-field call scratch)
 │   ├── driver/                         rdb_driver — full compute-rank lifecycle
 │   ├── io/                             rdb_io_netcdf (+ output_rank_filename), rdb_banner,
 │   │                                    rdb_bathymetry

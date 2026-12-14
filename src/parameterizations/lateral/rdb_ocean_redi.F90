@@ -58,6 +58,7 @@ module rdb_ocean_redi
 #endif
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -234,7 +235,8 @@ module rdb_ocean_redi
       ! The double-visit flux reads NEIGHBOUR c AND writes its OWN — a
       ! do-concurrent read-write race against the live array.  `tr_snap` holds
       ! the pre-step c so the gather is order-independent on every backend.
-      real(wp), allocatable :: tr_snap(:, :, :)
+      ! It is call scratch: a region of the shared field pool (`rdb_field_pool`),
+      ! held for one `redi_apply_flux` (`redi_fp_*` below give the layout).
 
       ! ---- Fast-path workspace (one reconstruction per column, one flux per face) ----
       ! Per-tracer column reconstructions (computed ONCE per column instead of once per face visit)
@@ -243,10 +245,14 @@ module rdb_ocean_redi
       ! the rest of the slot, counted in `bytes`; unallocated => the double-visit kernel runs.
       integer :: tracer_batch = 4
          !! Tracers per fast-path launch (`[ocean.redi] tracer_batch`), latched before `init`.
-      real(wp), allocatable :: rc_tl(:, :, :, :), rc_ti(:, :, :, :), rc_al(:, :, :, :), rc_ar(:, :, :, :)
-      real(wp), allocatable :: flx_u(:, :, :, :), flx_v(:, :, :, :)
-      real(wp), allocatable :: trs(:, :, :, :)
-         !! Fast path: the chunk's tracer snapshots, updated in place by the divergence.
+      logical :: fast_path = .false.
+         !! `init(enable_speed=.true.)`: run the fast path.  Its workspace -- the reconstructions
+         !! `rc_tl(nb,nx,ny,nz)`, `rc_ti(nb,nx,ny,nz+1)`, `rc_al`, `rc_ar`, the chunk's tracer
+         !! snapshots `trs(nb,nx,ny,nz)` (updated in place by the divergence) and the face fluxes
+         !! `flx_u(nb,nx+1,ny,ns-1)`, `flx_v(nb,nx,ny+1,ns-1)` -- is call scratch held in the
+         !! shared field pool for one `redi_apply_flux`; `.false.` => the double-visit kernel.
+      integer :: fp_nb = 0
+         !! Tracer slots `nb` of the fast-path workspace, fixed at `init`.
 
       ! ---- Column workspace of the coefficient and flux kernels ----
       integer :: nwork = 0
@@ -696,17 +702,13 @@ contains
       allocate (this%vKt(nx, ny + 1), source=nz)
       allocate (this%khtr_u(nx + 1, ny), source=0.0_wp)
       allocate (this%khtr_v(nx, ny + 1), source=0.0_wp)
-      allocate (this%tr_snap(nx, ny, this%nz_ml), source=0.0_wp)
-      if (present(enable_speed)) then
-         if (enable_speed) then
-            nb = max(1, this%tracer_batch)
-            ! Tracer FIRST: the kernels' lanes run tracer-fastest, so this keeps them coalesced.
-            allocate (this%rc_tl(nb, nx, ny, nz), this%rc_ti(nb, nx, ny, nz + 1), source=0.0_wp)
-            allocate (this%rc_al(nb, nx, ny, nz), this%rc_ar(nb, nx, ny, nz), source=0.0_wp)
-            allocate (this%flx_u(nb, nx + 1, ny, ns - 1), this%flx_v(nb, nx, ny + 1, ns - 1), source=0.0_wp)
-            allocate (this%trs(nb, nx, ny, nz), source=0.0_wp)
-         end if
-      end if
+      this%fast_path = .false.
+      if (present(enable_speed)) this%fast_path = enable_speed
+      ! Tracer FIRST in the fast-path workspace: the kernels' lanes run tracer-fastest, so this
+      ! keeps them coalesced.  Both paths' scratch lives in the shared field pool.
+      nb = max(1, this%tracer_batch)
+      this%fp_nb = nb
+      call field_pool_reserve(redi_fp_real(this), 0_int64)
       ! Column workspace: enough workers for the largest kernel (the faces of
       ! one direction or the cells), capped; each kernel balances its own count
       ! within it (`redi_kernel_nwork`).  No compile-time bound on `nz`.
@@ -737,9 +739,6 @@ contains
       if (allocated(this%vKt)) deallocate (this%vKt)
       if (allocated(this%khtr_u)) deallocate (this%khtr_u)
       if (allocated(this%khtr_v)) deallocate (this%khtr_v)
-      if (allocated(this%tr_snap)) deallocate (this%tr_snap)
-      if (allocated(this%rc_tl)) deallocate (this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, this%trs)
-      if (allocated(this%flx_u)) deallocate (this%flx_u, this%flx_v)
       this%nwork = 0
       this%ws_nzw = 0
       this%ws_nblk = 0
@@ -765,10 +764,6 @@ contains
       !$acc enter data copyin(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
       !$acc enter data copyin(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc enter data copyin(this%khtr_u, this%khtr_v)
-      !$acc enter data copyin(this%tr_snap)
-      if (allocated(this%rc_tl)) then
-         !$acc enter data create(this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, this%flx_u, this%flx_v, this%trs)
-      end if
    end subroutine ocean_redi_enter_data_impl
 
    subroutine ocean_redi_exit_data(this)
@@ -782,10 +777,6 @@ contains
    subroutine ocean_redi_exit_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
-      if (allocated(this%rc_tl)) then
-         !$acc exit data delete(this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, this%flx_u, this%flx_v, this%trs)
-      end if
-      !$acc exit data delete(this%tr_snap)
       !$acc exit data delete(this%khtr_u, this%khtr_v)
       !$acc exit data delete(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc exit data delete(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
@@ -876,6 +867,49 @@ contains
       integer(int64) :: n
       n = int(WS_LANES, int64)*REDI_NISLOT*2*this%ws_nzw*this%ws_nblk
    end function redi_ws_int
+
+   pure function redi_fp_real(this) result(n)
+      !! Real elements of the call scratch in the shared field pool: the fast-path workspace
+      !! (`redi_fp_offsets`), or `tr_snap(nx,ny,nz)` on the double-visit path.
+      type(ocean_redi_t), intent(in) :: this
+      integer(int64) :: n
+      integer(int64) :: o_tl, o_ti, o_al, o_ar, o_trs, o_fu, o_fv, o_snap
+      call redi_fp_offsets(this, o_tl, o_ti, o_al, o_ar, o_trs, o_fu, o_fv, o_snap, n)
+   end function redi_fp_real
+
+   pure subroutine redi_fp_offsets(this, o_tl, o_ti, o_al, o_ar, o_trs, o_fu, o_fv, o_snap, ntot)
+      !! First element in `fld_pool` of each call-scratch field, back to back.  Fast path:
+      !! `rc_tl(nb,nx,ny,nz)`, `rc_ti(nb,nx,ny,nz+1)`, `rc_al`, `rc_ar`, `trs` (all `(nb,nx,ny,nz)`),
+      !! `flx_u(nb,nx+1,ny,ns-1)`, `flx_v(nb,nx,ny+1,ns-1)`.  Double-visit path: `tr_snap(nx,ny,nz)`
+      !! at 1 (the fast-path offsets are then unused).  `ntot`: elements in all.
+      type(ocean_redi_t), intent(in) :: this
+      integer(int64), intent(out) :: o_tl, o_ti, o_al, o_ar, o_trs, o_fu, o_fv, o_snap
+      integer(int64), intent(out), optional :: ntot
+      integer(int64) :: nb, nx, ny, nz, ns, n3, nti, nfu, nfv, n
+      nb = this%fp_nb
+      nx = this%nx_total
+      ny = this%ny_total
+      nz = this%nz_ml
+      ns = this%nsurf
+      n3 = nb*nx*ny*nz
+      nti = nb*nx*ny*(nz + 1)
+      nfu = nb*(nx + 1)*ny*(ns - 1)
+      nfv = nb*nx*(ny + 1)*(ns - 1)
+      o_tl = 1
+      o_ti = o_tl + n3
+      o_al = o_ti + nti
+      o_ar = o_al + n3
+      o_trs = o_ar + n3
+      o_fu = o_trs + n3
+      o_fv = o_fu + nfu
+      o_snap = 1
+      if (this%fast_path) then
+         n = o_fv + nfv - 1
+      else
+         n = nx*ny*nz
+      end if
+      if (present(ntot)) ntot = n
+   end subroutine redi_fp_offsets
 
    pure function redi_kernel_nwork(nwork_ws, ncol) result(nwork)
       !! Workers of one Redi kernel over `ncol` faces or cells: the
@@ -1421,6 +1455,7 @@ contains
          !! (`has_* = .false.`) is never a wall.  Absent => all edges WALL.
       integer :: nx, ny, nz, it, pass, n_itt, nb, nbt, it0, t
       integer :: nghost, nxp, nyp
+      integer(int64) :: o_tl, o_ti, o_al, o_ar, o_trs, o_fu, o_fv, o_snap
       logical :: use_ext, wall_w, wall_e, wall_s, wall_n, use_cap
       real(wp) :: cfl_cap, cfl_loc, cfl_max
       character(len=:), allocatable :: msg
@@ -1509,56 +1544,61 @@ contains
          call logger%warning(msg)
       end if
 
-      if (allocated(this%rc_tl)) then
+      if (this%fast_path) then
          call redi_fast_mask(1, nx, ny, nz, this%nsurf, nx + 1, ny, ms%h_layer, this%uKoL, this%uKoR, &
                              this%uhEff, this%uKb, this%uKt, metrics%use_closed_faces)
          call redi_fast_mask(2, nx, ny, nz, this%nsurf, nx, ny + 1, ms%h_layer, this%vKoL, this%vKoR, &
                              this%vhEff, this%vKb, this%vKt, metrics%use_closed_faces)
       end if
+      ! Call scratch (the fast-path workspace or `tr_snap`) in the shared field pool, held for
+      ! the whole pass loop: the chunk's reconstructions, fluxes and snapshots cross launches.
+      call field_pool_acquire(redi_fp_real(this), 0_int64, "redi")
+      call redi_fp_offsets(this, o_tl, o_ti, o_al, o_ar, o_trs, o_fu, o_fv, o_snap)
       do pass = 1, n_itt
-         if (allocated(this%rc_tl)) then
+         if (this%fast_path) then
             ! Fast path, in chunks of `tracer_batch` tracers: snapshot each into `trs`, then ONE
             ! reconstruction, face-flux and divergence launch for the whole chunk (tracer fastest),
             ! then each tracer's budget (new = trs, old = its still-untouched c) and copy-back.
-            nbt = size(this%trs, 1)
+            nbt = this%fp_nb
             it0 = 1
             do while (it0 <= size(ms%tracers))
                nb = min(nbt, size(ms%tracers) - it0 + 1)
                do t = 1, nb
-                  call redi_pack_slot(size(this%trs, 1), t, nx, ny, nz, ms%tracers(it0 + t - 1)%c, this%trs)
+                  call redi_pack_slot(this%fp_nb, t, nx, ny, nz, ms%tracers(it0 + t - 1)%c, fld_pool(o_trs))
                end do
                call column_pool_ensure(redi_ws_real(this), redi_ws_int(this))
-               call redi_fast_recon(nx, ny, nz, size(this%trs, 1), nb, ms%h_layer, this%trs, this%rc_tl, this%rc_ti, this%rc_al, &
-                                    this%rc_ar, redi_kernel_nwork(this%nwork, nx*ny*nb), this%ws_nzw, &
+               call redi_fast_recon(nx, ny, nz, this%fp_nb, nb, ms%h_layer, fld_pool(o_trs), &
+                                    fld_pool(o_tl), fld_pool(o_ti), fld_pool(o_al), &
+                                    fld_pool(o_ar), redi_kernel_nwork(this%nwork, nx*ny*nb), this%ws_nzw, &
                                     this%ws_nblk, col_pool)
-               call redi_fast_face_flux(nx, ny, nz, this%nsurf, size(this%trs, 1), nb, dt, nghost, nxp, nyp, &
+               call redi_fast_face_flux(nx, ny, nz, this%nsurf, this%fp_nb, nb, dt, nghost, nxp, nyp, &
                                         wall_w, wall_e, wall_s, wall_n, &
                                         this%khtr_u, this%khtr_v, metrics%dy_cu, metrics%dx_cv, &
                                         metrics%idxCu, metrics%idyCv, metrics%areaT, ms%h_layer, &
-                                        this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, &
+                                        fld_pool(o_tl), fld_pool(o_ti), fld_pool(o_al), fld_pool(o_ar), &
                                         this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
                                         this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
                                         this%uKb, this%uKt, this%vKb, this%vKt, metrics%use_closed_faces, &
-                                        use_cap, cfl_cap, n_itt, this%flx_u, this%flx_v, &
+                                        use_cap, cfl_cap, n_itt, fld_pool(o_fu), fld_pool(o_fv), &
                                         redi_kernel_nwork(this%nwork, (nx + 1)*(ny + 1)*nb), &
                                         this%ws_nzw, this%ws_nblk, col_pool)
-               call redi_fast_divergence(nx, ny, nz, this%nsurf, size(this%trs, 1), nb, nghost, nxp, nyp, &
+               call redi_fast_divergence(nx, ny, nz, this%nsurf, this%fp_nb, nb, nghost, nxp, nyp, &
                                          wall_w, wall_e, wall_s, wall_n, metrics%areaT, ms%h_layer, &
-                                         this%trs, this%uKoL, this%uKoR, this%uhEff, &
-                                         this%vKoL, this%vKoR, this%vhEff, this%flx_u, this%flx_v, &
+                                         fld_pool(o_trs), this%uKoL, this%uKoR, this%uhEff, &
+                                         this%vKoL, this%vKoR, this%vhEff, fld_pool(o_fu), fld_pool(o_fv), &
                                          redi_kernel_nwork(this%nwork, nx*ny*nb), &
                                          this%ws_nzw, this%ws_nblk, col_pool)
                do t = 1, nb
                   it = it0 + t - 1
                   select case (ms%tracers(it)%budget_id)
                   case (TRACER_BUDGET_SALT)
-                     call redi_unpack_slot(size(this%trs, 1), t, nx, ny, nz, ms%h_layer, this%trs, &
+                     call redi_unpack_slot(this%fp_nb, t, nx, ny, nz, ms%h_layer, fld_pool(o_trs), &
                                            ms%tracers(it)%c, ms%salt_budget_hdiff, .true.)
                   case (TRACER_BUDGET_HEAT)
-                     call redi_unpack_slot(size(this%trs, 1), t, nx, ny, nz, ms%h_layer, this%trs, &
+                     call redi_unpack_slot(this%fp_nb, t, nx, ny, nz, ms%h_layer, fld_pool(o_trs), &
                                            ms%tracers(it)%c, ms%heat_budget_hdiff, .true.)
                   case default
-                     call redi_unpack_slot(size(this%trs, 1), t, nx, ny, nz, ms%h_layer, this%trs, &
+                     call redi_unpack_slot(this%fp_nb, t, nx, ny, nz, ms%h_layer, fld_pool(o_trs), &
                                            ms%tracers(it)%c, ms%salt_budget_hdiff, .false.)
                   end select
                end do
@@ -1572,14 +1612,14 @@ contains
             ! Snapshot this tracer's c so the double-visit gather reads the
             ! pre-step field (order-independent — see `tr_snap`).  Re-taken
             ! every pass: pass p+1 diffuses the pass-p result.
-            call redi_snapshot(nx, ny, nz, ms%tracers(it)%c, this%tr_snap)
+            call redi_snapshot(nx, ny, nz, ms%tracers(it)%c, fld_pool(o_snap))
             call column_pool_ensure(redi_ws_real(this), redi_ws_int(this))
             call redi_apply_flux_impl(nx, ny, nz, this%nsurf, dt, &
                                       nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
                                       this%khtr_u, this%khtr_v, &
                                       metrics%dy_cu, metrics%dx_cv, &
                                       metrics%idxCu, metrics%idyCv, metrics%areaT, &
-                                      ms%h_layer, this%tr_snap, ms%tracers(it)%c, &
+                                      ms%h_layer, fld_pool(o_snap), ms%tracers(it)%c, &
                                       this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
                                       this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
                                       this%uKb, this%uKt, this%vKb, this%vKt, &
@@ -1593,10 +1633,10 @@ contains
             ! increments add.
             select case (ms%tracers(it)%budget_id)
             case (TRACER_BUDGET_SALT)
-               call redi_budget_accumulate(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, this%tr_snap, &
+               call redi_budget_accumulate(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, fld_pool(o_snap), &
                                            ms%salt_budget_hdiff)
             case (TRACER_BUDGET_HEAT)
-               call redi_budget_accumulate(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, this%tr_snap, &
+               call redi_budget_accumulate(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, fld_pool(o_snap), &
                                            ms%heat_budget_hdiff)
             case default
                ! Passive tracers carry no closed budget.
@@ -1606,6 +1646,8 @@ contains
          ! seams: refresh the tracer ghosts the pass just invalidated.
          if (pass < n_itt) call redi_refresh_tracer_halos(grid, ms, bc)
       end do
+      call field_pool_release("redi")
+
    end subroutine redi_apply_flux
 
    pure function redi_iteration_count(cfl) result(n)
@@ -2355,10 +2397,9 @@ contains
                + arr_bytes(this%vKb) &
                + arr_bytes(this%vKt) &
                + arr_bytes(this%khtr_u) &
-               + arr_bytes(this%khtr_v) &
-               + arr_bytes(this%tr_snap) &
-               + arr_bytes(this%rc_tl) + arr_bytes(this%rc_ti) + arr_bytes(this%rc_al) &
-               + arr_bytes(this%rc_ar) + arr_bytes(this%flx_u) + arr_bytes(this%flx_v) + arr_bytes(this%trs)
+               + arr_bytes(this%khtr_v)
+      ! The call scratch (`tr_snap`, the fast-path workspace) lives in the shared field pool,
+      ! which the memory report counts on its own line.
    end function ocean_redi_bytes
 
 #include "rdb_vanished_layer.inc"

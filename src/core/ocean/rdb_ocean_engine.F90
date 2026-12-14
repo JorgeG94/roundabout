@@ -85,6 +85,7 @@ module rdb_ocean_engine
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
                                    diag_col_workspace_reserve
    use rdb_column_pool, only: column_pool_cleanup
+   use rdb_field_pool, only: field_pool_cleanup
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY
@@ -2815,6 +2816,8 @@ contains
       ! The shared per-column kernel workspace (`rdb_column_pool`: remap, density targets,
       ! kappa-shear, Redi, GM, wave speed, tidal/BBL mixing, min-thickness, diagnostic remaps).
       call column_pool_cleanup()
+      ! The shared whole-field call scratch (`rdb_field_pool`: Redi, vertical diffusion).
+      call field_pool_cleanup()
       engine%device_mapped = .false.
    end subroutine engine_exit_data
 
