@@ -108,6 +108,7 @@ module rdb_ice_transport_pack
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
+   use rdb_field_pool, only: fld_pool
    use rdb_ice_dims, only: ICE_NTRCR_MAX
    use rdb_ice_errors, only: ICE_ERR_NONE, ICE_ERR_NONFINITE
    use rdb_ice_params, only: ice_constants_t, ice_nt_qsno, ice_ntrcr, ice_trcr_get, ice_trcr_set, &
@@ -168,10 +169,13 @@ module rdb_ice_transport_pack
       integer :: ny = 0
       integer :: ncat = 0
       integer :: ntrace = 0
+      logical :: pooled = .false.
+         !! The real buffers are views of the shared field pool (`rdb_field_pool`), bound by the owner for one call
+         !! (`pool_bind` / `pool_unbind`) and NOT allocated or mapped here; default `.false.`: owned and zeroed.
       type(transport_tracer_table_t) :: tab
-      real(wp), allocatable :: aim(:, :, :)
+      real(wp), pointer, contiguous :: aim(:, :, :) => null()
          !! `(nx, ny, 0:ncat)`
-      real(wp), allocatable :: trm(:, :, :, :)
+      real(wp), pointer, contiguous :: trm(:, :, :, :) => null()
          !! `(nx, ny, ntrace, ncat)`
    contains
       procedure :: init => workspace_init
@@ -179,6 +183,9 @@ module rdb_ice_transport_pack
       procedure :: exit_data => workspace_exit_data
       procedure :: destroy => workspace_destroy
       procedure :: bytes => workspace_bytes
+      procedure :: pool_elems => workspace_pool_elems
+      procedure :: pool_bind => workspace_pool_bind
+      procedure :: pool_unbind => workspace_pool_unbind
    end type transport_workspace_t
 
 contains
@@ -327,7 +334,7 @@ contains
    ! Workspace
    ! ------------------------------------------------------------------
 
-   subroutine workspace_init(this, nx, ny, ncat, tab, ierr)
+   subroutine workspace_init(this, nx, ny, ncat, tab, ierr, pooled)
       !! Allocate the packed buffers (zeroed) for a state of extent
       !! `(nx, ny, ncat)` and keep `tab`.  `ierr /= 0` for an invalid table
       !! or extent (nothing is allocated).
@@ -335,6 +342,8 @@ contains
       integer, intent(in) :: nx, ny, ncat
       type(transport_tracer_table_t), intent(in) :: tab
       integer, intent(out) :: ierr
+      logical, intent(in), optional :: pooled
+         !! The buffers are field-pool views bound per call (default `.false.`: allocated and zeroed here).
 
       ierr = 0
       if (tab%ierr /= TT_OK .or. nx < 1 .or. ny < 1 .or. ncat < 1) then
@@ -348,9 +357,12 @@ contains
       this%ncat = ncat
       this%tab = tab
       this%ntrace = tab%ntrace
-      allocate (this%aim(nx, ny, 0:ncat), this%trm(nx, ny, tab%ntrace, ncat))
-      this%aim = 0.0_wp
-      this%trm = 0.0_wp
+      if (present(pooled)) this%pooled = pooled
+      if (.not. this%pooled) then
+         allocate (this%aim(nx, ny, 0:ncat), this%trm(nx, ny, tab%ntrace, ncat))
+         this%aim = 0.0_wp
+         this%trm = 0.0_wp
+      end if
       this%is_init = .true.
    end subroutine workspace_init
 
@@ -361,14 +373,18 @@ contains
       class(transport_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       !$acc enter data copyin(this%tab)
-      !$acc enter data copyin(this%aim, this%trm)
+      if (.not. this%pooled) then
+         !$acc enter data copyin(this%aim, this%trm)
+      end if
       this%mapped = .true.
    end subroutine workspace_enter_data
 
    subroutine workspace_exit_data(this)
       class(transport_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%aim, this%trm)
+      if (.not. this%pooled) then
+         !$acc exit data delete(this%aim, this%trm)
+      end if
       !$acc exit data delete(this%tab)
       this%mapped = .false.
    end subroutine workspace_exit_data
@@ -378,21 +394,60 @@ contains
       class(transport_workspace_t), intent(in) :: this
       integer(int64) :: b
       b = 0_int64
-      if (allocated(this%aim)) b = b + int(size(this%aim), int64)*int(storage_size(this%aim)/8, int64)
-      if (allocated(this%trm)) b = b + int(size(this%trm), int64)*int(storage_size(this%trm)/8, int64)
+      if (this%pooled) return
+      if (associated(this%aim)) b = b + int(size(this%aim), int64)*int(storage_size(this%aim)/8, int64)
+      if (associated(this%trm)) b = b + int(size(this%trm), int64)*int(storage_size(this%trm)/8, int64)
    end function workspace_bytes
 
    subroutine workspace_destroy(this)
       class(transport_workspace_t), intent(inout) :: this
       call this%exit_data()
-      if (allocated(this%aim)) deallocate (this%aim)
-      if (allocated(this%trm)) deallocate (this%trm)
+      if (this%pooled) then
+         nullify (this%aim, this%trm)
+      else
+         if (associated(this%aim)) deallocate (this%aim)
+         if (associated(this%trm)) deallocate (this%trm)
+      end if
+      this%pooled = .false.
       this%is_init = .false.
       this%nx = 0
       this%ny = 0
       this%ncat = 0
       this%ntrace = 0
    end subroutine workspace_destroy
+
+   pure function workspace_pool_elems(this) result(n)
+      !! Real elements of the buffers a pooled workspace takes from the field pool per call.
+      class(transport_workspace_t), intent(in) :: this
+      integer(int64) :: n
+      integer(int64) :: nx8, ny8
+      nx8 = int(this%nx, int64)
+      ny8 = int(this%ny, int64)
+      n = (nx8*ny8*int(this%ncat + 1, int64)) + (nx8*ny8*int(this%ntrace, int64)*int(this%ncat, int64))
+   end function workspace_pool_elems
+
+   subroutine workspace_pool_bind(this, o)
+      !! Point the buffers at `fld_pool(o:)` for one call (pooled workspace; the owner holds the pool) and advance
+      !! `o` past them.  Nothing is zeroed: every kernel writes what it reads within the call.
+      class(transport_workspace_t), intent(inout) :: this
+      integer(int64), intent(inout) :: o
+      integer(int64) :: n
+      integer(int64) :: nx8, ny8
+      nx8 = int(this%nx, int64)
+      ny8 = int(this%ny, int64)
+      n = nx8*ny8*int(this%ncat + 1, int64)
+      this%aim(1:this%nx, 1:this%ny, 0:this%ncat) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = nx8*ny8*int(this%ntrace, int64)*int(this%ncat, int64)
+      this%trm(1:this%nx, 1:this%ny, 1:this%ntrace, 1:this%ncat) => fld_pool(o:o + n - 1)
+      o = o + n
+   end subroutine workspace_pool_bind
+
+   subroutine workspace_pool_unbind(this)
+      !! Drop the pool views (pooled workspace, before the owner releases the pool).
+      class(transport_workspace_t), intent(inout) :: this
+      nullify (this%aim, this%trm)
+   end subroutine workspace_pool_unbind
 
    ! ------------------------------------------------------------------
    ! Pack / unpack

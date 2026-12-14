@@ -242,6 +242,7 @@ module rdb_ice_remap_geom
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
+   use rdb_field_pool, only: fld_pool
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, ICE_ERR_TRANSPORT_CONSERV
    use rdb_ice_evp_c, only: evp_average_impl
    implicit none
@@ -285,16 +286,20 @@ module rdb_ice_remap_geom
       logical :: mapped = .false.
       integer :: nx = 0
       integer :: ny = 0
-      real(wp), allocatable :: uc(:, :), vc(:, :)
+      logical :: pooled = .false.
+         !! The real buffers are views of the shared field pool (`rdb_field_pool`), bound by the owner for one call
+         !! (`pool_bind` / `pool_unbind`) and NOT allocated or mapped here (the integer `src_*` / `icase_*` stay
+         !! owned); default `.false.`: owned and zeroed.
+      real(wp), pointer, contiguous :: uc(:, :) => null(), vc(:, :) => null()
          !! Corner velocities (m/s), `U(i,j)`.
-      real(wp), allocatable :: uN(:, :), vE(:, :)
+      real(wp), pointer, contiguous :: uN(:, :) => null(), vE(:, :) => null()
          !! Scratch of the dynamics' averaging (tangential components at N and E; not an output).
-      real(wp), allocatable :: dpx(:, :), dpy(:, :)
+      real(wp), pointer, contiguous :: dpx(:, :) => null(), dpy(:, :) => null()
          !! Departure displacements (m) at the corners.
-      real(wp), allocatable :: edgearea_e(:, :), edgearea_n(:, :)
+      real(wp), pointer, contiguous :: edgearea_e(:, :) => null(), edgearea_n(:, :) => null()
          !! Edge areas (m^2), `> 0` for eastward / northward flow.
-      real(wp), allocatable :: xp_e(:, :, :, :), yp_e(:, :, :, :), area_e(:, :, :)
-      real(wp), allocatable :: xp_n(:, :, :, :), yp_n(:, :, :, :), area_n(:, :, :)
+      real(wp), pointer, contiguous :: xp_e(:, :, :, :) => null(), yp_e(:, :, :, :) => null(), area_e(:, :, :) => null()
+      real(wp), pointer, contiguous :: xp_n(:, :, :, :) => null(), yp_n(:, :, :, :) => null(), area_n(:, :, :) => null()
       integer(int8), allocatable :: src_e(:, :, :), src_n(:, :, :)
       integer(int32), allocatable :: icase_e(:, :), icase_n(:, :)
    contains
@@ -303,6 +308,9 @@ module rdb_ice_remap_geom
       procedure :: exit_data => workspace_exit_data
       procedure :: destroy => workspace_destroy
       procedure :: bytes => remap_ws_bytes
+      procedure :: pool_elems => geom_pool_elems
+      procedure :: pool_bind => geom_pool_bind
+      procedure :: pool_unbind => geom_pool_unbind
    end type remap_geom_workspace_t
 
 contains
@@ -311,19 +319,30 @@ contains
    ! workspace
    ! ------------------------------------------------------------------
 
-   subroutine workspace_init(this, nx, ny)
+   subroutine workspace_init(this, nx, ny, pooled)
       class(remap_geom_workspace_t), intent(inout) :: this
       integer, intent(in) :: nx, ny
+      logical, intent(in), optional :: pooled
+         !! The real buffers are field-pool views bound per call (default `.false.`: allocated and zeroed here).
 
       call this%destroy()
       this%nx = nx
       this%ny = ny
+      allocate (this%src_e(nx, ny, REMAP_NSLOT), this%src_n(nx, ny, REMAP_NSLOT))
+      allocate (this%icase_e(nx, ny), this%icase_n(nx, ny))
+      this%src_e = 0_int8
+      this%src_n = 0_int8
+      this%icase_e = 0_int32
+      this%icase_n = 0_int32
+      if (present(pooled)) this%pooled = pooled
+      if (this%pooled) then
+         this%is_init = .true.
+         return
+      end if
       allocate (this%uc(nx, ny), this%vc(nx, ny), this%uN(nx, ny), this%vE(nx, ny), this%dpx(nx, ny), this%dpy(nx, ny))
       allocate (this%edgearea_e(nx, ny), this%edgearea_n(nx, ny))
       allocate (this%xp_e(nx, ny, 3, REMAP_NSLOT), this%yp_e(nx, ny, 3, REMAP_NSLOT), this%area_e(nx, ny, REMAP_NSLOT))
       allocate (this%xp_n(nx, ny, 3, REMAP_NSLOT), this%yp_n(nx, ny, 3, REMAP_NSLOT), this%area_n(nx, ny, REMAP_NSLOT))
-      allocate (this%src_e(nx, ny, REMAP_NSLOT), this%src_n(nx, ny, REMAP_NSLOT))
-      allocate (this%icase_e(nx, ny), this%icase_n(nx, ny))
       this%uc = 0.0_wp
       this%vc = 0.0_wp
       this%uN = 0.0_wp
@@ -338,10 +357,6 @@ contains
       this%xp_n = 0.0_wp
       this%yp_n = 0.0_wp
       this%area_n = 0.0_wp
-      this%src_e = 0_int8
-      this%src_n = 0_int8
-      this%icase_e = 0_int32
-      this%icase_n = 0_int32
       this%is_init = .true.
    end subroutine workspace_init
 
@@ -349,40 +364,46 @@ contains
       !! Map the buffers once (`copyin`: the host values).
       class(remap_geom_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
-      !$acc enter data copyin(this%xp_e, this%yp_e, this%area_e, this%src_e, this%icase_e)
-      !$acc enter data copyin(this%xp_n, this%yp_n, this%area_n, this%src_n, this%icase_n)
+      !$acc enter data copyin(this%src_e, this%icase_e, this%src_n, this%icase_n)
+      if (.not. this%pooled) then
+         !$acc enter data copyin(this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
+         !$acc enter data copyin(this%xp_e, this%yp_e, this%area_e)
+         !$acc enter data copyin(this%xp_n, this%yp_n, this%area_n)
+      end if
       this%mapped = .true.
    end subroutine workspace_enter_data
 
    subroutine workspace_exit_data(this)
       class(remap_geom_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
-      !$acc exit data delete(this%xp_e, this%yp_e, this%area_e, this%src_e, this%icase_e)
-      !$acc exit data delete(this%xp_n, this%yp_n, this%area_n, this%src_n, this%icase_n)
+      if (.not. this%pooled) then
+         !$acc exit data delete(this%uN, this%vE, this%uc, this%vc, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
+         !$acc exit data delete(this%xp_e, this%yp_e, this%area_e)
+         !$acc exit data delete(this%xp_n, this%yp_n, this%area_n)
+      end if
+      !$acc exit data delete(this%src_e, this%icase_e, this%src_n, this%icase_n)
       this%mapped = .false.
    end subroutine workspace_exit_data
 
    pure function arr_bytes_r2(a) result(nb)
-      real(wp), allocatable, intent(in) :: a(:, :)
+      real(wp), pointer, intent(in) :: a(:, :)
       integer(int64) :: nb
       nb = 0_int64
-      if (allocated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
+      if (associated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
    end function arr_bytes_r2
 
    pure function arr_bytes_r3(a) result(nb)
-      real(wp), allocatable, intent(in) :: a(:, :, :)
+      real(wp), pointer, intent(in) :: a(:, :, :)
       integer(int64) :: nb
       nb = 0_int64
-      if (allocated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
+      if (associated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
    end function arr_bytes_r3
 
    pure function arr_bytes_r4(a) result(nb)
-      real(wp), allocatable, intent(in) :: a(:, :, :, :)
+      real(wp), pointer, intent(in) :: a(:, :, :, :)
       integer(int64) :: nb
       nb = 0_int64
-      if (allocated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
+      if (associated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
    end function arr_bytes_r4
 
    pure function arr_bytes_i8(a) result(nb)
@@ -403,24 +424,86 @@ contains
       !! Bytes of the buffers (host copy; the device mirror is the same size).
       class(remap_geom_workspace_t), intent(in) :: this
       integer(int64) :: b
-      b = arr_bytes_r2(this%uc) + arr_bytes_r2(this%vc) + arr_bytes_r2(this%uN) + arr_bytes_r2(this%vE) + arr_bytes_r2(this%dpx) + arr_bytes_r2(this%dpy) &
+      b = arr_bytes_i8(this%src_e) + arr_bytes_i8(this%src_n) + arr_bytes_i32(this%icase_e) + arr_bytes_i32(this%icase_n)
+      if (this%pooled) return
+      b = b + arr_bytes_r2(this%uc) + arr_bytes_r2(this%vc) + arr_bytes_r2(this%uN) + arr_bytes_r2(this%vE) + arr_bytes_r2(this%dpx) + arr_bytes_r2(this%dpy) &
           + arr_bytes_r2(this%edgearea_e) + arr_bytes_r2(this%edgearea_n) &
           + arr_bytes_r4(this%xp_e) + arr_bytes_r4(this%yp_e) + arr_bytes_r3(this%area_e) &
-          + arr_bytes_r4(this%xp_n) + arr_bytes_r4(this%yp_n) + arr_bytes_r3(this%area_n) &
-          + arr_bytes_i8(this%src_e) + arr_bytes_i8(this%src_n) &
-          + arr_bytes_i32(this%icase_e) + arr_bytes_i32(this%icase_n)
+          + arr_bytes_r4(this%xp_n) + arr_bytes_r4(this%yp_n) + arr_bytes_r3(this%area_n)
    end function remap_ws_bytes
 
    subroutine workspace_destroy(this)
       class(remap_geom_workspace_t), intent(inout) :: this
       call this%exit_data()
-      if (allocated(this%uc)) deallocate (this%uc, this%vc, this%uN, this%vE, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
-      if (allocated(this%xp_e)) deallocate (this%xp_e, this%yp_e, this%area_e, this%xp_n, this%yp_n, this%area_n)
+      if (this%pooled) then
+         call this%pool_unbind()
+      else
+         if (associated(this%uc)) deallocate (this%uc, this%vc, this%uN, this%vE, this%dpx, this%dpy, this%edgearea_e, &
+                                              this%edgearea_n)
+         if (associated(this%xp_e)) deallocate (this%xp_e, this%yp_e, this%area_e, this%xp_n, this%yp_n, this%area_n)
+      end if
       if (allocated(this%src_e)) deallocate (this%src_e, this%src_n, this%icase_e, this%icase_n)
+      this%pooled = .false.
       this%is_init = .false.
       this%nx = 0
       this%ny = 0
    end subroutine workspace_destroy
+
+   pure function geom_pool_elems(this) result(n)
+      !! Real elements of the buffers a pooled workspace takes from the field pool per call.
+      class(remap_geom_workspace_t), intent(in) :: this
+      integer(int64) :: n
+      n = int(this%nx, int64)*int(this%ny, int64)*int(8 + 2*(2*3*REMAP_NSLOT + REMAP_NSLOT), int64)
+   end function geom_pool_elems
+
+   subroutine geom_pool_bind(this, o)
+      !! Point the real buffers at `fld_pool(o:)` for one call (pooled workspace; the owner holds the pool) and
+      !! advance `o` past them.  Nothing is zeroed: every kernel writes what it reads within the call.
+      class(remap_geom_workspace_t), intent(inout) :: this
+      integer(int64), intent(inout) :: o
+      integer(int64) :: n2, n3, n4
+      integer :: nx, ny
+      nx = this%nx
+      ny = this%ny
+      n2 = int(nx, int64)*int(ny, int64)
+      n3 = n2*int(REMAP_NSLOT, int64)
+      n4 = n3*3_int64
+      this%uc(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%vc(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%uN(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%vE(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%dpx(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%dpy(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%edgearea_e(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%edgearea_n(1:nx, 1:ny) => fld_pool(o:o + n2 - 1)
+      o = o + n2
+      this%xp_e(1:nx, 1:ny, 1:3, 1:REMAP_NSLOT) => fld_pool(o:o + n4 - 1)
+      o = o + n4
+      this%yp_e(1:nx, 1:ny, 1:3, 1:REMAP_NSLOT) => fld_pool(o:o + n4 - 1)
+      o = o + n4
+      this%area_e(1:nx, 1:ny, 1:REMAP_NSLOT) => fld_pool(o:o + n3 - 1)
+      o = o + n3
+      this%xp_n(1:nx, 1:ny, 1:3, 1:REMAP_NSLOT) => fld_pool(o:o + n4 - 1)
+      o = o + n4
+      this%yp_n(1:nx, 1:ny, 1:3, 1:REMAP_NSLOT) => fld_pool(o:o + n4 - 1)
+      o = o + n4
+      this%area_n(1:nx, 1:ny, 1:REMAP_NSLOT) => fld_pool(o:o + n3 - 1)
+      o = o + n3
+   end subroutine geom_pool_bind
+
+   subroutine geom_pool_unbind(this)
+      !! Drop the pool views (pooled workspace, before the owner releases the pool).
+      class(remap_geom_workspace_t), intent(inout) :: this
+      nullify (this%uc, this%vc, this%uN, this%vE, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)
+      nullify (this%xp_e, this%yp_e, this%area_e, this%xp_n, this%yp_n, this%area_n)
+   end subroutine geom_pool_unbind
 
    ! ------------------------------------------------------------------
    ! source-cell code

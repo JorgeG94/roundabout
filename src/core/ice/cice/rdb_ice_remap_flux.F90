@@ -124,6 +124,7 @@ module rdb_ice_remap_flux
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
+   use rdb_field_pool, only: fld_pool
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, ICE_ERR_TRANSPORT_CONSERV
    use rdb_ice_remap_geom, only: remap_geom_workspace_t, remap_geometry, remap_src_di, remap_src_dj, REMAP_NSLOT
    use rdb_ice_remap_recon, only: recon_table_ok
@@ -200,9 +201,12 @@ module rdb_ice_remap_flux
       integer :: ntrace = 0
       integer :: nbatch = 0
          !! Category indices per batch (`1..ncat+1`).
-      real(wp), allocatable :: mflx_e(:, :, :), mflx_n(:, :, :)
+      logical :: pooled = .false.
+         !! The real flux buffers (not `gerr` / `clip`, which stay owned) are views of the shared field pool (`rdb_field_pool`), bound by the owner for one call
+         !! (`pool_bind` / `pool_unbind`) and NOT allocated or mapped here; default `.false.`: owned and zeroed.
+      real(wp), pointer, contiguous :: mflx_e(:, :, :) => null(), mflx_n(:, :, :) => null()
          !! `(nx, ny, nbatch)`: area flux through the east / north edge of the cell.
-      real(wp), allocatable :: mtflx_e(:, :, :, :), mtflx_n(:, :, :, :)
+      real(wp), pointer, contiguous :: mtflx_e(:, :, :, :) => null(), mtflx_n(:, :, :, :) => null()
          !! `(nx, ny, ntrace, nbatch)`: tracer-product flux.
       integer(int32), allocatable :: gerr(:, :)
          !! `(nx, ny)` error word the geometry ORs into; zero between calls.
@@ -218,6 +222,9 @@ module rdb_ice_remap_flux
       procedure :: exit_data => flux_ws_exit_data
       procedure :: destroy => flux_ws_destroy
       procedure :: bytes => flux_ws_bytes
+      procedure :: pool_elems => flux_ws_pool_elems
+      procedure :: pool_bind => flux_ws_pool_bind
+      procedure :: pool_unbind => flux_ws_pool_unbind
    end type remap_flux_workspace_t
 
 contains
@@ -245,13 +252,15 @@ contains
       nb = int(min(int(ncat + 1, int64), max(1_int64, bytes_max/max(per, 1_int64))))
    end function remap_default_nbatch
 
-   subroutine flux_ws_init(this, nx, ny, ncat, ntrace, nbatch, ierr, ledger)
+   subroutine flux_ws_init(this, nx, ny, ncat, ntrace, nbatch, ierr, ledger, pooled)
       !! Allocate (zeroed).  `ierr /= 0`: invalid extents or batch, nothing allocated.  `ledger`: also the
       !! per-cell clip record `clip` (default off: nothing extra is allocated, mapped or computed).
       class(remap_flux_workspace_t), intent(inout) :: this
       integer, intent(in) :: nx, ny, ncat, ntrace, nbatch
       integer, intent(out) :: ierr
       logical, intent(in), optional :: ledger
+      logical, intent(in), optional :: pooled
+         !! The real flux buffers are field-pool views bound per call (default `.false.`: allocated and zeroed).
 
       ierr = 0
       if (nx < 3 .or. ny < 3 .or. ncat < 1 .or. ntrace < 1 .or. nbatch < 1 .or. nbatch > ncat + 1) then
@@ -264,13 +273,16 @@ contains
       this%ncat = ncat
       this%ntrace = ntrace
       this%nbatch = nbatch
-      allocate (this%mflx_e(nx, ny, nbatch), this%mflx_n(nx, ny, nbatch))
-      allocate (this%mtflx_e(nx, ny, ntrace, nbatch), this%mtflx_n(nx, ny, ntrace, nbatch))
+      if (present(pooled)) this%pooled = pooled
+      if (.not. this%pooled) then
+         allocate (this%mflx_e(nx, ny, nbatch), this%mflx_n(nx, ny, nbatch))
+         allocate (this%mtflx_e(nx, ny, ntrace, nbatch), this%mtflx_n(nx, ny, ntrace, nbatch))
+         this%mflx_e = 0.0_wp
+         this%mflx_n = 0.0_wp
+         this%mtflx_e = 0.0_wp
+         this%mtflx_n = 0.0_wp
+      end if
       allocate (this%gerr(nx, ny))
-      this%mflx_e = 0.0_wp
-      this%mflx_n = 0.0_wp
-      this%mtflx_e = 0.0_wp
-      this%mtflx_n = 0.0_wp
       this%gerr = 0_int32
       if (present(ledger)) then
          if (ledger) then
@@ -284,8 +296,10 @@ contains
       !! Map the component arrays once (`copyin`: the host zeros).
       class(remap_flux_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%mflx_e, this%mflx_n)
-      !$acc enter data copyin(this%mtflx_e, this%mtflx_n)
+      if (.not. this%pooled) then
+         !$acc enter data copyin(this%mflx_e, this%mflx_n)
+         !$acc enter data copyin(this%mtflx_e, this%mtflx_n)
+      end if
       !$acc enter data copyin(this%gerr)
       if (allocated(this%clip)) then
          !$acc enter data copyin(this%clip)
@@ -296,8 +310,10 @@ contains
    subroutine flux_ws_exit_data(this)
       class(remap_flux_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%mflx_e, this%mflx_n)
-      !$acc exit data delete(this%mtflx_e, this%mtflx_n)
+      if (.not. this%pooled) then
+         !$acc exit data delete(this%mflx_e, this%mflx_n)
+         !$acc exit data delete(this%mtflx_e, this%mtflx_n)
+      end if
       !$acc exit data delete(this%gerr)
       if (allocated(this%clip)) then
          !$acc exit data delete(this%clip)
@@ -308,10 +324,15 @@ contains
    subroutine flux_ws_destroy(this)
       class(remap_flux_workspace_t), intent(inout) :: this
       call this%exit_data()
-      if (allocated(this%mflx_e)) deallocate (this%mflx_e)
-      if (allocated(this%mflx_n)) deallocate (this%mflx_n)
-      if (allocated(this%mtflx_e)) deallocate (this%mtflx_e)
-      if (allocated(this%mtflx_n)) deallocate (this%mtflx_n)
+      if (this%pooled) then
+         nullify (this%mflx_e, this%mflx_n, this%mtflx_e, this%mtflx_n)
+      else
+         if (associated(this%mflx_e)) deallocate (this%mflx_e)
+         if (associated(this%mflx_n)) deallocate (this%mflx_n)
+         if (associated(this%mtflx_e)) deallocate (this%mtflx_e)
+         if (associated(this%mtflx_n)) deallocate (this%mtflx_n)
+      end if
+      this%pooled = .false.
       if (allocated(this%gerr)) deallocate (this%gerr)
       if (allocated(this%clip)) deallocate (this%clip)
       this%is_init = .false.
@@ -327,13 +348,54 @@ contains
       class(remap_flux_workspace_t), intent(in) :: this
       integer(int64) :: b
       b = 0_int64
-      if (allocated(this%mflx_e)) b = b + int(size(this%mflx_e), int64)*8_int64
-      if (allocated(this%mflx_n)) b = b + int(size(this%mflx_n), int64)*8_int64
-      if (allocated(this%mtflx_e)) b = b + int(size(this%mtflx_e), int64)*8_int64
-      if (allocated(this%mtflx_n)) b = b + int(size(this%mtflx_n), int64)*8_int64
+      if (.not. this%pooled) then
+         if (associated(this%mflx_e)) b = b + int(size(this%mflx_e), int64)*8_int64
+         if (associated(this%mflx_n)) b = b + int(size(this%mflx_n), int64)*8_int64
+         if (associated(this%mtflx_e)) b = b + int(size(this%mtflx_e), int64)*8_int64
+         if (associated(this%mtflx_n)) b = b + int(size(this%mtflx_n), int64)*8_int64
+      end if
       if (allocated(this%gerr)) b = b + int(size(this%gerr), int64)*4_int64
       if (allocated(this%clip)) b = b + int(size(this%clip), int64)*8_int64
    end function flux_ws_bytes
+
+   pure function flux_ws_pool_elems(this) result(n)
+      !! Real elements of the buffers a pooled workspace takes from the field pool per call.
+      class(remap_flux_workspace_t), intent(in) :: this
+      integer(int64) :: n
+      integer(int64) :: nx8, ny8
+      nx8 = int(this%nx, int64)
+      ny8 = int(this%ny, int64)
+      n = (int(this%nbatch, int64)*nx8*ny8) + (int(this%nbatch, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8)
+   end function flux_ws_pool_elems
+
+   subroutine flux_ws_pool_bind(this, o)
+      !! Point the buffers at `fld_pool(o:)` for one call (pooled workspace; the owner holds the pool) and advance
+      !! `o` past them.  Nothing is zeroed: every kernel writes what it reads within the call.
+      class(remap_flux_workspace_t), intent(inout) :: this
+      integer(int64), intent(inout) :: o
+      integer(int64) :: n
+      integer(int64) :: nx8, ny8
+      nx8 = int(this%nx, int64)
+      ny8 = int(this%ny, int64)
+      n = int(this%nbatch, int64)*nx8*ny8
+      this%mflx_e(1:this%nx, 1:this%ny, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*nx8*ny8
+      this%mflx_n(1:this%nx, 1:this%ny, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8
+      this%mtflx_e(1:this%nx, 1:this%ny, 1:this%ntrace, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8
+      this%mtflx_n(1:this%nx, 1:this%ny, 1:this%ntrace, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+   end subroutine flux_ws_pool_bind
+
+   subroutine flux_ws_pool_unbind(this)
+      !! Drop the pool views (pooled workspace, before the owner releases the pool).
+      class(remap_flux_workspace_t), intent(inout) :: this
+      nullify (this%mflx_e, this%mflx_n, this%mtflx_e, this%mtflx_n)
+   end subroutine flux_ws_pool_unbind
 
    ! ------------------------------------------------------------------
    ! face kernel
