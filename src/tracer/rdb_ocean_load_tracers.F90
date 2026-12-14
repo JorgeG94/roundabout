@@ -38,7 +38,7 @@ contains
       character(len=32) :: nm
 
       do k = 1, n
-         write (nm, '(a,i3.3)') LOAD_PREFIX, k
+         write (nm, "(a,i3.3)") LOAD_PREFIX, k
          call ms%register_passive_tracer(grid, trim(nm), "1", "Benchmark load tracer (copy of salinity)", idx)
          if (idx <= 0) then
             call error_ring_push("ocean_load_tracers_register: register_passive_tracer refused for "//trim(nm))
@@ -53,7 +53,7 @@ contains
       pure function itoa(i) result(s)
          integer, intent(in) :: i
          character(len=12) :: s
-         write (s, '(i0)') i
+         write (s, "(i0)") i
       end function itoa
    end subroutine ocean_load_tracers_register
 

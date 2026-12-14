@@ -570,8 +570,9 @@ contains
          ! before enter_data (registry_locked guard) and before ocean_bc_state_init sizes
          ! bc%n_tracers (registering later silently skips the tracer at OBC-clamped edges).
          if (this%enable_pseudo_salt) call ocean_pseudo_salt_register(this%multilayer, grid)
-         if (this%n_load_tracers > 0) &
+         if (this%n_load_tracers > 0) then
             call ocean_load_tracers_register(this%multilayer, grid, this%n_load_tracers)
+         end if
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
          call this%dyn%init(grid)

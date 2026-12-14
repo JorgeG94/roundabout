@@ -255,14 +255,15 @@ contains
       !! gather is exact). COLLECTIVE over the compute ranks; runs once, after the time loop.
       !! Silent on one rank.
       type(mpi_info_t), intent(in) :: mpi_info
-      character(len=*), parameter :: REGIONS(14) = [character(len=32) :: &
-                                                     "time_loop", "ocean_deferred_thermo", &
-                                                     "ice_cice", "ocean_vmix_compute", &
-                                                     "ks_column_kernel", "ks_lb_prepare", &
-                                                     "ks_lb_finish", "ks_lb_plan", &
-                                                     "ocean_barotropic_solver", "ocean_comms_bt", &
-                                                     "ocean_comms_ml", "ocean_continuity", &
-                                                     "ocean_gm", "ocean_redi"]
+      integer, parameter :: N_REGIONS = 14
+      character(len=*), parameter :: REGIONS(N_REGIONS) = [character(len=32) :: &
+                                                           "time_loop", "ocean_deferred_thermo", &
+                                                           "ice_cice", "ocean_vmix_compute", &
+                                                           "ks_column_kernel", "ks_lb_prepare", &
+                                                           "ks_lb_finish", "ks_lb_plan", &
+                                                           "ocean_barotropic_solver", "ocean_comms_bt", &
+                                                           "ocean_comms_ml", "ocean_continuity", &
+                                                           "ocean_gm", "ocean_redi"]
       integer :: nranks, me, r, k, rmax, kworst, rr
       real(wp), allocatable :: loc(:), glob(:, :)
       real(wp) :: tmin, tmax, tmean, worst
@@ -281,23 +282,27 @@ contains
 
       call logger%info("Rank balance over "//to_str(nranks)//" compute ranks "// &
                        "(accumulated s; imbalance = max/mean):")
-      write (line, '(a32,4a11,a8)') "region", "min", "mean", "max", "imbalance", "slowest"
+      write (line, "(a32,4a11,a8)") "region", "min", "mean", "max", "imbalance", "slowest"
       call logger%info(trim(line))
-      kworst = 0; worst = 0.0_wp
+      kworst = 0
+      worst = 0.0_wp
       do k = 1, size(REGIONS)
-         tmin = minval(glob(:, k)); tmax = maxval(glob(:, k)); tmean = sum(glob(:, k))/nranks
+         tmin = minval(glob(:, k))
+         tmax = maxval(glob(:, k))
+         tmean = sum(glob(:, k))/nranks
          if (tmax <= 0.0_wp) cycle
          rmax = maxloc(glob(:, k), dim=1) - 1
-         write (line, '(a32,3f11.3,f11.2,i8)') REGIONS(k), tmin, tmean, tmax, tmax/max(tmean, tiny(1.0_wp)), rmax
+         write (line, "(a32,3f11.3,f11.2,i8)") REGIONS(k), tmin, tmean, tmax, tmax/max(tmean, tiny(1.0_wp)), rmax
          call logger%info(trim(line))
          if (tmax - tmean > worst) then
-            worst = tmax - tmean; kworst = k
+            worst = tmax - tmean
+            kworst = k
          end if
       end do
       if (kworst == 0) return
       call logger%info("Per-rank "//trim(REGIONS(kworst))//" (s; largest max - mean), rank: time")
       do r = 1, nranks, 8
-         write (line, '(8(i6,":",f8.2))') (k - 1, glob(k, kworst), k = r, min(r + 7, nranks))
+         write (line, '(8(i6,":",f8.2))') (k - 1, glob(k, kworst), k=r, min(r + 7, nranks))
          call logger%info(trim(line))
       end do
       ! The kappa-shear kernel itself (local columns + any imported records), per rank: the
@@ -306,7 +311,7 @@ contains
       if (k > 0 .and. k /= kworst .and. maxval(glob(:, k)) > 0.0_wp) then
          call logger%info("Per-rank ks_column_kernel (s), rank: time")
          do r = 1, nranks, 8
-            write (line, '(8(i6,":",f8.2))') (kworst - kworst + rr - 1, glob(rr, k), rr = r, min(r + 7, nranks))
+            write (line, '(8(i6,":",f8.2))') (kworst - kworst + rr - 1, glob(rr, k), rr=r, min(r + 7, nranks))
             call logger%info(trim(line))
          end do
       end if
@@ -315,7 +320,7 @@ contains
          integer, intent(in) :: i
          character(len=:), allocatable :: s
          character(len=16) :: buf
-         write (buf, '(i0)') i
+         write (buf, "(i0)") i
          s = trim(buf)
       end function to_str
    end subroutine report_rank_balance

@@ -128,8 +128,9 @@ contains
       nw = count(cfg%x_widths > 0.0_wp)
       if (nw > 0) then
          if (nw /= cfg%px) error stop "[mpi] x_widths: need exactly px entries"
-         if (any(abs(cfg%x_widths(1:nw) - nint(cfg%x_widths(1:nw))) > 0.0_wp)) &
+         if (any(abs(cfg%x_widths(1:nw) - nint(cfg%x_widths(1:nw))) > 0.0_wp)) then
             error stop "[mpi] x_widths: widths are whole cell counts"
+         end if
          if (sum(nint(cfg%x_widths(1:nw))) /= cfg%nx) error stop "[mpi] x_widths: widths must sum to nx"
          call decomp_split_set_widths(cfg%nx, nint(cfg%x_widths(1:nw)))
       end if
