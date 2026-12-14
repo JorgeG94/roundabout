@@ -74,6 +74,9 @@ module rdb_ocean_kappa_shear
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
+   use rdb_halo, only: halo_allreduce_sum_vec
+   use pic_logger, only: logger => global_logger
+   use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size
    implicit none
    private
 
@@ -243,6 +246,10 @@ module rdb_ocean_kappa_shear
       logical :: massless_merge = .false.
       ! ---- Work stealing (step 1: same-rank packed-record round trip) ----
       integer :: steal_selftest_rows = 0
+      logical :: steal_plan_log = .false.
+         !! DEV: compute + log the cross-rank steal plan each call (`ks_steal_plan_log`).
+      real(wp), allocatable :: ks_rowc(:)
+         !! Per-row sum of `ks_cost` over the owned columns (the plan's input).  Always (ny).
          !! Latched from `[ocean.kappa_shear] steal_selftest_rows` BEFORE `init` (it sizes the
          !! record buffers).  0 = off.
       integer :: ks_ncap = 0
@@ -377,6 +384,7 @@ contains
       allocate (this%tke_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%ks_export(nx, ny), source=0)
       allocate (this%ks_cost(nx, ny), source=0.0_wp)
+      allocate (this%ks_rowc(ny), source=0.0_wp)
       this%ks_ncap = 0
       if (this%steal_selftest_rows > 0) this%ks_ncap = nx*this%steal_selftest_rows
       ! Stealing off => one-column placeholders: the column kernel takes the record arrays as
@@ -434,6 +442,7 @@ contains
       if (allocated(this%tke_int)) deallocate (this%tke_int)
       if (allocated(this%ks_export)) deallocate (this%ks_export)
       if (allocated(this%ks_cost)) deallocate (this%ks_cost)
+      if (allocated(this%ks_rowc)) deallocate (this%ks_rowc)
       if (allocated(this%ks_ri)) deallocate (this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
       this%ks_ncap = 0
       this%ks_nrec = -1
@@ -464,7 +473,7 @@ contains
          !$acc enter data copyin(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc enter data copyin(this%ks_export, this%ks_cost)
+         !$acc enter data copyin(this%ks_export, this%ks_cost, this%ks_rowc)
       end if
       if (allocated(this%ks_ri)) then
          !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
@@ -497,7 +506,7 @@ contains
          !$acc exit data delete(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc exit data delete(this%ks_export, this%ks_cost)
+         !$acc exit data delete(this%ks_export, this%ks_cost, this%ks_rowc)
       end if
       if (allocated(this%ks_ri)) then
          !$acc exit data delete(this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
@@ -665,8 +674,130 @@ contains
                                             this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int, &
                                             this%ks_cost)
          end if
+         if (this%steal_plan_log) call ks_steal_plan_log(this, grid)
       end if
    end subroutine kappa_shear_compute
+
+   pure subroutine ks_row_costs(nx, ny, ng, nxp, nyp, cost, rowc)
+      !! Per owned row, the sum of last call's per-column cost (outer substeps).  One thread per
+      !! row, a sequential sum along it: deterministic.
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      real(wp), intent(in) :: cost(nx, ny)
+      real(wp), intent(inout) :: rowc(ny)
+      integer :: i, j
+      real(wp) :: acc
+      do concurrent(j=1:ny) local(i, acc)
+         acc = 0.0_wp
+         if (j > ng .and. j <= ng + nyp) then
+            !$acc loop seq
+            do i = ng + 1, ng + nxp
+               acc = acc + cost(i, j)
+            end do
+         end if
+         rowc(j) = acc
+      end do
+   end subroutine ks_row_costs
+
+   pure subroutine ks_greedy_plan(np, loads, ntr, tr_from, tr_to, tr_amt)
+      !! Deterministic donor -> receiver pairing (every rank computes the same plan from the same
+      !! loads): donors (load > mean) and receivers (load < mean), both in rank order, are matched
+      !! with two pointers; each transfer moves min(remaining excess, remaining deficit).
+      integer, intent(in) :: np
+      real(wp), intent(in) :: loads(np)
+      integer, intent(out) :: ntr
+      integer, intent(out) :: tr_from(2*np), tr_to(2*np)
+      real(wp), intent(out) :: tr_amt(2*np)
+      real(wp) :: mean, ex(np), de(np), amt
+      integer :: d, r
+      mean = sum(loads)/real(np, wp)
+      ex = max(loads - mean, 0.0_wp)
+      de = max(mean - loads, 0.0_wp)
+      ntr = 0
+      d = 1
+      r = 1
+      do while (d <= np .and. r <= np)
+         if (ex(d) <= 0.0_wp) then
+            d = d + 1
+            cycle
+         end if
+         if (de(r) <= 0.0_wp) then
+            r = r + 1
+            cycle
+         end if
+         amt = min(ex(d), de(r))
+         if (ntr < 2*np) then
+            ntr = ntr + 1
+            tr_from(ntr) = d
+            tr_to(ntr) = r
+            tr_amt(ntr) = amt
+         end if
+         ex(d) = ex(d) - amt
+         de(r) = de(r) - amt
+      end do
+   end subroutine ks_greedy_plan
+
+   subroutine ks_steal_plan_log(this, grid)
+      !! DEV (work-stealing step 3b-2): compute this call's steal plan from last call's costs and
+      !! log it on rank 0 -- loads, transfers (rows and cost per donor -> receiver), predicted
+      !! max/mean.  Nothing moves yet.
+      type(ocean_kappa_shear_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      integer :: np, me, ntr, t, nyp, ng, jrow, nrows
+      real(wp), allocatable :: loc(:), loads(:), mv_loc(:), mv_cost(:), mv_rows_loc(:), mv_rows(:)
+      integer, allocatable :: tr_from(:), tr_to(:)
+      real(wp), allocatable :: tr_amt(:)
+      real(wp) :: got, mean, newmax
+      character(len=256) :: line
+      np = comm_env_compute_size()
+      me = comm_env_compute_rank() + 1
+      ng = grid%nghost
+      nyp = grid%ny_phys
+      call ks_row_costs(grid%nx_total, grid%ny_total, ng, grid%nx_phys, nyp, this%ks_cost, this%ks_rowc)
+      !$acc update self(this%ks_rowc)
+      allocate (loc(np), loads(np), source=0.0_wp)
+      loc(me) = sum(this%ks_rowc(ng + 1:ng + nyp))
+      call halo_allreduce_sum_vec(loc, loads, np)
+      allocate (tr_from(2*np), tr_to(2*np), tr_amt(2*np))
+      call ks_greedy_plan(np, loads, ntr, tr_from, tr_to, tr_amt)
+      ! Donor side: rows from the north end of the owned strip, while the row's centre stays
+      ! within the transfer's amount.
+      allocate (mv_loc(np*np), mv_cost(np*np), mv_rows_loc(np*np), mv_rows(np*np), source=0.0_wp)
+      jrow = ng + nyp
+      do t = 1, ntr
+         if (tr_from(t) /= me) cycle
+         got = 0.0_wp
+         nrows = 0
+         do while (jrow > ng)
+            if (got + 0.5_wp*this%ks_rowc(jrow) > tr_amt(t)) exit
+            got = got + this%ks_rowc(jrow)
+            nrows = nrows + 1
+            jrow = jrow - 1
+         end do
+         mv_loc((tr_from(t) - 1)*np + tr_to(t)) = got
+         mv_rows_loc((tr_from(t) - 1)*np + tr_to(t)) = real(nrows, wp)
+      end do
+      call halo_allreduce_sum_vec(mv_loc, mv_cost, np*np)
+      call halo_allreduce_sum_vec(mv_rows_loc, mv_rows, np*np)
+      if (me == 1) then
+         mean = sum(loads)/real(np, wp)
+         write (line, '("kshear steal plan: loads min/mean/max = ",es10.3,1x,es10.3,1x,es10.3, &
+               &"  (max/mean ",f5.2,"),  ",i0," transfers")') minval(loads), mean, maxval(loads), &
+            maxval(loads)/max(mean, tiny(mean)), ntr
+         call logger%info(trim(line))
+         do t = 1, ntr
+            write (line, '("  rank ",i0," -> rank ",i0,": ",i0," rows, cost ",es10.3," (plan ",es10.3,")")') &
+               tr_from(t) - 1, tr_to(t) - 1, nint(mv_rows((tr_from(t) - 1)*np + tr_to(t))), &
+               mv_cost((tr_from(t) - 1)*np + tr_to(t)), tr_amt(t)
+            call logger%info(trim(line))
+         end do
+         newmax = 0.0_wp
+         do t = 1, np
+            newmax = max(newmax, loads(t) - sum(mv_cost((t - 1)*np + 1:t*np)) + sum(mv_cost(t:np*np:np)))
+         end do
+         write (line, '("  predicted max/mean after stealing: ",f5.2)') newmax/max(mean, tiny(mean))
+         call logger%info(trim(line))
+      end if
+   end subroutine ks_steal_plan_log
 
    subroutine ks_build_selftest_list(this, grid, ms)
       !! Work-stealing step 1 (DEV): the record list is the wet columns of the first
@@ -2328,7 +2459,7 @@ contains
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
                + arr_bytes(this%kd_corner) &
-               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
+               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_rowc) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
                + arr_bytes(this%ks_rin) + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
 

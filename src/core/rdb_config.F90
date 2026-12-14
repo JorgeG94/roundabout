@@ -2449,6 +2449,9 @@ module rdb_config
          !! Inner Picard iteration cap (JHL08).
       integer :: max_substep_it = 13
          !! Outer adaptive-substep iteration cap (JHL08).
+      logical :: steal_plan_log = .false.
+         !! DEV (work-stealing step 3b-2): compute the cross-rank steal plan every call from the
+         !! previous call's per-column costs and log it on rank 0; nothing moves.
       integer :: steal_selftest_rows = 0
          !! DEV (work-stealing step 1): round-trip the first N owned rows of every rank through the
          !! packed-record path (pack -> record solve -> unpack) on the SAME rank.  Must be bitwise
