@@ -485,7 +485,8 @@ contains
       ocean_state%continuity%tracer_h3 = &
          (trim(cfg%ocean%vmix%tracer_advection_scheme) == "ppm_h3")
       ! Batched windowed drain (ppm_h3): pack buffers sized now that the scheme is known.
-      call continuity_batch_setup(ocean_state%continuity, ocean_state%multilayer)
+      call continuity_batch_setup(ocean_state%continuity, ocean_state%multilayer, &
+                                  cfg%ocean%vmix%drain_tracer_batch)
       if (compute_rank == 0 .and. ocean_state%continuity%tracer_h3) then
          call logger%info("Tracer advection: ppm_h3 (Huynh 3rd-order edges + CW84 limiter)")
       end if

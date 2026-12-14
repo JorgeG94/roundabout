@@ -2086,6 +2086,9 @@ module rdb_config
          !! its minimum floor; compared against |latitude| so both
          !! hemispheres clamp.  > 90 so inert for any real latitude out of
          !! the box.
+      integer :: drain_tracer_batch = 8
+         !! Batched ppm_h3 window drain: tracers per flux/update launch (the per-pass face-flux
+         !! buffers hold this many).  Bitwise identical for any value; memory grows with it.
       character(len=8) :: tracer_advection_scheme = "ppm"
          !! Horizontal tracer-advection scheme: `"ppm"` (default, van Leer
          !! slope edges, bit-identical) or `"ppm_h3"` (Huynh 1997 3rd-order
@@ -2559,7 +2562,7 @@ module rdb_config
       !! diffusion — the rotated diffusion tensor.  Default off ⇒ no neutral flux.
       logical :: enable = .false.
          !! Master switch.  Default off ⇒ no-op ⇒ bit-identical.
-      integer :: tracer_batch = 1
+      integer :: tracer_batch = 4
          !! Tracers the fast neutral-diffusion path handles per launch (>= 1): each launch works on
          !! (face, tracer) pairs with the tracer fastest, so a warp shares one face's neutral-surface
          !! coefficients.  Memory grows with it (per-tracer reconstruction + flux buffers).
