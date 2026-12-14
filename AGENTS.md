@@ -50,6 +50,12 @@ printed at configure time):
 - `RDB_CUDA_AWARE_MPI`: defaults ON when MPI and GPU are both ON.
 - `RDB_GPU_ARCH`: `cc70`, `cc80` or `cc90`.
 - `RDB_ENABLE_DOUBLE`: default ON.
+- `RDB_ENABLE_CALIPER`: default OFF. Also sends the profiler regions to LLNL
+  Caliper (`cmake/Findcaliper.cmake`): an installed Caliper if
+  `find_package(caliper CONFIG)` finds one, else a fetched build
+  (`FETCHCONTENT_SOURCE_DIR_CALIPER` for a local checkout). Inert at run time
+  unless `RDB_CALIPER_CONFIG` names a Caliper config, e.g.
+  `'runtime-report(profile.mpi,output=cali.txt)'`.
 
 Input is one TOML file: `./build_serial/rdb case.toml`. Group `ocean_<x>` is
 the table `[ocean.<x>]` and any other group `<x>` is `[<x>]`. Key names are

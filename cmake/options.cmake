@@ -126,9 +126,15 @@ option(RDB_VERBOSE_COMPILE "Show detailed compiler diagnostics (-Minfo=all)"
        OFF)
 option(RDB_ENABLE_NVTX "Enable NVTX profiling annotations for Nsight Systems"
        OFF)
-option(RDB_ENABLE_CALIPER
-       "Forward profiler regions to LLNL Caliper (find_package(caliper); multi-node, per-rank aggregated, CUPTI GPU time). Run-time inert unless RDB_CALIPER_CONFIG is set"
-       OFF)
+# Caliper: an installed one if find_package(caliper CONFIG) finds it
+# (caliper_DIR / caliper_ROOT / CMAKE_PREFIX_PATH), else LLNL/Caliper is fetched
+# and built as a subproject (FETCHCONTENT_SOURCE_DIR_CALIPER = a local checkout,
+# no network). cmake/Findcaliper.cmake; the resolved mode prints on the
+# "Caliper:" configure line.
+option(
+  RDB_ENABLE_CALIPER
+  "Forward profiler regions to LLNL Caliper (multi-node, per-rank aggregated, CUPTI GPU time): an installed Caliper if found, else fetched + built. Run-time inert unless RDB_CALIPER_CONFIG is set"
+  OFF)
 option(RDB_BUILD_SHARED
        "Build librdb as a shared (.so) library instead of a static archive" OFF)
 option(
