@@ -314,7 +314,7 @@ contains
          !! stream is not opened and its directory is not created.
          !! Default `.false.`.
 
-      integer :: rank, csize, mrank, sss_net_mode, ie
+      integer :: rank, csize, mrank, sss_net_mode, ie, n_grp_levels
       integer :: cav_edges(4)
       character(len=32) :: edge_name
       logical :: no_output, sss_conv_sp
@@ -1243,8 +1243,14 @@ contains
       ! buffers never regrow mid-run (a device reallocation breaks UCX IPC
       ! handle reuse).
       ! `scheme = "cice"` batches `ncat*nilyr` / `ncat*nslyr` levels (`ice_halo_category_state`), not `nk_ice`.
-      call ocean_halo_reserve(merge(max(cfg%nz_layers, ice_halo_levels(cfg%ocean%ice)), cfg%nz_layers, &
-                                    cfg%ocean%ice%enable), &
+      ! The batched centre exchange (`ocean_halo_exchange_centre_tracers`: h + every tracer, one
+      ! message per neighbour) packs `nz*(ntracers+1)` levels: reserve that too.
+      n_grp_levels = cfg%nz_layers
+      if (allocated(engine%state%multilayer%tracers)) &
+         n_grp_levels = cfg%nz_layers*(size(engine%state%multilayer%tracers) + 1)
+      call ocean_halo_reserve(max(n_grp_levels, &
+                                  merge(max(cfg%nz_layers, ice_halo_levels(cfg%ocean%ice)), cfg%nz_layers, &
+                                        cfg%ocean%ice%enable)), &
                               merge(engine%grid%nghost + cfg%ocean%bt%bt_halo, 0, &
                                     cfg%ocean%bt%bt_halo > 0), ierr=ierr)
       if (setup_failed(ierr)) return
