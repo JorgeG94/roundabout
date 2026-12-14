@@ -250,6 +250,9 @@ module rdb_ocean_kappa_shear
       integer :: ks_nrec = -1
          !! Records in the current list; -1 = list not built yet.
       integer, allocatable :: ks_export(:, :)
+      real(wp), allocatable :: ks_cost(:, :)
+         !! Last call's outer substeps per column (0 dry): the steal plan's cost estimate.
+         !! Always allocated (nx,ny), like `ks_export`.
          !! 1 where the column is solved through the record path (the column kernel skips it).
          !! Always allocated (nx,ny): the column kernel indexes it on every build.
       integer, allocatable :: ks_ri(:), ks_rj(:)
@@ -257,7 +260,7 @@ module rdb_ocean_kappa_shear
       real(wp), allocatable :: ks_rin(:, :)
          !! Packed inputs, (5*nz+1, ncap): surface-down h, u, v, T, S (nz each), then f^2.
       real(wp), allocatable :: ks_rout(:, :)
-         !! Packed outputs, (2*(nz+1), ncap): surface-down kappa_avg, then tke_avg.
+         !! Packed outputs, (2*(nz+1)+1, ncap): surface-down kappa_avg, tke_avg, then the cost.
          !! When on, a column carrying vanished (< H_VANISHED) layers is merged onto its massive
          !! sub-grid (rdb_massless), solved on `nzc <= nz` layers, and the kappa/TKE interface
          !! fields are interpolated back, replacing the `max(h, H_VANISHED)` gather floor.
@@ -373,12 +376,13 @@ contains
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%tke_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%ks_export(nx, ny), source=0)
+      allocate (this%ks_cost(nx, ny), source=0.0_wp)
       this%ks_ncap = 0
       if (this%steal_selftest_rows > 0) this%ks_ncap = nx*this%steal_selftest_rows
       ! Stealing off => one-column placeholders: the column kernel takes the record arrays as
       ! explicit-shape dummies on every call (and NVHPC present-checks what a kernel indexes).
       allocate (this%ks_ri(max(this%ks_ncap, 1)), this%ks_rj(max(this%ks_ncap, 1)), source=0)
-      allocate (this%ks_rin(5*nz + 1, max(this%ks_ncap, 1)), this%ks_rout(2*(nz + 1), max(this%ks_ncap, 1)), &
+      allocate (this%ks_rin(5*nz + 1, max(this%ks_ncap, 1)), this%ks_rout(2*(nz + 1) + 1, max(this%ks_ncap, 1)), &
                 source=0.0_wp)
       this%ks_nrec = -1
 
@@ -429,6 +433,7 @@ contains
       if (allocated(this%kd_int)) deallocate (this%kd_int)
       if (allocated(this%tke_int)) deallocate (this%tke_int)
       if (allocated(this%ks_export)) deallocate (this%ks_export)
+      if (allocated(this%ks_cost)) deallocate (this%ks_cost)
       if (allocated(this%ks_ri)) deallocate (this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
       this%ks_ncap = 0
       this%ks_nrec = -1
@@ -459,7 +464,7 @@ contains
          !$acc enter data copyin(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc enter data copyin(this%ks_export)
+         !$acc enter data copyin(this%ks_export, this%ks_cost)
       end if
       if (allocated(this%ks_ri)) then
          !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
@@ -492,7 +497,7 @@ contains
          !$acc exit data delete(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc exit data delete(this%ks_export)
+         !$acc exit data delete(this%ks_export, this%ks_cost)
       end if
       if (allocated(this%ks_ri)) then
          !$acc exit data delete(this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
@@ -657,7 +662,8 @@ contains
                                         max(this%ks_nrec, 0), size(this%ks_rin, 2), this%ks_rin, this%ks_rout)
          if (this%ks_nrec > 0) then
             call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
-                                            this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int)
+                                            this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int, &
+                                            this%ks_cost)
          end if
       end if
    end subroutine kappa_shear_compute
@@ -716,12 +722,13 @@ contains
       end do
    end subroutine kappa_shear_pack_records
 
-   pure subroutine kappa_shear_unpack_records(nx, ny, nz, nrec, ri, rj, rout, kd_int, tke_int)
+   pure subroutine kappa_shear_unpack_records(nx, ny, nz, nrec, ri, rj, rout, kd_int, tke_int, cost)
       !! Scatter solved records exactly as the column kernel scatters a wet column.
       integer, intent(in) :: nx, ny, nz, nrec
       integer, intent(in) :: ri(nrec), rj(nrec)
-      real(wp), intent(in) :: rout(2*(nz + 1), nrec)
+      real(wp), intent(in) :: rout(2*(nz + 1) + 1, nrec)
       real(wp), intent(inout) :: kd_int(nx, ny, nz + 1), tke_int(nx, ny, nz + 1)
+      real(wp), intent(inout) :: cost(nx, ny)
       integer :: r, i, j, k, kg
       do concurrent(r=1:nrec) local(i, j, k, kg)
          i = ri(r)
@@ -736,6 +743,7 @@ contains
          kd_int(i, j, nz + 1) = 0.0_wp
          tke_int(i, j, 1) = 0.0_wp
          tke_int(i, j, nz + 1) = 0.0_wp
+         cost(i, j) = rout(2*(nz + 1) + 1, r)
       end do
    end subroutine kappa_shear_unpack_records
 
@@ -787,11 +795,11 @@ contains
          !! Packed records solved in the SAME launch, after the local columns' slots (work
          !! stealing: imported columns, or the same-rank self-test); `ncap` their capacity.
       real(wp), intent(in) :: rin(5*ms%nz_ml + 1, ncap)
-      real(wp), intent(inout) :: rout(2*(ms%nz_ml + 1), ncap)
+      real(wp), intent(inout) :: rout(2*(ms%nz_ml + 1) + 1, ncap)
          !! The column-scheduling counter: the integer pool's element after `iws`.
 
       integer :: i, j, k, kg, nx, ny, nz, nzc, nwork, ncol
-      integer :: w, slot, lane, blk, itc, r
+      integer :: w, slot, lane, blk, itc, r, n_out
       real(wp) :: f2_val, hk
       logical :: merge_on, do_merge, is_rec, solve
 
@@ -828,7 +836,7 @@ contains
          ctr(w) = 0
       end do
       do concurrent(w=1:nwork) &
-         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve)
+         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve, n_out)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
@@ -886,6 +894,7 @@ contains
                f2_val = rin(5*nz + 1, r)
             end if
 
+            n_out = 0
             if (solve) then
 #include "rdb_ocean_kappa_shear_column_core.inc"
             end if
@@ -896,6 +905,7 @@ contains
                   rout(k, r) = ws(lane, S_KAPPA_AVG_SD, k, blk)
                   rout(nz + 1 + k, r) = ws(lane, S_TKE_AVG_SD, k, blk)
                end do
+               rout(2*(nz + 1) + 1, r) = real(n_out, wp)
                cycle
             end if
 
@@ -919,6 +929,7 @@ contains
             this%kd_int(i, j, nz + 1) = 0.0_wp
             this%tke_int(i, j, 1) = 0.0_wp
             this%tke_int(i, j, nz + 1) = 0.0_wp
+            this%ks_cost(i, j) = real(n_out, wp)
          end do
       end do
       !$acc end data
@@ -1051,7 +1062,7 @@ contains
       real(wp), intent(in) :: wet_v(nx, ny + 1)
 
       integer :: ic, jc, k, kg, nzc, nwork, ncol
-      integer :: w, slot, lane, blk, itc
+      integer :: w, slot, lane, blk, itc, n_out
       real(wp) :: f2_val
       logical :: merge_on, do_merge, col_ok
 
@@ -1079,7 +1090,7 @@ contains
          ctr(w) = 0
       end do
       do concurrent(w=1:nwork) &
-         local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok, itc)
+         local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok, itc, n_out)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
@@ -1177,7 +1188,7 @@ contains
                                           ws(lane, S_HINT_S, 1, blk), &
                                           ws(lane, S_IL2_S, 1, blk), &
                                           ws(lane, S_KAPPA_C, 1, blk), &
-                                          ws(lane, S_TKE_C, 1, blk))
+                                          ws(lane, S_TKE_C, 1, blk), n_out)
                      call massless_interp_back(KS_LD, KS_WL, ws(lane, S_KAPPA_C, 1, blk), &
                                                iws(lane, 1, blk), ws(lane, S_KF, 1, blk), &
                                                nz, ws(lane, S_KAPPA_AVG_SD, 1, blk))
@@ -1209,7 +1220,7 @@ contains
                                           ws(lane, S_HINT_S, 1, blk), &
                                           ws(lane, S_IL2_S, 1, blk), &
                                           ws(lane, S_KAPPA_AVG_SD, 1, blk), &
-                                          ws(lane, S_TKE_AVG_SD, 1, blk))
+                                          ws(lane, S_TKE_AVG_SD, 1, blk), n_out)
                   end if
                end if
             end if
@@ -1818,7 +1829,7 @@ contains
                                    eos, &
                                    h_sd, u_sd, v_sd, t_sd, s_sd, lz_rescale, &
                                    idz_s, idz_int_s, hint_s, il2_s, &
-                                   kappa_avg_sd, tke_avg_sd)
+                                   kappa_avg_sd, tke_avg_sd, n_outer)
       !! Full JHL08 column solve in surface-down indices: the thickness grids, background
       !! kappa_0 pre-step (no-slip bed for u,v; insulating T,S), frozen interface buoyancy
       !! derivatives, e1 tail recursion, then the adaptive predictor-corrector outer loop
@@ -1831,6 +1842,8 @@ contains
          !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
+      integer, intent(out) :: n_outer
+         !! Outer adaptive substeps taken: the column's cost proxy for the work-stealing plan.
       integer, intent(in) :: nz, max_inner_it, max_substep_it
       real(wp), intent(in) :: dt, f2_val, rho0
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
@@ -2069,8 +2082,10 @@ contains
          end do
       end if
 
+      n_outer = 0
       ! ---- Adaptive outer substepping ----
       do io = 1, max_substep_it
+         n_outer = io
          ! Step 1: K_src (kept as `S_KAPPA_SRC` for the adaptive dt: the inner solves reuse
          ! `S_KSRC`), seed TKE from the previous kappa/K_Q, and kappa_out = kappa, in one sweep.
          ! (`ks_find_kappa_tke` builds its own TKE decay rate.)
@@ -2313,7 +2328,7 @@ contains
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
                + arr_bytes(this%kd_corner) &
-               + arr_bytes(this%ks_export) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
+               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
                + arr_bytes(this%ks_rin) + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
 
