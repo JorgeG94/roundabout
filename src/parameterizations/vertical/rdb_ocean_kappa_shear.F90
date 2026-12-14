@@ -1774,13 +1774,15 @@ contains
                                      idz_s, hint_s, il2_s, e1_s, &
                                      tke_o, kappa_o, &
                                      ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
-                                     dk_sc, ck_sc, ild2_sc)
+                                     dk_sc, ck_sc, ild2_sc, n_it)
       !! The inner Picard solve: alternate a TKE tridiagonal sweep (Dirichlet surface, e1 tail
       !! below the deepest active interface) with a kappa tridiagonal sweep (smooth truncation
       !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
       !! supplied by the caller to avoid double-allocating per-thread stack.
       !$acc routine seq
       integer, intent(in) :: nz, max_inner_it
+      integer, intent(inout) :: n_it
+         !! Running count of Picard iterations (the column's cost proxy; write-only).
       real(wp), intent(in) :: tke_min, f2_val
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: c_n2, c_s2, ilambda2, kappa_0
@@ -1849,6 +1851,7 @@ contains
       ke_kp = nz
 
       do it = 1, max_inner_it
+         n_it = n_it + 1
          ! (a) TKE tridiagonal sweep.  ke_tke is an INTERFACE index (1..nz+1; bed = nz+1), so the
          ! clamp is nz+1 and the bed Dirichlet branch fires at ke_tke == nz+1.
          ke_tke = min(max(ke_kap, ke_kp) + 1, nz + 1)
@@ -2163,7 +2166,9 @@ contains
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
       integer, intent(out) :: n_outer
-         !! Outer adaptive substeps taken: the column's cost proxy for the load-balancing plan.
+         !! The column's cost proxy for the load-balance plan: (Picard iterations + outer
+         !! substeps) x layers solved.  Write-only.
+      integer :: n_inner
       integer, intent(in) :: nz, max_inner_it, max_substep_it
       real(wp), intent(in) :: dt, f2_val, rho0
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
@@ -2403,6 +2408,7 @@ contains
       end if
 
       n_outer = 0
+      n_inner = 0
       ! ---- Adaptive outer substepping ----
       do io = 1, max_substep_it
          n_outer = io
@@ -2459,7 +2465,7 @@ contains
                                    wsl(1, S_KAPPA_OUT, 1), wsl(1, S_KSRC, 1), wsl(1, S_TKEDEC, 1), &
                                    wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), wsl(1, S_CQ, 1), &
                                    wsl(1, S_DK, 1), &
-                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1))
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
             do kk = 1, nz + 1
                wsl(1, S_K_Q, kk) = wsl(1, S_KQ_TMP, kk)
             end do
@@ -2548,7 +2554,7 @@ contains
                                    wsl(1, S_KAPPA_PRED, 1), wsl(1, S_KSRC, 1), &
                                    wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
                                    wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
-                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1))
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
             do kk = 1, nz + 1
                wsl(1, S_KAPPA_MID, kk) = 0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + wsl(1, S_KAPPA_PRED, kk))
             end do
@@ -2581,7 +2587,7 @@ contains
                                    wsl(1, S_KAPPA_PRED2, 1), wsl(1, S_KSRC, 1), &
                                    wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
                                    wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
-                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1))
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
             dt_rem = dt_rem - dt_now
             do kk = 1, nz + 1
                kappa_avg_sd(1, kk) = kappa_avg_sd(1, kk) + &
@@ -2621,6 +2627,7 @@ contains
 
       kappa_avg_sd(1, 1) = 0.0_wp
       kappa_avg_sd(1, nz + 1) = 0.0_wp
+      n_outer = (n_inner + n_outer)*nz
    end subroutine ks_solve_column
 
    pure function ks_ws_real(this) result(n)
