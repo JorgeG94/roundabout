@@ -5532,6 +5532,10 @@ contains
       end do
       do concurrent(k=1:nz, j=1:ny, i=2:nx) local(u, vol, t0, tm, tp, w3, ic, im, ip)
          u = uhh(i, j, k)
+         if (u == 0.0_wp) then
+            F(i, j, k) = 0.0_wp
+            cycle
+         end if
          if (u > 0.0_wp) then
             ic = i - 1
          else
@@ -5569,6 +5573,10 @@ contains
       end do
       do concurrent(k=1:nz, j=2:ny, i=1:nx) local(u, vol, t0, tm, tp, w3, jc, jm, jp)
          u = uhh(i, j, k)
+         if (u == 0.0_wp) then
+            F(i, j, k) = 0.0_wp
+            cycle
+         end if
          if (u > 0.0_wp) then
             jc = j - 1
          else
@@ -5604,6 +5612,8 @@ contains
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
+         ! No transport on either face this pass: c (and the budget) change by exactly 0.
+         if (uhh(i, j, k) == 0.0_wp .and. uhh(i + 1, j, k) == 0.0_wp) cycle
          div_u = (uhh(i + 1, j, k) - uhh(i, j, k))*iareaT(i, j)
          h_new = hprev(i, j, k) - div_u
          if (h_new > H_DIV_EPS) then
@@ -5631,6 +5641,8 @@ contains
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
+         ! No transport on either face this pass: c (and the budget) change by exactly 0.
+         if (uhh(i, j, k) == 0.0_wp .and. uhh(i, j + 1, k) == 0.0_wp) cycle
          div_u = (uhh(i, j + 1, k) - uhh(i, j, k))*iareaT(i, j)
          h_new = hprev(i, j, k) - div_u
          if (h_new > H_DIV_EPS) then
@@ -5660,6 +5672,8 @@ contains
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
+         ! No transport on either face this pass: c (and the budget) change by exactly 0.
+         if (uhh(i, j, k) == 0.0_wp .and. uhh(i + 1, j, k) == 0.0_wp) cycle
          div_u = (uhh(i + 1, j, k) - uhh(i, j, k))*iareaT(i, j)
          div_f = (F(i + 1, j, k) - F(i, j, k))*iareaT(i, j)
          h_new = hprev(i, j, k) - div_u
@@ -5690,6 +5704,8 @@ contains
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
+         ! No transport on either face this pass: c (and the budget) change by exactly 0.
+         if (uhh(i, j, k) == 0.0_wp .and. uhh(i, j + 1, k) == 0.0_wp) cycle
          div_u = (uhh(i, j + 1, k) - uhh(i, j, k))*iareaT(i, j)
          div_f = (F(i, j + 1, k) - F(i, j, k))*iareaT(i, j)
          h_new = hprev(i, j, k) - div_u
