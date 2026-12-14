@@ -424,3 +424,17 @@ set_source_files_properties(
     COMPILE_OPTIONS
     "$<$<Fortran_COMPILER_ID:GNU>:-fno-semantic-interposition;--param=max-inline-insns-single=4000;--param=max-inline-insns-auto=4000;--param=large-function-growth=4000;--param=inline-unit-growth=4000>"
 )
+
+# Kappa-shear column kernel: one serial column solve per GPU lane, ~254 registers per
+# thread by default, so occupancy-bound.  Capping the registers for THIS source trades a
+# few spills for resident warps (measured 2026-12-14, 0.25-degree global, 8 A100s, kernel
+# mean): default 2.373 s, cap 192 2.364 s, 168 2.213 s (-6.7 %), 144 2.192 s (-7.6 %);
+# 128 does not link (`massless_merge_fields`, called from the kernel, needs 140).  168
+# keeps headroom above that callee.  Register allocation does not change the arithmetic:
+# bitwise identical.  NVHPC GPU builds only.
+if(RDB_ENABLE_GPU AND CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
+  set_source_files_properties(
+    ${CMAKE_CURRENT_SOURCE_DIR}/parameterizations/vertical/rdb_ocean_kappa_shear.F90
+    TARGET_DIRECTORY ${core_objs}
+    PROPERTIES COMPILE_OPTIONS "-gpu=maxregcount:168")
+endif()
