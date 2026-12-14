@@ -53,6 +53,9 @@ contains
       call g%add(nml_int("max_inner_it", pi, "Inner Picard iteration cap", min=1))
       pi => cfg%ocean%kshear%max_substep_it
       call g%add(nml_int("max_substep_it", pi, "Outer adaptive-substep iteration cap", min=1))
+      pl => cfg%ocean%kshear%steal_plan_log
+      call g%add(nml_logical("steal_plan_log", pl, "DEV: compute and log the cross-rank kappa-shear steal "// &
+                             "plan each call (nothing moves)"))
       pi => cfg%ocean%kshear%steal_selftest_rows
       call g%add(nml_int("steal_selftest_rows", pi, "DEV: round-trip the first N owned rows per rank "// &
                          "through the packed-record (work-stealing) path on the same rank; 0 = off", min=0))
