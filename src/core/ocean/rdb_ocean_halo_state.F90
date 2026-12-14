@@ -10,6 +10,7 @@
 !! The per-tracer loop is OUTSIDE any `do concurrent` region (outer-shim pattern:
 !! array-of-derived-types cannot be dereferenced on-device).
 module rdb_ocean_halo_state
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
    use rdb_ocean_halo, only: ocean_halo_centre, &
                              ocean_halo_face_x, &
                              ocean_halo_face_y, &
@@ -43,7 +44,7 @@ module rdb_ocean_halo_state
 
 contains
 
-   subroutine ocean_halo_exchange_ml_state(ms, device_resident)
+   subroutine ocean_halo_exchange_ml_state(ms, device_resident, tracers)
       !! Exchange ghost cells for the four multilayer prognostic field kinds via the halo
       !! primitives:
       !!
@@ -60,23 +61,42 @@ contains
       logical, intent(in), optional :: device_resident
          !! Forwarded to every primitive call.  Pass .false. for init-time host-side exchanges
          !! that occur before ocean_state_enter_data; default (.true.) is the device-resident path.
+      logical, intent(in), optional :: tracers
+         !! Default .true.  `.false.`: h + velocities only, for a caller whose tracers have not
+         !! moved since their last exchange (windowed advection holds c between drains).
 
       integer :: it
+      logical :: on_device, do_tr
 
       call profiler_start("ocean_comms_ml")
       call oh_count_ml_state()
       call oh_count_suppress_on()
-      call ocean_halo_centre(ms%h_layer, ms%nz_ml, device_resident)
-      call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
-      call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
-
-      ! Per-tracer loop outside DC (outer-shim pattern: array-of-DT cannot be dereferenced
-      ! inside a do concurrent on-device).
-      if (allocated(ms%tracers)) then
-         do it = 1, size(ms%tracers)
-            if (.not. allocated(ms%tracers(it)%c)) cycle
-            call ocean_halo_centre(ms%tracers(it)%c, ms%nz_ml, device_resident)
-         end do
+      on_device = .true.
+      if (present(device_resident)) on_device = device_resident
+      do_tr = .true.
+      if (present(tracers)) do_tr = tracers
+      if (on_device .and. .not. do_tr) then
+         call ocean_halo_centre(ms%h_layer, ms%nz_ml)
+         call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
+      else if (on_device) then
+         ! h_layer and EVERY tracer in ONE batched centre exchange (rdb_ocean_halo_tracers):
+         ! bitwise the per-field exchanges, one message per neighbour per pass.
+         call ocean_halo_exchange_centre_tracers(ms, ms%nz_ml, include_h=.true.)
+         call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
+      else
+         call ocean_halo_centre(ms%h_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
+         ! Per-tracer loop outside DC (outer-shim pattern: array-of-DT cannot be dereferenced
+         ! inside a do concurrent on-device).
+         if (allocated(ms%tracers)) then
+            do it = 1, size(ms%tracers)
+               if (.not. allocated(ms%tracers(it)%c)) cycle
+               call ocean_halo_centre(ms%tracers(it)%c, ms%nz_ml, device_resident)
+            end do
+         end if
       end if
       call oh_count_suppress_off()
       call profiler_stop("ocean_comms_ml")

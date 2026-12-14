@@ -681,6 +681,8 @@ contains
       ! the configuration (z-file IC) where the diagnostic matters most.
       ! Self-gates on idx_pseudo_salt <= 0 (knob off).
       call ocean_pseudo_salt_seed(state%multilayer)
+      ! Benchmark load tracers follow S the same way (self-gates: none registered => no-op).
+      call ocean_load_tracers_seed(state%multilayer)
 
       ! Direct per-layer density init — MOM6 `COORD_CONFIG="gprime"` analogue.
       ! When `ocean_layer_rho_init` is set (any non-sentinel value), write

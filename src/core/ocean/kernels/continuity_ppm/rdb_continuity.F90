@@ -24,6 +24,7 @@ module rdb_continuity
                                       ocean_fold_north_u_face
    use rdb_ocean_mle, only: ocean_mle_t, mle_fold_x, mle_fold_y
    use rdb_ocean_gm, only: ocean_gm_t
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_face_x, ocean_halo_face_y, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    use rdb_halo, only: halo_allreduce_max
@@ -2733,12 +2734,13 @@ contains
       ! This is a known, accepted double-attribution — no stop/restart of the
       ! outer region from inside this module.
       call profiler_start("ocean_comms_ml")
-      call ocean_halo_centre(ms%h_layer, nz)
-      if (allocated(ms%tracers)) then
-         do it = 1, size(ms%tracers)
-            if (.not. allocated(ms%tracers(it)%c)) cycle
-            call ocean_halo_centre(ms%tracers(it)%c, nz)
-         end do
+      ! h + every tracer in one batched exchange (bitwise the per-field loop).  A windowed
+      ! (ACCUMULATE / NONE) stage moved h only: c and its ghost copies are untouched, so only h
+      ! is refreshed.
+      if (do_adv) then
+         call ocean_halo_exchange_centre_tracers(ms, nz, include_h=.true.)
+      else
+         call ocean_halo_centre(ms%h_layer, nz)
       end if
       call profiler_stop("ocean_comms_ml")
 
@@ -3033,12 +3035,13 @@ contains
       ! ghosts the neighbour's x half just moved) — the same three steps as
       ! `continuity_tracer_step_split`.
       call profiler_start("ocean_comms_ml")
-      call ocean_halo_centre(ms%h_layer, nz)
-      if (allocated(ms%tracers)) then
-         do it = 1, size(ms%tracers)
-            if (.not. allocated(ms%tracers(it)%c)) cycle
-            call ocean_halo_centre(ms%tracers(it)%c, nz)
-         end do
+      ! h + every tracer in one batched exchange (bitwise the per-field loop).  A windowed
+      ! (ACCUMULATE) GM pass moved h only: c and its ghost copies are untouched, so only h
+      ! is refreshed.
+      if (tracer_mode /= TR_MODE_ACCUMULATE) then
+         call ocean_halo_exchange_centre_tracers(ms, nz, include_h=.true.)
+      else
+         call ocean_halo_centre(ms%h_layer, nz)
       end if
       call profiler_stop("ocean_comms_ml")
       if (per_x .or. per_y) then
@@ -4344,12 +4347,7 @@ contains
       ! parabola already consumed the stale ghosts).  Wrap every advected
       ! tracer's c once here so pass 1 sees the same periodic/fold ghosts
       ! the later passes do.  No-op on non-periodic walls (bit-identical).
-      do it = 1, size(ms%tracers)
-         if (.not. allocated(ms%tracers(it)%c)) cycle
-         if (.not. ms%tracers(it)%do_horizontal_advection) cycle
-         call drain_wrap_centre(ms%tracers(it)%c, nx, ny, nz, nx_phys, ny_phys, &
-                                nghost, per_x, per_y, fold_n)
-      end do
+      call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
 
       ! ---- Seed remaining transport from the accumulators ----
       call drain_copy_3d(nx + 1, ny, nz, this%uhtr, this%uhr_x)
@@ -4409,15 +4407,14 @@ contains
             if (this%tracer_h3) then
                ! ppm_h3: Huynh edges + CW84 limiter on Tr = c; uhh is
                ! a volume so the flux below is a tracer volume.
-               call drain_fill_conc(nx, ny, nz, ms%tracers(it)%c, this%hprev_work, this%tr_work)
-               call drain_wrap_centre(this%tr_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
-                                      per_x, per_y, fold_n, skip_halo=.true.)
+               ! c's ghosts are current (drain_refresh_tracers: halo + wrap + fold after every
+               ! half-pass), so the H3 stencil reads c itself -- no copy + re-wrap per pass.
                call drain_swept_flux_x_h3(nx, ny, nz, metrics%areaT, this%uhh_x, &
-                                          this%hprev_work, this%tr_work, metrics%wet_T, &
+                                          this%hprev_work, ms%tracers(it)%c, metrics%wet_T, &
                                           this%tr_flux_x)
             else if (this%tracer_recon == TRACER_RECON_PPM) then
                call drain_parabola_x(nx, ny, nz, metrics%wet_T, ms%tracers(it)%c, this%hprev_work, &
-                                     this%tr_work, this%pal, this%par, this%pa6)
+                                     this%tr_work, this%pal, this%par, this%pa6, this%uhh_x)
                ! Wrap the parabola coefficients so a seam-face donor that lands
                ! in a ghost column carries the SAME (full-PPM) reconstruction as
                ! its physical image — the ghost band is otherwise PCM, which
@@ -4461,9 +4458,17 @@ contains
                call drain_update_tracer_x(nx, ny, nz, metrics%iareaT, this%tr_flux_x, &
                                           this%uhh_x, this%hprev_work, ms%tracers(it)%c)
             end select
-            call drain_wrap_centre(ms%tracers(it)%c, nx, ny, nz, nx_phys, ny_phys, &
-                                   nghost, per_x, per_y, fold_n)
+            ! The PPM / WENO paths run synchronous kernels (parabola wraps, fold, conc fill) inside
+            ! this loop: drain the async update before the next tracer touches the shared work arrays.
+            if (.not. this%tracer_h3) then
+               !$acc wait(1)
+            end if
          end do
+         !$acc wait(1)
+         ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
+         ! -- no tracer reads another's ghosts inside the loop), then each field's local
+         ! periodic wrap + fold in the original halo -> wrap -> fold order.
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
          ! Advance the (shared) thickness + remaining transport once.
          call drain_update_h_x(nx, ny, nz, metrics%iareaT, this%uhh_x, this%hprev_work)
          call drain_subtract_3d(nx + 1, ny, nz, this%uhh_x, this%uhr_x)
@@ -4484,15 +4489,14 @@ contains
             if (this%tracer_h3) then
                ! ppm_h3: Huynh edges + CW84 limiter on Tr = c; uhh is
                ! a volume so the flux below is a tracer volume.
-               call drain_fill_conc(nx, ny, nz, ms%tracers(it)%c, this%hprev_work, this%tr_work)
-               call drain_wrap_centre(this%tr_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
-                                      per_x, per_y, fold_n, skip_halo=.true.)
+               ! c's ghosts are current (drain_refresh_tracers: halo + wrap + fold after every
+               ! half-pass), so the H3 stencil reads c itself -- no copy + re-wrap per pass.
                call drain_swept_flux_y_h3(nx, ny, nz, metrics%areaT, this%uhh_y, &
-                                          this%hprev_work, this%tr_work, metrics%wet_T, &
+                                          this%hprev_work, ms%tracers(it)%c, metrics%wet_T, &
                                           this%tr_flux_y)
             else if (this%tracer_recon == TRACER_RECON_PPM) then
                call drain_parabola_y(nx, ny, nz, metrics%wet_T, ms%tracers(it)%c, this%hprev_work, &
-                                     this%tr_work, this%pal, this%par, this%pa6)
+                                     this%tr_work, this%pal, this%par, this%pa6, this%uhh_y)
                ! Wrap the meridional parabola coefficients (see the zonal note).
                ! Batch the 3 independent parabola-coeff wraps async on queue 1,
                ! sync once before the swept flux reads them.
@@ -4528,9 +4532,17 @@ contains
                call drain_update_tracer_y(nx, ny, nz, metrics%iareaT, this%tr_flux_y, &
                                           this%uhh_y, this%hprev_work, ms%tracers(it)%c)
             end select
-            call drain_wrap_centre(ms%tracers(it)%c, nx, ny, nz, nx_phys, ny_phys, &
-                                   nghost, per_x, per_y, fold_n)
+            ! The PPM / WENO paths run synchronous kernels (parabola wraps, fold, conc fill) inside
+            ! this loop: drain the async update before the next tracer touches the shared work arrays.
+            if (.not. this%tracer_h3) then
+               !$acc wait(1)
+            end if
          end do
+         !$acc wait(1)
+         ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
+         ! -- no tracer reads another's ghosts inside the loop), then each field's local
+         ! periodic wrap + fold in the original halo -> wrap -> fold order.
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
          call drain_update_h_y(nx, ny, nz, metrics%iareaT, this%uhh_y, this%hprev_work)
          call drain_subtract_3d(nx, ny + 1, nz, this%uhh_y, this%uhr_y)
          call drain_wrap_centre(this%hprev_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
@@ -4569,6 +4581,23 @@ contains
    ! ====================================================================
    ! Drain seam helpers (single-rank periodic + north-fold wraps).
    ! ====================================================================
+
+   subroutine drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      !! `drain_wrap_centre` on every horizontally advected tracer, with the inter-rank part as ONE
+      !! batched exchange (one message per neighbour per pass instead of one per tracer).
+      integer, intent(in) :: nx, ny, nz, nx_phys, ny_phys, nghost
+      type(multilayer_state_t), intent(inout) :: ms
+      logical, intent(in) :: per_x, per_y, fold_n
+      integer :: it
+      if (.not. allocated(ms%tracers)) return
+      if (drain_do_halo()) call ocean_halo_exchange_centre_tracers(ms, nz, include_h=.false., advected_only=.true.)
+      do it = 1, size(ms%tracers)
+         if (.not. allocated(ms%tracers(it)%c)) cycle
+         if (.not. ms%tracers(it)%do_horizontal_advection) cycle
+         call drain_wrap_centre(ms%tracers(it)%c, nx, ny, nz, nx_phys, ny_phys, &
+                                nghost, per_x, per_y, fold_n, skip_halo=.true.)
+      end do
+   end subroutine drain_refresh_tracers
 
    function drain_do_halo(skip_halo) result(do_halo)
       !! True when this drain field needs an inter-rank exchange: the run is
@@ -5036,7 +5065,7 @@ contains
       end do
    end subroutine drain_limit_y
 
-   pure subroutine drain_parabola_x(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6)
+   pure subroutine drain_parabola_x(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6, uhh)
       !! Rebuild the per-cell zonal CW PPM parabola from the CURRENT Tr =
       !! c (V2 — per pass).  Interior cells (3..nx-2) use the
       !! limited PPM edges; the 2-cell boundary band falls back to PCM
@@ -5054,23 +5083,25 @@ contains
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
       real(wp), intent(inout) :: tr(nx, ny, nz), aL(nx, ny, nz), aR(nx, ny, nz)
+         !! `tr` is no longer written (the stencil reads `c` directly); kept for the call shape.
       real(wp), intent(inout) :: a6(nx, ny, nz)
-      integer :: i, j, k
+      real(wp), intent(in) :: uhh(nx + 1, ny, nz)
+         !! This pass's transport.  The swept flux reads a cell's parabola only when the cell
+         !! DONATES to one of its two faces, so a cell that donates to neither is skipped (after
+         !! the first pass only the few cells with transport left are rebuilt).
+      integer :: i, j, k, ib
       real(wp) :: Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2
       real(wp) :: dh_m1, dh_0, dh_p1, Tr_left, Tr_right
 
-      ! Concentration field (guard zero thickness).
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         tr(i, j, k) = c(i, j, k)
-      end do
-      ! Interior PPM parabola.
+      ! Interior PPM parabola, donor cells only.
       do concurrent(k=1:nz, j=1:ny, i=3:nx - 2) &
          local(Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2, dh_m1, dh_0, dh_p1, Tr_left, Tr_right)
-         Tr_0 = tr(i, j, k)
-         Tr_m1 = ppm_mirror_h(tr(i - 1, j, k), Tr_0, wet_T(i - 1, j))
-         Tr_p1 = ppm_mirror_h(tr(i + 1, j, k), Tr_0, wet_T(i + 1, j))
-         Tr_m2 = ppm_mirror_h(tr(i - 2, j, k), Tr_m1, wet_T(i - 2, j))
-         Tr_p2 = ppm_mirror_h(tr(i + 2, j, k), Tr_p1, wet_T(i + 2, j))
+         if (.not. (uhh(i, j, k) < 0.0_wp .or. uhh(i + 1, j, k) > 0.0_wp)) cycle
+         Tr_0 = c(i, j, k)
+         Tr_m1 = ppm_mirror_h(c(i - 1, j, k), Tr_0, wet_T(i - 1, j))
+         Tr_p1 = ppm_mirror_h(c(i + 1, j, k), Tr_0, wet_T(i + 1, j))
+         Tr_m2 = ppm_mirror_h(c(i - 2, j, k), Tr_m1, wet_T(i - 2, j))
+         Tr_p2 = ppm_mirror_h(c(i + 2, j, k), Tr_p1, wet_T(i + 2, j))
          call ppm_limited_slope(Tr_m2, Tr_m1, Tr_0, dh_m1)
          call ppm_limited_slope(Tr_m1, Tr_0, Tr_p1, dh_0)
          call ppm_limited_slope(Tr_0, Tr_p1, Tr_p2, dh_p1)
@@ -5082,17 +5113,16 @@ contains
          aR(i, j, k) = Tr_right
          a6(i, j, k) = 6.0_wp*Tr_0 - 3.0_wp*(Tr_left + Tr_right)
       end do
-      ! Boundary band (i=1,2 and nx-1,nx): PCM donor (aL=aR=Tr, a6=0).
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         if (i <= 2 .or. i >= nx - 1) then
-            aL(i, j, k) = tr(i, j, k)
-            aR(i, j, k) = tr(i, j, k)
-            a6(i, j, k) = 0.0_wp
-         end if
+      ! Boundary band (i=1,2 and nx-1,nx): PCM donor (aL=aR=c, a6=0) -- the four columns only.
+      do concurrent(k=1:nz, j=1:ny, ib=1:4) local(i)
+         i = merge(ib, nx - 4 + ib, ib <= 2)
+         aL(i, j, k) = c(i, j, k)
+         aR(i, j, k) = c(i, j, k)
+         a6(i, j, k) = 0.0_wp
       end do
    end subroutine drain_parabola_x
 
-   pure subroutine drain_parabola_y(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6)
+   pure subroutine drain_parabola_y(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6, uhh)
       !! Meridional analogue of drain_parabola_x.  aL = south-edge,
       !! aR = north-edge value of each cell.  Mirror-T at land
       !! neighbours (C2); bit-identical for all-wet.
@@ -5100,21 +5130,24 @@ contains
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
       real(wp), intent(inout) :: tr(nx, ny, nz), aL(nx, ny, nz), aR(nx, ny, nz)
+         !! `tr` is no longer written (the stencil reads `c` directly); kept for the call shape.
       real(wp), intent(inout) :: a6(nx, ny, nz)
-      integer :: i, j, k
+      real(wp), intent(in) :: uhh(nx, ny + 1, nz)
+         !! This pass's transport.  The swept flux reads a cell's parabola only when the cell
+         !! DONATES to one of its two faces, so a cell that donates to neither is skipped (after
+         !! the first pass only the few cells with transport left are rebuilt).
+      integer :: i, j, k, jb
       real(wp) :: Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2
       real(wp) :: dh_m1, dh_0, dh_p1, Tr_left, Tr_right
 
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         tr(i, j, k) = c(i, j, k)
-      end do
       do concurrent(k=1:nz, j=3:ny - 2, i=1:nx) &
          local(Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2, dh_m1, dh_0, dh_p1, Tr_left, Tr_right)
-         Tr_0 = tr(i, j, k)
-         Tr_m1 = ppm_mirror_h(tr(i, j - 1, k), Tr_0, wet_T(i, j - 1))
-         Tr_p1 = ppm_mirror_h(tr(i, j + 1, k), Tr_0, wet_T(i, j + 1))
-         Tr_m2 = ppm_mirror_h(tr(i, j - 2, k), Tr_m1, wet_T(i, j - 2))
-         Tr_p2 = ppm_mirror_h(tr(i, j + 2, k), Tr_p1, wet_T(i, j + 2))
+         if (.not. (uhh(i, j, k) < 0.0_wp .or. uhh(i, j + 1, k) > 0.0_wp)) cycle
+         Tr_0 = c(i, j, k)
+         Tr_m1 = ppm_mirror_h(c(i, j - 1, k), Tr_0, wet_T(i, j - 1))
+         Tr_p1 = ppm_mirror_h(c(i, j + 1, k), Tr_0, wet_T(i, j + 1))
+         Tr_m2 = ppm_mirror_h(c(i, j - 2, k), Tr_m1, wet_T(i, j - 2))
+         Tr_p2 = ppm_mirror_h(c(i, j + 2, k), Tr_p1, wet_T(i, j + 2))
          call ppm_limited_slope(Tr_m2, Tr_m1, Tr_0, dh_m1)
          call ppm_limited_slope(Tr_m1, Tr_0, Tr_p1, dh_0)
          call ppm_limited_slope(Tr_0, Tr_p1, Tr_p2, dh_p1)
@@ -5126,12 +5159,11 @@ contains
          aR(i, j, k) = Tr_right
          a6(i, j, k) = 6.0_wp*Tr_0 - 3.0_wp*(Tr_left + Tr_right)
       end do
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         if (j <= 2 .or. j >= ny - 1) then
-            aL(i, j, k) = tr(i, j, k)
-            aR(i, j, k) = tr(i, j, k)
-            a6(i, j, k) = 0.0_wp
-         end if
+      do concurrent(k=1:nz, jb=1:4, i=1:nx) local(j)
+         j = merge(jb, ny - 4 + jb, jb <= 2)
+         aL(i, j, k) = c(i, j, k)
+         aR(i, j, k) = c(i, j, k)
+         a6(i, j, k) = 0.0_wp
       end do
    end subroutine drain_parabola_y
 
@@ -5492,6 +5524,8 @@ contains
       real(wp), intent(inout) :: F(nx + 1, ny, nz)
       integer :: i, j, k, ic, im, ip
       real(wp) :: u, vol, t0, tm, tp, w3
+      ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
+      !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny)
          F(1, j, k) = 0.0_wp
          F(nx + 1, j, k) = 0.0_wp
@@ -5513,6 +5547,7 @@ contains
          if (ic - 1 < 1 .or. ic + 1 > nx) w3 = 0.0_wp
          F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
       end do
+      !$acc end kernels
    end subroutine drain_swept_flux_x_h3
 
    pure subroutine drain_swept_flux_y_h3(nx, ny, nz, areaT, uhh, hprev, tr, wet_T, F)
@@ -5526,6 +5561,8 @@ contains
       real(wp), intent(inout) :: F(nx, ny + 1, nz)
       integer :: i, j, k, jc, jm, jp
       real(wp) :: u, vol, t0, tm, tp, w3
+      ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
+      !$acc kernels async(1)
       do concurrent(k=1:nz, i=1:nx)
          F(i, 1, k) = 0.0_wp
          F(i, ny + 1, k) = 0.0_wp
@@ -5547,6 +5584,7 @@ contains
          if (jc - 1 < 1 .or. jc + 1 > ny) w3 = 0.0_wp
          F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
       end do
+      !$acc end kernels
    end subroutine drain_swept_flux_y_h3
 
    pure subroutine drain_update_tracer_x(nx, ny, nz, iareaT, F, uhh, hprev, c)
@@ -5563,6 +5601,8 @@ contains
       real(wp), intent(inout) :: c(nx, ny, nz)
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
+      ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
+      !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          div_u = (uhh(i + 1, j, k) - uhh(i, j, k))*iareaT(i, j)
          h_new = hprev(i, j, k) - div_u
@@ -5571,6 +5611,7 @@ contains
             c(i, j, k) = c(i, j, k) + (c(i, j, k)*div_u - div_f)/h_new
          end if
       end do
+      !$acc end kernels
    end subroutine drain_update_tracer_x
 
    pure subroutine drain_update_tracer_y(nx, ny, nz, iareaT, F, uhh, hprev, c)
@@ -5587,6 +5628,8 @@ contains
       real(wp), intent(inout) :: c(nx, ny, nz)
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
+      ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
+      !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          div_u = (uhh(i, j + 1, k) - uhh(i, j, k))*iareaT(i, j)
          h_new = hprev(i, j, k) - div_u
@@ -5595,6 +5638,7 @@ contains
             c(i, j, k) = c(i, j, k) + (c(i, j, k)*div_u - div_f)/h_new
          end if
       end do
+      !$acc end kernels
    end subroutine drain_update_tracer_y
 
    pure subroutine drain_update_tracer_x_budget(nx, ny, nz, iareaT, F, uhh, hprev, w, c, budget_adv)
@@ -5613,6 +5657,8 @@ contains
       real(wp), intent(inout) :: budget_adv(nx, ny, nz)
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
+      ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
+      !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          div_u = (uhh(i + 1, j, k) - uhh(i, j, k))*iareaT(i, j)
          div_f = (F(i + 1, j, k) - F(i, j, k))*iareaT(i, j)
@@ -5622,6 +5668,7 @@ contains
          end if
          budget_adv(i, j, k) = budget_adv(i, j, k) - w*div_f
       end do
+      !$acc end kernels
    end subroutine drain_update_tracer_x_budget
 
    pure subroutine drain_update_tracer_y_budget(nx, ny, nz, iareaT, F, uhh, hprev, w, c, budget_adv)
@@ -5640,6 +5687,8 @@ contains
       real(wp), intent(inout) :: budget_adv(nx, ny, nz)
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
+      ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
+      !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          div_u = (uhh(i, j + 1, k) - uhh(i, j, k))*iareaT(i, j)
          div_f = (F(i, j + 1, k) - F(i, j, k))*iareaT(i, j)
@@ -5649,6 +5698,7 @@ contains
          end if
          budget_adv(i, j, k) = budget_adv(i, j, k) - w*div_f
       end do
+      !$acc end kernels
    end subroutine drain_update_tracer_y_budget
 
    pure subroutine drain_update_h_x(nx, ny, nz, iareaT, uhh, hprev)

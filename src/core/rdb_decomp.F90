@@ -3,6 +3,8 @@ module rdb_decomp
    !! Pure Fortran, no MPI dependency. Each rank calls decomp_init with its
    !! process-grid coordinates to learn its local subdomain size and offsets.
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_decomp_split, only: decomp_split_extent, decomp_split_set_widths, decomp_split_clear
    implicit none
    private
 
@@ -68,7 +70,7 @@ contains
       integer, intent(in) :: rank
          !! MPI rank (0-based)
 
-      integer :: base_nx, rem_nx, base_ny, rem_ny
+      integer :: base_ny, rem_ny
 
       d%px = px
       d%py = py
@@ -79,16 +81,8 @@ contains
       d%rx = mod(rank, px)
       d%ry = rank/px
 
-      ! Distribute cells with remainder going to first ranks
-      base_nx = nx_global/px
-      rem_nx = mod(nx_global, px)
-      if (d%rx < rem_nx) then
-         d%nx_local = base_nx + 1
-         d%i_start = d%rx*(base_nx + 1) + 1
-      else
-         d%nx_local = base_nx
-         d%i_start = rem_nx*(base_nx + 1) + (d%rx - rem_nx)*base_nx + 1
-      end if
+      ! x: the shared split (even, remainder to the first ranks; or `[mpi] x_widths`)
+      call decomp_split_extent(nx_global, px, d%rx, d%i_start, d%nx_local)
 
       base_ny = ny_global/py
       rem_ny = mod(ny_global, py)
@@ -123,11 +117,22 @@ contains
       integer, intent(in) :: rank
          !! This MPI rank (0-based)
 
+      integer :: nw
+
       ! Auto-compute process grid if user didn't specify one
       if (nprocs > 1 .and. cfg%px == 1 .and. cfg%py == 1) then
          call decomp_auto_factor(nprocs, cfg%nx, cfg%ny, cfg%px, cfg%py)
       end if
 
+      call decomp_split_clear()
+      nw = count(cfg%x_widths > 0.0_wp)
+      if (nw > 0) then
+         if (nw /= cfg%px) error stop "[mpi] x_widths: need exactly px entries"
+         if (any(abs(cfg%x_widths(1:nw) - nint(cfg%x_widths(1:nw))) > 0.0_wp)) &
+            error stop "[mpi] x_widths: widths are whole cell counts"
+         if (sum(nint(cfg%x_widths(1:nw))) /= cfg%nx) error stop "[mpi] x_widths: widths must sum to nx"
+         call decomp_split_set_widths(cfg%nx, nint(cfg%x_widths(1:nw)))
+      end if
       call decomp_init(d, cfg%nx, cfg%ny, cfg%px, cfg%py, rank)
 
    end subroutine decomp_init_from_config
