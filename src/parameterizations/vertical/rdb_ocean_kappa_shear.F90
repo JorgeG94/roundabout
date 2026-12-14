@@ -268,6 +268,9 @@ module rdb_ocean_kappa_shear
       logical :: load_balance = .false.
          !! Cross-rank load balancing on (latched before `init`: it sizes the record buffers).
       integer :: ks_nsolve = 0
+      real(wp) :: ks_t_kernel = 0.0_wp
+         !! Wall time of this rank's last column-kernel launch (s): calibrates the plan's cost
+         !! units into seconds per rank.
          !! Records the column kernel solves this call (load balancing: the imports).
       logical :: ks_export_any = .false.
       integer :: ks_ntr = 0
@@ -672,6 +675,7 @@ contains
       real(wp), intent(in), optional :: wet_v(:, :)  ! assumed-shape-ok: host shim; thermo cadence
          !! v-face open mask (`metrics%wet_v`), (nx,ny+1).
       integer :: nzw, nblk
+      integer(int64) :: ks_c0, ks_c1, ks_crate
 
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
 
@@ -716,6 +720,7 @@ contains
             end if
          end if
          call profiler_start("ks_column_kernel")
+         call system_clock(ks_c0, ks_crate)
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
@@ -723,6 +728,8 @@ contains
                                         col_pool, col_ipool, col_ipool(ks_ws_int(this)), &
                                         merge(this%ks_nsolve, max(this%ks_nrec, 0), this%load_balance), &
                                         max(this%ks_ncap, 1), this%ks_rin, this%ks_rout)
+         call system_clock(ks_c1)
+         this%ks_t_kernel = real(ks_c1 - ks_c0, wp)/real(max(ks_crate, 1_int64), wp)
          call profiler_stop("ks_column_kernel")
          if (this%ks_nrec > 0 .and. .not. this%load_balance) then
             call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
@@ -763,6 +770,36 @@ contains
          rowc(j) = acc
       end do
    end subroutine ks_row_costs
+
+   function ks_kept_cost(nx, ny, ng, nxp, nyp, cost, export) result(total)
+      !! Cost of the owned columns this rank solved itself (not exported) on the last call.
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      real(wp), intent(in) :: cost(nx, ny)
+      integer, intent(in) :: export(nx, ny)
+      real(wp) :: total
+      integer :: i, j
+      total = 0.0_wp
+      !$acc parallel loop collapse(2) reduction(+:total) present(cost, export)
+      do j = ng + 1, ng + nyp
+         do i = ng + 1, ng + nxp
+            if (export(i, j) == 0) total = total + cost(i, j)
+         end do
+      end do
+   end function ks_kept_cost
+
+   function ks_import_cost(nout, ncap, nrec, rout) result(total)
+      !! Cost of the records imported and solved here on the last call (their last output value).
+      integer, intent(in) :: nout, ncap, nrec
+      real(wp), intent(in) :: rout(nout, ncap)
+      real(wp) :: total
+      integer :: r
+      total = 0.0_wp
+      if (nrec <= 0) return
+      !$acc parallel loop reduction(+:total) present(rout)
+      do r = 1, nrec
+         total = total + rout(nout, r)
+      end do
+   end function ks_import_cost
 
    pure subroutine ks_greedy_plan(np, loads, ntr, tr_from, tr_to, tr_amt)
       !! Deterministic donor -> receiver pairing (every rank computes the same plan from the same
@@ -814,7 +851,7 @@ contains
       real(wp), allocatable :: loc(:), loads(:), mv_loc(:), mv_cost(:), mv_rows_loc(:), mv_rows(:)
       integer, allocatable :: tr_from(:), tr_to(:)
       real(wp), allocatable :: tr_amt(:)
-      real(wp) :: got, mean, newmax
+      real(wp) :: got, mean, newmax, fcal, s_solved
       character(len=256) :: line
       np = comm_env_compute_size()
       me = comm_env_compute_rank() + 1
@@ -823,7 +860,18 @@ contains
       call ks_row_costs(grid%nx_total, grid%ny_total, ng, grid%nx_phys, nyp, this%ks_cost, this%ks_rowc)
       !$acc update self(this%ks_rowc)
       allocate (loc(np), loads(np), source=0.0_wp)
-      loc(me) = sum(this%ks_rowc(ng + 1:ng + nyp))
+      ! Calibrate cost units into seconds on THIS rank: the kernel time over the cost it actually
+      ! solved (its kept columns + the imported records).  A donor whose work runs slower per unit
+      ! than the proxy says then exports more.
+      fcal = 1.0_wp
+      if (this%ks_t_kernel > 0.0_wp) then
+         s_solved = ks_kept_cost(grid%nx_total, grid%ny_total, ng, grid%nx_phys, nyp, this%ks_cost, &
+                                 this%ks_export) + &
+                    ks_import_cost(2*(size(this%kd_int, 3)) + 1, max(this%ks_ncap, 1), this%ks_nsolve, &
+                                   this%ks_rout)
+         if (s_solved > 0.0_wp) fcal = this%ks_t_kernel/s_solved
+      end if
+      loc(me) = fcal*sum(this%ks_rowc(ng + 1:ng + nyp))
       call halo_allreduce_sum_vec(loc, loads, np)
       allocate (tr_from(2*np), tr_to(2*np), tr_amt(2*np))
       call ks_greedy_plan(np, loads, ntr, tr_from, tr_to, tr_amt)
@@ -837,8 +885,8 @@ contains
          got = 0.0_wp
          nrows = 0
          do while (jrow > ng)
-            if (got + 0.5_wp*this%ks_rowc(jrow) > tr_amt(t)) exit
-            got = got + this%ks_rowc(jrow)
+            if (got + 0.5_wp*fcal*this%ks_rowc(jrow) > tr_amt(t)) exit
+            got = got + fcal*this%ks_rowc(jrow)
             nrows = nrows + 1
             jrow = jrow - 1
          end do
