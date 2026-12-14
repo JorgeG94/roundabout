@@ -1760,7 +1760,9 @@ contains
       logical :: need_e, need_w, need_n, need_s
 
       if (.not. grp_open .or. slot < 1 .or. slot > grp_nf) error stop "ocean_halo_centre_group_pack: bad slot"
-      call oh_count_centre_3d()
+      ! One logical centre_3d exchange per field, as the per-field path counts it: bump on the x pass
+      ! only (the direction-split drain sends pass 1 and pass 2 in separate calls).
+      if (pass == 1) call oh_count_centre_3d()
       ng = oh_nghost; nxl = oh_nx_local; nyl = oh_ny_local; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
       call needs_flags(need_w, need_e, need_s, need_n)
       if (pass == 1) then

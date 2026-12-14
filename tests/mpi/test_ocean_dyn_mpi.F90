@@ -1370,7 +1370,10 @@ contains
    !                                    RK2 stage; the step here is driven
    !                                    without a `vcoord`, i.e. Eulerian)
    !   centre_3d = 3 * 2 * N_STEPS     (continuity mid-Lie-split: h + the
-   !                                    2 registered tracers, per stage)
+   !                                    2 registered tracers, per stage; a
+   !                                    stage that leaves the tracers alone --
+   !                                    the pred_corr predictor -- exchanges h
+   !                                    only)
    !   bt_packed = (N_INNER + 1) * 2 * N_STEPS  (one packed eta/ubt/vbt exchange
    !                                       per fast-loop substep, plus the exit
    !                                       freshen of the time mean; bt_group = 0)
@@ -1477,6 +1480,9 @@ contains
 
       expect_ml = int(4*2*N_STEPS, int64)
       expect_c3d = (3_int64 + pc_per_stage + pc_refresh_per_stage)*2_int64*int(N_STEPS, int64)
+      ! The pred_corr PREDICTOR runs continuity in TR_MODE_NONE (h only, tracers untouched), so its
+      ! mid-split refresh exchanges h and not the 2 tracers, whose ghosts are still images.
+      if (is_pc) expect_c3d = expect_c3d - 2_int64*int(N_STEPS, int64)
       expect_fx3d = (pc_per_stage + visc_rem_per_stage)*2_int64*int(N_STEPS, int64)
       expect_fy3d = (pc_per_stage + visc_rem_per_stage)*2_int64*int(N_STEPS, int64)
 
@@ -1485,8 +1491,9 @@ contains
       ! x-seam columns, so all three count on an x-decomposition.  Multiplied
       ! by n_x_dirs alongside the base term below.  visc_rem_u/v add 2 more
       ! face primitives (no centre) under the same pc_per_stage gating.
+      ! The tracer refresh is ONE batched exchange (both tracers in one message) per stage.
       pc_isends_per_step = pc_per_stage*3_int64*2_int64 + visc_rem_per_stage*2_int64*2_int64 &
-                           + pc_refresh_per_stage*2_int64
+                           + merge(2_int64, 0_int64, pc_refresh_per_stage > 0)
 
       if (bh > 0) then
          ! Wide-halo march-in schedule.  Per BT solve (two per outer step):
@@ -1507,9 +1514,9 @@ contains
          expect_fy2d = 0_int64
          block
             integer(int64) :: isends_per_step
-            ! 46 ml_state + continuity Isends per step, + packed rounds per step,
-            ! + the pred_corr extras; + the one H_ref exchange over the run.
-            isends_per_step = 46_int64 + int((2 + cyc)*2, int64) + pc_isends_per_step
+            ! 26 ml_state + continuity Isends per step (see the v1 breakdown below), + packed
+            ! rounds per step, + the pred_corr extras; + the one H_ref exchange over the run.
+            isends_per_step = 26_int64 + int((2 + cyc)*2, int64) + pc_isends_per_step
             expect_msgs = isends_per_step*int(N_STEPS, int64) + 1_int64
          end block
       else
@@ -1526,16 +1533,17 @@ contains
          ! MPI isend count formula (nprocs==2 rank 0, py=1):
          !   Rank 0 = west edge rank.  X-directions active: 1 (wall) or 2 (periodic).
          !   Per outer step per direction:
-         !     ml_state:    4 calls/stage × 2 stages × 5 prims (h, ux, vy, S, T) = 40
-         !     continuity:  1 call/stage  × 2 stages × 3 prims (h, S, T)         = 6
+         !     ml_state:    4 calls/stage × 2 stages × 3 msgs (h+S+T batched, ux, vy) = 24
+         !     continuity:  1 call/stage  × 2 stages × 1 msg  (h+S+T batched, or h)  = 2
          !     bt_packed:   (N_INNER+1)/stage × 2 stages × 1 packed round        = N_INNER*2 + 2
          !     bt_u_mid:    N_INNER/stage  × 2 stages × 1 prim  (ubt face_x)     = N_INNER*2
-         !   = (48 + N_INNER*4) × N_STEPS × n_x_dirs
+         !   = (28 + N_INNER*4) × N_STEPS × n_x_dirs
+         !   (the batched centre exchange sends one message per neighbour for h and every tracer)
          block
             integer(int64) :: isends_per_step_per_dir, n_x_dirs
             n_x_dirs = 1_int64
             if (periodic .and. decomposed) n_x_dirs = 2_int64
-            isends_per_step_per_dir = 48_int64 + int(N_INNER, int64)*4_int64 &
+            isends_per_step_per_dir = 28_int64 + int(N_INNER, int64)*4_int64 &
                                       + pc_isends_per_step
             expect_msgs = isends_per_step_per_dir*int(N_STEPS, int64)*n_x_dirs
          end block
