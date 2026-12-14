@@ -1502,6 +1502,12 @@ contains
          call logger%warning(msg)
       end if
 
+      if (allocated(this%rc_tl)) then
+         call redi_fast_mask(1, nx, ny, nz, this%nsurf, nx + 1, ny, ms%h_layer, this%uKoL, this%uKoR, &
+                             this%uhEff, this%uKb, this%uKt, metrics%use_closed_faces)
+         call redi_fast_mask(2, nx, ny, nz, this%nsurf, nx, ny + 1, ms%h_layer, this%vKoL, this%vKoR, &
+                             this%vhEff, this%vKb, this%vKt, metrics%use_closed_faces)
+      end if
       do pass = 1, n_itt
          do it = 1, size(ms%tracers)
             ! Snapshot this tracer's c so the double-visit gather reads the
@@ -1953,6 +1959,48 @@ contains
       !$acc end data
    end subroutine redi_apply_flux_impl
 
+   pure subroutine redi_fast_mask(dir, nx, ny, nz, ns, nfx, nfy, h_layer, KoL, KoR, hEff, Kb, Kt, use_open)
+      !! Fast path, once per Redi call (h is fixed for the call): fold the reference's per-face
+      !! tests into the face's `hEff` so the per-tracer kernels need no `h_layer` gathers.  A face
+      !! whose open window is empty, or (`use_open`) holds a layer not live on both sides, gets
+      !! hEff = 0 on every sublayer (the reference `return`s); otherwise a sublayer with a filler
+      !! at either end gets hEff = 0 (the reference `cycle`s).  Same skip decisions => bitwise.
+      integer, intent(in) :: dir, nx, ny, nz, ns, nfx, nfy
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      integer, intent(in) :: KoL(nfx, nfy, ns), KoR(nfx, nfy, ns), Kb(nfx, nfy), Kt(nfx, nfy)
+      real(wp), intent(inout) :: hEff(nfx, nfy, ns - 1)
+      logical, intent(in) :: use_open
+      integer :: fa, fb, iL, jL, iR, jR, k, ks
+      logical :: shut
+      do concurrent(fb=1:nfy, fa=1:nfx) local(iL, jL, iR, jR, k, ks, shut)
+         if (dir == 1) then
+            iL = fa - 1; jL = fb; iR = fa; jR = fb
+         else
+            iL = fa; jL = fb - 1; iR = fa; jR = fb
+         end if
+         if (iL < 1 .or. jL < 1 .or. iR > nx .or. jR > ny) cycle
+         shut = Kt(fa, fb) < Kb(fa, fb)
+         if (use_open .and. .not. shut) then
+            !$acc loop seq
+            do k = Kb(fa, fb), Kt(fa, fb)
+               if (.not. (rdb_vl_is_live(h_layer(iL, jL, k)) .and. rdb_vl_is_live(h_layer(iR, jR, k)))) then
+                  shut = .true.
+                  exit
+               end if
+            end do
+         end if
+         !$acc loop seq
+         do ks = 1, ns - 1
+            if (shut) then
+               hEff(fa, fb, ks) = 0.0_wp
+            else if (hEff(fa, fb, ks) /= 0.0_wp) then
+               if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - KoL(fa, fb, ks))) .and. &
+                          rdb_vl_is_live(h_layer(iR, jR, nz + 1 - KoR(fa, fb, ks))))) hEff(fa, fb, ks) = 0.0_wp
+            end if
+         end do
+      end do
+   end subroutine redi_fast_mask
+
    pure subroutine redi_fast_recon(nx, ny, nz, h_layer, c_in, tl, ti, al, ar, nwork, nzw, nblk, ws)
       !! Fast path K1: each column's top-down layer tracer `Tlay`, PPM interfaces `Tint` and limited
       !! edges `aLe/aRe` over the FULL window `1..nz` -- exactly the `redi_tracer_column_l` call of
@@ -2005,9 +2053,8 @@ contains
       !! a filler end) are left untouched; `redi_fast_divergence` re-applies the same tests.
       !! The face coefficient is symmetric in the two cells, so the value equals the one each of
       !! the two double-visits computed.
-      !! Closed faces (`use_open`): a face whose open window is empty, or (as `redi_face_flux`) has a
-      !! layer not live on both sides, carries NO flux -- its entries are zeroed so the divergence,
-      !! which re-applies only the hEff/live tests, adds nothing from a previous tracer.  The column
+      !! Shut faces and filler-ended sublayers carry hEff = 0 (`redi_fast_mask`, once per call),
+      !! so this kernel and the divergence skip them by the hEff test alone.  The column
       !! reconstructions stay whole-column (donor-substituted fillers, MOM6's per-column build), so
       !! at a cliff face this differs from the reference's per-window rebuild in the last bits.
       integer, intent(in) :: nx, ny, nz, ns, nghost, nxp, nyp, n_itt, nwork, nzw, nblk
@@ -2058,35 +2105,6 @@ contains
             end if
             if (skip) cycle
             if (is_u) then
-               kb = uKb(fa, fb); kt = uKt(fa, fb)
-            else
-               kb = vKb(fa, fb); kt = vKt(fa, fb)
-            end if
-            shut = kt < kb
-            if (use_open .and. .not. shut) then
-               !$acc loop seq
-               do k = kb, kt
-                  if (.not. (rdb_vl_is_live(h_layer(iL, jL, k)) .and. rdb_vl_is_live(h_layer(iR, jR, k)))) then
-                     shut = .true.
-                     exit
-                  end if
-               end do
-            end if
-            if (shut) then
-               if (is_u) then
-                  !$acc loop seq
-                  do ks = 1, ns - 1
-                     fu(fa, fb, ks) = 0.0_wp
-                  end do
-               else
-                  !$acc loop seq
-                  do ks = 1, ns - 1
-                     fv(fa, fb, ks) = 0.0_wp
-                  end do
-               end if
-               cycle
-            end if
-            if (is_u) then
                coef = redi_limit_coef(dt*khtr_u(fa, fb)*dy_cu(fa, fb)*idxCu(fa, fb), use_cap, cap, &
                                       areaT(iL, jL), areaT(iR, jR), n_itt)
             else
@@ -2110,8 +2128,6 @@ contains
                !$acc loop seq
                do ks = 1, ns - 1
                   if (uhEff(fa, fb, ks) /= 0.0_wp) then
-                     if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - uKoL(fa, fb, ks))) .and. &
-                                rdb_vl_is_live(h_layer(iR, jR, nz + 1 - uKoR(fa, fb, ks))))) cycle
                      dtdiff = redi_sublayer_dT(REDI_LD, nz, uKoL(fa, fb, ks), uKoL(fa, fb, ks + 1), &
                                                uKoR(fa, fb, ks), uKoR(fa, fb, ks + 1), &
                                                uPoL(fa, fb, ks), uPoL(fa, fb, ks + 1), &
@@ -2127,8 +2143,6 @@ contains
                !$acc loop seq
                do ks = 1, ns - 1
                   if (vhEff(fa, fb, ks) /= 0.0_wp) then
-                     if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - vKoL(fa, fb, ks))) .and. &
-                                rdb_vl_is_live(h_layer(iR, jR, nz + 1 - vKoR(fa, fb, ks))))) cycle
                      dtdiff = redi_sublayer_dT(REDI_LD, nz, vKoL(fa, fb, ks), vKoL(fa, fb, ks + 1), &
                                                vKoR(fa, fb, ks), vKoR(fa, fb, ks + 1), &
                                                vPoL(fa, fb, ks), vPoL(fa, fb, ks + 1), &
@@ -2188,8 +2202,6 @@ contains
                !$acc loop seq
                do ks = 1, ns - 1
                   if (uhEff(i, j, ks) /= 0.0_wp) then
-                     if (.not. (rdb_vl_is_live(h_layer(i - 1, j, nz + 1 - uKoL(i, j, ks))) .and. &
-                                rdb_vl_is_live(h_layer(i, j, nz + 1 - uKoR(i, j, ks))))) cycle
                      knat = nz + 1 - uKoR(i, j, ks)
                      ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fu(i, j, ks)
                   end if
@@ -2200,8 +2212,6 @@ contains
                !$acc loop seq
                do ks = 1, ns - 1
                   if (uhEff(i + 1, j, ks) /= 0.0_wp) then
-                     if (.not. (rdb_vl_is_live(h_layer(i, j, nz + 1 - uKoL(i + 1, j, ks))) .and. &
-                                rdb_vl_is_live(h_layer(i + 1, j, nz + 1 - uKoR(i + 1, j, ks))))) cycle
                      knat = nz + 1 - uKoL(i + 1, j, ks)
                      ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fu(i + 1, j, ks)
                   end if
@@ -2212,8 +2222,6 @@ contains
                !$acc loop seq
                do ks = 1, ns - 1
                   if (vhEff(i, j, ks) /= 0.0_wp) then
-                     if (.not. (rdb_vl_is_live(h_layer(i, j - 1, nz + 1 - vKoL(i, j, ks))) .and. &
-                                rdb_vl_is_live(h_layer(i, j, nz + 1 - vKoR(i, j, ks))))) cycle
                      knat = nz + 1 - vKoR(i, j, ks)
                      ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fv(i, j, ks)
                   end if
@@ -2224,8 +2232,6 @@ contains
                !$acc loop seq
                do ks = 1, ns - 1
                   if (vhEff(i, j + 1, ks) /= 0.0_wp) then
-                     if (.not. (rdb_vl_is_live(h_layer(i, j, nz + 1 - vKoL(i, j + 1, ks))) .and. &
-                                rdb_vl_is_live(h_layer(i, j + 1, nz + 1 - vKoR(i, j + 1, ks))))) cycle
                      knat = nz + 1 - vKoL(i, j + 1, ks)
                      ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fv(i, j + 1, ks)
                   end if
