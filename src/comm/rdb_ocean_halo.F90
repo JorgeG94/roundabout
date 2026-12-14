@@ -147,6 +147,9 @@ module rdb_ocean_halo
    public :: ocean_halo_face_y
    public :: ocean_halo_bt_group_2d
    public :: ocean_halo_face_pair_2d
+   public :: ocean_halo_centre_group_begin, ocean_halo_centre_group_pack, &
+             ocean_halo_centre_group_exchange, ocean_halo_centre_group_unpack, &
+             ocean_halo_centre_group_end
 
    ! Rank-generic dispatch: ocean_halo_<stagger>(fld[, nz][, device_resident])
    ! selects the 2D or 3D specific by the rank of fld (2 vs 3).  The
@@ -172,6 +175,12 @@ module rdb_ocean_halo
    ! -----------------------------------------------------------------
    ! Tags (non-overlapping with coastal halo tags 1-4)
    ! -----------------------------------------------------------------
+   logical :: grp_open = .false.
+      !! A batched centre-exchange group is open (`ocean_halo_centre_group_*`).
+   integer :: grp_nz = 1
+      !! Layers per field of the open group.
+   integer :: grp_nf = 0
+      !! Fields in the open group.
    integer, parameter :: TAG_OC_W_TO_E = 11
       !! Eastward send (filled into west-recv on peer)
    integer, parameter :: TAG_OC_E_TO_W = 12
@@ -1714,6 +1723,223 @@ contains
       end if
       !$acc wait(1)  ! the unpacks run on async(1): the halos are filled on return
    end subroutine ocean_halo_face_pair_2d
+
+   ! ------------------------------------------------------------------
+   ! Batched centre-staggered 3-D exchange of SEVERAL fields (h + every tracer): one message per
+   ! neighbour per pass for the whole group instead of one exchange (two MPI rounds) per field.
+   ! Usage (all fields of one group share nz):
+   !    call ocean_halo_centre_group_begin(nz, nfield)
+   !    do pass = 1, 2                                   ! 1 = X, 2 = Y (two-pass corner rule)
+   !       do f = 1, nfield: call ocean_halo_centre_group_pack(fld_f, f, pass)
+   !       call ocean_halo_centre_group_exchange(pass)
+   !       do f = 1, nfield: call ocean_halo_centre_group_unpack(fld_f, f, pass)
+   !    end do
+   !    call ocean_halo_centre_group_end()
+   ! Field f occupies [(f-1)*strip + 1, f*strip] of each buffer, with the SAME index map as
+   ! `ocean_halo_centre_3d`, so every field's values are bitwise those of the single-field
+   ! exchange (the fields are independent; all X passes then all Y passes reorders nothing a field
+   ! reads). Device pack/unpack kernels are queued on async(1); the exchange waits for the packs
+   ! before MPI reads the buffers, and `_end` waits for the unpacks. A pass on an axis that is not
+   ! split runs the local periodic wrap per field instead (synchronously, after draining the
+   ! queue). Host-resident groups are not supported (`device_resident` must be omitted/.true.).
+   ! ------------------------------------------------------------------
+   subroutine ocean_halo_centre_group_begin(nz, nfield)
+      integer, intent(in) :: nz, nfield
+      if (grp_open) error stop "ocean_halo_centre_group_begin: a group is already open"
+      if (nz < 1 .or. nfield < 1) error stop "ocean_halo_centre_group_begin: empty group"
+      call ocean_halo_buffers_ensure_nz(nz*nfield)
+      grp_open = .true.
+      grp_nz = nz
+      grp_nf = nfield
+   end subroutine ocean_halo_centre_group_begin
+
+   subroutine ocean_halo_centre_group_pack(fld, slot, pass)
+      real(wp), intent(inout) :: fld(oh_nx_total, oh_ny_total, grp_nz)
+      integer, intent(in) :: slot, pass
+      integer :: ng, nxl, nyl, nxt, nyt, nz, off
+      logical :: need_e, need_w, need_n, need_s
+
+      if (.not. grp_open .or. slot < 1 .or. slot > grp_nf) error stop "ocean_halo_centre_group_pack: bad slot"
+      call oh_count_centre_3d()
+      ng = oh_nghost; nxl = oh_nx_local; nyl = oh_ny_local; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
+      call needs_flags(need_w, need_e, need_s, need_n)
+      if (pass == 1) then
+         if (oh_decomp%px == 1) then
+            if (oh_periodic_x) then
+               !$acc wait(1)
+               call ocean_periodic_wrap_centre_3d(fld, nxt, nyt, nz, nxl, nyl, ng, .true., .false.)
+            end if
+            return
+         end if
+         off = (slot - 1)*ng*nyt*nz
+         call grp_pack_x(nxt, nyt, nz, ng, nxl, fld, need_e, need_w, oh_cap_ew, off, oh_buf_send_east, &
+                         oh_buf_send_west)
+      else
+         if (oh_decomp%py == 1) then
+            if (oh_periodic_y) then
+               !$acc wait(1)
+               call ocean_periodic_wrap_centre_3d(fld, nxt, nyt, nz, nxl, nyl, ng, .false., .true.)
+            end if
+            return
+         end if
+         off = (slot - 1)*nxt*ng*nz
+         call grp_pack_y(nxt, nyt, nz, ng, nyl, fld, need_n, need_s, oh_cap_ns, off, oh_buf_send_north, &
+                         oh_buf_send_south)
+      end if
+   end subroutine ocean_halo_centre_group_pack
+
+   subroutine ocean_halo_centre_group_exchange(pass)
+      integer, intent(in) :: pass
+      integer :: ng, nyt, nxt, nz, ntot, nreq, rk_e, rk_w, rk_n, rk_s
+      logical :: need_e, need_w, need_n, need_s
+      type(comm_t) :: comm
+      type(request_t) :: reqs(MAX_REQS)
+      type(MPI_Status) :: stats(MAX_REQS)
+
+      if (.not. grp_open) error stop "ocean_halo_centre_group_exchange: no open group"
+      ng = oh_nghost; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
+      call needs_flags(need_w, need_e, need_s, need_n)
+      nreq = 0
+      if (pass == 1) then
+         if (oh_decomp%px == 1) return
+         !$acc wait(1)  ! the async packs are done before MPI reads the send buffers
+         comm = comm_env_compute_comm()
+         ntot = ng*nyt*nz*grp_nf
+         if (need_e) rk_e = ew_rank_east()
+         if (need_w) rk_w = ew_rank_west()
+         if (need_e) then
+            !$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)
+            nreq = nreq + 1
+            call HALO_ISEND_N(comm, oh_buf_send_east, ntot, rk_e, TAG_OC_W_TO_E, reqs(nreq))
+            nreq = nreq + 1
+            call HALO_IRECV_N(comm, oh_buf_recv_east, ntot, rk_e, TAG_OC_E_TO_W, reqs(nreq))
+            !$acc end host_data
+         end if
+         if (need_w) then
+            !$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)
+            nreq = nreq + 1
+            call HALO_ISEND_N(comm, oh_buf_send_west, ntot, rk_w, TAG_OC_E_TO_W, reqs(nreq))
+            nreq = nreq + 1
+            call HALO_IRECV_N(comm, oh_buf_recv_west, ntot, rk_w, TAG_OC_W_TO_E, reqs(nreq))
+            !$acc end host_data
+         end if
+      else
+         if (oh_decomp%py == 1) return
+         !$acc wait(1)
+         comm = comm_env_compute_comm()
+         ntot = nxt*ng*nz*grp_nf
+         if (need_n) rk_n = ns_rank_north()
+         if (need_s) rk_s = ns_rank_south()
+         if (need_n) then
+            !$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)
+            nreq = nreq + 1
+            call HALO_ISEND_N(comm, oh_buf_send_north, ntot, rk_n, TAG_OC_S_TO_N, reqs(nreq))
+            nreq = nreq + 1
+            call HALO_IRECV_N(comm, oh_buf_recv_north, ntot, rk_n, TAG_OC_N_TO_S, reqs(nreq))
+            !$acc end host_data
+         end if
+         if (need_s) then
+            !$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)
+            nreq = nreq + 1
+            call HALO_ISEND_N(comm, oh_buf_send_south, ntot, rk_s, TAG_OC_N_TO_S, reqs(nreq))
+            nreq = nreq + 1
+            call HALO_IRECV_N(comm, oh_buf_recv_south, ntot, rk_s, TAG_OC_S_TO_N, reqs(nreq))
+            !$acc end host_data
+         end if
+      end if
+      if (nreq > 0) then
+         call oh_count_msgs(nreq/2)
+         call waitall(reqs(1:nreq), stats(1:nreq))
+      end if
+   end subroutine ocean_halo_centre_group_exchange
+
+   subroutine ocean_halo_centre_group_unpack(fld, slot, pass)
+      real(wp), intent(inout) :: fld(oh_nx_total, oh_ny_total, grp_nz)
+      integer, intent(in) :: slot, pass
+      integer :: ng, nxl, nyl, nxt, nyt, nz, off
+      logical :: need_e, need_w, need_n, need_s
+
+      if (.not. grp_open .or. slot < 1 .or. slot > grp_nf) error stop "ocean_halo_centre_group_unpack: bad slot"
+      ng = oh_nghost; nxl = oh_nx_local; nyl = oh_ny_local; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
+      call needs_flags(need_w, need_e, need_s, need_n)
+      if (pass == 1) then
+         if (oh_decomp%px == 1) return
+         off = (slot - 1)*ng*nyt*nz
+         call grp_unpack_x(nxt, nyt, nz, ng, nxl, fld, need_e, need_w, oh_cap_ew, off, oh_buf_recv_east, &
+                           oh_buf_recv_west)
+      else
+         if (oh_decomp%py == 1) return
+         off = (slot - 1)*nxt*ng*nz
+         call grp_unpack_y(nxt, nyt, nz, ng, nyl, fld, need_n, need_s, oh_cap_ns, off, oh_buf_recv_north, &
+                           oh_buf_recv_south)
+      end if
+   end subroutine ocean_halo_centre_group_unpack
+
+   subroutine ocean_halo_centre_group_end()
+      if (.not. grp_open) error stop "ocean_halo_centre_group_end: no open group"
+      !$acc wait(1)  ! the async unpacks are done: every field's halo is filled on return
+      grp_open = .false.
+   end subroutine ocean_halo_centre_group_end
+
+   subroutine grp_pack_x(nxt, nyt, nz, ng, nxl, fld, need_e, need_w, ncap, off, be, bw)
+      !! X-pass pack of one group field (same index map as `ocean_halo_centre_3d`), async(1).
+      integer, intent(in) :: nxt, nyt, nz, ng, nxl, ncap, off
+      real(wp), intent(in) :: fld(nxt, nyt, nz)
+      logical, intent(in) :: need_e, need_w
+      real(wp), intent(inout) :: be(ncap), bw(ncap)
+      integer :: L, j, k
+      !$acc kernels async(1)
+      do concurrent(L=1:nz, j=1:nyt, k=1:ng)
+         if (need_e) be(off + ((L - 1)*nyt + (j - 1))*ng + k) = fld(nxl + k, j, L)
+         if (need_w) bw(off + ((L - 1)*nyt + (j - 1))*ng + k) = fld(ng + k, j, L)
+      end do
+      !$acc end kernels
+   end subroutine grp_pack_x
+
+   subroutine grp_unpack_x(nxt, nyt, nz, ng, nxl, fld, need_e, need_w, ncap, off, be, bw)
+      !! X-pass unpack of one group field, async(1).
+      integer, intent(in) :: nxt, nyt, nz, ng, nxl, ncap, off
+      real(wp), intent(inout) :: fld(nxt, nyt, nz)
+      logical, intent(in) :: need_e, need_w
+      real(wp), intent(in) :: be(ncap), bw(ncap)
+      integer :: L, j, k
+      !$acc kernels async(1)
+      do concurrent(L=1:nz, j=1:nyt, k=1:ng)
+         if (need_w) fld(k, j, L) = bw(off + ((L - 1)*nyt + (j - 1))*ng + k)
+         if (need_e) fld(ng + nxl + k, j, L) = be(off + ((L - 1)*nyt + (j - 1))*ng + k)
+      end do
+      !$acc end kernels
+   end subroutine grp_unpack_x
+
+   subroutine grp_pack_y(nxt, nyt, nz, ng, nyl, fld, need_n, need_s, ncap, off, bn, bs)
+      !! Y-pass pack of one group field (full i extent, x ghosts included), async(1).
+      integer, intent(in) :: nxt, nyt, nz, ng, nyl, ncap, off
+      real(wp), intent(in) :: fld(nxt, nyt, nz)
+      logical, intent(in) :: need_n, need_s
+      real(wp), intent(inout) :: bn(ncap), bs(ncap)
+      integer :: L, k, j
+      !$acc kernels async(1)
+      do concurrent(L=1:nz, k=1:ng, j=1:nxt)
+         if (need_n) bn(off + ((L - 1)*ng + (k - 1))*nxt + j) = fld(j, nyl + k, L)
+         if (need_s) bs(off + ((L - 1)*ng + (k - 1))*nxt + j) = fld(j, ng + k, L)
+      end do
+      !$acc end kernels
+   end subroutine grp_pack_y
+
+   subroutine grp_unpack_y(nxt, nyt, nz, ng, nyl, fld, need_n, need_s, ncap, off, bn, bs)
+      !! Y-pass unpack of one group field, async(1).
+      integer, intent(in) :: nxt, nyt, nz, ng, nyl, ncap, off
+      real(wp), intent(inout) :: fld(nxt, nyt, nz)
+      logical, intent(in) :: need_n, need_s
+      real(wp), intent(in) :: bn(ncap), bs(ncap)
+      integer :: L, k, j
+      !$acc kernels async(1)
+      do concurrent(L=1:nz, k=1:ng, j=1:nxt)
+         if (need_s) fld(j, k, L) = bs(off + ((L - 1)*ng + (k - 1))*nxt + j)
+         if (need_n) fld(j, ng + nyl + k, L) = bn(off + ((L - 1)*ng + (k - 1))*nxt + j)
+      end do
+      !$acc end kernels
+   end subroutine grp_unpack_y
 
    subroutine blk_pack_uv2(on_dev, nxu, nyu, u, nxv, nyv, v, ncap, &
                            do1, ui1, uj1, una1, unb1, vi1, vj1, vna1, vnb1, buf1, &

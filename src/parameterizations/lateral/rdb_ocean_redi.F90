@@ -68,6 +68,7 @@ module rdb_ocean_redi
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    use rdb_halo, only: halo_allreduce_max
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_init, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d
@@ -136,6 +137,7 @@ module rdb_ocean_redi
       !! Column stride of an `iws` slot.
    ! Phase B (flux, per cell; the same `ws`):
    integer, parameter :: B_DTR = 1
+
       !! The cell's per-layer content tendency.
    integer, parameter :: B_HCL = 2, B_TRCL = 3, B_HCR = 4, B_TRCR = 5
       !! The face's two native columns (h, c).
@@ -233,6 +235,14 @@ module rdb_ocean_redi
       ! do-concurrent read-write race against the live array.  `tr_snap` holds
       ! the pre-step c so the gather is order-independent on every backend.
       real(wp), allocatable :: tr_snap(:, :, :)
+
+      ! ---- Fast-path workspace (one reconstruction per column, one flux per face) ----
+      ! Per-tracer column reconstructions (computed ONCE per column instead of once per face visit)
+      ! and per-face sublayer fluxes (computed ONCE per face instead of once per adjacent cell);
+      ! k-fastest so a column is contiguous.  Allocated by `init(enable_speed=.true.)`, mapped with
+      ! the rest of the slot, counted in `bytes`; unallocated => the double-visit kernel runs.
+      real(wp), allocatable :: rc_tl(:, :, :), rc_ti(:, :, :), rc_al(:, :, :), rc_ar(:, :, :)
+      real(wp), allocatable :: flx_u(:, :, :), flx_v(:, :, :)
 
       ! ---- Column workspace of the coefficient and flux kernels ----
       integer :: nwork = 0
@@ -642,7 +652,7 @@ contains
       end do
    end subroutine redi_neutral_positions_continuous_l
 
-   subroutine ocean_redi_init(this, grid, nz_ml)
+   subroutine ocean_redi_init(this, grid, nz_ml, enable_speed)
       !! Allocate the Phase-A coefficient arrays.  Always allocates
       !! (configure runs after init); off-state footprint is the six
       !! face-shaped (nsurf) coefficient arrays.  Plain host allocation
@@ -650,6 +660,9 @@ contains
       class(ocean_redi_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
+      logical, intent(in), optional :: enable_speed
+         !! Allocate the fast-path workspace (column reconstructions + per-face fluxes;
+         !! open and closed faces).  Default .false. => the double-visit flux kernel, no extra memory.
       integer :: nx, ny, nz, ns
 
       nx = grid%nx_total
@@ -680,6 +693,13 @@ contains
       allocate (this%khtr_u(nx + 1, ny), source=0.0_wp)
       allocate (this%khtr_v(nx, ny + 1), source=0.0_wp)
       allocate (this%tr_snap(nx, ny, this%nz_ml), source=0.0_wp)
+      if (present(enable_speed)) then
+         if (enable_speed) then
+            allocate (this%rc_tl(nz, nx, ny), this%rc_ti(nz + 1, nx, ny), source=0.0_wp)
+            allocate (this%rc_al(nz, nx, ny), this%rc_ar(nz, nx, ny), source=0.0_wp)
+            allocate (this%flx_u(ns - 1, nx + 1, ny), this%flx_v(ns - 1, nx, ny + 1), source=0.0_wp)
+         end if
+      end if
       ! Column workspace: enough workers for the largest kernel (the faces of
       ! one direction or the cells), capped; each kernel balances its own count
       ! within it (`redi_kernel_nwork`).  No compile-time bound on `nz`.
@@ -711,6 +731,8 @@ contains
       if (allocated(this%khtr_u)) deallocate (this%khtr_u)
       if (allocated(this%khtr_v)) deallocate (this%khtr_v)
       if (allocated(this%tr_snap)) deallocate (this%tr_snap)
+      if (allocated(this%rc_tl)) deallocate (this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar)
+      if (allocated(this%flx_u)) deallocate (this%flx_u, this%flx_v)
       this%nwork = 0
       this%ws_nzw = 0
       this%ws_nblk = 0
@@ -737,6 +759,9 @@ contains
       !$acc enter data copyin(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc enter data copyin(this%khtr_u, this%khtr_v)
       !$acc enter data copyin(this%tr_snap)
+      if (allocated(this%rc_tl)) then
+         !$acc enter data create(this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, this%flx_u, this%flx_v)
+      end if
    end subroutine ocean_redi_enter_data_impl
 
    subroutine ocean_redi_exit_data(this)
@@ -750,6 +775,9 @@ contains
    subroutine ocean_redi_exit_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
+      if (allocated(this%rc_tl)) then
+         !$acc exit data delete(this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, this%flx_u, this%flx_v)
+      end if
       !$acc exit data delete(this%tr_snap)
       !$acc exit data delete(this%khtr_u, this%khtr_v)
       !$acc exit data delete(this%uKb, this%uKt, this%vKb, this%vKt)
@@ -1481,6 +1509,30 @@ contains
             ! every pass: pass p+1 diffuses the pass-p result.
             call redi_snapshot(nx, ny, nz, ms%tracers(it)%c, this%tr_snap)
             call column_pool_ensure(redi_ws_real(this), redi_ws_int(this))
+            if (allocated(this%rc_tl)) then
+               ! Full face windows everywhere: reconstruct each column once, compute each face's
+               ! fluxes once, then accumulate per cell in the reference order (bitwise the
+               ! double-visit kernel below, ~8x less reconstruction work per tracer).
+               call redi_fast_recon(nx, ny, nz, ms%h_layer, this%tr_snap, this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, &
+                                    redi_kernel_nwork(this%nwork, nx*ny), this%ws_nzw, this%ws_nblk, col_pool)
+               call redi_fast_face_flux(nx, ny, nz, this%nsurf, dt, nghost, nxp, nyp, &
+                                        wall_w, wall_e, wall_s, wall_n, &
+                                        this%khtr_u, this%khtr_v, metrics%dy_cu, metrics%dx_cv, &
+                                        metrics%idxCu, metrics%idyCv, metrics%areaT, ms%h_layer, &
+                                        this%rc_tl, this%rc_ti, this%rc_al, this%rc_ar, &
+                                        this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
+                                        this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
+                                        this%uKb, this%uKt, this%vKb, this%vKt, metrics%use_closed_faces, &
+                                        use_cap, cfl_cap, n_itt, this%flx_u, this%flx_v, &
+                                        redi_kernel_nwork(this%nwork, (nx + 1)*(ny + 1)), &
+                                        this%ws_nzw, this%ws_nblk, col_pool)
+               call redi_fast_divergence(nx, ny, nz, this%nsurf, nghost, nxp, nyp, &
+                                         wall_w, wall_e, wall_s, wall_n, metrics%areaT, ms%h_layer, &
+                                         ms%tracers(it)%c, this%uKoL, this%uKoR, this%uhEff, &
+                                         this%vKoL, this%vKoR, this%vhEff, this%flx_u, this%flx_v, &
+                                         redi_kernel_nwork(this%nwork, nx*ny), &
+                                         this%ws_nzw, this%ws_nblk, col_pool)
+            else
             call redi_apply_flux_impl(nx, ny, nz, this%nsurf, dt, &
                                       nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
                                       this%khtr_u, this%khtr_v, &
@@ -1493,6 +1545,7 @@ contains
                                       metrics%use_closed_faces, use_cap, cfl_cap, n_itt, &
                                       redi_kernel_nwork(this%nwork, nx*ny), &
                                       this%ws_nzw, this%ws_nblk, col_pool)
+            end if
             ! Closed-budget bookkeeping (salt / heat): fold the realised Redi change into the same
             ! lateral-diffusion accumulator `tracer_hdiff` uses.  Interior faces cancel in the interior
             ! sum, leaving the flux through the OPEN physical faces, which the console `out` column must
@@ -1609,10 +1662,8 @@ contains
       logical :: per_x, per_y
 
       if (ocean_halo_is_init()) then
-         do it = 1, size(ms%tracers)
-            if (.not. allocated(ms%tracers(it)%c)) cycle
-            call ocean_halo_centre(ms%tracers(it)%c, ms%nz_ml)
-         end do
+         ! every tracer in one batched exchange (bitwise the per-tracer loop)
+         call ocean_halo_exchange_centre_tracers(ms, ms%nz_ml, include_h=.false.)
       end if
       if (present(bc)) then
          per_x = bc%periodic_x
@@ -1902,6 +1953,296 @@ contains
       !$acc end data
    end subroutine redi_apply_flux_impl
 
+   pure subroutine redi_fast_recon(nx, ny, nz, h_layer, c_in, tl, ti, al, ar, nwork, nzw, nblk, ws)
+      !! Fast path K1: each column's top-down layer tracer `Tlay`, PPM interfaces `Tint` and limited
+      !! edges `aLe/aRe` over the FULL window `1..nz` -- exactly the `redi_tracer_column_l` call of
+      !! `redi_face_flux` (which ran it for both columns of every face visit), done once per column.
+      integer, intent(in) :: nx, ny, nz, nwork, nzw, nblk
+      real(wp), intent(in) :: h_layer(nx, ny, nz), c_in(nx, ny, nz)
+      real(wp), intent(inout) :: tl(nz, nx, ny), ti(nz + 1, nx, ny), al(nz, nx, ny), ar(nz, nx, ny)
+      real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
+      integer :: w, lane, blk, cell, i, j, k
+
+      call redi_ws_check(nz, nwork, nzw, nblk)
+      !$acc data present(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, B_HCL, k, blk) = h_layer(i, j, k)
+               ws(lane, B_TRCL, k, blk) = c_in(i, j, k)
+            end do
+            call redi_tracer_column_l(REDI_LD, 1, nz, ws(lane, B_HCL, 1, blk), ws(lane, B_TRCL, 1, blk), &
+                                      ws(lane, B_TLL, 1, blk), ws(lane, B_TIL, 1, blk), &
+                                      ws(lane, B_ALL, 1, blk), ws(lane, B_ARL, 1, blk), &
+                                      ws(lane, B_HTD, 1, blk), ws(lane, B_CC, 1, blk), ws(lane, B_DIFF, 1, blk))
+            !$acc loop seq
+            do k = 1, nz
+               tl(k, i, j) = ws(lane, B_TLL, k, blk)
+               ti(k, i, j) = ws(lane, B_TIL, k, blk)
+               al(k, i, j) = ws(lane, B_ALL, k, blk)
+               ar(k, i, j) = ws(lane, B_ARL, k, blk)
+            end do
+            ti(nz + 1, i, j) = ws(lane, B_TIL, nz + 1, blk)
+         end do
+      end do
+      !$acc end data
+   end subroutine redi_fast_recon
+
+   pure subroutine redi_fast_face_flux(nx, ny, nz, ns, dt, nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
+                                       khtr_u, khtr_v, dy_cu, dx_cv, idxCu, idyCv, areaT, h_layer, &
+                                       tl, ti, al, ar, uPoL, uPoR, uKoL, uKoR, uhEff, &
+                                       vPoL, vPoR, vKoL, vKoR, vhEff, uKb, uKt, vKb, vKt, use_open, &
+                                       use_cap, cap, n_itt, fu, fv, nwork, nzw, nblk, ws)
+      !! Fast path K2: the sublayer fluxes of every interior, non-wall face, ONCE per face
+      !! (`flx = dT * hEff * coef`, the arithmetic of `redi_face_flux` with the window 1..nz:
+      !! nk = nz, koff = 0), stored per (sublayer, face).  Entries the reference skips (hEff = 0 or
+      !! a filler end) are left untouched; `redi_fast_divergence` re-applies the same tests.
+      !! The face coefficient is symmetric in the two cells, so the value equals the one each of
+      !! the two double-visits computed.
+      !! Closed faces (`use_open`): a face whose open window is empty, or (as `redi_face_flux`) has a
+      !! layer not live on both sides, carries NO flux -- its entries are zeroed so the divergence,
+      !! which re-applies only the hEff/live tests, adds nothing from a previous tracer.  The column
+      !! reconstructions stay whole-column (donor-substituted fillers, MOM6's per-column build), so
+      !! at a cliff face this differs from the reference's per-window rebuild in the last bits.
+      integer, intent(in) :: nx, ny, nz, ns, nghost, nxp, nyp, n_itt, nwork, nzw, nblk
+      real(wp), intent(in) :: dt, cap
+      logical, intent(in) :: wall_w, wall_e, wall_s, wall_n, use_cap
+      real(wp), intent(in) :: khtr_u(nx + 1, ny), khtr_v(nx, ny + 1)
+      real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1), idxCu(nx + 1, ny), idyCv(nx, ny + 1)
+      real(wp), intent(in) :: areaT(nx, ny), h_layer(nx, ny, nz)
+      real(wp), intent(in) :: tl(nz, nx, ny), ti(nz + 1, nx, ny), al(nz, nx, ny), ar(nz, nx, ny)
+      real(wp), intent(in) :: uPoL(nx + 1, ny, ns), uPoR(nx + 1, ny, ns), uhEff(nx + 1, ny, ns - 1)
+      integer, intent(in) :: uKoL(nx + 1, ny, ns), uKoR(nx + 1, ny, ns)
+      real(wp), intent(in) :: vPoL(nx, ny + 1, ns), vPoR(nx, ny + 1, ns), vhEff(nx, ny + 1, ns - 1)
+      integer, intent(in) :: vKoL(nx, ny + 1, ns), vKoR(nx, ny + 1, ns)
+      integer, intent(in) :: uKb(nx + 1, ny), uKt(nx + 1, ny), vKb(nx, ny + 1), vKt(nx, ny + 1)
+      logical, intent(in) :: use_open
+      real(wp), intent(inout) :: fu(ns - 1, nx + 1, ny), fv(ns - 1, nx, ny + 1)
+      real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
+      integer :: w, lane, blk, f, fa, fb, iL, jL, iR, jR, k, ks, nfu, nfv, wuf_w, wuf_e, wvf_s, wvf_n
+      integer :: kb, kt
+      real(wp) :: coef, dtdiff
+      logical :: is_u, skip, shut
+
+      call redi_ws_check(nz, nwork, nzw, nblk)
+      wuf_w = nghost + 1
+      wuf_e = nghost + nxp + 1
+      wvf_s = nghost + 1
+      wvf_n = nghost + nyp + 1
+      nfu = (nx + 1)*ny
+      nfv = nx*(ny + 1)
+      !$acc data present(ws)
+      do concurrent(w=1:nwork) local(lane, blk, f, fa, fb, iL, jL, iR, jR, k, ks, kb, kt, coef, dtdiff, is_u, skip, &
+                                     shut)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do f = w, nfu + nfv, nwork
+            is_u = f <= nfu
+            if (is_u) then
+               fa = mod(f - 1, nx + 1) + 1
+               fb = (f - 1)/(nx + 1) + 1
+               skip = fa < 2 .or. fa > nx .or. (wall_w .and. fa == wuf_w) .or. (wall_e .and. fa == wuf_e)
+               iL = fa - 1; jL = fb; iR = fa; jR = fb
+            else
+               fa = mod(f - nfu - 1, nx) + 1
+               fb = (f - nfu - 1)/nx + 1
+               skip = fb < 2 .or. fb > ny .or. (wall_s .and. fb == wvf_s) .or. (wall_n .and. fb == wvf_n)
+               iL = fa; jL = fb - 1; iR = fa; jR = fb
+            end if
+            if (skip) cycle
+            if (is_u) then
+               kb = uKb(fa, fb); kt = uKt(fa, fb)
+            else
+               kb = vKb(fa, fb); kt = vKt(fa, fb)
+            end if
+            shut = kt < kb
+            if (use_open .and. .not. shut) then
+               !$acc loop seq
+               do k = kb, kt
+                  if (.not. (rdb_vl_is_live(h_layer(iL, jL, k)) .and. rdb_vl_is_live(h_layer(iR, jR, k)))) then
+                     shut = .true.
+                     exit
+                  end if
+               end do
+            end if
+            if (shut) then
+               if (is_u) then
+                  !$acc loop seq
+                  do ks = 1, ns - 1
+                     fu(ks, fa, fb) = 0.0_wp
+                  end do
+               else
+                  !$acc loop seq
+                  do ks = 1, ns - 1
+                     fv(ks, fa, fb) = 0.0_wp
+                  end do
+               end if
+               cycle
+            end if
+            if (is_u) then
+               coef = redi_limit_coef(dt*khtr_u(fa, fb)*dy_cu(fa, fb)*idxCu(fa, fb), use_cap, cap, &
+                                      areaT(iL, jL), areaT(iR, jR), n_itt)
+            else
+               coef = redi_limit_coef(dt*khtr_v(fa, fb)*dx_cv(fa, fb)*idyCv(fa, fb), use_cap, cap, &
+                                      areaT(iL, jL), areaT(iR, jR), n_itt)
+            end if
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, B_TLL, k, blk) = tl(k, iL, jL)
+               ws(lane, B_TIL, k, blk) = ti(k, iL, jL)
+               ws(lane, B_ALL, k, blk) = al(k, iL, jL)
+               ws(lane, B_ARL, k, blk) = ar(k, iL, jL)
+               ws(lane, B_TLR, k, blk) = tl(k, iR, jR)
+               ws(lane, B_TIR, k, blk) = ti(k, iR, jR)
+               ws(lane, B_ALR, k, blk) = al(k, iR, jR)
+               ws(lane, B_ARR, k, blk) = ar(k, iR, jR)
+            end do
+            ws(lane, B_TIL, nz + 1, blk) = ti(nz + 1, iL, jL)
+            ws(lane, B_TIR, nz + 1, blk) = ti(nz + 1, iR, jR)
+            if (is_u) then
+               !$acc loop seq
+               do ks = 1, ns - 1
+                  if (uhEff(fa, fb, ks) /= 0.0_wp) then
+                     if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - uKoL(fa, fb, ks))) .and. &
+                                rdb_vl_is_live(h_layer(iR, jR, nz + 1 - uKoR(fa, fb, ks))))) cycle
+                     dtdiff = redi_sublayer_dT(REDI_LD, nz, uKoL(fa, fb, ks), uKoL(fa, fb, ks + 1), &
+                                               uKoR(fa, fb, ks), uKoR(fa, fb, ks + 1), &
+                                               uPoL(fa, fb, ks), uPoL(fa, fb, ks + 1), &
+                                               uPoR(fa, fb, ks), uPoR(fa, fb, ks + 1), &
+                                               ws(lane, B_TLL, 1, blk), ws(lane, B_TIL, 1, blk), &
+                                               ws(lane, B_ALL, 1, blk), ws(lane, B_ARL, 1, blk), &
+                                               ws(lane, B_TLR, 1, blk), ws(lane, B_TIR, 1, blk), &
+                                               ws(lane, B_ALR, 1, blk), ws(lane, B_ARR, 1, blk))
+                     fu(ks, fa, fb) = dtdiff*uhEff(fa, fb, ks)*coef
+                  end if
+               end do
+            else
+               !$acc loop seq
+               do ks = 1, ns - 1
+                  if (vhEff(fa, fb, ks) /= 0.0_wp) then
+                     if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - vKoL(fa, fb, ks))) .and. &
+                                rdb_vl_is_live(h_layer(iR, jR, nz + 1 - vKoR(fa, fb, ks))))) cycle
+                     dtdiff = redi_sublayer_dT(REDI_LD, nz, vKoL(fa, fb, ks), vKoL(fa, fb, ks + 1), &
+                                               vKoR(fa, fb, ks), vKoR(fa, fb, ks + 1), &
+                                               vPoL(fa, fb, ks), vPoL(fa, fb, ks + 1), &
+                                               vPoR(fa, fb, ks), vPoR(fa, fb, ks + 1), &
+                                               ws(lane, B_TLL, 1, blk), ws(lane, B_TIL, 1, blk), &
+                                               ws(lane, B_ALL, 1, blk), ws(lane, B_ARL, 1, blk), &
+                                               ws(lane, B_TLR, 1, blk), ws(lane, B_TIR, 1, blk), &
+                                               ws(lane, B_ALR, 1, blk), ws(lane, B_ARR, 1, blk))
+                     fv(ks, fa, fb) = dtdiff*vhEff(fa, fb, ks)*coef
+                  end if
+               end do
+            end if
+         end do
+      end do
+      !$acc end data
+   end subroutine redi_fast_face_flux
+
+   pure subroutine redi_fast_divergence(nx, ny, nz, ns, nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
+                                        areaT, h_layer, c, uKoL, uKoR, uhEff, vKoL, vKoR, vhEff, fu, fv, &
+                                        nwork, nzw, nblk, ws)
+      !! Fast path K3: each cell accumulates its four faces' stored fluxes in the reference order
+      !! (W, E, S, N; sublayers ascending; same skip tests, signs and native layers as
+      !! `redi_face_flux` with is_left = F, T, F, T) and applies c += dTr/(areaT*h). Bitwise the
+      !! double-visit kernel: every summand is the same value added in the same order.
+      integer, intent(in) :: nx, ny, nz, ns, nghost, nxp, nyp, nwork, nzw, nblk
+      logical, intent(in) :: wall_w, wall_e, wall_s, wall_n
+      real(wp), intent(in) :: areaT(nx, ny), h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: c(nx, ny, nz)
+      integer, intent(in) :: uKoL(nx + 1, ny, ns), uKoR(nx + 1, ny, ns)
+      real(wp), intent(in) :: uhEff(nx + 1, ny, ns - 1)
+      integer, intent(in) :: vKoL(nx, ny + 1, ns), vKoR(nx, ny + 1, ns)
+      real(wp), intent(in) :: vhEff(nx, ny + 1, ns - 1)
+      real(wp), intent(in) :: fu(ns - 1, nx + 1, ny), fv(ns - 1, nx, ny + 1)
+      real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
+      integer :: w, lane, blk, cell, i, j, k, ks, knat, wuf_w, wuf_e, wvf_s, wvf_n
+      real(wp) :: iaij
+
+      call redi_ws_check(nz, nwork, nzw, nblk)
+      wuf_w = nghost + 1
+      wuf_e = nghost + nxp + 1
+      wvf_s = nghost + 1
+      wvf_n = nghost + nyp + 1
+      !$acc data present(ws)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, ks, knat, iaij)
+         lane = mod(w - 1, WS_LANES) + 1
+         blk = (w - 1)/WS_LANES + 1
+         !$acc loop seq
+         do cell = w, nx*ny, nwork
+            i = mod(cell - 1, nx) + 1
+            j = (cell - 1)/nx + 1
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, B_DTR, k, blk) = 0.0_wp
+            end do
+            ! WEST u-face (face i): this cell is the RIGHT column (is_left = F: -flx at KoR).
+            if (i >= 2 .and. .not. ((wall_w .and. i == wuf_w) .or. (wall_e .and. i == wuf_e))) then
+               !$acc loop seq
+               do ks = 1, ns - 1
+                  if (uhEff(i, j, ks) /= 0.0_wp) then
+                     if (.not. (rdb_vl_is_live(h_layer(i - 1, j, nz + 1 - uKoL(i, j, ks))) .and. &
+                                rdb_vl_is_live(h_layer(i, j, nz + 1 - uKoR(i, j, ks))))) cycle
+                     knat = nz + 1 - uKoR(i, j, ks)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fu(ks, i, j)
+                  end if
+               end do
+            end if
+            ! EAST u-face (face i+1): this cell is the LEFT column (is_left = T: +flx at KoL).
+            if (i <= nx - 1 .and. .not. ((wall_w .and. i + 1 == wuf_w) .or. (wall_e .and. i + 1 == wuf_e))) then
+               !$acc loop seq
+               do ks = 1, ns - 1
+                  if (uhEff(i + 1, j, ks) /= 0.0_wp) then
+                     if (.not. (rdb_vl_is_live(h_layer(i, j, nz + 1 - uKoL(i + 1, j, ks))) .and. &
+                                rdb_vl_is_live(h_layer(i + 1, j, nz + 1 - uKoR(i + 1, j, ks))))) cycle
+                     knat = nz + 1 - uKoL(i + 1, j, ks)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fu(ks, i + 1, j)
+                  end if
+               end do
+            end if
+            ! SOUTH v-face (face j): this cell is the RIGHT (north) column.
+            if (j >= 2 .and. .not. ((wall_s .and. j == wvf_s) .or. (wall_n .and. j == wvf_n))) then
+               !$acc loop seq
+               do ks = 1, ns - 1
+                  if (vhEff(i, j, ks) /= 0.0_wp) then
+                     if (.not. (rdb_vl_is_live(h_layer(i, j - 1, nz + 1 - vKoL(i, j, ks))) .and. &
+                                rdb_vl_is_live(h_layer(i, j, nz + 1 - vKoR(i, j, ks))))) cycle
+                     knat = nz + 1 - vKoR(i, j, ks)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fv(ks, i, j)
+                  end if
+               end do
+            end if
+            ! NORTH v-face (face j+1): this cell is the LEFT (south) column.
+            if (j <= ny - 1 .and. .not. ((wall_s .and. j + 1 == wvf_s) .or. (wall_n .and. j + 1 == wvf_n))) then
+               !$acc loop seq
+               do ks = 1, ns - 1
+                  if (vhEff(i, j + 1, ks) /= 0.0_wp) then
+                     if (.not. (rdb_vl_is_live(h_layer(i, j, nz + 1 - vKoL(i, j + 1, ks))) .and. &
+                                rdb_vl_is_live(h_layer(i, j + 1, nz + 1 - vKoR(i, j + 1, ks))))) cycle
+                     knat = nz + 1 - vKoL(i, j + 1, ks)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fv(ks, i, j + 1)
+                  end if
+               end do
+            end if
+            iaij = 1.0_wp/areaT(i, j)
+            !$acc loop seq
+            do k = 1, nz
+               if (h_layer(i, j, k) > H_VANISHED) then
+                  c(i, j, k) = c(i, j, k) + ws(lane, B_DTR, k, blk)*iaij/h_layer(i, j, k)
+               end if
+            end do
+         end do
+      end do
+      !$acc end data
+   end subroutine redi_fast_divergence
+
    pure function ocean_redi_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the Redi slot
       !! (0 when unallocated). One arr_bytes term per array — add a
@@ -1924,7 +2265,9 @@ contains
                + arr_bytes(this%vKt) &
                + arr_bytes(this%khtr_u) &
                + arr_bytes(this%khtr_v) &
-               + arr_bytes(this%tr_snap)
+               + arr_bytes(this%tr_snap) &
+               + arr_bytes(this%rc_tl) + arr_bytes(this%rc_ti) + arr_bytes(this%rc_al) &
+               + arr_bytes(this%rc_ar) + arr_bytes(this%flx_u) + arr_bytes(this%flx_v)
    end function ocean_redi_bytes
 
 #include "rdb_vanished_layer.inc"

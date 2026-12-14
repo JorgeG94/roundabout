@@ -169,6 +169,7 @@ module rdb_config
    integer, parameter :: MAX_OCEAN_LAYER_RHO_INIT = 64
       !! Maximum number of per-layer density init entries.
    integer, parameter :: MAX_Z_FIXED_DZ = 128
+   integer, parameter :: MAX_X_WIDTHS = 1024
       !! Maximum number of `[vcoord] z_fixed_dz` entries (nominal
       !! `z_fixed` layer thicknesses).
    integer, parameter :: MAX_SW_BANDS = 6
@@ -1003,6 +1004,13 @@ module rdb_config
          !! Exponential growth rate of the surface value (1/s).  0 (default)
          !! ⇒ young_val is constant ⇒ no exp() ⇒ bit-identical.  MOM6
          !! CS%growth_rate (which is per-year; 1/30 yr^-1 = 1.057e-9 s^-1).
+      integer :: n_load_tracers = 0
+         !! BENCHMARK knob: register this many passive "load" tracers (`load_001` ...), seeded as
+         !! copies of salinity, with no surface flux and no diagnostic output. They ride every
+         !! registry-driven operator (advection, remap, vertical/horizontal/Redi diffusion, halo,
+         !! fold, restart), so a physics-only run carries the transport cost of a tracer-heavy
+         !! configuration (e.g. ACCESS-OM3 + WOMBAT-lite: 13 BGC tracers + ideal age).
+         !! Default 0 => no tracer registered => bit-identical.
       logical :: enable_pseudo_salt = .false.
          !! When `.true.`, register the pseudo-salt verification tracer
          !! (diagnostic; seeded to S, given salinity's boundary fluxes;
@@ -4457,6 +4465,9 @@ module rdb_config
          !! Number of MPI processes in x-direction
       integer :: py = 1
          !! Number of MPI processes in y-direction
+      real(wp) :: x_widths(MAX_X_WIDTHS) = -1.0_wp
+         !! Optional explicit tile-column widths (cells, one per x process, summing to nx);
+         !! unset (-1) => the even split.  Balances strips whose columns cost unequal work.
 
       ! Non-hydrostatic pressure correction
       integer :: nz_layers = 2

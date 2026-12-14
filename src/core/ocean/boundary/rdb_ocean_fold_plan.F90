@@ -50,6 +50,7 @@ module rdb_ocean_fold_plan
    !! for a scalar, `FOLD_ROW_EAST` is the authoritative half and is never
    !! written.  The v class uses the T-family columns, the corner class the
    !! U-family columns, so each family carries exactly one class.
+   use rdb_decomp_split, only: decomp_split_extent, decomp_split_owner
    implicit none
    private
 
@@ -147,9 +148,8 @@ contains
 
    pure subroutine fold_tile_extent(ni, px, rx, a, w)
       !! First global cell `a` and width `w` of tile `rx` — the
-      !! `decomp_init` split (remainder to the WEST tiles), restated here so
-      !! the plan stays pure and dependency-free (cross-checked against
-      !! `decomp_init` by the unit test).
+      !! `decomp_init` split -- the SAME table (`rdb_decomp_split`), so a custom
+      !! `[mpi] x_widths` split routes the fold to the right owners.
       integer, intent(in) :: ni
          !! Global physical width of the fold row (cells).
       integer, intent(in) :: px
@@ -161,17 +161,7 @@ contains
       integer, intent(out) :: w
          !! Tile width (cells).
 
-      integer :: base, rem
-
-      base = ni/px
-      rem = mod(ni, px)
-      if (rx < rem) then
-         w = base + 1
-         a = rx*(base + 1) + 1
-      else
-         w = base
-         a = rem*(base + 1) + (rx - rem)*base + 1
-      end if
+      call decomp_split_extent(ni, px, rx, a, w)
    end subroutine fold_tile_extent
 
    pure function fold_tile_owner(ni, px, c) result(rx)
@@ -186,15 +176,7 @@ contains
       integer :: rx
          !! Owning tile x-coordinate (0-based).
 
-      integer :: base, rem
-
-      base = ni/px
-      rem = mod(ni, px)
-      if (c <= rem*(base + 1)) then
-         rx = (c - 1)/(base + 1)
-      else
-         rx = rem + (c - 1 - rem*(base + 1))/base
-      end if
+      rx = decomp_split_owner(ni, px, c)
    end function fold_tile_owner
 
    pure integer function fold_stagger_family(stagger) result(fam)

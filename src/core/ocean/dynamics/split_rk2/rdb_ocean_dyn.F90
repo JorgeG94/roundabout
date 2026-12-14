@@ -22,6 +22,7 @@ module rdb_ocean_dyn
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_centre_3d_state, &
                                    ocean_fold_wrap_time_means, ocean_fold_wrap_visc_rem
    use rdb_ocean_halo_state, only: ocean_halo_exchange_ml_state
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
    use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
                              ocean_halo_bt_group_2d, ocean_halo_packed_wide, ocean_halo_centre, &
                              ocean_halo_face_x, ocean_halo_face_y
@@ -4310,7 +4311,8 @@ contains
          call compute_w_from_continuity(grid, va, ms)
          call tracer_advect_vertical(grid, va, ms, dt)
       end if
-      call ocean_halo_exchange_ml_state(ms)
+      ! Windowed tracers (ACCUMULATE) held c through the GM pass: only h/u/v moved.
+      call ocean_halo_exchange_ml_state(ms, tracers=(tr_mode /= TR_MODE_ACCUMULATE .or. is_eulerian))
       if (present(bc)) then
          call ocean_periodic_wrap_state(grid, bc, ms, skip_x=ocean_halo_is_decomposed_x(), &
                                         skip_y=ocean_halo_is_decomposed_y())
@@ -5833,10 +5835,8 @@ contains
 
       if (.not. allocated(ms%tracers)) return
       call profiler_start("ocean_comms_ml")
-      do it = 1, size(ms%tracers)
-         if (.not. allocated(ms%tracers(it)%c)) cycle
-         call ocean_halo_centre(ms%tracers(it)%c, ms%nz_ml)
-      end do
+      ! every tracer in one batched exchange (bitwise the per-tracer loop)
+      call ocean_halo_exchange_centre_tracers(ms, ms%nz_ml, include_h=.false.)
       call profiler_stop("ocean_comms_ml")
       if (present(bc)) then
          if (bc%north_fold) call ocean_fold_wrap_centre_3d_state(grid, bc, ms)

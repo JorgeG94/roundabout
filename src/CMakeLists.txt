@@ -20,6 +20,7 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_nml_schema.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_array_utils.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/ALE/rdb_vcoord.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_decomp_split.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_decomp.F90
     # TOML front end on the strict schema (toml-f); used by rdb_config_read.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/config/rdb_toml_read.F90
@@ -302,6 +303,7 @@ set(COMM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/comm/rdb_ocean_halo_counters.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/comm/rdb_grid_reduce.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/comm/rdb_ocean_halo.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/comm/rdb_ocean_halo_tracers.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/comm/rdb_ocean_fold_exchange.F90)
 
 if(RDB_ENABLE_MPI)
@@ -328,6 +330,7 @@ set(KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_recon_weno.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_ideal_age.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_pseudo_salt.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_load_tracers.F90
     # Column remap kernel + the ocean-side orchestrator that wires it across the
     # tracer registry — both live under ALE/ since they're vcoord machinery, not
     # split-RK2-specific.
