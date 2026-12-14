@@ -362,10 +362,12 @@ contains
       !! Real elements of the buffers a pooled workspace takes from the field pool per call.
       class(remap_flux_workspace_t), intent(in) :: this
       integer(int64) :: n
-      integer(int64) :: nx8, ny8
-      nx8 = int(this%nx, int64)
-      ny8 = int(this%ny, int64)
-      n = (int(this%nbatch, int64)*nx8*ny8) + (int(this%nbatch, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8)
+      integer(int64) :: nb8, nt8, plane8
+      nb8 = int(this%nbatch, int64)
+      nt8 = int(this%ntrace, int64)
+      plane8 = int(this%nx, int64)*int(this%ny, int64)
+      ! 2 per-batch planes + 2 per-batch, per-tracer planes
+      n = 2_int64*nb8*plane8 + 2_int64*nb8*nt8*plane8
    end function flux_ws_pool_elems
 
    subroutine flux_ws_pool_bind(this, o)
