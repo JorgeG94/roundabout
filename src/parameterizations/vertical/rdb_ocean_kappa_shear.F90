@@ -647,7 +647,7 @@ contains
                                              ms%tracers(ms%idx_temperature)%c, &
                                              ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
                call kappa_shear_record_kernel(this, ms%nz_ml, this%ks_nrec, this%ks_rin, this%ks_rout, dt, &
-                                              nzw, nblk, col_pool, col_ipool)
+                                              nzw, nblk, col_pool, col_ipool, col_ipool(ks_ws_int(this)))
             end if
          end if
          call kappa_shear_column_kernel(grid, this, ms, &
@@ -716,7 +716,7 @@ contains
       end do
    end subroutine kappa_shear_pack_records
 
-   pure subroutine kappa_shear_record_kernel(this, nz, nrec, rin, rout, dt, nzw, nblk, ws, iws)
+   pure subroutine kappa_shear_record_kernel(this, nz, nrec, rin, rout, dt, nzw, nblk, ws, iws, ctr)
       !! Solve packed column records with the SAME column core as the local kernel
       !! (`rdb_ocean_kappa_shear_column_core.inc`), on whichever rank holds them.
       type(ocean_kappa_shear_t), intent(in) :: this
@@ -727,18 +727,34 @@ contains
       integer, intent(in) :: nzw, nblk
       real(wp), intent(inout) :: ws(KS_WL, KS_NSLOT, nzw, nblk)
       integer, intent(inout) :: iws(KS_WL, nzw, nblk)
-      integer :: w, lane, blk, r, k, nzc, nwork
+      integer, intent(inout) :: ctr(1)
+         !! The column kernel's shared work counter (the two launches run back to back).
+      integer :: w, lane, blk, r, k, nzc, nwork, itc
       real(wp) :: f2_val
       logical :: merge_on, do_merge
       merge_on = this%massless_merge
       nwork = this%nwork
       if (nz + 1 > nzw) error stop "kappa_shear_record_kernel: workspace has fewer layers than nz"
-      !$acc data present(ws, iws)
-      do concurrent(w=1:nwork) local(lane, blk, r, k, nzc, f2_val, do_merge)
+      !$acc data present(ws, iws, ctr)
+      ! Same scheduling as `kappa_shear_column_kernel` (see the shape note there): on the
+      ! nvfortran GPU build a worker takes its next record from `ctr`, else `w, w + nwork, ...`.
+      do concurrent(w=1:1)
+         ctr(w) = 0
+      end do
+      do concurrent(w=1:nwork) local(lane, blk, r, k, nzc, f2_val, do_merge, itc)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
-         do r = w, nrec, nwork
+         do itc = 1, nrec
+#ifdef __NVCOMPILER_OPENACC_GPU
+            !$acc atomic capture
+            ctr(1) = ctr(1) + 1
+            r = ctr(1)
+            !$acc end atomic
+#else
+            r = w + (itc - 1)*nwork
+#endif
+            if (r > nrec) exit
             !$acc loop seq
             do k = 1, nz
                ws(lane, S_H_SD, k, blk) = rin(k, r)
