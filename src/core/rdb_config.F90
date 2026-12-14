@@ -2449,6 +2449,10 @@ module rdb_config
          !! Inner Picard iteration cap (JHL08).
       integer :: max_substep_it = 13
          !! Outer adaptive-substep iteration cap (JHL08).
+      integer :: steal_selftest_rows = 0
+         !! DEV (work-stealing step 1): round-trip the first N owned rows of every rank through the
+         !! packed-record path (pack -> record solve -> unpack) on the SAME rank.  Must be bitwise
+         !! the plain column kernel.  0 = off.
       real(wp) :: src_max_chg = 10.0_wp
          !! Adaptive-dt source-change tolerance band (JHL08).
       real(wp) :: prandtl_turb = 1.0_wp
