@@ -258,6 +258,7 @@ contains
          !! Keep `str_xy`, `ah_t`, `ah4_t`, `ah4_q` in the slot (readable after a compute; unit
          !! tests) instead of the shared field pool.  Default `.false.`.
       integer :: nx, ny, nz
+      logical :: keep
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -270,9 +271,12 @@ contains
       ! The stress/Laplacian scratch and the viscosity coefficients are call scratch in the
       ! shared field pool; `keep_coefs` (tests that read the coefficients back) keeps
       ! `str_xy`, `ah_t`, `ah4_t`, `ah4_q` in the slot instead.
-      this%keep_coefs = .false.
-      if (present(keep_coefs)) this%keep_coefs = keep_coefs
-      if (this%keep_coefs) then
+      ! Decide on a local and branch on it: ifx 2025.0 (-O2, -qopenmp) drops the whole block
+      ! below when the branch reads the just-assigned component `this%keep_coefs`.
+      keep = .false.
+      if (present(keep_coefs)) keep = keep_coefs
+      this%keep_coefs = keep
+      if (keep) then
          call this%str_xy%init(nx + 1, ny + 1, nz, "ocean_hvisc_str_xy")
          call this%ah_t%init(nx, ny, nz, "ocean_hvisc_ah_t")
          call this%ah4_t%init(nx, ny, nz, "ocean_hvisc_ah4_t")
