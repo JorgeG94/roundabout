@@ -88,17 +88,18 @@ contains
 
    contains
 
-      logical function tr_in(itr)
+      function tr_in(itr) result(ok)
          integer, intent(in) :: itr
-         tr_in = allocated(ms%tracers(itr)%c)
-         if (tr_in .and. adv_only) tr_in = ms%tracers(itr)%do_horizontal_advection
+         logical :: ok
+         ok = allocated(ms%tracers(itr)%c)
+         if (ok .and. adv_only) ok = ms%tracers(itr)%do_horizontal_advection
       end function tr_in
    end subroutine ocean_halo_exchange_centre_tracers
 
    subroutine ocean_halo_exchange_centre_batch(trb, nz, nb, only_pass)
       !! The batched centre exchange over the `nb` slots of a packed tracer array (the windowed
       !! drain's work array): one message per neighbour per pass for all of them.
-      real(wp), intent(inout) :: trb(:, :, :, :)  ! assumed-shape-ok: host shim; slots passed as elements
+      real(wp), intent(inout), contiguous :: trb(:, :, :, :)  ! assumed-shape-ok: host shim; contiguous slots, no temporary
       integer, intent(in) :: nz, nb
       integer, intent(in), optional :: only_pass
          !! 1 = x exchange only, 2 = y only; default both.
@@ -113,11 +114,11 @@ contains
       call ocean_halo_centre_group_begin(nz, nb)
       do pass = p0, p1
          do t = 1, nb
-            call ocean_halo_centre_group_pack(trb(1, 1, 1, t), t, pass)
+            call ocean_halo_centre_group_pack(trb(:, :, :, t), t, pass)
          end do
          call ocean_halo_centre_group_exchange(pass)
          do t = 1, nb
-            call ocean_halo_centre_group_unpack(trb(1, 1, 1, t), t, pass)
+            call ocean_halo_centre_group_unpack(trb(:, :, :, t), t, pass)
          end do
       end do
       call ocean_halo_centre_group_end()
