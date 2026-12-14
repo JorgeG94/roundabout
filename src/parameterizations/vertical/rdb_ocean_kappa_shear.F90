@@ -1,4 +1,11 @@
 !! Shear-driven interior turbulence (kappa-shear) for the ocean core.
+#ifdef RDB_DOUBLE_PRECISION
+#define KS_ISEND_N comm_isend_real_dp_array_n
+#define KS_IRECV_N comm_irecv_real_dp_array_n
+#else
+#define KS_ISEND_N comm_isend_real_sp_array_n
+#define KS_IRECV_N comm_irecv_real_sp_array_n
+#endif
 module rdb_ocean_kappa_shear
    !! Prognostic interior shear-mixing closure: shear-driven turbulence is modelled as a
    !! diffusivity field kappa(z) and a TKE field Q(z) at layer interfaces, coupled through two
@@ -76,7 +83,8 @@ module rdb_ocean_kappa_shear
    use rdb_mem_report, only: arr_bytes
    use rdb_halo, only: halo_allreduce_sum_vec
    use pic_logger, only: logger => global_logger
-   use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size
+   use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
+   use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, KS_ISEND_N, KS_IRECV_N
    implicit none
    private
 
@@ -199,6 +207,9 @@ module rdb_ocean_kappa_shear
    ! `H_VANISHED` (rdb_constants).  When `massless_merge` is on, the `max(h, H_VANISHED)` clamp
    ! is REPLACED by the merge (rdb_massless); when off, the clamp path is used.
 
+   integer, parameter :: KS_TAG_REC = 7301, KS_TAG_RES = 7302
+      !! MPI tags of the work-stealing record / result messages.
+
    type :: ocean_kappa_shear_t
       logical :: is_init = .false.
          !! True between `init` and `destroy`.
@@ -247,7 +258,18 @@ module rdb_ocean_kappa_shear
       ! ---- Work stealing (step 1: same-rank packed-record round trip) ----
       integer :: steal_selftest_rows = 0
       logical :: steal_plan_log = .false.
-         !! DEV: compute + log the cross-rank steal plan each call (`ks_steal_plan_log`).
+         !! DEV: compute + log the cross-rank steal plan each call (`ks_steal_plan`).
+      logical :: steal = .false.
+         !! Cross-rank work stealing on (latched before `init`: it sizes the record buffers).
+      integer :: ks_nsolve = 0
+         !! Records the column kernel solves this call (steal: the imports).
+      logical :: ks_export_any = .false.
+      integer :: ks_ntr = 0
+         !! This rank's planned transfers as a DONOR (for the next call).
+      integer, allocatable :: ks_tr_to(:), ks_tr_jlo(:), ks_tr_jhi(:), ks_seg0(:), ks_segn(:)
+         !! Per donor transfer: receiver (1-based rank), row range, record segment.  Host, (np).
+      integer, allocatable :: ks_imp_n(:), ks_imp_0(:)
+         !! Per donor rank: records imported and their segment offset.  Host, (np).
       real(wp), allocatable :: ks_rowc(:)
          !! Per-row sum of `ks_cost` over the owned columns (the plan's input).  Always (ny).
          !! Latched from `[ocean.kappa_shear] steal_selftest_rows` BEFORE `init` (it sizes the
@@ -264,9 +286,10 @@ module rdb_ocean_kappa_shear
          !! Always allocated (nx,ny): the column kernel indexes it on every build.
       integer, allocatable :: ks_ri(:), ks_rj(:)
          !! Record -> (i, j) of its column.
-      real(wp), allocatable :: ks_rin(:, :)
-         !! Packed inputs, (5*nz+1, ncap): surface-down h, u, v, T, S (nz each), then f^2.
-      real(wp), allocatable :: ks_rout(:, :)
+      real(wp), allocatable :: ks_rin(:)
+         !! Packed inputs, (5*nz+1)*ncap: surface-down h, u, v, T, S (nz each), then f^2, per
+         !! record (1-D so a segment is one contiguous MPI buffer; kernels see a 2-D view).
+      real(wp), allocatable :: ks_rout(:)
          !! Packed outputs, (2*(nz+1)+1, ncap): surface-down kappa_avg, tke_avg, then the cost.
          !! When on, a column carrying vanished (< H_VANISHED) layers is merged onto its massive
          !! sub-grid (rdb_massless), solved on `nzc <= nz` layers, and the kappa/TKE interface
@@ -387,10 +410,17 @@ contains
       allocate (this%ks_rowc(ny), source=0.0_wp)
       this%ks_ncap = 0
       if (this%steal_selftest_rows > 0) this%ks_ncap = nx*this%steal_selftest_rows
+      if (this%steal) this%ks_ncap = nx*ny
+      block
+         integer :: npr
+         npr = max(comm_env_compute_size(), 1)
+         allocate (this%ks_tr_to(npr), this%ks_tr_jlo(npr), this%ks_tr_jhi(npr), this%ks_seg0(npr), &
+                   this%ks_segn(npr), this%ks_imp_n(npr), this%ks_imp_0(npr), source=0)
+      end block
       ! Stealing off => one-column placeholders: the column kernel takes the record arrays as
       ! explicit-shape dummies on every call (and NVHPC present-checks what a kernel indexes).
       allocate (this%ks_ri(max(this%ks_ncap, 1)), this%ks_rj(max(this%ks_ncap, 1)), source=0)
-      allocate (this%ks_rin(5*nz + 1, max(this%ks_ncap, 1)), this%ks_rout(2*(nz + 1) + 1, max(this%ks_ncap, 1)), &
+      allocate (this%ks_rin((5*nz + 1)*max(this%ks_ncap, 1)), this%ks_rout((2*(nz + 1) + 1)*max(this%ks_ncap, 1)), &
                 source=0.0_wp)
       this%ks_nrec = -1
 
@@ -443,6 +473,9 @@ contains
       if (allocated(this%ks_export)) deallocate (this%ks_export)
       if (allocated(this%ks_cost)) deallocate (this%ks_cost)
       if (allocated(this%ks_rowc)) deallocate (this%ks_rowc)
+      if (allocated(this%ks_tr_to)) deallocate (this%ks_tr_to, this%ks_tr_jlo, this%ks_tr_jhi, this%ks_seg0, &
+                                                this%ks_segn, this%ks_imp_n, this%ks_imp_0)
+      this%ks_ntr = 0
       if (allocated(this%ks_ri)) deallocate (this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
       this%ks_ncap = 0
       this%ks_nrec = -1
@@ -653,7 +686,8 @@ contains
                                          wet_t, this%kd_corner, &
                                          this%kd_int, this%tke_int)
       else
-         if (this%ks_ncap > 0) then
+         if (this%steal) call ks_steal_prepare(this, grid, ms)
+         if (this%ks_ncap > 0 .and. .not. this%steal) then
             if (this%ks_nrec < 0) call ks_build_selftest_list(this, grid, ms)
             if (this%ks_nrec > 0) then
                call kappa_shear_pack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
@@ -668,13 +702,19 @@ contains
                                         ms%tracers(ms%idx_salinity)%c, dt, &
                                         nzw, nblk, &
                                         col_pool, col_ipool, col_ipool(ks_ws_int(this)), &
-                                        max(this%ks_nrec, 0), size(this%ks_rin, 2), this%ks_rin, this%ks_rout)
-         if (this%ks_nrec > 0) then
+                                        merge(this%ks_nsolve, max(this%ks_nrec, 0), this%steal), &
+                                        max(this%ks_ncap, 1), this%ks_rin, this%ks_rout)
+         if (this%ks_nrec > 0 .and. .not. this%steal) then
             call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
                                             this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int, &
                                             this%ks_cost)
          end if
-         if (this%steal_plan_log) call ks_steal_plan_log(this, grid)
+         if (this%steal) then
+            call ks_steal_finish(this, grid, ms)
+            call ks_steal_plan(this, grid, this%steal_plan_log)
+         else if (this%steal_plan_log) then
+            call ks_steal_plan(this, grid, .true.)
+         end if
       end if
    end subroutine kappa_shear_compute
 
@@ -736,12 +776,14 @@ contains
       end do
    end subroutine ks_greedy_plan
 
-   subroutine ks_steal_plan_log(this, grid)
-      !! DEV (work-stealing step 3b-2): compute this call's steal plan from last call's costs and
-      !! log it on rank 0 -- loads, transfers (rows and cost per donor -> receiver), predicted
-      !! max/mean.  Nothing moves yet.
+   subroutine ks_steal_plan(this, grid, do_log)
+      !! The steal plan for the NEXT call, from this call's per-column costs: loads, the greedy
+      !! donor -> receiver transfers, and this rank's donor rows (`ks_tr_*`).  Optionally logged
+      !! on rank 0 (rows and cost per transfer, predicted max/mean).
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
+      logical, intent(in) :: do_log
+         !! Log the plan on rank 0.
       integer :: np, me, ntr, t, nyp, ng, jrow, nrows
       real(wp), allocatable :: loc(:), loads(:), mv_loc(:), mv_cost(:), mv_rows_loc(:), mv_rows(:)
       integer, allocatable :: tr_from(:), tr_to(:)
@@ -763,6 +805,7 @@ contains
       ! within the transfer's amount.
       allocate (mv_loc(np*np), mv_cost(np*np), mv_rows_loc(np*np), mv_rows(np*np), source=0.0_wp)
       jrow = ng + nyp
+      this%ks_ntr = 0
       do t = 1, ntr
          if (tr_from(t) /= me) cycle
          got = 0.0_wp
@@ -775,10 +818,16 @@ contains
          end do
          mv_loc((tr_from(t) - 1)*np + tr_to(t)) = got
          mv_rows_loc((tr_from(t) - 1)*np + tr_to(t)) = real(nrows, wp)
+         if (nrows > 0 .and. this%ks_ntr < size(this%ks_tr_to)) then
+            this%ks_ntr = this%ks_ntr + 1
+            this%ks_tr_to(this%ks_ntr) = tr_to(t)
+            this%ks_tr_jlo(this%ks_ntr) = jrow + 1
+            this%ks_tr_jhi(this%ks_ntr) = jrow + nrows
+         end if
       end do
       call halo_allreduce_sum_vec(mv_loc, mv_cost, np*np)
       call halo_allreduce_sum_vec(mv_rows_loc, mv_rows, np*np)
-      if (me == 1) then
+      if (me == 1 .and. do_log) then
          mean = sum(loads)/real(np, wp)
          write (line, '("kshear steal plan: loads min/mean/max = ",es10.3,1x,es10.3,1x,es10.3, &
                &"  (max/mean ",f5.2,"),  ",i0," transfers")') minval(loads), mean, maxval(loads), &
@@ -797,7 +846,136 @@ contains
          write (line, '("  predicted max/mean after stealing: ",f5.2)') newmax/max(mean, tiny(mean))
          call logger%info(trim(line))
       end if
-   end subroutine ks_steal_plan_log
+   end subroutine ks_steal_plan
+
+   subroutine ks_steal_send_recv(buf, a, n, peer, tag, is_send, req)
+      !! One CUDA-aware point-to-point on a segment `buf(a:a+n-1)` of a device-resident record
+      !! buffer (pic_mpi_lib, like the halo exchanges).
+      real(wp), intent(inout) :: buf(:)
+      integer, intent(in) :: a, n, peer, tag
+      logical, intent(in) :: is_send
+      type(request_t), intent(out) :: req
+      type(comm_t) :: comm
+      comm = comm_env_compute_comm()
+      !$acc host_data use_device(buf)
+      if (is_send) then
+         call KS_ISEND_N(comm, buf(a:a + n - 1), n, peer, tag, req)
+      else
+         call KS_IRECV_N(comm, buf(a:a + n - 1), n, peer, tag, req)
+      end if
+      !$acc end host_data
+   end subroutine ks_steal_send_recv
+
+   subroutine ks_steal_prepare(this, grid, ms)
+      !! Work stealing, before the column kernel: carry out the plan made at the end of the
+      !! previous call.  Donors list + pack the wet columns of their planned rows and send one
+      !! segment per receiver; a P x P allreduce of record counts tells every receiver what comes
+      !! from whom; receivers post the receives and wait, then solve the imports in the one launch.
+      type(ocean_kappa_shear_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(in) :: ms
+      integer :: np, me, t, i, j, n, nin, d, off, nreq, ng
+      real(wp), allocatable :: cl(:), cnt(:)
+      type(request_t), allocatable :: reqs(:)
+      type(MPI_Status), allocatable :: stats(:)
+      np = comm_env_compute_size()
+      me = comm_env_compute_rank() + 1
+      ng = grid%nghost
+      nin = 5*ms%nz_ml + 1
+      this%ks_nrec = 0
+      this%ks_nsolve = 0
+      if (this%ks_export_any) then
+         this%ks_export = 0
+         !$acc update device(this%ks_export)
+         this%ks_export_any = .false.
+      end if
+      allocate (cl(np*np), cnt(np*np), source=0.0_wp)
+      ! Donor: the wet columns of the planned rows, grouped by receiver in plan order.
+      n = 0
+      do t = 1, this%ks_ntr
+         this%ks_seg0(t) = n
+         do j = this%ks_tr_jlo(t), this%ks_tr_jhi(t)
+            do i = ng + 1, ng + grid%nx_phys
+               if (ms%wet_mask(i, j) > 0.0_wp .and. n < this%ks_ncap) then
+                  n = n + 1
+                  this%ks_ri(n) = i
+                  this%ks_rj(n) = j
+                  this%ks_export(i, j) = 1
+               end if
+            end do
+         end do
+         this%ks_segn(t) = n - this%ks_seg0(t)
+         cl((me - 1)*np + this%ks_tr_to(t)) = real(this%ks_segn(t), wp)
+      end do
+      this%ks_nrec = n
+      call halo_allreduce_sum_vec(cl, cnt, np*np)
+      if (sum(cnt) <= 0.0_wp) return
+      allocate (reqs(2*np), stats(2*np))
+      nreq = 0
+      if (n > 0) then
+         this%ks_export_any = .true.
+         !$acc update device(this%ks_ri(1:n), this%ks_rj(1:n), this%ks_export)
+         call kappa_shear_pack_records(grid%nx_total, grid%ny_total, ms%nz_ml, n, &
+                                       this%ks_ri, this%ks_rj, this%massless_merge, ms%h_layer, &
+                                       ms%u_face_x_layer, ms%v_face_y_layer, &
+                                       ms%tracers(ms%idx_temperature)%c, &
+                                       ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
+         do t = 1, this%ks_ntr
+            if (this%ks_segn(t) <= 0) cycle
+            nreq = nreq + 1
+            call ks_steal_send_recv(this%ks_rin, this%ks_seg0(t)*nin + 1, this%ks_segn(t)*nin, &
+                                    this%ks_tr_to(t) - 1, KS_TAG_REC, .true., reqs(nreq))
+         end do
+      end if
+      ! Receiver: imports from every donor, in donor rank order.
+      off = 0
+      do d = 1, np
+         n = nint(cnt((d - 1)*np + me))
+         this%ks_imp_n(d) = n
+         this%ks_imp_0(d) = off
+         if (n <= 0) cycle
+         if (off + n > this%ks_ncap) error stop "kappa-shear steal: import capacity exceeded"
+         nreq = nreq + 1
+         call ks_steal_send_recv(this%ks_rin, off*nin + 1, n*nin, d - 1, KS_TAG_REC, .false., reqs(nreq))
+         off = off + n
+      end do
+      this%ks_nsolve = off
+      if (nreq > 0) call waitall(reqs(1:nreq), stats(1:nreq))
+   end subroutine ks_steal_prepare
+
+   subroutine ks_steal_finish(this, grid, ms)
+      !! Work stealing, after the column kernel: receivers return the solved records to their
+      !! donors; donors receive them and scatter like local columns.
+      type(ocean_kappa_shear_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(in) :: ms
+      integer :: np, d, t, nout, nreq
+      type(request_t), allocatable :: reqs(:)
+      type(MPI_Status), allocatable :: stats(:)
+      np = comm_env_compute_size()
+      nout = 2*(ms%nz_ml + 1) + 1
+      allocate (reqs(2*np), stats(2*np))
+      nreq = 0
+      do d = 1, np
+         if (this%ks_imp_n(d) <= 0) cycle
+         nreq = nreq + 1
+         call ks_steal_send_recv(this%ks_rout, this%ks_imp_0(d)*nout + 1, this%ks_imp_n(d)*nout, &
+                                 d - 1, KS_TAG_RES, .true., reqs(nreq))
+      end do
+      do t = 1, this%ks_ntr
+         if (this%ks_segn(t) <= 0) cycle
+         nreq = nreq + 1
+         call ks_steal_send_recv(this%ks_rout, this%ks_seg0(t)*nout + 1, this%ks_segn(t)*nout, &
+                                 this%ks_tr_to(t) - 1, KS_TAG_RES, .false., reqs(nreq))
+      end do
+      if (nreq > 0) call waitall(reqs(1:nreq), stats(1:nreq))
+      if (this%ks_nrec > 0) then
+         call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
+                                         this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int, &
+                                         this%ks_cost)
+      end if
+      this%ks_imp_n = 0
+   end subroutine ks_steal_finish
 
    subroutine ks_build_selftest_list(this, grid, ms)
       !! Work-stealing step 1 (DEV): the record list is the wet columns of the first
@@ -2459,7 +2637,7 @@ contains
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
                + arr_bytes(this%kd_corner) &
-               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_rowc) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
+               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_rowc) + 7*arr_bytes(this%ks_tr_to) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
                + arr_bytes(this%ks_rin) + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
 

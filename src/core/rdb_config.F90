@@ -2449,6 +2449,10 @@ module rdb_config
          !! Inner Picard iteration cap (JHL08).
       integer :: max_substep_it = 13
          !! Outer adaptive-substep iteration cap (JHL08).
+      logical :: steal = .false.
+         !! Cross-rank kappa-shear work stealing: every call executes the plan made from the
+         !! previous call's per-column costs (heavy ranks ship whole rows of columns to light
+         !! ones and get kappa/TKE back).  Bitwise identical to off on any decomposition.
       logical :: steal_plan_log = .false.
          !! DEV (work-stealing step 3b-2): compute the cross-rank steal plan every call from the
          !! previous call's per-column costs and log it on rank 0; nothing moves.
