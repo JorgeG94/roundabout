@@ -783,7 +783,7 @@ non-conservative — increment mirrored into the surface heat/salt budget)
 
 ## 17. Keeping this current
 
-1. **Per-capability PR step.** The CLAUDE.md "adding a new capability" workflow
+1. **Per-capability PR step.** The `AGENTS.md` "Implementing changes" workflow
    gains a step: *input knob → kernel → unit test → **closure-matrix row** →
    pre-commit + fortitude → ctest → commit.* One row per scheme is cheap.
 2. **Automated gate.** `tools/check_closure_matrix.py` parses the closure knobs

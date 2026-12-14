@@ -221,7 +221,8 @@ as the assertions the rigid-top slice must flip.
   `src/ALE/rdb_remap_column.F90` — the reconstruction.
 - `src/driver/rdb_driver.F90` — the `parse_ocean_vcoord_type` wiring (before the
   IC seed).
-- The "Vertical Coordinates" section of the top-level [`CLAUDE.md`](../../CLAUDE.md).
+- The vertical-coordinate conventions in [`AGENTS.md`](../../AGENTS.md) and
+  `src/core/ocean/vcoord/` module docstrings.
 
 ## Step 8 (NOT optional) — add `FOO` to the rest matrix, and state its row
 

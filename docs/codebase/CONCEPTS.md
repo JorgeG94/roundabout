@@ -65,7 +65,7 @@ isn't here, please add it.
 | Acronym | Expansion | What it means |
 |---------|-----------|---------------|
 | **NetCDF** | Network Common Data Form | Self-describing binary format used for all Roundabout I/O (output, restart, bathymetry, forcing, gauges). Built on HDF5. |
-| **HDF5** | Hierarchical Data Format 5 | The underlying storage layer of NetCDF-4. Has a known thread-safety issue under multi-threaded NVHPC builds — tests that touch NetCDF/HDF5 run with `OMP_NUM_THREADS=1` (set via the CTest `ENVIRONMENT` property; see the gotcha in `CLAUDE.md`). |
+| **HDF5** | Hierarchical Data Format 5 | The underlying storage layer of NetCDF-4. Has a known thread-safety issue under multi-threaded NVHPC builds — tests that touch NetCDF/HDF5 run with `OMP_NUM_THREADS=1` (set via the CTest `ENVIRONMENT` property; see the gotcha in `GOTCHAS.md`). |
 | **CF** | Climate and Forecast (metadata conventions) | Standard NetCDF metadata convention. Roundabout's gauge output is CF-1.8-compliant. |
 
 ## Documentation, build, and tooling
@@ -76,7 +76,7 @@ isn't here, please add it.
 | **PR** | Pull Request | GitHub change-review unit. Most Roundabout features ship in one or more PRs. |
 | **WIP** | Work In Progress | A branch / commit that isn't ready to merge yet. |
 | **TODO** | "to do" | Inline marker for known follow-up work. Larger TODOs are tracked in the roadmap (`docs/ROADMAP_OCEAN.md`). |
-| **CMake** | Cross-platform Make | Roundabout's build system. See the CMake-options table in `CLAUDE.md`. |
+| **CMake** | Cross-platform Make | Roundabout's build system. See the CMake-options table in `AGENTS.md`. |
 | **CI** | Continuous Integration | Automated build + test on every PR. Roundabout has GitHub Actions for the serial / GPU / MPI builds. |
 | **MWE / MRE** | Minimal Working / Reproducing Example | Smallest possible code that demonstrates an issue — e.g. a throwaway `do concurrent` compiler-codegen reproducer used to isolate an NVHPC/flang bug. |
 
@@ -99,5 +99,5 @@ Cross-references:
 - Codebase map + run lifecycle → [INDEX.md](INDEX.md)
 - Per-module / per-kernel / solver call-chain detail → the source `!!` docstrings, rendered by FORD (the old `KERNELS.md` / `SOLVER.md` / `DATA_FLOW.md` were retired in favour of this)
 - Dyn-core orientation → [`src/core/ocean/README.md`](../../src/core/ocean/README.md); seam contracts → [CONTRACTS.md](CONTRACTS.md)
-- GPU patterns and gotchas → [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md), [CLAUDE.md](../../CLAUDE.md) → "Gotchas"
+- GPU patterns and gotchas → [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md), [GOTCHAS.md](GOTCHAS.md)
 - Capability matrix and known limitations → [CAPABILITIES_AND_LIMITATIONS.md](../CAPABILITIES_AND_LIMITATIONS.md)

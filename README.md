@@ -298,7 +298,7 @@ Cross-backend validation:
 
 ## Documentation
 
-- [`CLAUDE.md`](CLAUDE.md) — project overview, architecture, build, conventions, + the doc map
+- [`AGENTS.md`](AGENTS.md) — project instructions for coding agents
 - [`docs/CAPABILITIES_AND_LIMITATIONS.md`](docs/CAPABILITIES_AND_LIMITATIONS.md) — what the solver can / can't do today
 - [`docs/CLOSURE_MATRIX.md`](docs/CLOSURE_MATRIX.md) — which closure/scheme is enabled in which regime + the tunable knobs
 - [`src/core/ocean/README.md`](src/core/ocean/README.md) — a short orientation to the dyn-core (directory map, design rules, one outer step); contracts are in [`docs/codebase/CONTRACTS.md`](docs/codebase/CONTRACTS.md)

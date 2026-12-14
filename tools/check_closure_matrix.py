@@ -103,7 +103,7 @@ def check_tracer_defaults(config: str, matrix: str) -> List[str]:
 
     Same mechanism as the vmix default checks: grep the default straight out
     of the config_t declaration, then assert the doc states the same default.
-    If the code and the doc disagree, the doc is the bug (per CLAUDE.md: code
+    If the code and the doc disagree, the doc is the bug (per AGENTS.md: code
     is authority) — fail loudly so it's fixed in the same PR.
 
     NOT covered here (no config symbol to grep, so a future maintainer must not

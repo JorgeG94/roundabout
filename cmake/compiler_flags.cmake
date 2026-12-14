@@ -309,7 +309,7 @@ endif()
 # device kernels have no vector remainder and the GPU decomposition gate passes
 # without it (its HOST code -- setup, host loops -- still contracts). This does
 # NOT make vectorised libm calls (glibc libmvec `_ZGV*`) position-independent;
-# that is a separate, tracked follow-up (CLAUDE.md, Gotchas).
+# that is a separate, tracked follow-up (docs/codebase/GOTCHAS.md).
 #
 # History: the per-file cases this blanket flag replaces (each caught by the
 # gate named).  Entries are independent; GNU and NVHPC cases are separate.
