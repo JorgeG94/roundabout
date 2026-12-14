@@ -68,7 +68,8 @@ contains
 
       ! `F_face`, `h_pair_prev` are call scratch in the shared field pool.
       block
-         integer(int64) :: o(2), ntot
+         integer(int64) :: o(2)
+         integer(int64) :: ntot
          call vert_adv_fp_offsets(nx, ny, nz, o, ntot)
          call field_pool_reserve(ntot, 0_int64)
       end block
@@ -163,7 +164,8 @@ contains
          !! Optional gate (thermo cadence).  Absent => kernel runs; present-and-false => early return.
 
       integer :: it
-      integer(int64) :: fo(2), fn
+      integer(int64) :: fo(2)
+      integer(int64) :: fn
 
       if (present(active)) then
          if (.not. active) return
@@ -202,7 +204,8 @@ contains
    pure subroutine vert_adv_fp_offsets(nx, ny, nz, o, ntot)
       !! Field-pool layout of the call scratch: `F_face (nx,ny,nz+1)`, `h_pair_prev (nx,ny,nz)`.
       integer, intent(in) :: nx, ny, nz
-      integer(int64), intent(out) :: o(2), ntot
+      integer(int64), intent(out) :: o(2)
+      integer(int64), intent(out) :: ntot
       o(1) = 1
       o(2) = o(1) + int(nx, int64)*ny*(nz + 1)
       ntot = o(2) + int(nx, int64)*ny*nz - 1

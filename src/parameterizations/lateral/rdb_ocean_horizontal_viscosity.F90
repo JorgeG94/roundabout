@@ -63,6 +63,9 @@ module rdb_ocean_horizontal_viscosity
    implicit none
    private
 
+   integer, parameter :: HVISC_POOL_NFIELDS = 8
+      !! Fields the viscosity lays out in the shared field pool per call (offset table size).
+
    public :: ocean_horizontal_viscosity_t
    public :: ocean_horizontal_viscosity_compute_tendencies
    public :: ocean_horizontal_viscosity_apply_tendencies
@@ -276,8 +279,9 @@ contains
          call this%ah4_q%init(nx + 1, ny + 1, nz, "ocean_hvisc_ah4_q")
       end if
       block
-         integer(int64) :: o(8), ntot
-         call hvisc_fp_offsets(nx, ny, nz, .not. this%keep_coefs, o, ntot)
+         integer(int64) :: o(HVISC_POOL_NFIELDS)
+         integer(int64) :: ntot
+         call hvisc_fp_offsets(nx, ny, nz,.not. this%keep_coefs, o, ntot)
          call field_pool_reserve(ntot, 0_int64)
       end block
       this%is_init = .true.
@@ -726,11 +730,12 @@ contains
       type(ocean_lateral_mix_t), intent(in), optional :: lateral_mix
       real(wp), intent(in), optional :: dt
       integer :: nx, ny, nz
-      integer(int64) :: o(8), ntot
+      integer(int64) :: o(HVISC_POOL_NFIELDS)
+      integer(int64) :: ntot
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
-      call hvisc_fp_offsets(nx, ny, nz, .not. this%keep_coefs, o, ntot)
+      call hvisc_fp_offsets(nx, ny, nz,.not. this%keep_coefs, o, ntot)
       call field_pool_acquire(ntot, 0_int64, "hvisc")
       if (this%keep_coefs) then
          call hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
@@ -751,7 +756,8 @@ contains
       !! then with `coefs` also `str_xy`, `ah_t`, `ah4_t`, `ah4_q` (else `o(5:8)` are unused).
       integer, intent(in) :: nx, ny, nz
       logical, intent(in) :: coefs
-      integer(int64), intent(out) :: o(8), ntot
+      integer(int64), intent(out) :: o(HVISC_POOL_NFIELDS)
+      integer(int64), intent(out) :: ntot
       integer(int64) :: nc, nq
       nc = int(nx, int64)*ny*nz
       nq = int(nx + 1, int64)*(ny + 1)*nz

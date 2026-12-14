@@ -62,7 +62,8 @@ contains
 
       ! `T_centre`, `F_x_face`, `F_y_face` are call scratch in the shared field pool.
       block
-         integer(int64) :: o(3), ntot
+         integer(int64) :: o(3)
+         integer(int64) :: ntot
          call hdiff_fp_offsets(nx, ny, nz, o, ntot)
          call field_pool_reserve(ntot, 0_int64)
       end block
@@ -121,7 +122,8 @@ contains
 
       integer :: it
       logical :: wall_w, wall_e, wall_s, wall_n
-      integer(int64) :: fo(3), fn
+      integer(int64) :: fo(3)
+      integer(int64) :: fn
 
       if (present(active)) then
          if (.not. active) return
@@ -240,10 +242,11 @@ contains
    pure subroutine hdiff_fp_offsets(nx, ny, nz, o, ntot)
       !! Field-pool layout of the call scratch: `T_centre (nx,ny,nz)`, `F_x_face (nx+1,ny,nz)`, `F_y_face (nx,ny+1,nz)`.
       integer, intent(in) :: nx, ny, nz
-      integer(int64), intent(out) :: o(3), ntot
+      integer(int64), intent(out) :: o(3)
+      integer(int64), intent(out) :: ntot
       o(1) = 1
       o(2) = o(1) + int(nx, int64)*ny*nz
-      o(3) = o(2) + int(nx+1, int64)*ny*nz
+      o(3) = o(2) + int(nx + 1, int64)*ny*nz
       ntot = o(3) + int(nx, int64)*(ny + 1)*nz - 1
    end subroutine hdiff_fp_offsets
 
