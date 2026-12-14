@@ -1246,8 +1246,9 @@ contains
       ! The batched centre exchange (`ocean_halo_exchange_centre_tracers`: h + every tracer, one
       ! message per neighbour) packs `nz*(ntracers+1)` levels: reserve that too.
       n_grp_levels = cfg%nz_layers
-      if (allocated(engine%state%multilayer%tracers)) &
+      if (allocated(engine%state%multilayer%tracers)) then
          n_grp_levels = cfg%nz_layers*(size(engine%state%multilayer%tracers) + 1)
+      end if
       call ocean_halo_reserve(max(n_grp_levels, &
                                   merge(max(cfg%nz_layers, ice_halo_levels(cfg%ocean%ice)), cfg%nz_layers, &
                                         cfg%ocean%ice%enable)), &

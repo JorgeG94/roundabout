@@ -84,6 +84,7 @@ module rdb_ocean_kappa_shear
    use rdb_halo, only: halo_allreduce_sum_vec
    use pic_logger, only: logger => global_logger
    use rdb_profiler, only: profiler_start, profiler_stop
+   use pic_timer, only: timer_type
    use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, KS_ISEND_N, KS_IRECV_N
    implicit none
@@ -675,7 +676,7 @@ contains
       real(wp), intent(in), optional :: wet_v(:, :)  ! assumed-shape-ok: host shim; thermo cadence
          !! v-face open mask (`metrics%wet_v`), (nx,ny+1).
       integer :: nzw, nblk
-      integer(int64) :: ks_c0, ks_c1, ks_crate
+      type(timer_type) :: ks_tm
 
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
 
@@ -720,7 +721,7 @@ contains
             end if
          end if
          call profiler_start("ks_column_kernel")
-         call system_clock(ks_c0, ks_crate)
+         call ks_tm%start()
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
@@ -728,8 +729,8 @@ contains
                                         col_pool, col_ipool, col_ipool(ks_ws_int(this)), &
                                         merge(this%ks_nsolve, max(this%ks_nrec, 0), this%load_balance), &
                                         max(this%ks_ncap, 1), this%ks_rin, this%ks_rout)
-         call system_clock(ks_c1)
-         this%ks_t_kernel = real(ks_c1 - ks_c0, wp)/real(max(ks_crate, 1_int64), wp)
+         call ks_tm%stop()
+         this%ks_t_kernel = real(ks_tm%get_elapsed_time(), wp)
          call profiler_stop("ks_column_kernel")
          if (this%ks_nrec > 0 .and. .not. this%load_balance) then
             call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
@@ -810,7 +811,8 @@ contains
       integer, intent(out) :: ntr
       integer, intent(out) :: tr_from(2*np), tr_to(2*np)
       real(wp), intent(out) :: tr_amt(2*np)
-      real(wp) :: mean, ex(np), de(np), amt
+      real(wp) :: mean, amt
+      real(wp) :: ex(np), de(np)
       integer :: d, r
       mean = sum(loads)/real(np, wp)
       ex = max(loads - mean, 0.0_wp)
@@ -998,7 +1000,7 @@ contains
             if (this%ks_segn(t) <= 0) cycle
             nreq = nreq + 1
             call ks_lb_send_recv(this%ks_rin, this%ks_seg0(t)*nin + 1, this%ks_segn(t)*nin, &
-                                    this%ks_tr_to(t) - 1, KS_TAG_REC, .true., reqs(nreq))
+                                 this%ks_tr_to(t) - 1, KS_TAG_REC, .true., reqs(nreq))
          end do
       end if
       ! Receiver: imports from every donor, in donor rank order.
@@ -1034,13 +1036,13 @@ contains
          if (this%ks_imp_n(d) <= 0) cycle
          nreq = nreq + 1
          call ks_lb_send_recv(this%ks_rout, this%ks_imp_0(d)*nout + 1, this%ks_imp_n(d)*nout, &
-                                 d - 1, KS_TAG_RES, .true., reqs(nreq))
+                              d - 1, KS_TAG_RES, .true., reqs(nreq))
       end do
       do t = 1, this%ks_ntr
          if (this%ks_segn(t) <= 0) cycle
          nreq = nreq + 1
          call ks_lb_send_recv(this%ks_rout, this%ks_seg0(t)*nout + 1, this%ks_segn(t)*nout, &
-                                 this%ks_tr_to(t) - 1, KS_TAG_RES, .false., reqs(nreq))
+                              this%ks_tr_to(t) - 1, KS_TAG_RES, .false., reqs(nreq))
       end do
       if (nreq > 0) call waitall(reqs(1:nreq), stats(1:nreq))
       if (this%ks_nrec > 0) then
@@ -1057,7 +1059,8 @@ contains
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, parameter :: NB = 48
-      integer :: nx, ny, c, b, cnt(0:NB), pos(0:NB)
+      integer :: nx, ny, c, b
+      integer :: cnt(0:NB), pos(0:NB)
       integer, allocatable :: key(:)
       nx = grid%nx_total
       ny = grid%ny_total
@@ -2759,8 +2762,21 @@ contains
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
                + arr_bytes(this%kd_corner) &
-               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_perm) + arr_bytes(this%ks_rowc) + 7*arr_bytes(this%ks_tr_to) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
-               + arr_bytes(this%ks_rin) + arr_bytes(this%ks_rout)
+               + arr_bytes(this%ks_export) &
+               + arr_bytes(this%ks_cost) &
+               + arr_bytes(this%ks_perm) &
+               + arr_bytes(this%ks_rowc) &
+               + arr_bytes(this%ks_tr_to) &
+               + arr_bytes(this%ks_tr_jlo) &
+               + arr_bytes(this%ks_tr_jhi) &
+               + arr_bytes(this%ks_seg0) &
+               + arr_bytes(this%ks_segn) &
+               + arr_bytes(this%ks_imp_n) &
+               + arr_bytes(this%ks_imp_0) &
+               + arr_bytes(this%ks_ri) &
+               + arr_bytes(this%ks_rj) &
+               + arr_bytes(this%ks_rin) &
+               + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
 
 #include "rdb_teos10_ct.inc"

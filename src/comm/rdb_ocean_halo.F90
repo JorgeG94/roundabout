@@ -1763,7 +1763,12 @@ contains
       ! One logical centre_3d exchange per field, as the per-field path counts it: bump on the x pass
       ! only (the direction-split drain sends pass 1 and pass 2 in separate calls).
       if (pass == 1) call oh_count_centre_3d()
-      ng = oh_nghost; nxl = oh_nx_local; nyl = oh_ny_local; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
+      ng = oh_nghost
+      nxl = oh_nx_local
+      nyl = oh_ny_local
+      nxt = oh_nx_total
+      nyt = oh_ny_total
+      nz = grp_nz
       call needs_flags(need_w, need_e, need_s, need_n)
       if (pass == 1) then
          if (oh_decomp%px == 1) then
@@ -1799,7 +1804,10 @@ contains
       type(MPI_Status) :: stats(MAX_REQS)
 
       if (.not. grp_open) error stop "ocean_halo_centre_group_exchange: no open group"
-      ng = oh_nghost; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
+      ng = oh_nghost
+      nxt = oh_nx_total
+      nyt = oh_ny_total
+      nz = grp_nz
       call needs_flags(need_w, need_e, need_s, need_n)
       nreq = 0
       if (pass == 1) then
@@ -1862,7 +1870,12 @@ contains
       logical :: need_e, need_w, need_n, need_s
 
       if (.not. grp_open .or. slot < 1 .or. slot > grp_nf) error stop "ocean_halo_centre_group_unpack: bad slot"
-      ng = oh_nghost; nxl = oh_nx_local; nyl = oh_ny_local; nxt = oh_nx_total; nyt = oh_ny_total; nz = grp_nz
+      ng = oh_nghost
+      nxl = oh_nx_local
+      nyl = oh_ny_local
+      nxt = oh_nx_total
+      nyt = oh_ny_total
+      nz = grp_nz
       call needs_flags(need_w, need_e, need_s, need_n)
       if (pass == 1) then
          if (oh_decomp%px == 1) return
@@ -1961,9 +1974,11 @@ contains
       real(wp), intent(inout) :: buf1(ncap), buf2(ncap)
       integer :: d, m, mm, a, b, nu1, nu2, n1, n2, nmax
 
-      nu1 = una1*unb1; n1 = 0
+      nu1 = una1*unb1
+      n1 = 0
       if (do1) n1 = nu1 + vna1*vnb1
-      nu2 = una2*unb2; n2 = 0
+      nu2 = una2*unb2
+      n2 = 0
       if (do2) n2 = nu2 + vna2*vnb2
       nmax = max(n1, n2)
       if (nmax == 0) return
@@ -1972,18 +1987,24 @@ contains
          do concurrent(d=1:2, m=1:nmax) local(mm, a, b)
             if (d == 1 .and. m <= n1) then
                if (m <= nu1) then
-                  a = mod(m - 1, una1) + 1; b = (m - 1)/una1 + 1
+                  a = mod(m - 1, una1) + 1
+                  b = (m - 1)/una1 + 1
                   buf1(m) = u(ui1 + a - 1, uj1 + b - 1)
                else
-                  mm = m - nu1; a = mod(mm - 1, vna1) + 1; b = (mm - 1)/vna1 + 1
+                  mm = m - nu1
+                  a = mod(mm - 1, vna1) + 1
+                  b = (mm - 1)/vna1 + 1
                   buf1(m) = v(vi1 + a - 1, vj1 + b - 1)
                end if
             else if (d == 2 .and. m <= n2) then
                if (m <= nu2) then
-                  a = mod(m - 1, una2) + 1; b = (m - 1)/una2 + 1
+                  a = mod(m - 1, una2) + 1
+                  b = (m - 1)/una2 + 1
                   buf2(m) = u(ui2 + a - 1, uj2 + b - 1)
                else
-                  mm = m - nu2; a = mod(mm - 1, vna2) + 1; b = (mm - 1)/vna2 + 1
+                  mm = m - nu2
+                  a = mod(mm - 1, vna2) + 1
+                  b = (mm - 1)/vna2 + 1
                   buf2(m) = v(vi2 + a - 1, vj2 + b - 1)
                end if
             end if
@@ -2015,9 +2036,11 @@ contains
       real(wp), intent(in) :: buf1(ncap), buf2(ncap)
       integer :: d, m, mm, a, b, nu1, nu2, n1, n2, nmax
 
-      nu1 = una1*unb1; n1 = 0
+      nu1 = una1*unb1
+      n1 = 0
       if (do1) n1 = nu1 + vna1*vnb1
-      nu2 = una2*unb2; n2 = 0
+      nu2 = una2*unb2
+      n2 = 0
       if (do2) n2 = nu2 + vna2*vnb2
       nmax = max(n1, n2)
       if (nmax == 0) return
@@ -2026,18 +2049,24 @@ contains
          do concurrent(d=1:2, m=1:nmax) local(mm, a, b)
             if (d == 1 .and. m <= n1) then
                if (m <= nu1) then
-                  a = mod(m - 1, una1) + 1; b = (m - 1)/una1 + 1
+                  a = mod(m - 1, una1) + 1
+                  b = (m - 1)/una1 + 1
                   u(ui1 + a - 1, uj1 + b - 1) = buf1(m)
                else
-                  mm = m - nu1; a = mod(mm - 1, vna1) + 1; b = (mm - 1)/vna1 + 1
+                  mm = m - nu1
+                  a = mod(mm - 1, vna1) + 1
+                  b = (mm - 1)/vna1 + 1
                   v(vi1 + a - 1, vj1 + b - 1) = buf1(m)
                end if
             else if (d == 2 .and. m <= n2) then
                if (m <= nu2) then
-                  a = mod(m - 1, una2) + 1; b = (m - 1)/una2 + 1
+                  a = mod(m - 1, una2) + 1
+                  b = (m - 1)/una2 + 1
                   u(ui2 + a - 1, uj2 + b - 1) = buf2(m)
                else
-                  mm = m - nu2; a = mod(mm - 1, vna2) + 1; b = (mm - 1)/vna2 + 1
+                  mm = m - nu2
+                  a = mod(mm - 1, vna2) + 1
+                  b = (mm - 1)/vna2 + 1
                   v(vi2 + a - 1, vj2 + b - 1) = buf2(m)
                end if
             end if

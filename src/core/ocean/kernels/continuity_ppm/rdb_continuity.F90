@@ -4788,7 +4788,8 @@ contains
       !! divergence into the heat (`bud = 1`) or salt (`bud = 2`) budget, exactly as before.
       integer, intent(in) :: nx, ny, nz, nb
       real(wp), intent(in) :: iareaT(nx, ny), F(nx + 1, ny, nz, nb), uhh(nx + 1, ny, nz)
-      real(wp), intent(in) :: hprev(nx, ny, nz), w
+      real(wp), intent(in) :: hprev(nx, ny, nz)
+      real(wp), intent(in) :: w
       integer, intent(in) :: bud(nb)
       real(wp), intent(inout) :: trb(nx, ny, nz, nb), heat_adv(nx, ny, nz), salt_adv(nx, ny, nz)
       integer :: i, j, k, t
@@ -4825,7 +4826,8 @@ contains
       !! Meridional twin of `drain_update_x_batch`.
       integer, intent(in) :: nx, ny, nz, nb
       real(wp), intent(in) :: iareaT(nx, ny), F(nx, ny + 1, nz, nb), uhh(nx, ny + 1, nz)
-      real(wp), intent(in) :: hprev(nx, ny, nz), w
+      real(wp), intent(in) :: hprev(nx, ny, nz)
+      real(wp), intent(in) :: w
       integer, intent(in) :: bud(nb)
       real(wp), intent(inout) :: trb(nx, ny, nz, nb), heat_adv(nx, ny, nz), salt_adv(nx, ny, nz)
       integer :: i, j, k, t
