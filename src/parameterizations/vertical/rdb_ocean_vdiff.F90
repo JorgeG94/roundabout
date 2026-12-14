@@ -47,6 +47,9 @@ module rdb_ocean_vdiff
    implicit none
    private
 
+   integer, parameter :: VDIFF_POOL_NFIELDS = 9
+      !! Fields a vertical-diffusion call lays out in the shared field pool (offset table size).
+
    integer, parameter :: VDIFF_FP_MOMENTUM = 1
       !! Field-pool layout of `vdiff_apply_momentum` (`vdiff_fp_offsets`).
    integer, parameter :: VDIFF_FP_TRACERS = 2
@@ -1191,7 +1194,8 @@ contains
       !! Real elements of the largest field-pool layout of this slot (`vdiff_fp_offsets`).
       type(ocean_vdiff_t), intent(in) :: this
       integer(int64) :: n
-      integer(int64) :: o(9), nm, nt, nb
+      integer(int64) :: o(VDIFF_POOL_NFIELDS)
+      integer(int64) :: nm, nt, nb
       call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nm)
       call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nt)
       call vdiff_fp_offsets(this, VDIFF_FP_BBL, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nb)

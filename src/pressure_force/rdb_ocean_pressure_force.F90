@@ -66,6 +66,9 @@ module rdb_ocean_pressure_force
    use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
+
+   integer, parameter :: PGF_POOL_NFIELDS = 10
+      !! Fields the FV_MOM6 pressure gradient lays out in the shared field pool (offset table size).
    public :: ocean_pressure_force_t
    public :: ocean_pressure_force_compute
    public :: ocean_pressure_force_apply
@@ -711,7 +714,8 @@ contains
          !! non-reconstruct variant tests) need not thread it through.
 
       integer :: i, j, k, nx, ny, nz
-      integer(int64) :: fo(10), fn
+      integer(int64) :: fo(PGF_POOL_NFIELDS)
+      integer(int64) :: fn
       real(wp) :: inv_rho0, g_over_rho0
       real(wp) :: p_centre_left, p_centre_right
       real(wp) :: p_centre_below, p_centre_above
@@ -3752,7 +3756,7 @@ contains
       !! Real elements of the FV_MOM6 field-pool layout (`pgf_fp_offsets`).
       type(ocean_pressure_force_t), intent(in) :: this
       integer(int64) :: n
-      integer(int64) :: o(10)
+      integer(int64) :: o(PGF_POOL_NFIELDS)
       call pgf_fp_offsets(this, o, n)
    end function pgf_fp_real
 
@@ -3762,7 +3766,8 @@ contains
       !! `recon_S_b`, `recon_T_t`, `recon_T_b`; without it those four alias `conc_T`
       !! (never passed then).  `ntot` is the layout's length.
       type(ocean_pressure_force_t), intent(in) :: this
-      integer(int64), intent(out) :: o(10), ntot
+      integer(int64), intent(out) :: o(PGF_POOL_NFIELDS)
+      integer(int64), intent(out) :: ntot
       integer(int64) :: nx, ny, nz, nc
       integer :: q
       nx = this%fp_nx

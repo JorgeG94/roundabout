@@ -4353,7 +4353,7 @@ contains
       if (this%ntb > 0) then
          ! Batched ppm_h3: pack the advected tracers; the passes run on the packed array.
          do t = 1, this%ntb
-            call drain_copy_3d(nx, ny, nz, ms%tracers(this%tb_it(t))%c, this%trb(1, 1, 1, t))
+            call drain_copy_3d(nx, ny, nz, ms%tracers(this%tb_it(t))%c, this%trb(:, :, :, t))
          end do
          call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
       else
@@ -4408,14 +4408,14 @@ contains
          call drain_wrap_face_x(this%uhh_x, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, skip_halo=.true.)
          if (this%ntb > 0) then
-            ! In chunks of `nbc` packed slots (element offsets: sequence association, no copies);
+            ! In chunks of `nbc` packed slots (contiguous slot ranges of the pointer, no copies);
             ! chunk k+1's flux reuses `fbx` after chunk k's update on the same async queue.
             do t0 = 1, this%ntb, this%nbc
                nbk = min(this%nbc, this%ntb - t0 + 1)
                call drain_flux_x_h3_batch(nx, ny, nz, nbk, metrics%areaT, this%uhh_x, this%hprev_work, &
-                                          this%trb(1, 1, 1, t0), metrics%wet_T, this%fbx)
+                                          this%trb(:, :, :, t0:t0 + nbk - 1), metrics%wet_T, this%fbx)
                call drain_update_x_batch(nx, ny, nz, nbk, metrics%iareaT, this%fbx, this%uhh_x, &
-                                         this%hprev_work, post_w, this%tb_bud(t0), this%trb(1, 1, 1, t0), &
+                                         this%hprev_work, post_w, this%tb_bud(t0), this%trb(:, :, :, t0:t0 + nbk - 1), &
                                          ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
             end do
          end if
@@ -4507,14 +4507,14 @@ contains
          call drain_wrap_face_y(this%uhh_y, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, skip_halo=.true.)
          if (this%ntb > 0) then
-            ! In chunks of `nbc` packed slots (element offsets: sequence association, no copies);
+            ! In chunks of `nbc` packed slots (contiguous slot ranges of the pointer, no copies);
             ! chunk k+1's flux reuses `fby` after chunk k's update on the same async queue.
             do t0 = 1, this%ntb, this%nbc
                nbk = min(this%nbc, this%ntb - t0 + 1)
                call drain_flux_y_h3_batch(nx, ny, nz, nbk, metrics%areaT, this%uhh_y, this%hprev_work, &
-                                          this%trb(1, 1, 1, t0), metrics%wet_T, this%fby)
+                                          this%trb(:, :, :, t0:t0 + nbk - 1), metrics%wet_T, this%fby)
                call drain_update_y_batch(nx, ny, nz, nbk, metrics%iareaT, this%fby, this%uhh_y, &
-                                         this%hprev_work, post_w, this%tb_bud(t0), this%trb(1, 1, 1, t0), &
+                                         this%hprev_work, post_w, this%tb_bud(t0), this%trb(:, :, :, t0:t0 + nbk - 1), &
                                          ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
             end do
          end if
@@ -4595,7 +4595,7 @@ contains
       if (this%ntb > 0) then
          call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
          do t = 1, this%ntb
-            call drain_copy_3d(nx, ny, nz, this%trb(1, 1, 1, t), ms%tracers(this%tb_it(t))%c)
+            call drain_copy_3d(nx, ny, nz, this%trb(:, :, :, t), ms%tracers(this%tb_it(t))%c)
          end do
       else
          call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
@@ -4636,7 +4636,8 @@ contains
       !! pointer component reached through the slot inside a kernel would read its stale
       !! device descriptor).
       integer, intent(in) :: nx, ny, nz
-      real(wp), intent(in) :: areaT(nx, ny), h_min, hprev(nx, ny, nz)
+      real(wp), intent(in) :: areaT(nx, ny), hprev(nx, ny, nz)
+      real(wp), intent(in) :: h_min
       real(wp), intent(in) :: uhr_x(nx + 1, ny, nz), uhr_y(nx, ny + 1, nz)
       real(wp), intent(out) :: cfl_max
       integer :: i, j, k
@@ -4954,7 +4955,7 @@ contains
          end if
       end if
       do t = 1, this%ntb
-         call drain_wrap_centre(this%trb(1, 1, 1, t), nx, ny, nz, nx_phys, ny_phys, &
+         call drain_wrap_centre(this%trb(:, :, :, t), nx, ny, nz, nx_phys, ny_phys, &
                                 nghost, wx, wy, wf, skip_halo=.true.)
       end do
    end subroutine drain_refresh_batch
