@@ -91,7 +91,7 @@ contains
          !$acc end data
       else
          !$acc data copyin(areaT, uhh, hprev, hTr, wet) create(tr, pal, par, pa6) copyout(F)
-         call drain_parabola_x(nx, NY, 1, wet, hTr, hprev, tr, pal, par, pa6)
+         call drain_parabola_x(nx, NY, 1, wet, hTr, hprev, tr, pal, par, pa6, uhh)
          !$acc update self(pal, par, pa6)
          call wrap_c(np, pal(:, :, 1))
          call wrap_c(np, par(:, :, 1))
