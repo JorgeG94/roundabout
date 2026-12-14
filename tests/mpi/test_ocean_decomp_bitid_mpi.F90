@@ -499,11 +499,11 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(215) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(216) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
-                                                 "obc_sponge_east", "closures", "file_readers", &
+                                                 "obc_sponge_east", "closures", "closures_lb", "file_readers", &
                                                  "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
                                                  "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
                                                  "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &
@@ -2571,7 +2571,7 @@ contains
                   "khtr = 2.0e6"//NL// &
                   "check_diffusive_cfl = true"//NL
          end if
-      case ("spherical", "closures", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
+      case ("spherical", "closures", "closures_lb", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
             "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
             "bbl_lotw", "hvisc_kh_points", "diabatic_end", "hvisc_thin_layer", &
             "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal")
@@ -2654,6 +2654,40 @@ contains
                   "khtr = 100.0"//NL// &
                   "[ocean.kappa_shear]"//NL// &
                   "enable = true"//NL// &
+                  "[ocean.tidal_mixing]"//NL// &
+                  "enable = true"//NL// &
+                  "e_uniform = 1.0e-3"//NL// &
+                  "[ocean.conv]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.geothermal]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.hdiff]"//NL// &
+                  "kappa_h = 100.0"//NL
+         end if
+         ! closures_lb: the closures set with the kappa-shear cross-rank load balancing,
+         ! longest-first column order and a multi-tracer Redi batch switched on.
+         if (label == "closures_lb") then
+            nml = nml// &
+                  "[ocean.vmix]"//NL// &
+                  "use_kpp = false"//NL// &
+                  "[ocean.epbl]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.foxkemper]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.gm]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.meke]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.redi]"//NL// &
+                  "enable = true"//NL// &
+                  "khtr = 100.0"//NL// &
+                  "tracer_batch = 2"//NL// &
+                  "[ocean.kappa_shear]"//NL// &
+                  "enable = true"//NL// &
+                  "load_balance = true"//NL// &
+                  "longest_first = true"//NL// &
                   "[ocean.tidal_mixing]"//NL// &
                   "enable = true"//NL// &
                   "e_uniform = 1.0e-3"//NL// &
@@ -5714,7 +5748,7 @@ contains
       !! under the fold]); the AUTO gate is vacuous without them.
       character(len=*), intent(in) :: label
       auto_must_be_wide = label == "island_basin" .or. label == "spherical" .or. label == "tripolar" .or. &
-                          label == "periodic_channel_zstar" .or. label == "closures" .or. &
+                          label == "periodic_channel_zstar" .or. label == "closures" .or. label == "closures_lb" .or. &
                           label == "eulz_periodic"
    end function auto_must_be_wide
 
