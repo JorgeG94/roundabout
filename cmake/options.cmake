@@ -126,6 +126,9 @@ option(RDB_VERBOSE_COMPILE "Show detailed compiler diagnostics (-Minfo=all)"
        OFF)
 option(RDB_ENABLE_NVTX "Enable NVTX profiling annotations for Nsight Systems"
        OFF)
+option(RDB_ENABLE_CALIPER
+       "Forward profiler regions to LLNL Caliper (find_package(caliper); multi-node, per-rank aggregated, CUPTI GPU time). Run-time inert unless RDB_CALIPER_CONFIG is set"
+       OFF)
 option(RDB_BUILD_SHARED
        "Build librdb as a shared (.so) library instead of a static archive" OFF)
 option(

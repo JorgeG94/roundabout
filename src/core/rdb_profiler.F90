@@ -1,5 +1,11 @@
 !! Named profiling regions with wall-clock timers and optional NVTX ranges.
 !! -DUSE_NVTX enables NVTX (else no-op); -DDISABLE_PROFILER disables everything.
+!! -DUSE_CALIPER (`RDB_ENABLE_CALIPER`) also forwards every region to LLNL Caliper, which
+!! aggregates across ranks and attributes CUDA activity to regions: the multi-node profile
+!! nsys cannot give.  Inert unless `RDB_CALIPER_CONFIG` names a Caliper config at run time, e.g.
+!!   RDB_CALIPER_CONFIG='runtime-report(profile.mpi,calc.inclusive,output=caliper_report.txt)'
+!!   RDB_CALIPER_CONFIG='cuda-activity-report(output=caliper_gpu.txt)'
+!! The report is flushed by `profiler_end`, which every rank calls (collective).
 module rdb_profiler
    use, intrinsic :: iso_fortran_env, only: dp => real64
    use pic_logger, only: logger => global_logger
@@ -7,10 +13,18 @@ module rdb_profiler
 #ifdef USE_NVTX
    use nvtx, only: nvtxStartRange, nvtxEndRange
 #endif
+#ifdef USE_CALIPER
+   use caliper_mod, only: configmanager, configmanager_new, cali_begin_region, cali_end_region
+#endif
    implicit none
    private
 
    integer, parameter :: MAX_REGIONS = 256
+#ifdef USE_CALIPER
+   type(configmanager), save :: cali_mgr
+   logical, save :: cali_on = .false.
+      !! A Caliper config was given (`RDB_CALIPER_CONFIG`) and accepted: regions are forwarded.
+#endif
    integer, parameter :: MAX_NAME_LEN = 64
 
    type :: tracked_region
@@ -74,10 +88,38 @@ contains
       state%enabled = .true.
       if (present(enabled)) state%enabled = enabled
       state%num_regions = 0
+#ifdef USE_CALIPER
+      call caliper_start()
+#endif
    end subroutine profiler_init
 
+#ifdef USE_CALIPER
+   subroutine caliper_start()
+      !! Start the Caliper config named by `RDB_CALIPER_CONFIG` (none => Caliper stays inert).
+      character(len=1024) :: cfg
+      integer :: st, n
+      call get_environment_variable("RDB_CALIPER_CONFIG", cfg, length=n, status=st)
+      if (st /= 0 .or. n == 0) return
+      cali_mgr = configmanager_new()
+      call cali_mgr%add(cfg(1:n))
+      if (cali_mgr%error()) then
+         call logger%warning("Caliper: config '"//cfg(1:n)//"' refused: "//cali_mgr%error_msg())
+         return
+      end if
+      call cali_mgr%start()
+      cali_on = .true.
+      call logger%info("Caliper: profiling with '"//cfg(1:n)//"'")
+   end subroutine caliper_start
+#endif
+
    subroutine profiler_end()
-      !! Finalise the profiler
+      !! Finalise the profiler (collective under Caliper: the MPI reports aggregate here)
+#ifdef USE_CALIPER
+      if (cali_on) then
+         call cali_mgr%flush()
+         cali_on = .false.
+      end if
+#endif
       state%initialized = .false.
       state%num_regions = 0
    end subroutine profiler_end
@@ -143,6 +185,9 @@ contains
 
       state%regions(idx)%active = .true.
       call nvtx_range_push(name)
+#ifdef USE_CALIPER
+      if (cali_on) call cali_begin_region(name)
+#endif
       state%regions(idx)%start_time = get_wall_time()
    end subroutine profiler_start
 
@@ -167,6 +212,9 @@ contains
 
       elapsed = get_wall_time() - state%regions(idx)%start_time
       call nvtx_range_pop()
+#ifdef USE_CALIPER
+      if (cali_on) call cali_end_region(name)
+#endif
 
       state%regions(idx)%total_time = state%regions(idx)%total_time + elapsed
       state%regions(idx)%call_count = state%regions(idx)%call_count + 1

@@ -22,7 +22,7 @@ include(GNUInstallDirs)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-# Build options + cache variables (17 options, the backend enum check, the
+# Build options + cache variables (18 options, the backend enum check, the
 # build-type and GPU-arch defaults).
 include(options)
 
@@ -47,6 +47,13 @@ endif()
 if(RDB_ENABLE_NVTX)
   list(APPEND RDB_COMPILE_DEFS USE_NVTX)
   message(STATUS "NVTX profiling enabled")
+endif()
+if(RDB_ENABLE_CALIPER)
+  # caliper-config pulls CUDAToolkit -> Threads, which needs a C compiler enabled.
+  enable_language(C)
+  find_package(caliper REQUIRED)
+  list(APPEND RDB_COMPILE_DEFS USE_CALIPER)
+  message(STATUS "Caliper profiling enabled (${caliper_DIR})")
 endif()
 
 # Compiler-specific flags (mutates CMAKE_Fortran_FLAGS* and RDB_COMPILE_DEFS)
@@ -149,6 +156,10 @@ if(RDB_ENABLE_MPI)
   list(APPEND libraries_to_link MPI::MPI_${RDB_MPI_LANG})
 endif()
 target_link_libraries(${core_objs} PUBLIC ${libraries_to_link})
+if(RDB_ENABLE_CALIPER)
+  # caliper_mod (the Fortran wrapper) is in libcaliper; the imported target carries its .mod dir.
+  target_link_libraries(${core_objs} PUBLIC caliper)
+endif()
 if(RDB_ENABLE_NVTX AND CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
   target_compile_options(${core_objs} PUBLIC "-cudalib=nvtx")
   target_link_options(${core_objs} PUBLIC "-cudalib=nvtx")
