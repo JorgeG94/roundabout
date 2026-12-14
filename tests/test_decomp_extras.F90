@@ -4,6 +4,8 @@ module test_decomp_extras
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_auto_factor
    use rdb_config, only: config_t
+   use rdb_decomp_split, only: decomp_split_owner, decomp_split_extent, decomp_split_clear
+   use rdb_ocean_fold_plan, only: fold_tile_extent, fold_tile_owner
    implicit none
    private
 
@@ -21,7 +23,8 @@ contains
                   new_unittest("auto_factor_product_invariant", test_auto_factor_product), &
                   new_unittest("init_from_config_uses_explicit_pxpy", test_explicit_pxpy), &
                   new_unittest("init_from_config_auto_factors", test_auto_factors_via_cfg), &
-                  new_unittest("init_from_config_single_rank", test_single_rank_via_cfg) &
+                  new_unittest("init_from_config_single_rank", test_single_rank_via_cfg), &
+                  new_unittest("init_from_config_custom_x_widths", test_custom_x_widths) &
                   ]
    end subroutine collect_decomp_extras_tests
 
@@ -136,5 +139,42 @@ contains
       call check(error, d%nx_local == 50 .and. d%ny_local == 50, &
                  "single rank owns the full grid")
    end subroutine test_single_rank_via_cfg
+
+   subroutine test_custom_x_widths(error)
+      !! `[mpi] x_widths`: uneven tile-column widths.  Every rank's extent follows the table, the
+      !! owner of every column agrees with the extents, and the north-fold plan (which routes the
+      !! fold by tile owner) reads the SAME table.
+      type(error_type), allocatable, intent(out) :: error
+      type(decomp_t) :: d
+      type(config_t) :: cfg
+      integer, parameter :: w(3) = [5, 9, 6]
+      integer :: r, c, a, wd, start
+
+      cfg%nx = 20; cfg%ny = 8
+      cfg%px = 3; cfg%py = 1
+      cfg%x_widths(1:3) = real(w, kind(cfg%x_widths))
+      start = 1
+      do r = 0, 2
+         call decomp_init_from_config(d, cfg, 3, r)
+         call check(error, d%i_start == start .and. d%nx_local == w(r + 1), &
+                    "rank extent must follow x_widths")
+         if (allocated(error)) exit
+         call fold_tile_extent(cfg%nx, cfg%px, r, a, wd)
+         call check(error, a == d%i_start .and. wd == d%nx_local, &
+                    "fold plan must see the same split as decomp_init")
+         if (allocated(error)) exit
+         start = start + w(r + 1)
+      end do
+      if (.not. allocated(error)) then
+         do c = 1, cfg%nx
+            r = decomp_split_owner(cfg%nx, cfg%px, c)
+            call decomp_split_extent(cfg%nx, cfg%px, r, a, wd)
+            call check(error, c >= a .and. c < a + wd .and. fold_tile_owner(cfg%nx, cfg%px, c) == r, &
+                       "column owner must agree with the extents (decomp and fold plan)")
+            if (allocated(error)) exit
+         end do
+      end if
+      call decomp_split_clear()
+   end subroutine test_custom_x_widths
 
 end module test_decomp_extras
