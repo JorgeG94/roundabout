@@ -5109,8 +5109,9 @@ contains
       real(wp), intent(inout) :: a6(nx, ny, nz)
       real(wp), intent(in) :: uhh(nx + 1, ny, nz)
          !! This pass's transport.  The swept flux reads a cell's parabola only when the cell
-         !! DONATES to one of its two faces, so a cell that donates to neither is skipped (after
-         !! the first pass only the few cells with transport left are rebuilt).
+         !! DONATES to one of its two faces, so a cell that donates to neither gets the cheap PCM
+         !! values instead of the 5-point PPM stencil (after the first pass only the few cells
+         !! with transport left are rebuilt).
       integer :: i, j, k, ib
       real(wp) :: Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2
       real(wp) :: dh_m1, dh_0, dh_p1, Tr_left, Tr_right
@@ -5118,7 +5119,14 @@ contains
       ! Interior PPM parabola, donor cells only.
       do concurrent(k=1:nz, j=1:ny, i=3:nx - 2) &
          local(Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2, dh_m1, dh_0, dh_p1, Tr_left, Tr_right)
-         if (.not. (uhh(i, j, k) < 0.0_wp .or. uhh(i + 1, j, k) > 0.0_wp)) cycle
+         if (.not. (uhh(i, j, k) < 0.0_wp .or. uhh(i + 1, j, k) > 0.0_wp)) then
+            ! Donates to neither face this pass: the swept flux never reads it.  Store the
+            ! cheap PCM values anyway so the arrays are always fully defined.
+            aL(i, j, k) = c(i, j, k)
+            aR(i, j, k) = c(i, j, k)
+            a6(i, j, k) = 0.0_wp
+            cycle
+         end if
          Tr_0 = c(i, j, k)
          Tr_m1 = ppm_mirror_h(c(i - 1, j, k), Tr_0, wet_T(i - 1, j))
          Tr_p1 = ppm_mirror_h(c(i + 1, j, k), Tr_0, wet_T(i + 1, j))
@@ -5156,15 +5164,23 @@ contains
       real(wp), intent(inout) :: a6(nx, ny, nz)
       real(wp), intent(in) :: uhh(nx, ny + 1, nz)
          !! This pass's transport.  The swept flux reads a cell's parabola only when the cell
-         !! DONATES to one of its two faces, so a cell that donates to neither is skipped (after
-         !! the first pass only the few cells with transport left are rebuilt).
+         !! DONATES to one of its two faces, so a cell that donates to neither gets the cheap PCM
+         !! values instead of the 5-point PPM stencil (after the first pass only the few cells
+         !! with transport left are rebuilt).
       integer :: i, j, k, jb
       real(wp) :: Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2
       real(wp) :: dh_m1, dh_0, dh_p1, Tr_left, Tr_right
 
       do concurrent(k=1:nz, j=3:ny - 2, i=1:nx) &
          local(Tr_m2, Tr_m1, Tr_0, Tr_p1, Tr_p2, dh_m1, dh_0, dh_p1, Tr_left, Tr_right)
-         if (.not. (uhh(i, j, k) < 0.0_wp .or. uhh(i, j + 1, k) > 0.0_wp)) cycle
+         if (.not. (uhh(i, j, k) < 0.0_wp .or. uhh(i, j + 1, k) > 0.0_wp)) then
+            ! Donates to neither face this pass: the swept flux never reads it.  Store the
+            ! cheap PCM values anyway so the arrays are always fully defined.
+            aL(i, j, k) = c(i, j, k)
+            aR(i, j, k) = c(i, j, k)
+            a6(i, j, k) = 0.0_wp
+            cycle
+         end if
          Tr_0 = c(i, j, k)
          Tr_m1 = ppm_mirror_h(c(i, j - 1, k), Tr_0, wet_T(i, j - 1))
          Tr_p1 = ppm_mirror_h(c(i, j + 1, k), Tr_0, wet_T(i, j + 1))
