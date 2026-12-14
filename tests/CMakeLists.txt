@@ -875,7 +875,22 @@ endforeach()
 # MPI integration tests (only when MPI is enabled). Per-test rank counts because
 # the structured halo test wants a 2x2 grid (4 ranks) while the unstructured
 # halo and lake-at-rest tests run on 2 ranks.
-if(RDB_ENABLE_MPI)
+#
+# OPT-IN (RDB_ENABLE_MPI_TESTS, default OFF): these legs are bit-identity
+# integration runs measured in minutes each (TIMEOUT 14400), not unit tests, so
+# a bare `ctest` stays the unit suite. Every leg registered here also carries
+# the `mpi` label on top of its regime, so the MPI suite is `ctest -L mpi`. CI
+# opts in (.github/workflows/mpi.yml, validate.sh's mpi backends); locally
+# `./run_test_suite.sh mpi` registers the legs, runs the suite and flips the
+# option back off.
+if(RDB_ENABLE_MPI AND NOT RDB_ENABLE_MPI_TESTS)
+  message(
+    STATUS
+      "MPI integration tests: OFF (the default) -- a bare ctest run is the "
+      "unit suite only. Configure with -DRDB_ENABLE_MPI_TESTS=ON (or run "
+      "./run_test_suite.sh mpi) to register the multi-rank legs.")
+endif()
+if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
   set(MPI_TESTS
       test_halo_mpi
       test_halo_ocean_mpi
@@ -928,8 +943,8 @@ if(RDB_ENABLE_MPI)
         FATAL_ERROR "MPI test '${test}' has no valid MPI_TEST_REGIME_${test} "
                     "(must be one of: ${RDB_TEST_REGIMES})")
     endif()
-    set_tests_properties(rdb_${test} PROPERTIES LABELS
-                                                "${MPI_TEST_REGIME_${test}}")
+    set_tests_properties(rdb_${test}
+                         PROPERTIES LABELS "${MPI_TEST_REGIME_${test}};mpi")
     if(${test} IN_LIST MPI_NETCDF_TESTS)
       set_tests_properties(rdb_${test} PROPERTIES ENVIRONMENT
                                                   "OMP_NUM_THREADS=1")
@@ -946,7 +961,7 @@ if(RDB_ENABLE_MPI)
              COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np}
                      $<TARGET_FILE:test_ocean_ke_probe_mpi>)
     set_tests_properties(rdb_test_ocean_ke_probe_mpi_${np}rank
-                         PROPERTIES LABELS "ocean")
+                         PROPERTIES LABELS "ocean;mpi")
   endforeach()
   # test_ocean_dyn_mpi uses ocean_test_metrics from rdb_analytical.
   target_link_libraries(test_ocean_dyn_mpi PRIVATE rdb_analytical)
@@ -961,8 +976,9 @@ if(RDB_ENABLE_MPI)
   add_test(NAME rdb_test_halo_ocean_mpi_1rank
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 1
                    $<TARGET_FILE:test_halo_ocean_mpi>)
-  set_tests_properties(rdb_test_halo_ocean_mpi_2rank
-                       rdb_test_halo_ocean_mpi_1rank PROPERTIES LABELS "ocean")
+  set_tests_properties(
+    rdb_test_halo_ocean_mpi_2rank rdb_test_halo_ocean_mpi_1rank
+    PROPERTIES LABELS "ocean;mpi")
   # O2 gate: 2-rank and 1-rank legs for the dyn-core MPI test. The 2-rank leg is
   # registered by the foreach above (MPI_TEST_NPROCS=2). Add the 1-rank leg here
   # so both are in the test suite.
@@ -976,7 +992,7 @@ if(RDB_ENABLE_MPI)
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4
                    $<TARGET_FILE:test_ocean_dyn_mpi>)
   set_tests_properties(rdb_test_ocean_dyn_mpi_1rank rdb_test_ocean_dyn_mpi_4rank
-                       PROPERTIES LABELS "ocean")
+                       PROPERTIES LABELS "ocean;mpi")
   # Spherical meridional-split n_inner consistency regression (the
   # MPI_ERR_TRUNCATE bug).  The 2-rank leg is registered by the foreach above;
   # add a 1-rank (identity-reduction) and 4-rank (stronger latitude spread) leg.
@@ -988,7 +1004,7 @@ if(RDB_ENABLE_MPI)
                    $<TARGET_FILE:test_ocean_bt_cfl_mpi>)
   set_tests_properties(
     rdb_test_ocean_bt_cfl_mpi_1rank rdb_test_ocean_bt_cfl_mpi_4rank
-    PROPERTIES LABELS "ocean")
+    PROPERTIES LABELS "ocean;mpi")
   # Tripolar north fold under a north-south split (px = 1, py = nprocs):
   # bit-identity of the prognostic fields vs the serial run, through the
   # production engine.  The 2-rank leg (1x2, + the px = 2 refusal) comes from
@@ -1006,7 +1022,7 @@ if(RDB_ENABLE_MPI)
   set_tests_properties(
     rdb_test_ocean_tripolar_fold_mpi_1rank
     rdb_test_ocean_tripolar_fold_mpi_3rank
-    rdb_test_ocean_tripolar_fold_mpi_4rank PROPERTIES LABELS "ocean")
+    rdb_test_ocean_tripolar_fold_mpi_4rank PROPERTIES LABELS "ocean;mpi")
   # Distributed north-fold exchange vs the serial fold kernels, bitwise.  The
   # 2-rank leg (2x1) comes from the foreach above; add the 1-rank (px = 1: the
   # dispatcher keeps the local kernels), 3-rank (odd px, self-mirror middle
@@ -1016,7 +1032,7 @@ if(RDB_ENABLE_MPI)
              COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${_np}
                      $<TARGET_FILE:test_ocean_fold_exchange_mpi>)
     set_tests_properties(rdb_test_ocean_fold_exchange_mpi_${_np}rank
-                         PROPERTIES LABELS "ocean")
+                         PROPERTIES LABELS "ocean;mpi")
   endforeach()
   # The distributed fold at the baroclinic / continuity / stress seam sites, on
   # a decomposed engine state vs the serial run (px > 1 is accepted now that
@@ -1027,7 +1043,7 @@ if(RDB_ENABLE_MPI)
              COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${_np}
                      $<TARGET_FILE:test_ocean_fold_sites_mpi>)
     set_tests_properties(rdb_test_ocean_fold_sites_mpi_${_np}rank
-                         PROPERTIES LABELS "ocean")
+                         PROPERTIES LABELS "ocean;mpi")
   endforeach()
   # Dycore bit-identity across decompositions: every px x py factorisation of
   # the launched rank count (2: 2x1, 1x2; 4: 4x1, 1x4, 2x2) vs the serial run,
@@ -1051,7 +1067,7 @@ if(RDB_ENABLE_MPI)
       rdb_test_ocean_decomp_bitid_mpi_${np}rank_inhalo
       PROPERTIES
         LABELS
-        "ocean"
+        "ocean;mpi"
         ENVIRONMENT
         "OMP_NUM_THREADS=1;RDB_BITID_INHALO=1;RDB_BT_INHALO_POISON=2;RDB_BITID_CASES=island_basin,periodic_channel_zstar,open_obc,tripolar"
         TIMEOUT
@@ -1075,7 +1091,7 @@ if(RDB_ENABLE_MPI)
       WORKING_DIRECTORY "${_bt0_dir}")
     set_tests_properties(
       rdb_test_ocean_decomp_bitid_mpi_${np}rank_bt0
-      PROPERTIES LABELS "ocean" ENVIRONMENT
+      PROPERTIES LABELS "ocean;mpi" ENVIRONMENT
                  "OMP_NUM_THREADS=1;RDB_BITID_BT_HALO=0" TIMEOUT 14400)
   endforeach()
   # Wide-halo barotropic march-in (`&ocean_bt_nml bt_halo > 0`): the `bth*`
@@ -1095,7 +1111,7 @@ if(RDB_ENABLE_MPI)
       rdb_test_ocean_decomp_bitid_mpi_${np}rank_btwide_poison
       PROPERTIES
         LABELS
-        "ocean"
+        "ocean;mpi"
         ENVIRONMENT
         "OMP_NUM_THREADS=1;RDB_BT_INHALO_POISON=2;RDB_BT_RING_POISON=2;RDB_BITID_CASES=bth"
         TIMEOUT
@@ -1115,7 +1131,7 @@ if(RDB_ENABLE_MPI)
     set_tests_properties(
       rdb_test_ocean_decomp_bitid_mpi_${np}rank_btwide_cycle_limit
       PROPERTIES
-        LABELS "ocean" ENVIRONMENT
+        LABELS "ocean;mpi" ENVIRONMENT
         "OMP_NUM_THREADS=1;RDB_BT_INHALO_POISON=1002;RDB_BITID_CASES=bth"
         TIMEOUT 14400)
   endforeach()
@@ -1126,7 +1142,7 @@ if(RDB_ENABLE_MPI)
     rdb_test_ocean_decomp_bitid_mpi_2rank_btwide_cycle_break
     PROPERTIES
       LABELS
-      "ocean"
+      "ocean;mpi"
       PASS_REGULAR_EXPRESSION
       "(mismatches=[1-9]|NaN detected in console stats)"
       FAIL_REGULAR_EXPRESSION
@@ -1166,7 +1182,7 @@ if(RDB_ENABLE_MPI)
       rdb_test_ocean_decomp_bitid_mpi_2rank_btwide_cycle_break_${bcase}
       PROPERTIES
         LABELS
-        "ocean"
+        "ocean;mpi"
         PASS_REGULAR_EXPRESSION
         "(mismatches=[1-9]|NaN detected in console stats)"
         FAIL_REGULAR_EXPRESSION
@@ -1190,7 +1206,7 @@ if(RDB_ENABLE_MPI)
       rdb_test_ocean_decomp_bitid_mpi_${np}rank_btwide_cycle_break_trip
       PROPERTIES
         LABELS
-        "ocean"
+        "ocean;mpi"
         PASS_REGULAR_EXPRESSION
         "(mismatches=[1-9]|NaN detected in console stats)"
         FAIL_REGULAR_EXPRESSION
@@ -1221,7 +1237,7 @@ if(RDB_ENABLE_MPI)
       rdb_test_ocean_decomp_bitid_mpi_${np}rank_btwide_fold_ring
       PROPERTIES
         LABELS
-        "ocean"
+        "ocean;mpi"
         ENVIRONMENT
         "OMP_NUM_THREADS=1;RDB_BT_INHALO_POISON=2;RDB_BT_RING_POISON=122;RDB_BITID_CASES=bth_trip,bthx_trip"
         TIMEOUT
@@ -1234,7 +1250,7 @@ if(RDB_ENABLE_MPI)
     rdb_test_ocean_decomp_bitid_mpi_2rank_btwide_fold_ring_live
     PROPERTIES
       LABELS
-      "ocean"
+      "ocean;mpi"
       PASS_REGULAR_EXPRESSION
       "(mismatches=[1-9]|NaN detected in console stats)"
       FAIL_REGULAR_EXPRESSION
@@ -1252,7 +1268,7 @@ if(RDB_ENABLE_MPI)
   # so the limit is 4 h: headroom for a loaded box, still finite.
   set_tests_properties(
     rdb_test_ocean_decomp_bitid_mpi_1rank rdb_test_ocean_decomp_bitid_mpi_4rank
-    PROPERTIES LABELS "ocean" ENVIRONMENT "OMP_NUM_THREADS=1" TIMEOUT 14400)
+    PROPERTIES LABELS "ocean;mpi" ENVIRONMENT "OMP_NUM_THREADS=1" TIMEOUT 14400)
   # CICE6 port D10.6: the incremental-remapping transport, every px x py layout
   # of 1/2/4 ranks vs the serial run (owned cells bitwise), the tripolar fold
   # seam included.  The 2-rank leg is the unsuffixed MPI_TESTS entry.
@@ -1262,7 +1278,7 @@ if(RDB_ENABLE_MPI)
                      $<TARGET_FILE:test_cice_remap_decomp_mpi>)
     set_tests_properties(
       rdb_test_cice_remap_decomp_mpi_${_np}rank
-      PROPERTIES LABELS "ocean" ENVIRONMENT "OMP_NUM_THREADS=1")
+      PROPERTIES LABELS "ocean;mpi" ENVIRONMENT "OMP_NUM_THREADS=1")
   endforeach()
   set_tests_properties(rdb_test_cice_remap_decomp_mpi
                        PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1")
@@ -1292,7 +1308,7 @@ if(RDB_ENABLE_MPI)
                    $<TARGET_FILE:test_ocean_atm_state_mpi>)
   set_tests_properties(
     rdb_test_ocean_atm_state_mpi_1rank rdb_test_ocean_atm_state_mpi_4rank
-    PROPERTIES LABELS "ocean" ENVIRONMENT "OMP_NUM_THREADS=1")
+    PROPERTIES LABELS "ocean;mpi" ENVIRONMENT "OMP_NUM_THREADS=1")
 
   # Bulk-forcing wind stress under the tripolar fold: 1 rank vs 2x2 / 4x1 (the
   # distributed fold) / 1x4, owned tau_x / tau_y / stress_mag, bitwise.
@@ -1313,7 +1329,7 @@ if(RDB_ENABLE_MPI)
   set_tests_properties(
     rdb_test_ocean_bulk_stress_fold_mpi_1rank
     rdb_test_ocean_bulk_stress_fold_mpi_4rank
-    PROPERTIES LABELS "ocean" ENVIRONMENT "OMP_NUM_THREADS=1")
+    PROPERTIES LABELS "ocean;mpi" ENVIRONMENT "OMP_NUM_THREADS=1")
 endif()
 
 # --------------------------------------------------------------------------

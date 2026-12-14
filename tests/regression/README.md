@@ -179,6 +179,12 @@ python3 tests/regression/run_regression.py --backend gpu \
 The runner exits **nonzero** if any case fails the gate or the budget is blown,
 so it drops straight into CI.
 
+The repo-root `./run_test_suite.sh validation` is a thin convenience wrapper
+over the CPU golden compare and the tier-2 stability suite (it builds `rdb`
+and runs both against one build dir); the direct invocations above and in
+"Golden-summary compare (P1)" / "The two-tier stability suite" remain the
+full-featured interface.
+
 ## What each case run does
 
 For every manifest case the runner:

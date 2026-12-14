@@ -171,7 +171,7 @@ permanent. `Co-Authored-By:` trailers are unaffected. Self-test:
 # GPU build (NVHPC, default)
 module load cmake nvhpc
 cmake -B build -S . && cmake --build build
-cd build && ctest --output-on-failure
+cd build && ctest --output-on-failure    # the unit suite; see ./run_test_suite.sh
 
 # NVHPC multicore CPU (threaded)
 cmake -B build -S . -DRDB_ENABLE_GPU=OFF -DRDB_ENABLE_THREADS=ON
@@ -201,6 +201,7 @@ cmake -B build -S . -DRDB_ENABLE_NETCDF=OFF && cmake --build build
 | `RDB_ENABLE_GPU` | `OFF` | GPU offloading (`-stdpar=gpu -acc=gpu`); opt-in on the NVHPC toolchain. Explicit `ON` with a compiler that has no GPU path is a configure-time error (no silent CPU downgrade); the value prints on the `GPU offload:` configure line. Sets `RDB_GPU_OFFLOAD` preprocessor define (used only for the CUDA-aware MPI selection and the multi-GPU build-config FATAL guard) |
 | `RDB_ENABLE_THREADS` | `OFF` | Multicore threading (`-stdpar=multicore -acc=multicore` for NVHPC; `-ftree-parallelize-loops=N` for GCC). Ignored when `RDB_ENABLE_GPU=ON` |
 | `RDB_ENABLE_MPI` | `OFF` | Multi-rank: link an MPI library and build pic-mpi against it. `OFF` still uses pic-mpi — its serial backend — and builds single-rank |
+| `RDB_ENABLE_MPI_TESTS` | `OFF` | Register the multi-rank MPI integration tests (extra ctest label `mpi`; run with `ctest -L mpi`). `OFF` keeps a bare `ctest` run to the unit suite — the MPI legs are bit-identity integration runs measured in minutes, not unit tests. `./run_test_suite.sh mpi` flips this ON, runs the legs and flips it back; `ON` without `RDB_ENABLE_MPI=ON` is a configure-time error |
 | `RDB_CUDA_AWARE_MPI` | `ON` when `RDB_ENABLE_MPI` and `RDB_ENABLE_GPU` are both ON, else `OFF` | Declares the MPI library CUDA-aware (GPU builds always pass device buffers; multi-rank GPU runs are refused without it); an explicit value wins on a fresh build dir and whenever it differs from the auto default; in an existing dir, a value equal to the previously auto-chosen one keeps following the default, and `ON` without MPI + GPU is a configure-time error |
 | `RDB_ENABLE_DOUBLE` | `ON` | Double precision (`real64`) |
 | `RDB_GPU_ARCH` | `cc70` | GPU compute capability (e.g. `cc70`, `cc80`, `cc90`) |
@@ -277,9 +278,16 @@ tests/  benchmarks/  validation_examples/  docs/
 | Island at rest | Well-balanced property with land masking |
 | Salt/heat conservation | Closed-domain tracer budgets |
 
-Run all tests:
+Run the unit tests — the default `ctest` suite (the multi-rank MPI legs are opt-in):
 ```bash
 cd build && ctest --output-on-failure
+```
+
+The other suites, one entry point:
+```bash
+./run_test_suite.sh mpi         # multi-rank MPI integration legs (ctest -L mpi)
+./run_test_suite.sh validation  # golden compare + tier-2 stability (tests/regression/)
+./run_test_suite.sh all
 ```
 
 Cross-backend validation:

@@ -14,10 +14,12 @@ It is also a way to find bugs on Intel, AMD, and NVIDIA and check for LFortran p
 ```bash
 module load cmake nvhpc
 cmake -B build -S . && cmake --build build
-cd build && ctest --output-on-failure
+cd build && ctest --output-on-failure    # the unit suite
 ```
 
-Key CMake options: `RDB_ENABLE_GPU` (default **OFF** — opt-in; enable with `-DRDB_ENABLE_GPU=ON` on the NVHPC toolchain. An explicit ON with a compiler lacking a GPU path is a configure-time error, never a silent CPU downgrade; the value prints on the `GPU offload:` configure line), `RDB_ENABLE_MPI` (default OFF), `RDB_CUDA_AWARE_MPI` (default **ON** when `RDB_ENABLE_MPI` and `RDB_ENABLE_GPU` are both ON, else OFF; an explicit value wins on a fresh build dir and whenever it differs from the auto default; in an existing dir, a value equal to the previously auto-chosen one keeps following the default, and ON without MPI + GPU is a configure-time error; resolved value on the `CUDA-aware MPI:` configure line), `RDB_GPU_ARCH` (cc70/80/90), `RDB_ENABLE_DOUBLE` (default ON). Full table in `cmake/options.cmake`.
+`ctest` is the **unit** suite. The multi-rank MPI integration legs (`ctest -L mpi`) and the physics validation suites (golden compare + tier-2 stability, `tests/regression/`) are opt-in through [`run_test_suite.sh`](run_test_suite.sh): `./run_test_suite.sh [mpi|validation|all]`.
+
+Key CMake options: `RDB_ENABLE_GPU` (default **OFF** — opt-in; enable with `-DRDB_ENABLE_GPU=ON` on the NVHPC toolchain. An explicit ON with a compiler lacking a GPU path is a configure-time error, never a silent CPU downgrade; the value prints on the `GPU offload:` configure line), `RDB_ENABLE_MPI` (default OFF), `RDB_ENABLE_MPI_TESTS` (default OFF — registers the multi-rank MPI integration legs under the extra `mpi` label; a bare `ctest` is the unit suite only; run them with `./run_test_suite.sh mpi`, or configure `-DRDB_ENABLE_MPI_TESTS=ON` and `ctest -L mpi`; ON without `RDB_ENABLE_MPI` is a configure-time error; resolved value on the `MPI test legs:` configure line), `RDB_CUDA_AWARE_MPI` (default **ON** when `RDB_ENABLE_MPI` and `RDB_ENABLE_GPU` are both ON, else OFF; an explicit value wins on a fresh build dir and whenever it differs from the auto default; in an existing dir, a value equal to the previously auto-chosen one keeps following the default, and ON without MPI + GPU is a configure-time error; resolved value on the `CUDA-aware MPI:` configure line), `RDB_GPU_ARCH` (cc70/80/90), `RDB_ENABLE_DOUBLE` (default ON). Full table in `cmake/options.cmake`.
 
 `./rdb --validate-only case.toml` runs every configure-time check — `validate_config` (all failures, not just the first) and the whole `engine_setup` sequence — and exits **0** (accepted) or **3** (refused, each reason logged) without mapping the device, stepping or writing anything. It is how the compatibility matrix (`tests/regression/compat_matrix.py`) asks the model what it refuses.
 
@@ -49,7 +51,11 @@ Two standing rules for anything run against this repo — humans and AI agents a
   no OTHER MPI in the environment and pass `-DMPI_Fortran_COMPILER` /
   `-DMPI_C_COMPILER`, else FindMPI can link a foreign libmpi (symptom: `undefined
   reference to _mpi_f08_types_8_`; check `MPI_mpi_LIBRARY` in `CMakeCache.txt`).
-  `ctest` on a GPU build is never run with `-j`.
+  The multi-rank MPI test legs are opt-in (`RDB_ENABLE_MPI_TESTS`, default OFF;
+  every leg carries the extra `mpi` label): `./run_test_suite.sh mpi` registers
+  them, runs `ctest -L mpi` and flips the option back off — or configure with
+  `-DRDB_ENABLE_MPI_TESTS=ON` yourself. `ctest` on a GPU build is never run
+  with `-j`.
 - **No Claude session links in commit messages or PRs.** Never write a
   `Claude-Session:` trailer or a `claude.ai/code/session…` URL into a commit,
   merge or squash message, a PR title or description, or a PR/review
@@ -73,7 +79,7 @@ Before each commit, in order:
 
 1. **`pre-commit run --all`** — formatting (whitespace, trailing newlines, end-of-file).
 2. **Fortitude lint** — Fortran static checks (`fortitude check` or via the pre-commit hook).
-3. **`ctest`** — full test suite. **NEVER pass `-j N` when the GPU build is active** — every worker shares one GPU, so parallel test execution causes spurious failures + hangs. Building with `-j` is fine; only `ctest -j N` is the problem. `ctest -N -R rdb` lists the project's own tests (353 at the time of writing, 352 on nvfortran builds; every registered test is named `rdb_*`, so `-R rdb` is the full suite unless the build also registers the pic/test-drive dependency self-tests) — "N/N" reports should say which scope they ran, and the count itself should be re-read from `ctest -N`, not remembered.
+3. **`ctest`** — the unit suite (the multi-rank MPI legs are opt-in: `./run_test_suite.sh mpi`; MPI- or decomposition-touching work runs them too). **NEVER pass `-j N` when the GPU build is active** — every worker shares one GPU, so parallel test execution causes spurious failures + hangs. Building with `-j` is fine; only `ctest -j N` is the problem. `ctest -N -R rdb` lists the project's own tests (373 on a gfortran + MPI + NetCDF build at the time of writing, plus the 69 multi-rank legs when `RDB_ENABLE_MPI_TESTS=ON` — `ctest -N -L mpi`; every registered test is named `rdb_*`, so `-R rdb` is the full suite unless the build also registers the pic/test-drive dependency self-tests, and the count moves with the compiler and NetCDF) — "N/N" reports should say which scope they ran, and the count itself should be re-read from `ctest -N`, not remembered.
 4. **Validate the docs — always, before merging anything.** FORD owns per-module / per-procedure docs from the source `!!` docstrings (don't hand-write those). But the hand-maintained **synthesis** docs rot silently and a stale cell is a bug: re-read [`docs/CLOSURE_MATRIX.md`](docs/CLOSURE_MATRIX.md) (drift-checked by `tools/check_closure_matrix.py`), the contract lookup table (`docs/codebase/CONTRACTS.md`), the `docs/howto/` extension guides, and [`docs/CAPABILITIES_AND_LIMITATIONS.md`](docs/CAPABILITIES_AND_LIMITATIONS.md). If your change adds, ports, removes, or renames a closure / scheme / knob / extension seam, update the relevant doc **in the same PR** — and when a doc and the code disagree, the code is authority and the doc is the bug to fix.
 
 When adding a new capability (typical pattern for ocean-physics work):
@@ -82,7 +88,7 @@ When adding a new capability (typical pattern for ocean-physics work):
 2. **Kernel implementation** gated on the knob.
 3. **Unit test** covering the new code path (analytical tests are high-leverage — every one added to the ocean core has caught a real bug).
 4. **`pre-commit run --all` + fortitude** — pass before committing.
-5. **`ctest`** (no `-j`) green on the GPU build.
+5. **`ctest`** (no `-j`) green on the GPU build; if the change touches MPI or the decomposition, `./run_test_suite.sh mpi` too (no `-j`).
 6. **One commit per capability; one PR per capability.** Smaller PRs review faster and bisect cleanly.
 
 **Compatibility matrix.** A change that adds, lifts or moves a configure-time refusal, adds an axis value (a closure, scheme or coordinate), or fixes a composition crash runs `python3 tests/regression/compat_matrix.py run --build-dir build_gfortran --jobs 4` (≈1 min on CPU; pairwise over every closure / coordinate / edge axis on a 24x16x10 domain). A cell that passes then runs the LEGS: ENERGY (En against the PASS population), RESTART (12 + engine-path restart + 12 == 24, bitwise) and, with `--mpi-build-dir`, DECOMP (1 rank == 2x2 == 4x1, owned cells, bitwise); the GPU leg adds CROSS_BACKEND against the CPU report (`--cells-from` + `--reference`; `tests/regression/compat_nightly.sh` runs both). `--diff-base origin/main` runs only the cells a diff touches. An unexplained refusal, crash, non-finite, budget miss or leg failure is a FAIL; a `KNOWN_GAP` row in `tests/regression/compat_expect.py` that now passes is an XPASS and also fails — delete the row in the same PR. See `tests/regression/README.md`, "The pairwise compatibility matrix".
