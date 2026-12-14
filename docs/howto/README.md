@@ -95,8 +95,8 @@ Every guide is a specialisation of this. From the top-level `AGENTS.md`:
 The solver is GPU-native via `do concurrent` + OpenACC. State arrays stay
 device-resident; only diagnostic output triggers D→H copies. These rules recur in
 every guide — they're collected here so the guides can just point at them. Full
-detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and the "Gotchas" section of
-[`AGENTS.md`](../../AGENTS.md).
+detail in [`FORTRAN_STYLE.md`](../../FORTRAN_STYLE.md) and
+[`docs/codebase/GOTCHAS.md`](../codebase/GOTCHAS.md).
 
 - **`do concurrent` loop order is `(k, j, i)` / `(j, i)` — j outer, i inner.**
   The reverse kills NVHPC GPU coalescing.

@@ -5,8 +5,8 @@ description: Review a roundabout branch, PR, or working-tree diff against the pr
 
 # roundabout PR review
 
-Review changed Fortran against `FORTRAN_STYLE.md` and the rules in `AGENTS.md`
-(its *Gotchas* section is the list of things that have already cost real
+Review changed Fortran against `FORTRAN_STYLE.md`, the rules in `AGENTS.md`
+and `docs/codebase/GOTCHAS.md` (the list of things that have already cost real
 debugging time). The point of this skill is the part **no hook catches** — read
 what CI and the hooks already report first, so you never spend a finding on it,
 then read the diff for the rules below.
