@@ -4468,7 +4468,7 @@ contains
          ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
          ! -- no tracer reads another's ghosts inside the loop), then each field's local
          ! periodic wrap + fold in the original halo -> wrap -> fold order.
-         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=1)
          ! Advance the (shared) thickness + remaining transport once.
          call drain_update_h_x(nx, ny, nz, metrics%iareaT, this%uhh_x, this%hprev_work)
          call drain_subtract_3d(nx + 1, ny, nz, this%uhh_x, this%uhr_x)
@@ -4542,7 +4542,7 @@ contains
          ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
          ! -- no tracer reads another's ghosts inside the loop), then each field's local
          ! periodic wrap + fold in the original halo -> wrap -> fold order.
-         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=2)
          call drain_update_h_y(nx, ny, nz, metrics%iareaT, this%uhh_y, this%hprev_work)
          call drain_subtract_3d(nx, ny + 1, nz, this%uhh_y, this%uhr_y)
          call drain_wrap_centre(this%hprev_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
@@ -4550,6 +4550,9 @@ contains
          call drain_wrap_face_y(this%uhr_y, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n)
       end do
+      ! The per-half-pass refreshes are direction-split (each sweep's own ghosts only): restore
+      ! every ghost -- both directions, the wraps and the fold -- once the passes are done.
+      call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
 
       ! ---- Carry undrained transport into the next window ----
       ! The `2*ratio+1` pass cap can stop the sub-cycle with transport left in
@@ -4582,20 +4585,39 @@ contains
    ! Drain seam helpers (single-rank periodic + north-fold wraps).
    ! ====================================================================
 
-   subroutine drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+   subroutine drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir)
       !! `drain_wrap_centre` on every horizontally advected tracer, with the inter-rank part as ONE
       !! batched exchange (one message per neighbour per pass instead of one per tracer).
+      !! `dir` (optional) refreshes only the ghosts the NEXT 1-D sweep reads: 1 = after the x
+      !! half-pass, the y ghosts (south/north exchange, periodic-y wrap, the fold); 2 = after the y
+      !! half-pass, the x ghosts (east/west exchange, periodic-x wrap).  An owned cell's sweep
+      !! reads only its own row (x) or column (y), so the other direction's ghosts feed nothing
+      !! but ghost cells, which every later refresh overwrites; the drain ends with a full one.
       integer, intent(in) :: nx, ny, nz, nx_phys, ny_phys, nghost
       type(multilayer_state_t), intent(inout) :: ms
       logical, intent(in) :: per_x, per_y, fold_n
-      integer :: it
+      integer, intent(in), optional :: dir
+      integer :: it, d
+      logical :: wx, wy, wf
       if (.not. allocated(ms%tracers)) return
-      if (drain_do_halo()) call ocean_halo_exchange_centre_tracers(ms, nz, include_h=.false., advected_only=.true.)
+      d = 0
+      if (present(dir)) d = dir
+      wx = per_x .and. d /= 1
+      wy = per_y .and. d /= 2
+      wf = fold_n .and. d /= 2
+      if (drain_do_halo()) then
+         if (d == 0) then
+            call ocean_halo_exchange_centre_tracers(ms, nz, include_h=.false., advected_only=.true.)
+         else
+            call ocean_halo_exchange_centre_tracers(ms, nz, include_h=.false., advected_only=.true., &
+                                                    only_pass=3 - d)
+         end if
+      end if
       do it = 1, size(ms%tracers)
          if (.not. allocated(ms%tracers(it)%c)) cycle
          if (.not. ms%tracers(it)%do_horizontal_advection) cycle
          call drain_wrap_centre(ms%tracers(it)%c, nx, ny, nz, nx_phys, ny_phys, &
-                                nghost, per_x, per_y, fold_n, skip_halo=.true.)
+                                nghost, wx, wy, wf, skip_halo=.true.)
       end do
    end subroutine drain_refresh_tracers
 
