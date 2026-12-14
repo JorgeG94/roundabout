@@ -173,6 +173,7 @@ contains
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
       integer, pointer :: pi
+      real(wp), pointer :: pra(:)
 
       g%name = "mpi"
       g%doc = "MPI domain decomposition."
@@ -180,6 +181,11 @@ contains
       call g%add(nml_int("px", pi, "MPI processes in x", min=1))
       pi => cfg%py
       call g%add(nml_int("py", pi, "MPI processes in y", min=1))
+      pra => cfg%x_widths
+      call g%add(nml_real_array("x_widths", pra, &
+                                "Optional tile-column widths in cells, west to east (exactly px "// &
+                                "whole numbers summing to nx); unset = even split. Narrow the "// &
+                                "strips whose columns cost the most (load balance)"))
       call schema%add_group(g)
    end subroutine register_mpi
 

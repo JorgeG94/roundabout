@@ -1,0 +1,87 @@
+!! Batched halo exchange of the multilayer tracer registry (+ optionally h_layer).
+module rdb_ocean_halo_tracers
+   !! One call exchanges `h_layer` (optional) and EVERY registered tracer of a
+   !! `multilayer_state_t` through ONE batched centre exchange
+   !! (`ocean_halo_centre_group_*` in `rdb_ocean_halo`): one message per neighbour per pass for
+   !! the whole group instead of two MPI rounds (and their pack / unpack launches) per field.
+   !! Bitwise the per-field `ocean_halo_centre` loop it replaces: same index maps, independent
+   !! fields, all X passes then all Y passes (the two-pass corner rule per field is unchanged).
+   !! Device-resident fields only (every call site runs after `enter_data`).
+   !!
+   !! A separate module (not `rdb_ocean_halo_state`) so the kernel modules that exchange
+   !! tracers mid-step (continuity, Redi, the dyn tracer-ghost refresh) can use it without
+   !! importing the state-level halo module and its dependencies.
+   use rdb_ocean_halo, only: ocean_halo_centre_group_begin, ocean_halo_centre_group_pack, &
+                             ocean_halo_centre_group_exchange, ocean_halo_centre_group_unpack, &
+                             ocean_halo_centre_group_end
+   use rdb_multilayer_state, only: multilayer_state_t
+   implicit none
+   private
+   public :: ocean_halo_exchange_centre_tracers
+
+contains
+
+   subroutine ocean_halo_exchange_centre_tracers(ms, nz, include_h, advected_only)
+      !! Exchange every allocated `ms%tracers(:)%c` (and `ms%h_layer` first when `include_h`)
+      !! in one batched group. Collective over the compute ranks; local periodic wrap on an
+      !! axis that is not split, as `ocean_halo_centre`.
+      type(multilayer_state_t), intent(inout) :: ms
+      integer, intent(in) :: nz
+         !! Layers of every field (`ms%nz_ml`).
+      logical, intent(in) :: include_h
+         !! Also exchange `ms%h_layer` (slot 1).
+      logical, intent(in), optional :: advected_only
+         !! Only tracers with `do_horizontal_advection` (the windowed drain's set).  Default .false.
+      integer :: it, pass, nf, slot
+      logical :: adv_only
+
+      adv_only = .false.
+      if (present(advected_only)) adv_only = advected_only
+      nf = 0
+      if (include_h) nf = 1
+      if (allocated(ms%tracers)) then
+         do it = 1, size(ms%tracers)
+            if (tr_in(it)) nf = nf + 1
+         end do
+      end if
+      if (nf == 0) return
+      call ocean_halo_centre_group_begin(nz, nf)
+      do pass = 1, 2
+         slot = 0
+         if (include_h) then
+            slot = 1
+            call ocean_halo_centre_group_pack(ms%h_layer, slot, pass)
+         end if
+         if (allocated(ms%tracers)) then
+            do it = 1, size(ms%tracers)
+               if (.not. tr_in(it)) cycle
+               slot = slot + 1
+               call ocean_halo_centre_group_pack(ms%tracers(it)%c, slot, pass)
+            end do
+         end if
+         call ocean_halo_centre_group_exchange(pass)
+         slot = 0
+         if (include_h) then
+            slot = 1
+            call ocean_halo_centre_group_unpack(ms%h_layer, slot, pass)
+         end if
+         if (allocated(ms%tracers)) then
+            do it = 1, size(ms%tracers)
+               if (.not. tr_in(it)) cycle
+               slot = slot + 1
+               call ocean_halo_centre_group_unpack(ms%tracers(it)%c, slot, pass)
+            end do
+         end if
+      end do
+      call ocean_halo_centre_group_end()
+
+   contains
+
+      logical function tr_in(itr)
+         integer, intent(in) :: itr
+         tr_in = allocated(ms%tracers(itr)%c)
+         if (tr_in .and. adv_only) tr_in = ms%tracers(itr)%do_horizontal_advection
+      end function tr_in
+   end subroutine ocean_halo_exchange_centre_tracers
+
+end module rdb_ocean_halo_tracers

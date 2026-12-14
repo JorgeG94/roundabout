@@ -18,6 +18,7 @@ module rdb_ocean_state
    use rdb_barotropic_state, only: barotropic_state_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
+   use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
    use rdb_coriolis_adv, only: coriolis_adv_t
@@ -347,6 +348,9 @@ module rdb_ocean_state
          !! MOM6 `USE_IDEAL_AGE_TRACER`. Set by the driver from cfg BEFORE `init(grid)` so the
          !! multilayer state registers the age tracer at index 3; per-step aging + surface reset
          !! is then called by the dyn step driver.
+      integer :: n_load_tracers = 0
+         !! `[ocean.tracers] n_load_tracers` (benchmark load tracers). Set by the driver from cfg
+         !! BEFORE `init(grid)`, like `enable_pseudo_salt`.
       logical :: enable_pseudo_salt = .false.
          !! `[ocean.tracers] enable_pseudo_salt`. Set by the driver from cfg BEFORE `init(grid)`;
          !! pseudo-salt is registered via `register_passive_tracer` right after
@@ -566,6 +570,8 @@ contains
          ! before enter_data (registry_locked guard) and before ocean_bc_state_init sizes
          ! bc%n_tracers (registering later silently skips the tracer at OBC-clamped edges).
          if (this%enable_pseudo_salt) call ocean_pseudo_salt_register(this%multilayer, grid)
+         if (this%n_load_tracers > 0) &
+            call ocean_load_tracers_register(this%multilayer, grid, this%n_load_tracers)
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
          call this%dyn%init(grid)
@@ -609,7 +615,7 @@ contains
          if (need_slopes) call this%slopes%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%mle%enable) call this%mle%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%gm%enable) call this%gm%init(grid, nz_ml=this%multilayer%nz_ml)
-         if (this%redi%enable) call this%redi%init(grid, nz_ml=this%multilayer%nz_ml)
+         if (this%redi%enable) call this%redi%init(grid, nz_ml=this%multilayer%nz_ml, enable_speed=.true.)
          if (this%varmix%enable) call this%varmix%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%meke%enable) call this%meke%init(grid, nz_ml=this%multilayer%nz_ml)
       else
@@ -672,6 +678,7 @@ contains
       this%multilayer%nz_ml = cfg%nz_layers
       this%enable_ideal_age = cfg%ocean%tracers%enable_ideal_age
       this%enable_pseudo_salt = cfg%ocean%tracers%enable_pseudo_salt
+      this%n_load_tracers = cfg%ocean%tracers%n_load_tracers
 
       ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates each default-off
       ! closure's array allocation on its `enable`), so they latch BEFORE init(grid). The full

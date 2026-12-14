@@ -989,6 +989,7 @@ contains
       type(nml_group_t) :: g
       logical, pointer :: pl
       real(wp), pointer :: pr
+      integer, pointer :: pi
 
       g%name = "ocean_tracers"
       g%doc = "Prognostic-tracer registry switches."
@@ -1007,6 +1008,10 @@ contains
       call g%add(nml_logical("enable_pseudo_salt", pl, &
                              "Register the pseudo-salt verification tracer "// &
                              "(diagnostic; seeded to S, given salinity's boundary fluxes)"))
+      pi => cfg%ocean%tracers%n_load_tracers
+      call g%add(nml_int("n_load_tracers", pi, &
+                         "BENCHMARK: register N passive tracers seeded from salinity (transport/mixing load; "// &
+                         "no surface flux, no output)", min=0, max=64))
       call schema%add_group(g)
    end subroutine register_ocean_tracers
 
