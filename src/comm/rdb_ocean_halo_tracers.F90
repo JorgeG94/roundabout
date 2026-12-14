@@ -21,7 +21,7 @@ module rdb_ocean_halo_tracers
 
 contains
 
-   subroutine ocean_halo_exchange_centre_tracers(ms, nz, include_h, advected_only)
+   subroutine ocean_halo_exchange_centre_tracers(ms, nz, include_h, advected_only, only_pass)
       !! Exchange every allocated `ms%tracers(:)%c` (and `ms%h_layer` first when `include_h`)
       !! in one batched group. Collective over the compute ranks; local periodic wrap on an
       !! axis that is not split, as `ocean_halo_centre`.
@@ -32,11 +32,20 @@ contains
          !! Also exchange `ms%h_layer` (slot 1).
       logical, intent(in), optional :: advected_only
          !! Only tracers with `do_horizontal_advection` (the windowed drain's set).  Default .false.
+      integer, intent(in), optional :: only_pass
+         !! 1 = the x (east/west) exchange only, 2 = the y (south/north) exchange only; default both.
       integer :: it, pass, nf, slot
       logical :: adv_only
+      integer :: p0, p1
 
       adv_only = .false.
       if (present(advected_only)) adv_only = advected_only
+      p0 = 1
+      p1 = 2
+      if (present(only_pass)) then
+         p0 = only_pass
+         p1 = only_pass
+      end if
       nf = 0
       if (include_h) nf = 1
       if (allocated(ms%tracers)) then
@@ -46,7 +55,7 @@ contains
       end if
       if (nf == 0) return
       call ocean_halo_centre_group_begin(nz, nf)
-      do pass = 1, 2
+      do pass = p0, p1
          slot = 0
          if (include_h) then
             slot = 1
