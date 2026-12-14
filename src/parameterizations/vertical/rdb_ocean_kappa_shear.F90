@@ -375,10 +375,11 @@ contains
       allocate (this%ks_export(nx, ny), source=0)
       this%ks_ncap = 0
       if (this%steal_selftest_rows > 0) this%ks_ncap = nx*this%steal_selftest_rows
-      if (this%ks_ncap > 0) then
-         allocate (this%ks_ri(this%ks_ncap), this%ks_rj(this%ks_ncap), source=0)
-         allocate (this%ks_rin(5*nz + 1, this%ks_ncap), this%ks_rout(2*(nz + 1), this%ks_ncap), source=0.0_wp)
-      end if
+      ! Stealing off => one-column placeholders: the column kernel takes the record arrays as
+      ! explicit-shape dummies on every call (and NVHPC present-checks what a kernel indexes).
+      allocate (this%ks_ri(max(this%ks_ncap, 1)), this%ks_rj(max(this%ks_ncap, 1)), source=0)
+      allocate (this%ks_rin(5*nz + 1, max(this%ks_ncap, 1)), this%ks_rout(2*(nz + 1), max(this%ks_ncap, 1)), &
+                source=0.0_wp)
       this%ks_nrec = -1
 
       ! Column workspace.  Sized for the larger of the two column sets
@@ -646,15 +647,14 @@ contains
                                              ms%u_face_x_layer, ms%v_face_y_layer, &
                                              ms%tracers(ms%idx_temperature)%c, &
                                              ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
-               call kappa_shear_record_kernel(this, ms%nz_ml, this%ks_nrec, this%ks_rin, this%ks_rout, dt, &
-                                              nzw, nblk, col_pool, col_ipool, col_ipool(ks_ws_int(this)))
             end if
          end if
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
                                         nzw, nblk, &
-                                        col_pool, col_ipool, col_ipool(ks_ws_int(this)))
+                                        col_pool, col_ipool, col_ipool(ks_ws_int(this)), &
+                                        max(this%ks_nrec, 0), size(this%ks_rin, 2), this%ks_rin, this%ks_rout)
          if (this%ks_nrec > 0) then
             call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
                                             this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int)
@@ -716,65 +716,6 @@ contains
       end do
    end subroutine kappa_shear_pack_records
 
-   pure subroutine kappa_shear_record_kernel(this, nz, nrec, rin, rout, dt, nzw, nblk, ws, iws, ctr)
-      !! Solve packed column records with the SAME column core as the local kernel
-      !! (`rdb_ocean_kappa_shear_column_core.inc`), on whichever rank holds them.
-      type(ocean_kappa_shear_t), intent(in) :: this
-      integer, intent(in) :: nz, nrec
-      real(wp), intent(in) :: rin(5*nz + 1, nrec)
-      real(wp), intent(inout) :: rout(2*(nz + 1), nrec)
-      real(wp), intent(in) :: dt
-      integer, intent(in) :: nzw, nblk
-      real(wp), intent(inout) :: ws(KS_WL, KS_NSLOT, nzw, nblk)
-      integer, intent(inout) :: iws(KS_WL, nzw, nblk)
-      integer, intent(inout) :: ctr(1)
-         !! The column kernel's shared work counter (the two launches run back to back).
-      integer :: w, lane, blk, r, k, nzc, nwork, itc
-      real(wp) :: f2_val
-      logical :: merge_on, do_merge
-      merge_on = this%massless_merge
-      nwork = this%nwork
-      if (nz + 1 > nzw) error stop "kappa_shear_record_kernel: workspace has fewer layers than nz"
-      !$acc data present(ws, iws, ctr)
-      ! Same scheduling as `kappa_shear_column_kernel` (see the shape note there): on the
-      ! nvfortran GPU build a worker takes its next record from `ctr`, else `w, w + nwork, ...`.
-      do concurrent(w=1:1)
-         ctr(w) = 0
-      end do
-      do concurrent(w=1:nwork) local(lane, blk, r, k, nzc, f2_val, do_merge, itc)
-         lane = mod(w - 1, KS_WL) + 1
-         blk = (w - 1)/KS_WL + 1
-         !$acc loop seq
-         do itc = 1, nrec
-#ifdef __NVCOMPILER_OPENACC_GPU
-            !$acc atomic capture
-            ctr(1) = ctr(1) + 1
-            r = ctr(1)
-            !$acc end atomic
-#else
-            r = w + (itc - 1)*nwork
-#endif
-            if (r > nrec) exit
-            !$acc loop seq
-            do k = 1, nz
-               ws(lane, S_H_SD, k, blk) = rin(k, r)
-               ws(lane, S_U_SD, k, blk) = rin(nz + k, r)
-               ws(lane, S_V_SD, k, blk) = rin(2*nz + k, r)
-               ws(lane, S_T_SD, k, blk) = rin(3*nz + k, r)
-               ws(lane, S_S_SD, k, blk) = rin(4*nz + k, r)
-            end do
-            f2_val = rin(5*nz + 1, r)
-#include "rdb_ocean_kappa_shear_column_core.inc"
-            !$acc loop seq
-            do k = 1, nz + 1
-               rout(k, r) = ws(lane, S_KAPPA_AVG_SD, k, blk)
-               rout(nz + 1 + k, r) = ws(lane, S_TKE_AVG_SD, k, blk)
-            end do
-         end do
-      end do
-      !$acc end data
-   end subroutine kappa_shear_record_kernel
-
    pure subroutine kappa_shear_unpack_records(nx, ny, nz, nrec, ri, rj, rout, kd_int, tke_int)
       !! Scatter solved records exactly as the column kernel scatters a wet column.
       integer, intent(in) :: nx, ny, nz, nrec
@@ -799,7 +740,7 @@ contains
    end subroutine kappa_shear_unpack_records
 
    pure subroutine kappa_shear_column_kernel(grid, this, ms, hT, hS, dt, &
-                                             nzw, nblk, ws, iws, ctr)
+                                             nzw, nblk, ws, iws, ctr, nrec, ncap, rin, rout)
       !! Per-column JHL08 solve.  One `do concurrent` over the
       !! `this%nwork` persistent workers; a worker takes its next column
       !! from the shared counter `ctr` on the nvfortran GPU build
@@ -842,12 +783,17 @@ contains
       integer, intent(inout) :: iws(KS_WL, nzw, nblk)
          !! The integer workspace (`col_ipool`), passed flat (same reason).
       integer, intent(inout) :: ctr(1)
+      integer, intent(in) :: nrec, ncap
+         !! Packed records solved in the SAME launch, after the local columns' slots (work
+         !! stealing: imported columns, or the same-rank self-test); `ncap` their capacity.
+      real(wp), intent(in) :: rin(5*ms%nz_ml + 1, ncap)
+      real(wp), intent(inout) :: rout(2*(ms%nz_ml + 1), ncap)
          !! The column-scheduling counter: the integer pool's element after `iws`.
 
       integer :: i, j, k, kg, nx, ny, nz, nzc, nwork, ncol
-      integer :: w, slot, lane, blk, itc
+      integer :: w, slot, lane, blk, itc, r
       real(wp) :: f2_val, hk
-      logical :: merge_on, do_merge
+      logical :: merge_on, do_merge, is_rec, solve
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -882,11 +828,11 @@ contains
          ctr(w) = 0
       end do
       do concurrent(w=1:nwork) &
-         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc)
+         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
-         do itc = 1, ncol
+         do itc = 1, ncol + nrec
 #ifdef __NVCOMPILER_OPENACC_GPU
             !$acc atomic capture
             ctr(1) = ctr(1) + 1
@@ -895,42 +841,67 @@ contains
 #else
             slot = w + (itc - 1)*nwork
 #endif
-            if (slot > ncol) exit
-            i = mod(slot - 1, nx) + 1
-            j = (slot - 1)/nx + 1
-            ! Solved through the packed-record path (work stealing): its kd/tke come from there.
-            if (this%ks_export(i, j) /= 0) cycle
-
-            if (ms%wet_mask(i, j) > 0.0_wp) then
-               ! ---- Gather with the index flip (local k=1 = surface) ----
-               ! global layer (kg = nz+1-k) -> local layer k, in one sweep.  With the merge knob
-               ! off the thickness is floored at H_VANISHED here; with it on it is gathered RAW and
-               ! the precheck below decides floor vs merge.  Both paths write every interface of
-               ! the two outputs, so only a dry column needs the default zeros.
+            if (slot > ncol + nrec) exit
+            ! Slots 1..ncol are this tile's columns, ncol+1..ncol+nrec the packed records: one
+            ! launch, one tail.  Both fill the same workspace lanes and run the same core.
+            if (slot <= ncol) then
+               is_rec = .false.
+               r = 0
+               i = mod(slot - 1, nx) + 1
+               j = (slot - 1)/nx + 1
+               ! Solved through the packed-record path (work stealing): its kd/tke come from there.
+               if (this%ks_export(i, j) /= 0) cycle
+               solve = ms%wet_mask(i, j) > 0.0_wp
+               if (solve) then
+                  ! ---- Gather with the index flip (local k=1 = surface) ----
+                  !$acc loop seq
+                  do k = 1, nz
+                     kg = nz + 1 - k
+                     hk = ms%h_layer(i, j, kg)
+                     if (.not. merge_on) hk = max(hk, H_VANISHED)
+                     ws(lane, S_H_SD, k, blk) = hk
+                     ws(lane, S_U_SD, k, blk) = 0.5_wp*(ms%u_face_x_layer(i, j, kg) + &
+                                                        ms%u_face_x_layer(i + 1, j, kg))
+                     ws(lane, S_V_SD, k, blk) = 0.5_wp*(ms%v_face_y_layer(i, j, kg) + &
+                                                        ms%v_face_y_layer(i, j + 1, kg))
+                     ws(lane, S_T_SD, k, blk) = hT(i, j, kg)
+                     ws(lane, S_S_SD, k, blk) = hS(i, j, kg)
+                  end do
+                  f2_val = this%f_centre(i, j)*this%f_centre(i, j)
+               end if
+            else
+               is_rec = .true.
+               solve = .true.
+               r = slot - ncol
+               i = 0
+               j = 0
                !$acc loop seq
                do k = 1, nz
-                  kg = nz + 1 - k
-                  hk = ms%h_layer(i, j, kg)
-                  if (.not. merge_on) hk = max(hk, H_VANISHED)
-                  ws(lane, S_H_SD, k, blk) = hk
-                  ws(lane, S_U_SD, k, blk) = 0.5_wp*(ms%u_face_x_layer(i, j, kg) + &
-                                                     ms%u_face_x_layer(i + 1, j, kg))
-                  ws(lane, S_V_SD, k, blk) = 0.5_wp*(ms%v_face_y_layer(i, j, kg) + &
-                                                     ms%v_face_y_layer(i, j + 1, kg))
-                  ws(lane, S_T_SD, k, blk) = hT(i, j, kg)
-                  ws(lane, S_S_SD, k, blk) = hS(i, j, kg)
+                  ws(lane, S_H_SD, k, blk) = rin(k, r)
+                  ws(lane, S_U_SD, k, blk) = rin(nz + k, r)
+                  ws(lane, S_V_SD, k, blk) = rin(2*nz + k, r)
+                  ws(lane, S_T_SD, k, blk) = rin(3*nz + k, r)
+                  ws(lane, S_S_SD, k, blk) = rin(4*nz + k, r)
                end do
+               f2_val = rin(5*nz + 1, r)
+            end if
 
-               ! ---- Identity precheck (cheap, per column): merge only when the knob is on AND the
-               ! column carries a vanished layer.  Identity columns bypass the merge machinery, so
-               ! knob-on is bit-identical to knob-off on healthy envelopes.
-               f2_val = this%f_centre(i, j)*this%f_centre(i, j)
+            if (solve) then
 #include "rdb_ocean_kappa_shear_column_core.inc"
+            end if
+
+            if (is_rec) then
+               !$acc loop seq
+               do k = 1, nz + 1
+                  rout(k, r) = ws(lane, S_KAPPA_AVG_SD, k, blk)
+                  rout(nz + 1 + k, r) = ws(lane, S_TKE_AVG_SD, k, blk)
+               end do
+               cycle
             end if
 
             ! ---- Scatter with the flip; force exact 0 at bed + surface; a dry column is 0 ----
             ! local interface K -> global interface (nz+2-K).
-            if (ms%wet_mask(i, j) > 0.0_wp) then
+            if (solve) then
                !$acc loop seq
                do k = 1, nz + 1
                   kg = nz + 2 - k
