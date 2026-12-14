@@ -15,9 +15,11 @@ module rdb_ocean_halo_tracers
                              ocean_halo_centre_group_exchange, ocean_halo_centre_group_unpack, &
                              ocean_halo_centre_group_end
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_constants, only: wp
    implicit none
    private
    public :: ocean_halo_exchange_centre_tracers
+   public :: ocean_halo_exchange_centre_batch
 
 contains
 
@@ -92,5 +94,33 @@ contains
          if (tr_in .and. adv_only) tr_in = ms%tracers(itr)%do_horizontal_advection
       end function tr_in
    end subroutine ocean_halo_exchange_centre_tracers
+
+   subroutine ocean_halo_exchange_centre_batch(trb, nz, nb, only_pass)
+      !! The batched centre exchange over the `nb` slots of a packed tracer array (the windowed
+      !! drain's work array): one message per neighbour per pass for all of them.
+      real(wp), intent(inout) :: trb(:, :, :, :)  ! assumed-shape-ok: host shim; slots passed as elements
+      integer, intent(in) :: nz, nb
+      integer, intent(in), optional :: only_pass
+         !! 1 = x exchange only, 2 = y only; default both.
+      integer :: t, pass, p0, p1
+      if (nb <= 0) return
+      p0 = 1
+      p1 = 2
+      if (present(only_pass)) then
+         p0 = only_pass
+         p1 = only_pass
+      end if
+      call ocean_halo_centre_group_begin(nz, nb)
+      do pass = p0, p1
+         do t = 1, nb
+            call ocean_halo_centre_group_pack(trb(1, 1, 1, t), t, pass)
+         end do
+         call ocean_halo_centre_group_exchange(pass)
+         do t = 1, nb
+            call ocean_halo_centre_group_unpack(trb(1, 1, 1, t), t, pass)
+         end do
+      end do
+      call ocean_halo_centre_group_end()
+   end subroutine ocean_halo_exchange_centre_batch
 
 end module rdb_ocean_halo_tracers

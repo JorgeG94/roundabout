@@ -24,7 +24,7 @@ module rdb_continuity
                                       ocean_fold_north_u_face
    use rdb_ocean_mle, only: ocean_mle_t, mle_fold_x, mle_fold_y
    use rdb_ocean_gm, only: ocean_gm_t
-   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers, ocean_halo_exchange_centre_batch
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_face_x, ocean_halo_face_y, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    use rdb_halo, only: halo_allreduce_max
@@ -70,6 +70,7 @@ module rdb_continuity
    real(wp), parameter :: DRAIN_BUDGET_IN_STAGE_WEIGHT = 1.0_wp
 
    public :: continuity_t
+   public :: continuity_batch_setup
 
    ! Production API — imported by rdb_ocean_dyn / rdb_ocean_state.
    ! Barotropic continuity flux compute/apply (fast barotropic loop).
@@ -435,6 +436,12 @@ module rdb_continuity
       real(wp), allocatable :: uhh_y(:, :, :)
          !! Per-pass limited meridional transport portion (m^3).
       real(wp), allocatable :: tr_flux_x(:, :, :)
+      integer :: ntb = 0
+         !! Tracers packed for the batched ppm_h3 drain (0 = per-tracer path).
+      integer, allocatable :: tb_it(:), tb_bud(:)
+         !! Packed slot -> tracer index, and its budget (0 none, 1 heat, 2 salt).
+      real(wp), allocatable :: trb(:, :, :, :), fbx(:, :, :, :), fby(:, :, :, :)
+         !! Packed tracers and their per-pass face fluxes, (.., ntb).  `continuity_batch_setup`.
          !! Per-pass zonal tracer flux F (m^3 · concentration).
       real(wp), allocatable :: tr_flux_y(:, :, :)
          !! Per-pass meridional tracer flux F (m^3 · concentration).
@@ -563,6 +570,8 @@ contains
       if (allocated(this%uhh_x)) deallocate (this%uhh_x)
       if (allocated(this%uhh_y)) deallocate (this%uhh_y)
       if (allocated(this%tr_flux_x)) deallocate (this%tr_flux_x)
+      if (allocated(this%trb)) deallocate (this%trb, this%fbx, this%fby, this%tb_it, this%tb_bud)
+      this%ntb = 0
       if (allocated(this%tr_flux_y)) deallocate (this%tr_flux_y)
       if (allocated(this%tr_work)) deallocate (this%tr_work)
       if (allocated(this%pal)) deallocate (this%pal)
@@ -602,6 +611,9 @@ contains
          !$acc                   this%tr_flux_y, this%tr_work, this%pal, &
          !$acc                   this%par, this%pa6)
       end if
+      if (allocated(this%trb)) then
+         !$acc enter data create(this%trb, this%fbx, this%fby) copyin(this%tb_bud)
+      end if
    end subroutine continuity_enter_data_impl
 
    subroutine continuity_exit_data(this)
@@ -631,6 +643,9 @@ contains
       call scratch_3d_buffer_exit_data_impl(this%h_face_right_x)
       call scratch_3d_buffer_exit_data_impl(this%h_face_left_y)
       call scratch_3d_buffer_exit_data_impl(this%h_face_right_y)
+      if (allocated(this%trb)) then
+         !$acc exit data delete(this%trb, this%fbx, this%fby, this%tb_bud)
+      end if
    end subroutine continuity_exit_data_impl
 
    pure subroutine continuity_compute_fluxes_barotropic(grid, metrics, this, bs)
@@ -4239,7 +4254,7 @@ contains
 
       integer :: nx, ny, nz, nx_phys, ny_phys, nghost
       real(wp) :: post_w
-      integer :: max_iter, ipass, it
+      integer :: max_iter, ipass, it, t
       integer(int64) :: ncarry
       integer :: i, j, k
       real(wp) :: cfl_max, cfl_loc, denom, fmax
@@ -4347,7 +4362,15 @@ contains
       ! parabola already consumed the stale ghosts).  Wrap every advected
       ! tracer's c once here so pass 1 sees the same periodic/fold ghosts
       ! the later passes do.  No-op on non-periodic walls (bit-identical).
-      call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      if (this%ntb > 0) then
+         ! Batched ppm_h3: pack the advected tracers; the passes run on the packed array.
+         do t = 1, this%ntb
+            call drain_copy_3d(nx, ny, nz, ms%tracers(this%tb_it(t))%c, this%trb(1, 1, 1, t))
+         end do
+         call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      else
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      end if
 
       ! ---- Seed remaining transport from the accumulators ----
       call drain_copy_3d(nx + 1, ny, nz, this%uhtr, this%uhr_x)
@@ -4401,7 +4424,15 @@ contains
          ! Σ(areaT·h·c) leaks at the seam).  No-op on non-periodic walls.
          call drain_wrap_face_x(this%uhh_x, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, skip_halo=.true.)
+         if (this%ntb > 0) then
+            call drain_flux_x_h3_batch(nx, ny, nz, this%ntb, metrics%areaT, this%uhh_x, this%hprev_work, &
+                                       this%trb, metrics%wet_T, this%fbx)
+            call drain_update_x_batch(nx, ny, nz, this%ntb, metrics%iareaT, this%fbx, this%uhh_x, &
+                                      this%hprev_work, post_w, this%tb_bud, this%trb, &
+                                      ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+         end if
          do it = 1, size(ms%tracers)
+            if (this%ntb > 0) exit
             if (.not. allocated(ms%tracers(it)%c)) cycle
             if (.not. ms%tracers(it)%do_horizontal_advection) cycle
             if (this%tracer_h3) then
@@ -4468,7 +4499,11 @@ contains
          ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
          ! -- no tracer reads another's ghosts inside the loop), then each field's local
          ! periodic wrap + fold in the original halo -> wrap -> fold order.
-         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=1)
+         if (this%ntb > 0) then
+            call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=1)
+         else
+            call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=1)
+         end if
          ! Advance the (shared) thickness + remaining transport once.
          call drain_update_h_x(nx, ny, nz, metrics%iareaT, this%uhh_x, this%hprev_work)
          call drain_subtract_3d(nx + 1, ny, nz, this%uhh_x, this%uhr_x)
@@ -4483,7 +4518,15 @@ contains
          ! Wrap the limited meridional transport (see the zonal note above).
          call drain_wrap_face_y(this%uhh_y, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, skip_halo=.true.)
+         if (this%ntb > 0) then
+            call drain_flux_y_h3_batch(nx, ny, nz, this%ntb, metrics%areaT, this%uhh_y, this%hprev_work, &
+                                       this%trb, metrics%wet_T, this%fby)
+            call drain_update_y_batch(nx, ny, nz, this%ntb, metrics%iareaT, this%fby, this%uhh_y, &
+                                      this%hprev_work, post_w, this%tb_bud, this%trb, &
+                                      ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+         end if
          do it = 1, size(ms%tracers)
+            if (this%ntb > 0) exit
             if (.not. allocated(ms%tracers(it)%c)) cycle
             if (.not. ms%tracers(it)%do_horizontal_advection) cycle
             if (this%tracer_h3) then
@@ -4542,7 +4585,11 @@ contains
          ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
          ! -- no tracer reads another's ghosts inside the loop), then each field's local
          ! periodic wrap + fold in the original halo -> wrap -> fold order.
-         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=2)
+         if (this%ntb > 0) then
+            call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=2)
+         else
+            call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir=2)
+         end if
          call drain_update_h_y(nx, ny, nz, metrics%iareaT, this%uhh_y, this%hprev_work)
          call drain_subtract_3d(nx, ny + 1, nz, this%uhh_y, this%uhr_y)
          call drain_wrap_centre(this%hprev_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
@@ -4552,7 +4599,14 @@ contains
       end do
       ! The per-half-pass refreshes are direction-split (each sweep's own ghosts only): restore
       ! every ghost -- both directions, the wraps and the fold -- once the passes are done.
-      call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      if (this%ntb > 0) then
+         call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+         do t = 1, this%ntb
+            call drain_copy_3d(nx, ny, nz, this%trb(1, 1, 1, t), ms%tracers(this%tb_it(t))%c)
+         end do
+      else
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      end if
 
       ! ---- Carry undrained transport into the next window ----
       ! The `2*ratio+1` pass cap can stop the sub-cycle with transport left in
@@ -4584,6 +4638,236 @@ contains
    ! ====================================================================
    ! Drain seam helpers (single-rank periodic + north-fold wraps).
    ! ====================================================================
+
+   subroutine continuity_batch_setup(this, ms)
+      !! Windowed drain, ppm_h3: pack every horizontally advected tracer into one 4-D work array
+      !! for the passes, so each sweep reads the per-pass transport once for all of them.  Called
+      !! at configure time (once `tracer_h3` is known, before the device mapping); the buffers are
+      !! components, mapped by `enter_data`, counted in `bytes`.
+      class(continuity_t), intent(inout) :: this
+      type(multilayer_state_t), intent(in) :: ms
+      integer :: it, n, nx, ny, nz
+      this%ntb = 0
+      if (.not. (this%windowed_advection .and. this%tracer_h3)) return
+      if (.not. allocated(ms%tracers)) return
+      if (.not. allocated(this%hprev_work)) return
+      nx = size(this%hprev_work, 1)
+      ny = size(this%hprev_work, 2)
+      nz = size(this%hprev_work, 3)
+      n = 0
+      do it = 1, size(ms%tracers)
+         if (ms%tracers(it)%do_horizontal_advection) n = n + 1
+      end do
+      if (n == 0) return
+      allocate (this%tb_it(n), this%tb_bud(n), source=0)
+      n = 0
+      do it = 1, size(ms%tracers)
+         if (.not. ms%tracers(it)%do_horizontal_advection) cycle
+         n = n + 1
+         this%tb_it(n) = it
+         select case (ms%tracers(it)%budget_id)
+         case (TRACER_BUDGET_HEAT)
+            this%tb_bud(n) = 1
+         case (TRACER_BUDGET_SALT)
+            this%tb_bud(n) = 2
+         case default
+            this%tb_bud(n) = 0
+         end select
+      end do
+      this%ntb = n
+      allocate (this%trb(nx, ny, nz, n), source=0.0_wp)
+      allocate (this%fbx(nx + 1, ny, nz, n), this%fby(nx, ny + 1, nz, n), source=0.0_wp)
+   end subroutine continuity_batch_setup
+
+   pure subroutine drain_flux_x_h3_batch(nx, ny, nz, nb, areaT, uhh, hprev, trb, wet_T, F)
+      !! `drain_swept_flux_x_h3` for all `nb` packed tracers in one launch: the face transport,
+      !! donor and swept volume are read once per face, then each tracer's H3 flux.
+      integer, intent(in) :: nx, ny, nz, nb
+      real(wp), intent(in) :: areaT(nx, ny), uhh(nx + 1, ny, nz), hprev(nx, ny, nz)
+      real(wp), intent(in) :: trb(nx, ny, nz, nb), wet_T(nx, ny)
+      real(wp), intent(inout) :: F(nx + 1, ny, nz, nb)
+      integer :: i, j, k, t, ic, im, ip
+      real(wp) :: u, vol, t0, tm, tp, w3
+      !$acc kernels async(1)
+      do concurrent(t=1:nb, k=1:nz, j=1:ny)
+         F(1, j, k, t) = 0.0_wp
+         F(nx + 1, j, k, t) = 0.0_wp
+      end do
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) local(u, vol, t0, tm, tp, w3, ic, im, ip, t)
+         u = uhh(i, j, k)
+         if (u == 0.0_wp) then
+            !$acc loop seq
+            do t = 1, nb
+               F(i, j, k, t) = 0.0_wp
+            end do
+            cycle
+         end if
+         if (u > 0.0_wp) then
+            ic = i - 1
+         else
+            ic = i
+         end if
+         im = max(ic - 1, 1)
+         ip = min(ic + 1, nx)
+         vol = max(areaT(ic, j)*hprev(ic, j, k), DRAIN_MIN_VOL)
+         w3 = wet_T(im, j)*wet_T(ic, j)*wet_T(ip, j)
+         if (ic - 1 < 1 .or. ic + 1 > nx) w3 = 0.0_wp
+         !$acc loop seq
+         do t = 1, nb
+            t0 = trb(ic, j, k, t)
+            tm = ppm_mirror_h(trb(im, j, k, t), t0, wet_T(im, j))
+            tp = ppm_mirror_h(trb(ip, j, k, t), t0, wet_T(ip, j))
+            F(i, j, k, t) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
+         end do
+      end do
+      !$acc end kernels
+   end subroutine drain_flux_x_h3_batch
+
+   pure subroutine drain_flux_y_h3_batch(nx, ny, nz, nb, areaT, uhh, hprev, trb, wet_T, F)
+      !! Meridional twin of `drain_flux_x_h3_batch`.
+      integer, intent(in) :: nx, ny, nz, nb
+      real(wp), intent(in) :: areaT(nx, ny), uhh(nx, ny + 1, nz), hprev(nx, ny, nz)
+      real(wp), intent(in) :: trb(nx, ny, nz, nb), wet_T(nx, ny)
+      real(wp), intent(inout) :: F(nx, ny + 1, nz, nb)
+      integer :: i, j, k, t, jc, jm, jp
+      real(wp) :: u, vol, t0, tm, tp, w3
+      !$acc kernels async(1)
+      do concurrent(t=1:nb, k=1:nz, i=1:nx)
+         F(i, 1, k, t) = 0.0_wp
+         F(i, ny + 1, k, t) = 0.0_wp
+      end do
+      do concurrent(k=1:nz, j=2:ny, i=1:nx) local(u, vol, t0, tm, tp, w3, jc, jm, jp, t)
+         u = uhh(i, j, k)
+         if (u == 0.0_wp) then
+            !$acc loop seq
+            do t = 1, nb
+               F(i, j, k, t) = 0.0_wp
+            end do
+            cycle
+         end if
+         if (u > 0.0_wp) then
+            jc = j - 1
+         else
+            jc = j
+         end if
+         jm = max(jc - 1, 1)
+         jp = min(jc + 1, ny)
+         vol = max(areaT(i, jc)*hprev(i, jc, k), DRAIN_MIN_VOL)
+         w3 = wet_T(i, jm)*wet_T(i, jc)*wet_T(i, jp)
+         if (jc - 1 < 1 .or. jc + 1 > ny) w3 = 0.0_wp
+         !$acc loop seq
+         do t = 1, nb
+            t0 = trb(i, jc, k, t)
+            tm = ppm_mirror_h(trb(i, jm, k, t), t0, wet_T(i, jm))
+            tp = ppm_mirror_h(trb(i, jp, k, t), t0, wet_T(i, jp))
+            F(i, j, k, t) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
+         end do
+      end do
+      !$acc end kernels
+   end subroutine drain_flux_y_h3_batch
+
+   pure subroutine drain_update_x_batch(nx, ny, nz, nb, iareaT, F, uhh, hprev, w, bud, trb, heat_adv, salt_adv)
+      !! `drain_update_tracer_x[_budget]` for all packed tracers in one launch (a cell with no
+      !! transport on either face is skipped once for all of them).  Slot `t` books its flux
+      !! divergence into the heat (`bud = 1`) or salt (`bud = 2`) budget, exactly as before.
+      integer, intent(in) :: nx, ny, nz, nb
+      real(wp), intent(in) :: iareaT(nx, ny), F(nx + 1, ny, nz, nb), uhh(nx + 1, ny, nz)
+      real(wp), intent(in) :: hprev(nx, ny, nz), w
+      integer, intent(in) :: bud(nb)
+      real(wp), intent(inout) :: trb(nx, ny, nz, nb), heat_adv(nx, ny, nz), salt_adv(nx, ny, nz)
+      integer :: i, j, k, t
+      real(wp) :: div_u, div_f, h_new
+      !$acc kernels async(1)
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new, t)
+         if (uhh(i, j, k) == 0.0_wp .and. uhh(i + 1, j, k) == 0.0_wp) cycle
+         div_u = (uhh(i + 1, j, k) - uhh(i, j, k))*iareaT(i, j)
+         h_new = hprev(i, j, k) - div_u
+         !$acc loop seq
+         do t = 1, nb
+            if (bud(t) == 0) then
+               if (h_new > H_DIV_EPS) then
+                  div_f = (F(i + 1, j, k, t) - F(i, j, k, t))*iareaT(i, j)
+                  trb(i, j, k, t) = trb(i, j, k, t) + (trb(i, j, k, t)*div_u - div_f)/h_new
+               end if
+            else
+               div_f = (F(i + 1, j, k, t) - F(i, j, k, t))*iareaT(i, j)
+               if (h_new > H_DIV_EPS) then
+                  trb(i, j, k, t) = trb(i, j, k, t) + (trb(i, j, k, t)*div_u - div_f)/h_new
+               end if
+               if (bud(t) == 1) then
+                  heat_adv(i, j, k) = heat_adv(i, j, k) - w*div_f
+               else
+                  salt_adv(i, j, k) = salt_adv(i, j, k) - w*div_f
+               end if
+            end if
+         end do
+      end do
+      !$acc end kernels
+   end subroutine drain_update_x_batch
+
+   pure subroutine drain_update_y_batch(nx, ny, nz, nb, iareaT, F, uhh, hprev, w, bud, trb, heat_adv, salt_adv)
+      !! Meridional twin of `drain_update_x_batch`.
+      integer, intent(in) :: nx, ny, nz, nb
+      real(wp), intent(in) :: iareaT(nx, ny), F(nx, ny + 1, nz, nb), uhh(nx, ny + 1, nz)
+      real(wp), intent(in) :: hprev(nx, ny, nz), w
+      integer, intent(in) :: bud(nb)
+      real(wp), intent(inout) :: trb(nx, ny, nz, nb), heat_adv(nx, ny, nz), salt_adv(nx, ny, nz)
+      integer :: i, j, k, t
+      real(wp) :: div_u, div_f, h_new
+      !$acc kernels async(1)
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new, t)
+         if (uhh(i, j, k) == 0.0_wp .and. uhh(i, j + 1, k) == 0.0_wp) cycle
+         div_u = (uhh(i, j + 1, k) - uhh(i, j, k))*iareaT(i, j)
+         h_new = hprev(i, j, k) - div_u
+         !$acc loop seq
+         do t = 1, nb
+            if (bud(t) == 0) then
+               if (h_new > H_DIV_EPS) then
+                  div_f = (F(i, j + 1, k, t) - F(i, j, k, t))*iareaT(i, j)
+                  trb(i, j, k, t) = trb(i, j, k, t) + (trb(i, j, k, t)*div_u - div_f)/h_new
+               end if
+            else
+               div_f = (F(i, j + 1, k, t) - F(i, j, k, t))*iareaT(i, j)
+               if (h_new > H_DIV_EPS) then
+                  trb(i, j, k, t) = trb(i, j, k, t) + (trb(i, j, k, t)*div_u - div_f)/h_new
+               end if
+               if (bud(t) == 1) then
+                  heat_adv(i, j, k) = heat_adv(i, j, k) - w*div_f
+               else
+                  salt_adv(i, j, k) = salt_adv(i, j, k) - w*div_f
+               end if
+            end if
+         end do
+      end do
+      !$acc end kernels
+   end subroutine drain_update_y_batch
+
+   subroutine drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir)
+      !! `drain_refresh_tracers` on the packed tracers: one batched exchange, then each slot's
+      !! local wrap + fold, direction-split the same way (`dir` 1: y ghosts, 2: x ghosts, 0: all).
+      type(continuity_t), intent(inout) :: this
+      integer, intent(in) :: nx, ny, nz, nx_phys, ny_phys, nghost
+      logical, intent(in) :: per_x, per_y, fold_n
+      integer, intent(in), optional :: dir
+      integer :: t, d
+      logical :: wx, wy, wf
+      d = 0
+      if (present(dir)) d = dir
+      wx = per_x .and. d /= 1
+      wy = per_y .and. d /= 2
+      wf = fold_n .and. d /= 2
+      if (drain_do_halo()) then
+         if (d == 0) then
+            call ocean_halo_exchange_centre_batch(this%trb, nz, this%ntb)
+         else
+            call ocean_halo_exchange_centre_batch(this%trb, nz, this%ntb, only_pass=3 - d)
+         end if
+      end if
+      do t = 1, this%ntb
+         call drain_wrap_centre(this%trb(1, 1, 1, t), nx, ny, nz, nx_phys, ny_phys, &
+                                nghost, wx, wy, wf, skip_halo=.true.)
+      end do
+   end subroutine drain_refresh_batch
 
    subroutine drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir)
       !! `drain_wrap_centre` on every horizontally advected tracer, with the inter-rank part as ONE
@@ -5807,6 +6091,8 @@ contains
                + arr_bytes(this%pal) &
                + arr_bytes(this%par) &
                + arr_bytes(this%pa6)
+      nbytes = nbytes + arr_bytes(this%trb) + arr_bytes(this%fbx) + arr_bytes(this%fby) &
+               + arr_bytes(this%tb_it) + arr_bytes(this%tb_bud)
    end function continuity_bytes
 
 #include "rdb_tracer_conc.inc"
