@@ -714,9 +714,9 @@ contains
       this%tdrag%enable = cfg%ocean%tdrag%enable
       this%epbl%enable = cfg%ocean%epbl%enable
       this%kshear%enable = cfg%ocean%kshear%enable
-      this%kshear%steal_selftest_rows = cfg%ocean%kshear%steal_selftest_rows
-      this%kshear%steal_plan_log = cfg%ocean%kshear%steal_plan_log
-      this%kshear%steal = cfg%ocean%kshear%steal
+      this%kshear%load_balance_selftest_rows = cfg%ocean%kshear%load_balance_selftest_rows
+      this%kshear%load_balance_log = cfg%ocean%kshear%load_balance_log
+      this%kshear%load_balance = cfg%ocean%kshear%load_balance
       this%vmix_tidal%enable = cfg%ocean%tidal_mixing%enable
       this%vdiff%bbl_mix%enable = cfg%ocean%bbl_mixing%enable
       this%slopes%enable = cfg%ocean%slopes%enable
@@ -807,9 +807,9 @@ contains
       this%epbl%enable = cfg%ocean%epbl%enable
       this%wavespeed%enable = cfg%ocean%wavespeed%enable
       this%kshear%enable = cfg%ocean%kshear%enable
-      this%kshear%steal_selftest_rows = cfg%ocean%kshear%steal_selftest_rows
-      this%kshear%steal_plan_log = cfg%ocean%kshear%steal_plan_log
-      this%kshear%steal = cfg%ocean%kshear%steal
+      this%kshear%load_balance_selftest_rows = cfg%ocean%kshear%load_balance_selftest_rows
+      this%kshear%load_balance_log = cfg%ocean%kshear%load_balance_log
+      this%kshear%load_balance = cfg%ocean%kshear%load_balance
       this%slopes%enable = cfg%ocean%slopes%enable
       this%slopes%kd_smooth = cfg%ocean%slopes%kd_smooth
       this%slopes%min_dz_for_n2 = cfg%ocean%slopes%min_dz_for_n2

@@ -83,6 +83,7 @@ module rdb_ocean_kappa_shear
    use rdb_mem_report, only: arr_bytes
    use rdb_halo, only: halo_allreduce_sum_vec
    use pic_logger, only: logger => global_logger
+   use rdb_profiler, only: profiler_start, profiler_stop
    use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, KS_ISEND_N, KS_IRECV_N
    implicit none
@@ -208,7 +209,7 @@ module rdb_ocean_kappa_shear
    ! is REPLACED by the merge (rdb_massless); when off, the clamp path is used.
 
    integer, parameter :: KS_TAG_REC = 7301, KS_TAG_RES = 7302
-      !! MPI tags of the work-stealing record / result messages.
+      !! MPI tags of the load-balancing record / result messages.
 
    type :: ocean_kappa_shear_t
       logical :: is_init = .false.
@@ -255,14 +256,14 @@ module rdb_ocean_kappa_shear
       real(wp) :: vel_underflow = 0.0_wp
          !! Velocity snap-to-zero magnitude (m/s) in the projection.
       logical :: massless_merge = .false.
-      ! ---- Work stealing (step 1: same-rank packed-record round trip) ----
-      integer :: steal_selftest_rows = 0
-      logical :: steal_plan_log = .false.
-         !! DEV: compute + log the cross-rank steal plan each call (`ks_steal_plan`).
-      logical :: steal = .false.
-         !! Cross-rank work stealing on (latched before `init`: it sizes the record buffers).
+      ! ---- Load balancing (step 1: same-rank packed-record round trip) ----
+      integer :: load_balance_selftest_rows = 0
+      logical :: load_balance_log = .false.
+         !! DEV: compute + log the cross-rank load-balance plan each call (`ks_lb_plan`).
+      logical :: load_balance = .false.
+         !! Cross-rank load balancing on (latched before `init`: it sizes the record buffers).
       integer :: ks_nsolve = 0
-         !! Records the column kernel solves this call (steal: the imports).
+         !! Records the column kernel solves this call (load balancing: the imports).
       logical :: ks_export_any = .false.
       integer :: ks_ntr = 0
          !! This rank's planned transfers as a DONOR (for the next call).
@@ -272,7 +273,7 @@ module rdb_ocean_kappa_shear
          !! Per donor rank: records imported and their segment offset.  Host, (np).
       real(wp), allocatable :: ks_rowc(:)
          !! Per-row sum of `ks_cost` over the owned columns (the plan's input).  Always (ny).
-         !! Latched from `[ocean.kappa_shear] steal_selftest_rows` BEFORE `init` (it sizes the
+         !! Latched from `[ocean.kappa_shear] load_balance_selftest_rows` BEFORE `init` (it sizes the
          !! record buffers).  0 = off.
       integer :: ks_ncap = 0
          !! Record capacity (columns) of `ks_rin`/`ks_rout`.
@@ -280,7 +281,7 @@ module rdb_ocean_kappa_shear
          !! Records in the current list; -1 = list not built yet.
       integer, allocatable :: ks_export(:, :)
       real(wp), allocatable :: ks_cost(:, :)
-         !! Last call's outer substeps per column (0 dry): the steal plan's cost estimate.
+         !! Last call's outer substeps per column (0 dry): the load-balance plan's cost estimate.
          !! Always allocated (nx,ny), like `ks_export`.
          !! 1 where the column is solved through the record path (the column kernel skips it).
          !! Always allocated (nx,ny): the column kernel indexes it on every build.
@@ -409,15 +410,15 @@ contains
       allocate (this%ks_cost(nx, ny), source=0.0_wp)
       allocate (this%ks_rowc(ny), source=0.0_wp)
       this%ks_ncap = 0
-      if (this%steal_selftest_rows > 0) this%ks_ncap = nx*this%steal_selftest_rows
-      if (this%steal) this%ks_ncap = nx*ny
+      if (this%load_balance_selftest_rows > 0) this%ks_ncap = nx*this%load_balance_selftest_rows
+      if (this%load_balance) this%ks_ncap = nx*ny
       block
          integer :: npr
          npr = max(comm_env_compute_size(), 1)
          allocate (this%ks_tr_to(npr), this%ks_tr_jlo(npr), this%ks_tr_jhi(npr), this%ks_seg0(npr), &
                    this%ks_segn(npr), this%ks_imp_n(npr), this%ks_imp_0(npr), source=0)
       end block
-      ! Stealing off => one-column placeholders: the column kernel takes the record arrays as
+      ! Load balancing off => one-column placeholders: the column kernel takes the record arrays as
       ! explicit-shape dummies on every call (and NVHPC present-checks what a kernel indexes).
       allocate (this%ks_ri(max(this%ks_ncap, 1)), this%ks_rj(max(this%ks_ncap, 1)), source=0)
       allocate (this%ks_rin((5*nz + 1)*max(this%ks_ncap, 1)), this%ks_rout((2*(nz + 1) + 1)*max(this%ks_ncap, 1)), &
@@ -686,8 +687,12 @@ contains
                                          wet_t, this%kd_corner, &
                                          this%kd_int, this%tke_int)
       else
-         if (this%steal) call ks_steal_prepare(this, grid, ms)
-         if (this%ks_ncap > 0 .and. .not. this%steal) then
+         if (this%load_balance) then
+            call profiler_start("ks_lb_prepare")
+            call ks_lb_prepare(this, grid, ms)
+            call profiler_stop("ks_lb_prepare")
+         end if
+         if (this%ks_ncap > 0 .and. .not. this%load_balance) then
             if (this%ks_nrec < 0) call ks_build_selftest_list(this, grid, ms)
             if (this%ks_nrec > 0) then
                call kappa_shear_pack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
@@ -697,23 +702,29 @@ contains
                                              ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
             end if
          end if
+         call profiler_start("ks_column_kernel")
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
                                         nzw, nblk, &
                                         col_pool, col_ipool, col_ipool(ks_ws_int(this)), &
-                                        merge(this%ks_nsolve, max(this%ks_nrec, 0), this%steal), &
+                                        merge(this%ks_nsolve, max(this%ks_nrec, 0), this%load_balance), &
                                         max(this%ks_ncap, 1), this%ks_rin, this%ks_rout)
-         if (this%ks_nrec > 0 .and. .not. this%steal) then
+         call profiler_stop("ks_column_kernel")
+         if (this%ks_nrec > 0 .and. .not. this%load_balance) then
             call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
                                             this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int, &
                                             this%ks_cost)
          end if
-         if (this%steal) then
-            call ks_steal_finish(this, grid, ms)
-            call ks_steal_plan(this, grid, this%steal_plan_log)
-         else if (this%steal_plan_log) then
-            call ks_steal_plan(this, grid, .true.)
+         if (this%load_balance) then
+            call profiler_start("ks_lb_finish")
+            call ks_lb_finish(this, grid, ms)
+            call profiler_stop("ks_lb_finish")
+            call profiler_start("ks_lb_plan")
+            call ks_lb_plan(this, grid, this%load_balance_log)
+            call profiler_stop("ks_lb_plan")
+         else if (this%load_balance_log) then
+            call ks_lb_plan(this, grid, .true.)
          end if
       end if
    end subroutine kappa_shear_compute
@@ -776,8 +787,8 @@ contains
       end do
    end subroutine ks_greedy_plan
 
-   subroutine ks_steal_plan(this, grid, do_log)
-      !! The steal plan for the NEXT call, from this call's per-column costs: loads, the greedy
+   subroutine ks_lb_plan(this, grid, do_log)
+      !! The load-balance plan for the NEXT call, from this call's per-column costs: loads, the greedy
       !! donor -> receiver transfers, and this rank's donor rows (`ks_tr_*`).  Optionally logged
       !! on rank 0 (rows and cost per transfer, predicted max/mean).
       type(ocean_kappa_shear_t), intent(inout) :: this
@@ -829,7 +840,7 @@ contains
       call halo_allreduce_sum_vec(mv_rows_loc, mv_rows, np*np)
       if (me == 1 .and. do_log) then
          mean = sum(loads)/real(np, wp)
-         write (line, '("kshear steal plan: loads min/mean/max = ",es10.3,1x,es10.3,1x,es10.3, &
+         write (line, '("kshear load-balance plan: loads min/mean/max = ",es10.3,1x,es10.3,1x,es10.3, &
                &"  (max/mean ",f5.2,"),  ",i0," transfers")') minval(loads), mean, maxval(loads), &
             maxval(loads)/max(mean, tiny(mean)), ntr
          call logger%info(trim(line))
@@ -843,12 +854,12 @@ contains
          do t = 1, np
             newmax = max(newmax, loads(t) - sum(mv_cost((t - 1)*np + 1:t*np)) + sum(mv_cost(t:np*np:np)))
          end do
-         write (line, '("  predicted max/mean after stealing: ",f5.2)') newmax/max(mean, tiny(mean))
+         write (line, '("  predicted max/mean after load balancing: ",f5.2)') newmax/max(mean, tiny(mean))
          call logger%info(trim(line))
       end if
-   end subroutine ks_steal_plan
+   end subroutine ks_lb_plan
 
-   subroutine ks_steal_send_recv(buf, a, n, peer, tag, is_send, req)
+   subroutine ks_lb_send_recv(buf, a, n, peer, tag, is_send, req)
       !! One CUDA-aware point-to-point on a segment `buf(a:a+n-1)` of a device-resident record
       !! buffer (pic_mpi_lib, like the halo exchanges).
       real(wp), intent(inout) :: buf(:)
@@ -864,10 +875,10 @@ contains
          call KS_IRECV_N(comm, buf(a:a + n - 1), n, peer, tag, req)
       end if
       !$acc end host_data
-   end subroutine ks_steal_send_recv
+   end subroutine ks_lb_send_recv
 
-   subroutine ks_steal_prepare(this, grid, ms)
-      !! Work stealing, before the column kernel: carry out the plan made at the end of the
+   subroutine ks_lb_prepare(this, grid, ms)
+      !! Load balancing, before the column kernel: carry out the plan made at the end of the
       !! previous call.  Donors list + pack the wet columns of their planned rows and send one
       !! segment per receiver; a P x P allreduce of record counts tells every receiver what comes
       !! from whom; receivers post the receives and wait, then solve the imports in the one launch.
@@ -923,7 +934,7 @@ contains
          do t = 1, this%ks_ntr
             if (this%ks_segn(t) <= 0) cycle
             nreq = nreq + 1
-            call ks_steal_send_recv(this%ks_rin, this%ks_seg0(t)*nin + 1, this%ks_segn(t)*nin, &
+            call ks_lb_send_recv(this%ks_rin, this%ks_seg0(t)*nin + 1, this%ks_segn(t)*nin, &
                                     this%ks_tr_to(t) - 1, KS_TAG_REC, .true., reqs(nreq))
          end do
       end if
@@ -934,17 +945,17 @@ contains
          this%ks_imp_n(d) = n
          this%ks_imp_0(d) = off
          if (n <= 0) cycle
-         if (off + n > this%ks_ncap) error stop "kappa-shear steal: import capacity exceeded"
+         if (off + n > this%ks_ncap) error stop "kappa-shear load balance: import capacity exceeded"
          nreq = nreq + 1
-         call ks_steal_send_recv(this%ks_rin, off*nin + 1, n*nin, d - 1, KS_TAG_REC, .false., reqs(nreq))
+         call ks_lb_send_recv(this%ks_rin, off*nin + 1, n*nin, d - 1, KS_TAG_REC, .false., reqs(nreq))
          off = off + n
       end do
       this%ks_nsolve = off
       if (nreq > 0) call waitall(reqs(1:nreq), stats(1:nreq))
-   end subroutine ks_steal_prepare
+   end subroutine ks_lb_prepare
 
-   subroutine ks_steal_finish(this, grid, ms)
-      !! Work stealing, after the column kernel: receivers return the solved records to their
+   subroutine ks_lb_finish(this, grid, ms)
+      !! Load balancing, after the column kernel: receivers return the solved records to their
       !! donors; donors receive them and scatter like local columns.
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
@@ -959,13 +970,13 @@ contains
       do d = 1, np
          if (this%ks_imp_n(d) <= 0) cycle
          nreq = nreq + 1
-         call ks_steal_send_recv(this%ks_rout, this%ks_imp_0(d)*nout + 1, this%ks_imp_n(d)*nout, &
+         call ks_lb_send_recv(this%ks_rout, this%ks_imp_0(d)*nout + 1, this%ks_imp_n(d)*nout, &
                                  d - 1, KS_TAG_RES, .true., reqs(nreq))
       end do
       do t = 1, this%ks_ntr
          if (this%ks_segn(t) <= 0) cycle
          nreq = nreq + 1
-         call ks_steal_send_recv(this%ks_rout, this%ks_seg0(t)*nout + 1, this%ks_segn(t)*nout, &
+         call ks_lb_send_recv(this%ks_rout, this%ks_seg0(t)*nout + 1, this%ks_segn(t)*nout, &
                                  this%ks_tr_to(t) - 1, KS_TAG_RES, .false., reqs(nreq))
       end do
       if (nreq > 0) call waitall(reqs(1:nreq), stats(1:nreq))
@@ -975,11 +986,11 @@ contains
                                          this%ks_cost)
       end if
       this%ks_imp_n = 0
-   end subroutine ks_steal_finish
+   end subroutine ks_lb_finish
 
    subroutine ks_build_selftest_list(this, grid, ms)
-      !! Work-stealing step 1 (DEV): the record list is the wet columns of the first
-      !! `steal_selftest_rows` OWNED rows of this tile.  Static (the wet mask is), built once.
+      !! Load-balancing step 1 (DEV): the record list is the wet columns of the first
+      !! `load_balance_selftest_rows` OWNED rows of this tile.  Static (the wet mask is), built once.
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(in) :: ms
@@ -987,7 +998,7 @@ contains
       ng = grid%nghost
       n = 0
       this%ks_export = 0
-      do j = ng + 1, ng + min(this%steal_selftest_rows, grid%ny_phys)
+      do j = ng + 1, ng + min(this%load_balance_selftest_rows, grid%ny_phys)
          do i = ng + 1, ng + grid%nx_phys
             if (ms%wet_mask(i, j) > 0.0_wp .and. n < this%ks_ncap) then
                n = n + 1
@@ -1102,7 +1113,7 @@ contains
       integer, intent(inout) :: ctr(1)
       integer, intent(in) :: nrec, ncap
          !! Packed records solved in the SAME launch, after the local columns' slots (work
-         !! stealing: imported columns, or the same-rank self-test); `ncap` their capacity.
+         !! load balancing: imported columns, or the same-rank self-test); `ncap` their capacity.
       real(wp), intent(in) :: rin(5*ms%nz_ml + 1, ncap)
       real(wp), intent(inout) :: rout(2*(ms%nz_ml + 1) + 1, ncap)
          !! The column-scheduling counter: the integer pool's element after `iws`.
@@ -1166,7 +1177,7 @@ contains
                r = 0
                i = mod(slot - 1, nx) + 1
                j = (slot - 1)/nx + 1
-               ! Solved through the packed-record path (work stealing): its kd/tke come from there.
+               ! Solved through the packed-record path (load balancing): its kd/tke come from there.
                if (this%ks_export(i, j) /= 0) cycle
                solve = ms%wet_mask(i, j) > 0.0_wp
                if (solve) then
@@ -2152,7 +2163,7 @@ contains
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (by value) for the buoyancy derivatives.
       integer, intent(out) :: n_outer
-         !! Outer adaptive substeps taken: the column's cost proxy for the work-stealing plan.
+         !! Outer adaptive substeps taken: the column's cost proxy for the load-balancing plan.
       integer, intent(in) :: nz, max_inner_it, max_substep_it
       real(wp), intent(in) :: dt, f2_val, rho0
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature

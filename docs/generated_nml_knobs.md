@@ -194,9 +194,9 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `tol_err` | `0.1` |  | Picard convergence tolerance |
 | `max_inner_it` | `50` |  | Inner Picard iteration cap |
 | `max_substep_it` | `13` |  | Outer adaptive-substep iteration cap |
-| `steal` | `false` |  | Cross-rank work stealing: heavy ranks ship whole rows of columns to light ones (plan from the previous call's costs); bitwise |
-| `steal_plan_log` | `false` |  | DEV: compute and log the cross-rank kappa-shear steal plan each call (nothing moves) |
-| `steal_selftest_rows` | `0` |  | DEV: round-trip the first N owned rows per rank through the packed-record (work-stealing) path on the same rank; 0 = off |
+| `load_balance` | `false` |  | Cross-rank load balancing: heavy ranks ship whole rows of columns to light ones (plan from the previous call's costs); bitwise |
+| `load_balance_log` | `false` |  | DEV: compute and log the cross-rank kappa-shear load-balance plan each call (nothing moves) |
+| `load_balance_selftest_rows` | `0` |  | DEV: round-trip the first N owned rows per rank through the packed-record (load-balancing) path on the same rank; 0 = off |
 | `src_max_chg` | `10.0` |  | Adaptive-dt source-change tolerance band |
 | `prandtl_turb` | `1.0` |  | Kv = prandtl_turb * Kd into the momentum solve |
 | `vel_underflow` | `0.0` | m/s | Velocity snap-to-zero magnitude |
