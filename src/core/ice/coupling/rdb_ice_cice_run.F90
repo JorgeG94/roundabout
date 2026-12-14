@@ -124,7 +124,9 @@ contains
       call this%tws%init(nx, ny, cice%ncat, cice%nilyr, cice%nslyr, .false., e, &
                          remap=(cice%p%transport%advection == ICE_ADVECT_REMAP), &
                          remap_flux_bytes_max=int(cfg%ocean%ice_dyn%transport_buffer_mib, int64)*1048576_int64, &
-                         ledger=cfg%ocean%ice%ledger)
+                         ledger=cfg%ocean%ice%ledger, pooled=.true.)
+      ! pooled: the transport's packed, geometry, reconstruction and flux buffers live only inside one
+      ! `ice_step_transport` call, so they are field-pool views (`rdb_field_pool`), not memory of the slot.
       if (e /= 0) then
          ierr = 4
          return

@@ -2946,7 +2946,9 @@ contains
             call pull_cat_all(engine)
             n = maxloc(c%aicen(i, j, :), 1)
             ta = engine%state%ice_cgrid%tarea(i, j)
-            ! the packed state by the transport's own routine, then ONLY this category of this cell kept
+            ! the packed state by the transport's own routine, then ONLY this category of this cell kept.  The packed and
+            ! flux buffers are field-pool views bound only for a transport call: hold the pool around their use here.
+            call tw%pool_hold("test_clip_booked")
             call transport_pack(tw%a, c%p%c, c%nilyr, c%nslyr, 1, c%nx, 1, c%ny, c%aice0, c%aicen, c%vicen, c%vsnon, &
                                 c%Tsfcn, c%qicen, c%sicen, c%qsnon, ierr_p)
             !$acc update self(tw%a%aim, tw%a%trm)
@@ -2967,6 +2969,7 @@ contains
                                          ng + 1, ng + engine%grid%ny_phys, n, n, puny, tw%a%tab%tracer_type(1:tw%a%tab%ntrace), &
                                          tw%a%tab%depend(1:tw%a%tab%ntrace), 4, nq2, nqs, engine%state%ice_cgrid%tarea, &
                                          tw%a%aim, tw%a%trm, tw%fw%mflx_e, tw%fw%mflx_n, tw%fw%mtflx_e, tw%fw%mtflx_n, tw%fw%clip)
+            call tw%pool_drop("test_clip_booked")
             call ice_flux_zero(engine%state%icec%flux)     ! (the sequencer zeroes the accumulators before `begin`)
             call L%begin(c, DT, w%fsnow, w%frain, w%flw, .false.)
             ! the removal the remap's guards stand for: the whole category (ice, snow; the enthalpies stay behind)
