@@ -194,6 +194,7 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `tol_err` | `0.1` |  | Picard convergence tolerance |
 | `max_inner_it` | `50` |  | Inner Picard iteration cap |
 | `max_substep_it` | `13` |  | Outer adaptive-substep iteration cap |
+| `steal` | `false` |  | Cross-rank work stealing: heavy ranks ship whole rows of columns to light ones (plan from the previous call's costs); bitwise |
 | `steal_plan_log` | `false` |  | DEV: compute and log the cross-rank kappa-shear steal plan each call (nothing moves) |
 | `steal_selftest_rows` | `0` |  | DEV: round-trip the first N owned rows per rank through the packed-record (work-stealing) path on the same rank; 0 = off |
 | `src_max_chg` | `10.0` |  | Adaptive-dt source-change tolerance band |
