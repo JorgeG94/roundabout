@@ -241,6 +241,23 @@ module rdb_ocean_kappa_shear
       real(wp) :: vel_underflow = 0.0_wp
          !! Velocity snap-to-zero magnitude (m/s) in the projection.
       logical :: massless_merge = .false.
+      ! ---- Work stealing (step 1: same-rank packed-record round trip) ----
+      integer :: steal_selftest_rows = 0
+         !! Latched from `[ocean.kappa_shear] steal_selftest_rows` BEFORE `init` (it sizes the
+         !! record buffers).  0 = off.
+      integer :: ks_ncap = 0
+         !! Record capacity (columns) of `ks_rin`/`ks_rout`.
+      integer :: ks_nrec = -1
+         !! Records in the current list; -1 = list not built yet.
+      integer, allocatable :: ks_export(:, :)
+         !! 1 where the column is solved through the record path (the column kernel skips it).
+         !! Always allocated (nx,ny): the column kernel indexes it on every build.
+      integer, allocatable :: ks_ri(:), ks_rj(:)
+         !! Record -> (i, j) of its column.
+      real(wp), allocatable :: ks_rin(:, :)
+         !! Packed inputs, (5*nz+1, ncap): surface-down h, u, v, T, S (nz each), then f^2.
+      real(wp), allocatable :: ks_rout(:, :)
+         !! Packed outputs, (2*(nz+1), ncap): surface-down kappa_avg, then tke_avg.
          !! When on, a column carrying vanished (< H_VANISHED) layers is merged onto its massive
          !! sub-grid (rdb_massless), solved on `nzc <= nz` layers, and the kappa/TKE interface
          !! fields are interpolated back, replacing the `max(h, H_VANISHED)` gather floor.
@@ -355,6 +372,14 @@ contains
       allocate (this%f_centre(nx, ny), source=0.0_wp)
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%tke_int(nx, ny, nz + 1), source=0.0_wp)
+      allocate (this%ks_export(nx, ny), source=0)
+      this%ks_ncap = 0
+      if (this%steal_selftest_rows > 0) this%ks_ncap = nx*this%steal_selftest_rows
+      if (this%ks_ncap > 0) then
+         allocate (this%ks_ri(this%ks_ncap), this%ks_rj(this%ks_ncap), source=0)
+         allocate (this%ks_rin(5*nz + 1, this%ks_ncap), this%ks_rout(2*(nz + 1), this%ks_ncap), source=0.0_wp)
+      end if
+      this%ks_nrec = -1
 
       ! Column workspace.  Sized for the larger of the two column sets
       ! (centres nx*ny; corners (nx-1)*(ny-1)), capped by the worker
@@ -402,6 +427,10 @@ contains
       if (allocated(this%f_centre)) deallocate (this%f_centre)
       if (allocated(this%kd_int)) deallocate (this%kd_int)
       if (allocated(this%tke_int)) deallocate (this%tke_int)
+      if (allocated(this%ks_export)) deallocate (this%ks_export)
+      if (allocated(this%ks_ri)) deallocate (this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
+      this%ks_ncap = 0
+      this%ks_nrec = -1
       if (allocated(this%f_corner)) deallocate (this%f_corner)
       if (allocated(this%kd_corner)) deallocate (this%kd_corner)
       this%nwork = 0
@@ -427,6 +456,12 @@ contains
       end if
       if (allocated(this%tke_int)) then
          !$acc enter data copyin(this%tke_int)
+      end if
+      if (allocated(this%ks_export)) then
+         !$acc enter data copyin(this%ks_export)
+      end if
+      if (allocated(this%ks_ri)) then
+         !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
       end if
       if (allocated(this%f_corner)) then
          !$acc enter data copyin(this%f_corner)
@@ -454,6 +489,12 @@ contains
       end if
       if (allocated(this%tke_int)) then
          !$acc exit data delete(this%tke_int)
+      end if
+      if (allocated(this%ks_export)) then
+         !$acc exit data delete(this%ks_export)
+      end if
+      if (allocated(this%ks_ri)) then
+         !$acc exit data delete(this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
       end if
       if (allocated(this%kd_int)) then
          !$acc exit data delete(this%kd_int)
@@ -597,13 +638,149 @@ contains
                                          wet_t, this%kd_corner, &
                                          this%kd_int, this%tke_int)
       else
+         if (this%ks_ncap > 0) then
+            if (this%ks_nrec < 0) call ks_build_selftest_list(this, grid, ms)
+            if (this%ks_nrec > 0) then
+               call kappa_shear_pack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
+                                             this%ks_ri, this%ks_rj, this%massless_merge, ms%h_layer, &
+                                             ms%u_face_x_layer, ms%v_face_y_layer, &
+                                             ms%tracers(ms%idx_temperature)%c, &
+                                             ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
+               call kappa_shear_record_kernel(this, ms%nz_ml, this%ks_nrec, this%ks_rin, this%ks_rout, dt, &
+                                              nzw, nblk, col_pool, col_ipool)
+            end if
+         end if
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
                                         ms%tracers(ms%idx_salinity)%c, dt, &
                                         nzw, nblk, &
                                         col_pool, col_ipool, col_ipool(ks_ws_int(this)))
+         if (this%ks_nrec > 0) then
+            call kappa_shear_unpack_records(grid%nx_total, grid%ny_total, ms%nz_ml, this%ks_nrec, &
+                                            this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int)
+         end if
       end if
    end subroutine kappa_shear_compute
+
+   subroutine ks_build_selftest_list(this, grid, ms)
+      !! Work-stealing step 1 (DEV): the record list is the wet columns of the first
+      !! `steal_selftest_rows` OWNED rows of this tile.  Static (the wet mask is), built once.
+      type(ocean_kappa_shear_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(in) :: ms
+      integer :: i, j, n, ng
+      ng = grid%nghost
+      n = 0
+      this%ks_export = 0
+      do j = ng + 1, ng + min(this%steal_selftest_rows, grid%ny_phys)
+         do i = ng + 1, ng + grid%nx_phys
+            if (ms%wet_mask(i, j) > 0.0_wp .and. n < this%ks_ncap) then
+               n = n + 1
+               this%ks_ri(n) = i
+               this%ks_rj(n) = j
+               this%ks_export(i, j) = 1
+            end if
+         end do
+      end do
+      this%ks_nrec = n
+      !$acc update device(this%ks_ri, this%ks_rj, this%ks_export)
+   end subroutine ks_build_selftest_list
+
+   pure subroutine kappa_shear_pack_records(nx, ny, nz, nrec, ri, rj, merge_on, h_layer, u_face, v_face, &
+                                            hT, hS, f_centre, rin)
+      !! Gather each record's column exactly as `kappa_shear_column_kernel` does (index flip,
+      !! centred velocities, the knob-off thickness floor) plus f^2, into one packed record.
+      integer, intent(in) :: nx, ny, nz, nrec
+      integer, intent(in) :: ri(nrec), rj(nrec)
+      logical, intent(in) :: merge_on
+      real(wp), intent(in) :: h_layer(nx, ny, nz), u_face(nx + 1, ny, nz), v_face(nx, ny + 1, nz)
+      real(wp), intent(in) :: hT(nx, ny, nz), hS(nx, ny, nz), f_centre(nx, ny)
+      real(wp), intent(inout) :: rin(5*nz + 1, nrec)
+      integer :: r, i, j, k, kg
+      real(wp) :: hk
+      do concurrent(r=1:nrec) local(i, j, k, kg, hk)
+         i = ri(r)
+         j = rj(r)
+         !$acc loop seq
+         do k = 1, nz
+            kg = nz + 1 - k
+            hk = h_layer(i, j, kg)
+            if (.not. merge_on) hk = max(hk, H_VANISHED)
+            rin(k, r) = hk
+            rin(nz + k, r) = 0.5_wp*(u_face(i, j, kg) + u_face(i + 1, j, kg))
+            rin(2*nz + k, r) = 0.5_wp*(v_face(i, j, kg) + v_face(i, j + 1, kg))
+            rin(3*nz + k, r) = hT(i, j, kg)
+            rin(4*nz + k, r) = hS(i, j, kg)
+         end do
+         rin(5*nz + 1, r) = f_centre(i, j)*f_centre(i, j)
+      end do
+   end subroutine kappa_shear_pack_records
+
+   pure subroutine kappa_shear_record_kernel(this, nz, nrec, rin, rout, dt, nzw, nblk, ws, iws)
+      !! Solve packed column records with the SAME column core as the local kernel
+      !! (`rdb_ocean_kappa_shear_column_core.inc`), on whichever rank holds them.
+      type(ocean_kappa_shear_t), intent(in) :: this
+      integer, intent(in) :: nz, nrec
+      real(wp), intent(in) :: rin(5*nz + 1, nrec)
+      real(wp), intent(inout) :: rout(2*(nz + 1), nrec)
+      real(wp), intent(in) :: dt
+      integer, intent(in) :: nzw, nblk
+      real(wp), intent(inout) :: ws(KS_WL, KS_NSLOT, nzw, nblk)
+      integer, intent(inout) :: iws(KS_WL, nzw, nblk)
+      integer :: w, lane, blk, r, k, nzc, nwork
+      real(wp) :: f2_val
+      logical :: merge_on, do_merge
+      merge_on = this%massless_merge
+      nwork = this%nwork
+      if (nz + 1 > nzw) error stop "kappa_shear_record_kernel: workspace has fewer layers than nz"
+      !$acc data present(ws, iws)
+      do concurrent(w=1:nwork) local(lane, blk, r, k, nzc, f2_val, do_merge)
+         lane = mod(w - 1, KS_WL) + 1
+         blk = (w - 1)/KS_WL + 1
+         !$acc loop seq
+         do r = w, nrec, nwork
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, S_H_SD, k, blk) = rin(k, r)
+               ws(lane, S_U_SD, k, blk) = rin(nz + k, r)
+               ws(lane, S_V_SD, k, blk) = rin(2*nz + k, r)
+               ws(lane, S_T_SD, k, blk) = rin(3*nz + k, r)
+               ws(lane, S_S_SD, k, blk) = rin(4*nz + k, r)
+            end do
+            f2_val = rin(5*nz + 1, r)
+#include "rdb_ocean_kappa_shear_column_core.inc"
+            !$acc loop seq
+            do k = 1, nz + 1
+               rout(k, r) = ws(lane, S_KAPPA_AVG_SD, k, blk)
+               rout(nz + 1 + k, r) = ws(lane, S_TKE_AVG_SD, k, blk)
+            end do
+         end do
+      end do
+      !$acc end data
+   end subroutine kappa_shear_record_kernel
+
+   pure subroutine kappa_shear_unpack_records(nx, ny, nz, nrec, ri, rj, rout, kd_int, tke_int)
+      !! Scatter solved records exactly as the column kernel scatters a wet column.
+      integer, intent(in) :: nx, ny, nz, nrec
+      integer, intent(in) :: ri(nrec), rj(nrec)
+      real(wp), intent(in) :: rout(2*(nz + 1), nrec)
+      real(wp), intent(inout) :: kd_int(nx, ny, nz + 1), tke_int(nx, ny, nz + 1)
+      integer :: r, i, j, k, kg
+      do concurrent(r=1:nrec) local(i, j, k, kg)
+         i = ri(r)
+         j = rj(r)
+         !$acc loop seq
+         do k = 1, nz + 1
+            kg = nz + 2 - k
+            kd_int(i, j, kg) = rout(k, r)
+            tke_int(i, j, kg) = rout(nz + 1 + k, r)
+         end do
+         kd_int(i, j, 1) = 0.0_wp
+         kd_int(i, j, nz + 1) = 0.0_wp
+         tke_int(i, j, 1) = 0.0_wp
+         tke_int(i, j, nz + 1) = 0.0_wp
+      end do
+   end subroutine kappa_shear_unpack_records
 
    pure subroutine kappa_shear_column_kernel(grid, this, ms, hT, hS, dt, &
                                              nzw, nblk, ws, iws, ctr)
@@ -705,6 +882,8 @@ contains
             if (slot > ncol) exit
             i = mod(slot - 1, nx) + 1
             j = (slot - 1)/nx + 1
+            ! Solved through the packed-record path (work stealing): its kd/tke come from there.
+            if (this%ks_export(i, j) /= 0) cycle
 
             if (ms%wet_mask(i, j) > 0.0_wp) then
                ! ---- Gather with the index flip (local k=1 = surface) ----
@@ -2146,7 +2325,9 @@ contains
                + arr_bytes(this%kd_int) &
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
-               + arr_bytes(this%kd_corner)
+               + arr_bytes(this%kd_corner) &
+               + arr_bytes(this%ks_export) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
+               + arr_bytes(this%ks_rin) + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
 
 #include "rdb_teos10_ct.inc"

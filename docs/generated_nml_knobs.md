@@ -194,6 +194,7 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `tol_err` | `0.1` |  | Picard convergence tolerance |
 | `max_inner_it` | `50` |  | Inner Picard iteration cap |
 | `max_substep_it` | `13` |  | Outer adaptive-substep iteration cap |
+| `steal_selftest_rows` | `0` |  | DEV: round-trip the first N owned rows per rank through the packed-record (work-stealing) path on the same rank; 0 = off |
 | `src_max_chg` | `10.0` |  | Adaptive-dt source-change tolerance band |
 | `prandtl_turb` | `1.0` |  | Kv = prandtl_turb * Kd into the momentum solve |
 | `vel_underflow` | `0.0` | m/s | Velocity snap-to-zero magnitude |
