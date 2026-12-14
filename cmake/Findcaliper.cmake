@@ -118,10 +118,10 @@ function(_rdb_fetch_caliper)
     set(CALIPER_WITH_CUPTI ON)
     set(CALIPER_WITH_NVTX ON)
     # NVHPC ships the CUDA toolkit inside the SDK (<sdk>/cuda/<ver>), and its
-    # `nvcc` is a driver in <sdk>/compilers/bin, so FindCUDAToolkit can land
-    # on a layout without CUPTI (extras/CUPTI). Unless the user named a
-    # toolkit, take the one the SDK modules export, else the newest one next to
-    # the compiler.
+    # `nvcc` is a driver in <sdk>/compilers/bin, so FindCUDAToolkit can land on
+    # a layout without CUPTI (extras/CUPTI). Unless the user named a toolkit,
+    # take the one the SDK modules export, else the newest one next to the
+    # compiler.
     if(NOT DEFINED CUDAToolkit_ROOT AND NOT DEFINED ENV{CUDAToolkit_ROOT})
       set(_cuda "")
       foreach(_env NVHPC_CUDA_HOME CUDA_HOME)
@@ -138,9 +138,15 @@ function(_rdb_fetch_caliper)
           get_filename_component(_sdk "${_nvf}" DIRECTORY) # compilers/bin
           get_filename_component(_sdk "${_sdk}" DIRECTORY) # compilers
           get_filename_component(_sdk "${_sdk}" DIRECTORY) # <sdk>
-          file(GLOB _vers LIST_DIRECTORIES true "${_sdk}/cuda/*/extras/CUPTI")
+          file(
+            GLOB _vers
+            LIST_DIRECTORIES true
+            "${_sdk}/cuda/*/extras/CUPTI")
           if(_vers)
-            list(SORT _vers COMPARE NATURAL ORDER DESCENDING)
+            list(
+              SORT _vers
+              COMPARE NATURAL
+              ORDER DESCENDING)
             list(GET _vers 0 _cuda)
             get_filename_component(_cuda "${_cuda}" DIRECTORY)
             get_filename_component(_cuda "${_cuda}" DIRECTORY)
@@ -174,10 +180,10 @@ else()
   else()
     set(_rdb_caliper_from "${_rdb_caliper_url}")
   endif()
-  # Caliper is C++ (project(caliper C CXX)). Both languages are enabled HERE,
-  # in the consumer's scope, not only inside the subproject: the `caliper`
-  # target exports `cxx_std_11` as a PUBLIC compile feature, which CMake can
-  # only resolve for rdb's own targets with CXX enabled at the top ("No known
+  # Caliper is C++ (project(caliper C CXX)). Both languages are enabled HERE, in
+  # the consumer's scope, not only inside the subproject: the `caliper` target
+  # exports `cxx_std_11` as a PUBLIC compile feature, which CMake can only
+  # resolve for rdb's own targets with CXX enabled at the top ("No known
   # features for CXX compiler"); C also serves the FindMPI probe above. Pass
   # CMAKE_CXX_COMPILER to pick the C++ compiler (e.g. the Cray `CC` wrapper).
   enable_language(C)
