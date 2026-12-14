@@ -2559,6 +2559,11 @@ module rdb_config
       !! diffusion — the rotated diffusion tensor.  Default off ⇒ no neutral flux.
       logical :: enable = .false.
          !! Master switch.  Default off ⇒ no-op ⇒ bit-identical.
+      integer :: tracer_batch = 1
+         !! Tracers the fast neutral-diffusion path handles per launch (>= 1): each launch works on
+         !! (face, tracer) pairs with the tracer fastest, so a warp shares one face's neutral-surface
+         !! coefficients.  Memory grows with it (per-tracer reconstruction + flux buffers).
+         !! Bitwise identical for any value.
       logical :: continuous = .true.
          !! Continuous variant (closed-form linear neutral surfaces, the
          !! production path).  `.false.` (discontinuous) DEFERRED, rejected
