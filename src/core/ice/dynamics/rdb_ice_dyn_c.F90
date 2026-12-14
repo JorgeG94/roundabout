@@ -92,6 +92,7 @@ module rdb_ice_dyn_c
                                  ice_evp_c_face_fraction
    use rdb_ice_evp_c, only: ice_evp_c_substep, ice_evp_c_average, ice_evp_c_finish, ice_evp_c_copy_faces
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t, ice_halo_faces
+   use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
 
@@ -274,8 +275,10 @@ contains
       end if
       call ice_halo_faces(grid, bc, ice%u_ice, ice%v_ice)
       call ice_evp_c_copy_faces(nx, ny, ice%u_ice, ice%v_ice, ice%dync%w%u2, ice%dync%w%v2)
+      call profiler_start("ice_evp_loop")
       do ksub = 1, k%ndte
          if (mod(ksub, 2) == 1) then
+            call profiler_start("ice_evp_kernels")
             call ice_evp_c_substep(ice%dync%w, k, nx, ny, is, ie, js, je, ice%u_ice, ice%v_ice, &
                                    ice%dync%w%u2, ice%dync%w%v2, &
                                    cm%dxE, cm%dyE, cm%dxN, cm%dyN, &
@@ -285,8 +288,12 @@ contains
                                    cm%ratiodxNr, cm%ratiodyE, cm%ratiodyEr, &
                                    cm%epm, cm%npm, cm%uvm, cm%hm, &
                                    ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, ice%dync%vocnN)
+            call profiler_stop("ice_evp_kernels")
+            call profiler_start("ice_evp_halo")
             call ice_halo_faces(grid, bc, ice%dync%w%u2, ice%dync%w%v2)
+            call profiler_stop("ice_evp_halo")
          else
+            call profiler_start("ice_evp_kernels")
             call ice_evp_c_substep(ice%dync%w, k, nx, ny, is, ie, js, je, ice%dync%w%u2, ice%dync%w%v2, &
                                    ice%u_ice, ice%v_ice, &
                                    cm%dxE, cm%dyE, cm%dxN, cm%dyN, &
@@ -296,9 +303,13 @@ contains
                                    cm%ratiodxNr, cm%ratiodyE, cm%ratiodyEr, &
                                    cm%epm, cm%npm, cm%uvm, cm%hm, &
                                    ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, ice%dync%vocnN)
+            call profiler_stop("ice_evp_kernels")
+            call profiler_start("ice_evp_halo")
             call ice_halo_faces(grid, bc, ice%u_ice, ice%v_ice)
+            call profiler_stop("ice_evp_halo")
          end if
       end do
+      call profiler_stop("ice_evp_loop")
       if (odd) call ice_evp_c_copy_faces(nx, ny, ice%dync%w%u2, ice%dync%w%v2, ice%u_ice, ice%v_ice)
       call ice_evp_c_average(ice%dync%w, nx, ny, is, ie, js, je, ice%u_ice, ice%v_ice, cm%earea, &
                              cm%narea, cm%epm, cm%npm, cm%uvm)
