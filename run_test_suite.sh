@@ -158,6 +158,14 @@ run_unit() {
   fi
 }
 
+reconfigure_mpi_tests() {
+  # `cmake <existing build dir>` re-runs the configure on the source tree the
+  # cache records, so a --build-dir configured from another checkout (a
+  # worktree's build) works; `-S "$SCRIPT_DIR"` would refuse it ("does not
+  # match the source ... used to generate cache").
+  cmake "$build_dir" -DRDB_ENABLE_MPI_TESTS="$1" >/dev/null
+}
+
 restore_mpi_tests() {
   # Best-effort + loud, never fatal: the EXIT trap calls this while the
   # shell is dying, where a second failure must not mask the status the
@@ -167,7 +175,7 @@ restore_mpi_tests() {
     return 0
   fi
   log "restoring RDB_ENABLE_MPI_TESTS=OFF (a bare ctest stays the unit suite)"
-  if ! cmake -S "$SCRIPT_DIR" -B "$build_dir" -DRDB_ENABLE_MPI_TESTS=OFF >/dev/null; then
+  if ! reconfigure_mpi_tests OFF; then
     echo "run_test_suite.sh: WARNING: the restore reconfigure failed --" \
          "$build_dir may still have RDB_ENABLE_MPI_TESTS=ON; reconfigure it" \
          "with -DRDB_ENABLE_MPI_TESTS=OFF before the next bare ctest" >&2
@@ -193,7 +201,7 @@ run_mpi() {
   trap 'restore_mpi_tests; exit 130' INT
   if [ "$mpi_tests_prev" != ON ]; then
     log "registering the MPI legs: -DRDB_ENABLE_MPI_TESTS=ON (reconfigure)"
-    cmake -S "$SCRIPT_DIR" -B "$build_dir" -DRDB_ENABLE_MPI_TESTS=ON >/dev/null
+    reconfigure_mpi_tests ON
   fi
   if [ "$gpu_build" = ON ]; then
     log "GPU build: ctest stays serial; the multi-rank legs share the device"
