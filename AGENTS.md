@@ -135,8 +135,9 @@ The detail, symptoms and gating tests for each are in `docs/codebase/GOTCHAS.md`
 2. Add an input knob that defaults to off, so existing inputs stay bit-identical.
 3. Gate the allocation and device mapping on the knob as well as the kernel.
 4. Add a unit or analytical test for the enabled path.
-5. Update the docstrings, `docs/CLOSURE_MATRIX.md`, the capabilities doc and the
-   generated knob docs in the same PR.
+5. Update the docstrings, `docs/CLOSURE_MATRIX.md`, the capabilities doc, the
+   generated knob docs and, when a seam or recipe moves, `docs/codebase/CONTRACTS.md`
+   and the `docs/howto/` guide in the same PR.
 6. Run the focused tests, the relevant suite and the pre-commit checks.
 
 Keep it to one capability per commit and one per PR.
