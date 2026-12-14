@@ -90,6 +90,7 @@ contains
       type(nml_group_t) :: g
       logical, pointer :: pl
       real(wp), pointer :: pr
+      integer, pointer :: pi
 
       g%name = "ocean_redi"
       g%doc = "Redi continuous neutral (along-isopycnal) tracer diffusion."
@@ -103,6 +104,9 @@ contains
       pr => cfg%ocean%redi%khtr
       call g%add(nml_real("khtr", pr, &
                           "Redi neutral diffusivity KhTr (production 1e2-1e3)", units="m^2/s"))
+      pi => cfg%ocean%redi%tracer_batch
+      call g%add(nml_int("tracer_batch", pi, "Tracers per launch in the fast neutral-diffusion path "// &
+                         "(memory grows with it; bitwise for any value)", min=1, max=64))
       pl => cfg%ocean%redi%check_diffusive_cfl
       call g%add(nml_logical("check_diffusive_cfl", pl, &
                              "Subcycle Redi so the explicit-diffusion CFL stays <= 1 per pass (default off)"))

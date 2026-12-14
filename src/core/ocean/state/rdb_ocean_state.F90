@@ -723,6 +723,7 @@ contains
       this%slopes%enable = cfg%ocean%slopes%enable
       this%gm%enable = cfg%ocean%gm%enable
       this%redi%enable = cfg%ocean%redi%enable
+      this%redi%tracer_batch = max(1, cfg%ocean%redi%tracer_batch)
       this%varmix%enable = cfg%ocean%varmix%enable
       this%meke%enable = cfg%ocean%meke%enable
       this%mle%enable = cfg%ocean%foxkemper%enable
@@ -827,6 +828,7 @@ contains
       this%gm%use_ebt_struct = cfg%ocean%gm%use_ebt_struct
       this%gm%src_work = trim(cfg%ocean%gm%gm_src_form) == "work"
       this%redi%enable = cfg%ocean%redi%enable
+      this%redi%tracer_batch = max(1, cfg%ocean%redi%tracer_batch)
       this%redi%continuous = cfg%ocean%redi%continuous
       this%redi%khtr = cfg%ocean%redi%khtr
       this%redi%check_diffusive_cfl = cfg%ocean%redi%check_diffusive_cfl
