@@ -154,6 +154,7 @@ module rdb_ice_transport_cice
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t, efp_to_real
+   use rdb_field_pool, only: field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_ice_errors, only: ICE_ERR_NONE, ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, &
                              ICE_ERR_TRANSPORT_NEG_AREA, ICE_ERR_TRANSPORT_CONSERV
    use rdb_ice_params, only: ice_params_t, ice_transport_params_valid, ICE_ADVECT_REMAP
@@ -222,6 +223,10 @@ module rdb_ice_transport_cice
       type(transport_check_workspace_t) :: chk
       logical :: remap = .false.
          !! Built with the remap buffers (`gw`, `rw`, `fw`).
+      logical :: pooled = .false.
+         !! The real buffers of `a`, `b`, `gw`, `rb` and `fw` are views of the shared field pool, taken by
+         !! `ice_step_transport` for the call (`rdb_field_pool`): nothing in them survives a call, so the workspace
+         !! costs no memory of its own between transport steps.  Default `.false.` (owned, zeroed at init).
       type(remap_geom_workspace_t) :: gw
          !! Departure geometry (category independent, built once per step).
       type(remap_recon_batch_t) :: rb
@@ -240,6 +245,9 @@ module rdb_ice_transport_cice
       procedure :: exit_data => tcw_exit_data
       procedure :: destroy => tcw_destroy
       procedure :: bytes => tcw_bytes
+      procedure :: pool_elems => tcw_pool_elems
+      procedure :: pool_hold => tcw_pool_hold
+      procedure :: pool_drop => tcw_pool_drop
    end type transport_cice_ws_t
 
    type :: transport_result_t
@@ -280,7 +288,8 @@ contains
    ! workspace
    ! ------------------------------------------------------------------
 
-   subroutine tcw_init(this, nx, ny, ncat, nilyr, nslyr, want_bounds, ierr, remap, remap_nbatch, remap_flux_bytes_max, ledger)
+   subroutine tcw_init(this, nx, ny, ncat, nilyr, nslyr, want_bounds, ierr, remap, remap_nbatch, remap_flux_bytes_max, ledger, &
+                       pooled)
       !! Build the table for `nilyr`/`nslyr`, allocate both packed workspaces
       !! and the check scratch.  `ierr /= 0` (a `TT_ERR_*` or
       !! `TRANSPORT_CFG_*`): nothing is left allocated.  `remap = .true.`
@@ -297,7 +306,11 @@ contains
       integer(int64), intent(in), optional :: remap_flux_bytes_max
       logical, intent(in), optional :: ledger
          !! Also the remap's per-cell clip record (`fw%clip`) for the conservation ledger (default off).
+      logical, intent(in), optional :: pooled
+         !! The real buffers are field-pool views taken per call (default `.false.`: allocated here); reserves
+         !! the pool.
       type(transport_workspace_t) :: tmp
+      logical :: pool
       integer :: ierr2, nbatch
       integer(int64) :: bmax
 
@@ -315,12 +328,14 @@ contains
          ierr = tmp%tab%ierr
          return
       end if
-      call this%a%init(nx, ny, ncat, tmp%tab, ierr2)
+      pool = .false.
+      if (present(pooled)) pool = pooled
+      call this%a%init(nx, ny, ncat, tmp%tab, ierr2, pooled=pool)
       if (ierr2 /= 0) then
          ierr = ierr2
          return
       end if
-      call this%b%init(nx, ny, ncat, tmp%tab, ierr2)
+      call this%b%init(nx, ny, ncat, tmp%tab, ierr2, pooled=pool)
       if (ierr2 /= 0) then
          call this%destroy()
          ierr = ierr2
@@ -344,9 +359,9 @@ contains
          if (present(remap_flux_bytes_max)) bmax = remap_flux_bytes_max
          nbatch = remap_default_nbatch(nx, ny, ncat, this%ntrace, bmax)
          if (present(remap_nbatch)) nbatch = remap_nbatch
-         call this%gw%init(nx, ny)
-         call this%rb%init(nx, ny, ncat, this%ntrace, nbatch, ierr2)
-         if (ierr2 == 0) call this%fw%init(nx, ny, ncat, this%ntrace, nbatch, ierr2, ledger=ledger)
+         call this%gw%init(nx, ny, pooled=pool)
+         call this%rb%init(nx, ny, ncat, this%ntrace, nbatch, ierr2, pooled=pool)
+         if (ierr2 == 0) call this%fw%init(nx, ny, ncat, this%ntrace, nbatch, ierr2, ledger=ledger, pooled=pool)
          if (ierr2 /= 0) then
             call this%destroy()
             ierr = TRANSPORT_CFG_REMAP
@@ -364,8 +379,55 @@ contains
                                 "([ocean.ice_dyn] transport_buffer_mib)")
          end if
       end if
+      this%pooled = pool
+      if (pool) call field_pool_reserve(this%pool_elems())
       this%is_init = .true.
    end subroutine tcw_init
+
+   pure function tcw_pool_elems(this) result(n)
+      !! Real elements a pooled workspace takes from the field pool for one call (0 when not pooled).
+      class(transport_cice_ws_t), intent(in) :: this
+      integer(int64) :: n
+      n = 0_int64
+      if (.not. this%pooled) return
+      n = this%a%pool_elems() + this%b%pool_elems()
+      if (this%remap) n = n + this%gw%pool_elems() + this%rb%pool_elems() + this%fw%pool_elems()
+   end function tcw_pool_elems
+
+   subroutine tcw_pool_hold(this, owner)
+      !! Pooled workspace: acquire the field pool as `owner` and bind the buffers of `a`, `b` (and `gw`, `rb`, `fw`
+      !! with the remap) onto it.  `ice_step_transport` holds it for its call; a test that reaches into the buffers
+      !! between calls holds it around that use.  Nothing survives between holds.  A no-op when not pooled.
+      class(transport_cice_ws_t), intent(inout) :: this
+      character(len=*), intent(in) :: owner
+      integer(int64) :: o
+      if (.not. (this%is_init .and. this%pooled)) return
+      call field_pool_acquire(this%pool_elems(), 0_int64, owner)
+      o = 1_int64
+      call this%a%pool_bind(o)
+      call this%b%pool_bind(o)
+      if (this%remap) then
+         call this%gw%pool_bind(o)
+         call this%rb%pool_bind(o)
+         call this%fw%pool_bind(o)
+      end if
+      if (o - 1_int64 /= this%pool_elems()) error stop "transport_cice_ws_t%pool_hold: layout disagrees with pool_elems"
+   end subroutine tcw_pool_hold
+
+   subroutine tcw_pool_drop(this, owner)
+      !! Undo `pool_hold`: drop the views and release the pool held as `owner`.  A no-op when not pooled.
+      class(transport_cice_ws_t), intent(inout) :: this
+      character(len=*), intent(in) :: owner
+      if (.not. (this%is_init .and. this%pooled)) return
+      call this%a%pool_unbind()
+      call this%b%pool_unbind()
+      if (this%remap) then
+         call this%gw%pool_unbind()
+         call this%rb%pool_unbind()
+         call this%fw%pool_unbind()
+      end if
+      call field_pool_release(owner)
+   end subroutine tcw_pool_drop
 
    subroutine tcw_enter_data(this)
       !! Map the component arrays once (never the aggregate).
@@ -408,6 +470,7 @@ contains
       call this%rb%destroy()
       call this%gw%destroy()
       this%remap = .false.
+      this%pooled = .false.
       if (allocated(this%before)) deallocate (this%before)
       if (allocated(this%after)) deallocate (this%after)
       if (allocated(this%uE)) deallocate (this%uE)
@@ -449,6 +512,43 @@ contains
       !! read or written only by `ICE_TRANSPORT_POST_CLEANUP`
       !! (`aice`, `vice`, `vsno` also by `_AGGREGATE`).  `ice_err` is ORed into,
       !! never reset.
+      !!
+      !! A pooled workspace (`w%pooled`) takes its buffers from the shared field pool for this call
+      !! (`rdb_field_pool`, owner `"ice_transport"`): `pool_hold` / `pool_drop` around the body.
+      type(transport_cice_ws_t), intent(inout) :: w
+      type(ice_params_t), intent(in) :: p
+      real(wp), intent(in) :: dt
+      integer, intent(in) :: post, is, ie, js, je
+      real(wp), intent(in) :: u(w%nx + 1, w%ny), v(w%nx, w%ny + 1)
+      real(wp), intent(in) :: HTE(w%nx, w%ny), HTN(w%nx, w%ny), tarea(w%nx, w%ny), dxT(w%nx, w%ny), dyT(w%nx, w%ny)
+      real(wp), intent(in) :: epm(w%nx, w%ny), npm(w%nx, w%ny), hm(w%nx, w%ny), Tf(w%nx, w%ny)
+      real(wp), intent(in) :: hin_max(0:w%ncat)
+      real(wp), intent(inout) :: aice0(w%nx, w%ny), aicen(w%nx, w%ny, w%ncat), vicen(w%nx, w%ny, w%ncat)
+      real(wp), intent(inout) :: vsnon(w%nx, w%ny, w%ncat), Tsfcn(w%nx, w%ny, w%ncat)
+      real(wp), intent(inout) :: qicen(w%nx, w%ny, w%ncat, w%nilyr), sicen(w%nx, w%ny, w%ncat, w%nilyr)
+      real(wp), intent(inout) :: qsnon(w%nx, w%ny, w%ncat, w%nslyr)
+      real(wp), intent(inout) :: aice(w%nx, w%ny), vice(w%nx, w%ny), vsno(w%nx, w%ny)
+      real(wp), intent(inout) :: Tsfc_c(w%nx, w%ny), qice_c(w%nx, w%ny, w%nilyr), sice_c(w%nx, w%ny, w%nilyr)
+      real(wp), intent(inout) :: qsno_c(w%nx, w%ny, w%nslyr)
+      real(wp), intent(inout) :: fresh(w%nx, w%ny), fsalt(w%nx, w%ny), fhocn(w%nx, w%ny)
+      integer(int32), intent(inout) :: ice_err(w%nx, w%ny)
+      type(transport_result_t), intent(out) :: res
+      real(wp), intent(in), optional :: dxU(w%nx, w%ny), dyU(w%nx, w%ny), earea(w%nx, w%ny), narea(w%nx, w%ny)
+      real(wp), intent(in), optional :: uvm(w%nx, w%ny)
+
+      call w%pool_hold("ice_transport")
+      call ice_step_transport_body(w, p, dt, post, is, ie, js, je, u, v, HTE, HTN, tarea, dxT, dyT, epm, npm, hm, &
+                                   Tf, hin_max, aice0, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, aice, vice, &
+                                   vsno, Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ice_err, res, dxU, &
+                                   dyU, earea, narea, uvm)
+      call w%pool_drop("ice_transport")
+   end subroutine ice_step_transport
+
+   subroutine ice_step_transport_body(w, p, dt, post, is, ie, js, je, u, v, HTE, HTN, tarea, dxT, dyT, epm, npm, hm, Tf, &
+                                      hin_max, aice0, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
+                                      aice, vice, vsno, Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ice_err, res, &
+                                      dxU, dyU, earea, narea, uvm)
+      !! The body of `ice_step_transport` (which holds the field pool around it for a pooled workspace).
       type(transport_cice_ws_t), intent(inout) :: w
       type(ice_params_t), intent(in) :: p
       real(wp), intent(in) :: dt
@@ -684,7 +784,7 @@ contains
          res%n_launch = res%n_launch + 1
       case default
       end select
-   end subroutine ice_step_transport
+   end subroutine ice_step_transport_body
 
    subroutine mark_all_conserv(ice_err, nx, ny, is, js)
       !! A global conservation failure has no cell: mark the first owned cell so the cell error word carries it.

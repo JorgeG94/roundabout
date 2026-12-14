@@ -43,6 +43,7 @@ module rdb_ice_remap_recon_batch
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
+   use rdb_field_pool, only: fld_pool
    use rdb_ice_remap_recon, only: recon_limited_gradient, recon_table_ok, RECON_XXAV, RECON_CFG_OK, RECON_CFG_TABLE, &
                                   RECON_CFG_WORKSPACE, RECON_CFG_RANGE, RECON_CFG_MASK
    use rdb_ice_transport_pack, only: transport_workspace_t
@@ -62,9 +63,12 @@ module rdb_ice_remap_recon_batch
       integer :: ncat = 0
       integer :: ntrace = 0
       integer :: nbatch = 0
-      real(wp), allocatable :: mx(:, :, :), my(:, :, :)
+      logical :: pooled = .false.
+         !! The real buffers are views of the shared field pool (`rdb_field_pool`), bound by the owner for one call
+         !! (`pool_bind` / `pool_unbind`) and NOT allocated or mapped here; default `.false.`: owned and zeroed.
+      real(wp), pointer, contiguous :: mx(:, :, :) => null(), my(:, :, :) => null()
          !! `(nx, ny, nbatch)` mass gradients per cell width.
-      real(wp), allocatable :: tc(:, :, :, :), tx(:, :, :, :), ty(:, :, :, :)
+      real(wp), pointer, contiguous :: tc(:, :, :, :) => null(), tx(:, :, :, :) => null(), ty(:, :, :, :) => null()
          !! `(nx, ny, ntrace, nbatch)` tracer centre value and gradients.
    contains
       procedure :: init => rb_init
@@ -72,15 +76,20 @@ module rdb_ice_remap_recon_batch
       procedure :: exit_data => rb_exit_data
       procedure :: destroy => rb_destroy
       procedure :: bytes => rb_bytes
+      procedure :: pool_elems => rb_pool_elems
+      procedure :: pool_bind => rb_pool_bind
+      procedure :: pool_unbind => rb_pool_unbind
    end type remap_recon_batch_t
 
 contains
 
-   subroutine rb_init(this, nx, ny, ncat, ntrace, nbatch, ierr)
+   subroutine rb_init(this, nx, ny, ncat, ntrace, nbatch, ierr, pooled)
       !! Allocate (zeroed).  `ierr /= 0`: invalid extents or batch, nothing allocated.
       class(remap_recon_batch_t), intent(inout) :: this
       integer, intent(in) :: nx, ny, ncat, ntrace, nbatch
       integer, intent(out) :: ierr
+      logical, intent(in), optional :: pooled
+         !! The buffers are field-pool views bound per call (default `.false.`: allocated and zeroed here).
 
       ierr = 0
       if (nx < 3 .or. ny < 3 .or. ncat < 1 .or. ntrace < 1 .or. nbatch < 1 .or. nbatch > ncat + 1) then
@@ -93,40 +102,52 @@ contains
       this%ncat = ncat
       this%ntrace = ntrace
       this%nbatch = nbatch
-      allocate (this%mx(nx, ny, nbatch), this%my(nx, ny, nbatch))
-      allocate (this%tc(nx, ny, ntrace, nbatch), this%tx(nx, ny, ntrace, nbatch), this%ty(nx, ny, ntrace, nbatch))
-      this%mx = 0.0_wp
-      this%my = 0.0_wp
-      this%tc = 0.0_wp
-      this%tx = 0.0_wp
-      this%ty = 0.0_wp
+      if (present(pooled)) this%pooled = pooled
+      if (.not. this%pooled) then
+         allocate (this%mx(nx, ny, nbatch), this%my(nx, ny, nbatch))
+         allocate (this%tc(nx, ny, ntrace, nbatch), this%tx(nx, ny, ntrace, nbatch), this%ty(nx, ny, ntrace, nbatch))
+         this%mx = 0.0_wp
+         this%my = 0.0_wp
+         this%tc = 0.0_wp
+         this%tx = 0.0_wp
+         this%ty = 0.0_wp
+      end if
       this%is_init = .true.
    end subroutine rb_init
 
    subroutine rb_enter_data(this)
       class(remap_recon_batch_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%mx, this%my)
-      !$acc enter data copyin(this%tc, this%tx, this%ty)
+      if (.not. this%pooled) then
+         !$acc enter data copyin(this%mx, this%my)
+         !$acc enter data copyin(this%tc, this%tx, this%ty)
+      end if
       this%mapped = .true.
    end subroutine rb_enter_data
 
    subroutine rb_exit_data(this)
       class(remap_recon_batch_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%mx, this%my)
-      !$acc exit data delete(this%tc, this%tx, this%ty)
+      if (.not. this%pooled) then
+         !$acc exit data delete(this%mx, this%my)
+         !$acc exit data delete(this%tc, this%tx, this%ty)
+      end if
       this%mapped = .false.
    end subroutine rb_exit_data
 
    subroutine rb_destroy(this)
       class(remap_recon_batch_t), intent(inout) :: this
       call this%exit_data()
-      if (allocated(this%mx)) deallocate (this%mx)
-      if (allocated(this%my)) deallocate (this%my)
-      if (allocated(this%tc)) deallocate (this%tc)
-      if (allocated(this%tx)) deallocate (this%tx)
-      if (allocated(this%ty)) deallocate (this%ty)
+      if (this%pooled) then
+         nullify (this%mx, this%my, this%tc, this%tx, this%ty)
+      else
+         if (associated(this%mx)) deallocate (this%mx)
+         if (associated(this%my)) deallocate (this%my)
+         if (associated(this%tc)) deallocate (this%tc)
+         if (associated(this%tx)) deallocate (this%tx)
+         if (associated(this%ty)) deallocate (this%ty)
+      end if
+      this%pooled = .false.
       this%is_init = .false.
       this%nx = 0
       this%ny = 0
@@ -140,12 +161,55 @@ contains
       class(remap_recon_batch_t), intent(in) :: this
       integer(int64) :: b
       b = 0_int64
-      if (allocated(this%mx)) b = b + int(size(this%mx), int64)*8_int64
-      if (allocated(this%my)) b = b + int(size(this%my), int64)*8_int64
-      if (allocated(this%tc)) b = b + int(size(this%tc), int64)*8_int64
-      if (allocated(this%tx)) b = b + int(size(this%tx), int64)*8_int64
-      if (allocated(this%ty)) b = b + int(size(this%ty), int64)*8_int64
+      if (this%pooled) return
+      if (associated(this%mx)) b = b + int(size(this%mx), int64)*8_int64
+      if (associated(this%my)) b = b + int(size(this%my), int64)*8_int64
+      if (associated(this%tc)) b = b + int(size(this%tc), int64)*8_int64
+      if (associated(this%tx)) b = b + int(size(this%tx), int64)*8_int64
+      if (associated(this%ty)) b = b + int(size(this%ty), int64)*8_int64
    end function rb_bytes
+
+   pure function rb_pool_elems(this) result(n)
+      !! Real elements of the buffers a pooled workspace takes from the field pool per call.
+      class(remap_recon_batch_t), intent(in) :: this
+      integer(int64) :: n
+      integer(int64) :: nx8, ny8
+      nx8 = int(this%nx, int64)
+      ny8 = int(this%ny, int64)
+      n = (int(this%nbatch, int64)*nx8*ny8) + (int(this%nbatch, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8) + (int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8)
+   end function rb_pool_elems
+
+   subroutine rb_pool_bind(this, o)
+      !! Point the buffers at `fld_pool(o:)` for one call (pooled workspace; the owner holds the pool) and advance
+      !! `o` past them.  Nothing is zeroed: every kernel writes what it reads within the call.
+      class(remap_recon_batch_t), intent(inout) :: this
+      integer(int64), intent(inout) :: o
+      integer(int64) :: n
+      integer(int64) :: nx8, ny8
+      nx8 = int(this%nx, int64)
+      ny8 = int(this%ny, int64)
+      n = int(this%nbatch, int64)*nx8*ny8
+      this%mx(1:this%nx, 1:this%ny, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*nx8*ny8
+      this%my(1:this%nx, 1:this%ny, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8
+      this%tc(1:this%nx, 1:this%ny, 1:this%ntrace, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8
+      this%tx(1:this%nx, 1:this%ny, 1:this%ntrace, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+      n = int(this%nbatch, int64)*int(this%ntrace, int64)*nx8*ny8
+      this%ty(1:this%nx, 1:this%ny, 1:this%ntrace, 1:this%nbatch) => fld_pool(o:o + n - 1)
+      o = o + n
+   end subroutine rb_pool_bind
+
+   subroutine rb_pool_unbind(this)
+      !! Drop the pool views (pooled workspace, before the owner releases the pool).
+      class(remap_recon_batch_t), intent(inout) :: this
+      nullify (this%mx, this%my, this%tc, this%tx, this%ty)
+   end subroutine rb_pool_unbind
 
    subroutine remap_input_check(ws, is, ie, js, je, hm, nbad, cfg)
       !! Count, over the read ring `is-2:ie+2, js-2:je+2` and every category, the non-finite packed
