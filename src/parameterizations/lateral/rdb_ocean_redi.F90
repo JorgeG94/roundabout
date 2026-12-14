@@ -239,7 +239,7 @@ module rdb_ocean_redi
       ! ---- Fast-path workspace (one reconstruction per column, one flux per face) ----
       ! Per-tracer column reconstructions (computed ONCE per column instead of once per face visit)
       ! and per-face sublayer fluxes (computed ONCE per face instead of once per adjacent cell);
-      ! k-fastest so a column is contiguous.  Allocated by `init(enable_speed=.true.)`, mapped with
+      ! i-fastest: neighbouring GPU lanes own neighbouring columns/faces, so every access coalesces.  Allocated by `init(enable_speed=.true.)`, mapped with
       ! the rest of the slot, counted in `bytes`; unallocated => the double-visit kernel runs.
       real(wp), allocatable :: rc_tl(:, :, :), rc_ti(:, :, :), rc_al(:, :, :), rc_ar(:, :, :)
       real(wp), allocatable :: flx_u(:, :, :), flx_v(:, :, :)
@@ -695,9 +695,9 @@ contains
       allocate (this%tr_snap(nx, ny, this%nz_ml), source=0.0_wp)
       if (present(enable_speed)) then
          if (enable_speed) then
-            allocate (this%rc_tl(nz, nx, ny), this%rc_ti(nz + 1, nx, ny), source=0.0_wp)
-            allocate (this%rc_al(nz, nx, ny), this%rc_ar(nz, nx, ny), source=0.0_wp)
-            allocate (this%flx_u(ns - 1, nx + 1, ny), this%flx_v(ns - 1, nx, ny + 1), source=0.0_wp)
+            allocate (this%rc_tl(nx, ny, nz), this%rc_ti(nx, ny, nz + 1), source=0.0_wp)
+            allocate (this%rc_al(nx, ny, nz), this%rc_ar(nx, ny, nz), source=0.0_wp)
+            allocate (this%flx_u(nx + 1, ny, ns - 1), this%flx_v(nx, ny + 1, ns - 1), source=0.0_wp)
          end if
       end if
       ! Column workspace: enough workers for the largest kernel (the faces of
@@ -1959,7 +1959,7 @@ contains
       !! `redi_face_flux` (which ran it for both columns of every face visit), done once per column.
       integer, intent(in) :: nx, ny, nz, nwork, nzw, nblk
       real(wp), intent(in) :: h_layer(nx, ny, nz), c_in(nx, ny, nz)
-      real(wp), intent(inout) :: tl(nz, nx, ny), ti(nz + 1, nx, ny), al(nz, nx, ny), ar(nz, nx, ny)
+      real(wp), intent(inout) :: tl(nx, ny, nz), ti(nx, ny, nz + 1), al(nx, ny, nz), ar(nx, ny, nz)
       real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
       integer :: w, lane, blk, cell, i, j, k
 
@@ -1983,12 +1983,12 @@ contains
                                       ws(lane, B_HTD, 1, blk), ws(lane, B_CC, 1, blk), ws(lane, B_DIFF, 1, blk))
             !$acc loop seq
             do k = 1, nz
-               tl(k, i, j) = ws(lane, B_TLL, k, blk)
-               ti(k, i, j) = ws(lane, B_TIL, k, blk)
-               al(k, i, j) = ws(lane, B_ALL, k, blk)
-               ar(k, i, j) = ws(lane, B_ARL, k, blk)
+               tl(i, j, k) = ws(lane, B_TLL, k, blk)
+               ti(i, j, k) = ws(lane, B_TIL, k, blk)
+               al(i, j, k) = ws(lane, B_ALL, k, blk)
+               ar(i, j, k) = ws(lane, B_ARL, k, blk)
             end do
-            ti(nz + 1, i, j) = ws(lane, B_TIL, nz + 1, blk)
+            ti(i, j, nz + 1) = ws(lane, B_TIL, nz + 1, blk)
          end do
       end do
       !$acc end data
@@ -2016,14 +2016,14 @@ contains
       real(wp), intent(in) :: khtr_u(nx + 1, ny), khtr_v(nx, ny + 1)
       real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1), idxCu(nx + 1, ny), idyCv(nx, ny + 1)
       real(wp), intent(in) :: areaT(nx, ny), h_layer(nx, ny, nz)
-      real(wp), intent(in) :: tl(nz, nx, ny), ti(nz + 1, nx, ny), al(nz, nx, ny), ar(nz, nx, ny)
+      real(wp), intent(in) :: tl(nx, ny, nz), ti(nx, ny, nz + 1), al(nx, ny, nz), ar(nx, ny, nz)
       real(wp), intent(in) :: uPoL(nx + 1, ny, ns), uPoR(nx + 1, ny, ns), uhEff(nx + 1, ny, ns - 1)
       integer, intent(in) :: uKoL(nx + 1, ny, ns), uKoR(nx + 1, ny, ns)
       real(wp), intent(in) :: vPoL(nx, ny + 1, ns), vPoR(nx, ny + 1, ns), vhEff(nx, ny + 1, ns - 1)
       integer, intent(in) :: vKoL(nx, ny + 1, ns), vKoR(nx, ny + 1, ns)
       integer, intent(in) :: uKb(nx + 1, ny), uKt(nx + 1, ny), vKb(nx, ny + 1), vKt(nx, ny + 1)
       logical, intent(in) :: use_open
-      real(wp), intent(inout) :: fu(ns - 1, nx + 1, ny), fv(ns - 1, nx, ny + 1)
+      real(wp), intent(inout) :: fu(nx + 1, ny, ns - 1), fv(nx, ny + 1, ns - 1)
       real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
       integer :: w, lane, blk, f, fa, fb, iL, jL, iR, jR, k, ks, nfu, nfv, wuf_w, wuf_e, wvf_s, wvf_n
       integer :: kb, kt
@@ -2076,12 +2076,12 @@ contains
                if (is_u) then
                   !$acc loop seq
                   do ks = 1, ns - 1
-                     fu(ks, fa, fb) = 0.0_wp
+                     fu(fa, fb, ks) = 0.0_wp
                   end do
                else
                   !$acc loop seq
                   do ks = 1, ns - 1
-                     fv(ks, fa, fb) = 0.0_wp
+                     fv(fa, fb, ks) = 0.0_wp
                   end do
                end if
                cycle
@@ -2095,17 +2095,17 @@ contains
             end if
             !$acc loop seq
             do k = 1, nz
-               ws(lane, B_TLL, k, blk) = tl(k, iL, jL)
-               ws(lane, B_TIL, k, blk) = ti(k, iL, jL)
-               ws(lane, B_ALL, k, blk) = al(k, iL, jL)
-               ws(lane, B_ARL, k, blk) = ar(k, iL, jL)
-               ws(lane, B_TLR, k, blk) = tl(k, iR, jR)
-               ws(lane, B_TIR, k, blk) = ti(k, iR, jR)
-               ws(lane, B_ALR, k, blk) = al(k, iR, jR)
-               ws(lane, B_ARR, k, blk) = ar(k, iR, jR)
+               ws(lane, B_TLL, k, blk) = tl(iL, jL, k)
+               ws(lane, B_TIL, k, blk) = ti(iL, jL, k)
+               ws(lane, B_ALL, k, blk) = al(iL, jL, k)
+               ws(lane, B_ARL, k, blk) = ar(iL, jL, k)
+               ws(lane, B_TLR, k, blk) = tl(iR, jR, k)
+               ws(lane, B_TIR, k, blk) = ti(iR, jR, k)
+               ws(lane, B_ALR, k, blk) = al(iR, jR, k)
+               ws(lane, B_ARR, k, blk) = ar(iR, jR, k)
             end do
-            ws(lane, B_TIL, nz + 1, blk) = ti(nz + 1, iL, jL)
-            ws(lane, B_TIR, nz + 1, blk) = ti(nz + 1, iR, jR)
+            ws(lane, B_TIL, nz + 1, blk) = ti(iL, jL, nz + 1)
+            ws(lane, B_TIR, nz + 1, blk) = ti(iR, jR, nz + 1)
             if (is_u) then
                !$acc loop seq
                do ks = 1, ns - 1
@@ -2120,7 +2120,7 @@ contains
                                                ws(lane, B_ALL, 1, blk), ws(lane, B_ARL, 1, blk), &
                                                ws(lane, B_TLR, 1, blk), ws(lane, B_TIR, 1, blk), &
                                                ws(lane, B_ALR, 1, blk), ws(lane, B_ARR, 1, blk))
-                     fu(ks, fa, fb) = dtdiff*uhEff(fa, fb, ks)*coef
+                     fu(fa, fb, ks) = dtdiff*uhEff(fa, fb, ks)*coef
                   end if
                end do
             else
@@ -2137,7 +2137,7 @@ contains
                                                ws(lane, B_ALL, 1, blk), ws(lane, B_ARL, 1, blk), &
                                                ws(lane, B_TLR, 1, blk), ws(lane, B_TIR, 1, blk), &
                                                ws(lane, B_ALR, 1, blk), ws(lane, B_ARR, 1, blk))
-                     fv(ks, fa, fb) = dtdiff*vhEff(fa, fb, ks)*coef
+                     fv(fa, fb, ks) = dtdiff*vhEff(fa, fb, ks)*coef
                   end if
                end do
             end if
@@ -2161,7 +2161,7 @@ contains
       real(wp), intent(in) :: uhEff(nx + 1, ny, ns - 1)
       integer, intent(in) :: vKoL(nx, ny + 1, ns), vKoR(nx, ny + 1, ns)
       real(wp), intent(in) :: vhEff(nx, ny + 1, ns - 1)
-      real(wp), intent(in) :: fu(ns - 1, nx + 1, ny), fv(ns - 1, nx, ny + 1)
+      real(wp), intent(in) :: fu(nx + 1, ny, ns - 1), fv(nx, ny + 1, ns - 1)
       real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
       integer :: w, lane, blk, cell, i, j, k, ks, knat, wuf_w, wuf_e, wvf_s, wvf_n
       real(wp) :: iaij
@@ -2191,7 +2191,7 @@ contains
                      if (.not. (rdb_vl_is_live(h_layer(i - 1, j, nz + 1 - uKoL(i, j, ks))) .and. &
                                 rdb_vl_is_live(h_layer(i, j, nz + 1 - uKoR(i, j, ks))))) cycle
                      knat = nz + 1 - uKoR(i, j, ks)
-                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fu(ks, i, j)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fu(i, j, ks)
                   end if
                end do
             end if
@@ -2203,7 +2203,7 @@ contains
                      if (.not. (rdb_vl_is_live(h_layer(i, j, nz + 1 - uKoL(i + 1, j, ks))) .and. &
                                 rdb_vl_is_live(h_layer(i + 1, j, nz + 1 - uKoR(i + 1, j, ks))))) cycle
                      knat = nz + 1 - uKoL(i + 1, j, ks)
-                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fu(ks, i + 1, j)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fu(i + 1, j, ks)
                   end if
                end do
             end if
@@ -2215,7 +2215,7 @@ contains
                      if (.not. (rdb_vl_is_live(h_layer(i, j - 1, nz + 1 - vKoL(i, j, ks))) .and. &
                                 rdb_vl_is_live(h_layer(i, j, nz + 1 - vKoR(i, j, ks))))) cycle
                      knat = nz + 1 - vKoR(i, j, ks)
-                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fv(ks, i, j)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) - fv(i, j, ks)
                   end if
                end do
             end if
@@ -2227,7 +2227,7 @@ contains
                      if (.not. (rdb_vl_is_live(h_layer(i, j, nz + 1 - vKoL(i, j + 1, ks))) .and. &
                                 rdb_vl_is_live(h_layer(i, j + 1, nz + 1 - vKoR(i, j + 1, ks))))) cycle
                      knat = nz + 1 - vKoL(i, j + 1, ks)
-                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fv(ks, i, j + 1)
+                     ws(lane, B_DTR, knat, blk) = ws(lane, B_DTR, knat, blk) + fv(i, j + 1, ks)
                   end if
                end do
             end if
