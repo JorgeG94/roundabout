@@ -7,6 +7,7 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
    use rdb_ocean_tidal_mixing, only: tidal_mixing_fold_static_fields
    use rdb_ocean_min_thickness, only: min_thickness_ws_reserve
    use rdb_ocean_status, only: OCEAN_STATUS_ERR_IO
+   use rdb_continuity, only: continuity_batch_setup
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
 
@@ -483,6 +484,8 @@ contains
       ! here the parsed code is mapped onto the continuity slot.
       ocean_state%continuity%tracer_h3 = &
          (trim(cfg%ocean%vmix%tracer_advection_scheme) == "ppm_h3")
+      ! Batched windowed drain (ppm_h3): pack buffers sized now that the scheme is known.
+      call continuity_batch_setup(ocean_state%continuity, ocean_state%multilayer)
       if (compute_rank == 0 .and. ocean_state%continuity%tracer_h3) then
          call logger%info("Tracer advection: ppm_h3 (Huynh 3rd-order edges + CW84 limiter)")
       end if
