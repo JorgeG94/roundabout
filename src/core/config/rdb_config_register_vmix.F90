@@ -53,6 +53,9 @@ contains
       call g%add(nml_int("max_inner_it", pi, "Inner Picard iteration cap", min=1))
       pi => cfg%ocean%kshear%max_substep_it
       call g%add(nml_int("max_substep_it", pi, "Outer adaptive-substep iteration cap", min=1))
+      pl => cfg%ocean%kshear%longest_first
+      call g%add(nml_logical("longest_first", pl, "Schedule columns longest-first (previous call's cost) "// &
+                             "so expensive columns do not form the kernel tail; bitwise"))
       pl => cfg%ocean%kshear%load_balance
       call g%add(nml_logical("load_balance", pl, "Cross-rank load balancing: heavy ranks ship whole rows of "// &
                              "columns to light ones (plan from the previous call's costs); bitwise"))

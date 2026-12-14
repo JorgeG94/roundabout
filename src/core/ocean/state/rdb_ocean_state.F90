@@ -717,6 +717,7 @@ contains
       this%kshear%load_balance_selftest_rows = cfg%ocean%kshear%load_balance_selftest_rows
       this%kshear%load_balance_log = cfg%ocean%kshear%load_balance_log
       this%kshear%load_balance = cfg%ocean%kshear%load_balance
+      this%kshear%longest_first = cfg%ocean%kshear%longest_first
       this%vmix_tidal%enable = cfg%ocean%tidal_mixing%enable
       this%vdiff%bbl_mix%enable = cfg%ocean%bbl_mixing%enable
       this%slopes%enable = cfg%ocean%slopes%enable
@@ -810,6 +811,7 @@ contains
       this%kshear%load_balance_selftest_rows = cfg%ocean%kshear%load_balance_selftest_rows
       this%kshear%load_balance_log = cfg%ocean%kshear%load_balance_log
       this%kshear%load_balance = cfg%ocean%kshear%load_balance
+      this%kshear%longest_first = cfg%ocean%kshear%longest_first
       this%slopes%enable = cfg%ocean%slopes%enable
       this%slopes%kd_smooth = cfg%ocean%slopes%kd_smooth
       this%slopes%min_dz_for_n2 = cfg%ocean%slopes%min_dz_for_n2
