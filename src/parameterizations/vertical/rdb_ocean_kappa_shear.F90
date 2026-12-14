@@ -260,6 +260,11 @@ module rdb_ocean_kappa_shear
       integer :: load_balance_selftest_rows = 0
       logical :: load_balance_log = .false.
          !! DEV: compute + log the cross-rank load-balance plan each call (`ks_lb_plan`).
+      logical :: longest_first = .false.
+         !! Longest-first column order (`ks_perm`), rebuilt after every call from `ks_cost`.
+      integer, allocatable :: ks_perm(:)
+         !! Column visiting order of the kernel's local slots, (nx*ny); identity until the first
+         !! longest-first rebuild.  Always allocated (the kernel reads it on every build).
       logical :: load_balance = .false.
          !! Cross-rank load balancing on (latched before `init`: it sizes the record buffers).
       integer :: ks_nsolve = 0
@@ -408,6 +413,13 @@ contains
       allocate (this%tke_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%ks_export(nx, ny), source=0)
       allocate (this%ks_cost(nx, ny), source=0.0_wp)
+      allocate (this%ks_perm(nx*ny))
+      block
+         integer :: c
+         do c = 1, nx*ny
+            this%ks_perm(c) = c
+         end do
+      end block
       allocate (this%ks_rowc(ny), source=0.0_wp)
       this%ks_ncap = 0
       if (this%load_balance_selftest_rows > 0) this%ks_ncap = nx*this%load_balance_selftest_rows
@@ -473,6 +485,7 @@ contains
       if (allocated(this%tke_int)) deallocate (this%tke_int)
       if (allocated(this%ks_export)) deallocate (this%ks_export)
       if (allocated(this%ks_cost)) deallocate (this%ks_cost)
+      if (allocated(this%ks_perm)) deallocate (this%ks_perm)
       if (allocated(this%ks_rowc)) deallocate (this%ks_rowc)
       if (allocated(this%ks_tr_to)) deallocate (this%ks_tr_to, this%ks_tr_jlo, this%ks_tr_jhi, this%ks_seg0, &
                                                 this%ks_segn, this%ks_imp_n, this%ks_imp_0)
@@ -507,7 +520,7 @@ contains
          !$acc enter data copyin(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc enter data copyin(this%ks_export, this%ks_cost, this%ks_rowc)
+         !$acc enter data copyin(this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
       end if
       if (allocated(this%ks_ri)) then
          !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
@@ -540,7 +553,7 @@ contains
          !$acc exit data delete(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc exit data delete(this%ks_export, this%ks_cost, this%ks_rowc)
+         !$acc exit data delete(this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
       end if
       if (allocated(this%ks_ri)) then
          !$acc exit data delete(this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
@@ -716,10 +729,12 @@ contains
                                             this%ks_ri, this%ks_rj, this%ks_rout, this%kd_int, this%tke_int, &
                                             this%ks_cost)
          end if
+         if (this%longest_first .and. .not. this%load_balance) call ks_build_perm(this, grid)
          if (this%load_balance) then
             call profiler_start("ks_lb_finish")
             call ks_lb_finish(this, grid, ms)
             call profiler_stop("ks_lb_finish")
+            if (this%longest_first) call ks_build_perm(this, grid)
             call profiler_start("ks_lb_plan")
             call ks_lb_plan(this, grid, this%load_balance_log)
             call profiler_stop("ks_lb_plan")
@@ -988,6 +1003,35 @@ contains
       this%ks_imp_n = 0
    end subroutine ks_lb_finish
 
+   subroutine ks_build_perm(this, grid)
+      !! Longest-first order for the next call: bucket the columns by log2 of this call's cost
+      !! (descending), stable (column index order) within a bucket -- O(ncol), deterministic.
+      type(ocean_kappa_shear_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      integer, parameter :: NB = 48
+      integer :: nx, ny, c, b, cnt(0:NB), pos(0:NB)
+      integer, allocatable :: key(:)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      !$acc update self(this%ks_cost)
+      allocate (key(nx*ny))
+      cnt = 0
+      do c = 1, nx*ny
+         b = min(NB, max(0, exponent(max(this%ks_cost(mod(c - 1, nx) + 1, (c - 1)/nx + 1), 0.5_wp))))
+         key(c) = b
+         cnt(b) = cnt(b) + 1
+      end do
+      pos(NB) = 1
+      do b = NB - 1, 0, -1
+         pos(b) = pos(b + 1) + cnt(b + 1)
+      end do
+      do c = 1, nx*ny
+         this%ks_perm(pos(key(c))) = c
+         pos(key(c)) = pos(key(c)) + 1
+      end do
+      !$acc update device(this%ks_perm)
+   end subroutine ks_build_perm
+
    subroutine ks_build_selftest_list(this, grid, ms)
       !! Load-balancing step 1 (DEV): the record list is the wet columns of the first
       !! `load_balance_selftest_rows` OWNED rows of this tile.  Static (the wet mask is), built once.
@@ -1119,7 +1163,7 @@ contains
          !! The column-scheduling counter: the integer pool's element after `iws`.
 
       integer :: i, j, k, kg, nx, ny, nz, nzc, nwork, ncol
-      integer :: w, slot, lane, blk, itc, r, n_out
+      integer :: w, slot, lane, blk, itc, r, n_out, lslot, cidx
       real(wp) :: f2_val, hk
       logical :: merge_on, do_merge, is_rec, solve
 
@@ -1156,7 +1200,7 @@ contains
          ctr(w) = 0
       end do
       do concurrent(w=1:nwork) &
-         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve, n_out)
+         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve, n_out, lslot, cidx)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
@@ -1172,11 +1216,23 @@ contains
             if (slot > ncol + nrec) exit
             ! Slots 1..ncol are this tile's columns, ncol+1..ncol+nrec the packed records: one
             ! launch, one tail.  Both fill the same workspace lanes and run the same core.
-            if (slot <= ncol) then
+            ! Longest-first: the imported records (from the heaviest ranks) take the FIRST slots,
+            ! then the local columns in `ks_perm` order (descending last-call cost).
+            if (this%longest_first) then
+               if (slot <= nrec) then
+                  lslot = ncol + slot
+               else
+                  lslot = slot - nrec
+               end if
+            else
+               lslot = slot
+            end if
+            if (lslot <= ncol) then
                is_rec = .false.
                r = 0
-               i = mod(slot - 1, nx) + 1
-               j = (slot - 1)/nx + 1
+               cidx = this%ks_perm(lslot)
+               i = mod(cidx - 1, nx) + 1
+               j = (cidx - 1)/nx + 1
                ! Solved through the packed-record path (load balancing): its kd/tke come from there.
                if (this%ks_export(i, j) /= 0) cycle
                solve = ms%wet_mask(i, j) > 0.0_wp
@@ -1200,7 +1256,7 @@ contains
             else
                is_rec = .true.
                solve = .true.
-               r = slot - ncol
+               r = lslot - ncol
                i = 0
                j = 0
                !$acc loop seq
@@ -2655,7 +2711,7 @@ contains
                + arr_bytes(this%tke_int) &
                + arr_bytes(this%f_corner) &
                + arr_bytes(this%kd_corner) &
-               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_rowc) + 7*arr_bytes(this%ks_tr_to) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
+               + arr_bytes(this%ks_export) + arr_bytes(this%ks_cost) + arr_bytes(this%ks_perm) + arr_bytes(this%ks_rowc) + 7*arr_bytes(this%ks_tr_to) + arr_bytes(this%ks_ri) + arr_bytes(this%ks_rj) &
                + arr_bytes(this%ks_rin) + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
 
