@@ -2449,6 +2449,10 @@ module rdb_config
          !! Inner Picard iteration cap (JHL08).
       integer :: max_substep_it = 13
          !! Outer adaptive-substep iteration cap (JHL08).
+      logical :: longest_first = .false.
+         !! Hand columns to the GPU workers in descending order of the previous call's cost
+         !! (LPT scheduling), so the most expensive columns start first and do not form the
+         !! kernel's tail.  Order-independent per column: bitwise identical.
       logical :: load_balance = .false.
          !! Cross-rank kappa-shear load balancing: every call executes the plan made from the
          !! previous call's per-column costs (heavy ranks ship whole rows of columns to light
