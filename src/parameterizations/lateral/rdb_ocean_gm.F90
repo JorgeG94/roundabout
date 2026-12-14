@@ -123,6 +123,7 @@ module rdb_ocean_gm
    use rdb_eos, only: eos_t, eos_density_specvol_derivs
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
 
@@ -231,9 +232,9 @@ module rdb_ocean_gm
          !! read by `meke_step` at the top of step n+1, so it is in the restart registry (`gm_src`).
 
       ! ---- Step-internal scratch (not restart state) ----
-      real(wp), allocatable :: e_int(:, :, :)
-         !! Interface heights `(nx,ny,nz+1)` (m, bed-up from `z = -D`, interface `k` below
-         !! layer `k`), rebuilt from the current `h_layer` by each kernel that reads them.
+      ! The interface heights `e_int (nx,ny,nz+1)` (m, bed-up from `z = -D`, interface `k` below
+      ! layer `k`) are rebuilt from the current `h_layer` by each kernel that reads them: call
+      ! scratch of `gm_compute_transports` / `gm_work_source`, in the shared field pool.
       integer :: nwork = 0
          !! Workers the column workspace is sized for; a face kernel uses
          !! `min(nwork, ws_balanced_nwork(its face count, GM_NWORK_CAP))`.  May be LOWERED after
@@ -273,7 +274,7 @@ contains
       allocate (this%uhD(nx + 1, ny, nz), source=0.0_wp)
       allocate (this%vhD(nx, ny + 1, nz), source=0.0_wp)
       allocate (this%gm_src(nx, ny), source=0.0_wp)
-      allocate (this%e_int(nx, ny, nz + 1), source=0.0_wp)
+      call field_pool_reserve(int(nx, int64)*ny*(nz + 1), 0_int64)
       ! Column scratch for at most one worker per face (fewer on big tiles); the kernels split
       ! their faces evenly within it (`gm_kernel_nwork`).  No compile-time bound on `nz`.
       this%nwork = min(GM_NWORK_CAP, (nx + 1)*(ny + 1))
@@ -294,7 +295,6 @@ contains
       if (allocated(this%uhD)) deallocate (this%uhD)
       if (allocated(this%vhD)) deallocate (this%vhD)
       if (allocated(this%gm_src)) deallocate (this%gm_src)
-      if (allocated(this%e_int)) deallocate (this%e_int)
       this%nwork = 0
       this%ws_nblk = 0
       this%nx_total = 0
@@ -317,7 +317,6 @@ contains
       if (.not. this%is_init) return
       !$acc enter data copyin(this%khth_u, this%khth_v)
       !$acc enter data copyin(this%uhD, this%vhD, this%gm_src)
-      !$acc enter data create(this%e_int)
    end subroutine ocean_gm_enter_data_impl
 
    subroutine ocean_gm_exit_data(this)
@@ -331,7 +330,6 @@ contains
    subroutine ocean_gm_exit_data_impl(this)
       type(ocean_gm_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%e_int)
       !$acc exit data delete(this%uhD, this%vhD, this%gm_src)
       !$acc exit data delete(this%khth_u, this%khth_v)
    end subroutine ocean_gm_exit_data_impl
@@ -389,6 +387,8 @@ contains
       if (this%nz_ml /= nz) return
       if (slopes%nz_ml /= nz) return
 
+      ! Call scratch: the interface heights `e_int (nx,ny,nz+1)` at the start of the field pool.
+      call field_pool_acquire(int(nx, int64)*ny*(nz + 1), 0_int64, "gm")
       use_ext = present(khth_ext_u) .and. present(khth_ext_v)
       use_open = metrics%use_closed_faces
       use_fg = this%use_fgnv
@@ -418,6 +418,7 @@ contains
             call gm_dispatch(.false., ms%h_layer, metrics%areaT)
          end if
       end if
+      call field_pool_release("gm")
 
    contains
 
@@ -453,7 +454,7 @@ contains
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
                                     use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                    this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
+                                    fld_pool(1), this%nwork, nz + 1, this%ws_nblk, col_pool)
             else
                call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                     this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -467,7 +468,7 @@ contains
                                     this%uhD, this%vhD, this%gm_src, &
                                     use_struct_in, ebt, &
                                     use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                    this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
+                                    fld_pool(1), this%nwork, nz + 1, this%ws_nblk, col_pool)
             end if
          else if (use_ext) then
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
@@ -482,7 +483,7 @@ contains
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
                                  use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                 this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
+                                 fld_pool(1), this%nwork, nz + 1, this%ws_nblk, col_pool)
          else
             call gm_compute_impl(nx, ny, nz, dt, this%khth, this%khth_max_cfl, &
                                  this%khth_slope_max, this%rho0, use_ext, use_open, &
@@ -496,7 +497,7 @@ contains
                                  this%uhD, this%vhD, this%gm_src, &
                                  use_struct_in, ebt, &
                                  use_fg, this%fgnv_filter_scale, this%fgnv_strat_floor, cgd, &
-                                 this%e_int, this%nwork, nz + 1, this%ws_nblk, col_pool)
+                                 fld_pool(1), this%nwork, nz + 1, this%ws_nblk, col_pool)
          end if
       end subroutine gm_dispatch
    end subroutine gm_compute_transports
@@ -1246,6 +1247,8 @@ contains
       nz = ms%nz_ml
       if (this%nz_ml /= nz) return
       if (slopes%nz_ml /= nz) return
+      ! Call scratch: the interface heights `e_int (nx,ny,nz+1)` at the start of the field pool.
+      call field_pool_acquire(int(nx, int64)*ny*(nz + 1), 0_int64, "gm")
 
       ! The z-level open masks follow `gm_dispatch`: knob off ⇒ the slopes'
       ! own (nx+1,ny,nz+1) arrays stand in (device-present, never read).
@@ -1253,13 +1256,14 @@ contains
          call gm_work_source_impl(nx, ny, nz, eos, this%rho0, .true., metrics%areaT, &
                                   ms%h_layer, slopes%bathy, slopes%t_fill, slopes%s_fill, &
                                   this%uhD, this%vhD, metrics%open_u, metrics%open_v, this%gm_src, &
-                                  this%e_int)
+                                  fld_pool(1))
       else
          call gm_work_source_impl(nx, ny, nz, eos, this%rho0, .false., metrics%areaT, &
                                   ms%h_layer, slopes%bathy, slopes%t_fill, slopes%s_fill, &
                                   this%uhD, this%vhD, slopes%slope_x, slopes%slope_y, this%gm_src, &
-                                  this%e_int)
+                                  fld_pool(1))
       end if
+      call field_pool_release("gm")
    end subroutine gm_work_source
 
    subroutine gm_work_source_impl(nx, ny, nz, eos, rho0, use_open, areaT, h_layer, bathy, &
@@ -1434,8 +1438,7 @@ contains
                + arr_bytes(this%khth_v) &
                + arr_bytes(this%uhD) &
                + arr_bytes(this%vhD) &
-               + arr_bytes(this%gm_src) &
-               + arr_bytes(this%e_int)
+               + arr_bytes(this%gm_src)
    end function ocean_gm_bytes
 
 #include "rdb_vanished_layer.inc"

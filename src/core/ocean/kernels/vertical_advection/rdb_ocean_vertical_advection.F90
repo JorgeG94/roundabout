@@ -29,11 +29,8 @@ module rdb_ocean_vertical_advection
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
-                             scratch_3d_buffer_enter_data_impl, &
-                             scratch_3d_buffer_exit_data_impl
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 
@@ -48,16 +45,6 @@ module rdb_ocean_vertical_advection
          !! When true the bed interface w is forced to zero before integration regardless of what
          !! `compute_w_from_continuity` is handed.  Disable only to inject a sub-bed flow source
          !! (test instrumentation).
-      type(scratch_3d_buffer_t) :: F_face
-         !! Vertical tracer flux at interfaces, shape (nx, ny, nz_ml+1).  Two-pass design: the
-         !! tracer impl first fills `F_face` from `c` + `w_interface` (read-only), then applies the
-         !! divergence onto `c`, avoiding the do-concurrent race of a single pass (each layer reads
-         !! its neighbour's c while another iteration writes it).  Reused across all tracers in
-         !! one call.
-      type(scratch_3d_buffer_t) :: h_pair_prev
-         !! Snapshot of `h_layer` taken just before the vertical thickness update: the `h-` of the
-         !! `h- -> h+` pair the tracer kernel takes from `tracer_advect_vertical` (`h+` is
-         !! `ms%h_layer` after the update).  Shape (nx, ny, nz_ml).
    contains
       procedure, non_overridable :: init => ocean_vert_adv_init
       procedure, non_overridable :: destroy => ocean_vert_adv_destroy
@@ -79,16 +66,18 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
 
-      call this%F_face%init(nx, ny, nz + 1, "ocean_vert_adv_F_face")
-      call this%h_pair_prev%init(nx, ny, nz, "ocean_vert_adv_h_pair_prev")
+      ! `F_face`, `h_pair_prev` are call scratch in the shared field pool.
+      block
+         integer(int64) :: o(2), ntot
+         call vert_adv_fp_offsets(nx, ny, nz, o, ntot)
+         call field_pool_reserve(ntot, 0_int64)
+      end block
       this%is_init = .true.
    end subroutine ocean_vert_adv_init
 
    subroutine ocean_vert_adv_destroy(this)
       class(ocean_vertical_advection_t), intent(inout) :: this
       this%is_init = .false.
-      call this%F_face%destroy()
-      call this%h_pair_prev%destroy()
    end subroutine ocean_vert_adv_destroy
 
    subroutine ocean_vert_adv_enter_data(this)
@@ -103,8 +92,6 @@ contains
 
    subroutine ocean_vert_adv_enter_data_impl(this)
       type(ocean_vertical_advection_t), intent(inout) :: this
-      call scratch_3d_buffer_enter_data_impl(this%F_face)
-      call scratch_3d_buffer_enter_data_impl(this%h_pair_prev)
    end subroutine ocean_vert_adv_enter_data_impl
 
    subroutine ocean_vert_adv_exit_data(this)
@@ -117,8 +104,6 @@ contains
 
    subroutine ocean_vert_adv_exit_data_impl(this)
       type(ocean_vertical_advection_t), intent(inout) :: this
-      call scratch_3d_buffer_exit_data_impl(this%h_pair_prev)
-      call scratch_3d_buffer_exit_data_impl(this%F_face)
    end subroutine ocean_vert_adv_exit_data_impl
 
    pure subroutine compute_w_from_continuity(grid, this, ms)
@@ -178,11 +163,15 @@ contains
          !! Optional gate (thermo cadence).  Absent => kernel runs; present-and-false => early return.
 
       integer :: it
+      integer(int64) :: fo(2), fn
 
       if (present(active)) then
          if (.not. active) return
       end if
-      call copy_h_before(grid%nx_total, grid%ny_total, ms%nz_ml, ms%h_layer, this%h_pair_prev%data)
+      ! Call scratch (`F_face`, `h_pair_prev`): the shared field pool, held to the end of this call.
+      call vert_adv_fp_offsets(grid%nx_total, grid%ny_total, ms%nz_ml, fo, fn)
+      call field_pool_acquire(fn, 0_int64, "vert_adv")
+      call copy_h_before(grid%nx_total, grid%ny_total, ms%nz_ml, ms%h_layer, fld_pool(fo(2)))
       call apply_w_to_h_layer(grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
                               ms%w_interface, ms%h_layer)
       if (allocated(ms%tracers)) then
@@ -192,22 +181,32 @@ contains
             case (TRACER_BUDGET_HEAT)
                call tracer_advect_vertical_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
-                  this%h_pair_prev%data, ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
-                  this%F_face%data, budget=ms%heat_budget_vert_adv)
+                  fld_pool(fo(2)), ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
+                  fld_pool(fo(1)), budget=ms%heat_budget_vert_adv)
             case (TRACER_BUDGET_SALT)
                call tracer_advect_vertical_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
-                  this%h_pair_prev%data, ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
-                  this%F_face%data, budget=ms%salt_budget_vert_adv)
+                  fld_pool(fo(2)), ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
+                  fld_pool(fo(1)), budget=ms%salt_budget_vert_adv)
             case default
                call tracer_advect_vertical_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
-                  this%h_pair_prev%data, ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
-                  this%F_face%data)
+                  fld_pool(fo(2)), ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
+                  fld_pool(fo(1)))
             end select
          end do
       end if
+      call field_pool_release("vert_adv")
    end subroutine tracer_advect_vertical
+
+   pure subroutine vert_adv_fp_offsets(nx, ny, nz, o, ntot)
+      !! Field-pool layout of the call scratch: `F_face (nx,ny,nz+1)`, `h_pair_prev (nx,ny,nz)`.
+      integer, intent(in) :: nx, ny, nz
+      integer(int64), intent(out) :: o(2), ntot
+      o(1) = 1
+      o(2) = o(1) + int(nx, int64)*ny*(nz + 1)
+      ntot = o(2) + int(nx, int64)*ny*nz - 1
+   end subroutine vert_adv_fp_offsets
 
    pure subroutine copy_h_before(nx, ny, nz, h_layer, h_prev)
       !! `h_prev = h_layer` (explicit-shape device copy): the `h⁻` snapshot.
@@ -317,7 +316,8 @@ contains
       !! unallocated).
       class(ocean_vertical_advection_t), intent(in) :: this
       integer(int64) :: nbytes
-      nbytes = this%F_face%bytes() + this%h_pair_prev%bytes()
+      nbytes = 0_int64
+      ! `F_face`, `h_pair_prev` are field-pool call scratch (`tracer_advect_vertical`).
    end function ocean_vertical_advection_bytes
 
 #include "rdb_tracer_conc.inc"

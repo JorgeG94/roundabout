@@ -91,7 +91,7 @@ contains
       type(hgrid_t) :: grid
       type(ocean_vcoord_t) :: vc
       type(eos_t) :: eos
-      real(wp), allocatable :: eta(:, :)
+      real(wp), allocatable :: eta(:, :), ctl(:, :, :), csl(:, :, :)
       real(wp) :: rho_warm, rho_cold, rho_cold_surf, tol, err_max
       integer :: nx, ny
 
@@ -103,15 +103,16 @@ contains
       eos%is_init = .true.
 
       call vc%init(grid, nz_ml=NZ2)
+      allocate (ctl(nx, ny, NZ2), csl(nx, ny, NZ2), source=0.0_wp)
       vc%coord_type = coord_type
       vc%rho_ref_pressure = P_REF
 
       ! Bottom-up state: k = 1 cold bed layer, k = 2 warm upper layer.
       vc%remap_h_old(:, :, 1) = H_BED
       vc%remap_h_old(:, :, 2) = H_TOP
-      vc%remap_conc_t(:, :, 1) = T_COLD
-      vc%remap_conc_t(:, :, 2) = T_WARM
-      vc%remap_conc_s(:, :, :) = S_UNI
+      ctl(:, :, 1) = T_COLD
+      ctl(:, :, 2) = T_WARM
+      csl(:, :, :) = S_UNI
       vc%remap_h_ref(:, :) = H_BED + H_TOP
       allocate (eta(nx, ny), source=0.0_wp)
 
@@ -134,12 +135,12 @@ contains
 
          !$acc enter data copyin(vc)
          call vc%enter_data()
-         !$acc enter data copyin(eta)
-         call vc%compute_target_h_rho(vc%remap_h_ref, eta, vc%remap_conc_t, &
-                                      vc%remap_conc_s, eos, &
+         !$acc enter data copyin(eta, ctl, csl)
+         call vc%compute_target_h_rho(vc%remap_h_ref, eta, ctl, &
+                                      csl, eos, &
                                       hybrid=(coord_type == VCOORD_HYCOM))
          !$acc update self(vc%target_h)
-         !$acc exit data delete(eta)
+         !$acc exit data delete(eta, ctl, csl)
          call vc%exit_data()
          !$acc exit data delete(vc)
 

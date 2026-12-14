@@ -23,11 +23,8 @@ module rdb_ocean_hdiff_tracer
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, ocean_bc_outer_face_tag
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
-                             scratch_3d_buffer_enter_data_impl, &
-                             scratch_3d_buffer_exit_data_impl
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 
@@ -42,15 +39,6 @@ module rdb_ocean_hdiff_tracer
          !! short-circuits).  Explicit forward-Euler stability bound:
          !!   kappa_h * dt * (1/dx^2 + 1/dy^2) <= 0.5
 
-      type(scratch_3d_buffer_t) :: T_centre
-         !! The concentration at cell centres, `(nx, ny, nz_ml)`.  Filled per tracer at the start of
-         !! each impl call and reused across the F_x / F_y passes so the divergence reads a consistent
-         !! snapshot.
-      type(scratch_3d_buffer_t) :: F_x_face
-         !! East-face tracer flux `kappa * h_face * dT/dx`.
-         !! Shape (nx+1, ny, nz_ml).
-      type(scratch_3d_buffer_t) :: F_y_face
-         !! North-face counterpart.  Shape (nx, ny+1, nz_ml).
    contains
       procedure, non_overridable :: init => ocean_hdiff_tracer_init
       procedure, non_overridable :: destroy => ocean_hdiff_tracer_destroy
@@ -72,18 +60,18 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
 
-      call this%T_centre%init(nx, ny, nz, "ocean_hdiff_T_centre")
-      call this%F_x_face%init(nx + 1, ny, nz, "ocean_hdiff_F_x_face")
-      call this%F_y_face%init(nx, ny + 1, nz, "ocean_hdiff_F_y_face")
+      ! `T_centre`, `F_x_face`, `F_y_face` are call scratch in the shared field pool.
+      block
+         integer(int64) :: o(3), ntot
+         call hdiff_fp_offsets(nx, ny, nz, o, ntot)
+         call field_pool_reserve(ntot, 0_int64)
+      end block
       this%is_init = .true.
    end subroutine ocean_hdiff_tracer_init
 
    subroutine ocean_hdiff_tracer_destroy(this)
       class(ocean_hdiff_tracer_t), intent(inout) :: this
       this%is_init = .false.
-      call this%T_centre%destroy()
-      call this%F_x_face%destroy()
-      call this%F_y_face%destroy()
    end subroutine ocean_hdiff_tracer_destroy
 
    subroutine ocean_hdiff_tracer_enter_data(this)
@@ -96,9 +84,6 @@ contains
 
    subroutine ocean_hdiff_tracer_enter_data_impl(this)
       type(ocean_hdiff_tracer_t), intent(inout) :: this
-      call scratch_3d_buffer_enter_data_impl(this%T_centre)
-      call scratch_3d_buffer_enter_data_impl(this%F_x_face)
-      call scratch_3d_buffer_enter_data_impl(this%F_y_face)
    end subroutine ocean_hdiff_tracer_enter_data_impl
 
    subroutine ocean_hdiff_tracer_exit_data(this)
@@ -111,9 +96,6 @@ contains
 
    subroutine ocean_hdiff_tracer_exit_data_impl(this)
       type(ocean_hdiff_tracer_t), intent(inout) :: this
-      call scratch_3d_buffer_exit_data_impl(this%T_centre)
-      call scratch_3d_buffer_exit_data_impl(this%F_x_face)
-      call scratch_3d_buffer_exit_data_impl(this%F_y_face)
    end subroutine ocean_hdiff_tracer_exit_data_impl
 
    subroutine tracer_hdiff(grid, metrics, this, ms, dt, active, bc)
@@ -139,12 +121,16 @@ contains
 
       integer :: it
       logical :: wall_w, wall_e, wall_s, wall_n
+      integer(int64) :: fo(3), fn
 
       if (present(active)) then
          if (.not. active) return
       end if
       if (.not. allocated(ms%tracers)) return
       if (this%kappa_h <= 0.0_wp) return
+      ! Call scratch (`T_centre`, `F_x_face`, `F_y_face`): the shared field pool, held to the end of this call.
+      call hdiff_fp_offsets(grid%nx_total, grid%ny_total, ms%nz_ml, fo, fn)
+      call field_pool_acquire(fn, 0_int64, "hdiff")
 
       ! Resolve the physical-edge wall flags on the host (as `continuity_zonal_flux`); default
       ! .true. => single-rank, all-wall closed boundary.
@@ -174,8 +160,8 @@ contains
                   metrics%dy_cu, metrics%dx_cv, metrics%idxCu, metrics%idyCv, &
                   metrics%iareaT, &
                   ms%h_layer, ms%tracers(it)%c, &
-                  this%T_centre%data, &
-                  this%F_x_face%data, this%F_y_face%data, &
+                  fld_pool(fo(1)), &
+                  fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n, &
                   open_u=metrics%open_u, open_v=metrics%open_v, &
                   budget=ms%heat_budget_hdiff)
@@ -187,8 +173,8 @@ contains
                   metrics%dy_cu, metrics%dx_cv, metrics%idxCu, metrics%idyCv, &
                   metrics%iareaT, &
                   ms%h_layer, ms%tracers(it)%c, &
-                  this%T_centre%data, &
-                  this%F_x_face%data, this%F_y_face%data, &
+                  fld_pool(fo(1)), &
+                  fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n, &
                   open_u=metrics%open_u, open_v=metrics%open_v, &
                   budget=ms%salt_budget_hdiff)
@@ -200,8 +186,8 @@ contains
                   metrics%dy_cu, metrics%dx_cv, metrics%idxCu, metrics%idyCv, &
                   metrics%iareaT, &
                   ms%h_layer, ms%tracers(it)%c, &
-                  this%T_centre%data, &
-                  this%F_x_face%data, this%F_y_face%data, &
+                  fld_pool(fo(1)), &
+                  fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n, &
                   open_u=metrics%open_u, open_v=metrics%open_v)
             end select
@@ -218,8 +204,8 @@ contains
                   metrics%dy_cu, metrics%dx_cv, metrics%idxCu, metrics%idyCv, &
                   metrics%iareaT, &
                   ms%h_layer, ms%tracers(it)%c, &
-                  this%T_centre%data, &
-                  this%F_x_face%data, this%F_y_face%data, &
+                  fld_pool(fo(1)), &
+                  fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n, &
                   budget=ms%heat_budget_hdiff)
             case (TRACER_BUDGET_SALT)
@@ -230,8 +216,8 @@ contains
                   metrics%dy_cu, metrics%dx_cv, metrics%idxCu, metrics%idyCv, &
                   metrics%iareaT, &
                   ms%h_layer, ms%tracers(it)%c, &
-                  this%T_centre%data, &
-                  this%F_x_face%data, this%F_y_face%data, &
+                  fld_pool(fo(1)), &
+                  fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n, &
                   budget=ms%salt_budget_hdiff)
             case default
@@ -242,13 +228,24 @@ contains
                   metrics%dy_cu, metrics%dx_cv, metrics%idxCu, metrics%idyCv, &
                   metrics%iareaT, &
                   ms%h_layer, ms%tracers(it)%c, &
-                  this%T_centre%data, &
-                  this%F_x_face%data, this%F_y_face%data, &
+                  fld_pool(fo(1)), &
+                  fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n)
             end select
          end do
       end if
+      call field_pool_release("hdiff")
    end subroutine tracer_hdiff
+
+   pure subroutine hdiff_fp_offsets(nx, ny, nz, o, ntot)
+      !! Field-pool layout of the call scratch: `T_centre (nx,ny,nz)`, `F_x_face (nx+1,ny,nz)`, `F_y_face (nx,ny+1,nz)`.
+      integer, intent(in) :: nx, ny, nz
+      integer(int64), intent(out) :: o(3), ntot
+      o(1) = 1
+      o(2) = o(1) + int(nx, int64)*ny*nz
+      o(3) = o(2) + int(nx+1, int64)*ny*nz
+      ntot = o(3) + int(nx, int64)*(ny + 1)*nz - 1
+   end subroutine hdiff_fp_offsets
 
    pure subroutine tracer_hdiff_one_impl(nx, ny, nz, nghost, nx_phys, ny_phys, dt, kappa, &
                                          dy_cu, dx_cv, idxCu, idyCv, iareaT, &
@@ -386,9 +383,8 @@ contains
       !! unallocated).
       class(ocean_hdiff_tracer_t), intent(in) :: this
       integer(int64) :: nbytes
-      nbytes = this%T_centre%bytes() &
-               + this%F_x_face%bytes() &
-               + this%F_y_face%bytes()
+      nbytes = 0_int64
+      ! `T_centre`, `F_x_face`, `F_y_face` are field-pool call scratch (`tracer_hdiff`).
    end function ocean_hdiff_tracer_bytes
 
 #include "rdb_tracer_conc.inc"

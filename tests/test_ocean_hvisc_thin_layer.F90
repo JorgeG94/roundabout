@@ -74,7 +74,7 @@ contains
             end do
          end do
       end do
-      call hv%init(grid, nz_ml=2)
+      call hv%init(grid, nz_ml=2, keep_coefs=.true.)
       hv%nu_h = nu
       hv%stress_tensor = .true.
       hv%bound_thin_layer = thin

@@ -128,7 +128,7 @@ contains
             end do
          end do
          allocate (fc(nxt + 1, nyt + 1), source=0.0_wp)
-         call hv%init(grid, nz_ml=1)
+         call hv%init(grid, nz_ml=1, keep_coefs=.true.)
          hv%stress_tensor = .true.
          hv%nu_4 = AH
          hv%nu_h = merge(KH, 0.0_wp, pass == 2)
@@ -174,7 +174,7 @@ contains
          end do
       end do
       allocate (fc(nxt + 1, nyt + 1), source=1.0e-4_wp)
-      call hv%init(grid, nz_ml=1)
+      call hv%init(grid, nz_ml=1, keep_coefs=.true.)
       hv%stress_tensor = .true.
       hv%nu_4 = 1.0e8_wp
       hv%nu_h = 1.0e3_wp
@@ -251,7 +251,7 @@ contains
             end do
          end do
          allocate (fc(nxt + 1, nyt + 1), source=0.0_wp)
-         call hv%init(grid, nz_ml=1)
+         call hv%init(grid, nz_ml=1, keep_coefs=.true.)
          hv%stress_tensor = .true.
          hv%nu_4 = AH
          hv%nu_h = 0.0_wp
@@ -306,7 +306,7 @@ contains
             fc(i, j) = 1.0e-4_wp + 1.0e-6_wp*real(j, wp) - 2.0e-7_wp*real(i, wp)
          end do
       end do
-      call hv%init(grid, nz_ml=1)
+      call hv%init(grid, nz_ml=1, keep_coefs=.true.)
       hv%stress_tensor = .true.
       hv%nu_4 = AH0
       call run_hv(grid, ms, hv, 1.0_wp, .true., fc, CA, CB, .true., .true., V)
@@ -381,7 +381,7 @@ contains
       real(wp), allocatable :: fc(:, :)
       call make_state(grid, ms, 20, 20, 1000.0_wp, 1000.0_wp, 100.0_wp)
       allocate (fc(grid%nx_total + 1, grid%ny_total + 1), source=0.0_wp)
-      call hv%init(grid, nz_ml=1)
+      call hv%init(grid, nz_ml=1, keep_coefs=.true.)
       hv%stress_tensor = .true.
       hv%nu_h = nu_h_in
       hv%nu_4 = ah_in
@@ -451,7 +451,7 @@ contains
             end do
          end do
          allocate (fc(nxt + 1, nyt + 1), source=0.0_wp)
-         call hv%init(grid, nz_ml=1)
+         call hv%init(grid, nz_ml=1, keep_coefs=.true.)
          hv%stress_tensor = pass /= 3
          hv%nu_h = merge(500.0_wp, 0.0_wp, pass /= 3)
          hv%nu_4 = merge(0.0_wp, 1.0e8_wp, pass == 1)

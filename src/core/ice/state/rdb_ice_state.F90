@@ -111,6 +111,10 @@ module rdb_ice_state
          !! Vertical ice layers per category (`[ocean.ice] nk_ice`).
          !! 2 = Winton two-layer. Bottom-up (`k=1` ice bottom); SIS2's
          !! top-down index is flipped at the state boundary.
+      logical :: scheme_cice = .false.
+         !! The CICE-port ice runs this slot (`[ocean.ice] scheme = "cice"`), latched BEFORE
+         !! `init`: the SIS2 category state, seams, column scratch and transport workspace are then
+         !! never allocated (nothing on the cice path reads them).  Default `.false.` (SIS2).
       logical :: transport = .false.
          !! Horizontal category transport switch (`[ocean.ice]
          !! transport`), set from config BEFORE `init` (same convention as
@@ -666,41 +670,50 @@ contains
          allocate (this%frzmlt(this%nx_total, this%ny_total), source=0.0_wp)
       end if
 
-      allocate (this%part_size(this%nx_total, this%ny_total, 0:this%ncat), source=0.0_wp)
-      this%part_size(:, :, 0) = 1.0_wp
+      ! The SIS2 category state, its atmosphere/ocean seams, per-category column scratch and
+      ! transport workspace are never touched by the CICE-port ice (`scheme_cice`, latched before
+      ! `init`): not allocated there.
+      if (.not. this%scheme_cice) then
+         allocate (this%part_size(this%nx_total, this%ny_total, 0:this%ncat), source=0.0_wp)
+         this%part_size(:, :, 0) = 1.0_wp
+      end if
       allocate (this%aice(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%vice(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%vsno(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%aice0(this%nx_total, this%ny_total), source=1.0_wp)
-      allocate (this%m_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%m_snow(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%enth_ice(this%nx_total, this%ny_total, this%ncat, this%nk_ice), &
-                source=0.0_wp)
-      allocate (this%enth_snow(this%nx_total, this%ny_total, this%ncat, 1), source=0.0_wp)
-      allocate (this%sal_ice(this%nx_total, this%ny_total, this%ncat, this%nk_ice), &
-                source=ICE_BULK_SALINITY)
+      if (.not. this%scheme_cice) then
+         allocate (this%m_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%m_snow(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%enth_ice(this%nx_total, this%ny_total, this%ncat, this%nk_ice), &
+                   source=0.0_wp)
+         allocate (this%enth_snow(this%nx_total, this%ny_total, this%ncat, 1), source=0.0_wp)
+         allocate (this%sal_ice(this%nx_total, this%ny_total, this%ncat, this%nk_ice), &
+                   source=ICE_BULK_SALINITY)
+      end if
 
       allocate (this%m_frozen_diag(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%salt_flux_diag(this%nx_total, this%ny_total), source=0.0_wp)
 
-      allocate (this%atm_sf0(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%atm_dsfdt(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%atm_sw_dn(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%atm_fprec(this%nx_total, this%ny_total), source=0.0_wp)
+      if (.not. this%scheme_cice) then
+         allocate (this%atm_sf0(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%atm_dsfdt(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%atm_sw_dn(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%atm_fprec(this%nx_total, this%ny_total), source=0.0_wp)
 
-      allocate (this%fb(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%sst_seam(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%ssurf_seam(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%tfw_seam(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%fb(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%sst_seam(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%ssurf_seam(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%tfw_seam(this%nx_total, this%ny_total), source=0.0_wp)
 
-      allocate (this%tsurf_out(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%h2o_ocn_to_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%h2o_ice_to_ocn(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%heat_to_ocn(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%sw_thru(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%snow_to_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%melt_top_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
-      allocate (this%melt_bot_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%tsurf_out(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%h2o_ocn_to_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%h2o_ice_to_ocn(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%heat_to_ocn(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%sw_thru(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%snow_to_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%melt_top_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+         allocate (this%melt_bot_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
+      end if
       allocate (this%m_congel_win(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%m_meltt_win(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%m_meltb_win(this%nx_total, this%ny_total), source=0.0_wp)
@@ -709,7 +722,9 @@ contains
       allocate (this%heat_flux_diag(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%sw_thru_diag(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%m_melt_diag(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%fprec_ocn_diag(this%nx_total, this%ny_total), source=0.0_wp)
+      if (.not. this%scheme_cice) then
+         allocate (this%fprec_ocn_diag(this%nx_total, this%ny_total), source=0.0_wp)
+      end if
 
       allocate (this%h_lim(this%ncat + 1), source=0.0_wp)
       allocate (this%mh_lim(this%ncat + 1), source=0.0_wp)
@@ -718,8 +733,10 @@ contains
       else
          call ice_itd_category_bounds(this%ncat, this%h_lim, this%mh_lim)
       end if
-      allocate (this%fb_part_sum(this%nx_total, this%ny_total), source=0.0_wp)
-      allocate (this%snow_part_ocn(this%nx_total, this%ny_total), source=0.0_wp)
+      if (.not. this%scheme_cice) then
+         allocate (this%fb_part_sum(this%nx_total, this%ny_total), source=0.0_wp)
+         allocate (this%snow_part_ocn(this%nx_total, this%ny_total), source=0.0_wp)
+      end if
 
       ! PR 4b: u_ice/v_ice are unconditional (PR 5 EVP needs them
       ! regardless of whether category transport is on).
@@ -756,7 +773,7 @@ contains
       ! PR 4b: transport workspace, gated on `this%transport` (memory
       ! Rule 2 — do not pay the per-category face-flux footprint by
       ! default).
-      if (this%transport) then
+      if (this%transport .and. .not. this%scheme_cice) then
          allocate (this%mca_ice(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
          allocate (this%mca_snow(this%nx_total, this%ny_total, this%ncat), source=0.0_wp)
          allocate (this%uh_ice(this%nx_total + 1, this%ny_total, this%ncat), source=0.0_wp)
@@ -907,20 +924,22 @@ contains
       if (allocated(this%melt_potential)) then
          !$acc enter data copyin(this%melt_potential, this%frzmlt)
       end if
-      !$acc enter data copyin(this%part_size, this%m_ice, this%m_snow)
       !$acc enter data copyin(this%aice, this%vice, this%vsno, this%aice0)
-      !$acc enter data copyin(this%enth_ice, this%enth_snow, this%sal_ice)
       !$acc enter data copyin(this%m_frozen_diag, this%salt_flux_diag)
-      !$acc enter data copyin(this%atm_sf0, this%atm_dsfdt, this%atm_sw_dn, this%atm_fprec)
-      !$acc enter data copyin(this%fb, this%sst_seam, this%ssurf_seam, this%tfw_seam)
-      !$acc enter data copyin(this%tsurf_out, this%h2o_ocn_to_ice, this%h2o_ice_to_ocn)
-      !$acc enter data copyin(this%heat_to_ocn, this%sw_thru, this%snow_to_ice)
-      !$acc enter data copyin(this%melt_top_ice, this%melt_bot_ice)
+      if (.not. this%scheme_cice) then   ! the SIS2-only arrays (not allocated under cice)
+         !$acc enter data copyin(this%part_size, this%m_ice, this%m_snow)
+         !$acc enter data copyin(this%enth_ice, this%enth_snow, this%sal_ice)
+         !$acc enter data copyin(this%atm_sf0, this%atm_dsfdt, this%atm_sw_dn, this%atm_fprec)
+         !$acc enter data copyin(this%fb, this%sst_seam, this%ssurf_seam, this%tfw_seam)
+         !$acc enter data copyin(this%tsurf_out, this%h2o_ocn_to_ice, this%h2o_ice_to_ocn)
+         !$acc enter data copyin(this%heat_to_ocn, this%sw_thru, this%snow_to_ice)
+         !$acc enter data copyin(this%melt_top_ice, this%melt_bot_ice)
+         !$acc enter data copyin(this%fprec_ocn_diag, this%fb_part_sum, this%snow_part_ocn)
+      end if
       !$acc enter data copyin(this%m_congel_win, this%m_meltt_win, this%m_meltb_win)
       !$acc enter data copyin(this%m_snoice_win)
-      !$acc enter data copyin(this%heat_flux_diag, this%sw_thru_diag, this%m_melt_diag, &
-      !$acc&                   this%fprec_ocn_diag)
-      !$acc enter data copyin(this%h_lim, this%mh_lim, this%fb_part_sum, this%snow_part_ocn)
+      !$acc enter data copyin(this%heat_flux_diag, this%sw_thru_diag, this%m_melt_diag)
+      !$acc enter data copyin(this%h_lim, this%mh_lim)
       !$acc enter data copyin(this%u_ice, this%v_ice)
       !$acc enter data copyin(this%str_d, this%str_t, this%str_s)
       !$acc enter data copyin(this%tau_a_x, this%tau_a_y)
@@ -933,7 +952,7 @@ contains
       ! mapped, so a cold start, a warm restart read and a test that seeds
       ! the host arrays before mapping all start with consistent aggregates.
       call ice_aggregates_fill(this)
-      if (this%transport) then
+      if (this%transport .and. .not. this%scheme_cice) then
          !$acc enter data create(this%mca_ice, this%mca_snow)
          !$acc enter data create(this%uh_ice, this%vh_ice, this%uh_snow, this%vh_snow)
          !$acc enter data create(this%htot_work, this%hl_x_work, this%hr_x_work)
@@ -993,19 +1012,21 @@ contains
       if (allocated(this%melt_potential)) then
          !$acc exit data delete(this%melt_potential, this%frzmlt)
       end if
-      !$acc exit data copyout(this%part_size, this%m_ice, this%m_snow)
-      !$acc exit data copyout(this%enth_ice, this%enth_snow, this%sal_ice)
       !$acc exit data copyout(this%m_frozen_diag, this%salt_flux_diag)
-      !$acc exit data delete(this%atm_sf0, this%atm_dsfdt, this%atm_sw_dn, this%atm_fprec)
-      !$acc exit data delete(this%fb, this%sst_seam, this%ssurf_seam, this%tfw_seam)
-      !$acc exit data delete(this%tsurf_out, this%h2o_ocn_to_ice, this%h2o_ice_to_ocn)
-      !$acc exit data delete(this%heat_to_ocn, this%sw_thru, this%snow_to_ice)
-      !$acc exit data delete(this%melt_top_ice, this%melt_bot_ice)
+      if (.not. this%scheme_cice) then   ! the SIS2-only arrays (not allocated under cice)
+         !$acc exit data copyout(this%part_size, this%m_ice, this%m_snow)
+         !$acc exit data copyout(this%enth_ice, this%enth_snow, this%sal_ice)
+         !$acc exit data delete(this%atm_sf0, this%atm_dsfdt, this%atm_sw_dn, this%atm_fprec)
+         !$acc exit data delete(this%fb, this%sst_seam, this%ssurf_seam, this%tfw_seam)
+         !$acc exit data delete(this%tsurf_out, this%h2o_ocn_to_ice, this%h2o_ice_to_ocn)
+         !$acc exit data delete(this%heat_to_ocn, this%sw_thru, this%snow_to_ice)
+         !$acc exit data delete(this%melt_top_ice, this%melt_bot_ice)
+         !$acc exit data delete(this%fprec_ocn_diag, this%fb_part_sum, this%snow_part_ocn)
+      end if
       !$acc exit data copyout(this%m_congel_win, this%m_meltt_win, this%m_meltb_win)
       !$acc exit data copyout(this%m_snoice_win)
       !$acc exit data copyout(this%heat_flux_diag, this%sw_thru_diag, this%m_melt_diag)
-      !$acc exit data delete(this%fprec_ocn_diag)
-      !$acc exit data delete(this%h_lim, this%mh_lim, this%fb_part_sum, this%snow_part_ocn)
+      !$acc exit data delete(this%h_lim, this%mh_lim)
       !$acc exit data copyout(this%u_ice, this%v_ice)
       !$acc exit data copyout(this%str_d, this%str_t, this%str_s)
       !$acc exit data delete(this%tau_a_x, this%tau_a_y)
@@ -1013,7 +1034,7 @@ contains
       !$acc exit data copyout(this%tau_ocn_x, this%tau_ocn_y)
       if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%exit_data()
       if (this%dync%enable) call this%dync%exit_data()
-      if (this%transport) then
+      if (this%transport .and. .not. this%scheme_cice) then
          !$acc exit data delete(this%mca_ice, this%mca_snow)
          !$acc exit data delete(this%uh_ice, this%vh_ice, this%uh_snow, this%vh_snow)
          !$acc exit data delete(this%htot_work, this%hl_x_work, this%hr_x_work)

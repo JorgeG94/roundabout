@@ -36,8 +36,11 @@ module rdb_ocean_remap
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
                                VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT, &
-                               ocean_vcoord_remap_ws_ensure
+                               ocean_vcoord_remap_ws_ensure, ocean_vcoord_fp_real, ocean_vcoord_fp_bind, &
+                               ocean_vcoord_fp_unbind
    use rdb_column_pool, only: col_pool
+   use rdb_field_pool, only: field_pool_acquire, field_pool_release
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_eos, only: eos_t
    implicit none
    private
@@ -163,6 +166,9 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
+      ! Call scratch (`remap_conc_*`, the stream fields): the field pool, held to the end.
+      call field_pool_acquire(ocean_vcoord_fp_real(vcoord), 0_int64, "ale_remap")
+      call ocean_vcoord_fp_bind(vcoord)
 
       ! --- 2. Current column total (persistent device-mapped scratch on vcoord)
       do concurrent(j=1:ny, i=1:nx) local(k)
@@ -285,6 +291,8 @@ contains
             bt_eta(i, j) = bt_eta(i, j) + ms%h_layer(i, j, k)
          end do
       end do
+      call ocean_vcoord_fp_unbind(vcoord)
+      call field_pool_release("ale_remap")
    end subroutine ocean_apply_ale_remap_centres
 
    pure subroutine ocean_remap_close_targets(nx, ny, nz, h_old, k_top, h_new, nwork, nzw, nblk, ws)
@@ -636,7 +644,7 @@ contains
       !! kernel (`ocean_remap_tracer_field_stream`) can and should run.  The
       !! stream implements exactly the default PPM column (`REMAP_PPM`,
       !! `nz >= 3`, uniform-weight edges, PCM boundary cells) and needs its
-      !! global scratch buffers; everything else (other methods,
+      !! global scratch buffers (field-pool views the remap call binds); everything else (other methods,
       !! `nz <= 2`, `remap_boundary_extrap`, `remap_nonuniform_weights`,
       !! `[vcoord] remap_kernel = "reference"`) takes the per-column
       !! reference kernel (one worker per column on the column workspace).  The stream
@@ -647,13 +655,7 @@ contains
       logical, intent(in) :: bnd_extrap, nonunif
       logical :: use_stream
       use_stream = vcoord%remap_stream .and. method == REMAP_PPM .and. nz >= 3 &
-                   .and. .not. bnd_extrap .and. .not. nonunif &
-                   .and. allocated(vcoord%remap_c_old) &
-                   .and. allocated(vcoord%remap_z_old) &
-                   .and. allocated(vcoord%remap_z_new) &
-                   .and. allocated(vcoord%remap_q_l) &
-                   .and. allocated(vcoord%remap_q_r) &
-                   .and. allocated(vcoord%remap_q_6)
+                   .and. .not. bnd_extrap .and. .not. nonunif
    end function remap_use_stream
 
    pure function remap_ppm_edge(ko, nz, c_m1, c_0, c_p1, c_p2) result(e_hi)
@@ -1399,6 +1401,9 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
+      ! Call scratch (`remap_conc_*`, the stream fields): the field pool, held to the end.
+      call field_pool_acquire(ocean_vcoord_fp_real(vcoord), 0_int64, "ale_remap")
+      call ocean_vcoord_fp_bind(vcoord)
 
       ! 1. Column total + target_h (persistent scratch on vcoord — per-call
       ! allocates here generate H↔D transfers, not being in the present table).
@@ -1543,6 +1548,8 @@ contains
             bt_eta(i, j) = bt_eta(i, j) + ms%h_layer(i, j, k)
          end do
       end do
+      call ocean_vcoord_fp_unbind(vcoord)
+      call field_pool_release("ale_remap")
    end subroutine ocean_apply_ale_remap_step
 
    pure subroutine ocean_remap_scan_preconditions(nx, ny, nz, h_old, h_new, rel_tol, &

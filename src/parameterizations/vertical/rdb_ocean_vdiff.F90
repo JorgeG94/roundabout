@@ -39,15 +39,20 @@ module rdb_ocean_vdiff
    use rdb_eos, only: eos_t, eos_density_derivs
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
-                             scratch_3d_buffer_enter_data_impl, &
-                             scratch_3d_buffer_exit_data_impl
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_bbl_mixing, only: ocean_bbl_mixing_t
    use pic_logger, only: logger => global_logger
    implicit none
    private
+
+   integer, parameter :: VDIFF_FP_MOMENTUM = 1
+      !! Field-pool layout of `vdiff_apply_momentum` (`vdiff_fp_offsets`).
+   integer, parameter :: VDIFF_FP_TRACERS = 2
+      !! Field-pool layout of `vdiff_apply_tracers`.
+   integer, parameter :: VDIFF_FP_BBL = 3
+      !! Field-pool layout of `vdiff_set_viscous_bbl`.
 
    public :: ocean_vdiff_t
    public :: vdiff_apply_momentum
@@ -246,13 +251,8 @@ module rdb_ocean_vdiff
          !! BBL thickness (m) at u-faces, `(nx+1, ny)`.
       real(wp), allocatable :: bbl_thick_v(:, :)
          !! BBL thickness (m) at v-faces, `(nx, ny+1)`.
-      real(wp), allocatable :: bbl_conc_t(:, :, :)
-         !! Cell temperature CONCENTRATION `(nx, ny, nz)` for the BBL
-         !! stratification measure, read through the donor
-         !! substitution (`rdb_vl_column_conc`: a filler reads its donor).  Workspace of
-         !! `vdiff_set_viscous_bbl`; `(1,1,1)` unless `bbl_per_face`.
-      real(wp), allocatable :: bbl_conc_s(:, :, :)
-         !! Cell salinity concentration, as `bbl_conc_t`.
+      ! The BBL cell concentrations `conc_t/conc_s(nx,ny,nz)` (`vdiff_set_viscous_bbl`) are call
+      ! scratch in the shared field pool (`rdb_field_pool`); see `vdiff_fp_*` for the layouts.
       type(ocean_bbl_mixing_t) :: bbl_mix
          !! Law-of-the-wall BBL diapycnal mixing (`[ocean.bbl_mixing]`).
          !! Lives here because it consumes the per-face BBL (`kv_bbl_*`,
@@ -269,39 +269,18 @@ module rdb_ocean_vdiff
          !! `zlevel_faces` docstring for the full argument.  Default
          !! `.false.` ⇒ bit-identical.
 
-      ! ---- Tridiagonal scratch (cell-centred for tracers) ----
-      ! Reused across all column solves in one tracer call.  The
-      ! Thomas algorithm modifies `c_diag` and `rhs` in place during
-      ! the forward sweep, so a separate `c_prime` / `d_prime` pair
-      ! isn't needed.
-      type(scratch_3d_buffer_t) :: a_diag_t
-         !! Sub-diagonal for the tracer solve.  Shape (nx, ny, nz).
-      type(scratch_3d_buffer_t) :: b_diag_t
-         !! Main diagonal.
-      type(scratch_3d_buffer_t) :: c_diag_t
-         !! Super-diagonal (overwritten by `c_prime`).
-      type(scratch_3d_buffer_t) :: rhs_t
-         !! Right-hand side / solution.
-
-      ! ---- Momentum tridiagonal scratch (face-located) ----
-      ! u-face shape is (nx+1, ny, nz); v-face shape is (nx, ny+1, nz).
-      ! Separate buffers keep the descriptor extents exact so the
-      ! `do concurrent` indexing doesn't drift past the allocated
-      ! footprint.
-      type(scratch_3d_buffer_t) :: a_diag_u, b_diag_u, c_diag_u, rhs_u
-         !! East-face (u) tridiagonal scratch.
-      type(scratch_3d_buffer_t) :: a_diag_v, b_diag_v, c_diag_v, rhs_v
-         !! North-face (v) tridiagonal scratch.
-
-      ! ---- Cell-centred diffusivity workspace ----
-      ! Shape (nx, ny, nz+1).  Filled with `K_v_*` (broadcast from
-      ! the scalar) when the apply routines are called without a
-      ! `kv_source` argument; left alone when the caller passes a
-      ! closure-produced 3D field directly.  k=1 is the bed
-      ! interface (forced to zero — closed bed BC), k=nz+1 is the
-      ! free surface (also zero — closed top).
-      type(scratch_3d_buffer_t) :: kv_scalar_buf
-         !! Diffusivity workspace used when no 3D source is provided.
+      ! ---- Solve scratch: regions of the shared field pool (`rdb_field_pool`) ----
+      ! Each apply routine holds the pool for one call and lays out its own fields
+      ! (`vdiff_fp_offsets`): the momentum solve's u-face `(nx+1,ny,nz)` and v-face
+      ! `(nx,ny+1,nz)` tridiagonals `a/b/c_diag` + `rhs`, the tracer solve's cell-centred
+      ! `(nx,ny,nz)` set, and the scalar-diffusivity workspace `kv_scalar_buf(nx,ny,nz+1)`
+      ! (`K_v_*` broadcast when no closure field is passed; k=1 bed and k=nz+1 surface are
+      ! closed).  The Thomas algorithm overwrites `c_diag` and `rhs` in place, so no
+      ! `c_prime` / `d_prime` pair is needed.
+      integer :: fp_nx = 0
+         !! Extents of the pool layouts, fixed at `init`.
+      integer :: fp_ny = 0
+      integer :: fp_nz = 0
    contains
       procedure, non_overridable :: init => ocean_vdiff_init
       procedure, non_overridable :: destroy => ocean_vdiff_destroy
@@ -326,26 +305,11 @@ contains
       nz = 1
       if (present(nz_ml)) nz = nz_ml
 
-      ! Tracer scratch: cell-centred (nx, ny, nz)
-      call this%a_diag_t%init(nx, ny, nz, "ocean_vdiff_a_diag_t")
-      call this%b_diag_t%init(nx, ny, nz, "ocean_vdiff_b_diag_t")
-      call this%c_diag_t%init(nx, ny, nz, "ocean_vdiff_c_diag_t")
-      call this%rhs_t%init(nx, ny, nz, "ocean_vdiff_rhs_t")
-
-      ! u-face scratch: (nx+1, ny, nz)
-      call this%a_diag_u%init(nx + 1, ny, nz, "ocean_vdiff_a_diag_u")
-      call this%b_diag_u%init(nx + 1, ny, nz, "ocean_vdiff_b_diag_u")
-      call this%c_diag_u%init(nx + 1, ny, nz, "ocean_vdiff_c_diag_u")
-      call this%rhs_u%init(nx + 1, ny, nz, "ocean_vdiff_rhs_u")
-
-      ! v-face scratch: (nx, ny+1, nz)
-      call this%a_diag_v%init(nx, ny + 1, nz, "ocean_vdiff_a_diag_v")
-      call this%b_diag_v%init(nx, ny + 1, nz, "ocean_vdiff_b_diag_v")
-      call this%c_diag_v%init(nx, ny + 1, nz, "ocean_vdiff_c_diag_v")
-      call this%rhs_v%init(nx, ny + 1, nz, "ocean_vdiff_rhs_v")
-
-      ! Cell-centred diffusivity workspace: (nx, ny, nz+1).
-      call this%kv_scalar_buf%init(nx, ny, nz + 1, "ocean_vdiff_kv_scalar_buf")
+      ! Solve scratch lives in the shared field pool: reserve the largest call's layout.
+      this%fp_nx = nx
+      this%fp_ny = ny
+      this%fp_nz = nz
+      call field_pool_reserve(vdiff_fp_real(this), 0_int64)
 
       ! Per-face bottom boundary layer (2-D, cheap): filled by
       ! `vdiff_set_viscous_bbl`, or with the glue constants.
@@ -353,10 +317,6 @@ contains
       allocate (this%kv_bbl_v(nx, ny + 1), source=0.0_wp)
       allocate (this%bbl_thick_u(nx + 1, ny), source=0.0_wp)
       allocate (this%bbl_thick_v(nx, ny + 1), source=0.0_wp)
-      ! Concentration workspace: sized by `vdiff_bbl_configure` (before
-      ! `enter_data`) only when the per-face BBL is on.
-      allocate (this%bbl_conc_t(1, 1, 1), source=0.0_wp)
-      allocate (this%bbl_conc_s(1, 1, 1), source=0.0_wp)
 
       this%is_init = .true.
    end subroutine ocean_vdiff_init
@@ -364,25 +324,10 @@ contains
    subroutine ocean_vdiff_destroy(this)
       class(ocean_vdiff_t), intent(inout) :: this
       this%is_init = .false.
-      call this%a_diag_t%destroy()
-      call this%b_diag_t%destroy()
-      call this%c_diag_t%destroy()
-      call this%rhs_t%destroy()
-      call this%a_diag_u%destroy()
-      call this%b_diag_u%destroy()
-      call this%c_diag_u%destroy()
-      call this%rhs_u%destroy()
-      call this%a_diag_v%destroy()
-      call this%b_diag_v%destroy()
-      call this%c_diag_v%destroy()
-      call this%rhs_v%destroy()
-      call this%kv_scalar_buf%destroy()
       if (allocated(this%kv_bbl_u)) deallocate (this%kv_bbl_u)
       if (allocated(this%kv_bbl_v)) deallocate (this%kv_bbl_v)
       if (allocated(this%bbl_thick_u)) deallocate (this%bbl_thick_u)
       if (allocated(this%bbl_thick_v)) deallocate (this%bbl_thick_v)
-      if (allocated(this%bbl_conc_t)) deallocate (this%bbl_conc_t)
-      if (allocated(this%bbl_conc_s)) deallocate (this%bbl_conc_s)
       call this%bbl_mix%destroy()
    end subroutine ocean_vdiff_destroy
 
@@ -396,21 +341,7 @@ contains
 
    subroutine ocean_vdiff_enter_data_impl(this)
       type(ocean_vdiff_t), intent(inout) :: this
-      call scratch_3d_buffer_enter_data_impl(this%a_diag_t)
-      call scratch_3d_buffer_enter_data_impl(this%b_diag_t)
-      call scratch_3d_buffer_enter_data_impl(this%c_diag_t)
-      call scratch_3d_buffer_enter_data_impl(this%rhs_t)
-      call scratch_3d_buffer_enter_data_impl(this%a_diag_u)
-      call scratch_3d_buffer_enter_data_impl(this%b_diag_u)
-      call scratch_3d_buffer_enter_data_impl(this%c_diag_u)
-      call scratch_3d_buffer_enter_data_impl(this%rhs_u)
-      call scratch_3d_buffer_enter_data_impl(this%a_diag_v)
-      call scratch_3d_buffer_enter_data_impl(this%b_diag_v)
-      call scratch_3d_buffer_enter_data_impl(this%c_diag_v)
-      call scratch_3d_buffer_enter_data_impl(this%rhs_v)
-      call scratch_3d_buffer_enter_data_impl(this%kv_scalar_buf)
       !$acc enter data copyin(this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
-      !$acc enter data copyin(this%bbl_conc_t, this%bbl_conc_s)
       if (this%bbl_mix%enable) call this%bbl_mix%enter_data()
    end subroutine ocean_vdiff_enter_data_impl
 
@@ -424,22 +355,8 @@ contains
 
    subroutine ocean_vdiff_exit_data_impl(this)
       type(ocean_vdiff_t), intent(inout) :: this
-      call scratch_3d_buffer_exit_data_impl(this%a_diag_t)
-      call scratch_3d_buffer_exit_data_impl(this%b_diag_t)
-      call scratch_3d_buffer_exit_data_impl(this%c_diag_t)
-      call scratch_3d_buffer_exit_data_impl(this%rhs_t)
-      call scratch_3d_buffer_exit_data_impl(this%a_diag_u)
-      call scratch_3d_buffer_exit_data_impl(this%b_diag_u)
-      call scratch_3d_buffer_exit_data_impl(this%c_diag_u)
-      call scratch_3d_buffer_exit_data_impl(this%rhs_u)
-      call scratch_3d_buffer_exit_data_impl(this%a_diag_v)
-      call scratch_3d_buffer_exit_data_impl(this%b_diag_v)
-      call scratch_3d_buffer_exit_data_impl(this%c_diag_v)
-      call scratch_3d_buffer_exit_data_impl(this%rhs_v)
-      call scratch_3d_buffer_exit_data_impl(this%kv_scalar_buf)
       !$acc exit data delete(this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
       if (this%bbl_mix%enable) call this%bbl_mix%exit_data()
-      !$acc exit data delete(this%bbl_conc_t, this%bbl_conc_s)
    end subroutine ocean_vdiff_exit_data_impl
 
    subroutine vdiff_apply_momentum(grid, this, ms, dt, kv_source, &
@@ -613,6 +530,7 @@ contains
       integer :: nx, ny, nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top, do_ice
       real(wp) :: rho0_l, corner_prandtl_l
+      integer(int64) :: o_au, o_bu, o_cu, o_ru, o_av, o_bv, o_cv, o_rv, o_kv
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -659,13 +577,27 @@ contains
                                  this%bbl_piston*this%hbbl_visc, this%hbbl_visc, nx_vface, ny_face)
       end if
 
+      if (.not. present(kv_source)) then
+         ! Pure-vdiff no-op short-circuit ONLY when there is also no
+         ! boundary forcing to fold; stress/drag/remnant must still be
+         ! applied even at K_v = 0 (the surface Ekman + bed sink don't
+         ! need interior viscosity to act, and an implicit_drag-only,
+         ! K_v=0 config would otherwise silently leave visc_rem stale).
+         ! A corner viscosity source likewise keeps the solve alive.
+         if (this%K_v_momentum <= 0.0_wp .and. .not. do_stress .and. .not. do_drag &
+             .and. .not. do_top .and. .not. do_ice .and. .not. do_remnant .and. .not. do_corner &
+             .and. .not. this%bbl_glue) return
+      end if
+      ! Solve scratch: the momentum layout of the shared field pool, held for this call.
+      call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_momentum")
+      call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o_au, o_bu, o_cu, o_ru, o_av, o_bv, o_cv, o_rv, o_kv)
       if (present(kv_source)) then
          call diffuse_velocity_columns_impl( &
             nx_face, ny_uface, nz, dt, &
             ms%u_face_x_layer, ms%h_layer, kv_source, ms%wet_mask, &
             .true., nx, ny, this%use_harmonic, &
-            this%a_diag_u%data, this%b_diag_u%data, &
-            this%c_diag_u%data, this%rhs_u%data, &
+            fld_pool(o_au), fld_pool(o_bu), &
+            fld_pool(o_cu), fld_pool(o_ru), &
             do_stress, do_drag, rho0_l, tau_u, lambda_bot_u, &
             do_top, lambda_top_u, cover_u, do_ice, ice_lam_u, ice_uref_u, &
             solve_mom, do_remnant, visc_rem_u, &
@@ -678,8 +610,8 @@ contains
             nx_vface, ny_face, nz, dt, &
             ms%v_face_y_layer, ms%h_layer, kv_source, ms%wet_mask, &
             .false., nx, ny, this%use_harmonic, &
-            this%a_diag_v%data, this%b_diag_v%data, &
-            this%c_diag_v%data, this%rhs_v%data, &
+            fld_pool(o_av), fld_pool(o_bv), &
+            fld_pool(o_cv), fld_pool(o_rv), &
             do_stress, do_drag, rho0_l, tau_v, lambda_bot_v, &
             do_top, lambda_top_v, cover_v, do_ice, ice_lam_v, ice_uref_v, &
             solve_mom, do_remnant, visc_rem_v, &
@@ -689,23 +621,14 @@ contains
             do_corner, corner_prandtl_l, kv_corner_source, &
             this%zlevel_faces, ms%k_top_v, ms%k_bot_v)
       else
-         ! Pure-vdiff no-op short-circuit ONLY when there is also no
-         ! boundary forcing to fold; stress/drag/remnant must still be
-         ! applied even at K_v = 0 (the surface Ekman + bed sink don't
-         ! need interior viscosity to act, and an implicit_drag-only,
-         ! K_v=0 config would otherwise silently leave visc_rem stale).
-         ! A corner viscosity source likewise keeps the solve alive.
-         if (this%K_v_momentum <= 0.0_wp .and. .not. do_stress .and. .not. do_drag &
-             .and. .not. do_top .and. .not. do_ice .and. .not. do_remnant .and. .not. do_corner &
-             .and. .not. this%bbl_glue) return
-         call fill_kv_scalar_buf(this%kv_scalar_buf%data, &
+         call fill_kv_scalar_buf(fld_pool(o_kv), &
                                  this%K_v_momentum, nx, ny, nz)
          call diffuse_velocity_columns_impl( &
             nx_face, ny_uface, nz, dt, &
-            ms%u_face_x_layer, ms%h_layer, this%kv_scalar_buf%data, ms%wet_mask, &
+            ms%u_face_x_layer, ms%h_layer, fld_pool(o_kv), ms%wet_mask, &
             .true., nx, ny, this%use_harmonic, &
-            this%a_diag_u%data, this%b_diag_u%data, &
-            this%c_diag_u%data, this%rhs_u%data, &
+            fld_pool(o_au), fld_pool(o_bu), &
+            fld_pool(o_cu), fld_pool(o_ru), &
             do_stress, do_drag, rho0_l, tau_u, lambda_bot_u, &
             do_top, lambda_top_u, cover_u, do_ice, ice_lam_u, ice_uref_u, &
             solve_mom, do_remnant, visc_rem_u, &
@@ -716,10 +639,10 @@ contains
             this%zlevel_faces, ms%k_top_u, ms%k_bot_u)
          call diffuse_velocity_columns_impl( &
             nx_vface, ny_face, nz, dt, &
-            ms%v_face_y_layer, ms%h_layer, this%kv_scalar_buf%data, ms%wet_mask, &
+            ms%v_face_y_layer, ms%h_layer, fld_pool(o_kv), ms%wet_mask, &
             .false., nx, ny, this%use_harmonic, &
-            this%a_diag_v%data, this%b_diag_v%data, &
-            this%c_diag_v%data, this%rhs_v%data, &
+            fld_pool(o_av), fld_pool(o_bv), &
+            fld_pool(o_cv), fld_pool(o_rv), &
             do_stress, do_drag, rho0_l, tau_v, lambda_bot_v, &
             do_top, lambda_top_v, cover_v, do_ice, ice_lam_v, ice_uref_v, &
             solve_mom, do_remnant, visc_rem_v, &
@@ -729,6 +652,7 @@ contains
             do_corner, corner_prandtl_l, kv_corner_source, &
             this%zlevel_faces, ms%k_top_v, ms%k_bot_v)
       end if
+      call field_pool_release("vdiff_momentum")
    end subroutine vdiff_apply_momentum
 
    subroutine vdiff_bbl_configure(this, nx, ny, nz, form, cd, r_linear, hbbl, bg_vel, &
@@ -795,10 +719,6 @@ contains
          return
       end if
       this%bbl_per_face = .true.
-      if (allocated(this%bbl_conc_t)) deallocate (this%bbl_conc_t)
-      if (allocated(this%bbl_conc_s)) deallocate (this%bbl_conc_s)
-      allocate (this%bbl_conc_t(nx, ny, nz), source=0.0_wp)
-      allocate (this%bbl_conc_s(nx, ny, nz), source=0.0_wp)
    end subroutine vdiff_bbl_configure
 
    subroutine vdiff_set_viscous_bbl(grid, this, ms, eos, f_corner)
@@ -847,32 +767,35 @@ contains
 
       integer :: nx, ny, nz
       logical :: use_eos
+      integer(int64) :: o_ct, o_cs
 
       if (.not. (this%bbl_glue .and. this%bbl_per_face)) return
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
       use_eos = ms%idx_temperature > 0 .and. ms%idx_salinity > 0
+      ! The cell concentrations: the BBL layout of the shared field pool, held for this call.
+      call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_bbl")
+      call vdiff_fp_offsets(this, VDIFF_FP_BBL, o_ct, o_cs, o_ct, o_ct, o_ct, o_ct, o_ct, o_ct, o_ct)
       if (use_eos) then
          call bbl_column_conc_impl(nx, ny, nz, ms%h_layer, &
-                                   ms%tracers(ms%idx_temperature)%c, this%bbl_conc_t)
+                                   ms%tracers(ms%idx_temperature)%c, fld_pool(o_ct))
          call bbl_column_conc_impl(nx, ny, nz, ms%h_layer, &
-                                   ms%tracers(ms%idx_salinity)%c, this%bbl_conc_s)
+                                   ms%tracers(ms%idx_salinity)%c, fld_pool(o_cs))
       end if
       call bbl_faces_impl(nx + 1, ny, nx, ny, nz, .true., &
                           ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer, ms%wet_mask, &
-                          this%bbl_conc_t, this%bbl_conc_s, size(this%bbl_conc_t, 1), &
-                          size(this%bbl_conc_t, 2), size(this%bbl_conc_t, 3), &
+                          fld_pool(o_ct), fld_pool(o_cs), nx, ny, nz, &
                           f_corner, use_eos, eos, this%bbl_form, this%bbl_cd, this%bbl_hbbl, &
                           this%bbl_bg_vel, this%bbl_thick_min, this%bbl_rino_cap, &
                           this%bbl_rho0, this%kv_bbl_u, this%bbl_thick_u)
       call bbl_faces_impl(nx, ny + 1, nx, ny, nz, .false., &
                           ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer, ms%wet_mask, &
-                          this%bbl_conc_t, this%bbl_conc_s, size(this%bbl_conc_t, 1), &
-                          size(this%bbl_conc_t, 2), size(this%bbl_conc_t, 3), &
+                          fld_pool(o_ct), fld_pool(o_cs), nx, ny, nz, &
                           f_corner, use_eos, eos, this%bbl_form, this%bbl_cd, this%bbl_hbbl, &
                           this%bbl_bg_vel, this%bbl_thick_min, this%bbl_rino_cap, &
                           this%bbl_rho0, this%kv_bbl_v, this%bbl_thick_v)
+      call field_pool_release("vdiff_bbl")
    end subroutine vdiff_set_viscous_bbl
 
    pure subroutine bbl_column_conc_impl(nx, ny, nz, h, htr, conc)
@@ -1173,6 +1096,7 @@ contains
 
       integer :: it, nx, ny, nz
       logical :: use_source, two_pass
+      integer(int64) :: o_at, o_bt, o_ct, o_rt, o_kv
 
       if (present(ks_source) .and. .not. present(kt_source)) then
          call logger%error("vdiff_apply_tracers: ks_source requires kt_source")
@@ -1187,9 +1111,12 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
+      ! Solve scratch: the tracer layout of the shared field pool, held for this call.
+      call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_tracers")
+      call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o_at, o_bt, o_ct, o_rt, o_kv, o_kv, o_kv, o_kv, o_kv)
 
       if (.not. use_source) then
-         call fill_kv_scalar_buf(this%kv_scalar_buf%data, &
+         call fill_kv_scalar_buf(fld_pool(o_kv), &
                                  this%K_v_tracer, nx, ny, nz)
       end if
 
@@ -1202,13 +1129,13 @@ contains
       if (use_source) then
          call build_factorize_tracer_matrix(nx, ny, nz, this%use_harmonic, dt, &
                                             kt_source, ms%h_layer, &
-                                            this%a_diag_t%data, this%b_diag_t%data, &
-                                            this%c_diag_t%data)
+                                            fld_pool(o_at), fld_pool(o_bt), &
+                                            fld_pool(o_ct))
       else
          call build_factorize_tracer_matrix(nx, ny, nz, this%use_harmonic, dt, &
-                                            this%kv_scalar_buf%data, ms%h_layer, &
-                                            this%a_diag_t%data, this%b_diag_t%data, &
-                                            this%c_diag_t%data)
+                                            fld_pool(o_kv), ms%h_layer, &
+                                            fld_pool(o_at), fld_pool(o_bt), &
+                                            fld_pool(o_ct))
       end if
 
       do it = 1, size(ms%tracers)
@@ -1217,44 +1144,111 @@ contains
          select case (ms%tracers(it)%budget_id)
          case (TRACER_BUDGET_HEAT)
             call apply_factored_tracer(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, &
-                                       this%a_diag_t%data, this%b_diag_t%data, &
-                                       this%c_diag_t%data, this%rhs_t%data, &
+                                       fld_pool(o_at), fld_pool(o_bt), &
+                                       fld_pool(o_ct), fld_pool(o_rt), &
                                        budget=ms%heat_budget_vdiff)
          case (TRACER_BUDGET_SALT)
             call apply_factored_tracer(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, &
-                                       this%a_diag_t%data, this%b_diag_t%data, &
-                                       this%c_diag_t%data, this%rhs_t%data, &
+                                       fld_pool(o_at), fld_pool(o_bt), &
+                                       fld_pool(o_ct), fld_pool(o_rt), &
                                        budget=ms%salt_budget_vdiff)
          case default
             call apply_factored_tracer(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, &
-                                       this%a_diag_t%data, this%b_diag_t%data, &
-                                       this%c_diag_t%data, this%rhs_t%data)
+                                       fld_pool(o_at), fld_pool(o_bt), &
+                                       fld_pool(o_ct), fld_pool(o_rt))
          end select
       end do
 
-      if (.not. two_pass) return
+      if (.not. two_pass) then
+         call field_pool_release("vdiff_tracers")
+         return
+      end if
 
       ! ---- Pass 2: ks_source -> salinity + every passive tracer ----
       call build_factorize_tracer_matrix(nx, ny, nz, this%use_harmonic, dt, &
                                          ks_source, ms%h_layer, &
-                                         this%a_diag_t%data, this%b_diag_t%data, &
-                                         this%c_diag_t%data)
+                                         fld_pool(o_at), fld_pool(o_bt), &
+                                         fld_pool(o_ct))
 
       do it = 1, size(ms%tracers)
          if (.not. ms%tracers(it)%do_vertical_diffusion) cycle
          if (it == ms%idx_temperature) cycle
          if (it == ms%idx_salinity) then
             call apply_factored_tracer(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, &
-                                       this%a_diag_t%data, this%b_diag_t%data, &
-                                       this%c_diag_t%data, this%rhs_t%data, &
+                                       fld_pool(o_at), fld_pool(o_bt), &
+                                       fld_pool(o_ct), fld_pool(o_rt), &
                                        budget=ms%salt_budget_vdiff)
          else
             call apply_factored_tracer(nx, ny, nz, ms%h_layer, ms%tracers(it)%c, &
-                                       this%a_diag_t%data, this%b_diag_t%data, &
-                                       this%c_diag_t%data, this%rhs_t%data)
+                                       fld_pool(o_at), fld_pool(o_bt), &
+                                       fld_pool(o_ct), fld_pool(o_rt))
          end if
       end do
+      call field_pool_release("vdiff_tracers")
    end subroutine vdiff_apply_tracers
+
+   pure function vdiff_fp_real(this) result(n)
+      !! Real elements of the largest field-pool layout of this slot (`vdiff_fp_offsets`).
+      type(ocean_vdiff_t), intent(in) :: this
+      integer(int64) :: n
+      integer(int64) :: o(9), nm, nt, nb
+      call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nm)
+      call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nt)
+      call vdiff_fp_offsets(this, VDIFF_FP_BBL, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nb)
+      n = max(nm, nt, nb)
+   end function vdiff_fp_real
+
+   pure subroutine vdiff_fp_offsets(this, layout, o1, o2, o3, o4, o5, o6, o7, o8, o9, ntot)
+      !! First element in `fld_pool` of each field of one call's layout, back to back.
+      !!   `VDIFF_FP_MOMENTUM`: `a/b/c_diag_u`, `rhs_u` `(nx+1,ny,nz)`, then `a/b/c_diag_v`, `rhs_v`
+      !!     `(nx,ny+1,nz)`, then `kv_scalar_buf(nx,ny,nz+1)` -> `o1..o9`.
+      !!   `VDIFF_FP_TRACERS`: `a/b/c_diag_t`, `rhs_t` `(nx,ny,nz)`, then `kv_scalar_buf` -> `o1..o5`
+      !!     (`o6..o9` unused).
+      !!   `VDIFF_FP_BBL`: `conc_t`, `conc_s` `(nx,ny,nz)` -> `o1, o2` (the rest unused).
+      !! `ntot`: elements of the layout.
+      type(ocean_vdiff_t), intent(in) :: this
+      integer, intent(in) :: layout
+      integer(int64), intent(out) :: o1, o2, o3, o4, o5, o6, o7, o8, o9
+      integer(int64), intent(out), optional :: ntot
+      integer(int64) :: nx, ny, nz, nu, nv, nc, nk, n
+      nx = this%fp_nx
+      ny = this%fp_ny
+      nz = this%fp_nz
+      nu = (nx + 1)*ny*nz
+      nv = nx*(ny + 1)*nz
+      nc = nx*ny*nz
+      nk = nx*ny*(nz + 1)
+      o1 = 1
+      o6 = 1
+      o7 = 1
+      o8 = 1
+      o9 = 1
+      select case (layout)
+      case (VDIFF_FP_MOMENTUM)
+         o2 = o1 + nu
+         o3 = o2 + nu
+         o4 = o3 + nu
+         o5 = o4 + nu
+         o6 = o5 + nv
+         o7 = o6 + nv
+         o8 = o7 + nv
+         o9 = o8 + nv
+         n = o9 + nk - 1
+      case (VDIFF_FP_TRACERS)
+         o2 = o1 + nc
+         o3 = o2 + nc
+         o4 = o3 + nc
+         o5 = o4 + nc
+         n = o5 + nk - 1
+      case default
+         o2 = o1 + nc
+         o3 = 1
+         o4 = 1
+         o5 = 1
+         n = o2 + nc - 1
+      end select
+      if (present(ntot)) ntot = n
+   end subroutine vdiff_fp_offsets
 
    pure subroutine fill_kv_scalar_buf(kv_buf, kappa, nx, ny, nz)
       !! Broadcast the scalar viscosity `kappa` into the
@@ -2167,22 +2161,9 @@ contains
       class(ocean_vdiff_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = this%bbl_mix%bytes() &
-               + this%a_diag_t%bytes() &
-               + this%b_diag_t%bytes() &
-               + this%c_diag_t%bytes() &
-               + this%rhs_t%bytes() &
-               + this%a_diag_u%bytes() &
-               + this%b_diag_u%bytes() &
-               + this%c_diag_u%bytes() &
-               + this%rhs_u%bytes() &
-               + this%a_diag_v%bytes() &
-               + this%b_diag_v%bytes() &
-               + this%c_diag_v%bytes() &
-               + this%rhs_v%bytes() &
-               + this%kv_scalar_buf%bytes() &
                + arr_bytes(this%kv_bbl_u) + arr_bytes(this%kv_bbl_v) &
-               + arr_bytes(this%bbl_thick_u) + arr_bytes(this%bbl_thick_v) &
-               + arr_bytes(this%bbl_conc_t) + arr_bytes(this%bbl_conc_s)
+               + arr_bytes(this%bbl_thick_u) + arr_bytes(this%bbl_thick_v)
+      ! The solve scratch lives in the shared field pool, counted on its own report line.
    end function ocean_vdiff_bytes
 
 #include "rdb_bed_live_face.inc"

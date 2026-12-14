@@ -774,6 +774,9 @@ contains
       ! per-slot allocation gate; snow_to_ice is unconditional whenever the ice slot is live).
       ! This makes `snow_ice=.false.` byte-identical by construction.
       this%ice%snow_ice = cfg%ocean%ice%snow_ice
+      ! The CICE-port ice never touches the SIS2 category arrays; latched before init so they
+      ! are not allocated (`ocean_sea_ice_t%scheme_cice`).
+      this%ice%scheme_cice = cfg%ocean%ice%enable .and. ice_scheme_is_cice(cfg)
 
       call this%init(grid)
       ! CICE-port ice (`scheme = "cice"`): the category state and the run slots.  The

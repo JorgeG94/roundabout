@@ -87,12 +87,11 @@ contains
       if (present(has_mont_M)) has_mont_M = allocated(pgf%mont_M%data)
       ! The FV_MOM6 stack is all-or-nothing; require every member so a
       ! partial gate cannot pass.
+      ! The face integrals, layer-mean T/S and reconstruction edges are field-pool call
+      ! scratch: the slot records which layout it reserved.
       has_fv_mom6 = allocated(pgf%e_face%data) .and. allocated(pgf%pa%data) &
-                    .and. allocated(pgf%intz_dpa%data) &
-                    .and. allocated(pgf%intx_pa%data) .and. allocated(pgf%inty_pa%data) &
-                    .and. allocated(pgf%intx_dpa%data) .and. allocated(pgf%inty_dpa%data)
-      has_recon = allocated(pgf%recon_T_t%data) .and. allocated(pgf%recon_T_b%data) &
-                  .and. allocated(pgf%recon_S_t%data) .and. allocated(pgf%recon_S_b%data)
+                    .and. allocated(pgf%intz_dpa%data) .and. pgf%fp_fv_mom6
+      has_recon = pgf%fp_recon
       has_out = allocated(pgf%dpdx_face%data) .and. allocated(pgf%dpdy_face%data)
    end subroutine gate_flags
 

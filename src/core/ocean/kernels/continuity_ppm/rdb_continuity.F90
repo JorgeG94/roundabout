@@ -40,6 +40,7 @@ module rdb_continuity
                              TRACER_RECON_PPM
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 
@@ -413,9 +414,11 @@ module rdb_continuity
          !! advect / accumulator reset.  Adds `dt` once per outer step.
 
       ! ---- Windowed-drain workspace ----
-      ! Persistent device scratch for the fixed-budget PPM drain. These
-      ! arrays are allocated and mapped only when windowed advection is
-      ! enabled; their shapes match the C-grid faces and cell centres.
+      ! Scratch of the fixed-budget drain, shapes matching the C-grid faces and cell centres.
+      ! `hprev_work` and `h_win_start` are owned (allocated only with windowed advection);
+      ! every POINTER below is call scratch: `continuity_tracer_drain` points it into the
+      ! shared field pool (`rdb_field_pool`) for one call (`drain_fp_bind`) and nullifies it
+      ! before returning, so it is null everywhere else.
       real(wp), allocatable :: hprev_work(:, :, :)
       real(wp), allocatable :: h_win_start(:, :, :)
          !! Layer thickness captured when an accumulation window OPENS.
@@ -427,15 +430,15 @@ module rdb_continuity
          !! reconstruction residual — e.g. from a thin-layer `h_min` clip —
          !! into a tracer-mass drift.)
          !! Evolving (drained) layer thickness during the sub-cycle (m).
-      real(wp), allocatable :: uhr_x(:, :, :)
+      real(wp), pointer, contiguous :: uhr_x(:, :, :) => null()
          !! Remaining unspent zonal transport this window (m^3).
-      real(wp), allocatable :: uhr_y(:, :, :)
+      real(wp), pointer, contiguous :: uhr_y(:, :, :) => null()
          !! Remaining unspent meridional transport this window (m^3).
-      real(wp), allocatable :: uhh_x(:, :, :)
+      real(wp), pointer, contiguous :: uhh_x(:, :, :) => null()
          !! Per-pass limited zonal transport portion (m^3).
-      real(wp), allocatable :: uhh_y(:, :, :)
+      real(wp), pointer, contiguous :: uhh_y(:, :, :) => null()
          !! Per-pass limited meridional transport portion (m^3).
-      real(wp), allocatable :: tr_flux_x(:, :, :)
+      real(wp), pointer, contiguous :: tr_flux_x(:, :, :) => null()
       integer :: ntb = 0
          !! Tracers packed for the batched ppm_h3 drain (0 = per-tracer path).
       integer :: nbc = 8
@@ -443,18 +446,19 @@ module rdb_continuity
          !! hold this many, so the per-pass flux memory does not grow with the tracer count.
       integer, allocatable :: tb_it(:), tb_bud(:)
          !! Packed slot -> tracer index, and its budget (0 none, 1 heat, 2 salt).
-      real(wp), allocatable :: trb(:, :, :, :), fbx(:, :, :, :), fby(:, :, :, :)
+      real(wp), pointer, contiguous :: trb(:, :, :, :) => null(), fbx(:, :, :, :) => null(), &
+                                       fby(:, :, :, :) => null()
          !! Packed tracers and their per-pass face fluxes, (.., ntb).  `continuity_batch_setup`.
          !! Per-pass zonal tracer flux F (m^3 · concentration).
-      real(wp), allocatable :: tr_flux_y(:, :, :)
+      real(wp), pointer, contiguous :: tr_flux_y(:, :, :) => null()
          !! Per-pass meridional tracer flux F (m^3 · concentration).
-      real(wp), allocatable :: tr_work(:, :, :)
+      real(wp), pointer, contiguous :: tr_work(:, :, :) => null()
          !! Current concentration (rebuilt per pass from `c` on `hprev_work`).
-      real(wp), allocatable :: pal(:, :, :)
+      real(wp), pointer, contiguous :: pal(:, :, :) => null()
          !! CW parabola left-edge value per cell (rebuilt per pass).
-      real(wp), allocatable :: par(:, :, :)
+      real(wp), pointer, contiguous :: par(:, :, :) => null()
          !! CW parabola right-edge value per cell (rebuilt per pass).
-      real(wp), allocatable :: pa6(:, :, :)
+      real(wp), pointer, contiguous :: pa6(:, :, :) => null()
          !! CW parabola curvature a6 = 6·Tr − 3·(aL+aR) (rebuilt per pass).
    contains
       procedure, non_overridable :: init => continuity_init
@@ -538,16 +542,9 @@ contains
          this%vhtr = 0.0_wp
          allocate (this%hprev_work(nx, ny, nz), source=0.0_wp)
          allocate (this%h_win_start(nx, ny, nz), source=0.0_wp)
-         allocate (this%uhr_x(nx + 1, ny, nz), source=0.0_wp)
-         allocate (this%uhr_y(nx, ny + 1, nz), source=0.0_wp)
-         allocate (this%uhh_x(nx + 1, ny, nz), source=0.0_wp)
-         allocate (this%uhh_y(nx, ny + 1, nz), source=0.0_wp)
-         allocate (this%tr_flux_x(nx + 1, ny, nz), source=0.0_wp)
-         allocate (this%tr_flux_y(nx, ny + 1, nz), source=0.0_wp)
-         allocate (this%tr_work(nx, ny, nz), source=0.0_wp)
-         allocate (this%pal(nx, ny, nz), source=0.0_wp)
-         allocate (this%par(nx, ny, nz), source=0.0_wp)
-         allocate (this%pa6(nx, ny, nz), source=0.0_wp)
+         ! The drain's call scratch lives in the shared field pool (per-tracer layout;
+         ! `continuity_batch_setup` reserves the batched one).
+         call field_pool_reserve(drain_fp_real(nx, ny, nz, 0, 0), 0_int64)
       end if
 
       this%is_init = .true.
@@ -568,18 +565,9 @@ contains
       if (allocated(this%vhtr)) deallocate (this%vhtr)
       if (allocated(this%hprev_work)) deallocate (this%hprev_work)
       if (allocated(this%h_win_start)) deallocate (this%h_win_start)
-      if (allocated(this%uhr_x)) deallocate (this%uhr_x)
-      if (allocated(this%uhr_y)) deallocate (this%uhr_y)
-      if (allocated(this%uhh_x)) deallocate (this%uhh_x)
-      if (allocated(this%uhh_y)) deallocate (this%uhh_y)
-      if (allocated(this%tr_flux_x)) deallocate (this%tr_flux_x)
-      if (allocated(this%trb)) deallocate (this%trb, this%fbx, this%fby, this%tb_it, this%tb_bud)
+      if (allocated(this%tb_it)) deallocate (this%tb_it, this%tb_bud)
       this%ntb = 0
-      if (allocated(this%tr_flux_y)) deallocate (this%tr_flux_y)
-      if (allocated(this%tr_work)) deallocate (this%tr_work)
-      if (allocated(this%pal)) deallocate (this%pal)
-      if (allocated(this%par)) deallocate (this%par)
-      if (allocated(this%pa6)) deallocate (this%pa6)
+      call drain_fp_unbind(this)
    end subroutine continuity_destroy
 
    subroutine continuity_enter_data(this)
@@ -609,13 +597,10 @@ contains
       ! Attach the optional windowed-drain workspace when allocated.
       if (allocated(this%hprev_work)) then
          !$acc enter data copyin(this%h_win_start)
-         !$acc enter data copyin(this%hprev_work, this%uhr_x, this%uhr_y, &
-         !$acc                   this%uhh_x, this%uhh_y, this%tr_flux_x, &
-         !$acc                   this%tr_flux_y, this%tr_work, this%pal, &
-         !$acc                   this%par, this%pa6)
+         !$acc enter data copyin(this%hprev_work)
       end if
-      if (allocated(this%trb)) then
-         !$acc enter data create(this%trb, this%fbx, this%fby) copyin(this%tb_bud)
+      if (allocated(this%tb_bud)) then
+         !$acc enter data copyin(this%tb_bud)
       end if
    end subroutine continuity_enter_data_impl
 
@@ -630,9 +615,7 @@ contains
    subroutine continuity_exit_data_impl(this)
       type(continuity_t), intent(inout) :: this
       if (allocated(this%hprev_work)) then
-         !$acc exit data delete(this%pa6, this%par, this%pal, this%tr_work, &
-         !$acc                  this%tr_flux_y, this%tr_flux_x, this%uhh_y, &
-         !$acc                  this%uhh_x, this%uhr_y, this%uhr_x, this%hprev_work)
+         !$acc exit data delete(this%hprev_work)
          !$acc exit data delete(this%h_win_start)
       end if
       if (allocated(this%uhtr)) then
@@ -646,8 +629,8 @@ contains
       call scratch_3d_buffer_exit_data_impl(this%h_face_right_x)
       call scratch_3d_buffer_exit_data_impl(this%h_face_left_y)
       call scratch_3d_buffer_exit_data_impl(this%h_face_right_y)
-      if (allocated(this%trb)) then
-         !$acc exit data delete(this%trb, this%fbx, this%fby, this%tb_bud)
+      if (allocated(this%tb_bud)) then
+         !$acc exit data delete(this%tb_bud)
       end if
    end subroutine continuity_exit_data_impl
 
@@ -4259,8 +4242,7 @@ contains
       real(wp) :: post_w
       integer :: max_iter, ipass, it, t, t0, nbk
       integer(int64) :: ncarry
-      integer :: i, j, k
-      real(wp) :: cfl_max, cfl_loc, denom, fmax
+      real(wp) :: cfl_max, cfl_loc
       logical :: per_x, per_y, fold_n
       logical :: open_w, open_e, open_s, open_n
 
@@ -4275,6 +4257,9 @@ contains
       nx_phys = grid%nx_phys
       ny_phys = grid%ny_phys
       nghost = grid%nghost
+      ! Call scratch: the drain layout of the shared field pool, held until the return below.
+      call field_pool_acquire(drain_fp_real(nx, ny, nz, this%ntb, this%nbc), 0_int64, "continuity_drain")
+      call drain_fp_bind(this, nx, ny, nz)
 
       per_x = .false.
       per_y = .false.
@@ -4388,13 +4373,8 @@ contains
       ! `max_iter`, so no warp divergence; no per-pass early-exit) and size the
       ! fixed loop with the SAME `2*ceil(C)+1` form, capped at the worst case.
       ! Dropping the no-op passes is BIT-IDENTICAL (verified vs `2*ratio+1`).
-      cfl_max = 0.0_wp
-      do concurrent(k=1:nz, j=1:ny, i=1:nx) reduce(max:cfl_max)
-         denom = metrics%areaT(i, j)*max(this%hprev_work(i, j, k), this%h_min)
-         fmax = max(abs(this%uhr_x(i, j, k)), abs(this%uhr_x(i + 1, j, k)), &
-                    abs(this%uhr_y(i, j, k)), abs(this%uhr_y(i, j + 1, k)))
-         cfl_max = max(cfl_max, fmax/denom)
-      end do
+      call drain_cfl_max(nx, ny, nz, metrics%areaT, this%h_min, this%hprev_work, &
+                         this%uhr_x, this%uhr_y, cfl_max)
       ! Passes needed = ceiling(cfl_max / per-pass capacity).  The drain_limit_x
       ! two-test limiter guarantees each pass moves at least 0.5·hup (the
       ! `max(0.5*hup, hup-hlos)` floor), i.e. worst-case capacity 0.5 CFL/pass,
@@ -4646,7 +4626,94 @@ contains
       end if
       ! ---- Reset the window clock for the next window ----
       this%t_dyn_rel_adv = 0.0_wp
+      call drain_fp_unbind(this)
+      call field_pool_release("continuity_drain")
    end subroutine continuity_tracer_drain
+
+   pure subroutine drain_cfl_max(nx, ny, nz, areaT, h_min, hprev, uhr_x, uhr_y, cfl_max)
+      !! Largest per-cell drain CFL `max|uhr| / (areaT*max(hprev, h_min))` over the four faces.
+      !! Explicit-shape so the reduction reads the pool regions through plain dummies (a
+      !! pointer component reached through the slot inside a kernel would read its stale
+      !! device descriptor).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: areaT(nx, ny), h_min, hprev(nx, ny, nz)
+      real(wp), intent(in) :: uhr_x(nx + 1, ny, nz), uhr_y(nx, ny + 1, nz)
+      real(wp), intent(out) :: cfl_max
+      integer :: i, j, k
+      real(wp) :: denom, fmax
+      cfl_max = 0.0_wp
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(denom, fmax) reduce(max:cfl_max)
+         denom = areaT(i, j)*max(hprev(i, j, k), h_min)
+         fmax = max(abs(uhr_x(i, j, k)), abs(uhr_x(i + 1, j, k)), &
+                    abs(uhr_y(i, j, k)), abs(uhr_y(i, j + 1, k)))
+         cfl_max = max(cfl_max, fmax/denom)
+      end do
+   end subroutine drain_cfl_max
+
+   pure function drain_fp_real(nx, ny, nz, ntb, nbc) result(n)
+      !! Real elements of the drain's field-pool layout (`drain_fp_bind`): the batched ppm_h3
+      !! layout when `ntb > 0`, else the per-tracer one.
+      integer, intent(in) :: nx, ny, nz, ntb, nbc
+      integer(int64) :: n
+      integer(int64) :: nfx, nfy, nc
+      nfx = int(nx + 1, int64)*ny*nz
+      nfy = int(nx, int64)*(ny + 1)*nz
+      nc = int(nx, int64)*ny*nz
+      if (ntb > 0) then
+         n = 2*nfx + 2*nfy + nc + nc*ntb + nfx*nbc + nfy*nbc
+      else
+         n = 3*nfx + 3*nfy + 4*nc
+      end if
+   end function drain_fp_real
+
+   subroutine drain_fp_bind(this, nx, ny, nz)
+      !! Point the drain's scratch at consecutive regions of the (acquired) field pool.  Both
+      !! layouts: `uhr_x`, `uhh_x` `(nx+1,ny,nz)`, `uhr_y`, `uhh_y` `(nx,ny+1,nz)`, `tr_work
+      !! (nx,ny,nz)`; then the batched ppm_h3 path `trb(nx,ny,nz,ntb)`, `fbx(nx+1,ny,nz,nbc)`,
+      !! `fby(nx,ny+1,nz,nbc)`, or the per-tracer path `tr_flux_x/y` and the PPM edges
+      !! `pal/par/pa6 (nx,ny,nz)`.  The fields the active path does not use stay null.
+      type(continuity_t), intent(inout) :: this
+      integer, intent(in) :: nx, ny, nz
+      integer(int64) :: o, nfx, nfy, nc
+      nfx = int(nx + 1, int64)*ny*nz
+      nfy = int(nx, int64)*(ny + 1)*nz
+      nc = int(nx, int64)*ny*nz
+      o = 1
+      this%uhr_x(1:nx + 1, 1:ny, 1:nz) => fld_pool(o:o + nfx - 1)
+      o = o + nfx
+      this%uhh_x(1:nx + 1, 1:ny, 1:nz) => fld_pool(o:o + nfx - 1)
+      o = o + nfx
+      this%uhr_y(1:nx, 1:ny + 1, 1:nz) => fld_pool(o:o + nfy - 1)
+      o = o + nfy
+      this%uhh_y(1:nx, 1:ny + 1, 1:nz) => fld_pool(o:o + nfy - 1)
+      o = o + nfy
+      this%tr_work(1:nx, 1:ny, 1:nz) => fld_pool(o:o + nc - 1)
+      o = o + nc
+      if (this%ntb > 0) then
+         this%trb(1:nx, 1:ny, 1:nz, 1:this%ntb) => fld_pool(o:o + nc*this%ntb - 1)
+         o = o + nc*this%ntb
+         this%fbx(1:nx + 1, 1:ny, 1:nz, 1:this%nbc) => fld_pool(o:o + nfx*this%nbc - 1)
+         o = o + nfx*this%nbc
+         this%fby(1:nx, 1:ny + 1, 1:nz, 1:this%nbc) => fld_pool(o:o + nfy*this%nbc - 1)
+      else
+         this%tr_flux_x(1:nx + 1, 1:ny, 1:nz) => fld_pool(o:o + nfx - 1)
+         o = o + nfx
+         this%tr_flux_y(1:nx, 1:ny + 1, 1:nz) => fld_pool(o:o + nfy - 1)
+         o = o + nfy
+         this%pal(1:nx, 1:ny, 1:nz) => fld_pool(o:o + nc - 1)
+         o = o + nc
+         this%par(1:nx, 1:ny, 1:nz) => fld_pool(o:o + nc - 1)
+         o = o + nc
+         this%pa6(1:nx, 1:ny, 1:nz) => fld_pool(o:o + nc - 1)
+      end if
+   end subroutine drain_fp_bind
+
+   subroutine drain_fp_unbind(this)
+      !! Nullify the drain's field-pool views (end of the drain call, and teardown).
+      type(continuity_t), intent(inout) :: this
+      nullify (this%uhr_x, this%uhh_x, this%uhr_y, this%uhh_y, this%tr_work, this%trb, this%fbx, &
+               this%fby, this%tr_flux_x, this%tr_flux_y, this%pal, this%par, this%pa6)
+   end subroutine drain_fp_unbind
 
    ! ====================================================================
    ! Drain seam helpers (single-rank periodic + north-fold wraps).
@@ -4694,12 +4761,10 @@ contains
          end select
       end do
       this%ntb = n
-      if (allocated(this%trb)) deallocate (this%trb)
-      if (allocated(this%fbx)) deallocate (this%fbx)
-      if (allocated(this%fby)) deallocate (this%fby)
-      allocate (this%trb(nx, ny, nz, n), source=0.0_wp)
       this%nbc = max(1, min(nbc, n))
-      allocate (this%fbx(nx + 1, ny, nz, this%nbc), this%fby(nx, ny + 1, nz, this%nbc), source=0.0_wp)
+      ! The packed tracers `trb(nx,ny,nz,ntb)` and the per-launch face fluxes
+      ! `fbx(nx+1,ny,nz,nbc)` / `fby(nx,ny+1,nz,nbc)` are drain call scratch (field pool).
+      call field_pool_reserve(drain_fp_real(nx, ny, nz, this%ntb, this%nbc), 0_int64)
    end subroutine continuity_batch_setup
 
    pure subroutine drain_flux_x_h3_batch(nx, ny, nz, nb, areaT, uhh, hprev, trb, wet_T, F)
@@ -6104,18 +6169,8 @@ contains
                + arr_bytes(this%vhtr) &
                + arr_bytes(this%hprev_work) &
                + arr_bytes(this%h_win_start) &
-               + arr_bytes(this%uhr_x) &
-               + arr_bytes(this%uhr_y) &
-               + arr_bytes(this%uhh_x) &
-               + arr_bytes(this%uhh_y) &
-               + arr_bytes(this%tr_flux_x) &
-               + arr_bytes(this%tr_flux_y) &
-               + arr_bytes(this%tr_work) &
-               + arr_bytes(this%pal) &
-               + arr_bytes(this%par) &
-               + arr_bytes(this%pa6)
-      nbytes = nbytes + arr_bytes(this%trb) + arr_bytes(this%fbx) + arr_bytes(this%fby) &
                + arr_bytes(this%tb_it) + arr_bytes(this%tb_bud)
+      ! The drain's call scratch lives in the shared field pool, counted on its own report line.
    end function continuity_bytes
 
 #include "rdb_tracer_conc.inc"

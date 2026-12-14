@@ -59,6 +59,7 @@ module rdb_ocean_horizontal_viscosity
                              scratch_3d_buffer_exit_data_impl
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 
@@ -204,18 +205,13 @@ module rdb_ocean_horizontal_viscosity
       type(scratch_3d_buffer_t) :: dv_visc
          !! Per-step viscous tendency at north faces, shape
          !! (nx, ny+1, nz).
-      type(scratch_3d_buffer_t) :: lap_u
-         !! First-pass Laplacian buffer used by the biharmonic path —
-         !! holds `∇²u_face` so the second Laplacian pass (`∇²(∇²u)`)
-         !! can read it.  Same shape as `du_visc`.  Allocated
-         !! unconditionally; sits inert when `nu_4 = 0`.
-      type(scratch_3d_buffer_t) :: lap_v
-         !! v-face counterpart of `lap_u`.
 
       ! ---- MOM6 stress-divergence scratch (stress_tensor path only) ----
-      type(scratch_3d_buffer_t) :: str_xx
-         !! Thickness-weighted tension stress `A_T·(du/dx−dv/dy)·h_T`
-         !! at T-cell centres, shape `(nx, ny, nz)`.
+      ! (`lap_u`, `lap_v`, `str_xx`, `ah_q` are field-pool call scratch: see
+      ! `ocean_horizontal_viscosity_compute_tendencies_on`.  So are the four below, which are
+      ! allocated only with `keep_coefs`.)
+      logical :: keep_coefs = .false.
+         !! `str_xy`, `ah_t`, `ah4_t`, `ah4_q` live in the slot (set by `init`; tests).
       type(scratch_3d_buffer_t) :: str_xy
          !! Thickness-weighted shear stress
          !! `A_q·(dv/dx+du/dy)·h_q·slip` at Bu corners, shape
@@ -223,9 +219,6 @@ module rdb_ocean_horizontal_viscosity
       type(scratch_3d_buffer_t) :: ah_t
          !! Harmonic viscosity averaged onto T-cell centres (m²/s),
          !! shape `(nx, ny, nz)`.  CFL-clamped per cell.
-      type(scratch_3d_buffer_t) :: ah_q
-         !! Harmonic viscosity averaged onto Bu corners (m²/s),
-         !! shape `(nx+1, ny+1, nz)`.  CFL-clamped per corner.
 
       ! ---- MEKE frictional-source coupling (capability [5] seam) ----
       logical :: compute_ke_diss = .false.
@@ -250,7 +243,7 @@ module rdb_ocean_horizontal_viscosity
 
 contains
 
-   subroutine ocean_hvisc_init(this, grid, nz_ml)
+   subroutine ocean_hvisc_init(this, grid, nz_ml, keep_coefs)
       !! Allocate the two tendency scratch buffers.  Same
       !! optional-`nz_ml` pattern as the other ocean kernels — default
       !! 1 keeps the barotropic-only constructor valid; pass `nz_ml`
@@ -258,6 +251,9 @@ contains
       class(ocean_horizontal_viscosity_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
+      logical, intent(in), optional :: keep_coefs
+         !! Keep `str_xy`, `ah_t`, `ah4_t`, `ah4_q` in the slot (readable after a compute; unit
+         !! tests) instead of the shared field pool.  Default `.false.`.
       integer :: nx, ny, nz
 
       nx = grid%nx_total
@@ -267,15 +263,23 @@ contains
 
       call this%du_visc%init(nx + 1, ny, nz, "ocean_hvisc_du_visc")
       call this%dv_visc%init(nx, ny + 1, nz, "ocean_hvisc_dv_visc")
-      call this%lap_u%init(nx + 1, ny, nz, "ocean_hvisc_lap_u")
-      call this%lap_v%init(nx, ny + 1, nz, "ocean_hvisc_lap_v")
-      call this%str_xx%init(nx, ny, nz, "ocean_hvisc_str_xx")
-      call this%str_xy%init(nx + 1, ny + 1, nz, "ocean_hvisc_str_xy")
-      call this%ah_t%init(nx, ny, nz, "ocean_hvisc_ah_t")
-      call this%ah_q%init(nx + 1, ny + 1, nz, "ocean_hvisc_ah_q")
-      call this%ah4_t%init(nx, ny, nz, "ocean_hvisc_ah4_t")
-      call this%ah4_q%init(nx + 1, ny + 1, nz, "ocean_hvisc_ah4_q")
       allocate (this%ke_diss(nx, ny), source=0.0_wp)
+      ! The stress/Laplacian scratch and the viscosity coefficients are call scratch in the
+      ! shared field pool; `keep_coefs` (tests that read the coefficients back) keeps
+      ! `str_xy`, `ah_t`, `ah4_t`, `ah4_q` in the slot instead.
+      this%keep_coefs = .false.
+      if (present(keep_coefs)) this%keep_coefs = keep_coefs
+      if (this%keep_coefs) then
+         call this%str_xy%init(nx + 1, ny + 1, nz, "ocean_hvisc_str_xy")
+         call this%ah_t%init(nx, ny, nz, "ocean_hvisc_ah_t")
+         call this%ah4_t%init(nx, ny, nz, "ocean_hvisc_ah4_t")
+         call this%ah4_q%init(nx + 1, ny + 1, nz, "ocean_hvisc_ah4_q")
+      end if
+      block
+         integer(int64) :: o(8), ntot
+         call hvisc_fp_offsets(nx, ny, nz, .not. this%keep_coefs, o, ntot)
+         call field_pool_reserve(ntot, 0_int64)
+      end block
       this%is_init = .true.
    end subroutine ocean_hvisc_init
 
@@ -284,12 +288,8 @@ contains
       this%is_init = .false.
       call this%du_visc%destroy()
       call this%dv_visc%destroy()
-      call this%lap_u%destroy()
-      call this%lap_v%destroy()
-      call this%str_xx%destroy()
       call this%str_xy%destroy()
       call this%ah_t%destroy()
-      call this%ah_q%destroy()
       call this%ah4_t%destroy()
       call this%ah4_q%destroy()
       this%biharm_stress = .false.
@@ -645,12 +645,8 @@ contains
       type(ocean_horizontal_viscosity_t), intent(inout) :: this
       call scratch_3d_buffer_enter_data_impl(this%du_visc)
       call scratch_3d_buffer_enter_data_impl(this%dv_visc)
-      call scratch_3d_buffer_enter_data_impl(this%lap_u)
-      call scratch_3d_buffer_enter_data_impl(this%lap_v)
-      call scratch_3d_buffer_enter_data_impl(this%str_xx)
       call scratch_3d_buffer_enter_data_impl(this%str_xy)
       call scratch_3d_buffer_enter_data_impl(this%ah_t)
-      call scratch_3d_buffer_enter_data_impl(this%ah_q)
       call scratch_3d_buffer_enter_data_impl(this%ah4_t)
       call scratch_3d_buffer_enter_data_impl(this%ah4_q)
       !$acc enter data copyin(this%ke_diss)
@@ -675,12 +671,8 @@ contains
       type(ocean_horizontal_viscosity_t), intent(inout) :: this
       call scratch_3d_buffer_exit_data_impl(this%du_visc)
       call scratch_3d_buffer_exit_data_impl(this%dv_visc)
-      call scratch_3d_buffer_exit_data_impl(this%lap_u)
-      call scratch_3d_buffer_exit_data_impl(this%lap_v)
-      call scratch_3d_buffer_exit_data_impl(this%str_xx)
       call scratch_3d_buffer_exit_data_impl(this%str_xy)
       call scratch_3d_buffer_exit_data_impl(this%ah_t)
-      call scratch_3d_buffer_exit_data_impl(this%ah_q)
       call scratch_3d_buffer_exit_data_impl(this%ah4_t)
       call scratch_3d_buffer_exit_data_impl(this%ah4_q)
       if (allocated(this%bh_bg_t)) then
@@ -718,6 +710,70 @@ contains
    end subroutine ocean_horizontal_viscosity_compute_tendencies
 
    subroutine ocean_horizontal_viscosity_compute_tendencies_on(grid, metrics, this, ms, u, v, h, lateral_mix, dt)
+      !! Lateral-viscosity tendencies `du_visc`/`dv_visc` (the contract is on
+      !! `hvisc_tendencies_body`).  This is the holder of the call scratch: the Laplacian
+      !! `lap_u (nx+1,ny,nz)` / `lap_v (nx,ny+1,nz)`, the tension stress `str_xx (nx,ny,nz)`
+      !! and the corner viscosity `ah_q (nx+1,ny+1,nz)` live in the shared field pool
+      !! (`rdb_field_pool`) for this call only, and so do the shear stress `str_xy` and the
+      !! coefficients `ah_t`, `ah4_t`, `ah4_q` unless the slot was built with `keep_coefs`.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_horizontal_viscosity_t), intent(inout) :: this
+      type(multilayer_state_t), intent(in) :: ms
+      ! assumed-shape-ok: forwarded straight to explicit-shape impl dummies,
+      ! never indexed here (outer-shim source-selection layer, SPEC S3).
+      real(wp), intent(in) :: u(:, :, :), v(:, :, :), h(:, :, :)
+      type(ocean_lateral_mix_t), intent(in), optional :: lateral_mix
+      real(wp), intent(in), optional :: dt
+      integer :: nx, ny, nz
+      integer(int64) :: o(8), ntot
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      call hvisc_fp_offsets(nx, ny, nz, .not. this%keep_coefs, o, ntot)
+      call field_pool_acquire(ntot, 0_int64, "hvisc")
+      if (this%keep_coefs) then
+         call hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
+                                    fld_pool(o(1)), fld_pool(o(2)), fld_pool(o(3)), fld_pool(o(4)), &
+                                    this%str_xy%data, this%ah_t%data, this%ah4_t%data, &
+                                    this%ah4_q%data, lateral_mix, dt)
+      else
+         call hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
+                                    fld_pool(o(1)), fld_pool(o(2)), fld_pool(o(3)), fld_pool(o(4)), &
+                                    fld_pool(o(5)), fld_pool(o(6)), fld_pool(o(7)), fld_pool(o(8)), &
+                                    lateral_mix, dt)
+      end if
+      call field_pool_release("hvisc")
+   end subroutine ocean_horizontal_viscosity_compute_tendencies_on
+
+   pure subroutine hvisc_fp_offsets(nx, ny, nz, coefs, o, ntot)
+      !! Field-pool layout of the viscosity's call scratch: `lap_u`, `lap_v`, `str_xx`, `ah_q`,
+      !! then with `coefs` also `str_xy`, `ah_t`, `ah4_t`, `ah4_q` (else `o(5:8)` are unused).
+      integer, intent(in) :: nx, ny, nz
+      logical, intent(in) :: coefs
+      integer(int64), intent(out) :: o(8), ntot
+      integer(int64) :: nc, nq
+      nc = int(nx, int64)*ny*nz
+      nq = int(nx + 1, int64)*(ny + 1)*nz
+      o(1) = 1
+      o(2) = o(1) + int(nx + 1, int64)*ny*nz
+      o(3) = o(2) + int(nx, int64)*(ny + 1)*nz
+      o(4) = o(3) + nc
+      o(5) = o(4) + nq
+      ntot = o(5) - 1
+      if (coefs) then
+         o(6) = o(5) + nq
+         o(7) = o(6) + nc
+         o(8) = o(7) + nc
+         ntot = o(8) + nq - 1
+      else
+         o(6:8) = o(5)
+      end if
+   end subroutine hvisc_fp_offsets
+
+   subroutine hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
+                                    lap_u, lap_v, str_xx, ah_q, str_xy, ah_t, ah4_t, ah4_q, &
+                                    lateral_mix, dt)
       !! Fill `du_visc` and `dv_visc` with `nu_h * Laplacian` of the
       !! face velocities, per layer.  Closed-wall faces (i=1, i=nx+1
       !! for u; j=1, j=ny+1 for v) get zero tendency.  Interior y-
@@ -769,13 +825,19 @@ contains
          !! (a huge, effectively-inactive bound); the caller is
          !! responsible for CFL in that case.
 
-      integer :: nx, ny, nz
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(inout) :: lap_u(nx + 1, ny, nz), lap_v(nx, ny + 1, nz)
+         !! Field-pool call scratch (the holder's): the Laplacian of `u`/`v` at the faces.
+      real(wp), intent(inout) :: str_xx(nx, ny, nz), ah_q(nx + 1, ny + 1, nz)
+         !! Field-pool call scratch: the tension stress and the corner harmonic viscosity.
+      real(wp), intent(inout) :: str_xy(nx + 1, ny + 1, nz), ah_t(nx, ny, nz)
+         !! The shear stress and the centre harmonic viscosity (field pool, or the slot's own
+         !! buffers under `keep_coefs`).
+      real(wp), intent(inout) :: ah4_t(nx, ny, nz), ah4_q(nx + 1, ny + 1, nz)
+         !! The biharmonic viscosity at centres and corners (as `str_xy`).
       real(wp) :: nu_h, nu_4, dt_local, slip_ns
       logical :: use_face_visc
 
-      nx = grid%nx_total
-      ny = grid%ny_total
-      nz = ms%nz_ml
       nu_h = this%nu_h
       nu_4 = this%nu_4
       ! Coastal slip selector for the velocity-Laplacian corner fluxes
@@ -826,15 +888,15 @@ contains
          if (use_face_visc) then
             call hvisc_avg_A_face( &
                lateral_mix%ah_face_x, lateral_mix%ah_face_y, &
-               this%ah_t%data, this%ah_q%data, nx, ny, nz)
+               ah_t, ah_q, nx, ny, nz)
          else
-            call hvisc_fill_A_scalar(this%ah_t%data, this%ah_q%data, nu_h, nx, ny, nz)
+            call hvisc_fill_A_scalar(ah_t, ah_q, nu_h, nx, ny, nz)
          end if
 
          ! Step A1: static point floors AT T and AT the corners
          ! (`kh_bg_at_points`), max-combined into the seed.  Off ⇒ skipped.
          if (this%kh_bg_at_points) then
-            call hvisc_max_static_points(this%ah_t%data, this%ah_q%data, &
+            call hvisc_max_static_points(ah_t, ah_q, &
                                          this%kh_bg_t, this%kh_bg_q, nx, ny, nz)
          end if
 
@@ -846,12 +908,12 @@ contains
          ! kh_aniso ≤ 0 ⇒ bit-identical isotropic path.
          if (this%kh_aniso > 0.0_wp) then
             call hvisc_add_aniso_coef( &
-               this%ah_t%data, this%ah_q%data, &
+               ah_t, ah_q, &
                this%kh_aniso, this%aniso_n1n2, nx, ny, nz)
          end if
 
          call hvisc_clamp_A( &
-            this%ah_t%data, this%ah_q%data, this%bound_coef, dt_local, &
+            ah_t, ah_q, this%bound_coef, dt_local, &
             metrics%idxT, metrics%idyT, metrics%idxCu, metrics%idyCu, &
             metrics%idxCv, metrics%idyCv, metrics%iareaCu, metrics%iareaCv, &
             h, metrics%wet_T, this%bound_thin_layer, &
@@ -864,8 +926,8 @@ contains
          ! (n1n2 = 0).
          call hvisc_compute_stress( &
             u, v, h, &
-            this%str_xx%data, this%str_xy%data, &
-            this%ah_t%data, this%ah_q%data, &
+            str_xx, str_xy, &
+            ah_t, ah_q, &
             this%du_visc%data, this%dv_visc%data, &
             merge(1.0_wp, 0.0_wp, this%no_slip), &
             this%kh_aniso, this%aniso_n1n2, this%aniso_n1n1_m_n2n2, &
@@ -882,26 +944,26 @@ contains
          ! are lent as strain scratch (their Laplacian values are consumed).
          if (this%biharm_stress) then
             call hvisc_bh_strains( &
-               u, v, this%str_xx%data, this%str_xy%data, &
+               u, v, str_xx, str_xy, &
                metrics%idxCu, metrics%idyCu, metrics%idxCv, metrics%idyCv, &
                metrics%dy_dxT, metrics%dx_dyT, metrics%dy_dxBu, metrics%dx_dyBu, &
                metrics%wet_u, metrics%wet_v, metrics%wet_q, nx, ny, nz)
             call hvisc_bh_ah( &
-               this%str_xx%data, this%str_xy%data, this%ah_t%data, this%ah_q%data, &
-               this%ah4_t%data, this%ah4_q%data, h, metrics%wet_T, this%bound_thin_layer, &
+               str_xx, str_xy, ah_t, ah_q, &
+               ah4_t, ah4_q, h, metrics%wet_T, this%bound_thin_layer, &
                this%bound_coef, dt_local, &
                this%bh_bg_t, this%bh_sm_t, this%bh_cr_t, this%bh_mx_t, &
                this%bh_bg_q, this%bh_sm_q, this%bh_cr_q, this%bh_mx_q, &
                metrics%idxT, metrics%idyT, metrics%idxCu, metrics%idyCu, &
                metrics%idxCv, metrics%idyCv, metrics%iareaCu, metrics%iareaCv, nx, ny, nz)
             call hvisc_bh_laplacian( &
-               this%str_xx%data, this%str_xy%data, this%lap_u%data, this%lap_v%data, &
+               str_xx, str_xy, lap_u, lap_v, &
                metrics%idxCu, metrics%idyCu, metrics%idxCv, metrics%idyCv, &
                metrics%dx2h, metrics%dy2h, metrics%dx2q, metrics%dy2q, &
                metrics%iareaCu, metrics%iareaCv, metrics%wet_u, metrics%wet_v, nx, ny, nz)
             call hvisc_bh_divergence( &
-               this%lap_u%data, this%lap_v%data, h, this%str_xx%data, this%str_xy%data, &
-               this%ah4_t%data, this%ah4_q%data, this%du_visc%data, this%dv_visc%data, &
+               lap_u, lap_v, h, str_xx, str_xy, &
+               ah4_t, ah4_q, this%du_visc%data, this%dv_visc%data, &
                metrics%idxCu, metrics%idyCu, metrics%idxCv, metrics%idyCv, &
                metrics%dx2h, metrics%dy2h, metrics%dx2q, metrics%dy2q, &
                metrics%dy_dxT, metrics%dx_dyT, metrics%dy_dxBu, metrics%dx_dyBu, &
@@ -997,7 +1059,7 @@ contains
             if (metrics%use_closed_faces) then
                call hvisc_compute_biharmonic_face_impl( &
                   u, v, &
-                  this%lap_u%data, this%lap_v%data, &
+                  lap_u, lap_v, &
                   this%du_visc%data, this%dv_visc%data, &
                   lateral_mix%nu4_face_x, lateral_mix%nu4_face_y, &
                   this%bound_coef, dt_local, &
@@ -1008,7 +1070,7 @@ contains
             else
                call hvisc_compute_biharmonic_face_impl( &
                   u, v, &
-                  this%lap_u%data, this%lap_v%data, &
+                  lap_u, lap_v, &
                   this%du_visc%data, this%dv_visc%data, &
                   lateral_mix%nu4_face_x, lateral_mix%nu4_face_y, &
                   this%bound_coef, dt_local, &
@@ -1024,7 +1086,7 @@ contains
          if (metrics%use_closed_faces) then
             call hvisc_compute_biharmonic_impl( &
                u, v, &
-               this%lap_u%data, this%lap_v%data, &
+               lap_u, lap_v, &
                this%du_visc%data, this%dv_visc%data, &
                nu_4, this%bound_coef, dt_local, &
                metrics%idxCu, metrics%idyCu, metrics%idxCv, metrics%idyCv, metrics%wet_q, &
@@ -1034,7 +1096,7 @@ contains
          else
             call hvisc_compute_biharmonic_impl( &
                u, v, &
-               this%lap_u%data, this%lap_v%data, &
+               lap_u, lap_v, &
                this%du_visc%data, this%dv_visc%data, &
                nu_4, this%bound_coef, dt_local, &
                metrics%idxCu, metrics%idyCu, metrics%idxCv, metrics%idyCv, metrics%wet_q, &
@@ -1043,7 +1105,7 @@ contains
                nx, ny, nz)
          end if
       end if
-   end subroutine ocean_horizontal_viscosity_compute_tendencies_on
+   end subroutine hvisc_tendencies_body
 
    pure subroutine hvisc_compute_face_impl(u_face, v_face, ah_face_x, ah_face_y, &
                                            du_visc, dv_visc, &
@@ -2609,12 +2671,8 @@ contains
       integer(int64) :: nbytes
       nbytes = this%du_visc%bytes() &
                + this%dv_visc%bytes() &
-               + this%lap_u%bytes() &
-               + this%lap_v%bytes() &
-               + this%str_xx%bytes() &
                + this%str_xy%bytes() &
                + this%ah_t%bytes() &
-               + this%ah_q%bytes() &
                + this%ah4_t%bytes() &
                + this%ah4_q%bytes() &
                + arr_bytes(this%bh_bg_t) + arr_bytes(this%bh_bg_q) &
