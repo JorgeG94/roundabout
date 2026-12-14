@@ -3863,10 +3863,13 @@ contains
       ! assembled after step N-1: ONE snapshot of the fluxes, held over the whole
       ! interval (at dt_therm_ratio > 1 it is not an interval mean; Reichl &
       ! Hallberg 2018 use the coupling-interval mean).
+      call profiler_start("ocean_thermo_coeffs")
       if (vmix%use_closure) then
          call vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, dyn%enable_thermodynamics, &
                                       sf, epbl, kshear, vmix_tidal, metrics)
       end if
+      call profiler_stop("ocean_thermo_coeffs")
+      call profiler_start("ocean_thermo_sources")
       if (dyn%bt_work%wetdry_enable) then
          call ocean_surface_flux_apply_tracers(grid, sf, ms, therm_dt, active=.true., &
                                                wet_dyn=dyn%bt_work%wd_wet_dyn)
@@ -3882,6 +3885,8 @@ contains
       call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, .true.)
       call ocean_geothermal_apply_tracers(grid, geo, ms, therm_dt, active=.true.)
       call ocean_ideal_age_apply(grid, ms, therm_dt, active=.true.)
+      call profiler_stop("ocean_thermo_sources")
+      call profiler_start("ocean_thermo_vdiff")
       if (vmix%use_closure) then
          call vdiff_apply_tracers(grid, vd, ms, therm_dt, kt_source=vmix%kt, ks_source=vmix%ks)
          if (vmix%use_kpp) then
@@ -3890,6 +3895,7 @@ contains
       else
          call vdiff_apply_tracers(grid, vd, ms, therm_dt)
       end if
+      call profiler_stop("ocean_thermo_vdiff")
    end subroutine apply_deferred_thermo
 
    subroutine run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
