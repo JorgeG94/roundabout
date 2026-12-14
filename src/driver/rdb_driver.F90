@@ -255,13 +255,15 @@ contains
       !! gather is exact). COLLECTIVE over the compute ranks; runs once, after the time loop.
       !! Silent on one rank.
       type(mpi_info_t), intent(in) :: mpi_info
-      character(len=*), parameter :: REGIONS(10) = [character(len=32) :: &
+      character(len=*), parameter :: REGIONS(14) = [character(len=32) :: &
                                                      "time_loop", "ocean_deferred_thermo", &
                                                      "ice_cice", "ocean_vmix_compute", &
+                                                     "ks_column_kernel", "ks_lb_prepare", &
+                                                     "ks_lb_finish", "ks_lb_plan", &
                                                      "ocean_barotropic_solver", "ocean_comms_bt", &
                                                      "ocean_comms_ml", "ocean_continuity", &
                                                      "ocean_gm", "ocean_redi"]
-      integer :: nranks, me, r, k, rmax, kworst
+      integer :: nranks, me, r, k, rmax, kworst, rr
       real(wp), allocatable :: loc(:), glob(:, :)
       real(wp) :: tmin, tmax, tmean, worst
       character(len=160) :: line
@@ -298,6 +300,16 @@ contains
          write (line, '(8(i6,":",f8.2))') (k - 1, glob(k, kworst), k = r, min(r + 7, nranks))
          call logger%info(trim(line))
       end do
+      ! The kappa-shear kernel itself (local columns + any imported records), per rank: the
+      ! load-balancing balance, without the waits the enclosing regions absorb.
+      k = findloc(REGIONS, "ks_column_kernel", dim=1)
+      if (k > 0 .and. k /= kworst .and. maxval(glob(:, k)) > 0.0_wp) then
+         call logger%info("Per-rank ks_column_kernel (s), rank: time")
+         do r = 1, nranks, 8
+            write (line, '(8(i6,":",f8.2))') (kworst - kworst + rr - 1, glob(rr, k), rr = r, min(r + 7, nranks))
+            call logger%info(trim(line))
+         end do
+      end if
    contains
       pure function to_str(i) result(s)
          integer, intent(in) :: i
