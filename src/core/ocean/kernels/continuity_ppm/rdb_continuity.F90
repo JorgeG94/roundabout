@@ -438,6 +438,9 @@ module rdb_continuity
       real(wp), allocatable :: tr_flux_x(:, :, :)
       integer :: ntb = 0
          !! Tracers packed for the batched ppm_h3 drain (0 = per-tracer path).
+      integer :: nbc = 8
+         !! Packed slots per flux/update launch (`[ocean.vmix] drain_tracer_batch`); `fbx`/`fby`
+         !! hold this many, so the per-pass flux memory does not grow with the tracer count.
       integer, allocatable :: tb_it(:), tb_bud(:)
          !! Packed slot -> tracer index, and its budget (0 none, 1 heat, 2 salt).
       real(wp), allocatable :: trb(:, :, :, :), fbx(:, :, :, :), fby(:, :, :, :)
@@ -4254,7 +4257,7 @@ contains
 
       integer :: nx, ny, nz, nx_phys, ny_phys, nghost
       real(wp) :: post_w
-      integer :: max_iter, ipass, it, t
+      integer :: max_iter, ipass, it, t, t0, nbk
       integer(int64) :: ncarry
       integer :: i, j, k
       real(wp) :: cfl_max, cfl_loc, denom, fmax
@@ -4425,11 +4428,16 @@ contains
          call drain_wrap_face_x(this%uhh_x, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, skip_halo=.true.)
          if (this%ntb > 0) then
-            call drain_flux_x_h3_batch(nx, ny, nz, this%ntb, metrics%areaT, this%uhh_x, this%hprev_work, &
-                                       this%trb, metrics%wet_T, this%fbx)
-            call drain_update_x_batch(nx, ny, nz, this%ntb, metrics%iareaT, this%fbx, this%uhh_x, &
-                                      this%hprev_work, post_w, this%tb_bud, this%trb, &
-                                      ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+            ! In chunks of `nbc` packed slots (element offsets: sequence association, no copies);
+            ! chunk k+1's flux reuses `fbx` after chunk k's update on the same async queue.
+            do t0 = 1, this%ntb, this%nbc
+               nbk = min(this%nbc, this%ntb - t0 + 1)
+               call drain_flux_x_h3_batch(nx, ny, nz, nbk, metrics%areaT, this%uhh_x, this%hprev_work, &
+                                          this%trb(1, 1, 1, t0), metrics%wet_T, this%fbx)
+               call drain_update_x_batch(nx, ny, nz, nbk, metrics%iareaT, this%fbx, this%uhh_x, &
+                                         this%hprev_work, post_w, this%tb_bud(t0), this%trb(1, 1, 1, t0), &
+                                         ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+            end do
          end if
          do it = 1, size(ms%tracers)
             if (this%ntb > 0) exit
@@ -4519,11 +4527,16 @@ contains
          call drain_wrap_face_y(this%uhh_y, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, skip_halo=.true.)
          if (this%ntb > 0) then
-            call drain_flux_y_h3_batch(nx, ny, nz, this%ntb, metrics%areaT, this%uhh_y, this%hprev_work, &
-                                       this%trb, metrics%wet_T, this%fby)
-            call drain_update_y_batch(nx, ny, nz, this%ntb, metrics%iareaT, this%fby, this%uhh_y, &
-                                      this%hprev_work, post_w, this%tb_bud, this%trb, &
-                                      ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+            ! In chunks of `nbc` packed slots (element offsets: sequence association, no copies);
+            ! chunk k+1's flux reuses `fby` after chunk k's update on the same async queue.
+            do t0 = 1, this%ntb, this%nbc
+               nbk = min(this%nbc, this%ntb - t0 + 1)
+               call drain_flux_y_h3_batch(nx, ny, nz, nbk, metrics%areaT, this%uhh_y, this%hprev_work, &
+                                          this%trb(1, 1, 1, t0), metrics%wet_T, this%fby)
+               call drain_update_y_batch(nx, ny, nz, nbk, metrics%iareaT, this%fby, this%uhh_y, &
+                                         this%hprev_work, post_w, this%tb_bud(t0), this%trb(1, 1, 1, t0), &
+                                         ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+            end do
          end if
          do it = 1, size(ms%tracers)
             if (this%ntb > 0) exit
@@ -4639,13 +4652,15 @@ contains
    ! Drain seam helpers (single-rank periodic + north-fold wraps).
    ! ====================================================================
 
-   subroutine continuity_batch_setup(this, ms)
+   subroutine continuity_batch_setup(this, ms, nbc)
       !! Windowed drain, ppm_h3: pack every horizontally advected tracer into one 4-D work array
       !! for the passes, so each sweep reads the per-pass transport once for all of them.  Called
       !! at configure time (once `tracer_h3` is known, before the device mapping); the buffers are
       !! components, mapped by `enter_data`, counted in `bytes`.
       class(continuity_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
+      integer, intent(in) :: nbc
+         !! Slots per flux/update launch (the face-flux buffers' depth).
       integer :: it, n, nx, ny, nz
       this%ntb = 0
       if (.not. (this%windowed_advection .and. this%tracer_h3)) return
@@ -4676,7 +4691,8 @@ contains
       end do
       this%ntb = n
       allocate (this%trb(nx, ny, nz, n), source=0.0_wp)
-      allocate (this%fbx(nx + 1, ny, nz, n), this%fby(nx, ny + 1, nz, n), source=0.0_wp)
+      this%nbc = max(1, min(nbc, n))
+      allocate (this%fbx(nx + 1, ny, nz, this%nbc), this%fby(nx, ny + 1, nz, this%nbc), source=0.0_wp)
    end subroutine continuity_batch_setup
 
    pure subroutine drain_flux_x_h3_batch(nx, ny, nz, nb, areaT, uhh, hprev, trb, wet_T, F)

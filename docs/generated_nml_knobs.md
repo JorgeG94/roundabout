@@ -242,7 +242,7 @@ Redi continuous neutral (along-isopycnal) tracer diffusion.
 | `enable` | `false` |  | Master switch (default off ⇒ no-op; augments hdiff_tracer) |
 | `continuous` | `true` |  | Continuous variant (discontinuous deferred R4; false rejected) |
 | `khtr` | `0.0` | m^2/s | Redi neutral diffusivity KhTr (production 1e2-1e3) |
-| `tracer_batch` | `1` |  | Tracers per launch in the fast neutral-diffusion path (memory grows with it; bitwise for any value) |
+| `tracer_batch` | `4` |  | Tracers per launch in the fast neutral-diffusion path (memory grows with it; bitwise for any value) |
 | `check_diffusive_cfl` | `false` |  | Subcycle Redi so the explicit-diffusion CFL stays <= 1 per pass (default off) |
 | `max_diffusive_cfl` | `-1.0` | nondim | Redi: cap face coefficients at this cell CFL (<=0 off; OM3 2.0) |
 
@@ -1056,6 +1056,7 @@ Vertical-mixing module switches + knobs.
 | `dt_therm_ratio` | `1` |  | Thermo step runs at ratio*dt_dyn (MOM6 DT_THERM) |
 | `diabatic_first` | `true` |  | Thermo step + ALE remap lead (T) or close (F, OM3) each dt_therm interval (MOM6 DIABATIC_FIRST) |
 | `dt_tracer_advect_ratio` | `1` |  | Horizontal tracer advect runs at ratio*dt_dyn (MOM6 DT_TRACER_ADVECT) |
+| `drain_tracer_batch` | `8` |  | Batched ppm_h3 window drain: tracers per flux/update launch (memory grows with it; bitwise for any value) |
 | `tracer_advection_scheme` | `"ppm"` |  | Horizontal tracer-advection scheme (ocean, every-step and windowed drain): ppm, ppm_h3 |
 | `tracer_recon` | `"ppm"` |  | Windowed tracer-advect drain face reconstruction (ocean): ppm, weno5, weno7, weno9 |
 | `kv_max` | `1.7976931348623157e+308` | m^2/s | Assembly ceiling on kv; huge=off (MOM6 Kd_max momentum) |
