@@ -214,45 +214,84 @@ contains
                                  column_pool_reserved_bytes())
       ! Per-slot breakdown (>= 1 % of the counted state), largest first: where the footprint lives.
       block
-         character(len=24) :: nm(36)
-         integer(int64) :: by(36)
-         integer :: k, m, order(36)
-         nm(1) = "metrics"; by(1) = engine%state%metrics%bytes()
-         nm(2) = "dyn"; by(2) = engine%state%dyn%bytes()
-         nm(3) = "continuity"; by(3) = engine%state%continuity%bytes()
-         nm(4) = "coriolis_adv"; by(4) = engine%state%coriolis_adv%bytes()
-         nm(5) = "pressure_force"; by(5) = engine%state%pressure_force%bytes()
-         nm(6) = "vmix"; by(6) = engine%state%vmix%bytes()
-         nm(7) = "wavespeed"; by(7) = engine%state%wavespeed%bytes()
-         nm(8) = "lateral_mix"; by(8) = engine%state%lateral_mix%bytes()
-         nm(9) = "hvisc"; by(9) = engine%state%hvisc%bytes()
-         nm(10) = "bdrag"; by(10) = engine%state%bdrag%bytes()
-         nm(11) = "tdrag"; by(11) = engine%state%tdrag%bytes()
-         nm(12) = "surface_stress"; by(12) = engine%state%surface_stress%bytes()
-         nm(13) = "surface_flux"; by(13) = engine%state%surface_flux%bytes()
-         nm(14) = "cavity_flux"; by(14) = engine%state%cavity_flux%bytes()
-         nm(15) = "vert_advect"; by(15) = engine%state%vert_advect%bytes()
-         nm(16) = "hdiff_tracer"; by(16) = engine%state%hdiff_tracer%bytes()
-         nm(17) = "vdiff"; by(17) = engine%state%vdiff%bytes()
-         nm(18) = "vcoord"; by(18) = engine%state%vcoord%bytes()
-         nm(19) = "diag"; by(19) = engine%state%diag%bytes()
-         nm(20) = "epbl"; by(20) = engine%state%epbl%bytes()
-         nm(21) = "kshear"; by(21) = engine%state%kshear%bytes()
-         nm(22) = "vmix_tidal"; by(22) = engine%state%vmix_tidal%bytes()
-         nm(23) = "slopes"; by(23) = engine%state%slopes%bytes()
-         nm(24) = "mle"; by(24) = engine%state%mle%bytes()
-         nm(25) = "gm"; by(25) = engine%state%gm%bytes()
-         nm(26) = "redi"; by(26) = engine%state%redi%bytes()
-         nm(27) = "varmix"; by(27) = engine%state%varmix%bytes()
-         nm(28) = "meke"; by(28) = engine%state%meke%bytes()
-         nm(29) = "ice"; by(29) = engine%state%ice%bytes()
-         nm(30) = "icec"; by(30) = engine%state%icec%bytes()
-         nm(31) = "ice_cgrid"; by(31) = engine%state%ice_cgrid%bytes()
-         nm(32) = "tides"; by(32) = engine%state%tides%bytes()
-         nm(33) = "p_surf"; by(33) = engine%state%p_surf%bytes()
-         nm(34) = "obc"; by(34) = engine%state%obc%bytes()
-         nm(35) = "bc"; by(35) = engine%state%bc%bytes()
-         nm(36) = "sponge"; by(36) = engine%state%sponge%bytes()
+         integer, parameter :: N_SLOTS = 36
+            !! Number of state slots in the per-slot memory breakdown below.
+         character(len=24) :: nm(N_SLOTS)
+         integer(int64) :: by(N_SLOTS)
+         integer :: order(N_SLOTS)
+         integer :: k, m
+         nm(1) = "metrics"
+         by(1) = engine%state%metrics%bytes()
+         nm(2) = "dyn"
+         by(2) = engine%state%dyn%bytes()
+         nm(3) = "continuity"
+         by(3) = engine%state%continuity%bytes()
+         nm(4) = "coriolis_adv"
+         by(4) = engine%state%coriolis_adv%bytes()
+         nm(5) = "pressure_force"
+         by(5) = engine%state%pressure_force%bytes()
+         nm(6) = "vmix"
+         by(6) = engine%state%vmix%bytes()
+         nm(7) = "wavespeed"
+         by(7) = engine%state%wavespeed%bytes()
+         nm(8) = "lateral_mix"
+         by(8) = engine%state%lateral_mix%bytes()
+         nm(9) = "hvisc"
+         by(9) = engine%state%hvisc%bytes()
+         nm(10) = "bdrag"
+         by(10) = engine%state%bdrag%bytes()
+         nm(11) = "tdrag"
+         by(11) = engine%state%tdrag%bytes()
+         nm(12) = "surface_stress"
+         by(12) = engine%state%surface_stress%bytes()
+         nm(13) = "surface_flux"
+         by(13) = engine%state%surface_flux%bytes()
+         nm(14) = "cavity_flux"
+         by(14) = engine%state%cavity_flux%bytes()
+         nm(15) = "vert_advect"
+         by(15) = engine%state%vert_advect%bytes()
+         nm(16) = "hdiff_tracer"
+         by(16) = engine%state%hdiff_tracer%bytes()
+         nm(17) = "vdiff"
+         by(17) = engine%state%vdiff%bytes()
+         nm(18) = "vcoord"
+         by(18) = engine%state%vcoord%bytes()
+         nm(19) = "diag"
+         by(19) = engine%state%diag%bytes()
+         nm(20) = "epbl"
+         by(20) = engine%state%epbl%bytes()
+         nm(21) = "kshear"
+         by(21) = engine%state%kshear%bytes()
+         nm(22) = "vmix_tidal"
+         by(22) = engine%state%vmix_tidal%bytes()
+         nm(23) = "slopes"
+         by(23) = engine%state%slopes%bytes()
+         nm(24) = "mle"
+         by(24) = engine%state%mle%bytes()
+         nm(25) = "gm"
+         by(25) = engine%state%gm%bytes()
+         nm(26) = "redi"
+         by(26) = engine%state%redi%bytes()
+         nm(27) = "varmix"
+         by(27) = engine%state%varmix%bytes()
+         nm(28) = "meke"
+         by(28) = engine%state%meke%bytes()
+         nm(29) = "ice"
+         by(29) = engine%state%ice%bytes()
+         nm(30) = "icec"
+         by(30) = engine%state%icec%bytes()
+         nm(31) = "ice_cgrid"
+         by(31) = engine%state%ice_cgrid%bytes()
+         nm(32) = "tides"
+         by(32) = engine%state%tides%bytes()
+         nm(33) = "p_surf"
+         by(33) = engine%state%p_surf%bytes()
+         nm(34) = "obc"
+         by(34) = engine%state%obc%bytes()
+         nm(35) = "bc"
+         by(35) = engine%state%bc%bytes()
+         nm(36) = "sponge"
+         by(36) = engine%state%sponge%bytes()
          do k = 1, size(by)
             order(k) = k
          end do

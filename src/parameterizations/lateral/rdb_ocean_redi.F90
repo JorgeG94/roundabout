@@ -2040,9 +2040,15 @@ contains
       logical :: shut
       do concurrent(fb=1:nfy, fa=1:nfx) local(iL, jL, iR, jR, k, ks, shut)
          if (dir == 1) then
-            iL = fa - 1; jL = fb; iR = fa; jR = fb
+            iL = fa - 1
+            jL = fb
+            iR = fa
+            jR = fb
          else
-            iL = fa; jL = fb - 1; iR = fa; jR = fb
+            iL = fa
+            jL = fb - 1
+            iR = fa
+            jR = fb
          end if
          if (iL < 1 .or. jL < 1 .or. iR > nx .or. jR > ny) cycle
          shut = Kt(fa, fb) < Kb(fa, fb)
@@ -2167,12 +2173,18 @@ contains
                fa = mod(f - 1, nx + 1) + 1
                fb = (f - 1)/(nx + 1) + 1
                skip = fa < 2 .or. fa > nx .or. (wall_w .and. fa == wuf_w) .or. (wall_e .and. fa == wuf_e)
-               iL = fa - 1; jL = fb; iR = fa; jR = fb
+               iL = fa - 1
+               jL = fb
+               iR = fa
+               jR = fb
             else
                fa = mod(f - nfu - 1, nx) + 1
                fb = (f - nfu - 1)/nx + 1
                skip = fb < 2 .or. fb > ny .or. (wall_s .and. fb == wvf_s) .or. (wall_n .and. fb == wvf_n)
-               iL = fa; jL = fb - 1; iR = fa; jR = fb
+               iL = fa
+               jL = fb - 1
+               iR = fa
+               jR = fb
             end if
             if (skip) cycle
             if (is_u) then
