@@ -355,6 +355,7 @@ contains
                              fx%k%epp2i, fx%k%Ktens, fx%k%deltamin, fx%k%cap_max, fx%k%avg_strength, fx%hm, &
                              fx%tarea, fx%uarea, fx%w%etax2T, fx%w%strengthU, fx%w%deltaU, fx%w%shearU, &
                              fx%w%imask, fx%w%stress12U)
+      !$acc wait(1)  ! the EVP kernels run on async queue 1
    end subroutine fx_k123
 
    subroutine fx_fin(fx)

@@ -297,6 +297,7 @@ contains
       real(wp) :: uEijp1, uEij, vNip1j, vNij, uNip1j, uNij, vEijp1, vEij, shr, dvg, ten, uvelU, vvelU
       real(wp) :: uvelNij, uvelNip1j, vvelEij, vvelEjp1
 
+      !$acc kernels async(1)
       do concurrent(j=js - 2:je + 1, i=is - 2:ie + 1) local(uEijp1, uEij, vNip1j, vNij, uNip1j, uNij, &
                                                             vEijp1, vEij, shr, dvg, ten, uvelU, vvelU, &
                                                             uvelNij, uvelNip1j, vvelEij, vvelEjp1)
@@ -339,6 +340,7 @@ contains
             end if
          end if
       end do
+      !$acc end kernels
    end subroutine evp_strain_u_impl
 
    ! ------------------------------------------------------------------
@@ -365,6 +367,7 @@ contains
       real(wp) :: uE1, uE0, vN1, vN0, divT, tenT, w1, w2, w3, w4, ssq, delta, zeta2, eta2, rep, keep
 
       keep = 1.0_wp - arlx1i*revp
+      !$acc kernels async(1)
       do concurrent(j=js - 1:je + 1, i=is - 1:ie + 1) local(uE1, uE0, vN1, vN0, divT, tenT, w1, w2, w3, w4, &
                                                             ssq, delta, zeta2, eta2, rep)
          if (iand(imask(i, j), EVP_BIT_T) /= 0_int8) then
@@ -394,6 +397,7 @@ contains
             stressmT(i, j) = (stressmT(i, j)*keep + arlx1i*eta2*tenT)*denom1
          end if
       end do
+      !$acc end kernels
    end subroutine evp_stress_t_impl
 
    ! ------------------------------------------------------------------
@@ -419,6 +423,7 @@ contains
       real(wp) :: w1, w2, w3, w4, wt, etaU, zeta2, rep, keep
 
       keep = 1.0_wp - arlx1i*revp
+      !$acc kernels async(1)
       do concurrent(j=js - 1:je, i=is - 1:ie) local(w1, w2, w3, w4, wt, etaU, zeta2, rep)
          if (iand(imask(i, j), EVP_BIT_U) /= 0_int8) then
             if (avg_strength) then
@@ -443,6 +448,7 @@ contains
             stress12U(i + 1, j + 1) = (stress12U(i + 1, j + 1)*keep + arlx1i*0.5_wp*etaU*shearU(i, j))*denom1
          end if
       end do
+      !$acc end kernels
    end subroutine evp_stress_u_impl
 
    ! ------------------------------------------------------------------
@@ -485,6 +491,7 @@ contains
       real(wp) :: rheo, strint, uold, vold, vrel, sg, cca, ccb, cc, wat
       integer(int8) :: mk
 
+      !$acc kernels async(1)
       do concurrent(j=js:je, i=is:ie) local(rheo, strint, uold, vold, vrel, sg, cca, ccb, cc, wat, mk)
          mk = imask(i, j)
          ! ---- u at E(i,j) ----
@@ -524,6 +531,7 @@ contains
             vn(i, j + 1) = (-ccb*uold + cc)/cca
          end if
       end do
+      !$acc end kernels
    end subroutine evp_momentum_impl
 
    subroutine evp_div_stress_impl(nx, ny, is, ie, js, je, free_drift, rheo_amin, dxE, dyE, dxN, dyN, dxU, dyU, &
@@ -896,7 +904,7 @@ contains
                                 dxE, dyE, dxN, dyN, dxU, dyU, dxT, dyT, uarea, tarea, earea, narea, earear, narear, &
                                 ratiodxN, ratiodxNr, ratiodyE, ratiodyEr, epm, npm, uvm, hm, &
                                 uocnE, vocnE, uocnN, vocnN)
-      !! K1-K4 of one subcycle (4 launches, no halo): the piece a multi-rank
+      !! K1-K4 of one subcycle (4 launches on async queue 1, one wait, no halo): the piece a multi-rank
       !! caller runs between two face exchanges.  Ping-pong: reads `(uo, vo)`,
       !! writes the owned ice faces of `(un, vn)`; at every other face `(un, vn)`
       !! must already equal `(uo, vo)` (copy the pair once per step with
@@ -930,6 +938,10 @@ contains
                              dxE, dyE, dxN, dyN, dxU, dyU, dxT, dyT, earear, narear, w%stresspT, w%stressmT, &
                              w%stress12U, w%imask, w%aiE, w%aiN, w%emassdti, w%nmassdti, w%fmE, w%fmN, &
                              w%forcexE, w%forceyN, w%uinit, w%vinit, uocnE, vocnE, uocnN, vocnN)
+      ! K1-K4 are queued on async(1) (each kernel waits for the previous on the in-order
+      ! queue); ONE wait here instead of a stream sync per launch -- the subcycle is
+      ! launch-latency bound (~25 us of kernels in a ~400 us subcycle at 0.25 deg).
+      !$acc wait(1)
    end subroutine ice_evp_c_substep
 
    subroutine ice_evp_c_finish(w, k, nx, ny, is, ie, js, je, u, v, dxN, dyE, dxT, dyT, uarea, tarear, &

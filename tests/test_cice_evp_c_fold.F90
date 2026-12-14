@@ -309,6 +309,7 @@ contains
                              ft%k%epp2i, ft%k%Ktens, ft%k%deltamin, ft%k%cap_max, ft%k%avg_strength, ft%hm, &
                              ft%tarea, ft%uarea, ft%w%etax2T, ft%w%strengthU, ft%w%deltaU, ft%w%shearU, &
                              ft%w%imask, ft%w%stress12U)
+      !$acc wait(1)  ! the EVP kernels run on async queue 1
    end subroutine ft_k123
 
    ! ------------------------------------------------------------------
