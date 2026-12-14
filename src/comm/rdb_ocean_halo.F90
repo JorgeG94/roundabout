@@ -109,6 +109,7 @@ module rdb_ocean_halo
    !! what lets this module compile and run against pic-mpi's serial
    !! backend, which `error stop`s on point-to-point calls by design.
    use rdb_constants, only: wp
+   use rdb_profiler, only: profiler_start, profiler_stop
    use rdb_decomp, only: decomp_t, decomp_rank_from_coords
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, &
                           isend, irecv, waitall, &
@@ -1599,9 +1600,13 @@ contains
          if (need_w) rk_w = ew_rank_west()
          nu = (ng + 1)*nyt
          nv = ng*nyt1
+         call profiler_start("facepair_xchg_pack")
          call blk_pack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ew, &
                            need_e, nxl + 1, 1, ng + 1, nyt, nxl + 1, 1, ng, nyt1, oh_buf_send_east, &
                            need_w, ng + 2, 1, ng, nyt, ng + 1, 1, ng, nyt1, oh_buf_send_west)
+         !$acc wait(1)  ! packed (async(1)) before MPI reads the send buffers
+         call profiler_stop("facepair_xchg_pack")
+         call profiler_start("facepair_xchg_mpi")
          nreq = 0
          if (on_device) then
             if (need_e) then
@@ -1638,9 +1643,12 @@ contains
             call oh_count_msgs(nreq/2)
             call waitall(reqs(1:nreq), stats(1:nreq))
          end if
+         call profiler_stop("facepair_xchg_mpi")
+         call profiler_start("facepair_xchg_unpack")
          call blk_unpack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ew, &
                              need_w, 1, 1, ng + 1, nyt, 1, 1, ng, nyt1, oh_buf_recv_west, &
                              need_e, ng + nxl + 2, 1, ng, nyt, ng + nxl + 1, 1, ng, nyt1, oh_buf_recv_east)
+         call profiler_stop("facepair_xchg_unpack")
       end if
 
       ! ---- Y pass (spans the full i extent, x ghosts included) ----
@@ -1654,9 +1662,13 @@ contains
          if (need_s) rk_s = ns_rank_south()
          nu = ng*nxt1
          nv = (ng + 1)*nxt
+         call profiler_start("facepair_xchg_pack")
          call blk_pack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ns, &
                            need_n, 1, nyl + 1, nxt1, ng, 1, nyl + 1, nxt, ng + 1, oh_buf_send_north, &
                            need_s, 1, ng + 1, nxt1, ng, 1, ng + 2, nxt, ng, oh_buf_send_south)
+         !$acc wait(1)  ! packed (async(1)) before MPI reads the send buffers
+         call profiler_stop("facepair_xchg_pack")
+         call profiler_start("facepair_xchg_mpi")
          nreq = 0
          if (on_device) then
             if (need_n) then
@@ -1693,10 +1705,14 @@ contains
             call oh_count_msgs(nreq/2)
             call waitall(reqs(1:nreq), stats(1:nreq))
          end if
+         call profiler_stop("facepair_xchg_mpi")
+         call profiler_start("facepair_xchg_unpack")
          call blk_unpack_uv2(on_device, nxt1, nyt, u, nxt, nyt1, v, oh_cap_ns, &
                              need_s, 1, 1, nxt1, ng, 1, 1, nxt, ng + 1, oh_buf_recv_south, &
                              need_n, 1, ng + nyl + 1, nxt1, ng, 1, ng + nyl + 2, nxt, ng, oh_buf_recv_north)
+         call profiler_stop("facepair_xchg_unpack")
       end if
+      !$acc wait(1)  ! the unpacks run on async(1): the halos are filled on return
    end subroutine ocean_halo_face_pair_2d
 
    subroutine blk_pack_uv2(on_dev, nxu, nyu, u, nxv, nyv, v, ncap, &
@@ -1724,6 +1740,7 @@ contains
       nmax = max(n1, n2)
       if (nmax == 0) return
       if (on_dev) then
+         !$acc kernels async(1)
          do concurrent(d=1:2, m=1:nmax) local(mm, a, b)
             if (d == 1 .and. m <= n1) then
                if (m <= nu1) then
@@ -1743,6 +1760,7 @@ contains
                end if
             end if
          end do
+         !$acc end kernels
       else
          if (do1) then
             call blk_pack(.false., nxu, nyu, u, ui1, uj1, una1, unb1, buf1, ncap, 0)
@@ -1776,6 +1794,7 @@ contains
       nmax = max(n1, n2)
       if (nmax == 0) return
       if (on_dev) then
+         !$acc kernels async(1)
          do concurrent(d=1:2, m=1:nmax) local(mm, a, b)
             if (d == 1 .and. m <= n1) then
                if (m <= nu1) then
@@ -1795,6 +1814,7 @@ contains
                end if
             end if
          end do
+         !$acc end kernels
       else
          if (do1) then
             call blk_unpack(.false., nxu, nyu, u, ui1, uj1, una1, unb1, buf1, ncap, 0)

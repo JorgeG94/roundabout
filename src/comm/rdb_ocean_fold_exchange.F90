@@ -102,6 +102,8 @@ module rdb_ocean_fold_exchange
    public :: ocean_fold_begin
    public :: ocean_fold_pack
    public :: ocean_fold_exchange
+   public :: ocean_fold_exchange_post
+   public :: ocean_fold_exchange_wait
    public :: ocean_fold_unpack
    public :: ocean_fold_end
    public :: ocean_fold_north_centre
@@ -212,6 +214,9 @@ module rdb_ocean_fold_exchange
          !! A group is open (between begin and end).
       logical :: sent = .false.
          !! The open group has been exchanged (packing closed).
+      integer :: npend = -1
+         !! Requests posted by `ocean_fold_exchange_post` and not yet completed by
+         !! `ocean_fold_exchange_wait` (-1 = nothing in flight).
    contains
       procedure :: bytes => fx_ctx_bytes
    end type fx_ctx_t
@@ -514,6 +519,8 @@ contains
       end if
       fxc(ic)%open = .false.
       fxc(ic)%sent = .false.
+      ! The unpack kernels run on async(1): a closed group's fields are final on return.
+      !$acc wait(1)
    end subroutine ocean_fold_end
 
    subroutine ocean_fold_pack_2d(fld, nxa, nya, stagger, device_resident, ctx)
@@ -609,12 +616,14 @@ contains
       real(wp), intent(inout) :: sbuf(nbuf)
       integer :: g, L, r, p
 
+      !$acc kernels async(1)
       do concurrent(L=1:nz, r=1:nrow, g=g0 + 1:g0 + ng_e) local(p)
          p = speer(g)
          sbuf((p - 1)*cap + oT*sn(p, FOLD_FAM_T) + oU*sn(p, FOLD_FAM_U) &
               + ((L - 1)*nrow + (r - 1))*sn(p, fam) + se(g)) = &
             fld(scol(g), sbase - r, L)
       end do
+      !$acc end kernels
    end subroutine pack_dev
 
    subroutine pack_host(fld, nxa, nya, nz, nrow, sbase, g0, ng_e, cap, oT, oU, fam, &
@@ -645,15 +654,34 @@ contains
       real(wp), intent(in) :: sbuf(nbuf)
       real(wp), intent(inout) :: rbuf(nbuf)
       integer :: i
+      !$acc kernels async(1)
       do concurrent(i=o + 1:o + n)
          rbuf(i) = sbuf(i)
       end do
+      !$acc end kernels
    end subroutine copy_dev
 
    subroutine ocean_fold_exchange(device_resident, ctx)
       !! Move every packed message: one isend + irecv per non-self peer
       !! with a non-empty message, the self pair as a local copy, then
-      !! `waitall`.  Collective over the north rank row.
+      !! `waitall`.  Collective over the north rank row.  = `ocean_fold_exchange_post`
+      !! followed at once by `ocean_fold_exchange_wait`.
+      logical, intent(in), optional :: device_resident
+         !! `.false.` => host buffers; default device-resident.
+      integer, intent(in), optional :: ctx
+         !! Context (default `FOLD_CTX_NORMAL`).
+
+      call ocean_fold_exchange_post(device_resident, ctx)
+      call ocean_fold_exchange_wait(ctx)
+   end subroutine ocean_fold_exchange
+
+   subroutine ocean_fold_exchange_post(device_resident, ctx)
+      !! First half of `ocean_fold_exchange`: the self copy and every isend / irecv of the
+      !! packed group, WITHOUT waiting.  The caller may run other communication with distinct
+      !! tags (the halo's 11-14) before `ocean_fold_exchange_wait`; it must not touch the
+      !! group's send or receive buffers, or open another group on this context, in between.
+      !! Lets a caller overlap the fold round with the neighbour exchange of the same fields
+      !! (the fold reads only owned faces, see the module header).
       logical, intent(in), optional :: device_resident
          !! `.false.` => host buffers; default device-resident.
       integer, intent(in), optional :: ctx
@@ -667,12 +695,15 @@ contains
       if (present(ctx)) ic = ctx
       if (.not. fxc(ic)%active) return
       fx_calls(ic) = fx_calls(ic) + 1_int64
-      if (.not. fxc(ic)%open .or. fxc(ic)%sent) then
-         error stop "rdb_ocean_fold_exchange: ocean_fold_exchange outside an open, unsent group"
+      if (.not. fxc(ic)%open .or. fxc(ic)%sent .or. fxc(ic)%npend >= 0) then
+         error stop "rdb_ocean_fold_exchange: ocean_fold_exchange_post outside an open, unsent group"
       end if
       on_device = .true.
       if (present(device_resident)) on_device = device_resident
       comm = comm_env_compute_comm()
+      ! The device pack / self-copy / unpack kernels are queued on async(1): the sends must be
+      ! complete on the device before MPI reads the buffers.
+      !$acc wait(1)
 
       nreq = 0
       do p = 1, fxc(ic)%npeer
@@ -708,9 +739,25 @@ contains
             end if
          end if
       end do
+      fxc(ic)%npend = nreq
+   end subroutine ocean_fold_exchange_post
+
+   subroutine ocean_fold_exchange_wait(ctx)
+      !! Second half of `ocean_fold_exchange`: complete the requests `ocean_fold_exchange_post`
+      !! posted (`waitall`) and close packing; the group can then be unpacked.
+      integer, intent(in), optional :: ctx
+         !! Context (default `FOLD_CTX_NORMAL`).
+      integer :: ic, nreq
+
+      ic = FOLD_CTX_NORMAL
+      if (present(ctx)) ic = ctx
+      if (.not. fxc(ic)%active) return
+      if (fxc(ic)%npend < 0) error stop "rdb_ocean_fold_exchange: ocean_fold_exchange_wait without a post"
+      nreq = fxc(ic)%npend
       if (nreq > 0) call waitall(fxc(ic)%reqs(1:nreq), fxc(ic)%stats(1:nreq))
+      fxc(ic)%npend = -1
       fxc(ic)%sent = .true.
-   end subroutine ocean_fold_exchange
+   end subroutine ocean_fold_exchange_wait
 
    subroutine post_dev(comm, sbuf, rbuf, nbuf, o, n_s, n_r, peer, nreqmax, reqs, nreq)
       !! Post one peer's receive and send on DEVICE buffers (CUDA-aware MPI
@@ -832,6 +879,7 @@ contains
       integer :: g, L, r, p, ib, cls
       real(wp) :: val
 
+      !$acc kernels async(1)
       do concurrent(L=1:nz, r=1:nrow, g=g0 + 1:g0 + ng_e) local(p, ib, cls, val)
          p = rpeer(g)
          ib = (p - 1)*cap + oT*rn(p, FOLD_FAM_T) + oU*rn(p, FOLD_FAM_U) &
@@ -848,6 +896,7 @@ contains
             fld(rcol(g), dbase + r, L) = val
          end if
       end do
+      !$acc end kernels
    end subroutine unpack_dev
 
    subroutine unpack_host(fld, nxa, nya, nz, nrow, dbase, g0, ng_e, cap, oT, oU, fam, &

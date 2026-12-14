@@ -63,7 +63,9 @@ module rdb_ice_cgrid_metrics
                                  ocean_periodic_wrap_face_y_2d
    use rdb_ocean_halo, only: ocean_halo_face_pair_2d, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_face_pair
+   use rdb_ocean_fold_apply, only: ocean_fold_face_pair_begin, &
+                                   ocean_fold_face_pair_finish
+   use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
 
@@ -440,17 +442,27 @@ contains
             v(i, js) = v(i, je + 1)
          end do
       end if
+      ! Distributed fold (px > 1): post the owner-routed fold round NOW and complete it after the
+      ! exchange, so its latency overlaps the X/Y passes instead of following them.  Bitwise the
+      ! sequential order: the fold sends read only the owned faces is+1..ie+1 / js..je+1, which the
+      ! exchange never writes (the west-seam duplicate u(is) is not a fold source), and the unpack
+      ! below still runs after the exchange.  No-op on a local fold (finish runs the kernels).
+      call ocean_fold_face_pair_begin(grid, bc, u, v, device_resident)
       if (halo_x .or. halo_y) then
          ! Exchange (each does its own X pass then Y pass, the local periodic wrap on
          ! an axis that is not split included), then the fold.
+         call profiler_start("ice_halo_exchange")
          call ocean_halo_face_pair_2d(u, v, device_resident)
+         call profiler_stop("ice_halo_exchange")
       else
          call ocean_periodic_wrap_face_x_2d(u, nx + 1, ny, grid%nx_phys, grid%ny_phys, &
                                             grid%nghost, wrap_x, wrap_y)
          call ocean_periodic_wrap_face_y_2d(v, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
                                             grid%nghost, wrap_x, wrap_y)
       end if
-      call ocean_fold_wrap_face_pair(grid, bc, u, v, device_resident, negate)
+      call profiler_start("ice_halo_fold")
+      call ocean_fold_face_pair_finish(grid, bc, u, v, device_resident, negate)
+      call profiler_stop("ice_halo_fold")
    end subroutine ice_halo_faces
 
 end module rdb_ice_cgrid_metrics
