@@ -385,27 +385,6 @@ contains
       this%mapped = .false.
    end subroutine workspace_exit_data
 
-   pure function arr_bytes_r2(a) result(nb)
-      real(wp), pointer, intent(in) :: a(:, :)
-      integer(int64) :: nb
-      nb = 0_int64
-      if (associated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
-   end function arr_bytes_r2
-
-   pure function arr_bytes_r3(a) result(nb)
-      real(wp), pointer, intent(in) :: a(:, :, :)
-      integer(int64) :: nb
-      nb = 0_int64
-      if (associated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
-   end function arr_bytes_r3
-
-   pure function arr_bytes_r4(a) result(nb)
-      real(wp), pointer, intent(in) :: a(:, :, :, :)
-      integer(int64) :: nb
-      nb = 0_int64
-      if (associated(a)) nb = int(size(a), int64)*int(storage_size(a)/8, int64)
-   end function arr_bytes_r4
-
    pure function arr_bytes_i8(a) result(nb)
       integer(int8), allocatable, intent(in) :: a(:, :, :)
       integer(int64) :: nb
@@ -424,12 +403,26 @@ contains
       !! Bytes of the buffers (host copy; the device mirror is the same size).
       class(remap_geom_workspace_t), intent(in) :: this
       integer(int64) :: b
+      integer(int64), parameter :: WP_BYTES = storage_size(0.0_wp)/8
       b = arr_bytes_i8(this%src_e) + arr_bytes_i8(this%src_n) + arr_bytes_i32(this%icase_e) + arr_bytes_i32(this%icase_n)
       if (this%pooled) return
-      b = b + arr_bytes_r2(this%uc) + arr_bytes_r2(this%vc) + arr_bytes_r2(this%uN) + arr_bytes_r2(this%vE) + arr_bytes_r2(this%dpx) + arr_bytes_r2(this%dpy) &
-          + arr_bytes_r2(this%edgearea_e) + arr_bytes_r2(this%edgearea_n) &
-          + arr_bytes_r4(this%xp_e) + arr_bytes_r4(this%yp_e) + arr_bytes_r3(this%area_e) &
-          + arr_bytes_r4(this%xp_n) + arr_bytes_r4(this%yp_n) + arr_bytes_r3(this%area_n)
+      ! The real buffers are pointers (they may be remapped onto the field pool), so count them
+      ! with `associated` here: a pure procedure may not hand its intent(in) argument's pointer
+      ! components to a POINTER dummy (gfortran rejects it).
+      if (associated(this%uc)) b = b + size(this%uc, kind=int64)*WP_BYTES
+      if (associated(this%vc)) b = b + size(this%vc, kind=int64)*WP_BYTES
+      if (associated(this%uN)) b = b + size(this%uN, kind=int64)*WP_BYTES
+      if (associated(this%vE)) b = b + size(this%vE, kind=int64)*WP_BYTES
+      if (associated(this%dpx)) b = b + size(this%dpx, kind=int64)*WP_BYTES
+      if (associated(this%dpy)) b = b + size(this%dpy, kind=int64)*WP_BYTES
+      if (associated(this%edgearea_e)) b = b + size(this%edgearea_e, kind=int64)*WP_BYTES
+      if (associated(this%edgearea_n)) b = b + size(this%edgearea_n, kind=int64)*WP_BYTES
+      if (associated(this%xp_e)) b = b + size(this%xp_e, kind=int64)*WP_BYTES
+      if (associated(this%yp_e)) b = b + size(this%yp_e, kind=int64)*WP_BYTES
+      if (associated(this%area_e)) b = b + size(this%area_e, kind=int64)*WP_BYTES
+      if (associated(this%xp_n)) b = b + size(this%xp_n, kind=int64)*WP_BYTES
+      if (associated(this%yp_n)) b = b + size(this%yp_n, kind=int64)*WP_BYTES
+      if (associated(this%area_n)) b = b + size(this%area_n, kind=int64)*WP_BYTES
    end function remap_ws_bytes
 
    subroutine workspace_destroy(this)
