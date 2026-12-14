@@ -54,13 +54,14 @@ Key CMake options:
 |------------------------------|---------|------------------------------------------------|
 | `RDB_ENABLE_GPU`          | `OFF`   | OpenACC GPU offload via NVHPC (opt-in)         |
 | `RDB_ENABLE_MPI`          | `OFF`   | MPI multi-rank support                         |
+| `RDB_ENABLE_MPI_TESTS`    | `OFF`   | Register the multi-rank MPI integration tests (`ctest -L mpi`); a bare `ctest` is the unit suite |
 | `RDB_CUDA_AWARE_MPI`      | `ON` with MPI + GPU, else `OFF` | Declares the MPI library CUDA-aware (required for multi-rank GPU runs) |
 | `RDB_GPU_ARCH`            | `cc70`  | Target GPU compute capability (cc70/80/90)     |
 | `RDB_ENABLE_DOUBLE`       | `ON`    | Double-precision working precision             |
 
 The full list lives in `CMakeLists.txt`.
 
-> **Do not pass `-j N` to `ctest`** when the GPU build is active — every worker shares one GPU, so parallel test execution produces spurious failures and hangs. Building with `-j` is fine; only `ctest -j N` is the problem. Use `ctest -R rdb` for the ~164-test rdb-only subset (~60 s) for fast regression checks.
+> **Do not pass `-j N` to `ctest`** when the GPU build is active — every worker shares one GPU, so parallel test execution produces spurious failures and hangs. Building with `-j` is fine; only `ctest -j N` is the problem. A bare `ctest` is the unit suite (re-read the count from `ctest -N`, never from memory); the multi-rank MPI legs are opt-in via `./run_test_suite.sh mpi` (`ctest -L mpi`).
 
 ## Documentation
 

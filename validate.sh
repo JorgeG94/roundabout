@@ -138,10 +138,13 @@ backend_gcc_serial() {
 
 backend_gcc_mpi() {
     load_gcc_env
+    # RDB_ENABLE_MPI_TESTS=ON: the multi-rank legs are opt-in out of the
+    # default ctest suite; the validate flow is where they belong.
     run_backend "gcc-mpi" \
         -DCMAKE_Fortran_COMPILER=mpifort \
         -DRDB_ENABLE_GPU=OFF \
-        -DRDB_ENABLE_MPI=ON
+        -DRDB_ENABLE_MPI=ON \
+        -DRDB_ENABLE_MPI_TESTS=ON
 }
 
 backend_nvhpc_serial() {
@@ -183,10 +186,13 @@ backend_nvhpc_gpu_mpi() {
         return 0
     fi
     load_nvhpc_env
+    # RDB_ENABLE_MPI_TESTS=ON: as gcc-mpi -- the multi-rank legs are opt-in
+    # out of the default ctest suite; the validate flow is where they belong.
     run_backend "nvhpc-gpu-mpi" \
         -DCMAKE_Fortran_COMPILER=mpifort \
         -DRDB_ENABLE_GPU=ON \
         -DRDB_ENABLE_MPI=ON \
+        -DRDB_ENABLE_MPI_TESTS=ON \
         -DRDB_GPU_ARCH=cc70
 }
 

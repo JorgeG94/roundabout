@@ -764,10 +764,12 @@ added.
 ## 6. Validation Test Suite
 
 Tests use the `test-drive` framework. PASS/FAIL against analytical
-solutions or regression baselines. The suite is ~177 `rdb_*` ctest
-entries over 180 test sources — 162 labelled `ocean`, 18 labelled `core`
-(run a subset with `ctest -L ocean` / `-L core`). Regime labels are
-mandatory per row in `tests/CMakeLists.txt` and enforced by the
+solutions or regression baselines. The entry count moves with the build
+(compiler, NetCDF) and with the opt-in multi-rank MPI legs, so read it
+with `ctest -N -R rdb`, never from memory — the `ocean` / `core` subsets
+with `ctest -N -L ocean` / `-L core`, the MPI legs (registered only
+under `-DRDB_ENABLE_MPI_TESTS=ON`) with `ctest -N -L mpi`. Regime labels
+are mandatory per row in `tests/CMakeLists.txt` and enforced by the
 `test-regime-labels` pre-commit hook.
 
 | Test | What it tests | Notes |

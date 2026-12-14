@@ -43,7 +43,7 @@ another PR's branch, so diff against that base, not `main`), `gh pr diff <N>`,
 | `decl-order` | integer dims declared before the explicit-shape arrays that use them (ifx #8586) |
 | `openmp-portability` | new `!$acc` shapes that break ifx's OpenMP path |
 | `check-closure-matrix` | knob / `docs/CLOSURE_MATRIX.md` / test drift |
-| `test-regime-labels` | every rdb ctest entry carries an `ocean`/`core` label |
+| `test-regime-labels` | every rdb ctest entry carries an `ocean`/`core` label; inside the gated MPI block also `mpi` |
 | `check-bytes-accounting` | every array counted in its type's `bytes()` |
 | `commit-msg-no-session-links` | Claude session links in commit messages |
 

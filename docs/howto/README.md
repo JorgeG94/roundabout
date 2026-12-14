@@ -84,6 +84,8 @@ Every guide is a specialisation of this. From the top-level `CLAUDE.md`:
 4. **`pre-commit run --all` + fortitude** — pass before committing.
 5. **`ctest` green on the GPU build** (never `-j N` — every worker shares one GPU;
    `ctest -R rdb` is the rdb-only regression subset; `ctest -N -R rdb` gives the current count).
+   If the change touches MPI or the decomposition, `./run_test_suite.sh mpi` too — the
+   multi-rank legs are opt-in out of the default suite.
 6. **One capability per commit, one PR per capability.** Smaller PRs review faster
    and bisect cleanly. (Exception: several branches that each just add an input +
    IC + test → bundle into one `feat/<area>` PR.)

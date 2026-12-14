@@ -655,7 +655,7 @@ Multi-rank scaling of the global 1-degree case is in [section 11](#11-mpi-and-do
 | Area | Status | Where | Limits |
 |---|---|---|---|
 | Analytical and exact-solution tests | Shipped | `tests/` | Vertical diffusion against erfc, gravity-wave phase speed, geostrophic adjustment, lake-at-rest over a seamount, island-at-rest, Thacker moving shoreline (wet/dry), Eady growth rate, Nansen free drift and Stefan melt (sea ice). |
-| Test suite | Shipped | `ctest -L ocean`, `ctest -L core` | Count the entries with `ctest -N -R rdb`, and the `ocean` and `core` subsets with `ctest -N -L ocean` and `ctest -N -L core`. Regime labels are mandatory and enforced by a pre-commit hook. |
+| Test suite | Shipped | `ctest -L ocean`, `ctest -L core` | Count the entries with `ctest -N -R rdb`, and the `ocean` and `core` subsets with `ctest -N -L ocean` and `ctest -N -L core`; the multi-rank MPI legs are opt-in (`RDB_ENABLE_MPI_TESTS`) and counted with `ctest -N -L mpi`. Regime labels are mandatory and enforced by a pre-commit hook. |
 | Multi-rank consistency | Shipped | `tests/mpi/` | C-grid halo tests and the bit-identity gate (see [section 11](#11-mpi-and-domain-decomposition)). |
 | CPU and GPU bit comparison | Shipped | gcc plus nvhpc CI matrix | – |
 | Golden-output regression harness | Shipped | `tests/regression/` | – |

@@ -22,7 +22,7 @@ include(GNUInstallDirs)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-# Build options + cache variables (16 options, the backend enum check, the
+# Build options + cache variables (17 options, the backend enum check, the
 # build-type and GPU-arch defaults).
 include(options)
 

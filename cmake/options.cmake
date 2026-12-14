@@ -99,6 +99,25 @@ set(RDB_EXTRA_FORTRAN_FLAGS
     CACHE STRING
           "Extra Fortran flags, appended after every flag this project sets")
 option(RDB_ENABLE_TESTING "Build test suite" ON)
+# The multi-rank MPI integration tests are OPT-IN, like the GPU offload: a bare
+# `ctest` run is the unit suite only. Those legs are bit-identity integration
+# runs measured in minutes each (TIMEOUT 14400), not unit tests, so registering
+# them by default put a ~10-minute MPI block in the middle of every MPI build's
+# `ctest`. ON registers them under the `mpi` label on top of their regime, so
+# the MPI suite is `ctest -L mpi`; ./run_test_suite.sh mpi flips this on, runs
+# the suite and restores the previous value. CI opts in
+# (.github/workflows/mpi.yml, validate.sh's mpi backends).
+option(
+  RDB_ENABLE_MPI_TESTS
+  "Register the multi-rank MPI integration tests (the `mpi` ctest label; run with `ctest -L mpi`). Requires RDB_ENABLE_MPI=ON"
+  OFF)
+if(RDB_ENABLE_MPI_TESTS AND NOT RDB_ENABLE_MPI)
+  message(
+    FATAL_ERROR
+      "RDB_ENABLE_MPI_TESTS=ON requires RDB_ENABLE_MPI=ON (got "
+      "RDB_ENABLE_MPI=${RDB_ENABLE_MPI}): the MPI tests launch 2-4 ranks "
+      "under mpiexec, which an MPI=OFF build does not link against or find.")
+endif()
 option(
   RDB_BUILD_BENCHMARKS
   "Build benchmark executables (dev-only; some drive core GPU device routines directly, so they cannot link against a shared core — keep OFF with RDB_BUILD_SHARED)"
