@@ -287,9 +287,22 @@ The options you are most likely to touch:
    * - ``RDB_ENABLE_TESTING``
      - ``ON``
      - Build the test suite.
+   * - ``RDB_ENABLE_MPI_TESTS``
+     - ``OFF``
+     - Register the multi-rank MPI tests under the ``mpi`` ctest label. A
+       bare ``ctest`` runs the unit suite only; ``./run_test_suite.sh mpi``
+       turns this on, runs ``ctest -L mpi`` and turns it off again. ``ON``
+       without ``RDB_ENABLE_MPI`` is a configure error.
    * - ``RDB_ENABLE_NVTX``
      - ``OFF``
      - NVTX annotations for Nsight Systems.
+   * - ``RDB_ENABLE_CALIPER``
+     - ``OFF``
+     - Also send every profiler region to LLNL Caliper, for profiles
+       aggregated across ranks and nodes. Uses an installed Caliper if
+       CMake finds one, otherwise fetches and builds it. Does nothing at run
+       time unless ``RDB_CALIPER_CONFIG`` is set. See
+       :ref:`profiling`.
    * - ``RDB_VERBOSE_COMPILE``
      - ``OFF``
      - ``-Minfo=all`` / ``-fopt-info-loop``. Useful when you want to know

@@ -345,3 +345,49 @@ regenerating any baseline that byte-compares diagnostic NetCDF.
 Compression is available as ``[output] compress_output`` with
 ``compress_level`` from 1 to 9, typically giving three- to five-fold
 reduction.
+
+
+.. _profiling:
+
+Profiling
+=========
+
+The model times its main phases as named profiler regions
+(``src/core/rdb_profiler.F90``). Two optional build settings send those
+regions to an external profiler. Both are off by default and change no
+results.
+
+**Nsight Systems on one node.** Build with ``-DRDB_ENABLE_NVTX=ON`` and run
+under ``nsys profile``. Each region shows up as an NVTX range on the
+timeline.
+
+**Caliper across ranks and nodes.** nsys does not follow a run across
+nodes. For that, build with ``-DRDB_ENABLE_CALIPER=ON`` and name a
+`Caliper <https://github.com/LLNL/Caliper>`_ configuration in the
+environment variable ``RDB_CALIPER_CONFIG`` at run time:
+
+.. code-block:: bash
+
+   cmake -B build_cc90 -S . -DRDB_ENABLE_GPU=ON -DRDB_ENABLE_MPI=ON \
+         -DRDB_ENABLE_CALIPER=ON
+   cmake --build build_cc90 -j
+
+   # min/avg/max time per region across ranks
+   export RDB_CALIPER_CONFIG='runtime-report(profile.mpi,calc.inclusive,output=caliper_report.txt)'
+   mpirun -np 8 ./build_cc90/rdb case.toml
+
+* Without ``RDB_CALIPER_CONFIG`` a Caliper build behaves like any other.
+  A configuration Caliper rejects is logged as a warning and the run
+  continues unprofiled.
+* The report is written at the end of the run. Every rank takes part, so
+  a run that stops early writes no report.
+* CMake uses an installed Caliper if ``find_package(caliper CONFIG)``
+  finds one (``caliper_DIR``, ``caliper_ROOT`` or ``CMAKE_PREFIX_PATH``).
+  Otherwise it fetches and builds Caliper v2.16.0;
+  ``FETCHCONTENT_SOURCE_DIR_CALIPER`` points it at a local checkout
+  instead. The configure summary prints which one it used on the
+  ``Caliper:`` line.
+* On the NVHPC GPU build, Caliper is built with CUPTI, and
+  ``RDB_CALIPER_CONFIG='cuda-activity-report(output=caliper_gpu.txt)'``
+  asks for GPU activity per region. CUPTI does not yet see the kernels
+  NVHPC launches, so that report's GPU-time column is empty for now.
