@@ -90,6 +90,7 @@ contains
       integer, intent(out) :: ierr
       logical, intent(in), optional :: pooled
          !! The buffers are field-pool views bound per call (default `.false.`: allocated and zeroed here).
+      logical :: pool
 
       ierr = 0
       if (nx < 3 .or. ny < 3 .or. ncat < 1 .or. ntrace < 1 .or. nbatch < 1 .or. nbatch > ncat + 1) then
@@ -102,8 +103,12 @@ contains
       this%ncat = ncat
       this%ntrace = ntrace
       this%nbatch = nbatch
-      if (present(pooled)) this%pooled = pooled
-      if (.not. this%pooled) then
+      ! Decide on a local and branch on it: ifx 2025.0 (-O1+) can drop a block that branches on
+      ! a component just assigned from an optional argument (see the hvisc keep_coefs fix).
+      pool = .false.
+      if (present(pooled)) pool = pooled
+      this%pooled = pool
+      if (.not. pool) then
          allocate (this%mx(nx, ny, nbatch), this%my(nx, ny, nbatch))
          allocate (this%tc(nx, ny, ntrace, nbatch), this%tx(nx, ny, ntrace, nbatch), this%ty(nx, ny, ntrace, nbatch))
          this%mx = 0.0_wp
@@ -207,7 +212,7 @@ contains
       o = o + n
    end subroutine rb_pool_bind
 
-   subroutine rb_pool_unbind(this)
+   pure subroutine rb_pool_unbind(this)
       !! Drop the pool views (pooled workspace, before the owner releases the pool).
       class(remap_recon_batch_t), intent(inout) :: this
       nullify (this%mx, this%my, this%tc, this%tx, this%ty)

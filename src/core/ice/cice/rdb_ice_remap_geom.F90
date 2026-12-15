@@ -324,6 +324,7 @@ contains
       integer, intent(in) :: nx, ny
       logical, intent(in), optional :: pooled
          !! The real buffers are field-pool views bound per call (default `.false.`: allocated and zeroed here).
+      logical :: pool
 
       call this%destroy()
       this%nx = nx
@@ -334,8 +335,12 @@ contains
       this%src_n = 0_int8
       this%icase_e = 0_int32
       this%icase_n = 0_int32
-      if (present(pooled)) this%pooled = pooled
-      if (this%pooled) then
+      ! Decide on a local and branch on it: ifx 2025.0 (-O1+) can drop a block that branches on
+      ! a component just assigned from an optional argument (see the hvisc keep_coefs fix).
+      pool = .false.
+      if (present(pooled)) pool = pooled
+      this%pooled = pool
+      if (pool) then
          this%is_init = .true.
          return
       end if
@@ -491,7 +496,7 @@ contains
       o = o + n3
    end subroutine geom_pool_bind
 
-   subroutine geom_pool_unbind(this)
+   pure subroutine geom_pool_unbind(this)
       !! Drop the pool views (pooled workspace, before the owner releases the pool).
       class(remap_geom_workspace_t), intent(inout) :: this
       nullify (this%uc, this%vc, this%uN, this%vE, this%dpx, this%dpy, this%edgearea_e, this%edgearea_n)

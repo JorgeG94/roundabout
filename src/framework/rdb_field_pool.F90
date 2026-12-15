@@ -41,7 +41,11 @@ module rdb_field_pool
    !!
    !! Owners: Redi (`redi_apply_flux`), vertical diffusion (momentum, tracers, BBL), the
    !! windowed tracer drain, the ALE remap, the FV_MOM6 pressure gradient, the horizontal
-   !! viscosity, tracer diffusion, vertical tracer advection, isopycnal slopes and GM.
+   !! viscosity, tracer diffusion, vertical tracer advection, isopycnal slopes, GM, and the
+   !! CICE-port ice transport (`ice_step_transport`, owner `"ice_transport"`, through the
+   !! workspace's `pool_hold` / `pool_drop`).  A test that reads or writes a pooled workspace's
+   !! buffers between calls holds the pool itself around that access, under its own owner name
+   !! (`test_cice_closure` `clip_booked`).
    !! `fld_ipool` has no owner yet (every acquire asks for 0 integers); it is kept so an owner
    !! with integer scratch (index maps, per-cell counts) can pool it the same way.
    !!
