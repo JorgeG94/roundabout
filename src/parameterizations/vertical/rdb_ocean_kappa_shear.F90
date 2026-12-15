@@ -83,6 +83,7 @@ module rdb_ocean_kappa_shear
    use rdb_mem_report, only: arr_bytes
    use rdb_halo, only: halo_allreduce_sum_vec
    use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_profiler, only: profiler_start, profiler_stop
    use pic_timer, only: timer_type
    use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
@@ -947,10 +948,13 @@ contains
       !! previous call.  Donors list + pack the wet columns of their planned rows and send one
       !! segment per receiver; a P x P allreduce of record counts tells every receiver what comes
       !! from whom; receivers post the receives and wait, then solve the imports in the one launch.
+      !! The same allreduce carries every rank's import capacity, so an over-capacity plan is
+      !! seen by EVERY rank and all stop together (a receiver-only check would leave the donors
+      !! waiting on sends that are never received).
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(in) :: ms
-      integer :: np, me, t, i, j, n, nin, d, off, nreq, ng
+      integer :: np, me, t, i, j, n, nin, d, off, nreq, ng, r
       real(wp), allocatable :: cl(:), cnt(:)
       type(request_t), allocatable :: reqs(:)
       type(MPI_Status), allocatable :: stats(:)
@@ -965,7 +969,9 @@ contains
          !$acc update device(this%ks_export)
          this%ks_export_any = .false.
       end if
-      allocate (cl(np*np), cnt(np*np), source=0.0_wp)
+      ! cl(1:np*np): record counts, donor-major; cl(np*np + r): rank r's import capacity.
+      allocate (cl(np*np + np), cnt(np*np + np), source=0.0_wp)
+      cl(np*np + me) = real(this%ks_ncap, wp)
       ! Donor: the wet columns of the planned rows, grouped by receiver in plan order.
       n = 0
       do t = 1, this%ks_ntr
@@ -984,8 +990,16 @@ contains
          cl((me - 1)*np + this%ks_tr_to(t)) = real(this%ks_segn(t), wp)
       end do
       this%ks_nrec = n
-      call halo_allreduce_sum_vec(cl, cnt, np*np)
-      if (sum(cnt) <= 0.0_wp) return
+      call halo_allreduce_sum_vec(cl, cnt, np*np + np)
+      if (sum(cnt(1:np*np)) <= 0.0_wp) return
+      ! Rank-uniform capacity check: every rank tests every receiver against the same numbers.
+      do r = 1, np
+         if (sum(cnt(r:np*np:np)) > cnt(np*np + r)) then
+            call logger%error("kappa-shear load balance: rank "//to_string(r - 1)// &
+                              " would import more columns than its capacity")
+            error stop "kappa-shear load balance: import capacity exceeded"
+         end if
+      end do
       allocate (reqs(2*np), stats(2*np))
       nreq = 0
       if (n > 0) then
@@ -1010,7 +1024,6 @@ contains
          this%ks_imp_n(d) = n
          this%ks_imp_0(d) = off
          if (n <= 0) cycle
-         if (off + n > this%ks_ncap) error stop "kappa-shear load balance: import capacity exceeded"
          nreq = nreq + 1
          call ks_lb_send_recv(this%ks_rin, off*nin + 1, n*nin, d - 1, KS_TAG_REC, .false., reqs(nreq))
          off = off + n
