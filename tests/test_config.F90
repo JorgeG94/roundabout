@@ -72,6 +72,7 @@ contains
                   new_unittest("resolve_bt_halo", test_resolve_bt_halo), &
                   new_unittest("bt_halo_auto_exclusion", test_bt_halo_auto_exclusion), &
                   new_unittest("chapman_bt_halo_refused", test_chapman_bt_halo_refused), &
+                  new_unittest("kshear_load_balance_combos_refused", test_kshear_load_balance_refused), &
                   new_unittest("tidal_edge_bt_halo_refused", test_tidal_edge_bt_halo_refused), &
                   new_unittest("periodic_y_needs_uniform_grid", test_periodic_y_needs_uniform_grid), &
                   new_unittest("diag_density_requires_rho_levels", test_diag_density_requires_rho_levels), &
@@ -480,6 +481,35 @@ contains
       call validate_config(cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "beta plane periodic in x only must be accepted")
    end subroutine test_periodic_y_needs_uniform_grid
+
+   subroutine test_kshear_load_balance_refused(error)
+      !! Kappa-shear `load_balance` runs on the cell-centred solve only: with `at_vertex` it
+      !! would be a silent no-op, and with `load_balance_selftest_rows > 0` the self-test would
+      !! be silently skipped, so `validate_config` refuses both.  The control (balancing alone)
+      !! is accepted, so each refusal is that rule and nothing else.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr
+      character(len=*), parameter :: KS = "[ocean.kappa_shear]"//NL//"enable = true"//NL// &
+                                     "load_balance = true"//NL
+
+      call read_config_from_toml_string(SIM_GRID//KS, cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "kappa-shear load_balance input must parse")
+      if (allocated(error)) return
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "control: load_balance alone must be accepted")
+      if (allocated(error)) return
+
+      call read_config_from_toml_string(SIM_GRID//KS//"at_vertex = true"//NL, cfg, ierr=ierr)
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "load_balance with at_vertex must be refused")
+      if (allocated(error)) return
+
+      call read_config_from_toml_string(SIM_GRID//KS//"load_balance_selftest_rows = 2"//NL, cfg, ierr=ierr)
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, &
+                 "load_balance with load_balance_selftest_rows > 0 must be refused")
+   end subroutine test_kshear_load_balance_refused
 
    subroutine test_chapman_bt_halo_refused(error)
       !! A chapman OBC edge excludes the wide-halo BT march-in: AUTO resolves

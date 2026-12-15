@@ -169,9 +169,11 @@ module rdb_config
    integer, parameter :: MAX_OCEAN_LAYER_RHO_INIT = 64
       !! Maximum number of per-layer density init entries.
    integer, parameter :: MAX_Z_FIXED_DZ = 128
-   integer, parameter :: MAX_X_WIDTHS = 1024
       !! Maximum number of `[vcoord] z_fixed_dz` entries (nominal
       !! `z_fixed` layer thicknesses).
+   integer, parameter :: MAX_X_WIDTHS = 1024
+      !! Maximum number of `[mpi] x_widths` entries (explicit tile-column widths, one per
+      !! process column, so also the largest `px` that can use them).
    integer, parameter :: MAX_SW_BANDS = 6
       !! Maximum number of penetrating-shortwave bands under
       !! `[ocean.thermo] sw_scheme = "manizza05"`.
@@ -2460,6 +2462,8 @@ module rdb_config
          !! Cross-rank kappa-shear load balancing: every call executes the plan made from the
          !! previous call's per-column costs (heavy ranks ship whole rows of columns to light
          !! ones and get kappa/TKE back).  Bitwise identical to off on any decomposition.
+         !! Cell-centred solve only: refused with `at_vertex` and with
+         !! `load_balance_selftest_rows > 0`.
       logical :: load_balance_log = .false.
          !! DEV (load-balancing step 3b-2): compute the cross-rank load-balance plan every call from the
          !! previous call's per-column costs and log it on rank 0; nothing moves.

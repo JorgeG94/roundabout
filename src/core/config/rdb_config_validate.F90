@@ -1776,6 +1776,22 @@ contains
             has_error = .true.
          end if
       end if
+      ! ---- Kappa-shear load balancing: only on the cell-centred solve ----
+      ! The balancing ships cell-centred columns; the vertex form (`at_vertex`) solves corner
+      ! columns and never runs it, and the step-1 self-test's same-rank records path is skipped
+      ! while it is on.  Either combination would be silently ignored, so refuse both.
+      if (cfg%ocean%kshear%load_balance .and. cfg%ocean%kshear%at_vertex) then
+         call logger%error("[ocean.kappa_shear] load_balance=true is not supported with "// &
+                           "at_vertex=true: the balancing ships cell-centred columns and the "// &
+                           "vertex solve never runs it")
+         has_error = .true.
+      end if
+      if (cfg%ocean%kshear%load_balance .and. cfg%ocean%kshear%load_balance_selftest_rows > 0) then
+         call logger%error("[ocean.kappa_shear] load_balance=true and "// &
+                           "load_balance_selftest_rows > 0 are mutually exclusive: the "// &
+                           "self-test's records path does not run while balancing is on")
+         has_error = .true.
+      end if
       ! ---- Top-of-column pressure in the IN-SITU EOS arguments (E3) ----
       ! `in_eos` offsets the EOS's IN-SITU pressure arguments by
       ! `ms%p_top`.  v1 ports exactly one: the FV_WRIGHT Picard column
