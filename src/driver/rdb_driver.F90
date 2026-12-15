@@ -311,7 +311,7 @@ contains
       if (k > 0 .and. k /= kworst .and. maxval(glob(:, k)) > 0.0_wp) then
          call logger%info("Per-rank ks_column_kernel (s), rank: time")
          do r = 1, nranks, 8
-            write (line, '(8(i6,":",f8.2))') (kworst - kworst + rr - 1, glob(rr, k), rr=r, min(r + 7, nranks))
+            write (line, '(8(i6,":",f8.2))') (rr - 1, glob(rr, k), rr=r, min(r + 7, nranks))
             call logger%info(trim(line))
          end do
       end if
