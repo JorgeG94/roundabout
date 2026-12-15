@@ -71,6 +71,7 @@ with `-j`.
   the truncation NaN-catch for the pattern); comparisons with NaN are FALSE, so
   `if (abs(u) > thresh)` guards also silently skip NaN — pair them with the
   catch, never rely on them to bound corrupted data.
+- **Allowed exception to the NaN-clamp rule: `abs(x) <= huge(x)` as the finite test inside a collapsed `do concurrent` nest.** `ieee_is_finite` (or `transfer`) is a call, and any call in the body stops nvfortran auto-collapsing the nest (measured 2x on the Coriolis kernel). The four BOUND_CORIOLIS guards in `rdb_coriolis_adv` (velocity-form pv_flux_x/y and energy-form `pv_part` x/y) therefore use the comparison, which is false for NaN and +-Inf exactly as `ieee_is_finite`, and skips the min/max clamp for them. It is allowed ONLY because `tests/test_coriolis_multilayer.F90` `bound_coriolis_nonfinite_all_forms` (plus `bound_coriolis_enstrophy_nan`) seeds NaN and Inf into u and v for both forms and asserts every face that is non-finite without the clamp is still non-finite with it, while faces away from the seed stay bit-identical to the unseeded bounded run. It must pass on the nvfortran `-fast` CPU and GPU builds; a new site using the idiom needs the same seeded test.
 - **EFP/fixed-point reductions must propagate non-finite input** — same hazard
   class as the NaN-blind clamp above, in the reduction layer instead of a
   clamp. The device-callable EFP decompose (`rdb_efp::

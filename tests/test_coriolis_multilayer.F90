@@ -23,7 +23,7 @@
 !!     plain Coriolis by the expected factor.
 module test_coriolis_multilayer
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, ieee_is_finite
    use rdb_constants, only: wp, H_DIV_EPS
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -95,6 +95,8 @@ contains
                                test_bound_coriolis_enstrophy_clamps), &
                   new_unittest("bound_coriolis_enstrophy_nan", &
                                test_bound_coriolis_enstrophy_nan), &
+                  new_unittest("bound_coriolis_nonfinite_all_forms", &
+                               test_bound_coriolis_nonfinite_all_forms), &
                   new_unittest("bound_coriolis_masked_clamps", &
                                test_bound_coriolis_masked_clamps), &
                   new_unittest("bound_coriolis_masked_clamps_mom6_area", &
@@ -1897,6 +1899,124 @@ contains
       call ms%destroy()
       call destroy_cartesian_metrics(metrics)
    end subroutine test_bound_coriolis_enstrophy_nan
+
+   subroutine run_bound_variant(grid, metrics, ms, energy_form, bound, fx, fy)
+      !! One tendency evaluation (`energy_form`: PV_VARIANT_SADOURNY_ENERGY, else
+      !! the enstrophy form) with BOUND_CORIOLIS `bound`; returns the u/v PV
+      !! fluxes.  Everything the kernel touches is mapped and read back.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(multilayer_state_t), intent(inout) :: ms
+      logical, intent(in) :: energy_form, bound
+      real(wp), intent(out) :: fx(:, :, :), fy(:, :, :)
+      type(coriolis_adv_t) :: cor
+      cor%f_0 = 1.0e-4_wp
+      cor%pv_variant = merge(PV_VARIANT_SADOURNY_ENERGY, PV_VARIANT_SADOURNY, energy_form)
+      cor%bound_coriolis = bound
+      call cor%init(grid, nz_ml=NZ)
+      !$acc enter data copyin(ms, cor)
+      call ms%enter_data(); call cor%enter_data()
+      !$acc update device(ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer)
+      if (energy_form) then
+         call coriolis_adv_compute_tendencies_sadourny_energy(grid, metrics, cor, ms, &
+                                                              ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer)
+      else
+         call coriolis_adv_compute_tendencies(grid, metrics, cor, ms)
+      end if
+      !$acc update self(cor%pv_flux_x%data, cor%pv_flux_y%data)
+      fx = cor%pv_flux_x%data
+      fy = cor%pv_flux_y%data
+      call cor%exit_data(); call ms%exit_data()
+      !$acc exit data delete(ms, cor)
+      call cor%destroy()
+   end subroutine run_bound_variant
+
+   subroutine test_bound_coriolis_nonfinite_all_forms(error)
+      !! The four BOUND_CORIOLIS guards (enstrophy u/v, energy u/v) test finiteness
+      !! with `abs(x) <= huge(x)` (call-free, so nvfortran keeps the nest
+      !! collapsed).  Gate: a NaN and then an Inf seeded into u (at (IU,JU)) and v
+      !! (at (IV,JV)) must reach the PV flux non-finite wherever the UNBOUNDED run
+      !! is non-finite (no clamp may launder it into a finite bound), at least one
+      !! such face must exist per direction, and faces away from both seeds must be
+      !! bit-identical to the unseeded BOUND-ON run (finite neighbours clamp as
+      !! before).  Run for both forms.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      integer, parameter :: NX_PHYS = 8, NY_PHYS = 8, IU = 4, JU = 4, IV = 9, JV = 9
+      real(wp), allocatable :: fx0(:, :, :), fy0(:, :, :), fxo(:, :, :), fyo(:, :, :), &
+                               fxb(:, :, :), fyb(:, :, :)
+      real(wp) :: seed
+      integer :: nx, ny, iform, iseed, i, j, k, n_u, n_v
+      logical :: energy_form, far
+
+      call make_grid(grid, NX_PHYS, NY_PHYS, 1.0e3_wp, 1.0e3_wp)
+      call make_cartesian_metrics(metrics, grid)
+      ms%nz_ml = NZ
+      call ms%init(grid)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      allocate (fx0(nx + 1, ny, NZ), fxo(nx + 1, ny, NZ), fxb(nx + 1, ny, NZ))
+      allocate (fy0(nx, ny + 1, NZ), fyo(nx, ny + 1, NZ), fyb(nx, ny + 1, NZ))
+      do iform = 1, 2
+         energy_form = (iform == 2)
+         call enstrophy_state(grid, ms)
+         call run_bound_variant(grid, metrics, ms, energy_form, .true., fx0, fy0)
+         do iseed = 1, 2
+            call enstrophy_state(grid, ms)
+            if (iseed == 1) then
+               seed = ieee_value(1.0_wp, ieee_quiet_nan)
+            else
+               seed = ieee_value(1.0_wp, ieee_positive_inf)
+            end if
+            ms%u_face_x_layer(IU, JU, 2) = seed
+            ms%v_face_y_layer(IV, JV, 2) = seed
+            call run_bound_variant(grid, metrics, ms, energy_form, .false., fxo, fyo)
+            call run_bound_variant(grid, metrics, ms, energy_form, .true., fxb, fyb)
+            n_u = 0
+            n_v = 0
+            do k = 1, NZ
+               do j = 1, ny
+                  do i = 1, nx + 1
+                     if (.not. ieee_is_finite(fxo(i, j, k))) then
+                        n_u = n_u + 1
+                        if (ieee_is_finite(fxb(i, j, k))) then
+                           call check(error, .false., "BOUND_CORIOLIS laundered a non-finite u PV flux")
+                           return
+                        end if
+                     end if
+                     far = (abs(i - IU) > 3 .or. abs(j - JU) > 3) .and. &
+                           (abs(i - IV) > 3 .or. abs(j - JV) > 3)
+                     if (far .and. k /= 2 .and. i >= 3 .and. i <= nx - 1 .and. j >= 3 .and. j <= ny - 1) then
+                        if (fxb(i, j, k) /= fx0(i, j, k)) then
+                           call check(error, .false., "seed changed a bounded u PV flux far from it")
+                           return
+                        end if
+                     end if
+                  end do
+               end do
+               do j = 1, ny + 1
+                  do i = 1, nx
+                     if (.not. ieee_is_finite(fyo(i, j, k))) then
+                        n_v = n_v + 1
+                        if (ieee_is_finite(fyb(i, j, k))) then
+                           call check(error, .false., "BOUND_CORIOLIS laundered a non-finite v PV flux")
+                           return
+                        end if
+                     end if
+                  end do
+               end do
+            end do
+            call check(error, n_u > 0, "no non-finite u PV flux to test (seed did not propagate)")
+            if (allocated(error)) return
+            call check(error, n_v > 0, "no non-finite v PV flux to test (seed did not propagate)")
+            if (allocated(error)) return
+         end do
+      end do
+      call ms%destroy()
+      call destroy_cartesian_metrics(metrics)
+   end subroutine test_bound_coriolis_nonfinite_all_forms
 
    ! -----------------------------------------------------------------
    ! corner_h (MOM6 area-weighted PV corner thickness)
