@@ -28,14 +28,18 @@ ocean, and its roundabouts, which look a lot like eddies.
 **The numerical methods in Roundabout were developed at NOAA's Geophysical
 Fluid Dynamics Laboratory (NOAA-GFDL). Roundabout adapts them to GPUs.** The
 ocean dynamical core follows `MOM6 <https://github.com/NOAA-GFDL/MOM6>`_ and
-the sea-ice component follows `SIS2 <https://github.com/NOAA-GFDL/SIS2>`_.
-Roundabout's own work is rewriting those methods around ``do concurrent`` and
-OpenACC. Full credit for the numerics goes to the MOM6 and SIS2 developers.
+the default sea-ice scheme follows `SIS2 <https://github.com/NOAA-GFDL/SIS2>`_.
+A second sea-ice scheme ports `CICE6 <https://github.com/CICE-Consortium/CICE>`_
+and `Icepack <https://github.com/CICE-Consortium/Icepack>`_ from the CICE
+Consortium (see :doc:`sea_ice`). Roundabout's own work is rewriting those
+methods around ``do concurrent`` and OpenACC. Full credit for the numerics goes
+to the MOM6, SIS2, CICE and Icepack developers.
 MOM6 is also Roundabout's **physics oracle**: where Roundabout implements an
 algorithm MOM6 also has, MOM6's behaviour is the reference it is checked
 against, and deliberate divergences are documented. MOM6 and SIS2 are
-licensed under the Apache License 2.0, and the ported code is used and
-modified under it. See :doc:`references` for the full acknowledgement,
+licensed under the Apache License 2.0, and the code ported from them is used
+and modified under it; the CICE and Icepack code is used under the
+BSD-3-Clause license. See :doc:`references` for the full acknowledgement,
 licensing and the papers the physics comes from.
 
 Roundabout is a hobby project, written for fun and as the author's
