@@ -338,6 +338,7 @@ set(RDB_TESTS
     "test_regrid_latlon|test_regrid_latlon|collect_regrid_latlon_tests|regrid_latlon|ocean"
     "test_scratch_3d_device|test_scratch_3d_device|collect_scratch_3d_device_tests|scratch_3d_device|core"
     "test_column_pool|test_column_pool|collect_column_pool_tests|column_pool|core"
+    "test_field_pool|test_field_pool|collect_field_pool_tests|field_pool|core"
     "test_array_utils|test_array_utils|collect_array_utils_tests|array_utils|core"
     "test_remap|test_remap|collect_remap_tests|remap|core"
     "test_remap_pqm|test_remap_pqm|collect_remap_pqm_tests|remap_pqm|core"
@@ -630,13 +631,27 @@ set(RDB_TEST_REGIMES ocean core ocean+core)
 set(RDB_ICE_LEDGER_MIRROR_TESTS
     test_cice_flux test_cice_step_plan test_cice_tripole test_cice_engine
     test_cice_therm1_ledger test_cice_forcing)
-# Tests of the closures that take their column scratch from the shared pool
-# (src/framework/rdb_column_pool.F90). Each runs a second time as
-# rdb_<name>_poison with RDB_DEBUG_POISON_COLUMN_POOL=1, which NaN-fills the
-# pool before every launch: a kernel that reads a slot it did not write in the
-# same launch then fails its test instead of silently reading another closure's
-# data.
+# Tests of the closures that take their scratch from a shared pool: the column
+# pool (src/framework/rdb_column_pool.F90) and the field pool
+# (src/framework/rdb_field_pool.F90). Each runs a second time as
+# rdb_<name>_poison with RDB_DEBUG_POISON_COLUMN_POOL=1 and
+# RDB_DEBUG_POISON_FIELD_POOL=1, which NaN-fill the column pool before every
+# launch and the field pool on every acquire: an owner that reads scratch it did
+# not write in the same launch (column pool) or call (field pool) then fails its
+# test instead of silently reading another owner's data.
 set(RDB_COLUMN_POOL_POISON_TESTS
+    test_ocean_hvisc
+    test_ocean_hvisc_thin_layer
+    test_ocean_hvisc_biharm_stress
+    test_ocean_hdiff_tracer
+    test_ocean_vdiff
+    test_ocean_vdiff_bbl
+    test_ocean_vertical_advection
+    test_ocean_pgf
+    test_ocean_pgf_fv_mom6
+    test_ocean_isopycnal_slopes
+    test_ocean_tracer_advect_window
+    test_ocean_tracer_ppm_h3_drain
     test_ocean_remap
     test_ocean_remap_vanished
     test_ocean_massless
@@ -762,8 +777,12 @@ foreach(row ${RDB_TESTS})
     endif()
     set_tests_properties(
       rdb_${test_name}_poison
-      PROPERTIES LABELS "${TEST_REGIME_LABELS}" ENVIRONMENT
-                 "OMP_NUM_THREADS=1;RDB_DEBUG_POISON_COLUMN_POOL=1")
+      PROPERTIES
+        LABELS
+        "${TEST_REGIME_LABELS}"
+        ENVIRONMENT
+        "OMP_NUM_THREADS=1;RDB_DEBUG_POISON_COLUMN_POOL=1;RDB_DEBUG_POISON_FIELD_POOL=1"
+    )
   endif()
   # SENTINEL: nvfortran 26.5 miscompiles `transfer()` inside `do concurrent`
   # (~95% of elements wrong, a shifted-index bug; the sentinel source documents

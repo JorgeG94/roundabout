@@ -42,11 +42,15 @@ module rdb_field_pool
    !! Owners: Redi (`redi_apply_flux`), vertical diffusion (momentum, tracers, BBL), the
    !! windowed tracer drain, the ALE remap, the FV_MOM6 pressure gradient, the horizontal
    !! viscosity, tracer diffusion, vertical tracer advection, isopycnal slopes and GM.
+   !! `fld_ipool` has no owner yet (every acquire asks for 0 integers); it is kept so an owner
+   !! with integer scratch (index maps, per-cell counts) can pool it the same way.
    !!
    !! Debug: with the environment variable `RDB_DEBUG_POISON_FIELD_POOL` set to a non-empty
    !! value other than `0`, every `field_pool_acquire` fills the pool with quiet NaN (the integer
    !! pool with `-huge(0)`), so an owner that reads a field it did not write in the same call
-   !! fails instead of silently reading the previous owner's data.
+   !! fails instead of silently reading the previous owner's data.  `tests/test_field_pool.F90`
+   !! checks the fill lands on the device; the owners' tests run again poisoned as
+   !! `rdb_<test>_poison` (`RDB_COLUMN_POOL_POISON_TESTS` in `tests/CMakeLists.txt`).
    use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -67,6 +71,8 @@ module rdb_field_pool
       !! -1 = environment not read yet, 0 = off, 1 = poison on every acquire.
    character(len=64), save :: holder = ""
       !! Name of the owner holding the pool; blank when free.
+   logical, save :: warned_unreserved = .false.
+      !! An acquire past every reservation has been logged (once per run).
 
    public :: field_pool_reserve, field_pool_acquire, field_pool_release, field_pool_cleanup
    public :: field_pool_set_poison, field_pool_reserved_bytes
@@ -99,6 +105,13 @@ contains
          error stop "rdb_field_pool: nested acquire"
       end if
       holder = owner
+      if ((nreal > reserve_real .or. nints > reserve_int) .and. .not. warned_unreserved) then
+         ! Not an error (the pool grows), but the owner forgot `field_pool_reserve`, so the
+         ! memory report undercounts the pool.
+         call logger%warning("field pool: "//trim(owner)//" asked for more than any owner "// &
+                             "reserved; the memory report undercounts the pool")
+         warned_unreserved = .true.
+      end if
 
       need_r = max(nreal, reserve_real, 1_int64)
       need_i = max(nints, reserve_int, 1_int64)
@@ -162,6 +175,7 @@ contains
       reserve_real = 0_int64
       reserve_int = 0_int64
       holder = ""
+      warned_unreserved = .false.
    end subroutine field_pool_cleanup
 
    pure function field_pool_reserved_bytes() result(nbytes)

@@ -284,6 +284,7 @@ program rdb_tests
    use test_decomp, only: decomp_collect => collect_decomp_tests
    use test_driver_ocean, only: driver_ocean_collect => collect_driver_ocean_tests
    use test_column_pool, only: column_pool_collect => collect_column_pool_tests
+   use test_field_pool, only: field_pool_collect => collect_field_pool_tests
    use test_array_utils, only: array_utils_collect => collect_array_utils_tests
    use test_remap, only: remap_collect => collect_remap_tests
    use test_remap_pqm, only: remap_pqm_collect => collect_remap_pqm_tests
@@ -515,6 +516,7 @@ program rdb_tests
                 new_testsuite("decomp", decomp_collect), &
                 new_testsuite("driver_ocean", driver_ocean_collect), &
                 new_testsuite("column_pool", column_pool_collect), &
+                new_testsuite("field_pool", field_pool_collect), &
                 new_testsuite("array_utils", array_utils_collect), &
                 new_testsuite("remap", remap_collect), &
                 new_testsuite("remap_pqm", remap_pqm_collect), &
