@@ -52,7 +52,8 @@ module rdb_ocean_dyn
                                       set_local_BT_cont_types
    use rdb_ocean_bt_budget_probe, only: print_bt_budget
    use rdb_ocean_ke_probe, only: ke_probe_t, ke_probe_sample, ke_probe_coradv_split
-   use rdb_ocean_chksum, only: chksum_probe_t, chksum_state, chksum_bt, chksum_hotface
+   use rdb_ocean_chksum, only: chksum_probe_t, chksum_state, chksum_bt, chksum_hotface, &
+                               rdb_debug_chksum, LOC_H, LOC_U, LOC_V
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_porous, only: porous_update_face_areas, &
                                closed_faces_update_bt_widths
@@ -4958,6 +4959,25 @@ contains
       call ke_probe_sample(grid, ms, dyn%ke_probe, "entry", stage_id, step_id, &
                            ke_per_x, ke_per_y)
       call chksum_state(grid, ms, dyn%chksum_probe, "entry", stage_id, step_id)
+      ! Surface-forcing inputs of the slow momentum tendency (CHKSUM rows; inert unless the probe is on).
+      if (allocated(ss%tau_x)) call rdb_debug_chksum(grid, ss%tau_x, "entry", "tau_x", stage_id, step_id, &
+                                                     dyn%chksum_probe, LOC_U)
+      if (allocated(ss%tau_y)) call rdb_debug_chksum(grid, ss%tau_y, "entry", "tau_y", stage_id, step_id, &
+                                                     dyn%chksum_probe, LOC_V)
+      if (allocated(ss%stress_mag)) call rdb_debug_chksum(grid, ss%stress_mag, "entry", "stress_mag", stage_id, &
+                                                          step_id, dyn%chksum_probe, LOC_H)
+      if (present(ice_lam_u)) call rdb_debug_chksum(grid, ice_lam_u, "entry", "ice_lam_u", stage_id, step_id, &
+                                                    dyn%chksum_probe, LOC_U)
+      if (present(ice_lam_v)) call rdb_debug_chksum(grid, ice_lam_v, "entry", "ice_lam_v", stage_id, step_id, &
+                                                    dyn%chksum_probe, LOC_V)
+      if (present(ice_uref_u)) call rdb_debug_chksum(grid, ice_uref_u, "entry", "ice_uref_u", stage_id, step_id, &
+                                                     dyn%chksum_probe, LOC_U)
+      if (present(ice_uref_v)) call rdb_debug_chksum(grid, ice_uref_v, "entry", "ice_uref_v", stage_id, step_id, &
+                                                     dyn%chksum_probe, LOC_V)
+      if (present(eta_forcing)) call rdb_debug_chksum(grid, eta_forcing, "entry", "eta_forcing", stage_id, &
+                                                      step_id, dyn%chksum_probe, LOC_H)
+      if (present(eta_pf_seam)) call rdb_debug_chksum(grid, eta_pf_seam, "entry", "eta_pf_seam", stage_id, &
+                                                      step_id, dyn%chksum_probe, LOC_H)
 
       ! ---- 1. Snapshot u_bt^n, v_bt^n at start of stage ----
       call derive_bt_from_layers(grid, dyn%bt_work, ms, metrics)
@@ -5196,6 +5216,40 @@ contains
       ! tendency left out of this sum is both invisible to the fast loop
       ! and mis-corrected on the layers.
       if (present(td)) call add_top_drag_into_F_slow(dyn%bt_work, td, ms)
+      ! CHKSUM rows (inert unless the probe is on): the viscous-BBL fields, kv and the ice drag that
+      ! visc_rem reads, the summed slow tendencies, and the remnant weights -- the inputs of F_bt.
+      if (allocated(vd%kv_bbl_v)) call rdb_debug_chksum(grid, vd%kv_bbl_v, "pre_fbt", "kv_bbl_v", stage_id, step_id, &
+                                                        dyn%chksum_probe, LOC_V)
+      if (allocated(vd%bbl_thick_v)) call rdb_debug_chksum(grid, vd%bbl_thick_v, "pre_fbt", "bbl_thick_v", stage_id, step_id, &
+                                                           dyn%chksum_probe, LOC_V)
+      if (allocated(bd%lambda_bot_v)) call rdb_debug_chksum(grid, bd%lambda_bot_v, "pre_fbt", "lam_bot_v", stage_id, step_id, &
+                                                            dyn%chksum_probe, LOC_V)
+      if (allocated(vmix%kv)) call rdb_debug_chksum(grid, vmix%kv, "pre_fbt", "vmix_kv", stage_id, step_id, &
+                                                    dyn%chksum_probe, LOC_H)
+      if (allocated(vd%kv_bbl_u)) call rdb_debug_chksum(grid, vd%kv_bbl_u, "pre_fbt", "kv_bbl_u", stage_id, step_id, &
+                                                        dyn%chksum_probe, LOC_U)
+      if (present(ice_lam_v)) call rdb_debug_chksum(grid, ice_lam_v, "pre_fbt", "ice_lam_v", stage_id, step_id, &
+                                                    dyn%chksum_probe, LOC_V)
+      if (present(ice_uref_v)) call rdb_debug_chksum(grid, ice_uref_v, "pre_fbt", "ice_uref_v", stage_id, step_id, &
+                                                     dyn%chksum_probe, LOC_V)
+  if (allocated(dyn%bt_work%F_slow_v)) call rdb_debug_chksum(grid, dyn%bt_work%F_slow_v, "pre_fbt", "F_slow_v", stage_id, step_id, &
+                                                                 dyn%chksum_probe, LOC_V)
+      if (allocated(dyn%bt_work%visc_rem_v)) call rdb_debug_chksum(grid, dyn%bt_work%visc_rem_v, "pre_fbt", "visc_rem_v", stage_id, step_id, &
+                                                                   dyn%chksum_probe, LOC_V)
+      if (allocated(pgf%dpdy_face%data)) call rdb_debug_chksum(grid, pgf%dpdy_face%data, "pre_fbt", "pgf_dpdy", stage_id, step_id, &
+                                                               dyn%chksum_probe, LOC_V)
+      if (allocated(cor%pv_flux_y%data)) call rdb_debug_chksum(grid, cor%pv_flux_y%data, "pre_fbt", "cor_pv_y", stage_id, step_id, &
+                                                               dyn%chksum_probe, LOC_V)
+      if (allocated(hv%dv_visc%data)) call rdb_debug_chksum(grid, hv%dv_visc%data, "pre_fbt", "hv_dv_visc", stage_id, step_id, &
+                                                            dyn%chksum_probe, LOC_V)
+      if (allocated(bd%dv_drag%data)) call rdb_debug_chksum(grid, bd%dv_drag%data, "pre_fbt", "bd_dv_drag", stage_id, step_id, &
+                                                            dyn%chksum_probe, LOC_V)
+    if (allocated(ss%dv_stress%data)) call rdb_debug_chksum(grid, ss%dv_stress%data, "pre_fbt", "ss_dv_stress", stage_id, step_id, &
+                                                              dyn%chksum_probe, LOC_V)
+  if (allocated(dyn%bt_work%F_slow_u)) call rdb_debug_chksum(grid, dyn%bt_work%F_slow_u, "pre_fbt", "F_slow_u", stage_id, step_id, &
+                                                                 dyn%chksum_probe, LOC_U)
+      if (allocated(dyn%bt_work%visc_rem_u)) call rdb_debug_chksum(grid, dyn%bt_work%visc_rem_u, "pre_fbt", "visc_rem_u", stage_id, step_id, &
+                                                                   dyn%chksum_probe, LOC_U)
       ! MOM6 wt_u parity (`[ocean.bt] forcing_visc_rem`): weight the
       ! forcing depth-mean by h·visc_rem so layers the implicit friction
       ! will immediately damp (grounded stacks under the vdiff BBL glue)
