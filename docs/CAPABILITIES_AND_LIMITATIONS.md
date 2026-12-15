@@ -575,7 +575,16 @@ These are the only such paths found. (The barotropic march-in, `[ocean.bt] bt_ha
   `cmake/compiler_flags.cmake`). The structural fix (refill at stage entry)
   would change 1-rank answers and is deferred.
 
-- **The 0.25-degree global case is not bit-identical across decompositions.** With the OM3-load benchmark (z*, closed faces, windowed tracers, sea ice), even splits on 12 and 16 ranks (`1x12`, `1x16`) and an uneven `[mpi] x_widths` split on 12 ranks print the same day-1 kinetic energy but differ in the 5th digit of MaxCFL (`0.11572` vs `0.11573`) and in the budget residuals. It was seen before on the 1-degree `1x16` split and the 0.25-degree `2x8`/`4x8`/`8x8` splits. Not bisected; the decomposition test's cases all pass, so the culprit is a path none of them covers.
+- **Fixed: frazil left stale temperature ghosts (sea ice + viscous BBL).** The frazil kernels warm
+  supercooled water to the freezing point on owned cells only, and the next reader of T, the
+  per-face viscous BBL build (`vdiff_set_viscous_bbl`, from both cells of every face), ran before
+  the next tracer exchange. A seam through frazil-active rows then changed `bbl_thick`, the
+  friction remnant and the barotropic solve. This was the "not bit-identical across decompositions"
+  of the global 1-degree `1x16` split and the 0.25-degree OM3-load splits. The engine now refreshes
+  T's ghosts after the ice step (`engine_refresh_temperature_ghosts`). Answers change wherever a seam,
+  the periodic wrap or the fold met frazil. Gate: `cice_ice_frazil` in `test_ocean_decomp_bitid_mpi`
+  (supercooled shallow water, a weak halocline, the Wright EOS and the OM3 bottom drag; it fails the
+  4-rank decomposition test without the fix: 40 failed checks, h, u and v on the 4x1 split).
 
 ### Global 1-degree scaling
 
