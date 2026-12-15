@@ -891,6 +891,18 @@ foreach(row ${RDB_CICE_TESTS})
                                 "OMP_NUM_THREADS=1")
 endforeach()
 
+# A poisoned leg runs the same executable in the same directory as its plain
+# twin, so the two write the same output files (test_cice_closure_atm.nc, ...):
+# never run them at the same time under `ctest -j`.
+foreach(test_name ${RDB_COLUMN_POOL_POISON_TESTS})
+  if(TEST rdb_${test_name}_poison AND TEST rdb_${test_name})
+    set_property(
+      TEST rdb_${test_name} rdb_${test_name}_poison
+      APPEND
+      PROPERTY RESOURCE_LOCK rdb_${test_name}_files)
+  endif()
+endforeach()
+
 # MPI integration tests (only when MPI is enabled). Per-test rank counts because
 # the structured halo test wants a 2x2 grid (4 ranks) while the unstructured
 # halo and lake-at-rest tests run on 2 ranks.
