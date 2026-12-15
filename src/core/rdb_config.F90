@@ -4493,8 +4493,13 @@ module rdb_config
       integer :: py = 1
          !! Number of MPI processes in y-direction
       real(wp) :: x_widths(MAX_X_WIDTHS) = -1.0_wp
-         !! Optional explicit tile-column widths (cells, one per x process, summing to nx);
-         !! unset (-1) => the even split.  Balances strips whose columns cost unequal work.
+         !! Optional explicit tile-column widths (cells, west to east): the first `px` entries
+         !! are whole numbers >= 1 summing to `nx`, the rest stay -1; unset (all -1) => the
+         !! even split.  `px` must be set explicitly (a table is not auto-factored).
+         !! `validate_config` refuses a wrong count, a non-integer, a gap (`[10, -1, 20]`) or
+         !! a wrong sum.  The narrowest entry (`decomp_split_min_width`) replaces `nx/px` in
+         !! every minimum-tile check (nghost, the tripolar fold width rule, `bt_halo`).
+         !! Balances strips whose columns cost unequal work.
 
       ! Non-hydrostatic pressure correction
       integer :: nz_layers = 2

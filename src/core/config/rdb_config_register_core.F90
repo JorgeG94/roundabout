@@ -183,9 +183,12 @@ contains
       call g%add(nml_int("py", pi, "MPI processes in y", min=1))
       pra => cfg%x_widths
       call g%add(nml_real_array("x_widths", pra, &
-                                "Optional tile-column widths in cells, west to east (exactly px "// &
-                                "whole numbers summing to nx); unset = even split. Narrow the "// &
-                                "strips whose columns cost the most (load balance)"))
+                                "Optional tile-column widths in cells, west to east: exactly px whole "// &
+                                "numbers >= 1 summing to nx, the first px entries (the rest stay "// &
+                                "-1; set px explicitly, it is not auto-factored); unset = even "// &
+                                "split. Narrow the strips whose columns cost the most (load "// &
+                                "balance). The narrowest width, not nx/px, then bounds nghost, "// &
+                                "the tripolar-fold width rule and bt_halo"))
       call schema%add_group(g)
    end subroutine register_mpi
 

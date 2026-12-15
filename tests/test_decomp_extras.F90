@@ -3,8 +3,12 @@
 module test_decomp_extras
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_auto_factor
-   use rdb_config, only: config_t
-   use rdb_decomp_split, only: decomp_split_owner, decomp_split_extent, decomp_split_clear
+   use rdb_constants, only: wp
+   use rdb_config, only: config_t, validate_config
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_decomp_split, only: decomp_split_owner, decomp_split_extent, decomp_split_clear, &
+                               decomp_split_min_width, decomp_x_widths_check, XW_OK, XW_ERR_COUNT, &
+                               XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    use rdb_ocean_fold_plan, only: fold_tile_extent, fold_tile_owner
    implicit none
    private
@@ -24,7 +28,9 @@ contains
                   new_unittest("init_from_config_uses_explicit_pxpy", test_explicit_pxpy), &
                   new_unittest("init_from_config_auto_factors", test_auto_factors_via_cfg), &
                   new_unittest("init_from_config_single_rank", test_single_rank_via_cfg), &
-                  new_unittest("init_from_config_custom_x_widths", test_custom_x_widths) &
+                  new_unittest("init_from_config_custom_x_widths", test_custom_x_widths), &
+                  new_unittest("x_widths_min_width_and_check", test_x_widths_min_check), &
+                  new_unittest("x_widths_validate_refusals", test_x_widths_validate) &
                   ]
    end subroutine collect_decomp_extras_tests
 
@@ -176,5 +182,82 @@ contains
       end if
       call decomp_split_clear()
    end subroutine test_custom_x_widths
+
+   subroutine test_x_widths_min_check(error)
+      !! The narrowest-tile helper and the classifier behind `validate_config`.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: xw(1024)
+
+      xw = -1.0_wp
+      call check(error, decomp_split_min_width(26, 4, xw) == 6, "even split: nx/px")
+      if (allocated(error)) return
+      xw(1:4) = [4.0_wp, 8.0_wp, 6.0_wp, 8.0_wp]
+      call check(error, decomp_split_min_width(26, 4, xw) == 4, "custom widths: smallest entry")
+      if (allocated(error)) return
+      call check(error, decomp_x_widths_check(26, 4, xw) == XW_OK, "well-formed table accepted")
+      if (allocated(error)) return
+      call check(error, decomp_x_widths_check(26, 3, xw) == XW_ERR_COUNT, "count /= px")
+      if (allocated(error)) return
+      xw(1:4) = [4.0_wp, 8.0_wp, 6.0_wp, 7.0_wp]
+      call check(error, decomp_x_widths_check(26, 4, xw) == XW_ERR_SUM, "sum /= nx")
+      if (allocated(error)) return
+      xw(1:4) = [4.5_wp, 8.0_wp, 6.0_wp, 7.5_wp]
+      call check(error, decomp_x_widths_check(26, 4, xw) == XW_ERR_NONINT, "non-integer width")
+      if (allocated(error)) return
+      xw = -1.0_wp
+      xw(1:3) = [10.0_wp, -1.0_wp, 16.0_wp]
+      call check(error, decomp_x_widths_check(26, 2, xw) == XW_ERR_PREFIX, "gap: not a contiguous prefix")
+   end subroutine test_x_widths_min_check
+
+   subroutine test_x_widths_validate(error)
+      !! `validate_config` refuses every malformed `x_widths` (all reasons are logged, so
+      !! `--validate-only` exits 3) and accepts a well-formed one.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr
+
+      cfg%nx = 26; cfg%ny = 16; cfg%px = 2; cfg%py = 1
+      cfg%x_widths(1:2) = [10.0_wp, 16.0_wp]
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "well-formed x_widths must validate")
+      if (allocated(error)) return
+
+      cfg%x_widths(1:3) = [10.0_wp, 8.0_wp, 8.0_wp]
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "three widths for px = 2 must be refused")
+      if (allocated(error)) return
+
+      cfg%x_widths = -1.0_wp
+      cfg%x_widths(1:2) = [10.0_wp, 15.0_wp]
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "widths not summing to nx must be refused")
+      if (allocated(error)) return
+
+      cfg%x_widths(1:2) = [10.5_wp, 15.5_wp]
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "non-integer widths must be refused")
+      if (allocated(error)) return
+
+      cfg%x_widths = -1.0_wp
+      cfg%px = 3
+      cfg%x_widths(1) = 10.0_wp
+      cfg%x_widths(3) = 16.0_wp
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "a gap ([10, -1, 16]) must be refused")
+      if (allocated(error)) return
+
+      cfg%px = 2
+      cfg%x_widths = -1.0_wp
+      cfg%x_widths(1:2) = [2.0_wp, 24.0_wp]
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "a tile narrower than nghost + 1 must be refused")
+      if (allocated(error)) return
+
+      cfg%px = 1
+      cfg%x_widths = -1.0_wp
+      cfg%x_widths(1:2) = [10.0_wp, 16.0_wp]
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "x_widths with px unset (1) must be refused")
+   end subroutine test_x_widths_validate
 
 end module test_decomp_extras
