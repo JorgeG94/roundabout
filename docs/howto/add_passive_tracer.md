@@ -51,6 +51,10 @@ so it has zero density feedback by construction).
    `do_vertical_diffusion` / `do_horizontal_diffusion` / `do_clamp`,
    `standard_name`) on `tracers(idx)` afterwards. `idx_salinity` /
    `idx_temperature` / `idx_age` are unchanged.
+   The windowed drain's batched `ppm_h3` path also freezes its tracer list
+   at configure time (`continuity_batch_setup`, after `ocean_state_init`):
+   a tracer registered later would never be advected by the drain, with no
+   error. Registering inside `ocean_state_init` as above keeps you ahead of it.
 2. **`registry_locked`** — set `.true.` by `enter_data`, cleared by
    `exit_data`. A registration attempt while locked refuses (`idx = 0`,
    logged) instead of leaving an unmapped `c` on the `mem:separate` GPU

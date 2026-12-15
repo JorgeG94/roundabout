@@ -4656,7 +4656,9 @@ contains
       !! Windowed drain, ppm_h3: pack every horizontally advected tracer into one 4-D work array
       !! for the passes, so each sweep reads the per-pass transport once for all of them.  Called
       !! at configure time (once `tracer_h3` is known, before the device mapping); the buffers are
-      !! components, mapped by `enter_data`, counted in `bytes`.
+      !! components, mapped by `enter_data`, counted in `bytes`.  The tracer list is FROZEN here:
+      !! a tracer registered after this call is never advected by the batched drain.  A second
+      !! call rebuilds the list (before the device mapping only).
       class(continuity_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
       integer, intent(in) :: nbc
@@ -4673,6 +4675,8 @@ contains
       do it = 1, size(ms%tracers)
          if (ms%tracers(it)%do_horizontal_advection) n = n + 1
       end do
+      if (allocated(this%tb_it)) deallocate (this%tb_it)
+      if (allocated(this%tb_bud)) deallocate (this%tb_bud)
       if (n == 0) return
       allocate (this%tb_it(n), this%tb_bud(n), source=0)
       n = 0
@@ -4690,6 +4694,9 @@ contains
          end select
       end do
       this%ntb = n
+      if (allocated(this%trb)) deallocate (this%trb)
+      if (allocated(this%fbx)) deallocate (this%fbx)
+      if (allocated(this%fby)) deallocate (this%fby)
       allocate (this%trb(nx, ny, nz, n), source=0.0_wp)
       this%nbc = max(1, min(nbc, n))
       allocate (this%fbx(nx + 1, ny, nz, this%nbc), this%fby(nx, ny + 1, nz, this%nbc), source=0.0_wp)
@@ -5627,10 +5634,8 @@ contains
    ! ====================================================================
 
    pure subroutine drain_fill_conc(nx, ny, nz, c, hprev, tr)
-      !! Concentration field Tr = c for the WENO
-      !! drain (the CW path builds the same field as the first loop of
-      !! drain_parabola_*; factored out so the WENO path can reuse it
-      !! without the parabola coefficients).
+      !! Concentration field Tr = c for the WENO drain (the stored tracer IS the concentration,
+      !! so this is a copy into the drain's work field).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
       real(wp), intent(inout) :: tr(nx, ny, nz)

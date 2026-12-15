@@ -11,6 +11,7 @@ is the bug.
 |---|---|
 | Vanished-layer predicate, donor read and the consumer-substitution table | header of `src/shared_module_utilities/rdb_vanished_layer.inc` |
 | Thin-layer constants `H_VANISHED` / `H_DIV_EPS` | `src/core/rdb_constants.F90` |
+| Batched windowed drain (`ppm_h3`): the tracer list (`tb_it`, every tracer with `do_horizontal_advection`) is FROZEN by `continuity_batch_setup` at configure time; a tracer registered after it is never drained | `continuity_batch_setup`, `src/core/ocean/kernels/continuity_ppm/rdb_continuity.F90` |
 | Land state (`h = H_VANISHED`, `c = 0`) | `seed_land_tracer_hold_impl` and `ocean_state_seed_land_cells`, `src/core/ocean/state/ocean_state/rdb_ocean_state_seed.F90` |
 | `stress_mag` vs `stress_shelf` (two upper-boundary stresses) | module header of `src/parameterizations/vertical/rdb_ocean_surface_stress.F90` |
 | PGF reference densities `rho0` vs `rho_ref` | the two members in `src/pressure_force/rdb_ocean_pressure_force.F90` |
