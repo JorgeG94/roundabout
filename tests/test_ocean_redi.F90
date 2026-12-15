@@ -20,6 +20,7 @@ module test_ocean_redi
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_eos, only: eos_t, EOS_VARIANT_LINEAR
    use rdb_ocean_redi, only: redi_interface_scalar, redi_interpolate_position, &
                              redi_neutral_positions_continuous, &
@@ -46,6 +47,9 @@ module test_ocean_redi
    real(wp), parameter :: BETA_S = 0.78_wp     ! kg/m^3/PSU
    real(wp), parameter :: DT = 1800.0_wp
    logical :: comm_inited = .false.
+   integer :: fast_batch = 0
+      !! 0: the reference per-tracer kernels; > 0: the engine's fast path (`init(enable_speed)`)
+      !! with `tracer_batch = fast_batch`.  Set by the `*_fast` wrappers and `batch_run`.
 
 contains
 
@@ -70,7 +74,12 @@ contains
                   new_unittest("redi_cfl_subcycle_conserves", test_cfl_subcycle_conserves), &
                   new_unittest("redi_cfl_subcycle_stability", test_cfl_subcycle_stability), &
                   new_unittest("redi_nwork_invariance", test_nwork_invariance), &
-                  new_unittest("redi_deep_column", test_deep_column) &
+                  new_unittest("redi_deep_column", test_deep_column), &
+                  new_unittest("redi_fast_flux_conserves", test_flux_conserves_fast), &
+                  new_unittest("redi_fast_along_isopycnal_zero", test_along_isopycnal_zero_fast), &
+                  new_unittest("redi_fast_cross_isopycnal_downgradient", test_cross_downgradient_fast), &
+                  new_unittest("redi_fast_wall_no_leak", test_wall_no_leak_fast), &
+                  new_unittest("redi_fast_batch_equals_reference", test_fast_batch_equiv) &
                   ]
    end subroutine collect_ocean_redi_tests
 
@@ -388,7 +397,12 @@ contains
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: nz
       real(wp), intent(in) :: khtr
-      call rd%init(grid, nz_ml=nz)
+      if (fast_batch > 0) then
+         rd%tracer_batch = fast_batch
+         call rd%init(grid, nz_ml=nz, enable_speed=.true.)
+      else
+         call rd%init(grid, nz_ml=nz)
+      end if
       rd%enable = .true.
       rd%continuous = .true.
       rd%khtr = khtr
@@ -1389,5 +1403,160 @@ contains
       call rd%destroy()
       call ms%destroy()
    end subroutine nwork_run
+
+   ! ------------------------------------------------------------------
+   ! The engine always builds the fast path (`enable_speed=.true.`); the
+   ! analytic tests above run the reference kernels, so each is repeated here
+   ! on the fast path.
+   ! ------------------------------------------------------------------
+   subroutine test_flux_conserves_fast(error)
+      type(error_type), allocatable, intent(out) :: error
+      fast_batch = 2
+      call test_flux_conserves(error)
+      fast_batch = 0
+   end subroutine test_flux_conserves_fast
+
+   subroutine test_along_isopycnal_zero_fast(error)
+      type(error_type), allocatable, intent(out) :: error
+      fast_batch = 2
+      call test_along_isopycnal_zero(error)
+      fast_batch = 0
+   end subroutine test_along_isopycnal_zero_fast
+
+   subroutine test_cross_downgradient_fast(error)
+      type(error_type), allocatable, intent(out) :: error
+      fast_batch = 2
+      call test_cross_downgradient(error)
+      fast_batch = 0
+   end subroutine test_cross_downgradient_fast
+
+   subroutine test_wall_no_leak_fast(error)
+      type(error_type), allocatable, intent(out) :: error
+      fast_batch = 2
+      call test_wall_no_leak(error)
+      fast_batch = 0
+   end subroutine test_wall_no_leak_fast
+
+   subroutine batch_run(nbatch, nload, c_out, hd_out, hsum0, hsum1)
+      !! One Redi step on the heterogeneous `nwork_run` domain carrying T, S and
+      !! `nload` load tracers (`n_load_tracers`: registered, then seeded as
+      !! copies of S, then load 2.. perturbed so the tracers differ).  `nbatch`
+      !! 0 = reference kernels, else the fast path with that `tracer_batch`.
+      !! Returns every tracer's c (last index), both hdiff budgets (last index
+      !! 1 heat, 2 salt) and each tracer's closed-domain sum(h*c) before/after.
+      integer, intent(in) :: nbatch, nload
+      real(wp), allocatable, intent(out) :: c_out(:, :, :, :), hd_out(:, :, :, :)
+      real(wp), allocatable, intent(out) :: hsum0(:), hsum1(:)
+      integer, parameter :: NX = 7, NY = 6, NZ = 10
+      real(wp), parameter :: DX = 1000.0_wp, DZ = 40.0_wp, GZ = 0.02_wp
+      real(wp), parameter :: GX = 5.0e-5_wp, GY = 2.0e-5_wp, GSX = 1.0e-5_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      type(ocean_redi_t) :: rd
+      type(eos_t) :: eos
+      real(wp) :: z_c, x_c, y_c
+      integer :: i, j, k, it, ni, nj, nt
+
+      fast_batch = nbatch
+      call make_grid(grid, NX, NY, DX)
+      ms%nz_ml = NZ
+      call ms%init(grid)
+      call ocean_load_tracers_register(ms, grid, nload)
+      call setup_redi(rd, grid, NZ, khtr=100.0_wp)
+      fast_batch = 0
+      call make_eos(eos)
+      ni = grid%nx_total
+      nj = grid%ny_total
+      nt = size(ms%tracers)
+      ms%u_face_x_layer = 0.0_wp
+      ms%v_face_y_layer = 0.0_wp
+      do k = 1, NZ
+         z_c = (real(k, wp) - 0.5_wp)*DZ
+         do j = 1, nj
+            y_c = real(j, wp)*DX
+            do i = 1, ni
+               x_c = real(i, wp)*DX
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = T0 + GZ*z_c &
+                                                           + GX*x_c*(1.0_wp + 0.3_wp*real(mod(i + 2*j, 3), wp)) + GY*y_c
+               ms%tracers(ms%idx_salinity)%c(i, j, k) = S0 + GSX*x_c - GSX*y_c*real(mod(i, 2), wp)
+               ms%h_layer(i, j, k) = merge(1.0e-6_wp, DZ, k <= mod(i + j, 3))
+            end do
+         end do
+      end do
+      call ocean_load_tracers_seed(ms)
+      ! load_001 stays a copy of S; the others get distinct fields.
+      do it = 1, nt
+         if (it == ms%idx_temperature .or. it == ms%idx_salinity) cycle
+         if (it > 2 + 1) then
+            ms%tracers(it)%c = ms%tracers(it)%c*(1.0_wp + 0.1_wp*real(it, wp)) &
+                               + 0.01_wp*real(it, wp)*ms%tracers(ms%idx_temperature)%c
+         end if
+      end do
+      allocate (c_out(ni, nj, NZ, nt), hd_out(ni, nj, NZ, 2), hsum0(nt), hsum1(nt))
+      do it = 1, nt
+         hsum0(it) = sum(ms%h_layer(1:ni, 1:nj, :)*ms%tracers(it)%c(1:ni, 1:nj, :))
+      end do
+
+      call map_in(ms, metrics, grid, rd, eos)
+      call run_redi(grid, metrics, eos, rd, ms)
+      do it = 1, nt
+         !$acc update self(ms%tracers(it)%c)
+      end do
+      !$acc update self(ms%heat_budget_hdiff, ms%salt_budget_hdiff)
+      call map_out(ms, metrics, rd)
+      do it = 1, nt
+         c_out(:, :, :, it) = ms%tracers(it)%c(1:ni, 1:nj, :)
+         hsum1(it) = sum(ms%h_layer(1:ni, 1:nj, :)*ms%tracers(it)%c(1:ni, 1:nj, :))
+      end do
+      hd_out(:, :, :, 1) = ms%heat_budget_hdiff(1:ni, 1:nj, :)
+      hd_out(:, :, :, 2) = ms%salt_budget_hdiff(1:ni, 1:nj, :)
+      call rd%destroy()
+      call ms%destroy()
+   end subroutine batch_run
+
+   subroutine test_fast_batch_equiv(error)
+      !! The fast path batched over tracers must equal the reference per-tracer
+      !! kernels BITWISE on open faces (the CPU build compiles with FMA
+      !! contraction off), for 6 tracers (T, S, 4 load tracers) at
+      !! `tracer_batch` = 1, 4 (last batch holds 2 of 4 slots), 5 (1 of 5), 6
+      !! (one full batch) and 8 (batch wider than the tracer count), including
+      !! the heat/salt hdiff budgets.  Also: the load tracer that is a copy of S
+      !! moves exactly like S (seed + slot independence), the closed domain
+      !! conserves sum(h*c) of every tracer, and the flux is non-trivial.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NLOAD = 4, NB(5) = [1, 4, 5, 6, 8]
+      real(wp), allocatable :: c_ref(:, :, :, :), hd_ref(:, :, :, :), h0(:), h1(:)
+      real(wp), allocatable :: c_new(:, :, :, :), hd_new(:, :, :, :), g0(:), g1(:)
+      integer :: ib, it, il, ni, nj
+
+      checks: block
+         call batch_run(0, NLOAD, c_ref, hd_ref, h0, h1)
+         ni = size(c_ref, 1)
+         nj = size(c_ref, 2)
+         call check(error, size(c_ref, 4), 2 + NLOAD, "n_load_tracers registered N passive tracers")
+         if (allocated(error)) exit checks
+         do it = 1, size(c_ref, 4)
+            call check(error, abs(h1(it) - h0(it)) <= 1.0e-9_wp*abs(h0(it)), "closed domain conserves sum(h*c)")
+            if (allocated(error)) exit checks
+         end do
+         call check(error, maxval(abs(hd_ref(:, :, :, 2))) > 0.0_wp, "the salt hdiff budget must be non-trivial")
+         if (allocated(error)) exit checks
+         do ib = 1, size(NB)
+            call batch_run(NB(ib), NLOAD, c_new, hd_new, g0, g1)
+            do it = 1, size(c_ref, 4)
+               call check(error, all(c_new(:, :, :, it) == c_ref(:, :, :, it)), &
+                          "batched fast path must equal the reference bitwise (every tracer)")
+               if (allocated(error)) exit checks
+            end do
+            call check(error, all(hd_new == hd_ref), "batched hdiff budgets must equal the reference bitwise")
+            if (allocated(error)) exit checks
+         end do
+         ! load_001 is the seeded copy of S: it must have moved identically.
+         il = 3
+         call check(error, all(c_ref(:, :, :, il) == c_ref(:, :, :, 1)), &
+                    "load_001 (seeded from S) must stay equal to S under Redi")
+      end block checks
+   end subroutine test_fast_batch_equiv
 
 end module test_ocean_redi
