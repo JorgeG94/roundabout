@@ -1,7 +1,7 @@
 # Baroclinic instability channel
 
-The clean, fast, analytically‑anchored **eddy‑generation** test — the one the
-suite was missing. A thermal‑wind front in a periodic‑x channel goes
+A fast, analytically‑anchored **eddy‑generation** test the suite was
+missing. A thermal‑wind front in a periodic‑x channel goes
 baroclinically unstable and rolls up into a field of coherent mesoscale
 eddies. Two configs:
 

@@ -25,7 +25,7 @@ The ocean diagnostics are a *registry* with cadence dispatch and GPU-resident
 The `fill_*` pattern is outer-shim + flat-impl: the public `fill_<x>` casts
 `class(*) → ocean_state_t`, dereferences any tracer-registry indirection host-side,
 and forwards explicit-shape device arrays to a `pure fill_<x>_impl` running the work
-as `do concurrent`. (See `fill_ke` / `fill_ke_impl` for the cleanest example.)
+as `do concurrent`. (See `fill_ke` / `fill_ke_impl` — the template to copy.)
 
 ## Recipe (ordered) — a new derived field
 

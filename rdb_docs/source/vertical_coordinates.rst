@@ -93,7 +93,7 @@ Terrain-following
    Pure terrain-following. Every layer is a fixed fraction of the local
    water column: :math:`h_k = \mathrm{d}\sigma_k \, (H + \eta)`. Layers
    never vanish, however shallow the water, so nothing ever divides by a
-   near-zero thickness. This is the default and the most robust choice.
+   near-zero thickness. This is the default.
 
    Its weakness is the **pressure-gradient error**: over steep bathymetry,
    surfaces of constant :math:`\sigma` cut steeply across surfaces of
@@ -136,8 +136,8 @@ surface, so that the coordinate tracks the SSH instead of being cut by it.
 
 ``zstar``
    *z\*-lite.* A single global reference profile :math:`z_{\mathrm{ref}}`,
-   stretched per column by the local :math:`(H + \eta)/H`. SSH-tracking,
-   conservative, and robust: layers do not vanish. The pragmatic
+   stretched per column by the local :math:`(H + \eta)/H`. SSH-tracking and
+   conservative; layers do not vanish. The pragmatic
    general-purpose choice when ``sigma``'s pressure-gradient error is a
    problem.
 
@@ -163,7 +163,7 @@ surface, so that the coordinate tracks the SSH instead of being cut by it.
 
 ``zstar_sigma``
    A hybrid: sigma in shallow water, z\*-lite in deep. Conserves by
-   construction. The intent is to get z\*'s clean pressure gradient in the
+   construction. The intent is to get z\*'s low pressure-gradient error in the
    deep interior without inheriting its vanishing-layer problem on the
    shelf.
 
