@@ -1108,7 +1108,7 @@ proposed (fix item 2) would turn both into fail-loud messages.
 | the rate gate | `SKIP … TIER 1 ONLY` — the bar is a 20-day e-folding | evaluated |
 
 **The decision.** `.github/workflows/ocean-stability.yml` runs on a hosted
-4-core gfortran runner under a 45-minute job budget, at two cadences
+4-core gfortran runner under a 60-minute job budget, at two cadences
 (maintainer decision, 2026-09-22): every pull request runs the tier-2 suite
 WITHOUT the matrix slice (`--exclude-tags vcoord_matrix`, 107 cases), and a
 NIGHTLY scheduled run ON MAIN (plus `workflow_dispatch`) runs the full
