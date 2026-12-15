@@ -88,6 +88,7 @@ module rdb_ocean_kappa_shear
    use pic_timer, only: timer_type
    use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, KS_ISEND_N, KS_IRECV_N
+   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
    private
 
@@ -417,7 +418,8 @@ contains
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%tke_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%ks_export(nx, ny), source=0)
-      allocate (this%ks_cost(nx, ny), source=0.0_wp)
+      allocate (this%ks_cost(nx, ny))
+      call alloc_fill(this%ks_cost, 0.0_wp)
       allocate (this%ks_perm(nx*ny))
       block
          integer :: c
@@ -425,7 +427,8 @@ contains
             this%ks_perm(c) = c
          end do
       end block
-      allocate (this%ks_rowc(ny), source=0.0_wp)
+      allocate (this%ks_rowc(ny))
+      call alloc_fill(this%ks_rowc, 0.0_wp)
       this%ks_ncap = 0
       if (this%load_balance_selftest_rows > 0) this%ks_ncap = nx*this%load_balance_selftest_rows
       if (this%load_balance) this%ks_ncap = nx*ny
@@ -525,7 +528,10 @@ contains
          !$acc enter data copyin(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc enter data copyin(this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
+         !$acc enter data copyin(this%ks_export, this%ks_perm)
+         !$acc enter data create(this%ks_cost, this%ks_rowc)
+         call device_fill(this%ks_cost, 0.0_wp)
+         call device_fill(this%ks_rowc, 0.0_wp)
       end if
       if (allocated(this%ks_ri)) then
          !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
