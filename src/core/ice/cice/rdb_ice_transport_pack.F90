@@ -344,6 +344,7 @@ contains
       integer, intent(out) :: ierr
       logical, intent(in), optional :: pooled
          !! The buffers are field-pool views bound per call (default `.false.`: allocated and zeroed here).
+      logical :: pool
 
       ierr = 0
       if (tab%ierr /= TT_OK .or. nx < 1 .or. ny < 1 .or. ncat < 1) then
@@ -357,8 +358,12 @@ contains
       this%ncat = ncat
       this%tab = tab
       this%ntrace = tab%ntrace
-      if (present(pooled)) this%pooled = pooled
-      if (.not. this%pooled) then
+      ! Decide on a local and branch on it: ifx 2025.0 (-O1+) can drop a block that branches on
+      ! a component just assigned from an optional argument (see the hvisc keep_coefs fix).
+      pool = .false.
+      if (present(pooled)) pool = pooled
+      this%pooled = pool
+      if (.not. pool) then
          allocate (this%aim(nx, ny, 0:ncat), this%trm(nx, ny, tab%ntrace, ncat))
          this%aim = 0.0_wp
          this%trm = 0.0_wp
@@ -443,7 +448,7 @@ contains
       o = o + n
    end subroutine workspace_pool_bind
 
-   subroutine workspace_pool_unbind(this)
+   pure subroutine workspace_pool_unbind(this)
       !! Drop the pool views (pooled workspace, before the owner releases the pool).
       class(transport_workspace_t), intent(inout) :: this
       nullify (this%aim, this%trm)

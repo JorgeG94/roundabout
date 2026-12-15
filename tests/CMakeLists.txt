@@ -640,6 +640,8 @@ set(RDB_ICE_LEDGER_MIRROR_TESTS
 # not write in the same launch (column pool) or call (field pool) then fails its
 # test instead of silently reading another owner's data.
 set(RDB_COLUMN_POOL_POISON_TESTS
+    test_cice_engine
+    test_cice_closure
     test_ocean_hvisc
     test_ocean_hvisc_thin_layer
     test_ocean_hvisc_biharm_stress
@@ -775,14 +777,15 @@ foreach(row ${RDB_TESTS})
     else()
       add_test(NAME rdb_${test_name}_poison COMMAND ${test_name})
     endif()
-    set_tests_properties(
-      rdb_${test_name}_poison
-      PROPERTIES
-        LABELS
-        "${TEST_REGIME_LABELS}"
-        ENVIRONMENT
+    set(poison_env
         "OMP_NUM_THREADS=1;RDB_DEBUG_POISON_COLUMN_POOL=1;RDB_DEBUG_POISON_FIELD_POOL=1"
     )
+    if(test_name STREQUAL "test_cice_closure")
+      list(APPEND poison_env "RDB_ICE_ALLOW_SKIP_THERMO=1")
+    endif()
+    set_tests_properties(
+      rdb_${test_name}_poison PROPERTIES LABELS "${TEST_REGIME_LABELS}"
+                                         ENVIRONMENT "${poison_env}")
   endif()
   # SENTINEL: nvfortran 26.5 miscompiles `transfer()` inside `do concurrent`
   # (~95% of elements wrong, a shifted-index bug; the sentinel source documents

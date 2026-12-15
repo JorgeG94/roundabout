@@ -261,6 +261,7 @@ contains
       logical, intent(in), optional :: ledger
       logical, intent(in), optional :: pooled
          !! The real flux buffers are field-pool views bound per call (default `.false.`: allocated and zeroed).
+      logical :: pool
 
       ierr = 0
       if (nx < 3 .or. ny < 3 .or. ncat < 1 .or. ntrace < 1 .or. nbatch < 1 .or. nbatch > ncat + 1) then
@@ -273,8 +274,12 @@ contains
       this%ncat = ncat
       this%ntrace = ntrace
       this%nbatch = nbatch
-      if (present(pooled)) this%pooled = pooled
-      if (.not. this%pooled) then
+      ! Decide on a local and branch on it: ifx 2025.0 (-O1+) can drop a block that branches on
+      ! a component just assigned from an optional argument (see the hvisc keep_coefs fix).
+      pool = .false.
+      if (present(pooled)) pool = pooled
+      this%pooled = pool
+      if (.not. pool) then
          allocate (this%mflx_e(nx, ny, nbatch), this%mflx_n(nx, ny, nbatch))
          allocate (this%mtflx_e(nx, ny, ntrace, nbatch), this%mtflx_n(nx, ny, ntrace, nbatch))
          this%mflx_e = 0.0_wp
@@ -393,7 +398,7 @@ contains
       o = o + n
    end subroutine flux_ws_pool_bind
 
-   subroutine flux_ws_pool_unbind(this)
+   pure subroutine flux_ws_pool_unbind(this)
       !! Drop the pool views (pooled workspace, before the owner releases the pool).
       class(remap_flux_workspace_t), intent(inout) :: this
       nullify (this%mflx_e, this%mflx_n, this%mtflx_e, this%mtflx_n)
