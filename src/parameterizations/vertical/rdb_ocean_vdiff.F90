@@ -534,6 +534,7 @@ contains
       logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top, do_ice
       real(wp) :: rho0_l, corner_prandtl_l
       integer(int64) :: o_au, o_bu, o_cu, o_ru, o_av, o_bv, o_cv, o_rv, o_kv
+      integer(int64) :: o(VDIFF_POOL_NFIELDS)
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -593,7 +594,16 @@ contains
       end if
       ! Solve scratch: the momentum layout of the shared field pool, held for this call.
       call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_momentum")
-      call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o_au, o_bu, o_cu, o_ru, o_av, o_bv, o_cv, o_rv, o_kv)
+      call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o)
+      o_au = o(1)
+      o_bu = o(2)
+      o_cu = o(3)
+      o_ru = o(4)
+      o_av = o(5)
+      o_bv = o(6)
+      o_cv = o(7)
+      o_rv = o(8)
+      o_kv = o(9)
       if (present(kv_source)) then
          call diffuse_velocity_columns_impl( &
             nx_face, ny_uface, nz, dt, &
@@ -771,6 +781,7 @@ contains
       integer :: nx, ny, nz
       logical :: use_eos
       integer(int64) :: o_ct, o_cs
+      integer(int64) :: o(VDIFF_POOL_NFIELDS)
 
       if (.not. (this%bbl_glue .and. this%bbl_per_face)) return
       nx = grid%nx_total
@@ -779,7 +790,9 @@ contains
       use_eos = ms%idx_temperature > 0 .and. ms%idx_salinity > 0
       ! The cell concentrations: the BBL layout of the shared field pool, held for this call.
       call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_bbl")
-      call vdiff_fp_offsets(this, VDIFF_FP_BBL, o_ct, o_cs, o_ct, o_ct, o_ct, o_ct, o_ct, o_ct, o_ct)
+      call vdiff_fp_offsets(this, VDIFF_FP_BBL, o)
+      o_ct = o(1)
+      o_cs = o(2)
       if (use_eos) then
          call bbl_column_conc_impl(nx, ny, nz, ms%h_layer, &
                                    ms%tracers(ms%idx_temperature)%c, fld_pool(o_ct))
@@ -832,8 +845,8 @@ contains
       real(wp), intent(in) :: wet(nx, ny)
       real(wp), intent(in) :: conc_t(ncx, ncy, ncz)
       real(wp), intent(in) :: conc_s(ncx, ncy, ncz)
-         !! Cell T/S concentrations; read only when `use_eos` (then
-         !! `(nx, ny, nz)`; a `(1,1,1)` placeholder otherwise).
+         !! Cell T/S concentrations, `(nx, ny, nz)` slices of the field pool; read only
+         !! when `use_eos` (otherwise left unwritten by the caller and never read).
       real(wp), intent(in) :: f_corner(nx + 1, ny + 1)
       logical, intent(in) :: use_eos
       type(eos_t), intent(in) :: eos
@@ -1048,7 +1061,7 @@ contains
 
    pure function bbl_face_c(use_eos, ncx, ncy, ncz, conc, il, jl, ir, jr, k) result(cv)
       !! Layer `k` face mean of a cell concentration in `bbl_faces_impl`; `0` without an EOS
-      !! (then `conc` is a `(1,1,1)` placeholder and is not read).
+      !! (then `conc` is unwritten field-pool scratch and is not read).
       !$acc routine seq
       logical, intent(in) :: use_eos
       integer, intent(in) :: ncx, ncy, ncz, il, jl, ir, jr, k
@@ -1100,6 +1113,7 @@ contains
       integer :: it, nx, ny, nz
       logical :: use_source, two_pass
       integer(int64) :: o_at, o_bt, o_ct, o_rt, o_kv
+      integer(int64) :: o(VDIFF_POOL_NFIELDS)
 
       if (present(ks_source) .and. .not. present(kt_source)) then
          call logger%error("vdiff_apply_tracers: ks_source requires kt_source")
@@ -1116,7 +1130,12 @@ contains
       nz = ms%nz_ml
       ! Solve scratch: the tracer layout of the shared field pool, held for this call.
       call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_tracers")
-      call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o_at, o_bt, o_ct, o_rt, o_kv, o_kv, o_kv, o_kv, o_kv)
+      call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o)
+      o_at = o(1)
+      o_bt = o(2)
+      o_ct = o(3)
+      o_rt = o(4)
+      o_kv = o(5)
 
       if (.not. use_source) then
          call fill_kv_scalar_buf(fld_pool(o_kv), &
@@ -1196,25 +1215,26 @@ contains
       integer(int64) :: n
       integer(int64) :: o(VDIFF_POOL_NFIELDS)
       integer(int64) :: nm, nt, nb
-      call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nm)
-      call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nt)
-      call vdiff_fp_offsets(this, VDIFF_FP_BBL, o(1), o(2), o(3), o(4), o(5), o(6), o(7), o(8), o(9), nb)
+      call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o, nm)
+      call vdiff_fp_offsets(this, VDIFF_FP_TRACERS, o, nt)
+      call vdiff_fp_offsets(this, VDIFF_FP_BBL, o, nb)
       n = max(nm, nt, nb)
    end function vdiff_fp_real
 
-   pure subroutine vdiff_fp_offsets(this, layout, o1, o2, o3, o4, o5, o6, o7, o8, o9, ntot)
+   pure subroutine vdiff_fp_offsets(this, layout, o, ntot)
       !! First element in `fld_pool` of each field of one call's layout, back to back.
       !!   `VDIFF_FP_MOMENTUM`: `a/b/c_diag_u`, `rhs_u` `(nx+1,ny,nz)`, then `a/b/c_diag_v`, `rhs_v`
-      !!     `(nx,ny+1,nz)`, then `kv_scalar_buf(nx,ny,nz+1)` -> `o1..o9`.
-      !!   `VDIFF_FP_TRACERS`: `a/b/c_diag_t`, `rhs_t` `(nx,ny,nz)`, then `kv_scalar_buf` -> `o1..o5`
-      !!     (`o6..o9` unused).
-      !!   `VDIFF_FP_BBL`: `conc_t`, `conc_s` `(nx,ny,nz)` -> `o1, o2` (the rest unused).
-      !! `ntot`: elements of the layout.
+      !!     `(nx,ny+1,nz)`, then `kv_scalar_buf(nx,ny,nz+1)` -> `o(1:9)`.
+      !!   `VDIFF_FP_TRACERS`: `a/b/c_diag_t`, `rhs_t` `(nx,ny,nz)`, then `kv_scalar_buf` -> `o(1:5)`.
+      !!   `VDIFF_FP_BBL`: `conc_t`, `conc_s` `(nx,ny,nz)` -> `o(1:2)`.
+      !! Unused entries are 1. One array, not one dummy per field: a caller that needs fewer
+      !! fields must not pass the same variable twice (aliased `intent(out)` dummies are illegal).
       type(ocean_vdiff_t), intent(in) :: this
       integer, intent(in) :: layout
-      integer(int64), intent(out) :: o1, o2, o3, o4, o5, o6, o7, o8, o9
+      integer(int64), intent(out) :: o(VDIFF_POOL_NFIELDS)
       integer(int64), intent(out), optional :: ntot
       integer(int64) :: nx, ny, nz, nu, nv, nc, nk, n
+      integer :: f
       nx = this%fp_nx
       ny = this%fp_ny
       nz = this%fp_nz
@@ -1222,34 +1242,24 @@ contains
       nv = nx*(ny + 1)*nz
       nc = nx*ny*nz
       nk = nx*ny*(nz + 1)
-      o1 = 1
-      o6 = 1
-      o7 = 1
-      o8 = 1
-      o9 = 1
+      o = 1
       select case (layout)
       case (VDIFF_FP_MOMENTUM)
-         o2 = o1 + nu
-         o3 = o2 + nu
-         o4 = o3 + nu
-         o5 = o4 + nu
-         o6 = o5 + nv
-         o7 = o6 + nv
-         o8 = o7 + nv
-         o9 = o8 + nv
-         n = o9 + nk - 1
+         do f = 2, 5
+            o(f) = o(f - 1) + nu
+         end do
+         do f = 6, 9
+            o(f) = o(f - 1) + nv
+         end do
+         n = o(9) + nk - 1
       case (VDIFF_FP_TRACERS)
-         o2 = o1 + nc
-         o3 = o2 + nc
-         o4 = o3 + nc
-         o5 = o4 + nc
-         n = o5 + nk - 1
+         do f = 2, 5
+            o(f) = o(f - 1) + nc
+         end do
+         n = o(5) + nk - 1
       case default
-         o2 = o1 + nc
-         o3 = 1
-         o4 = 1
-         o5 = 1
-         n = o2 + nc - 1
+         o(2) = o(1) + nc
+         n = o(2) + nc - 1
       end select
       if (present(ntot)) ntot = n
    end subroutine vdiff_fp_offsets
