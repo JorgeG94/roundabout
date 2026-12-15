@@ -40,6 +40,15 @@ module test_ocean_redi
    public :: collect_ocean_redi_tests
 
    real(wp), parameter :: TOL = 1.0e-12_wp
+#ifdef RDB_GPU_OFFLOAD
+   real(wp), parameter :: REF_REL_TOL = 1.0e-13_wp
+      !! Fast path vs the reference kernels, relative to each field's max: the
+      !! device build contracts FMAs, and the two are different kernels, so they
+      !! may round apart by an ulp (measured on V100: one cell, 1.4e-16 relative).
+#else
+   real(wp), parameter :: REF_REL_TOL = 0.0_wp
+      !! Fast path vs the reference kernels: bitwise on CPU (FMA contraction off).
+#endif
    integer, parameter :: NGHOST = 1
    real(wp), parameter :: RHO0 = 1025.0_wp
    real(wp), parameter :: T0 = 10.0_wp, S0 = 35.0_wp
@@ -1516,18 +1525,21 @@ contains
    end subroutine batch_run
 
    subroutine test_fast_batch_equiv(error)
-      !! The fast path batched over tracers must equal the reference per-tracer
-      !! kernels BITWISE on open faces (the CPU build compiles with FMA
-      !! contraction off), for 6 tracers (T, S, 4 load tracers) at
-      !! `tracer_batch` = 1, 4 (last batch holds 2 of 4 slots), 5 (1 of 5), 6
-      !! (one full batch) and 8 (batch wider than the tracer count), including
-      !! the heat/salt hdiff budgets.  Also: the load tracer that is a copy of S
-      !! moves exactly like S (seed + slot independence), the closed domain
-      !! conserves sum(h*c) of every tracer, and the flux is non-trivial.
+      !! The fast path batched over tracers, for 6 tracers (T, S, 4 load
+      !! tracers) at `tracer_batch` = 1, 4 (last batch holds 2 of 4 slots), 5
+      !! (1 of 5), 6 (one full batch) and 8 (batch wider than the tracer
+      !! count), including the heat/salt hdiff budgets: every batch size equals
+      !! `tracer_batch = 1` BITWISE on every build, and equals the reference
+      !! per-tracer kernels bitwise on CPU (FMA contraction off) and within
+      !! `REF_REL_TOL` on the device build (different kernels, contracted FMAs).
+      !! Also: the load tracer that is a copy of S moves exactly like S (seed +
+      !! slot independence), the closed domain conserves sum(h*c) of every
+      !! tracer, and the flux is non-trivial.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NLOAD = 4, NB(5) = [1, 4, 5, 6, 8]
       real(wp), allocatable :: c_ref(:, :, :, :), hd_ref(:, :, :, :), h0(:), h1(:)
       real(wp), allocatable :: c_new(:, :, :, :), hd_new(:, :, :, :), g0(:), g1(:)
+      real(wp), allocatable :: c_b1(:, :, :, :), hd_b1(:, :, :, :)
       integer :: ib, it, il, ni, nj
 
       checks: block
@@ -1544,13 +1556,26 @@ contains
          if (allocated(error)) exit checks
          do ib = 1, size(NB)
             call batch_run(NB(ib), NLOAD, c_new, hd_new, g0, g1)
+            if (ib == 1) then
+               c_b1 = c_new
+               hd_b1 = hd_new
+            end if
+            call check(error, all(c_new == c_b1), "every tracer_batch must equal tracer_batch = 1 bitwise")
+            if (allocated(error)) exit checks
+            call check(error, all(hd_new == hd_b1), "every tracer_batch's hdiff budgets must equal tracer_batch = 1 bitwise")
+            if (allocated(error)) exit checks
             do it = 1, size(c_ref, 4)
-               call check(error, all(c_new(:, :, :, it) == c_ref(:, :, :, it)), &
-                          "batched fast path must equal the reference bitwise (every tracer)")
+               call check(error, all(abs(c_new(:, :, :, it) - c_ref(:, :, :, it)) &
+                                     <= REF_REL_TOL*maxval(abs(c_ref(:, :, :, it)))), &
+                          "batched fast path must equal the reference (every tracer)")
                if (allocated(error)) exit checks
             end do
-            call check(error, all(hd_new == hd_ref), "batched hdiff budgets must equal the reference bitwise")
-            if (allocated(error)) exit checks
+            do it = 1, 2
+               call check(error, all(abs(hd_new(:, :, :, it) - hd_ref(:, :, :, it)) &
+                                     <= REF_REL_TOL*maxval(abs(hd_ref(:, :, :, it)))), &
+                          "batched hdiff budgets must equal the reference")
+               if (allocated(error)) exit checks
+            end do
          end do
          ! load_001 is the seeded copy of S: it must have moved identically.
          il = 3
