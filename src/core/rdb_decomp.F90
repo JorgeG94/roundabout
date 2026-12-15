@@ -4,7 +4,8 @@ module rdb_decomp
    !! process-grid coordinates to learn its local subdomain size and offsets.
    use rdb_config, only: config_t
    use rdb_constants, only: wp
-   use rdb_decomp_split, only: decomp_split_extent, decomp_split_set_widths, decomp_split_clear
+   use rdb_decomp_split, only: decomp_split_extent, decomp_split_set_widths, decomp_split_clear, &
+                               decomp_x_widths_check, XW_OK
    implicit none
    private
 
@@ -127,11 +128,11 @@ contains
       call decomp_split_clear()
       nw = count(cfg%x_widths > 0.0_wp)
       if (nw > 0) then
-         if (nw /= cfg%px) error stop "[mpi] x_widths: need exactly px entries"
-         if (any(abs(cfg%x_widths(1:nw) - nint(cfg%x_widths(1:nw))) > 0.0_wp)) then
-            error stop "[mpi] x_widths: widths are whole cell counts"
+         ! Backstop only: `validate_config` refuses every malformed table first (and reports it).
+         ! Reached for a px that auto-factoring changed after validation.
+         if (decomp_x_widths_check(cfg%nx, cfg%px, cfg%x_widths) /= XW_OK) then
+            error stop "[mpi] x_widths: malformed for this px/nx (set px explicitly; see validate_config)"
          end if
-         if (sum(nint(cfg%x_widths(1:nw))) /= cfg%nx) error stop "[mpi] x_widths: widths must sum to nx"
          call decomp_split_set_widths(cfg%nx, nint(cfg%x_widths(1:nw)))
       end if
       call decomp_init(d, cfg%nx, cfg%ny, cfg%px, cfg%py, rank)

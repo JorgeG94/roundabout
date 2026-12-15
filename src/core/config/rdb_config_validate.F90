@@ -1,6 +1,8 @@
 submodule(rdb_config) rdb_config_validate
    !! validate_config and its helper predicates.
    use rdb_safe_math, only: safe_exp
+   use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, &
+                               XW_OK, XW_ERR_COUNT, XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    implicit none
 
    real(wp), parameter :: VORTEX_F_MIN = 1.0e-6_wp
@@ -80,12 +82,43 @@ contains
          !! present; absent behaves as today (`error stop`).
 
       logical :: has_error
+      integer :: xw_code
       integer :: atm_code
       integer :: lateral_closure_code
       type(date_t) :: start_date_parsed
       logical :: start_date_ok
 
       has_error = .false.
+
+      ! [mpi] x_widths: explicit tile-column widths (one per x process, summing to nx)
+      xw_code = decomp_x_widths_check(cfg%nx, cfg%px, cfg%x_widths)
+      select case (xw_code)
+      case (XW_ERR_PREFIX)
+         call logger%error("[mpi] x_widths: the positive entries must be one contiguous run from "// &
+                           "the first (no gaps or non-positive values among them); unset entries are -1.")
+         has_error = .true.
+      case (XW_ERR_COUNT)
+         call logger%error("[mpi] x_widths: needs exactly px = "//to_string(cfg%px)// &
+                           " entries (set px explicitly; x_widths is not auto-factored).")
+         has_error = .true.
+      case (XW_ERR_NONINT)
+         call logger%error("[mpi] x_widths: every width must be a whole number of cells >= 1.")
+         has_error = .true.
+      case (XW_ERR_SUM)
+         call logger%error("[mpi] x_widths: widths must sum to nx = "//to_string(cfg%nx)//".")
+         has_error = .true.
+      case default
+         ! XW_OK: unset or well formed
+      end select
+
+      if (xw_code == XW_OK .and. any(cfg%x_widths > 0.0_wp) .and. cfg%px > 1) then
+         if (decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths) < cfg%nghost + 1) then
+            call logger%error("[mpi] x_widths: the narrowest tile column is "// &
+                              to_string(decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths))// &
+                              " cells, narrower than nghost + 1 = "//to_string(cfg%nghost + 1)//".")
+            has_error = .true.
+         end if
+      end if
 
       ! Simulation regime
       if (trim(cfg%sim_type) /= "ocean") then
@@ -3851,11 +3884,15 @@ contains
             if (cfg%nghost + cfg%ocean%bt%bt_halo - mod(cfg%ocean%bt%bt_halo, 2) + 1 > &
                 cfg%ny/max(cfg%py, 1) .or. &
                 (cfg%px > 1 .and. cfg%nghost + cfg%ocean%bt%bt_halo - &
-                 mod(cfg%ocean%bt%bt_halo, 2) + 1 > cfg%nx/cfg%px)) then
+                 mod(cfg%ocean%bt%bt_halo, 2) + 1 > &
+                 decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths))) then
                call logger%error("[ocean.bt] bt_halo > 0 across north='tripolar_fold' "// &
                                  "needs tiles of at least nghost + W + 1 rows "// &
-                                 "(and, with px > 1, columns), W = bt_halo rounded "// &
-                                 "down to even: the fold reads the whole "// &
+                                 "(and, with px > 1, columns; the narrowest tile column is "// &
+                                 to_string(decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths))// &
+                                 merge(", from [mpi] x_widths", "                     ", &
+                                       any(cfg%x_widths > 0.0_wp))//"), W = bt_halo "// &
+                                 "rounded down to even: the fold reads the whole "// &
                                  "wide band from the north tile.  Reduce bt_halo or use "// &
                                  "fewer ranks.")
                has_error = .true.
