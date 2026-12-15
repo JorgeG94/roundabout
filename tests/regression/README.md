@@ -501,7 +501,7 @@ sloping boundary that no shipped case saw because every sloping case carries
 viscosity or runs short; and sigma failing outright at `rx0 = 0.73`.
 
 Every one of those is invisible to a per-input suite and obvious in a
-family × geometry table. **The table is the product.**
+family × geometry table.
 
 ## How it is built
 

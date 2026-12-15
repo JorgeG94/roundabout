@@ -495,8 +495,8 @@ column.
 
 `[ocean.ice] enable` gates the whole subsystem. Off (the default) means the
 slot is never initialised, mapped or stepped, so results are byte-identical. This
-is a SIS2 port on the ocean C-grid (`src/core/ice/`). It is a high-quality
-sea-ice dynamical core and column model, not yet a full sea-ice model. Rows
+is a SIS2 port on the ocean C-grid (`src/core/ice/`). It is a sea-ice
+dynamical core and column model, not yet a full sea-ice model. Rows
 marked `—` are documented absences. The authoritative knob set is the
 `ocean_ice_config_t` block of `src/core/rdb_config.F90`.
 

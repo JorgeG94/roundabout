@@ -451,7 +451,7 @@ Bottom drag
 -----------
 
 ``[ocean.bdrag] form``, accepted ``quadratic`` (the default) or
-``linear``. Note that both coefficients default to zero, so drag is *off*
+``linear``. Both coefficients default to zero, so drag is *off*
 out of the box until you set one.
 
 .. math::

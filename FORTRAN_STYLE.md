@@ -168,7 +168,8 @@ end module rdb_ocean_example
 
 - **Make a new procedure `pure`** unless it genuinely needs a side effect:
   I/O, logging, MPI, mutating module state, or an `allocate` +
-  `!$acc enter data`. The bar is "can this be pure?", not "should it be?".
+  `!$acc enter data`. The bar is whether it can be pure, not whether it
+  should be.
 - Every procedure called from inside a `do concurrent` must be pure.
 - Use `elemental` for scalar operations that should also work on arrays.
 - A procedure that is impure only because it lazily allocates scratch wants

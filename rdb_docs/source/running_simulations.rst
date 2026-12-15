@@ -260,7 +260,7 @@ example: 44 × 40 cells over 22° × 20° at mid-latitude, two layers,
 
 Note the grid. ``dx`` and ``dy`` are **derived** from the degree extent, not
 stated — pinning them by hand once produced a 16 700 km basin that ran
-perfectly happily. Note also that ``nz_layers = 2`` is not a choice: the
+perfectly happily. ``nz_layers = 2`` is not a choice: the
 ``gprime`` pressure-gradient form is a two-layer kernel
 (:ref:`pressure_gradient`), and the configuration is refused with any other
 layer count.

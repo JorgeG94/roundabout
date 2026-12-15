@@ -517,11 +517,9 @@ expression reproduces the previous one bit for bit. Locked by
 ### Physics closures
 
 The full per-closure detail — knobs, formulae, MOM6 parity notes,
-per-path test names — lives in
-[`docs/CLOSURE_MATRIX.md`](CLOSURE_MATRIX.md); which
-closure is active in which regime, and its tunable knobs, is tabulated in
-[`docs/CLOSURE_MATRIX.md`](CLOSURE_MATRIX.md) (drift-checked by
-`tools/check_closure_matrix.py`). In brief:
+per-path test names, and which closure is active in which regime — lives in
+[`docs/CLOSURE_MATRIX.md`](CLOSURE_MATRIX.md), drift-checked by
+`tools/check_closure_matrix.py`. In brief:
 
 - **Vertical mixing** — PP81 interior + KPP boundary overlay (default
   on), EPBL (`[ocean.epbl]`, mutually exclusive with KPP; `rivermix_depth` adds
@@ -1165,7 +1163,7 @@ layer-centre depth `d_k`, `G = exp(-r^2/R^2)` and `E_k = exp(-d_k^2/Hv^2)`:
   integral of `g rho'/rho_0` down to the layer centre (own layer counted
   half). **SSH choice:** `eta = -(1/rho_0) sum_k rho'_k dz`, i.e. the bottom
   pressure anomaly is exactly zero (no deep flow, surface-intensified vortex;
-  a warm core bulges the surface up). This gives the separable
+  a warm core bulges the surface up). This SSH choice gives the separable
   `phi_k = (g alpha_T dT/rho_0)(S_all - S_k) G(r)`.
 - Face velocities: `phi` is averaged to the C-grid corners and differenced,
   `u = -phi_y/f`, `v = phi_x/f`, with the LOCAL `f = f0 + beta (y - y_ref)` at
