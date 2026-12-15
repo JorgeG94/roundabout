@@ -15,6 +15,7 @@ module rdb_ocean_engine
    use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL
    use rdb_vcoord, only: parse_remap_method
+   use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, XW_OK
    use rdb_state, only: register_default_tracers
    use rdb_grid, only: hgrid_t
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_log_summary, &
@@ -315,6 +316,8 @@ contains
          !! Default `.false.`.
 
       integer :: rank, csize, mrank, sss_net_mode, ie, n_grp_levels
+      integer :: xw_min
+         !! Narrowest tile column (`decomp_split_min_width`): nx/px, or the smallest `[mpi] x_widths`.
       integer :: cav_edges(4)
       character(len=32) :: edge_name
       logical :: no_output, sss_conv_sp
@@ -376,6 +379,15 @@ contains
                    " (ocean path)", ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
+      ! `[mpi] x_widths` against the FINAL px (validate_config saw the namelist px; an
+      ! auto-factored px can differ).  Status, not the decomposition's `error stop`.
+      if (decomp_x_widths_check(cfg%nx, cfg%px, cfg%x_widths) /= XW_OK) then
+         call fail("[mpi] x_widths does not describe px = "//to_string(cfg%px)// &
+                   " tile columns summing to nx = "//to_string(cfg%nx)// &
+                   " (set px and py explicitly with x_widths).", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+      xw_min = decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths)
       if (csize > 1) then
          ! Tripolar north fold, east-west split (px > 1): the fold point
          ! (i, nj+d) mirrors (ni+1-i, nj+1-d), on another rank of the north
@@ -385,13 +397,16 @@ contains
          ! 11): refuse tiles narrower than nghost+1 columns.  The exchange
          ! itself routes any width; the rule keeps every tile wider than its
          ! own ghost band, as the halo's seam stencils assume.  The narrowest
-         ! tile is nx/px (the remainder goes to the first columns), so the
-         ! check is rank-invariant and every rank fails together.
+         ! tile column is `decomp_split_min_width` (nx/px on the even split,
+         ! whose remainder goes to the first columns; the smallest explicit
+         ! `[mpi] x_widths` entry otherwise), so the check is rank-invariant
+         ! and every rank fails together.
          if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD .and. &
-             cfg%px > 1 .and. cfg%nx/cfg%px < cfg%nghost + 1) then
+             cfg%px > 1 .and. xw_min < cfg%nghost + 1) then
             call fail("Tripolar north fold with px = "//to_string(cfg%px)// &
-                      ": tiles of nx/px = "//to_string(cfg%nx/cfg%px)// &
-                      " columns are narrower than nghost+1 = "// &
+                      ": the narrowest tile is "//to_string(xw_min)//" columns"// &
+                      merge(" (from [mpi] x_widths)", "                      ", any(cfg%x_widths > 0.0_wp))// &
+                      ", narrower than nghost+1 = "// &
                       to_string(cfg%nghost + 1)//"; reduce px.", &
                       ierr, OCEAN_STATUS_ERR_SETUP)
             return
@@ -590,10 +605,10 @@ contains
       ! clone's ghost ring is filled from the tile's own interior); refuse it
       ! here with a status instead of the enable step's `error stop`.
       if (bt_halo_res > 0 .and. &
-          cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) > min(cfg%nx/cfg%px, cfg%ny/cfg%py)) then
+          cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) > min(xw_min, cfg%ny/cfg%py)) then
          call fail("[ocean.bt] bt_halo = "//to_string(bt_halo_res)//" does not fit: "// &
                    "nghost + bt_halo = "//to_string(cfg%nghost + bt_halo_res - mod(bt_halo_res, 2))// &
-                   " exceeds the smallest tile ("//to_string(min(cfg%nx/cfg%px, cfg%ny/cfg%py))// &
+                   " exceeds the smallest tile ("//to_string(min(xw_min, cfg%ny/cfg%py))// &
                    " cells).  Reduce bt_halo (or leave it on auto) or use fewer ranks.", &
                    ierr, OCEAN_STATUS_ERR_SETUP)
          return
@@ -602,18 +617,21 @@ contains
       ! north tile (Murray 1996 bipolar cap): the fold reads that many rows
       ! below the fold line, so the north tile must be taller than the band,
       ! and under an east-west split (`px > 1`, owner-routed fold) every tile
-      ! must be wider than it.  The smallest tile is nx/px by ny/py (the
-      ! remainder goes to the first tiles), so the check is rank-invariant.
+      ! must be wider than it.  The smallest tile is xw_min (nx/px on the even
+      ! split, else the smallest `[mpi] x_widths` entry) by ny/py (the
+      ! remainder goes to the first rows), so the check is rank-invariant.
       if (bt_halo_res > 0 .and. &
           ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
          if (cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > cfg%ny/cfg%py .or. &
              (cfg%px > 1 .and. &
-              cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > cfg%nx/cfg%px)) then
+              cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1 > xw_min)) then
             call fail("[ocean.bt] bt_halo = "//to_string(bt_halo_res)//" across the tripolar "// &
                       "north fold needs tiles of at least nghost + bt_halo + 1 = "// &
                       to_string(cfg%nghost + bt_halo_res - mod(bt_halo_res, 2) + 1)// &
                       " rows (and, with px > 1, columns); the smallest tile is "// &
-                      to_string(cfg%nx/cfg%px)//" x "//to_string(cfg%ny/cfg%py)// &
+                      to_string(xw_min)//" x "//to_string(cfg%ny/cfg%py)// &
+                      merge(" (columns from [mpi] x_widths)", "                              ", &
+                            any(cfg%x_widths > 0.0_wp))// &
                       ".  Reduce bt_halo or use fewer ranks.", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
@@ -1109,7 +1127,7 @@ contains
       if (bt_halo_req == BT_HALO_AUTO_SENTINEL) then
          ! AUTO: now that `n_inner` is final.  Rank-uniform (every input is).
          bt_halo_res = resolve_bt_halo(bt_halo_req, csize, bt_excluded, cfg%nghost, &
-                                       min(cfg%nx/cfg%px, cfg%ny/cfg%py), cfg%ocean%bt%n_inner, &
+                                       min(xw_min, cfg%ny/cfg%py), cfg%ocean%bt%n_inner, &
                                        ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD)
          cfg%ocean%bt%bt_halo = bt_halo_res
          if (rank == 0) then
@@ -1121,7 +1139,7 @@ contains
             else if (bt_halo_res == 0) then
                call logger%info("BT march-in: bt_halo auto -> 0 (n_inner = "// &
                                 to_string(cfg%ocean%bt%n_inner)//" or the "// &
-                                to_string(min(cfg%nx/cfg%px, cfg%ny/cfg%py))// &
+                                to_string(min(xw_min, cfg%ny/cfg%py))// &
                                 "-cell tile is too small for a wide halo)")
             else
                call logger%info("BT march-in: bt_halo auto -> "//to_string(bt_halo_res))

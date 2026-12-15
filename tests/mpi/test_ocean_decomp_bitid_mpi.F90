@@ -499,7 +499,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(216) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(217) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -567,7 +567,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
                                                  "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
-                                                 "bulk_flux_ice+w4"]
+                                                 "bulk_flux_ice+w4", "uneven_x"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -834,6 +834,19 @@ contains
       forced_width = merge(case_force, bt_halo_force, case_force >= 0)
    end function forced_width
 
+   pure function splice_first(str, key, new) result(r)
+      !! `str` with the first occurrence of `key` replaced by `new` (unchanged if absent).
+      character(len=*), intent(in) :: str, key, new
+      character(len=:), allocatable :: r
+      integer :: k
+      k = index(str, key)
+      if (k == 0) then
+         r = str
+      else
+         r = str(1:k - 1)//new//str(k + len(key):)
+      end if
+   end function splice_first
+
    pure function itoa(i) result(r)
       integer, intent(in) :: i
       character(len=:), allocatable :: r
@@ -857,6 +870,16 @@ contains
       character(len=40) :: sal_s
       logical :: no_chain
 
+      if (label == "uneven_x") then
+         ! `island_basin` on an UNEVEN x split (`[mpi] x_widths`, NX_G = 26 columns): the owner of
+         ! every column, the seams and the halo widths all follow the explicit table, and the
+         ! result must still be the one-rank run bitwise.  px = 2: [10, 16] (even would be 13/13);
+         ! px = 4: [4, 8, 6, 8] (even 7/7/6/6; the narrowest, 4, is nghost + 1); other px: even.
+         nml = case_nml("island_basin", scheme, px, py)
+         if (px == 2) nml = splice_first(nml, "py = "//itoa(py)//NL, "py = "//itoa(py)//NL//"x_widths = [10, 16]"//NL)
+         if (px == 4) nml = splice_first(nml, "py = "//itoa(py)//NL, "py = "//itoa(py)//NL//"x_widths = [4, 8, 6, 8]"//NL)
+         return
+      end if
       if (index(label, "sea_ice_cdyn") == 1) then
          nml = cdyn_nml(label, scheme, px, py)
          return
