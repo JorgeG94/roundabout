@@ -41,6 +41,7 @@ module rdb_continuity
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
    use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
    private
 
@@ -541,7 +542,8 @@ contains
          this%uhtr = 0.0_wp
          this%vhtr = 0.0_wp
          allocate (this%hprev_work(nx, ny, nz), source=0.0_wp)
-         allocate (this%h_win_start(nx, ny, nz), source=0.0_wp)
+         allocate (this%h_win_start(nx, ny, nz))
+         call alloc_fill(this%h_win_start, 0.0_wp)
          ! The drain's call scratch lives in the shared field pool (per-tracer layout;
          ! `continuity_batch_setup` reserves the batched one).
          call field_pool_reserve(drain_fp_real(nx, ny, nz, 0, 0), 0_int64)
@@ -596,7 +598,8 @@ contains
       end if
       ! Attach the optional windowed-drain workspace when allocated.
       if (allocated(this%hprev_work)) then
-         !$acc enter data copyin(this%h_win_start)
+         !$acc enter data create(this%h_win_start)
+         call device_fill(this%h_win_start, 0.0_wp)
          !$acc enter data copyin(this%hprev_work)
       end if
       if (allocated(this%tb_bud)) then

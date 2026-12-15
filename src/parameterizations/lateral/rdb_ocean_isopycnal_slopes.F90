@@ -43,6 +43,7 @@ module rdb_ocean_isopycnal_slopes
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
    use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
    private
 
@@ -135,7 +136,8 @@ contains
       allocate (this%n2_u(nx + 1, ny, nz + 1), source=0.0_wp)
       allocate (this%n2_v(nx, ny + 1, nz + 1), source=0.0_wp)
       allocate (this%t_fill(nx, ny, nz), source=0.0_wp)
-      allocate (this%s_fill(nx, ny, nz), source=0.0_wp)
+      allocate (this%s_fill(nx, ny, nz))
+      call alloc_fill(this%s_fill, 0.0_wp)
       call field_pool_reserve(int(nx, int64)*ny*(2*nz + 1), 0_int64)
       allocate (this%bathy(nx, ny), source=0.0_wp)
       this%bathy_set = .false.
@@ -196,7 +198,9 @@ contains
       if (.not. this%is_init) return
       !$acc enter data copyin(this%slope_x, this%slope_y)
       !$acc enter data copyin(this%n2_u, this%n2_v)
-      !$acc enter data copyin(this%t_fill, this%s_fill)
+      !$acc enter data copyin(this%t_fill)
+      !$acc enter data create(this%s_fill)
+      call device_fill(this%s_fill, 0.0_wp)
       !$acc enter data copyin(this%bathy)
    end subroutine ocean_slopes_enter_data_impl
 

@@ -63,6 +63,7 @@ module rdb_ocean_mle
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
+   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
    private
 
@@ -183,7 +184,8 @@ contains
       allocate (this%htot_ml(nx, ny), source=0.0_wp)
       ! -1 sentinel = unseeded; the first filtered step copies the
       ! instantaneous MLD into the running mean.
-      allocate (this%mld_filtered(nx, ny), source=-1.0_wp)
+      allocate (this%mld_filtered(nx, ny))
+      call alloc_fill(this%mld_filtered, -1.0_wp)
       allocate (this%uhml(nx + 1, ny, nz), source=0.0_wp)
       allocate (this%vhml(nx, ny + 1, nz), source=0.0_wp)
       this%is_init = .true.
@@ -217,7 +219,9 @@ contains
    subroutine ocean_mle_enter_data_impl(this)
       type(ocean_mle_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%b_ml, this%htot_ml, this%mld_filtered)
+      !$acc enter data copyin(this%b_ml, this%htot_ml)
+      !$acc enter data create(this%mld_filtered)
+      call device_fill(this%mld_filtered, -1.0_wp)
       !$acc enter data copyin(this%uhml, this%vhml)
    end subroutine ocean_mle_enter_data_impl
 

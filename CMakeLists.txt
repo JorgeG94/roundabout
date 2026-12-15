@@ -117,6 +117,7 @@ add_library(
   ${CMAKE_CURRENT_SOURCE_DIR}/src/core/rdb_constants.F90
   ${CMAKE_CURRENT_SOURCE_DIR}/src/framework/rdb_efp.F90
   ${CMAKE_CURRENT_SOURCE_DIR}/src/framework/rdb_field_pool.F90
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/framework/rdb_lazy_fill.F90
   ${CMAKE_CURRENT_SOURCE_DIR}/src/framework/rdb_safe_math.F90)
 set_target_properties(
   rdb_core_objs PROPERTIES POSITION_INDEPENDENT_CODE ON
