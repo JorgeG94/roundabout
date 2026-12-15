@@ -75,6 +75,7 @@ module rdb_ocean_redi
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_3d_state
    use pic_logger, only: logger => global_logger
+   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
 
 #ifdef LFORTRAN_PASSING
@@ -686,22 +687,38 @@ contains
       ns = 2*nz + 2
       this%nsurf = ns
 
-      allocate (this%uPoL(nx + 1, ny, ns), source=0.0_wp)
-      allocate (this%uPoR(nx + 1, ny, ns), source=0.0_wp)
-      allocate (this%uKoL(nx + 1, ny, ns), source=1)
-      allocate (this%uKoR(nx + 1, ny, ns), source=1)
-      allocate (this%uhEff(nx + 1, ny, ns - 1), source=0.0_wp)
-      allocate (this%vPoL(nx, ny + 1, ns), source=0.0_wp)
-      allocate (this%vPoR(nx, ny + 1, ns), source=0.0_wp)
-      allocate (this%vKoL(nx, ny + 1, ns), source=1)
-      allocate (this%vKoR(nx, ny + 1, ns), source=1)
-      allocate (this%vhEff(nx, ny + 1, ns - 1), source=0.0_wp)
-      allocate (this%uKb(nx + 1, ny), source=1)
-      allocate (this%uKt(nx + 1, ny), source=nz)
-      allocate (this%vKb(nx, ny + 1), source=1)
-      allocate (this%vKt(nx, ny + 1), source=nz)
-      allocate (this%khtr_u(nx + 1, ny), source=0.0_wp)
-      allocate (this%khtr_v(nx, ny + 1), source=0.0_wp)
+      allocate (this%uPoL(nx + 1, ny, ns))
+      call alloc_fill(this%uPoL, 0.0_wp)
+      allocate (this%uPoR(nx + 1, ny, ns))
+      call alloc_fill(this%uPoR, 0.0_wp)
+      allocate (this%uKoL(nx + 1, ny, ns))
+      call alloc_fill(this%uKoL, 1)
+      allocate (this%uKoR(nx + 1, ny, ns))
+      call alloc_fill(this%uKoR, 1)
+      allocate (this%uhEff(nx + 1, ny, ns - 1))
+      call alloc_fill(this%uhEff, 0.0_wp)
+      allocate (this%vPoL(nx, ny + 1, ns))
+      call alloc_fill(this%vPoL, 0.0_wp)
+      allocate (this%vPoR(nx, ny + 1, ns))
+      call alloc_fill(this%vPoR, 0.0_wp)
+      allocate (this%vKoL(nx, ny + 1, ns))
+      call alloc_fill(this%vKoL, 1)
+      allocate (this%vKoR(nx, ny + 1, ns))
+      call alloc_fill(this%vKoR, 1)
+      allocate (this%vhEff(nx, ny + 1, ns - 1))
+      call alloc_fill(this%vhEff, 0.0_wp)
+      allocate (this%uKb(nx + 1, ny))
+      call alloc_fill(this%uKb, 1)
+      allocate (this%uKt(nx + 1, ny))
+      call alloc_fill(this%uKt, nz)
+      allocate (this%vKb(nx, ny + 1))
+      call alloc_fill(this%vKb, 1)
+      allocate (this%vKt(nx, ny + 1))
+      call alloc_fill(this%vKt, nz)
+      allocate (this%khtr_u(nx + 1, ny))
+      call alloc_fill(this%khtr_u, 0.0_wp)
+      allocate (this%khtr_v(nx, ny + 1))
+      call alloc_fill(this%khtr_v, 0.0_wp)
       this%fast_path = .false.
       if (present(enable_speed)) this%fast_path = enable_speed
       ! Tracer FIRST in the fast-path workspace: the kernels' lanes run tracer-fastest, so this
@@ -760,10 +777,27 @@ contains
    subroutine ocean_redi_enter_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
-      !$acc enter data copyin(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
-      !$acc enter data copyin(this%uKb, this%uKt, this%vKb, this%vKt)
-      !$acc enter data copyin(this%khtr_u, this%khtr_v)
+      !$acc enter data create(this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
+      !$acc enter data create(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
+      !$acc enter data create(this%uKb, this%uKt, this%vKb, this%vKt)
+      !$acc enter data create(this%khtr_u, this%khtr_v)
+      ! Device-side fill (rdb_lazy_fill): the host twins stay untouched.
+      call device_fill(this%uPoL, 0.0_wp)
+      call device_fill(this%uPoR, 0.0_wp)
+      call device_fill(this%uKoL, 1)
+      call device_fill(this%uKoR, 1)
+      call device_fill(this%uhEff, 0.0_wp)
+      call device_fill(this%vPoL, 0.0_wp)
+      call device_fill(this%vPoR, 0.0_wp)
+      call device_fill(this%vKoL, 1)
+      call device_fill(this%vKoR, 1)
+      call device_fill(this%vhEff, 0.0_wp)
+      call device_fill(this%uKb, 1)
+      call device_fill(this%uKt, this%nz_ml)
+      call device_fill(this%vKb, 1)
+      call device_fill(this%vKt, this%nz_ml)
+      call device_fill(this%khtr_u, 0.0_wp)
+      call device_fill(this%khtr_v, 0.0_wp)
    end subroutine ocean_redi_enter_data_impl
 
    subroutine ocean_redi_exit_data(this)

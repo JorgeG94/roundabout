@@ -268,6 +268,9 @@ contains
       call this%du_visc%init(nx + 1, ny, nz, "ocean_hvisc_du_visc")
       call this%dv_visc%init(nx, ny + 1, nz, "ocean_hvisc_dv_visc")
       allocate (this%ke_diss(nx, ny), source=0.0_wp)
+      ! Restart state (`hvisc_du_visc` / `hvisc_dv_visc`): restored on the host before the device map.
+      call this%du_visc%keep_host_payload()
+      call this%dv_visc%keep_host_payload()
       ! The stress/Laplacian scratch and the viscosity coefficients are call scratch in the
       ! shared field pool; `keep_coefs` (tests that read the coefficients back) keeps
       ! `str_xy`, `ah_t`, `ah4_t`, `ah4_q` in the slot instead.

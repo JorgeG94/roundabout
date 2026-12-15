@@ -28,6 +28,7 @@ module rdb_ocean_vcoord
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_field_pool, only: fld_pool, field_pool_reserve
+   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
 
 #ifdef LFORTRAN_PASSING
@@ -567,7 +568,8 @@ contains
       ! reading device-resident `ms%h_layer` and writing into freshly-
       ! allocated host arrays, forcing per-iteration H↔D transfers
       ! that dominated wallclock in production runs).
-      allocate (this%remap_total_h(grid%nx_total, grid%ny_total), source=0.0_wp)
+      allocate (this%remap_total_h(grid%nx_total, grid%ny_total))
+      call alloc_fill(this%remap_total_h, 0.0_wp)
       allocate (this%remap_h_ref(grid%nx_total, grid%ny_total), source=0.0_wp)
       allocate (this%remap_h_old(grid%nx_total, grid%ny_total, nz_local), source=0.0_wp)
       ! Column-remap workspace, sized for the larger face set (nx+1 or ny+1 faces).
@@ -621,7 +623,9 @@ contains
       !$acc enter data copyin(this%z_top)
       !$acc enter data copyin(this%z_fixed_zi, this%z_fixed_dz)
       !$acc enter data copyin(this%rho_target)
-      !$acc enter data copyin(this%remap_total_h, this%remap_h_ref, this%remap_h_old)
+      !$acc enter data copyin(this%remap_h_ref, this%remap_h_old)
+      !$acc enter data create(this%remap_total_h)
+      call device_fill(this%remap_total_h, 0.0_wp)
    end subroutine ocean_vcoord_enter_data_impl
 
    subroutine ocean_vcoord_exit_data(this)
