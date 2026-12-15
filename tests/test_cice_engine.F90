@@ -788,6 +788,14 @@ contains
       call check(error, ok, "engine setup with remap")
       if (allocated(error)) return
       call check(error, engine%state%icec%tws%remap, "the transport workspace holds the remap buffers")
+      if (allocated(error)) return
+      ! The engine builds the workspace POOLED: its large real buffers are field-pool views bound
+      ! per step (`ice_step_transport`), so they are not in the slot's bytes.
+      call check(error, engine%state%icec%tws%pooled, "the engine's transport workspace is pooled")
+      if (allocated(error)) return
+      call check(error, engine%state%icec%tws%pool_elems() > 0_int64, &
+                 "the pooled transport workspace takes its real buffers from the field pool")
+      if (allocated(error)) return
       if (.not. allocated(error)) write (*, '(a,i0,a,i0,a)') "  engine ice slot bytes ", engine%state%icec%bytes(), &
          " (transport workspace ", engine%state%icec%tws%bytes(), ")"
       t = 0.0_wp
