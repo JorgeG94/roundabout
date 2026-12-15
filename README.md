@@ -248,7 +248,7 @@ offline merge) nor HDF5's Fortran bindings (`use netcdf` is the only import) —
 which is most of what makes a NetCDF stack slow to build. `environments/spack.yaml`
 builds just the C layer for machines with no usable system one.
 
-Note that an **MPI** build adds a second compiler-coupled dependency: pic-mpi
+An **MPI** build adds a second compiler-coupled dependency: pic-mpi
 uses `mpi_f08`, so the MPI library's Fortran bindings must match too — distro
 packages generally will not, being built against the distro gfortran. Use your
 site's per-compiler MPI module, conda-forge's `openmpi` (a gfortran-15 build,

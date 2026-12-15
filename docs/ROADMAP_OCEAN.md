@@ -165,7 +165,7 @@ See "Performance and scaling" in [`CAPABILITIES_AND_LIMITATIONS.md`](CAPABILITIE
 ## Priorities
 
 0. **Keep the gates honest.** The two-tier stability suite (`tests/regression/stability.py`) asserts on each run's own time series, not on goldens. It runs every unpinned case under both outer schemes. New physics lands with a case that fails without it.
-1. **Regional enabling.** Nesting data and tide validation. This unlocks real regional domains, which is the distinctive GPU-native value.
+1. **Regional enabling.** Nesting data and tide validation: with both, a real regional domain runs at scale.
 2. **ACCESS-OM3 parity.** Finish C2c, which wires C3.
 3. **NH-on-ocean and 1 km global.** Larger and later.
 
@@ -232,7 +232,7 @@ A **MOM6-architecture generalized-coordinate (ALE) dynamical core**, run in its 
 
 On the coordinate axis it spans both the *geometric* GVC families (sigma / z\* / hybrids + Lagrangian / Eulerian endpoints) **and** the *isopycnal* interior: `VCOORD_RHO` (density-space regrid) and `VCOORD_HYCOM` (Bleck hybrid). The full mesoscale-eddy closure stack ships alongside (isopycnal slopes, GM thickness diffusion, Redi neutral diffusion, VarMix coefficients, prognostic MEKE).
 
-GM remains *opt-in / off by design* at the 1 km submesoscale-resolving target, where you resolve the mesoscale. Neutral (Redi) diffusion is useful even eddy-resolving, to control z\* spurious diapycnal mixing. On the model map it sits with regional eddy-resolving z\* models (MITgcm / ROMS / CROCO / NEMO regional); GPU-native is the differentiator.
+GM remains *opt-in / off by design* at the 1 km submesoscale-resolving target, where you resolve the mesoscale. Neutral (Redi) diffusion is useful even eddy-resolving, to control z\* spurious diapycnal mixing. On the model map it sits with regional eddy-resolving z\* models (MITgcm / ROMS / CROCO / NEMO regional); being GPU-native is what distinguishes it.
 
 </details>
 
@@ -254,7 +254,7 @@ The user guide is a Sphinx site under `rdb_docs/` (theory, discretisation, coord
 
 Two directions the dyn-core could grow:
 
-- **Lane 1, finish the regional tool:** OBCs and tidal validation. PBCs and the C-grid MPI halo are done. This lets you run a *real* regional domain at scale. **Still the remaining near-term priority.**
+- **Lane 1, finish the regional tool:** OBCs and tidal validation. PBCs and the C-grid MPI halo are done; the OBC nesting data and the tide validation are what a real regional domain at scale needs. **Still the remaining near-term priority.**
 - **Lane 2, isopycnal / water-mass fidelity:** *largely delivered*. The RHO + HYCOM coordinates and the neutral-diffusion / GM / VarMix / MEKE stack ship. Remaining lane-2 items are cut cells and the NH-on-ocean / 1 km-global reach.
 
 </details>
@@ -262,7 +262,7 @@ Two directions the dyn-core could grow:
 <details>
 <summary>Periodic boundaries (PBCs), detail</summary>
 
-Per-axis ghost-wrap (`nghost >= 3`, paired edges, bit-exact seam: shifted IC gives shifted solution bit-for-bit, `test_ocean_periodic`). Eady runs as a true periodic-x channel (`validation_examples/ocean/eady/`). This unlocked the idealized channels (Eady; ACC pending a run).
+Per-axis ghost-wrap (`nghost >= 3`, paired edges, bit-exact seam: shifted IC gives shifted solution bit-for-bit, `test_ocean_periodic`). Eady runs as a true periodic-x channel (`validation_examples/ocean/eady/`). This is what made the idealized channels possible (Eady; ACC pending a run).
 
 </details>
 

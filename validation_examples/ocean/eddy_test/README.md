@@ -111,7 +111,7 @@ amplitude, validated 25 days stable.  50×50 basin is small but
 shows real eddies.
 
 A Shapiro-filter port (the high-leverage low-effort item from the
-session-5 agent comparison) would unlock the wind-driven 2-layer runs on this domain.  Not yet
+session-5 agent comparison) would make the wind-driven 2-layer runs viable on this domain.  Not yet
 prioritised.
 
 ## Status

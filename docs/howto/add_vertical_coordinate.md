@@ -20,7 +20,7 @@ on:
 > an arm there is optional — mirroring a new coordinate into it buys you a cheap
 > column-level unit test, nothing more.
 
-## The seam — key insight
+## The seam — the target-thickness generator
 
 The remap *reconstruction* (`remap_column` in `src/ALE/rdb_remap_column.F90`)
 does **not** switch on the coordinate — it switches only on the reconstruction

@@ -109,8 +109,8 @@ columns cannot pick up a vertical contamination, and
 The left-hand side is evaluated at constant depth; the right-hand side is
 evaluated *along the layer*, which is where the model's data actually is.
 **One horizontal difference of** :math:`M` **is legitimate because**
-:math:`M` **already carries the geopotential** :math:`\rho_{*} z`. Note also
-that no :math:`\rho_0^{-1}` appears on the right-hand side: :math:`M`
+:math:`M` **already carries the geopotential** :math:`\rho_{*} z`. No
+:math:`\rho_0^{-1}` appears on the right-hand side: :math:`M`
 already has units of geopotential, :math:`\mathrm{m^2\,s^{-2}}`, so its
 horizontal gradient *is* an acceleration. The :math:`1/\rho_0` lives inside
 :math:`\rho_{*}`.

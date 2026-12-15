@@ -68,8 +68,7 @@ constrain which compilers work:
       itself but rejects the locality clauses, so the build would fail with
       a wall of syntax errors inside the kernels instead of this message.
 
-   This is deliberate. A GCC 14 build would otherwise fail deep inside the
-   kernels with hundreds of syntax errors and no indication of the cause.
+   This is deliberate.
 
 **CMake 3.25 or newer**, and the **Unix Makefiles** generator. Ninja is not
 supported: the analytical-test helper library races under Ninja and fails
