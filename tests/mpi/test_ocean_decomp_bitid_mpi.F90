@@ -499,7 +499,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(217) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(218) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -523,7 +523,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "sea_ice_cdyn_rev", "sea_ice_cdyn_island", "sea_ice_cdyn_fold", &
                                              "sea_ice_cdyn_edge", "cice_ice", "cice_ice_expl", "cice_ice_wall", "cice_ice_island", &
                                                  "cice_ice_bulk", "cice_ice_bulk_sw", "cice_ice_sph", "cice_ice_lat", &
-                                                 "cice_ice_upwind", "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", &
+                                              "cice_ice_upwind", "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", "cice_ice_frazil", &
                                                  "cice_ice_led", "cice_ice_island_led", "cice_ice_r1_led", &
                                                  "cice_ice_fold", "cice_ice_fold_edge", "cice_ice_bulk_fold", &
                                                  "cice_ice_fold_led", "cavity_zfixed", "cavity_sigma", &
@@ -3452,6 +3452,17 @@ contains
                 "max_depth = 1000.0"//NL// &
                 "slope_scale = 0.15"//NL
       end if
+      if (lbl == "cice_ice_frazil") then
+         ! Supercooled, shallow, weakly stratified water (below): frazil fires in every column, next to
+         ! every seam, and the viscous-BBL build (`bbl_thick` from the BBL density jump, read from both
+         ! cells of a face) reaches the frazil-warmed surface layer.  Frazil writes T on PHYSICAL cells
+         ! only; the engine re-fills T's ghosts after the ice step (`engine_refresh_temperature_ghosts`).
+         ! Without it a y-seam face read a stale ghost and the split left the serial run at step 2 (found
+         ! on the global 1-degree OM3 case at 1 x 16).
+         topo = "[ocean.topo]"//NL// &
+                'topo_config = "flat"'//NL// &
+                "max_depth = 40.0"//NL
+      end if
       if (lbl == "cice_ice_wall") then
          bc = "[ocean.bc]"//NL// &
               'west = "wall"'//NL// &
@@ -3547,6 +3558,21 @@ contains
                            'tilt_ssh = "snapshot"'//NL)
       end if
       if (lbl == "cice_ice_r1") call replace_once(nml, "dt_therm_ratio = 2", "dt_therm_ratio = 1")
+      if (lbl == "cice_ice_frazil") then
+         ! below the freezing point (about -1.86 degC at S = 34) everywhere, colder at the bed (stable)
+         call replace_once(nml, "initial_temperature = -1.83", "initial_temperature = -1.90")
+         call replace_once(nml, "T_init_surface = -1.82", "T_init_surface = -1.90")
+         call replace_once(nml, "T_init_bottom = -1.835", "T_init_bottom = -1.905")
+         ! a weak halocline (0.1 psu, fresher on top): the KW99 stratification limit then crosses its
+         ! threshold in the TOP layer, the one frazil warms, so `bbl_thick` depends on it
+         call replace_once(nml, "initial_salinity = 34.0"//NL, "initial_salinity = 34.0"//NL// &
+                           "S_init_surface = 33.95"//NL//"S_init_bottom = 34.05"//NL)
+         ! The per-face viscous BBL (`bbl_per_face`) needs a positive HBBL: the OM3 bottom drag.  And the
+         ! Wright EOS: under the default linear one the BBL density jump never limits the thickness here
+         ! (`bbl_thick` saturates at the full-column value), so the stale ghost was invisible.
+         nml = nml//"[ocean.bdrag]"//NL//'form = "quadratic"'//NL//"cd = 3.0e-3"//NL// &
+               "hbbl = 10.0"//NL//"bg_vel = 0.1"//NL//"[ocean.eos]"//NL//'eos = "wright"'//NL
+      end if
       if (lbl == "cice_ice_epbl") then
          ! EPBL instead of KPP (its boundary-layer reads the same surface-flux ghosts)
          call replace_once(nml, "[ocean.vmix]"//new_line("a")// &
