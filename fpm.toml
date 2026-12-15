@@ -7,8 +7,17 @@ copyright = "Copyright 2025, Jorge Luis Galvez Vallejo"
 [preprocess]
 [preprocess.cpp]
 suffixes = ["F90", "f90"]
-# Match CMake's default (RDB_ENABLE_DOUBLE=ON) — `wp` is real64.
-macros = ["RDB_DOUBLE_PRECISION"]
+# Match CMake's defaults (RDB_ENABLE_DOUBLE=ON, RDB_ENABLE_TESTING=ON): `wp`
+# is real64; RDB_ENABLE_TESTING exposes the unit-test-only module entry points
+# (rdb_continuity's unsplit reference routines, the console totals, ...) that
+# tests/*.F90 `use`, as cmake/dependencies.cmake does for the ctest build.
+macros = ["RDB_DOUBLE_PRECISION", "RDB_ENABLE_TESTING"]
+# Mirror CMake's RDB_SHARED_INCLUDE_DIR: the shared include bodies under
+# src/shared_module_utilities are #included by modules across the tree, so
+# that directory must be on the preprocessor search path (the default
+# `include/` stays for rdb_ocean.h).
+[library]
+include-dir = ["include", "src/shared_module_utilities"]
 [build]
 auto-executables = false
 auto-tests = true

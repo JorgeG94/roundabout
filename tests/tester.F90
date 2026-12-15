@@ -526,7 +526,7 @@ program rdb_tests
                 new_testsuite("vcoord_zstar_full", vcoord_zstar_full_collect), &
                 new_testsuite("decomp_extras", decomp_extras_collect), &
                 new_testsuite("rdb_ocean_api", rdb_ocean_api_collect), &
-                new_testsuite("ocean_api_p2", ocean_api_p2_collect), &
+                new_testsuite("ocean_api_p2", ocean_api_p2_collect) &
                 ]
 
    do is = 1, size(testsuites)
