@@ -37,7 +37,7 @@ module rdb_ocean_engine
                                       ocean_fold_exchange_destroy, ocean_fold_north_corner, &
                                       FOLD_CTX_WIDE
    use rdb_ocean_periodic, only: ocean_periodic_wrap_state, ocean_periodic_wrap_centre_2d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
    use rdb_ocean_boundary_data, only: ocean_boundary_data_constant_t
    use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup
    use rdb_ocean_boundary_types, only: ocean_bc_state_set_edges, ocean_bc_state_set_topology, &
@@ -2409,6 +2409,7 @@ contains
          call ice_cice_bind(engine%state, engine%grid)
          call ice_cice_step(dt, engine%state%dyn%is_thermo_step(), engine%state%dyn%outer_step_count)
          call profiler_stop("ice_cice")
+         call engine_refresh_temperature_ghosts(engine)
          return
       end if
 
@@ -2647,7 +2648,35 @@ contains
          ! per thermo window keeps every consumer exact.
          call ice_aggregates_fill(engine%state%ice)
       end if
+      call engine_refresh_temperature_ghosts(engine)
    end subroutine engine_step_ice
+
+   subroutine engine_refresh_temperature_ghosts(engine)
+      !! Re-fill the temperature's ghost cells after the sea-ice step.
+      !!
+      !! The frazil kernels (`ice_frazil_accumulate`, `_column`, and the SIS2 `ice_frazil_uptake`)
+      !! warm supercooled water back to the freezing point on PHYSICAL cells only, and the next
+      !! halo exchange of the tracers is the stage-entry one, after `vdiff_set_viscous_bbl` has
+      !! already read T and S from both cells of every face (`bbl_thick` through the BBL density
+      !! jump).  Without this refresh a seam through frazil-active rows hands that face a stale
+      !! ghost: the run then depends on where the seams fall (the global 1-degree CICE case at
+      !! 1 x 16 against 1 x 4: `bbl_thick_v`, hence `visc_rem_v` and the barotropic solve, from
+      !! step 2).  Exchange (which also wraps an undecomposed periodic axis), then the north fold.
+      !! Collective; the caller's gate, `ice%enable`, is rank-uniform.
+      type(ocean_engine_t), intent(inout) :: engine
+      integer :: it
+
+      it = engine%state%multilayer%idx_temperature
+      if (it <= 0) return
+      call profiler_start("ocean_comms_ml")
+      call ocean_halo_centre(engine%state%multilayer%tracers(it)%c, engine%state%multilayer%nz_ml)
+      call profiler_stop("ocean_comms_ml")
+      if (engine%state%bc%north_fold) then
+         call ocean_fold_wrap_centre_flat(engine%grid, engine%state%bc, engine%state%multilayer%tracers(it)%c, &
+                                          engine%grid%nx_total, engine%grid%ny_total, &
+                                          engine%state%multilayer%nz_ml)
+      end if
+   end subroutine engine_refresh_temperature_ghosts
 
    subroutine engine_step_finalize(engine, dt, t, ierr)
       !! Second half of one outer step: derive `Q_heat`/`Q_salt` from
