@@ -50,7 +50,6 @@ contains
                                    cfg%ocean%eos%tfreeze_sat_frac)
       ocean_state%eos%c_p = cfg%ocean%eos%c_p
       if (compute_rank == 0) then
-         call logger%info("EOS variant:      "//trim(cfg%ocean%eos%eos))
          if (ocean_state%eos%ts_convention == TS_CONS_ABS) then
             call logger%info("T/S convention:   cons_abs (T = Conservative Temperature, "// &
                              "S = Absolute Salinity)")
@@ -172,15 +171,18 @@ contains
                           " to "//to_string(cfg%ocean%debug%ke_attr_end_step)//")")
       end if
       if (compute_rank == 0) then
-         call logger%info("Bottom drag:      "//trim(cfg%ocean%bdrag%form)// &
-                          "  C_d="//to_string(cfg%ocean%bdrag%cd)// &
-                          "  r="//to_string(cfg%ocean%bdrag%r)//" 1/s")
+         call logger%verbose("Bottom drag: "//trim(cfg%ocean%bdrag%form)// &
+                             "  C_d="//to_string(cfg%ocean%bdrag%cd)// &
+                             "  r="//to_string(cfg%ocean%bdrag%r)//" 1/s")
          if (cfg%ocean%bdrag%hbbl > 0.0_wp) then
-            call logger%info("Bottom drag BBL:  HBBL="//to_string(cfg%ocean%bdrag%hbbl)// &
-                             " m  bg_vel="//to_string(cfg%ocean%bdrag%bg_vel)// &
-                             " m/s  thick_min="//to_string(cfg%ocean%bdrag%bbl_thick_min)//" m")
-         else
-            call logger%info("Bottom drag BBL:  bed-layer only (HBBL=0)")
+            call logger%verbose("Bottom drag BBL: HBBL="//to_string(cfg%ocean%bdrag%hbbl)// &
+                                " m  bg_vel="//to_string(cfg%ocean%bdrag%bg_vel)// &
+                                " m/s  thick_min="//to_string(cfg%ocean%bdrag%bbl_thick_min)//" m")
+         end if
+         if (cfg%ocean%bdrag%channel_drag) then
+            call logger%verbose("Channel drag: ON  cdrag_side="//to_string(cfg%ocean%bdrag%cdrag_side))
+         end if
+         if (cfg%ocean%bdrag%hbbl <= 0.0_wp) then
             ! Bed-only mode drags the face's first LIVE layer `k_bot_u/v`. Under z_fixed that
             ! index is filled at configure (`configure_ocean_k_bot`) and skips the static bed
             ! fillers, so the drag reaches water. `k_bot` is 1 under zstar_full (its bed-side
@@ -199,10 +201,6 @@ contains
                                    "columns get NO bottom drag.  Set hbbl > 0 (MOM6 "// &
                                    "OM4/OM_1deg: HBBL = 10 m, bg_vel = 0.1 m/s).")
             end if
-         end if
-         if (cfg%ocean%bdrag%channel_drag) then
-            call logger%info("Channel drag:     ON  cdrag_side="// &
-                             to_string(cfg%ocean%bdrag%cdrag_side))
          end if
       end if
       if (present(ierr)) ierr = OCEAN_STATUS_OK
@@ -240,10 +238,8 @@ contains
 
       ! Velocity-truncation clamp (MOM6 MAXVEL); 0 = off.
       ocean_state%dyn%maxvel = cfg%ocean%pgf%maxvel
-      if (compute_rank == 0) then
-         if (cfg%ocean%pgf%maxvel > 0.0_wp) then
-            call logger%info("Velocity clamp:   "//to_string(cfg%ocean%pgf%maxvel)//" m/s")
-         end if
+      if (compute_rank == 0 .and. cfg%ocean%pgf%maxvel > 0.0_wp) then
+         call logger%verbose("Velocity clamp: "//to_string(cfg%ocean%pgf%maxvel)//" m/s")
       end if
 
       ! Advective-CFL velocity truncation (MOM6 CFL_trunc); 0 = off.
@@ -267,11 +263,9 @@ contains
       ! KV_ML_INVZ2: extra surface-band vertical viscosity (MOM6).
       ocean_state%vmix%kv_ml_invz2 = cfg%ocean%vmix%kv_ml_invz2
       ocean_state%vmix%hmix_fixed = cfg%ocean%vmix%hmix_fixed
-      if (compute_rank == 0) then
-         if (cfg%ocean%vmix%kv_ml_invz2 > 0.0_wp) then
-            call logger%info("KV_ML_INVZ2:      "//to_string(cfg%ocean%vmix%kv_ml_invz2)// &
+      if (compute_rank == 0 .and. cfg%ocean%vmix%kv_ml_invz2 > 0.0_wp) then
+         call logger%verbose("KV_ML_INVZ2: "//to_string(cfg%ocean%vmix%kv_ml_invz2)// &
                              " m²/s in top "//to_string(cfg%ocean%vmix%hmix_fixed)//" m")
-         end if
       end if
 
       ! Assembly gate: ceilings / smoothing / guard. Backgrounds stay on the slot defaults
@@ -404,22 +398,20 @@ contains
             call logger%info("vdiff: MOM6 hvel, HARMONIC_VISC=True branch (harmonic + "// &
                              "near-bed upwind blend, arithmetic h_shear) ON")
          else
-            call logger%info("vdiff: MOM6 hvel, HARMONIC_VISC=False branch (arithmetic, "// &
-                             "z_clear near-bed harmonic blend, arithmetic h_shear) ON")
+            call logger%verbose("vdiff: MOM6 hvel, HARMONIC_VISC=False branch (arithmetic, "// &
+                                "z_clear near-bed harmonic blend, arithmetic h_shear) ON")
          end if
       end if
       if (compute_rank == 0 .and. ocean_state%vdiff%bbl_glue) then
-         call logger%info("vdiff: MOM6 bottomdraglaw BBL glue ON (per-face "// &
-                          "set_viscous_BBL kv_bbl/bbl_thick, "//trim(cfg%ocean%bdrag%form)// &
-                          " law; botfn interfaces + piston bed row replace the "// &
-                          "explicit bed-drag apply)")
-      else if (compute_rank == 0 .and. cfg%ocean%vdiff%bbl_glue) then
+         call logger%verbose("vdiff: MOM6 bottomdraglaw BBL glue ON ("//trim(cfg%ocean%bdrag%form)//" law)")
+      end if
+      if (compute_rank == 0 .and. cfg%ocean%vdiff%bbl_glue .and. .not. ocean_state%vdiff%bbl_glue) then
          call logger%info("vdiff: bbl_glue requested but no bottom drag is configured "// &
                           "([ocean.bdrag] cd/r = 0, or linear with bg_vel = 0) — glue OFF")
       end if
       if (compute_rank == 0) then
          if (cfg%ocean%vmix%harmonic_visc) then
-            call logger%info("Vertical visc:    harmonic-mean face thickness")
+            call logger%verbose("Vertical visc:    harmonic-mean face thickness")
          end if
       end if
 
@@ -444,12 +436,8 @@ contains
       ! DT_THERM ratio: thermo/tracer kernels fire every Nth outer step.
       ocean_state%dyn%dt_therm_ratio = max(1, cfg%ocean%vmix%dt_therm_ratio)
       ocean_state%dyn%diabatic_first = cfg%ocean%vmix%diabatic_first
-      if (compute_rank == 0) then
-         if (ocean_state%dyn%dt_therm_ratio > 1) then
-            call logger%info("Thermo ratio:     "// &
-                             to_string(ocean_state%dyn%dt_therm_ratio)// &
-                             "·dt (DT_THERM = ratio · dt_dynamic)")
-         end if
+      if (compute_rank == 0 .and. ocean_state%dyn%dt_therm_ratio > 1) then
+         call logger%verbose("Thermo ratio: "//to_string(ocean_state%dyn%dt_therm_ratio)//"·dt")
       end if
 
       ! DT_TRACER_ADVECT ratio: horizontal tracer advect fires every Nth outer step over the
@@ -497,13 +485,6 @@ contains
           ocean_state%continuity%tracer_recon /= TRACER_RECON_PPM) then
          call logger%info("Tracer recon:     "//trim(cfg%ocean%vmix%tracer_recon)// &
                           " (windowed-drain WENO-Z swept-average face)")
-      end if
-      if (compute_rank == 0) then
-         if (cfg%ocean%thermo%enable_thermodynamics) then
-            call logger%info("Thermodynamics:   on")
-         else
-            call logger%info("Thermodynamics:   OFF (adiabatic — EOS/tracer kernels skipped)")
-         end if
       end if
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_vmix

@@ -905,11 +905,11 @@ contains
       ! Root-only: this is a once-per-run init note, not per-rank state — on a
       ! multi-rank run it would otherwise print nranks identical copies.
       if (comm_env_rank() == 0) then
-         call logger%info("ocean_layer_rho_init: wrote per-layer ρ directly, "// &
-                          "bypassing EOS init.  ρ(k=1, bed) = "// &
-                          to_string(layer_rho_init(1))//" kg/m³, "// &
-                          "ρ(k="//to_string(nz_ml)//", surf) = "// &
-                          to_string(layer_rho_init(nz_ml))//" kg/m³.")
+         call logger%verbose("ocean_layer_rho_init: wrote per-layer ρ directly, "// &
+                             "bypassing EOS init.  ρ(k=1, bed) = "// &
+                             to_string(layer_rho_init(1))//" kg/m³, "// &
+                             "ρ(k="//to_string(nz_ml)//", surf) = "// &
+                             to_string(layer_rho_init(nz_ml))//" kg/m³.")
       end if
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine apply_layer_rho_init

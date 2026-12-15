@@ -85,33 +85,32 @@ contains
       if (compute_rank == 0) then
          select case (ocean_state%lateral_mix%closure)
          case (LMIX_NONE)
-            call logger%info("Lateral closure:  none (scalar ocean_nu_h)")
          case (LMIX_LEITH)
-            call logger%info("Lateral closure:  Leith  C_L="//to_string(cfg%ocean%hvisc%c_leith)// &
-                             "  ah_bg="//to_string(ocean_state%lateral_mix%ah_bg)// &
-                             "  ah_max="//to_string(cfg%ocean%hvisc%ah_max)//" m²/s")
+            call logger%verbose("Lateral closure:  Leith  C_L="//to_string(cfg%ocean%hvisc%c_leith)// &
+                                "  ah_bg="//to_string(ocean_state%lateral_mix%ah_bg)// &
+                                "  ah_max="//to_string(cfg%ocean%hvisc%ah_max)//" m²/s")
          case (LMIX_SMAGORINSKY)
-            call logger%info("Lateral closure:  Smagorinsky  C_S="//to_string(cfg%ocean%hvisc%c_smag)// &
-                             "  ah_bg="//to_string(ocean_state%lateral_mix%ah_bg)// &
-                             "  ah_max="//to_string(cfg%ocean%hvisc%ah_max)//" m²/s")
+            call logger%verbose("Lateral closure:  Smagorinsky  C_S="//to_string(cfg%ocean%hvisc%c_smag)// &
+                                "  ah_bg="//to_string(ocean_state%lateral_mix%ah_bg)// &
+                                "  ah_max="//to_string(cfg%ocean%hvisc%ah_max)//" m²/s")
          case (LMIX_LEITH_BIHARM)
-            call logger%info("Lateral closure:  Leith-biharmonic  C_lb="//to_string(cfg%ocean%hvisc%c_leith_bi)// &
-                             "  nu4_bg="//to_string(ocean_state%lateral_mix%nu4_bg)// &
-                             "  nu4_max="//to_string(cfg%ocean%hvisc%nu_4_max)//" m⁴/s")
+            call logger%verbose("Lateral closure:  Leith-biharmonic  C_lb="//to_string(cfg%ocean%hvisc%c_leith_bi)// &
+                                "  nu4_bg="//to_string(ocean_state%lateral_mix%nu4_bg)// &
+                                "  nu4_max="//to_string(cfg%ocean%hvisc%nu_4_max)//" m⁴/s")
             ! The c_leith_bi<=0 "inert" case aborts at configure (validate_config,
             ! leith_biharm_is_inert), so setup is never reached with an inert leith_biharm.
          case (LMIX_BIHARMONIC)
-            call logger%info("Lateral closure:  constant biharmonic  nu_4="//to_string(cfg%ocean%hvisc%nu_4)//" m⁴/s")
+            call logger%verbose("Lateral closure:  constant biharmonic  nu_4="//to_string(cfg%ocean%hvisc%nu_4)//" m⁴/s")
          case default
             ! LMIX_NONE handled above; any other code is rejected at configure
             ! (validate_config), so this is unreachable.
-            call logger%info("Lateral closure:  "//trim(cfg%ocean%hvisc%lateral_closure))
+            call logger%verbose("Lateral closure:  "//trim(cfg%ocean%hvisc%lateral_closure))
          end select
          if (ocean_state%lateral_mix%smag_ah_active) then
-            call logger%info("Biharmonic closure: Smagorinsky_AH  C_b="// &
-                             to_string(cfg%ocean%hvisc%smag_bi_const)// &
-                             "  nu4_bg="//to_string(cfg%ocean%hvisc%nu_4_bg)// &
-                             "  nu4_max="//to_string(cfg%ocean%hvisc%nu_4_max)//" m⁴/s")
+            call logger%verbose("Biharmonic closure: Smagorinsky_AH  C_b="// &
+                                to_string(cfg%ocean%hvisc%smag_bi_const)// &
+                                "  nu4_bg="//to_string(cfg%ocean%hvisc%nu_4_bg)// &
+                                "  nu4_max="//to_string(cfg%ocean%hvisc%nu_4_max)//" m⁴/s")
          end if
       end if
 
@@ -163,10 +162,6 @@ contains
                              trim(cfg%z_fixed_profile)//", top dz "// &
                              to_string(hycom_top_dz(ocean_state%vcoord))//" m)")
          else
-            call logger%info("Vertical coord:  "//trim(cfg%vcoord_type)// &
-                             " (code "//to_string(ocean_state%vcoord%coord_type)// &
-                             ", ALE remap enabled)  h_surf_target="// &
-                             to_string(cfg%zstar_h_surf_target)//" m")
          end if
          ! Echo the IC thickness seed only when it is NOT the default: "uniform_z" changes the
          ! resting isopycnal geometry, not just a tolerance, and is otherwise invisible after
@@ -355,18 +350,6 @@ contains
       call configure_ocean_meke(cfg, ocean_state, grid)
 
       if (compute_rank == 0) then
-         if (ocean_state%vmix%interior_closure == VMIX_INTERIOR_NONE) then
-            call logger%info("Vertical mixing: NO PP81 interior (interior_closure=none); "// &
-                             "background floor + the enabled contributors only")
-         else if (ocean_state%epbl%enable) then
-            call logger%info("Vertical mixing: PP81 interior + EPBL boundary layer")
-         else if (ocean_state%vmix%use_closure .and. ocean_state%vmix%use_kpp) then
-            call logger%info("Vertical mixing: PP81 interior + KPP overlay enabled")
-         else if (ocean_state%vmix%use_closure) then
-            call logger%info("Vertical mixing: PP81 interior only (KPP off)")
-         else
-            call logger%info("Vertical mixing: scalar K_v fallback (closure disabled)")
-         end if
          if (cfg%ocean%vmix%pp81_nu0 /= 1.0e-2_wp .or. cfg%ocean%vmix%pp81_nu_bg /= 1.0e-4_wp .or. &
              cfg%ocean%vmix%pp81_kappa_bg /= 1.0e-5_wp .or. cfg%ocean%vmix%pp81_alpha /= 5.0_wp .or. &
              cfg%ocean%vmix%shear2_floor /= 1.0e-10_wp) then

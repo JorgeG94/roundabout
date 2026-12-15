@@ -155,9 +155,7 @@ contains
 
       call setup_timer%start()
 
-      ! Host memory before state allocation.
       rss0 = mem_host_rss_bytes()
-
       ! engine_setup handles warm-restart logging.
       call engine_setup(engine, cfg, ierr, compute_rank=mpi_info%compute_rank, &
                         compute_size=mpi_info%compute_size, mpi_rank=mpi_info%rank, &

@@ -220,19 +220,24 @@ contains
 #else
       actual_dev = -1
 #endif
+#ifdef RDB_GPU_OFFLOAD
       write (output_unit, "(A,I0,A,I0,A,I0,A,I0,A,I0)") &
-         "[gpu-bind] world_rank=", cached_rank, &
+         "GPU: world_rank=", cached_rank, &
          "/", cached_size, &
          " compute_rank=", cached_compute_rank, &
-         " requested_dev=", requested_gpu, &
-         " actual_dev=", actual_dev
+         " requested_device=", requested_gpu, &
+         " device=", actual_dev
       if (cached_rank == 0) then
 #ifdef RDB_CUDA_AWARE_MPI
-         write (output_unit, "(A)") "[gpu-bind] halo path: device buffers, MPI declared CUDA-aware"
+         write (output_unit, "(A)") "MPI: halo device buffers, CUDA-aware declaration ON"
 #else
-         write (output_unit, "(A)") "[gpu-bind] halo path: device buffers, MPI NOT declared CUDA-aware (-DRDB_CUDA_AWARE_MPI=ON)"
+         write (output_unit, "(A)") "MPI: halo device buffers, CUDA-aware declaration OFF"
 #endif
       end if
+#else
+      write (output_unit, "(A,I0,A,I0,A,I0)") &
+         "CPU: world_rank=", cached_rank, "/", cached_size, " compute_rank=", cached_compute_rank
+#endif
       flush (output_unit)
    end subroutine print_gpu_binding
 
