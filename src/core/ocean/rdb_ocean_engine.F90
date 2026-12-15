@@ -2816,7 +2816,7 @@ contains
       ! The shared per-column kernel workspace (`rdb_column_pool`: remap, density targets,
       ! kappa-shear, Redi, GM, wave speed, tidal/BBL mixing, min-thickness, diagnostic remaps).
       call column_pool_cleanup()
-      ! The shared whole-field call scratch (`rdb_field_pool`: Redi, vertical diffusion).
+      ! The shared whole-field call scratch (`rdb_field_pool`; owners listed in its module header).
       call field_pool_cleanup()
       engine%device_mapped = .false.
    end subroutine engine_exit_data

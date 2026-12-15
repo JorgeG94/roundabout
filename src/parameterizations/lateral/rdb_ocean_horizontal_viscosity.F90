@@ -285,7 +285,7 @@ contains
       block
          integer(int64) :: o(HVISC_POOL_NFIELDS)
          integer(int64) :: ntot
-         call hvisc_fp_offsets(nx, ny, nz,.not. this%keep_coefs, o, ntot)
+         call hvisc_fp_offsets(nx, ny, nz,.not. keep, o, ntot)
          call field_pool_reserve(ntot, 0_int64)
       end block
       this%is_init = .true.
