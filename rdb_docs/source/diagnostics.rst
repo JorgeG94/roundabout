@@ -455,8 +455,9 @@ behind them.
      - Default, needs thermodynamics
    * - ``meltl``
      - cm/day
-     - Lateral melt rate. The model has **no lateral-melt scheme**, so this is
-       always 0. It exists so that tools expecting CICE names find it.
+     - Lateral melt rate. Always 0 under ``scheme = "sis2"``, which has no
+       lateral melt (the name exists so tools expecting CICE names find it);
+       filled under ``scheme = "cice"``.
      - Default, needs thermodynamics
    * - ``dvidtt``
      - cm/day
@@ -465,8 +466,11 @@ behind them.
        tendency.
      - Default, needs thermodynamics
 
-The rates are window masses from the most recent thermodynamic interval,
-converted to cm/day. Land and halo cells are NaN.
+Under ``scheme = "sis2"`` the rates are window masses from the most recent
+thermodynamic interval, converted to cm/day. Under ``scheme = "cice"`` the
+same names follow CICE's definitions, built from each ice step, and the set
+gains ``melts``, ``dvidtd``, ``daidtt``, ``daidtd``, ``albsni`` and the
+``_ai`` fluxes; :doc:`sea_ice` lists them. Land and halo cells are NaN.
 
 The **ice drift** fields are opt-in derived fields. They are not gated: with
 ice off they are written as zeros.
