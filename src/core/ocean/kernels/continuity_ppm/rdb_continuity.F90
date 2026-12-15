@@ -4723,10 +4723,12 @@ contains
    subroutine continuity_batch_setup(this, ms, nbc)
       !! Windowed drain, ppm_h3: pack every horizontally advected tracer into one 4-D work array
       !! for the passes, so each sweep reads the per-pass transport once for all of them.  Called
-      !! at configure time (once `tracer_h3` is known, before the device mapping); the buffers are
-      !! components, mapped by `enter_data`, counted in `bytes`.  The tracer list is FROZEN here:
-      !! a tracer registered after this call is never advected by the batched drain.  A second
-      !! call rebuilds the list (before the device mapping only).
+      !! at configure time (once `tracer_h3` is known, before the device mapping).  It records the
+      !! tracer list (`tb_it`, `tb_bud`, host components) and reserves the packed tracers and the
+      !! face fluxes in the shared field pool, which the drain acquires per call: they are not
+      !! components of the slot, not mapped by `enter_data` and not counted in `bytes`.  The list
+      !! is frozen here: a tracer registered after this call is never advected by the drain.  A
+      !! second call rebuilds the list (before the device mapping only).
       class(continuity_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
       integer, intent(in) :: nbc
