@@ -23,7 +23,9 @@ module test_ocean_tracer_ppm_h3_drain
    use, intrinsic :: iso_fortran_env, only: output_unit
    use rdb_constants, only: wp
    use rdb_continuity, only: drain_swept_flux_x_h3, drain_swept_flux_x, drain_parabola_x, &
-                             drain_fill_conc, continuity_t, continuity_tracer_drain
+                             drain_fill_conc, continuity_t, continuity_tracer_drain, &
+                             continuity_batch_setup
+   use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -46,7 +48,8 @@ contains
                   new_unittest("drain_uniform_stays_uniform", test_uniform), &
                   new_unittest("drain_sine_translation_order", test_sine), &
                   new_unittest("drain_step_no_new_extrema", test_step), &
-                  new_unittest("drain_periodic_x_seam_halo", test_periodic_x_seam) &
+                  new_unittest("drain_periodic_x_seam_halo", test_periodic_x_seam), &
+                  new_unittest("drain_batched_equals_per_tracer", test_batched_equiv) &
                   ]
    end subroutine collect_ocean_tracer_ppm_h3_drain_tests
 
@@ -88,6 +91,8 @@ contains
          call wrap_c(np, tr(:, :, 1))
          !$acc update device(tr)
          call drain_swept_flux_x_h3(nx, NY, 1, areaT, uhh, hprev, tr, wet, F)
+         ! the flux kernel is issued async(1): drain it before copyout reads F
+         !$acc wait(1)
          !$acc end data
       else
          !$acc data copyin(areaT, uhh, hprev, hTr, wet) create(tr, pal, par, pa6) copyout(F)
@@ -325,5 +330,153 @@ contains
       if (allocated(error)) return
       call check(error, rel < 1.0e-12_wp, "periodic-x drain must conserve interior mass")
    end subroutine test_periodic_x_seam
+
+   subroutine run_batch_drain(nbc, nload, c_out, bud_out, mass0, mass1)
+      !! The periodic windowed ppm_h3 drain of `run_periodic_drain` (shift 0) with
+      !! T, S and `nload` load tracers (`n_load_tracers`: registered, seeded as
+      !! copies of S; load_002 then made uniform, load_003.. scaled).  `nbc` = 0
+      !! keeps the per-tracer drain; `nbc` > 0 calls `continuity_batch_setup`
+      !! (as `rdb_ocean_setup_vmix` does) so the tracers drain in packed batches
+      !! of up to `nbc` slots.  Returns every tracer's interior c, both horizontal
+      !! advection budgets, and each tracer's content before/after.
+      integer, intent(in) :: nbc, nload
+      real(wp), allocatable, intent(out) :: c_out(:, :, :, :), bud_out(:, :, :, :)
+      real(wp), allocatable, intent(out) :: mass0(:), mass1(:)
+      integer, parameter :: NXP = 24, NYP = 8, NZ = 2, RATIO = 2
+      real(wp), parameter :: H0 = 5.0_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(continuity_t) :: ct
+      type(ocean_metrics_t) :: metrics
+      type(ocean_bc_state_t) :: bc
+      integer :: nx, ny, i, j, k, it, nt, i0, j0, j1
+      real(wp) :: ph
+      call grid%init(NXP, NYP, NG, 1.0_wp, 1.0_wp)
+      call make_cartesian_metrics(metrics, grid)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      i0 = NG + 1
+      j0 = NG + 1
+      j1 = NG + NYP
+      ms%nz_ml = NZ
+      call ms%init(grid)
+      call ocean_load_tracers_register(ms, grid, nload)
+      nt = size(ms%tracers)
+      ct%windowed_advection = .true.
+      ct%tracer_h3 = .true.
+      call ct%init(grid, nz_ml=NZ)
+      if (nbc > 0) call continuity_batch_setup(ct, ms, nbc)
+      call ocean_bc_state_init(bc, grid, NZ, n_tracers=nt)
+      bc%periodic_x = .true.
+      bc%periodic_y = .false.
+      bc%north_fold = .false.
+      ms%h_layer = H0
+      do k = 1, NZ
+         do j = 1, ny
+            do i = 1, nx
+               ph = 2.0_wp*PI*real(i - i0, wp)/real(NXP, wp)
+               ms%tracers(ms%idx_salinity)%c(i, j, k) = (2.0_wp + sin(ph) + 0.4_wp*cos(3.0_wp*ph) &
+                                                         + 0.05_wp*real(j - j0, wp))
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = 10.0_wp + 0.5_wp*cos(ph) + 0.1_wp*real(k, wp)
+            end do
+         end do
+      end do
+      call ocean_load_tracers_seed(ms)
+      do it = 3, nt
+         if (it == 4) then
+            ms%tracers(it)%c = 3.0_wp
+         else if (it > 4) then
+            ms%tracers(it)%c = ms%tracers(it)%c*(1.0_wp + 0.2_wp*real(it, wp)) &
+                               + 0.3_wp*ms%tracers(ms%idx_temperature)%c
+         end if
+      end do
+      ct%uhtr = 1.0_wp
+      ct%vhtr = 0.0_wp
+      do j = j0 + 1, j1
+         do i = 1, nx
+            ph = 2.0_wp*PI*real(i - i0, wp)/real(NXP, wp)
+            ct%vhtr(i, j, :) = 0.8_wp*(1.0_wp + 0.5_wp*sin(ph))
+         end do
+      end do
+      allocate (c_out(NXP, NYP, NZ, nt), bud_out(NXP, NYP, NZ, 2), mass0(nt), mass1(nt))
+      do it = 1, nt
+         mass0(it) = 0.0_wp
+         do k = 1, NZ
+            do j = j0, j1
+               do i = i0, NG + NXP
+                  mass0(it) = mass0(it) + (H0 + ct%vhtr(i, j + 1, k) - ct%vhtr(i, j, k))*ms%tracers(it)%c(i, j, k)
+               end do
+            end do
+         end do
+      end do
+      !$acc enter data copyin(ms)
+      call ms%enter_data()
+      !$acc enter data copyin(ct)
+      call ct%enter_data()
+      !$acc enter data copyin(metrics)
+      call metrics%enter_data()
+      !$acc enter data copyin(bc)
+      call continuity_tracer_drain(grid, metrics, ct, ms, RATIO, bc=bc)
+      do it = 1, nt
+         !$acc update self(ms%tracers(it)%c)
+      end do
+      !$acc update self(ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+      !$acc exit data delete(bc)
+      call metrics%exit_data()
+      !$acc exit data delete(metrics)
+      call ct%exit_data()
+      !$acc exit data delete(ct)
+      call ms%exit_data()
+      !$acc exit data delete(ms)
+      do it = 1, nt
+         c_out(:, :, :, it) = ms%tracers(it)%c(i0:NG + NXP, j0:j1, :)
+         mass1(it) = sum(ms%h_layer(i0:NG + NXP, j0:j1, :)*ms%tracers(it)%c(i0:NG + NXP, j0:j1, :))
+      end do
+      bud_out(:, :, :, 1) = ms%heat_budget_horiz_adv(i0:NG + NXP, j0:j1, :)
+      bud_out(:, :, :, 2) = ms%salt_budget_horiz_adv(i0:NG + NXP, j0:j1, :)
+      call ct%destroy()
+      call ms%destroy()
+      call destroy_cartesian_metrics(metrics)
+   end subroutine run_batch_drain
+
+   subroutine test_batched_equiv(error)
+      !! The batched windowed ppm_h3 drain (`continuity_batch_setup`) must equal
+      !! the per-tracer drain BITWISE, for 6 tracers (T, S, 4 load tracers) at
+      !! `drain_tracer_batch` = 1, 4 (the second launch chunk holds 2 of 4 slots),
+      !! 5 (1 of 5), 6 and 8 (wider than the tracer count), budgets included.
+      !! Analytic checks on the per-tracer reference: a uniform tracer stays
+      !! uniform, and every tracer's content closes.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NLOAD = 4, NB(5) = [1, 4, 5, 6, 8]
+      real(wp), allocatable :: c_ref(:, :, :, :), b_ref(:, :, :, :), m0(:), m1(:)
+      real(wp), allocatable :: c_new(:, :, :, :), b_new(:, :, :, :), n0(:), n1(:)
+      integer :: ib, it
+      checks: block
+         call run_batch_drain(0, NLOAD, c_ref, b_ref, m0, m1)
+         call check(error, size(c_ref, 4), 2 + NLOAD, "n_load_tracers registered N passive tracers")
+         if (allocated(error)) exit checks
+         do it = 1, size(c_ref, 4)
+            call check(error, abs(m1(it) - m0(it)) <= 1.0e-12_wp*abs(m0(it)), "drain closes the content of every tracer")
+            if (allocated(error)) exit checks
+         end do
+         call check(error, maxval(abs(c_ref(:, :, :, 4) - 3.0_wp)) < 1.0e-12_wp, "a uniform tracer stays uniform")
+         if (allocated(error)) exit checks
+         call check(error, maxval(abs(c_ref(:, :, :, 1) - c_ref(:, :, :, 3))) == 0.0_wp, &
+                    "load_001 (seeded from S) drains exactly like S")
+         if (allocated(error)) exit checks
+         call check(error, maxval(abs(c_ref(:, :, :, 2) - 10.0_wp)) > 1.0e-3_wp, "the drain must move T (non-trivial)")
+         if (allocated(error)) exit checks
+         do ib = 1, size(NB)
+            call run_batch_drain(NB(ib), NLOAD, c_new, b_new, n0, n1)
+            do it = 1, size(c_ref, 4)
+               call check(error, all(c_new(:, :, :, it) == c_ref(:, :, :, it)), &
+                          "batched drain must equal the per-tracer drain bitwise (every tracer)")
+               if (allocated(error)) exit checks
+            end do
+            call check(error, all(b_new == b_ref), "batched drain budgets must equal the per-tracer ones bitwise")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+   end subroutine test_batched_equiv
 
 end module test_ocean_tracer_ppm_h3_drain
