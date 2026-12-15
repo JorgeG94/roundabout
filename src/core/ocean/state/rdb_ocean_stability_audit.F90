@@ -548,18 +548,21 @@ contains
          block
             real(wp) :: ratio_min, beta_at, dx_at, nu_h_req
             integer :: j_munk
+            character(len=256) :: message
             call ocean_munk_worst_case(cfg, metrics, grid, nu_h, ratio_min, beta_at, dx_at, j_munk)
             if (ratio_min < MUNK_MIN_CELLS .and. ratio_min < huge(1.0_wp)) then
                nu_h_req = ocean_munk_required_nu_h(beta_at, dx_at, MUNK_MIN_CELLS)
                if (rank == 0) then
-                  call logger%warning("Munk sidewall boundary layer under-resolved: "// &
-                                      "delta_M = (nu_h/beta)^(1/3) = "//to_string(ocean_munk_delta_m(nu_h, beta_at))// &
-                                      "m spans only "//to_string(ratio_min)//" cells (dx = "// &
-                                      to_string(dx_at)//"m, beta = "//to_string(beta_at)//" 1/(m*s) near j="// &
-                                      to_string(j_munk)//"); need >= "//to_string(MUNK_MIN_CELLS)// &
-                                      " cells or the wall carries grid-scale (2-delta) noise. Raise "// &
-                                      "[ocean.hvisc] nu_h to at least "//to_string(nu_h_req)// &
-                                      " m2/s (and raise ah_max to match — see the next check).")
+                  call logger%warning("Munk sidewall boundary layer under-resolved (risk of grid-scale noise):")
+                  write (message, '("  delta_M=", es10.3, " m; ", f0.2, " cells (need >= ", f0.2, ")")') &
+                     ocean_munk_delta_m(nu_h, beta_at), ratio_min, MUNK_MIN_CELLS
+                  call logger%warning(trim(message))
+                  write (message, '("  dx=", es10.3, " m; beta=", es10.3, " 1/(m*s); j=", i0)') &
+                     dx_at, beta_at, j_munk
+                  call logger%warning(trim(message))
+                  write (message, '("  Raise [ocean.hvisc] nu_h above approximately ", es14.7, &
+                        &" m2/s and raise ah_max to match.")') nu_h_req
+                  call logger%warning(trim(message))
                end if
             end if
          end block

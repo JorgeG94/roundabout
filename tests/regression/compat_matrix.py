@@ -761,7 +761,10 @@ _NAN_CATCH_RE = re.compile(r"\[nan-catch\] (?:outer step (\d+)|stage \d+ step (\
 _PRECOND_RE = re.compile(r"ALE remap preconditions violated at outer step\s+(\d+)")
 _CRASH_RE = re.compile(r"error stop|segmentation fault|floating point exception|"
                        r"program received signal|\baborted\b", re.IGNORECASE)
-_NOISE_RE = re.compile(r"^\s*$|^\[gpu-bind\]|^VALIDATE-ONLY:|^ERROR STOP 3\s*$|"
+# The rank/device binding lines rdb_comm_env prints at start-up (`GPU:` / `CPU:`
+# world_rank, the `MPI:` halo-path line; `[gpu-bind]` was their old prefix).
+_NOISE_RE = re.compile(r"^\s*$|^\[gpu-bind\]|^(?:GPU|CPU): world_rank=|^MPI: halo device buffers|"
+                       r"^VALIDATE-ONLY:|^ERROR STOP 3\s*$|"
                        r"^Configuration validation failed|^Note: The following "
                        r"floating-point|^IEEE_|"
                        # nvfortran's exit-time FP-flag report (gfortran's is the Note above)

@@ -307,7 +307,7 @@ contains
       integer(int64), intent(in) :: total_bytes
 
       ! Two-space indent + four-space breakdown so the block nests under the post-setup banner.
-      call logger%info("  Memory:   state arrays counted ~ "// &
+      call logger%info("  State arrays: "// &
                        mem_format_bytes(total_bytes)//" ("//trim(label)// &
                        ", exact allocatable footprint)")
    end subroutine mem_log_computed_budget
@@ -334,9 +334,9 @@ contains
       integer(int64) :: free_b, total_b
       integer :: devnum
 
-      call logger%info("Memory budget ("//trim(label)//"): host allocations across setup ~ "// &
-                       mem_format_bytes(host_growth_bytes)// &
-                       " (RSS growth; advisory, not a device estimate)")
+      call logger%verbose("Memory budget ("//trim(label)//"): host allocations across setup ~ "// &
+                          mem_format_bytes(host_growth_bytes)// &
+                          " (RSS growth; advisory, not a device estimate)")
 
       free_b = mem_device_free_bytes()
       total_b = mem_device_total_bytes()

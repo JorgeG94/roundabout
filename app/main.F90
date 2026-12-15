@@ -113,7 +113,7 @@ program rdb
    ! Apply log level from config
    call configure_log_level(cfg%log_level)
    if (mpi_rank == 0) then
-      call logger%info("Configuration read from: "//trim(input_file))
+      call logger%info("Configuration: "//trim(input_file))
    end if
 
    ! Ensure output directory exists. Fortran's NetCDF/open calls don't create

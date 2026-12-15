@@ -347,21 +347,17 @@ contains
       ocean_state%dyn%bt_work%frhat_scheme = parse_frhat_scheme(cfg%ocean%bt%frhat_scheme, &
                                                                 FRHAT_ARITHMETIC)
       if (compute_rank == 0 .and. ocean_state%dyn%bt_work%frhat_scheme == FRHAT_HYBRID) then
-         call logger%info("BT frhat:         hybrid ON "// &
-                          "(MOM6 btcalc HVEL_SCHEME=HYBRID face-thickness closure)")
+         call logger%verbose("BT frhat: hybrid face-thickness closure")
       end if
       if (compute_rank == 0 .and. ocean_bt_rem_from_visc_rem_on(cfg)) then
          block
             character(len=:), allocatable :: bt_rem_msg
-            bt_rem_msg = "BT substep:       bt_rem = av_rem**(1/n_inner) ON "// &
-                         "(MOM6 av_rem/bt_rem from visc_rem"
+            bt_rem_msg = "BT substep: bt_rem = av_rem**(1/n_inner) from visc_rem"
             if (cfg%ocean%bt%strong_drag) bt_rem_msg = bt_rem_msg//", strong_drag"
             if (cfg%ocean%bt%rescale_strong_drag) bt_rem_msg = bt_rem_msg//", rescale_strong_drag"
-            bt_rem_msg = bt_rem_msg//")"
-            call logger%info(bt_rem_msg)
+            call logger%verbose(bt_rem_msg)
          end block
       end if
-
       ! MOM6 planetary-only fast loop: drop live zeta_bt/grad KE from the substeps (frozen
       ! inside F_bt_*_fast); Cor_ref reduces to f*vbar.
       ocean_state%dyn%bt_work%substep_zeta_ke = cfg%ocean%bt%substep_zeta_ke
@@ -388,7 +384,7 @@ contains
       ! fast loop. Self-sufficient (see `bt_visc_rem_producer` above).
       ocean_state%dyn%bt_work%bt_forcing_visc_rem = ocean_bt_forcing_visc_rem_on(cfg)
       if (compute_rank == 0 .and. ocean_bt_forcing_visc_rem_on(cfg)) then
-         call logger%info("BT forcing:       h·visc_rem weight ON (MOM6 wt_u)")
+         call logger%verbose("BT forcing: h·visc_rem weight ON")
       end if
       ! MOM6 dt*visc_rem*accel parity: the per-layer slow applies are attenuated by the viscous
       ! remnant (requires correction_visc_rem, validated at configure).
@@ -416,24 +412,10 @@ contains
          ocean_state%dyn%split_scheme = SPLIT_SCHEME_SSP_RK2
       end if
       ocean_state%dyn%pc_be = cfg%ocean%bt%pc_be
-      ! Print the RESOLVED scheme for BOTH branches, so the log always says which scheme the
-      ! input actually ran (a key may be absent, commented out, or set in an included group).
-      if (compute_rank == 0) then
-         if (ocean_state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
-            call logger%info("Split scheme:     pred_corr (MOM6 predictor-corrector; "// &
-                             "tendencies on u_av/h_av; BE = "// &
-                             to_string(cfg%ocean%bt%pc_be)//")")
-         else
-            call logger%info("Split scheme:     ssp_rk2 (EXPERIMENTAL; two "// &
-                             "identical stages, SSP average -- grows internal "// &
-                             "gravity waves from a stratified rest state)")
-         end if
-      end if
       ! gamma-weighted continuity transport-matching inversion.
       ocean_state%dyn%bt_work%bt_renorm_visc_rem = ocean_bt_renorm_visc_rem_on(cfg)
       if (compute_rank == 0 .and. ocean_bt_renorm_visc_rem_on(cfg)) then
-         call logger%info("BT renormaliser:  gamma-weighted du + u_cor (MOM6 "// &
-                          "continuity inversion parity)")
+         call logger%verbose("BT renormaliser: gamma-weighted du + u_cor")
       end if
       ! Every `*_visc_rem` consumer couples against `visc_rem_u/v`, which leave their
       ! `source=1.0` default only through the implicit bottom-drag diagonal fold
@@ -473,16 +455,9 @@ contains
       end if
       if (compute_rank == 0) then
          if (ocean_state%pressure_force%variant == OPGF_VARIANT_GPRIME) then
-            call logger%info("PGF form:         gprime  gfs="// &
-                             to_string(cfg%ocean%pgf%gprime_gfs)//" m/s²  gint="// &
-                             to_string(cfg%ocean%pgf%gprime_gint)//" m/s²")
-         else
-            call logger%info("PGF form:         "//trim(cfg%ocean%pgf%form))
-         end if
-         if (cfg%ocean%bt%bebt > 0.0_wp) then
-            call logger%info("BEBT projection:  bebt="// &
-                             to_string(cfg%ocean%bt%bebt)// &
-                             " (BT η flux uses (1+bebt)·u^n − bebt·u^{n-1})")
+            call logger%verbose("PGF form:         gprime  gfs="// &
+                                to_string(cfg%ocean%pgf%gprime_gfs)//" m/s²  gint="// &
+                                to_string(cfg%ocean%pgf%gprime_gint)//" m/s²")
          end if
          if (cfg%ocean%bt%use_cont_type) then
             call logger%info("BT_cont_type:     ON  (flux-bounded BT continuity)")
@@ -535,21 +510,15 @@ contains
             if (compute_rank == 0) then
                if (dt_bt_safe >= huge(1.0_wp)) then
                   call logger%warning("Auto n_inner: no wet cell anywhere — "// &
-                                      "n_inner = 1 (was "// &
-                                      to_string(cfg%ocean%bt%n_inner)//")")
+                                      "n_inner = 1 (was "//to_string(cfg%ocean%bt%n_inner)//")")
                else if (dt_bt_local == dt_bt_safe) then
-                  call logger%info("Auto n_inner (per wet cell): limiting cell H = "// &
-                                   to_string(h_at)//" m, l_cfl = "// &
-                                   to_string(l_at)//" m, c_ext = "// &
-                                   to_string(sqrt(GRAVITY*max(h_at, 1.0_wp)))// &
-                                   " m/s, dt_bt = "//to_string(dt_bt_safe)// &
-                                   " s → n_inner = "//to_string(n_inner_derived)// &
-                                   " (was "//to_string(cfg%ocean%bt%n_inner)//")")
+                  call logger%verbose("Auto n_inner: limiting cell H = "//to_string(h_at)// &
+                                      " m, l_cfl = "//to_string(l_at)//" m, c_ext = "// &
+                                      to_string(sqrt(GRAVITY*max(h_at, 1.0_wp)))// &
+                                      " m/s, safe dt_bt = "//to_string(dt_bt_safe)//" s")
                else
-                  call logger%info("Auto n_inner (per wet cell): dt_bt = "// &
-                                   to_string(dt_bt_safe)//" s (limited on another "// &
-                                   "rank) → n_inner = "//to_string(n_inner_derived)// &
-                                   " (was "//to_string(cfg%ocean%bt%n_inner)//")")
+                  call logger%verbose("Auto n_inner: safe dt_bt = "//to_string(dt_bt_safe)// &
+                                      " s (limited on another rank)")
                end if
             end if
             cfg%ocean%bt%n_inner = n_inner_derived

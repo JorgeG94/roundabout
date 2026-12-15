@@ -1253,6 +1253,9 @@ a loud NaN instead of a plausible number.
 | `log_level` | `"info"` | `debug`, `verbose`, `info`, `performance`, `warning`, `error` |
 | `status_interval` | 0.0 | Status print cadence (in `time_unit`; 0 = every 100 steps) |
 
+Set `log_level = "verbose"` for detailed setup messages in addition to the
+startup summary. Warnings remain visible at the default `info` level.
+
 ### Example
 
 Abridged from the canonical MOM6-reference double gyre

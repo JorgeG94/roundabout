@@ -5,7 +5,7 @@ and `benchmarks/`. Dependencies (`pic`, `pic-mpi`, `test-drive`) follow their
 own.
 
 This guide is the *how*. [`AGENTS.md`](AGENTS.md) is the repository-wide
-task/validation companion. The traps that have already cost real debugging
+task/validation guide. The traps that have already cost real debugging
 time (GPU data motion, compiler bugs, the thin-layer constants) are in
 [`docs/codebase/GOTCHAS.md`](docs/codebase/GOTCHAS.md), which wins where the two
 disagree; seam contracts are in [`docs/codebase/CONTRACTS.md`](docs/codebase/CONTRACTS.md).

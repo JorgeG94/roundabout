@@ -23,7 +23,6 @@ module rdb_ocean_console
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use pic_types, only: int64, dp
-   use pic_io, only: to_char_count
    implicit none
    private
 
@@ -189,23 +188,80 @@ contains
 
       call print_banner("ocean")
       call logger%info("")
-      call logger%info("  Regime:   ocean ")
+      call logger%info("Run")
       call logger%info("  Grid:     "//to_string(cfg%nx)//" x "//to_string(cfg%ny)// &
-                       " ("//to_char_count(int(cfg%nx, int64)*int(cfg%ny, int64))//")")
-      call logger%info("  Spacing:  dx = "//to_string(cfg%dx)//" m, dy = "// &
-                       to_string(cfg%dy)//" m")
-      call logger%info("  Layers:   "//to_string(cfg%nz_layers))
-      call logger%info("  Duration: "//to_string(cfg%t_end)//" s")
-      call logger%info("  Fixed dt: "//to_string(cfg%dt_fixed)//" s")
+                       " x "//to_string(cfg%nz_layers))
+      call logger%info("  Vertical: "//trim(cfg%vcoord_type))
+      call logger%info("  Duration: "//trim(format_startup_real(cfg%t_end))//" s | dt="// &
+                       trim(format_startup_real(cfg%dt_fixed))//" s")
       if (cfg%ocean%diag%enabled) then
          call logger%info("  Diag:     "//trim(cfg%ocean%diag%filename)// &
-                          " every "//to_string(cfg%ocean%diag%dt_out)//" s")
+                          " every "//trim(format_startup_real(cfg%ocean%diag%dt_out))//" s")
       end if
+
+      call logger%info("")
+      call logger%info("Physics")
+      if (cfg%ocean%thermo%enable_thermodynamics) then
+         call logger%info("  EOS:      "//trim(cfg%ocean%eos%eos)//" | thermodynamics=on")
+      else
+         call logger%info("  EOS:      "//trim(cfg%ocean%eos%eos)//" | thermodynamics=off")
+      end if
+      call logger%info("  Coriolis: "//trim(cfg%ocean%coriolis%form))
+      call logger%info("  PGF:      "//trim(cfg%ocean%pgf%form))
+      if (cfg%ocean%bdrag%cd > 0.0_wp .or. cfg%ocean%bdrag%r > 0.0_wp) then
+         call logger%info("  Bottom drag: "//trim(cfg%ocean%bdrag%form))
+      else
+         call logger%info("  Bottom drag: off")
+      end if
+      if (cfg%ocean%epbl%enable) then
+         if (cfg%ocean%vmix%use_closure .and. trim(cfg%ocean%vmix%interior_closure) == "pp81") then
+            call logger%info("  Vertical mixing: PP81 + EPBL")
+         else
+            call logger%info("  Vertical mixing: EPBL")
+         end if
+      else if (cfg%ocean%vmix%use_closure .and. trim(cfg%ocean%vmix%interior_closure) == "none") then
+         if (engine%state%vmix%use_kpp) then
+            call logger%info("  Vertical mixing: KPP (no PP81 interior)")
+         else
+            call logger%info("  Vertical mixing: no PP81 interior")
+         end if
+      else if (cfg%ocean%vmix%use_closure .and. cfg%ocean%vmix%use_kpp) then
+         call logger%info("  Vertical mixing: PP81 + KPP")
+      else if (cfg%ocean%vmix%use_closure) then
+         call logger%info("  Vertical mixing: PP81")
+      else
+         call logger%info("  Vertical mixing: scalar K_v")
+      end if
+      call logger%info("  Lateral closure: "//trim(cfg%ocean%hvisc%lateral_closure))
+      if (cfg%ocean%hvisc%smag_ah) call logger%info("  Biharmonic closure: Smagorinsky")
+      if (cfg%ocean%vmix%harmonic_visc) call logger%info("  Vertical viscosity: harmonic face thickness")
+      call logger%info("  Boundaries: west="//trim(cfg%ocean%bc%west)// &
+                       " east="//trim(cfg%ocean%bc%east)// &
+                       " south="//trim(cfg%ocean%bc%south)// &
+                       " north="//trim(cfg%ocean%bc%north))
+
+      call logger%info("")
+      call logger%info("Barotropic")
+      if (engine%n_inner >= 1) then
+         call logger%info("  n_inner: "//to_string(engine%n_inner)// &
+                          " | dt_bt="//trim(format_startup_real(cfg%dt_fixed/real(engine%n_inner, wp)))//" s")
+      else
+         call logger%info("  n_inner: unsplit")
+      end if
+      if (engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
+         call logger%info("  Split: pred_corr")
+      else
+         call logger%info("  Split: ssp_rk2 (experimental; can grow internal gravity waves)")
+      end if
+      call logger%info("  BEBT: bebt="//trim(format_startup_real(cfg%ocean%bt%bebt)))
+      call logger%info("  Halo: "//to_string(cfg%ocean%bt%bt_halo))
 
       b_total = engine%state%bytes()
       b_baro = engine%state%barotropic%bytes()
       b_layers = 0_int64
       if (engine%state%use_multilayer) b_layers = engine%state%multilayer%bytes()
+      call logger%info("")
+      call logger%info("Memory")
       call mem_log_computed_budget("ocean state", b_total)
       call mem_log_computed_line("barotropic (C-grid)", b_baro)
       call mem_log_computed_line("layers + tracers", b_layers)
@@ -309,11 +365,40 @@ contains
          end do
       end block
 
-      call logger%info("  Setup time: "//to_string(setup_seconds)//" s")
-      call logger%info("    enter_data  : "//to_string(enter_data_seconds)//" s")
+      call logger%info("  Setup time: "//trim(format_startup_real(real(setup_seconds, wp)))//" s")
+      call logger%info("    enter_data: "//trim(format_startup_real(real(enter_data_seconds, wp)))//" s")
       call logger%info("")
       call print_status_heading()
    end subroutine ocean_console_print_header
+
+   function format_startup_real(value) result(text)
+      !! Compact six-significant-digit display; does not change the stored value.
+      real(wp), intent(in) :: value
+      character(len=32) :: text
+      character(len=32) :: raw
+      integer :: dot, exponent, last
+
+      write (raw, "(g0.6)") value
+      raw = adjustl(raw)
+      exponent = scan(raw, "Ee")
+      last = len_trim(raw)
+      if (exponent > 0) last = exponent - 1
+      dot = index(raw(:last), ".")
+      if (dot > 0) then
+         do while (last > dot)
+            if (raw(last:last) /= "0") exit
+            last = last - 1
+         end do
+         if (last == dot) last = last - 1
+      end if
+      if (exponent > 0) then
+         text = raw(:last)//trim(raw(exponent:))
+      else
+         text = raw(:last)
+      end if
+      if (text(1:1) == ".") text = "0"//trim(text)
+      if (text(1:2) == "-.") text = "-0"//trim(text(2:))
+   end function format_startup_real
 
    subroutine ocean_console_print_summary(this, cfg, clock, compute_size)
       !! Print the end-of-loop summary: steps, wall time, throughput, and any device-memory

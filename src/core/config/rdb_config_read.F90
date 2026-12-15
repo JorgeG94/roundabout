@@ -378,12 +378,12 @@ contains
       cfg%dx = dx_scale*cfg%ocean%grid%len_lon/real(cfg%nx, wp)
       cfg%dy = dy_scale*cfg%ocean%grid%len_lat/real(cfg%ny, wp)
 
-      call logger%info("Cartesian domain sized from extent (MOM6-style): len_lon="// &
-                       to_string(cfg%ocean%grid%len_lon)//", len_lat="// &
-                       to_string(cfg%ocean%grid%len_lat)//" "// &
-                       trim(cfg%ocean%grid%axis_units)//" over "// &
-                       to_string(cfg%nx)//"x"//to_string(cfg%ny)//" cells => dx="// &
-                       to_string(cfg%dx)//" m, dy="//to_string(cfg%dy)//" m")
+      call logger%verbose("Cartesian domain sized from extent: len_lon="// &
+                          to_string(cfg%ocean%grid%len_lon)//", len_lat="// &
+                          to_string(cfg%ocean%grid%len_lat)//" "// &
+                          trim(cfg%ocean%grid%axis_units)//" over "// &
+                          to_string(cfg%nx)//"x"//to_string(cfg%ny)//" cells => dx="// &
+                          to_string(cfg%dx)//" m, dy="//to_string(cfg%dy)//" m")
    end subroutine apply_cartesian_degrees
 
 end submodule rdb_config_read
