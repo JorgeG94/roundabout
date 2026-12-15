@@ -373,7 +373,6 @@ contains
          ocean_state%coriolis_adv%corner_h_variant = CORNER_H_CELL_MEAN
       end if
       if (compute_rank == 0) then
-         call logger%info("Coriolis form:    "//trim(cfg%ocean%coriolis%form))
          if (cfg%ocean%coriolis%use_state_fluxes) then
             call logger%info("Coriolis CorAdv:  mass-consistent state fluxes "// &
                              "in the mom6 corrector (MOM6 uh/vh parity)")

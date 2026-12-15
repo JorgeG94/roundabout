@@ -345,12 +345,6 @@ contains
             call ocean_bc_validate_fold(bc)
          end if
 
-         if (compute_rank == 0) then
-            call logger%info("OBC:  west="//trim(bc_cfg%west)// &
-                             " east="//trim(bc_cfg%east)// &
-                             " south="//trim(bc_cfg%south)// &
-                             " north="//trim(bc_cfg%north))
-         end if
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_bc

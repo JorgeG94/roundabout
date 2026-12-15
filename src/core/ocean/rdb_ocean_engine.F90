@@ -1133,17 +1133,17 @@ contains
          cfg%ocean%bt%bt_halo = bt_halo_res
          if (rank == 0) then
             if (csize <= 1) then
-               call logger%info("BT march-in: bt_halo auto -> 0 (one rank)")
+               call logger%verbose("BT march-in: bt_halo auto -> 0 (one rank)")
             else if (bt_excluded) then
-               call logger%info("BT march-in: bt_halo auto -> 0 ("//trim(bt_excl_reason)// &
-                                ": no bitwise-proven wide-halo case)")
+               call logger%verbose("BT march-in: bt_halo auto -> 0 ("//trim(bt_excl_reason)// &
+                                   ": no bitwise-proven wide-halo case)")
             else if (bt_halo_res == 0) then
-               call logger%info("BT march-in: bt_halo auto -> 0 (n_inner = "// &
-                                to_string(cfg%ocean%bt%n_inner)//" or the "// &
-                                to_string(min(xw_min, cfg%ny/cfg%py))// &
-                                "-cell tile is too small for a wide halo)")
+               call logger%verbose("BT march-in: bt_halo auto -> 0 (n_inner = "// &
+                                   to_string(cfg%ocean%bt%n_inner)//" or the "// &
+                                   to_string(min(xw_min, cfg%ny/cfg%py))// &
+                                   "-cell tile is too small for a wide halo)")
             else
-               call logger%info("BT march-in: bt_halo auto -> "//to_string(bt_halo_res))
+               call logger%verbose("BT march-in: bt_halo auto -> "//to_string(bt_halo_res))
             end if
          end if
       end if
