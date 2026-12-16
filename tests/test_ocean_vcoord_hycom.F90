@@ -1,52 +1,27 @@
 !! VCOORD_HYCOM (hybrid z*/isopycnal) ALE-regrid tests.
 !!
-!! HYCOM runs the exact VCOORD_RHO density-space inversion
-!! (`ocean_vcoord_compute_target_h_rho`, `hybrid=.true.`) plus two
-!! deltas: a bottom-up density monotonize before the inversion and a
-!! z* nominal-floor sweep after it.  The net effect is a fixed-
-!! resolution near-surface z* band (no surface collapse) over an
-!! isopycnal interior.
+!! HYCOM runs the VCOORD_RHO density-space inversion (`ocean_vcoord_compute_target_h_rho`,
+!! `hybrid=.true.`), with a bottom-up density monotonize before it and a z* nominal-floor sweep
+!! after it. The result is a fixed-resolution near-surface z* band over an isopycnal interior.
 !!
-!! These tests target the stage-5 blind spots that the RHO suite (and
-!! the η=0 prototype) cannot see:
-!!   - hycom_surface_band_zstar — weak surface ML + stratified interior:
-!!     the top interface sits at the z* floor; floor invariant holds.
-!!   - hycom_nonuniform_dsig_flip — the UNCONFIGURED-slot fallback
-!!     (`z_fixed_h_ref = 0`, the historical column-fraction floor) on a
-!!     NON-uniform dsig: the surface layer uses the FINE dsig (catches a
-!!     surface<->bed flip that uniform dsig hides).
-!!   - hycom_nonuniform_profile_flip — the same flip check on the
-!!     production floor: a stretched z* profile in METRES
-!!     (`ocean_vcoord_set_z_fixed_profile`, as `z_fixed_profile` installs).
-!!   - hycom_zstar_floor_metres_shallow_column — a 300 m column under a
-!!     600 m profile, weakly stratified: the interfaces sit at the profile
-!!     DEPTHS (10, 30, 70, 150 m), not at k/nz of the column (the sigma
-!!     floor would make every layer 50 m) — audit finding H1.
-!!   - hycom_strong_strat_density_sets — a strongly stratified column
-!!     whose isopycnal interfaces all lie below the floor: HYCOM's grid is
-!!     the pure RHO grid bit-for-bit (density sets every interface).
-!!   - hycom_free_surface_stretching — η /= 0: the z* band scales as
-!!     dsig*(H+η), NOT dsig*(H+η)^2/H (catches the stretching-factor
-!!     trap the prototype was blind to).
-!!   - hycom_conserves — T·h, S·h, total to round-off (single + multi).
-!!   - hycom_unstratified_surface_protected — pure-unstratified column:
-!!     the surface band is protected (top layers at z*) though the deep
-!!     interior collapses.
-!!   - hycom_on_device — the full do-concurrent kernel through a device
-!!     enter_data round-trip stays finite + conservative.
-!!   - hycom_tanh_profile_engine / hycom_refuses_* — the config path:
-!!     `z_fixed_profile = "tanh"` and `rho_target_profile = "list"` reach
-!!     the kernel (a target list lighter than the whole column leaves the
-!!     floor binding everywhere, so the surface layer is `z_fixed_dz_top`),
-!!     and `validate_config` refuses a bad `rho_target_list` or one set on a
-!!     coordinate that never reads it.
-!!   - hycom_floor_stress_sweep — 25 344 columns (depth vs z* profile
-!!     depth, eta, stratification, target placement, collapsed sources,
-!!     three floor sources, both families): no target layer below the
-!!     inflation floor, column sum conserved to 1e-12 relative.
+!! These target the blind spots the RHO suite cannot see:
+!!   - hycom_surface_band_zstar: weak surface ML over a stratified interior; top at the floor.
+!!   - hycom_nonuniform_dsig_flip: unconfigured-floor fallback on non-uniform dsig; catches a flip.
+!!   - hycom_nonuniform_profile_flip: the same flip check with a stretched z* profile in metres.
+!!   - hycom_zstar_floor_metres_shallow_column: 300 m column under a 600 m profile; interfaces at
+!!     the profile depths.
+!!   - hycom_strong_strat_density_sets: interfaces below the floor; the grid is pure RHO, bitwise.
+!!   - hycom_free_surface_stretching: η ≠ 0; z* band scales as dsig·(H+η), not dsig·(H+η)²/H.
+!!   - hycom_conserves: T·h, S·h and total conserved to round-off (single and multi-step).
+!!   - hycom_unstratified_surface_protected: surface band at z* while the interior collapses.
+!!   - hycom_on_device: the kernel through a device enter_data round trip stays finite.
+!!   - hycom_tanh_profile_engine, hycom_refuses_*: the config path reaches the kernel;
+!!     `validate_config` refuses a bad `rho_target_list` or one set on an unused coordinate.
+!!   - hycom_floor_stress_sweep: 25 344 columns; no target layer below the inflation floor, column
+!!     sum conserved to 1e-12 relative.
 !!
-!! Linear EOS so layer densities are an exact closed form of (T, S):
-!! with uniform S, rho = rho0 - alpha_T*(T - T_ref).
+!! Linear EOS, so layer densities are a closed form of (T, S): with uniform S,
+!! rho = rho0 − alpha_T·(T − T_ref).
 module test_ocean_vcoord_hycom
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_null_ptr, c_f_pointer
    use rdb_constants, only: wp, REMAP_PPM, VCOORD_HYCOM, VCOORD_RHO, H_VANISHED
@@ -980,18 +955,15 @@ contains
    ! 11. floor stress sweep — no configuration goes below the floor
    ! -----------------------------------------------------------------
    subroutine test_floor_stress_sweep(error)
-      !! Sweep the RHO/HYCOM target builder over every shape that could
-      !! defeat the z* floor sweep + inflation: column depth against the
-      !! profile depth (just below / at / just above `nz·floor` and the
-      !! profile's interface depths, up to deeper than the profile), eta
-      !! of 0 / +-0.5 / +3 (scaled to the column), uniform / stable /
-      !! unstable / two-layer columns, targets lighter than / bracketing /
-      !! denser than / inside the column, uniform / bed-collapsed /
-      !! surface-collapsed source layers; uniform-metres, stretched and
-      !! unconfigured floors; both families.  Every target layer must be at
-      !! or above the inflation floor (or the column left at h_old — the
-      !! too-thin guard) and the column sum conserved to 1e-12 relative.
-      !! 25 344 columns; the target builder alone, no remap.
+      !! Sweeps the RHO/HYCOM target builder over every shape that could defeat the z* floor sweep
+      !! and inflation: column depth against profile depth (just below, at and above `nz·floor` and
+      !! the profile's interface depths, and deeper than the profile), η of 0, ±0.5 and +3 (scaled
+      !! to the column), uniform, stable, unstable and two-layer columns, targets lighter than,
+      !! bracketing, denser than and inside the column, uniform, bed-collapsed and surface-collapsed
+      !! sources, and uniform-metre, stretched and unconfigured floors, both families. Every target
+      !! layer must be at or above the inflation floor (or the column left at h_old, the too-thin
+      !! guard), and the column sum must be conserved to 1e-12 relative. 25 344 columns, target
+      !! builder only, no remap.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 15
       type(hgrid_t) :: grid

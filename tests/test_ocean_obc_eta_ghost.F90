@@ -196,21 +196,16 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_open_corner_ghost_fill(error)
-      !! Invariant test of the fatal open-edge gap: the per-layer face
-      !! velocities at the ghost×ghost CORNERS (and edge ghosts) must be
-      !! zero-gradient-filled by the OBC apply.  Left unfilled, those corner
-      !! velocities are read by the C-grid Coriolis/KE/vorticity stencil at the
-      !! corner-adjacent PHYSICAL cell and blow the column up (the open-edge
-      !! NaN; reproduced end-to-end by the spoon-open validation run).
+      !! Invariant test of the open-edge gap: the per-layer face velocities at the ghost×ghost
+      !! corners (and edge ghosts) must be zero-gradient-filled by the OBC apply. Left unfilled, the
+      !! C-grid Coriolis/KE/vorticity stencil reads those corner velocities at the corner-adjacent
+      !! physical cell and blows the column up (the open-edge NaN).
       !!
-      !! Deterministic construction: seed EVERY ghost face with a large
-      !! sentinel and zero only the physical faces, then apply the OBC once.
-      !! With the fill (fill_uv_layer_ghosts, corners included) the at-rest
-      !! interior makes every ghost zero-gradient to ~0; without it the ghost
-      !! faces — corners especially — keep the sentinel.  A whole-array max
-      !! therefore discriminates fixed (≈0) from unfixed (= sentinel) cleanly,
-      !! without depending on a marginal nonlinear blow-up that only triggers
-      !! at basin scale.
+      !! Seed every ghost face with a large sentinel and zero only the physical faces, then apply
+      !! the OBC once. With the fill (`fill_uv_layer_ghosts`, corners included) the at-rest interior
+      !! makes every ghost ~0; without it the ghost faces, corners especially, keep the sentinel. A
+      !! whole-array max separates fixed (~0) from unfixed (sentinel) directly, without depending on
+      !! a marginal nonlinear blow-up.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -481,16 +476,12 @@ contains
    ! -----------------------------------------------------------------
    ! Tests: end-of-step open-edge ghost SSH refill (ocean_obc_refill_ghost_ssh)
    !
-   ! Bug (open-boundary SSH blow-up, 2026-07): the slow continuity updates
-   ! the GHOST h_layer over the full array with zeroed array-edge fluxes and
-   ! the conservative ALE remap preserves that drift, so the diagnosed
-   ! `SSH = Σh_layer − b` grew to tens of metres in the halo (worst at open
-   ! corners) while the physical interior stayed healthy.  The fix rescales
-   ! each open-edge ghost column at end of outer step so
-   ! `Σh_ghost = b_ghost + η_interior` (zero-gradient free surface), which
-   ! also absorbs any static `b_interior − b_ghost` step from formula
-   ! topographies (spoon/seamount clamp their ghost b instead of
-   ! constant-extrapolating like the file loader).
+   ! The slow continuity update drifts the ghost h_layer: zeroed array-edge fluxes and the
+   ! conservative ALE remap preserve that drift. The diagnosed `SSH = Σh_layer − b` then grows in
+   ! the halo, worst at open corners, while the interior stays healthy. `ocean_obc_refill_ghost_ssh`
+   ! rescales each open-edge ghost column at the end of the outer step so
+   ! `Σh_ghost = b_ghost + η_interior` (zero-gradient free surface). That also absorbs a static
+   ! `b_interior − b_ghost` step from formula topographies.
    ! -----------------------------------------------------------------
 
    subroutine test_refill_ghost_ssh_bstep(error)

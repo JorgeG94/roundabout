@@ -266,18 +266,14 @@ contains
    end subroutine test_unstrat_fills_column
 
    subroutine test_shape_function(error)
-      !! Confirm the cubic shape function `G(σ) = σ(1-σ)²` shows up
-      !! in `kv` at the right interface depths.  We use the
-      !! unstratified case so h_b = total H is exactly known.
-      !! Probe a few interfaces, compute expected kv, compare.
+      !! Checks the cubic shape function `G(σ) = σ(1-σ)²` in `kv` at the interface depths, on the
+      !! unstratified case so h_b = total H is known exactly. Probes interfaces and compares each
+      !! against its expected kv.
       !!
-      !! Note: the closure uses `max(kv_kpp, kv_interior)`, so we
-      !! must place the probe where kv_kpp > kv_interior.  PP81 on
-      !! a uniform-ρ column with no shear ⇒ kv_pp81 = ν_bg + ν_0
-      !! (Ri = 0 ⇒ full mixing).  KPP at σ near the peak gives
-      !! 4/27·h_b·u* ≈ 0.148·h_b·u*.  For 80 m column and τ = 0.05:
-      !! u* ≈ 0.00695 m/s, kv_kpp_peak ≈ 0.082 m²/s — comfortably
-      !! larger than the PP81 0.0101 m²/s.
+      !! The closure is `max(kv_kpp, kv_interior)`, so each probe must sit where kv_kpp exceeds
+      !! kv_interior. With PP81 on a uniform-ρ column with no shear (Ri = 0, full mixing) the
+      !! interior kv is ν_bg + ν_0. Near the σ peak KPP gives 4/27·h_b·u*; for the 80 m column at
+      !! τ = 0.05 that is about 0.08 m²/s, well above the PP81 value of about 0.01 m²/s.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -546,18 +542,14 @@ contains
    end subroutine test_vt2_monotonic_in_coefficient
 
    subroutine test_half_domain_cooling(error)
-      !! Half-domain cooling: Q_heat < 0 in the west half (x ≤ nx/2),
-      !! Q_heat = 0 in the east half.  After TWO consecutive KPP calls
-      !! (so the lagged w* from the first call seeds the second), the
-      !! BL depth must be strictly deeper in the cooled west half than
-      !! in the east half.  This catches scalar-broadcast regressions in
-      !! the closure consumers — if BL depth is spatially uniform
-      !! despite a spatial Q pattern, the 2D field is being ignored.
+      !! Half-domain cooling: Q_heat < 0 for x ≤ nx/2, Q_heat = 0 in the east half. After two
+      !! consecutive KPP calls (the lagged w* from the first seeds the second), the BL depth must
+      !! be strictly deeper in the cooled west half. A failure means a closure consumer broadcasts a
+      !! scalar: a spatially uniform BL depth ignores the 2D field.
       !!
-      !! Note: KPP uses a lagged w* (`h_b_lagged`); a single call with
-      !! bl_depth=0 IC produces w*=0 everywhere regardless of B_0 (the
-      !! product `(-B_0)·h_b_lagged` is zero).  Two calls are needed:
-      !! the first seeding bl_depth; the second using it to build w*.
+      !! KPP uses a lagged w* (`h_b_lagged`). From a bl_depth = 0 IC one call gives w* = 0
+      !! everywhere whatever B_0, since `(-B_0)·h_b_lagged` vanishes, so the first call seeds
+      !! bl_depth and the second builds w*.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

@@ -1,33 +1,24 @@
-!! End-to-end validation for the ALE remap pipeline wired through
-!! `ocean_dyn_step_split`.  Drives one or more outer steps
-!! of the production split driver with a non-trivial `vcoord%coord_type`
-!! and asserts that the resting-state guarantees hold to round-off:
+!! End-to-end validation for the ALE remap pipeline wired through `ocean_dyn_step_split`. Drives
+!! outer steps of the production split driver with a non-trivial `vcoord%coord_type` and checks the
+!! resting-state guarantees to round-off:
 !!
-!!   - Lake-at-rest under VCOORD_SIGMA: stratified S/T + zero velocity
-!!     + flat bath + η=0 → state unchanged across one full RK2 step
-!!     that includes the remap.  Identity-remap case: target_h equals
-!!     h_layer to the bit, so PLM column kernel collapses to copy.
-!!   - Lake-at-rest under VCOORD_ZSTAR_FULL with a stretched per-column
-!!     z_ref: exercises the most subtle target_h path against the
-!!     trivial dynamics tendency.  Initial h_layer is set to the
-!!     z_ref intervals so the first remap is also identity.
+!!   - Lake-at-rest under VCOORD_SIGMA: stratified S/T, zero velocity, flat bath, η=0. The state is
+!!     unchanged across one full RK2 step including the remap. Identity remap: target_h equals
+!!     h_layer bitwise, so the PLM column kernel collapses to a copy.
+!!   - Lake-at-rest under VCOORD_ZSTAR_FULL with a stretched per-column z_ref, exercising the most
+!!     subtle target_h path against the trivial dynamics tendency. h_layer starts on the z_ref
+!!     intervals, so the first remap is also the identity.
 !!
-!! These tests prove the e2e wire-up is correct: the optional `vcoord`
-!! reaches the orchestrator, GPU mapping (vcoord%enter_data → device
-!! arrays) survives a full driver step, and the remap is genuinely
-!! a no-op when the target grid matches the Lagrangian grid.
+!! These prove the e2e wiring: the optional `vcoord` reaches the orchestrator, the GPU mapping
+!! (`vcoord%enter_data`) survives a full driver step, and the remap is a no-op when the target grid
+!! matches the Lagrangian grid.
 !!
-!! A third intended test — multi-step conservation under VCOORD_SIGMA
-!! with non-trivial flow — is deferred to Layer 3c follow-up: the
-!! orchestrator alone is per-column-conservative (verified in
-!! `test_ocean_remap`), but the interaction with the split driver's
-!! barotropic-substep bt_eta accumulator produces a small non-round-off drift
-!! (~6e-6 per step) that needs separate diagnosis.  Documented in
-!! docs/ROADMAP_OCEAN.md Phase 5g.
+!! Not covered: multi-step conservation under VCOORD_SIGMA with flow. The orchestrator is
+!! per-column conservative (see `test_ocean_remap`), but the barotropic-substep `bt_eta` accumulator
+!! in the split driver leaves a small non-round-off drift per step.
 !!
-!! Runs on the same harness as `test_ocean_dyn_split` (the pre-existing
-!! split-driver suite) — same map_in/map_out shape, plus the new
-!! vcoord argument.
+!! Shares the harness of `test_ocean_dyn_split` (same map_in/map_out shape, plus the vcoord
+!! argument).
 module test_ocean_remap_e2e
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, VCOORD_SIGMA, VCOORD_ZSTAR, VCOORD_ZSTAR_FULL
@@ -489,20 +480,14 @@ contains
    end subroutine test_conservation_sigma
 
    subroutine test_remap_cadence_zstar(error)
-      !! DT_THERM cadence gate: the ALE remap fires on every EVEN outer step
-      !! (`dt_therm_ratio = 2`, thermo steps at `outer_step_count = 0, 2, 4, …`)
-      !! and is SKIPPED on ODD steps.
+      !! DT_THERM cadence gate: the ALE remap fires on even outer steps (`dt_therm_ratio = 2`,
+      !! thermo steps at `outer_step_count = 0, 2, 4, …`) and is skipped on odd steps.
       !!
-      !! Setup: VCOORD_ZSTAR with a small tilt in h_layer and a non-zero
-      !! barotropic velocity so continuity provably moves mass each step.
-      !! After the thermo step (step 1, outer_step_count=0) the remap fires
-      !! and h_layer is set to target_h by the remap kernel — verified by
-      !! pulling both arrays from device.  After the non-thermo step (step 2,
-      !! outer_step_count=1) the remap is skipped, continuity has evolved
-      !! h_layer, but device target_h is stale (unchanged by the remap) —
-      !! so max|h_layer - target_h| must exceed the round-off floor.
-      !! Conservation: total h and tracer mass are conserved to 1e-10 across
-      !! all steps (Lagrangian continuity is still conservative).
+      !! VCOORD_ZSTAR with a small tilt in h_layer and a nonzero barotropic velocity, so continuity
+      !! moves mass each step. After the thermo step (outer_step_count = 0) the remap sets h_layer
+      !! to target_h, checked on the device arrays. After the non-thermo step (outer_step_count = 1)
+      !! continuity has evolved h_layer but target_h is stale, so max|h_layer − target_h| must
+      !! exceed round-off. Total h and tracer mass are conserved to 1e-10 across all steps.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics

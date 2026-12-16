@@ -1066,14 +1066,11 @@ contains
    ! VCOORD_Z_FIXED cases (MOM6 gprime-style interface anchoring)
    ! -----------------------------------------------------------------
    !
-   ! `vcoord_type = "z_fixed"` (with "z_levels", "gprime" as aliases)
-   ! sets layer interfaces at fixed depths `z = k · h_ref / nz_ml` from
-   ! the surface.  In cells where the local water column is deep enough
-   ! every layer takes its nominal thickness; in shallow cells the
-   ! bed-side layers vanish to `zstar_h_min` and the surface layer
-   ! absorbs the residual.  When `z_fixed_h_ref` is left at its default
-   ! 0 the path falls back to uniform `H · dsig(k)` so untouched tests
-   ! still get a sensible target.
+   ! `vcoord_type = "z_fixed"` (aliases "z_levels", "gprime") sets interfaces at fixed depths
+   ! `z = k · h_ref / nz_ml` below the surface. Where the column is deep enough each layer takes its
+   ! nominal thickness; in shallow cells the bed-side layers vanish to `zstar_h_min` and the surface
+   ! layer takes the residual. With `z_fixed_h_ref = 0` (the default) the target falls back to
+   ! uniform `H · dsig(k)`.
 
    subroutine test_parse_z_fixed(error)
       !! All four casing/spelling variants — `"z_fixed"`, `"Z_FIXED"`,
@@ -1136,18 +1133,13 @@ contains
    end subroutine test_z_fixed_deep
 
    subroutine test_z_fixed_shallow(error)
-      !! Truly shallow column: H = 400 m < h_nominal = 500 m for the
-      !! nz=2 / h_ref=1000 setup.  The bed layer's nominal slot
-      !! [-1000, -500] is entirely below the bed (z=-400), so the
-      !! algorithm collapses the bed to `h_min` and lets the surface
-      !! layer absorb the residual.  Demonstrates the "vanishing bed
-      !! in shallow cells" MOM6 gprime semantics.  Sum of targets ≈ H
-      !! (column conservation to within h_min round-off).
+      !! Truly shallow column: H = 400 m < h_nominal = 500 m (nz=2, h_ref=1000). The bed layer's
+      !! nominal slot [-1000, -500] lies entirely below the bed (z = -400), so the bed collapses to
+      !! `h_min` and the surface layer absorbs the residual (the vanishing bed of MOM6 gprime
+      !! semantics). The targets sum to H within h_min round-off.
       !!
-      !! At H = 600 m (between h_nominal and 2·h_nominal) the bed
-      !! layer fits and takes the residual (100 m); only H < h_nominal
-      !! triggers vanishing.  That fitting case is exercised by the
-      !! deep_locks_interfaces test below at the boundary.
+      !! At H = 600 m (between h_nominal and 2·h_nominal) the bed layer fits and takes the residual.
+      !! Only H < h_nominal triggers vanishing; `deep_locks_interfaces` covers that boundary.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
