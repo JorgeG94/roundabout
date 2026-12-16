@@ -1,29 +1,19 @@
-!! Golden comparison of the BL99 building blocks against the Icepack column
-!! physics: conductivity (both options, a (T, S, rhoi) table and 48 columns of
-!! 1, 2, 4 and 8 layers with and without snow), the tridiagonal matrix rows
-!! (24 cases: every snow / cold-surface combination, 1, 2, 4 and 8 layers),
-!! the Thomas solver (12 systems, two not diagonally dominant) and
-!! `init_vertical_profile` (27 columns for each constant set, including thin
-!! snow, a round-off warm snow, a layer at its melting point, ice at -90 degC
-!! and fresh ice).
+!! Golden comparison of the BL99 building blocks against the Icepack column physics: conductivity
+!! (both options; a (T, S, rhoi) table and 48 columns of 1, 2, 4 and 8 layers, with and without
+!! snow), the tridiagonal matrix rows (24 cases), the Thomas solver (12 systems, two not
+!! diagonally dominant) and `init_vertical_profile` (27 columns per constant set, including thin,
+!! round-off warm and fresh snow, a layer at its melting point, and ice at -90 degC).
 !!
-!! The tables are 17-significant-digit literals produced by calling the real
-!! upstream routines (the oracle driver for this PR).  The conductivity,
-!! matrix and solver tables do not depend on the constant set (only `ksno`,
-!! `kice`, `puny` and `rhoi`, equal in both sets; `rhoi` is varied inside the
-!! table); the profile table is checked against both.
+!! The tables are 17-digit literals from the real upstream routines (the oracle driver).
+!! Conductivity, matrix and solver tables do not depend on the constant set; the profile table is
+!! checked against both.
 !!
-!! Tolerances.  The port performs the same operations in the same order as
-!! upstream.  CPU builds (FMA contraction off): the measured worst difference
-!! is exactly zero for every table, and the tolerance is zero (bitwise).  The
-!! GPU build contracts multiply-adds in host code too, which moves the matrix
-!! rows and the solve by round-off amplified by cancellation, so the GPU
-!! tolerance is 1e-12, and the comparison is SCALE-AWARE: relative to
-!! `max(|reference|, scale)` with `scale` the largest entry of the case (rows
-!! and solution), or 1 for the profile fields.  Measured worst on the V100
-!! build: 4.3e-16 (conductivity
-!! 1.2e-16, matrix rows 2.0e-16, solver 4.3e-16, profile 4.3e-16, nilyr 1/2/4/7/8
-!! included); 1e-12 leaves a wide margin.
+!! Tolerances. The port performs the same operations in the same order as upstream. On CPU builds
+!! (FMA contraction off) the difference is zero, so the tolerance is zero (bitwise). The GPU build
+!! contracts multiply-adds in host code too, which moves matrix rows and the solve by round-off
+!! amplified by cancellation. Its tolerance is 1e-12, scale-aware: relative to
+!! `max(|reference|, scale)`, where `scale` is the largest entry of the case (rows and solution),
+!! or 1 for profile fields.
 module test_cice_golden_bl99_pieces
    use, intrinsic :: iso_fortran_env, only: int32
    use testdrive, only: new_unittest, unittest_type, error_type, test_failed

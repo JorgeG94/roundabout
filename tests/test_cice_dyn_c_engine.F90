@@ -1,39 +1,24 @@
-!! The CICE6 C-grid EVP dynamics under the SIS2-derived ice state, through the
-!! PRODUCTION engine path (D9.2): the switch `[ocean.ice_dyn] dyn_scheme`,
-!! the slot, its coupling to the ocean (tilt from the surface height, ocean
-!! surface current, stress hand-off), restart and the configure-time refusals.
+!! The CICE6 C-grid EVP dynamics under the SIS2-derived ice state, through the PRODUCTION engine
+!! path (D9.2): the `[ocean.ice_dyn] dyn_scheme` switch, the slot, its coupling to the ocean (tilt,
+!! ocean surface current, stress hand-off), restart and the configure-time refusals.
 !!
-!! Every case builds an engine from an input (`engine_setup` ->
-!! `engine_enter_data`) and steps it the driver's way (`engine_step` ->
-!! `engine_step_ice` -> `engine_step_finalize`); the analytic cases call
-!! `ice_dyn_c_step` on the engine's own state with the ocean held frozen, which
-!! is how a closed form can be asked of a coupled step.
+!! Each case builds an engine from an input (`engine_setup`, `engine_enter_data`) and steps it as
+!! the driver does. The analytic cases call `ice_dyn_c_step` on the engine state with the ocean
+!! frozen, so a closed form can be checked against a coupled step.
 !!
 !! Cases:
-!!   * `default_slot_absent`    `dyn_scheme = "sis2_c"` (the default): the C-grid slot
-!!                              is not initialised, counts 0 bytes, registers no
-!!                              restart tag and the SIS2 workspace is there.
-!!   * `cice_c_slot_present`    `"cice_c"`: slot, metrics, the implicit-drag faces, the tilt shift and the 11 restart tags exist,
-!!                              the SIS2 EVP workspace does not.
-!!   * `refusals`               every refusal of `ice_config_check` names its cause.
-!!   * `free_drift_tilt`        uniform ice, no wind, no Coriolis, the rheology off, a
-!!                              sea-surface slope built into the layer thicknesses:
-!!                              the coupled step converges to `rho_w C_w |u| u =
-!!                              -m g grad(eta)` (closed form, both components).
-!!   * `new_ice_ocean_start`    faces that become ice-covered start at the ocean
-!!                              current and stay on it with no force (u and v).
-!!   * `closed_basin_wind`      walls and wind: no ice velocity through a wall, the
-!!                              ocean stress is `(1-ai) tau_a - strocn` face by face and
-!!                              `strocnT` is the flux-conserving map of the face stress.
-!!   * `velocity_guard`         a NaN velocity and a speed above `vel_cap` raise
-!!                              `ICE_ERR_DYN_VEL` (nothing is clamped).
-!!   * `restart_round_trip`     straight N+M steps against N + checkpoint + warm
-!!                              restart + M steps, every registry field bitwise,
-!!                              ghosts included (periodic channel, thermodynamics,
-!!                              transport on the new velocities).
-!!   * `vs_sis2_free_drift` / `vs_sis2_basin`  the two schemes on a uniform pack and in
-!!                              a closed basin (numbers are printed: they are
-!!                              different discretisations).
+!!   * `default_slot_absent`   `sis2_c` (default): no C-grid slot, no bytes, no restart tags.
+!!   * `cice_c_slot_present`   `cice_c`: slot, metrics, drag faces, tilt shift and 11 restart tags.
+!!   * `refusals`              every `ice_config_check` refusal names its cause.
+!!   * `free_drift_tilt`       uniform ice on a built-in sea-surface slope converges to
+!!                             `rho_w C_w |u| u = -m g grad(eta)`.
+!!   * `new_ice_ocean_start`   newly covered faces start at, and stay on, the ocean current.
+!!   * `closed_basin_wind`     no flux through walls; ocean stress is `(1-ai) tau_a - strocn`.
+!!   * `velocity_guard`        a NaN velocity, or a speed above `vel_cap`, raises `ICE_ERR_DYN_VEL`.
+!!   * `restart_round_trip`    N+M steps equal N steps, checkpoint, warm restart and M steps
+!!                             (bitwise).
+!!   * `vs_sis2_*`             both schemes on a uniform pack and in a closed basin. The numbers are
+!!                             printed, not compared: they come from different discretisations.
 module test_cice_dyn_c_engine
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
@@ -256,8 +241,9 @@ contains
    end function case_nml
 
    function set_nml(nml, group, key, val) result(r)
-      !! `key = val` in the TOML table of the input-group name `group` (`ocean_<x>_nml` -> `[ocean.<x>]`,
-      !! `<x>_nml` -> `[<x>]`) of `nml`: replaced when present, added otherwise (a table that is absent is appended).
+      !! `key = val` in the TOML table of the input-group name `group` (`ocean_<x>_nml` ->
+      !! `[ocean.<x>]`, `<x>_nml` -> `[<x>]`) of `nml`: replaced when present, added otherwise (a
+      !! table that is absent is appended).
       character(len=*), intent(in) :: nml, group, key, val
       character(len=:), allocatable :: r, tab, hdr
       character(len=*), parameter :: NL = new_line("a")
@@ -442,7 +428,8 @@ contains
       end do
       call check(error, n_dync == 11, "eleven C-grid restart tags (3 stresses, 2 masks, strocnT x/y, lam/u_ref on u and v)")
       if (allocated(error)) return
-      ! The implicit ice-ocean drag faces ride the restart (allocated by default) and are the slot's own arrays.
+      ! The implicit ice-ocean drag faces ride the restart (allocated by default) and are the slot's
+      ! own arrays.
       call check(error, allocated(engine%state%ice%dync%lam_u) .and. allocated(engine%state%ice%dync%uref_v), &
                  "the implicit-drag face arrays are allocated by default under the C-grid dynamics")
       if (allocated(error)) return
@@ -973,8 +960,9 @@ contains
    ! ------------------------------------------------------------------
 
    function ice_rho(ice) result(rho)
-      !! The ice density of the core that ran: the CICE parameter bundle's `rhoi` (917) on the CICE state, the
-      !! SIS2-derived column's `ICE_RHO_ICE` (905) on the SIS2 state (also under `dyn_scheme = "cice_c"`).
+      !! The ice density of the core that ran: the CICE parameter bundle's `rhoi` (917) on the CICE
+      !! state, the SIS2-derived column's `ICE_RHO_ICE` (905) on the SIS2 state (also under
+      !! `dyn_scheme = "cice_c"`).
       use rdb_ice_state, only: ocean_sea_ice_t
       type(ocean_sea_ice_t), intent(in) :: ice
       real(wp) :: rho
@@ -1089,9 +1077,9 @@ contains
       write (*, '(a,2es13.5,a,2es13.5,a,es10.3,a,es10.3)') "E1 no strength: sis2_c (u,v) =", ua, va, &
          "  cice_c =", ub, vb, "  |du|/|u| =", sqrt((ua - ub)**2 + (va - vb)**2)/sqrt(ua**2 + va**2), &
          "  KE ratio -1 =", kb/ka - 1.0_wp
-      ! Measured 1.8e-4 (velocity) and 4.5e-3 (kinetic energy): with no strength the pack is in
-      ! free drift against the walls and the two cores agree, so the coupling (wind, drag,
-      ! tilt, masks) is the same in both.  A factor 3 here would be a coupling bug.
+       ! With no strength the pack is in free drift against the walls and the two cores agree, so
+       ! the coupling (wind, drag, tilt, masks) is the same in both. A factor 3 here would be a
+       ! coupling bug.
       call check(error, ieee_is_finite(kb/ka) .and. ka > 0.0_wp, "finite, non-zero energy")
       if (allocated(error)) return
       call check(error, sqrt((ua - ub)**2 + (va - vb)**2)/sqrt(ua**2 + va**2) < 2.0e-3_wp, &
@@ -1121,7 +1109,8 @@ contains
          call frozen_stats("uniform_cice", 200, 0, ub, vb, kb, ok, rho_cice)
          call check(error, ok, "cice_c run failed")
          if (allocated(error)) return
-         ! each core drifts with its OWN ice density (905 SIS2-derived, 917 CICE): one analytic reference per core
+         ! each core drifts with its OWN ice density (905 SIS2-derived, 917 CICE): one analytic
+         ! reference per core
          ref_sis = analytic_free_drift(0.1_wp, f, rho_sis, rc)
          ref = analytic_free_drift(0.1_wp, f, rho_cice, rc)
          write (*, '(a,i2,a,2es13.5,a,2es13.5,a,2es13.5)') "E2 case", icase, " analytic", ref, "  sis2_c", ua, va, &
@@ -1129,8 +1118,8 @@ contains
          e_sis = sqrt((ua - ref_sis(1))**2 + (va - ref_sis(2))**2)/sqrt(sum(ref_sis**2))
          e_cice = sqrt((ub - ref(1))**2 + (vb - ref(2))**2)/sqrt(sum(ref**2))
          write (*, '(a,2es10.3)') "E2   relative error |u-ref|/|ref|: sis2_c, cice_c", e_sis, e_cice
-         ! Measured: f = 0: 8e-16 both; f /= 0: cice_c 7e-15, sis2_c 3.7e-4 (its own Coriolis
-         ! time discretisation; it is converged: 200 steps).
+         ! At f = 0 both cores match the analytic drift to round-off. At f /= 0 the sis2_c core has
+         ! its own Coriolis time discretisation, so its error is larger; cice_c stays at round-off.
          call check(error, e_cice < 1.0e-12_wp, "E2: cice_c is on the analytic free drift")
          if (allocated(error)) return
          if (icase == 1) then
@@ -1216,11 +1205,10 @@ contains
          end if
       end do
       call ex_clear()
-      ! Measured: default 0.0899 (the new core is close to rigid at deltaminEVP = 1e-11); with the
-      ! existing core's floor 1.137; ndte (20 -> 120) and elasticDamp move the kinetic energy by
-      ! < 1e-6 relative (a steady state does not depend on them, so unconverged subcycling is NOT
-      ! the cause); floors matched at 120 subcycles: 1.37 (a residual of 14-37 % remains: the two
-      ! regularisations are not the same function of the strain rate).
+      ! The default floor is far too stiff: the energy ratio must be 0.05 to 0.15. With the floor
+      ! matched to the existing core the ratio must be 0.9 to 1.4, since the two regularisations are
+      ! not the same function of the strain rate. ndte and elasticDamp must not change the steady
+      ! state (1e-6 relative), so unconverged subcycling is not the cause.
       call check(error, kv(1)/ka > 0.05_wp .and. kv(1)/ka < 0.15_wp, "E3: default floor is far too stiff")
       if (allocated(error)) return
       call check(error, kv(2)/ka > 0.9_wp .and. kv(2)/ka < 1.4_wp, "E3: matched floor brings the energy to the existing core's")
@@ -1452,9 +1440,9 @@ contains
          "  cice_c (u,v) =", ub, vb, "  relative difference ", rel
       call check(error, ieee_is_finite(rel), "finite comparison")
       if (allocated(error)) return
-      ! Measured 3.7e-3 after 6 steps: a spin-up transient (the Coriolis and drag time
-      ! discretisations differ).  At steady state (E2, 200 steps) the cice_c core is on the
-      ! analytic free drift to 7e-15 and the SIS2 core to 3.7e-4.
+      ! After a few steps the two cores differ by a spin-up transient, because their Coriolis and
+      ! drag time discretisations differ. The test requires agreement to 1e-2 here; at steady state
+      ! (E2) the cice_c core is exact to round-off.
       call check(error, rel < 1.0e-2_wp, "the two C-grid cores agree on a uniform pack under wind")
    end subroutine test_vs_sis2_free_drift
 
@@ -1474,11 +1462,11 @@ contains
          "  cice_c =", ub, vb, "  KE (sis2_c, cice_c) =", ka, kb, "  ratio ", ratio
       call check(error, ieee_is_finite(ratio) .and. ka > 0.0_wp, "finite, non-zero kinetic energy")
       if (allocated(error)) return
-      ! Pinned to the measured 0.097, and the reason is E3 (`exp3_basin_viscosity_floor`): the
-      ! CICE core regularises the viscosities at deltaminEVP = 1e-11 1/s, the SIS2 core at
-      ! 2 dt_sub^2 s/(Tdamp dxharm^2) p0/rho = 2.3e-6 1/s in this case, so the compact pack
-      ! creeps in one and is close to rigid in the other.  With the floors matched the ratio
-      ! is 1.14.  Both cores have a no-slip coast.
+      ! Pinned by E3 (`exp3_basin_viscosity_floor`): the CICE core regularises the viscosities at
+      ! deltaminEVP = 1e-11 1/s, while the SIS2 core uses 2 dt_sub^2 s/(Tdamp dxharm^2) p0/rho,
+      ! which is larger in this case. So the compact pack creeps in one core and is close to rigid
+      ! in the other. The test asserts the floor-dominated ratio, 0.05 to 0.15. Both cores have a
+      ! no-slip coast.
       call check(error, ratio > 0.05_wp .and. ratio < 0.15_wp, "basin kinetic energy ratio (floor-dominated, E3)")
    end subroutine test_vs_sis2_basin
 

@@ -1,37 +1,24 @@
-!! The vertical thermodynamics step of the CICE-port ice (D3.4): the Stefan growth law
-!! through the whole glue, the coupled 1000-step column ledger (water, salt, heat), a
-!! melt season with shortwave, empty categories left untouched bitwise, error
-!! isolation (one flagged category does not touch another category or cell), the merge
-!! against the hand sum, goldens from the real upstream step, and a device sweep of every
-!! output of every cell and category.
+!! The vertical thermodynamics step of the CICE-port ice (D3.4): the Stefan growth law through the
+!! whole glue, the coupled 1000-step column ledger (water, salt, heat), a melt season with
+!! shortwave, empty categories left untouched bitwise, error isolation between categories and cells,
+!! the merge against the hand sum, goldens from upstream `icepack_step_therm1`, and a device sweep.
 !!
-!! **Stefan (A7).**  Fresh ice (`l_brine` off, zero salinity, Maykut-Untersteiner
-!! conductivity `kice`) under a fixed surface temperature `Ts` (the BL99 test surface
-!! `ICE_SFC_LINEAR` with a stiff derivative), freezing point 0 degC, no snow, no ocean
-!! heat.  From the steady linear profile the first step is exactly
-!! `dhi = k |Ts| dt/(h0 rhoi Lfresh)`; the long-time law is
-!! `h^2 = h0^2 + 2 k |Ts| t/(rhoi Lfresh)` (Stefan 1891; the zero-layer limit of
-!! Maykut and Untersteiner 1971), whose error against the four-layer scheme (the
-!! sensible heat of the new ice, a concave profile) is measured and pinned below.
+!! **Stefan (A7).** Fresh ice under a fixed surface temperature `Ts`, with no snow or ocean heat.
+!! The first step is exactly `dhi = k |Ts| dt/(h0 rhoi Lfresh)`, and the long-time law is `h^2 =
+!! h0^2 + 2 k |Ts| t/(rhoi Lfresh)` (Stefan 1891; the zero-layer limit of Maykut and Untersteiner
+!! 1971). The error against the four-layer scheme is pinned below.
 !!
-!! **Ledger.**  Per step and per cell, with `M = rhoi vice + rhos vsno`, `S = rhoi vice
-!! Sref 1e-3`, `E = sum_n (sum_k qicen vicen/nilyr + qsnon vsnon/nslyr)`:
-!! water `dM = dt (fsnow aice_init + evap - fresh)`, salt `dS = -dt fsalt`, heat `dE = dt
-!! (fswabs - fswthru + flwout + fsens - fhocn + aice_init flw - Lfresh fsnow aice_init)`
-!! (`flat` leaves with the vapour; `fswthru = sum aicen_init fswthrun` is the radiation
-!! driver's).  Brine (BL99) conserves energy to the check bound `0.9 ferrmax = 9e-4 W/m2`
-!! per category, not to round-off; the residual is reported relative to the sum of the
-!! absolute values of every term.
+!! **Ledger.** Per step and cell, with `M = rhoi vice + rhos vsno`, `S = rhoi vice Sref 1e-3` and `E
+!! = sum_n (sum_k qicen vicen/nilyr + qsnon vsnon/nslyr)`: water `dM = dt (fsnow aice_init + evap -
+!! fresh)`, salt `dS = -dt fsalt`, heat `dE = dt (fswabs - fswthru + flwout + fsens - fhocn +
+!! aice_init flw - Lfresh fsnow aice_init)`. Brine (BL99) conserves energy only to `0.9 ferrmax` per
+!! category, not to round-off. The residual is reported relative to the sum of the absolute values
+!! of every term.
 !!
-!! **Goldens.**  `icepack_step_therm1` of upstream (Icepack 9a1f3e4, gfortran -O0
-!! -ffp-contract=off, both constant sets) on 24 cells x 5 categories (nilyr 7 and 4,
-!! highfreq on and off, `sw_redist` on and off, growth, melt, snow, snow-ice,
-!! sublimation, condensation, empty and tiny categories): the post-step state and
-!! `fsensn, flatn, melttn, meltbn, congeln, snoicen` per category and the 14 merged
-!! cell fluxes, the stress and the basal heat.  Inputs and outputs are literals.  What
-!! differs from upstream is the reproducible transcendentals of the atmosphere layer and
-!! the surface balance (our `rdb_sm_exp/log/atan` against libm); the measured worst
-!! relative differences are in the test log line and in the PR report.
+!! **Goldens.** Upstream `icepack_step_therm1` (Icepack 9a1f3e4, gfortran -O0 -ffp-contract=off,
+!! both constant sets) on 24 cells x 5 categories: growth, melt, snow, snow-ice, sublimation,
+!! condensation, empty and tiny categories. Inputs and outputs are literals. The atmosphere layer
+!! uses the reproducible `rdb_sm_*` transcendentals, so results differ from libm by round-off.
 module test_cice_therm1
    use, intrinsic :: iso_fortran_env, only: int32, int64, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan, ieee_is_nan
@@ -75,7 +62,8 @@ module test_cice_therm1
 #endif
 
    type :: world_t
-      !! One test world: the arrays of `ice_step_therm1` at the ghost-less extent `(nx, ny, ncat, nilyr)`.
+      !! One test world: the arrays of `ice_step_therm1` at the ghost-less extent `(nx, ny, ncat,
+      !! nilyr)`.
       integer :: nx = 0, ny = 0, ncat = 0, nilyr = 0, nslyr = 1, is = 1, ie = 0, js = 1, je = 0
       logical :: sw_redist = .false.
       integer :: sfc_kind = ICE_SFC_BULK
@@ -219,8 +207,9 @@ contains
    end subroutine world_pull
 
    subroutine world_step(w)
-      !! One ice step on the (mapped) world: push, run the step, pull.  Production path `ice_step_therm1`; with
-      !! the BL99 test hook (`sfc_kind /= ICE_SFC_BULK`) the same four launches by hand.
+      !! One ice step on the (mapped) world: push, run the step, pull.  Production path
+      !! `ice_step_therm1`; with the BL99 test hook (`sfc_kind /= ICE_SFC_BULK`) the same four
+      !! launches by hand.
       type(world_t), intent(inout) :: w
       integer :: istat
       call world_push(w)
@@ -253,8 +242,9 @@ contains
    end subroutine world_step
 
    subroutine set_column(w, i, j, n, a, hin, hsn, Tsfc, Ttop, Tbase, fresh_ice)
-      !! One category: area `a`, ice `hin`, snow `hsn` [m], surface `Tsfc`, a linear temperature profile from `Ttop` (top
-      !! layer centre) to `Tbase` (base layer centre) [degC], the BL99 salinity profile (zero for `fresh_ice`).
+      !! One category: area `a`, ice `hin`, snow `hsn` [m], surface `Tsfc`, a linear temperature
+      !! profile from `Ttop` (top layer centre) to `Tbase` (base layer centre) [degC], the BL99
+      !! salinity profile (zero for `fresh_ice`).
       type(world_t), intent(inout) :: w
       integer, intent(in) :: i, j, n
       real(wp), intent(in) :: a, hin, hsn, Tsfc, Ttop, Tbase
@@ -332,9 +322,10 @@ contains
    end subroutine stefan_world
 
    subroutine test_stefan_first(error)
-      !! First step from the steady profile: `dhi = k |Ts| dt/(h0 rhoi Lfresh)` (the base heat flux is `k |Ts|/h0` exactly
-      !! for a linear profile and a fixed surface), `congel = dhi`, `fsalt = -rhoi dhi Sref 1e-3/dt`, `fresh = -rhoi
-      !! dhi/dt`, `fhocn = 0`, and the merge with the area 1 weight.  The surface sits `k|Ts|/(h0 dsf_dT)` from `Ts`.
+      !! First step from the steady profile: `dhi = k |Ts| dt/(h0 rhoi Lfresh)` (the base heat flux
+      !! is `k |Ts|/h0` exactly for a linear profile and a fixed surface), `congel = dhi`, `fsalt =
+      !! -rhoi dhi Sref 1e-3/dt`, `fresh = -rhoi dhi/dt`, `fhocn = 0`, and the merge with the area 1
+      !! weight.  The surface sits `k|Ts|/(h0 dsf_dT)` from `Ts`.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w
       real(wp), parameter :: H0 = 1.0_wp, TS = -20.0_wp, DT = 3600.0_wp
@@ -367,12 +358,12 @@ contains
    end subroutine test_stefan_first
 
    subroutine test_stefan_law(error)
-      !! 800 steps of 3600 s from `h0 = 0.3 m`: `h^2 - h0^2` against `2 k |Ts| t/(rhoi Lfresh)` and the thickness of the
-      !! quasi-steady profile.  The measured relative error of `h^2 - h0^2` (the four-layer scheme with the sensible heat
-      !! of the new ice) is bracketed by `-0.045 < rel < -0.02` (the sensible heat of the new ice, Stefan number
-      !! cp|Ts|/L = 0.126, slows the growth: about 4 % below the idealised law; a scheme without heat capacity gives 0,
-      !! so a symmetric band around zero is not enough); measured -0.0328; the energy ledger of the run closes in the
-      !! sense of `test_ledger`.
+      !! 800 steps of 3600 s from `h0 = 0.3 m`: `h^2 - h0^2` against `2 k |Ts| t/(rhoi Lfresh)`, and
+      !! the thickness of the quasi-steady profile. The relative error of `h^2 - h0^2` is bracketed
+      !! by `-0.045 < rel < -0.02`. The sensible heat of the new ice (Stefan number cp|Ts|/L =
+      !! 0.126) slows growth by about 4 percent below the idealised law; a scheme without heat
+      !! capacity gives 0, so a band symmetric about zero is not enough. The energy ledger of the
+      !! run closes in the sense of `test_ledger`.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w
       real(wp), parameter :: H0 = 0.3_wp, TS = -20.0_wp, DT = 3600.0_wp
@@ -447,8 +438,9 @@ contains
    end subroutine ledger_totals
 
    subroutine ledger_force(w, s, nstep, kind, SW)
-      !! Seasonal forcing of step `s` of `nstep` (kind 1: a full cycle, winter - summer - winter; kind 2: a warm sunny melt
-      !! season).  Sets the air, the snowfall, the ocean and the shortwave inputs of every category.
+      !! Seasonal forcing of step `s` of `nstep` (kind 1: a full cycle, winter - summer - winter;
+      !! kind 2: a warm sunny melt season).  Sets the air, the snowfall, the ocean and the shortwave
+      !! inputs of every category.
       type(world_t), intent(inout) :: w
       integer, intent(in) :: s, nstep, kind
       real(wp), intent(out) :: SW
@@ -494,8 +486,9 @@ contains
    end subroutine ledger_force
 
    subroutine run_ledger(error, kind, nstep, w, wres, sres, hres, hratio, nmeltt, nsnow)
-      !! `nstep` steps of the ledger world; returns the worst relative residual of the water, salt and heat lines
-      !! (residual over the sum of the absolute values of every term of the line) and the number of steps with surface melt.
+      !! `nstep` steps of the ledger world; returns the worst relative residual of the water, salt
+      !! and heat lines (residual over the sum of the absolute values of every term of the line) and
+      !! the number of steps with surface melt.
       type(error_type), allocatable, intent(out) :: error
       integer, intent(in) :: kind, nstep
       type(world_t), intent(inout) :: w
@@ -552,8 +545,9 @@ contains
         sc = abs(E1) + abs(E0) + dt*(abs(w%flux%fswabs(1, 1)) + abs(fsw_thru) + abs(w%flux%flwout(1, 1)) + abs(w%flux%fsens(1, 1)) &
                 + abs(w%flux%fhocn(1, 1)) + a0*w%work%flw(1, 1) + w%cice%p%c%Lfresh*fsn*a0 + w%cice%p%c%Lvap*abs(w%flux%evap(1, 1)))
          hres = max(hres, abs(res_h)/sc)
-         ! the BL99 solver accepts a pass at ferr <= 0.9*ferrmax W/m2 per ice area and the check at 1.1*ferrmax, so
-         ! the cell residual over a step is bounded by 1.1*ferrmax*dt*sum(aicen_init) (plus round-off of the terms)
+         ! the BL99 solver accepts a pass at ferr <= 0.9*ferrmax W/m2 per ice area and the check at
+         ! 1.1*ferrmax, so the cell residual over a step is bounded by
+         ! 1.1*ferrmax*dt*sum(aicen_init) (plus round-off of the terms)
          hratio = max(hratio, abs(res_h)/(1.1_wp*ICE_FERRMAX*dt*a0 + 1.0e-15_wp*sc))
          if (.not. ieee_is_finite(res_h)) then
             hres = huge(1.0_wp)
@@ -566,8 +560,9 @@ contains
    end subroutine run_ledger
 
    subroutine test_ledger(error)
-      !! 1000 steps of a seasonal cycle (cold, then a sunny melt season with ocean heat, then cold): water, salt and heat
-      !! close every step.  Water and salt to round-off; heat to the BL99 check bound (reported relative to the throughput).
+      !! 1000 steps of a seasonal cycle (cold, then a sunny melt season with ocean heat, then cold):
+      !! water, salt and heat close every step.  Water and salt to round-off; heat to the BL99 check
+      !! bound (reported relative to the throughput).
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w
       real(wp) :: wres, sres, hres, hratio
@@ -590,8 +585,9 @@ contains
    end subroutine test_ledger
 
    subroutine test_melt(error)
-      !! A warm sunny spell (4 degC air, 260 W/m2 shortwave, ocean heat, `sw_redist` on): the snow melts first and the ice
-      !! melts from the top and the base, the surface sits at the melting point, and the ledger closes.
+      !! A warm sunny spell (4 degC air, 260 W/m2 shortwave, ocean heat, `sw_redist` on): the snow
+      !! melts first and the ice melts from the top and the base, the surface sits at the melting
+      !! point, and the ledger closes.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w
       real(wp) :: wres, sres, hres, hratio, snow0, ice0
@@ -712,9 +708,10 @@ contains
    end subroutine random_cell
 
    subroutine test_sw_knobs(error)
-      !! `p%sw%sw_frac` / `p%sw%sw_dtemp` reach the BL99 solver through `ice_step_therm1`: with the defaults the production
-      !! step is bitwise the hand-run path that passes the compile-time constants (0.9, 0.02 K); a non-default pair changes
-      !! the answer.  (It once passed the constants regardless of the configured values.)
+      !! `p%sw%sw_frac` / `p%sw%sw_dtemp` reach the BL99 solver through `ice_step_therm1`: with the
+      !! defaults the production step is bitwise the hand-run path that passes the compile-time
+      !! constants (0.9, 0.02 K); a non-default pair changes the answer.  (It once passed the
+      !! constants regardless of the configured values.)
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w, wm, wk
       logical :: same_def, same_knob
@@ -745,14 +742,16 @@ contains
    end subroutine test_sw_knobs
 
    subroutine test_empty(error)
-      !! A category with `aicen_init <= puny` (exactly 0, or half of `puny`) holds garbage state: it must come out BITWISE
-      !! unchanged, with zero per-category outputs and a clean error word, and add nothing to the cell.
+      !! A category with `aicen_init <= puny` (exactly 0, or half of `puny`) holds garbage state: it
+      !! must come out BITWISE unchanged, with zero per-category outputs and a clean error word, and
+      !! add nothing to the cell.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w, ref
       integer :: n, k
 
       call fill_grid_world(w, 3, 2, 3, 4, 777_int64)
-      ! categories 2 and 3 of every cell carry garbage state and (almost) no area at the start of the step
+      ! categories 2 and 3 of every cell carry garbage state and (almost) no area at the start of
+      ! the step
       do n = 2, 3
          w%cice%aicen_init(:, :, n) = merge(0.0_wp, 0.5_wp*w%cice%p%c%puny, n == 2)
          w%cice%aicen(:, :, n) = w%cice%aicen_init(:, :, n)
@@ -796,10 +795,11 @@ contains
    end subroutine test_empty
 
    subroutine test_errors(error)
-      !! NaN in the enthalpy of ONE category of ONE cell flags that cell only; the other categories of the cell, the other
-      !! cells, and the flagged category's state are as in a clean run (the state of the flagged category is untouched).  A
-      !! non-finite forcing flags its own cell; a NaN `aicen_init` is flagged, never read as "no ice".  The random world is
-      !! chosen (first seed) so that the CLEAN run raises no error of its own.
+      !! NaN in the enthalpy of ONE category of ONE cell flags that cell only; the other categories
+      !! of the cell, the other cells, and the flagged category's state are as in a clean run (the
+      !! state of the flagged category is untouched).  A non-finite forcing flags its own cell; a
+      !! NaN `aicen_init` is flagged, never read as "no ice".  The random world is chosen (first
+      !! seed) so that the CLEAN run raises no error of its own.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w, clean, base
       integer :: i, j, n, ib, jb, nb, k, iseed
@@ -823,8 +823,8 @@ contains
       call check(error, ok, "found a random world whose clean run raises no error")
       if (allocated(error)) return
       nb = maxloc(base%cice%aicen_init(ib, jb, :), dim=1)
-      ! the basal heat of a cell reads the enthalpy of all its categories while `frzmlt < 0`: with a melt potential the NaN
-      ! would refuse the whole cell (fbot = 0), so this cell has none
+      ! the basal heat of a cell reads the enthalpy of all its categories while `frzmlt < 0`: with a
+      ! melt potential the NaN would refuse the whole cell (fbot = 0), so this cell has none
       base%work%frzmlt(ib, jb) = 10.0_wp
       w = base
       clean = base
@@ -899,10 +899,11 @@ contains
    end subroutine test_errors
 
    subroutine test_flwout_gate(error)
-      !! The reflected incoming longwave `(1 - emis)*flw` of the `flwout` merge belongs to the categories the thermodynamics
-      !! ran (upstream merges only those, `aicen_init > puny`): with the merge's `puny` raised to 0.3, the categories of area
-      !! 0.2 and 0.1 add nothing to `flwout` (a skipped category's own `flwoutn` is zero), the one of area 0.5 adds
-      !! `a*(flwoutn - (1 - emis)*flw)`.
+      !! The reflected incoming longwave `(1 - emis)*flw` of the `flwout` merge belongs to the
+      !! categories the thermodynamics ran (upstream merges only those, `aicen_init > puny`): with
+      !! the merge's `puny` raised to 0.3, the categories of area 0.2 and 0.1 add nothing to
+      !! `flwout` (a skipped category's own `flwoutn` is zero), the one of area 0.5 adds `a*(flwoutn
+      !! - (1 - emis)*flw)`.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w
       real(wp), parameter :: A(3) = [0.5_wp, 0.2_wp, 0.1_wp]
@@ -951,9 +952,9 @@ contains
    end subroutine test_flwout_gate
 
    subroutine test_merge(error)
-      !! The cell fluxes are the `aicen_init`-weighted sums of the category values (hand-summed in category order) ADDED to
-      !! what the cell held; the flwout merge subtracts the reflected longwave; the stress is SET (not added to what was
-      !! there); only the owned range is written.
+      !! The cell fluxes are the `aicen_init`-weighted sums of the category values (hand-summed in
+      !! category order) ADDED to what the cell held; the flwout merge subtracts the reflected
+      !! longwave; the stress is SET (not added to what was there); only the owned range is written.
       type(error_type), allocatable, intent(out) :: error
       type(world_t) :: w
       integer :: i, j, n
@@ -1023,7 +1024,8 @@ contains
    end subroutine load_goldens
 
    subroutine load_row(w, v, nil)
-      !! Fill the single-cell world from an input vector of the oracle table (layout in the oracle header).
+      !! Fill the single-cell world from an input vector of the oracle table (layout in the oracle
+      !! header).
       type(world_t), intent(inout) :: w
       real(wp), intent(in) :: v(:)
       integer, intent(in) :: nil
@@ -1148,7 +1150,8 @@ contains
             else
                cls = merge(3, 4, q - 5*(11 + nil) <= 14)
             end if
-            ! scale of the output's group: a flux that cancels to ~0 is compared against its terms' size
+            ! scale of the output's group: a flux that cancels to ~0 is compared against its terms'
+            ! size
             rel = abs(got(q) - want)/max(abs(want), 1.0e-30_wp)
             if (abs(want) < 1.0e-14_wp .and. abs(got(q)) < 1.0e-14_wp) rel = 0.0_wp
             if (rel > worst(cls)) worst(cls) = rel
@@ -1162,9 +1165,10 @@ contains
    end subroutine golden_group
 
    function golden_atol(q, nil) result(a)
-      !! Absolute floor of the golden comparison for output `q` (table order): an output that cancels to round-off (a
-      !! `1e-19` melt residue, a heat flux that is zero up to its terms) is compared to the unit of its quantity times 1e-12,
-      !! never to itself; everything else is purely relative.
+      !! Absolute floor of the golden comparison for output `q` (table order): an output that
+      !! cancels to round-off (a `1e-19` melt residue, a heat flux that is zero up to its terms) is
+      !! compared to the unit of its quantity times 1e-12, never to itself; everything else is
+      !! purely relative.
       integer, intent(in) :: q, nil
       real(wp) :: a
       integer :: n, c0
@@ -1198,7 +1202,8 @@ contains
    end function golden_atol
 
    subroutine test_golden(error)
-      !! Both constant sets, three groups (nilyr 7 / highfreq off / sw_redist off; nilyr 7 / on / on; nilyr 4 / off / on).
+      !! Both constant sets, three groups (nilyr 7 / highfreq off / sw_redist off; nilyr 7 / on /
+      !! on; nilyr 4 / off / on).
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: GA(273, 12), GB(273, 6), GC(213, 6)
       real(wp) :: worst(4)
@@ -1222,7 +1227,8 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine cmp_all(error, a, b, label)
-      !! Compare every array of two worlds (every state, forcing-derived output and error word), NaN-proof.
+      !! Compare every array of two worlds (every state, forcing-derived output and error word),
+      !! NaN-proof.
       type(error_type), allocatable, intent(out) :: error
       type(world_t), intent(in) :: a, b
       character(len=*), intent(in) :: label
@@ -1502,7 +1508,8 @@ contains
    end subroutine make_smooth
 
    subroutine report_word_differences(a, b)
-      !! Print the per-category error words of the first cells whose words differ between the two worlds (diagnosis aid).
+      !! Print the per-category error words of the first cells whose words differ between the two
+      !! worlds (diagnosis aid).
       type(world_t), intent(in) :: a, b
       integer :: i, j, nshown
       nshown = 0
@@ -1518,10 +1525,12 @@ contains
    end subroutine report_word_differences
 
    subroutine test_device(error)
-      !! 512 x 512 x 5 x 7: the production step on the device against plain host loops calling the same cell kernels, over an
-      !! INTERIOR range; every output of every cell and category is compared and the untouched ring is asserted.  The error
-      !! words are compared as `nonzero` and by the NON-FINITE bit: on the offload build a NaN may run further down the solver
-      !! before it is caught (the relaxed-FP comparison hazard), so which additional FATAL bits follow it is not portable.
+      !! 512 x 512 x 5 x 7: the production step on the device against plain host loops calling the
+      !! same cell kernels, over an INTERIOR range; every output of every cell and category is
+      !! compared and the untouched ring is asserted.  The error words are compared as `nonzero` and
+      !! by the NON-FINITE bit: on the offload build a NaN may run further down the solver before it
+      !! is caught (the relaxed-FP comparison hazard), so which additional FATAL bits follow it is
+      !! not portable.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 512, NY = 512, NC = 5, NIL = 7
       type(world_t) :: w, h
@@ -1542,13 +1551,15 @@ contains
       do j = 1, NY
          do i = 1, NX
             call random_cell(w, i, j, st)
-            ! one cell in 1500 and one category in 3000 get a NaN: error words must differ between cells too
+            ! one cell in 1500 and one category in 3000 get a NaN: error words must differ between
+            ! cells too
             if (mod(i*7 + j*13, 1500) == 0) w%work%potT(i, j) = ieee_value(1.0_wp, ieee_quiet_nan)
             if (mod(i*11 + j*5, 3000) == 0) w%cice%qicen(i, j, 2, 2) = ieee_value(1.0_wp, ieee_quiet_nan)
          end do
       end do
       w%cice%aicen_init = w%cice%aicen
-      ! sentinels in every output so that an unwritten element is detected, and non-zero cell accumulators
+      ! sentinels in every output so that an unwritten element is detected, and non-zero cell
+      ! accumulators
       w%flux%freshn = -777.0_wp; w%flux%fsaltn = -777.0_wp; w%flux%fhocnn = -777.0_wp; w%flux%evapn = -777.0_wp; w%flux%fsensn = -777.0_wp
       w%flux%flatn = -777.0_wp; w%flux%flwoutn = -777.0_wp; w%flux%fswabsn = -777.0_wp; w%flux%melttn = -777.0_wp; w%flux%meltbn = -777.0_wp
       w%flux%congeln = -777.0_wp; w%flux%snoicen = -777.0_wp; w%work%strairxn = -555.0_wp; w%work%strairyn = -555.0_wp; w%work%ierr_n = 12345_int32
@@ -1585,7 +1596,8 @@ contains
        call check(error, all(w%flux%freshn(1:2, :, :) == -777.0_wp) .and. all(w%work%ierr_n(:, NY - 1:NY, :) == 12345_int32) .and. &
              all(w%work%strair_x_T(:, 1:2) == -444.0_wp) .and. all(w%work%fbot(NX - 1:NX, :) == -333.0_wp), "the ring is untouched")
       end if
-      ! the injected-NaN cells: the words are compared EXACTLY (every category and the cell), device against host
+      ! the injected-NaN cells: the words are compared EXACTLY (every category and the cell), device
+      ! against host
       if (.not. allocated(error)) then
          nexact = 0
          do j = 3, NY - 2
@@ -1604,7 +1616,8 @@ contains
          end do
        if (.not. allocated(error)) write (output_unit, '(a,i0,a)') "error words compared exactly on ", nexact, " injected-NaN cells"
       end if
-      ! throughput with the data resident: the category launch alone and the whole four-launch step (state keeps evolving)
+      ! throughput with the data resident: the category launch alone and the whole four-launch step
+      ! (state keeps evolving)
       if (.not. allocated(error)) then
          ncell = real(NX - 4, wp)*real(NY - 4, wp)*NC
          t0 = wall_seconds()
@@ -1625,8 +1638,8 @@ contains
          write (output_unit, '(a,f8.4,a,es10.3,a,f8.3,a,es10.3,a)') "category launch alone (data resident): ", tdev, " s (", &
             ncell/max(tdev, 1.0e-9_wp), " cell-cat/s); host loops ", thost, " s (", ncell/max(thost, 1.0e-9_wp), " cell-cat/s)"
       end if
-      ! the same on a smooth, spatially coherent state (every cell the column of one clean cell): no divergence between
-      ! neighbouring threads, so the upper end of what the launch can do
+      ! the same on a smooth, spatially coherent state (every cell the column of one clean cell): no
+      ! divergence between neighbouring threads, so the upper end of what the launch can do
       if (.not. allocated(error)) then
          call make_smooth(w, NX/2, NY/2)
          call world_step(w)

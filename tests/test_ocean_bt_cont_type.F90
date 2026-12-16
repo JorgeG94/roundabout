@@ -299,17 +299,12 @@ contains
    end subroutine test_set_flat_bath
 
    subroutine test_set_vanished_bed(error)
-      !! Spoon-margin east-west margin.  West column has the bed layer
-      !! vanished (h_bed=0, h_surf=1000); east column has both layers
-      !! present (h_bed=30, h_surf=1000).  Expected at the u-face:
-      !!   FA_u_W0 = FA_u_E0 = h_face_bed + h_face_surf
-      !!                     = 0.5·(0+30) + 0.5·(1000+1000)
-      !!                     = 15 + 1000 = 1015
-      !!   FA_u_WW = sum_k h_west(k) = 0 + 1000 = 1000   ← upstream west
-      !!   FA_u_EE = sum_k h_east(k) = 30 + 1000 = 1030  ← upstream east
-      !! Crucially `FA_u_WW < FA_u_W0` — the bed layer can't supply
-      !! strong eastward flow because the west cell's bed layer is gone.
-      !! Hits plan test #6.
+      !! Spoon-margin east-west margin. The west column has its bed layer vanished (h_bed=0,
+      !! h_surf=1000); the east column has both layers (h_bed=30, h_surf=1000). Expected at the
+      !! u-face:
+      !!   FA_u_W0 = FA_u_E0 = 0.5(0+30) + 0.5(1000+1000) = 1015
+      !!   FA_u_WW = sum_k h_west(k) = 1000 (upstream west), FA_u_EE = sum_k h_east(k) = 1030
+      !! `FA_u_WW < FA_u_W0`: the west bed layer is gone, so it cannot supply strong eastward flow.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
