@@ -955,6 +955,14 @@ to round-off. Definitions and signs in the docstring of
 `uvel`/`vvel` are the cell-centre drift velocities under the CICE names
 (CICE's own `uvel`/`vvel` sit on the U/V points).
 
+**Sea-surface temperature and salinity** (opt in through `diags`): `SST`
+(degC) and `SSS` (psu) are 2-D: the temperature / salinity of the first live
+layer at or below the column top (`rdb_vl_first_live` from `k_top`, the layer
+surface fluxes land on). A daily surface field costs `1/nz` of the 3-D
+`temperature`/`salinity` output, so long runs can write daily surface maps
+with monthly 3-D means, e.g.
+`diags = "SST  SSS  temperature:30d:mean  salinity:30d:mean"`.
+
 **Ice-shelf cavity diagnostics** (derived catalog, opt in through
 `diags`): `melt` (kg m⁻² s⁻¹, **+ = melting**), `melt_m_per_yr` (the
 ISOMIP+ reporting unit — `/ ρ_fw = 1000 kg m⁻³` × a 365-day year, i.e.

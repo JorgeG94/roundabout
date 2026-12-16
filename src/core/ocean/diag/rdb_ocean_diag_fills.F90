@@ -57,7 +57,7 @@ module rdb_ocean_diag_fills
    public :: fill_age
    public :: fill_pseudo_salt, fill_pseudo_salt_diff
    public :: fill_u_centre, fill_v_centre, fill_ke
-   public :: fill_mld_epbl, fill_kd_epbl
+   public :: fill_mld_epbl, fill_kd_epbl, fill_sst, fill_sss
    public :: fill_kd_kshear
    public :: fill_kd_tidal
    public :: fill_ice_conc, fill_ice_thick
@@ -130,7 +130,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 59
+   integer, parameter :: N_CANONICAL_DIAGS = 61
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -149,7 +149,7 @@ module rdb_ocean_diag_fills
                                     "dvidtd", "daidtt", "daidtd", "albsni", "fswabs_ai", "fswthru_ai", &
                                     "flwup_ai", "fsens_ai", "flat_ai", "fhocn_ai", "fresh_ai", &
                                     "fsalt_ai", "evap_ai", "evapi_ai", "evaps_ai", "melts", "fswdn_ai", &
-                                    "net_fw", "evap", "lprec", "fprec", "fw_passdown"]
+                                    "net_fw", "evap", "lprec", "fprec", "fw_passdown", "SST", "SSS"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -2155,6 +2155,57 @@ contains
       end select
    end subroutine fill_mld_epbl
 
+   subroutine fill_sst(state_handle, buf)
+      !! Sea-surface temperature into the k=1 plane: the temperature of the first live layer at or
+      !! below `k_top` (`rdb_vl_first_live`, the layer surface fluxes land on).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      integer :: it
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         it = state%multilayer%idx_temperature
+         if (it <= 0) then
+            call fill_zero_impl(buf)
+            return
+         end if
+         call fill_surface_tracer_impl(size(buf, 1), size(buf, 2), state%multilayer%nz_ml, &
+                                       state%multilayer%h_layer, state%multilayer%tracers(it)%c, &
+                                       state%multilayer%k_top, buf)
+      end select
+   end subroutine fill_sst
+
+   subroutine fill_sss(state_handle, buf)
+      !! Sea-surface salinity into the k=1 plane, same rule as `fill_sst`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      integer :: it
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         it = state%multilayer%idx_salinity
+         if (it <= 0) then
+            call fill_zero_impl(buf)
+            return
+         end if
+         call fill_surface_tracer_impl(size(buf, 1), size(buf, 2), state%multilayer%nz_ml, &
+                                       state%multilayer%h_layer, state%multilayer%tracers(it)%c, &
+                                       state%multilayer%k_top, buf)
+      end select
+   end subroutine fill_sss
+
+   pure subroutine fill_surface_tracer_impl(nx, ny, nz, h_layer, c, k_top, buf)
+      !! `buf(i,j,1) = c(i,j,k)` at the first live layer at or below `k_top(i,j)`.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: c(nx, ny, nz)
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
+      integer :: i, j, k
+      do concurrent(j=1:ny, i=1:nx) local(k)
+         k = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         buf(i, j, 1) = c(i, j, k)
+      end do
+   end subroutine fill_surface_tracer_impl
+
    pure subroutine fill_2d_impl(field, buf)
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: field(:, :)
@@ -2279,6 +2330,20 @@ contains
                                         fill_salinity, nz, DIAG_OP_MEAN, &
                                         "sea_water_salinity", "sea_water_salinity")
          end if
+      end if
+      ! Sea-surface temperature / salinity: 2-D, the first LIVE layer at or below the column top
+      ! (`rdb_vl_first_live` from `k_top`, the surface-flux rule).  A daily surface field costs a
+      ! 1/nz of the 3-D one.  Opt-in: registered ONLY when named in `diags`, so the default output
+      ! set is unchanged.
+      if (state%multilayer%idx_temperature > 0 .and. spec_requested(specs, "SST")) then
+         call register_one_canonical(state, specs, dcoord, dtout, "SST", "degC", fill_sst, &
+                                     1, DIAG_OP_MEAN, "sea_surface_temperature", &
+                                     "sea_surface_temperature")
+      end if
+      if (state%multilayer%idx_salinity > 0 .and. spec_requested(specs, "SSS")) then
+         call register_one_canonical(state, specs, dcoord, dtout, "SSS", "psu", fill_sss, &
+                                     1, DIAG_OP_MEAN, "sea_surface_salinity", &
+                                     "sea_surface_salinity")
       end if
       if (state%multilayer%idx_age > 0) then
          call register_one_canonical(state, specs, dcoord, dtout, "age", "s", fill_age, &
@@ -2625,7 +2690,7 @@ contains
       character(len=64) :: hint
 
       select case (trim(name))
-      case ("temperature", "salinity")
+      case ("temperature", "salinity", "SST", "SSS")
          hint = "[ocean.thermo] enable_thermodynamics"
       case ("age")
          hint = "[ocean.tracers] enable_ideal_age"
