@@ -1,33 +1,21 @@
-!! Unit tests for the multilayer SSP-RK2 driver
-!! (rdb_ocean_dyn::ocean_dyn_step).  One step orchestrates
+!! Unit tests for the multilayer SSP-RK2 driver (`rdb_ocean_dyn::ocean_dyn_step`).
+!! One step runs
 !!
 !!   EOS  ->  continuity-PPM  ->  Sadourny Coriolis-adv
 !!        ->  Mont pressure-force  ->  PPM tracer advection
 !!        ->  forward-Euler applies x2 + RK2 average
 !!
-!! across the full multilayer C-grid stack.  These tests are the
-!! end-to-end Tier-1 check — every kernel touched in sequence,
-!! with the driver responsible for the state-save / two FE stages
-!! / final average.
+!! over the full multilayer C-grid stack. These are the end-to-end Tier-1 checks.
 !!
 !! Cases:
-!!   * Stratified lake-at-rest — layered density (heavy at bed,
-!!     light at surface), constant T, S per layer, zero velocity.
-!!     The trivial fixed point of the full system.  Every prognostic
-!!     must stay bit-for-bit at its IC after one driver step:
-!!       - h_layer (continuity is no-op for zero u, v)
-!!       - u, v (Coriolis null on zero velocity; PGF null because
-!!         horizontal pressure gradient vanishes; full balance)
-!!       - hTr (tracer advect null for zero mass_flux)
-!!     The strongest possible "discrete hydrostatic balance" check.
-!!   * Inertial oscillation through the driver — uniform u, zero
-!!     v, uniform h, uniform T/S (so PGF stays zero), f = 1.  After
-!!     a quarter inertial period the velocity vector must have
-!!     rotated through pi/2 with RK2-level magnitude preservation
-!!     (~1e-5; FE leaks ~0.8%).
-!!   * Mass + tracer conservation — 30 driver steps with a smooth
-!!     wall-vanishing velocity, non-trivial h and tracer fields.
-!!     Total mass and total tracer mass drift < 1e-9.
+!!   * Stratified lake-at-rest (heavy bed, light surface, zero velocity): the fixed point
+!!     of the full system. Every prognostic (`h_layer`, `u`, `v`, `hTr`) must stay
+!!     bit-for-bit at its IC after one driver step: the discrete hydrostatic balance.
+!!   * Inertial oscillation (uniform u, uniform h, T/S, `f = 1`): after a quarter
+!!     inertial period the velocity has rotated through pi/2 with RK2-level magnitude
+!!     preservation (~1e-5; a forward-Euler scheme would leak ~0.8%).
+!!   * Mass and tracer conservation: 30 driver steps with a smooth wall-vanishing
+!!     velocity. Total mass and tracer mass drift < 1e-9.
 module test_ocean_dyn_multilayer
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -257,21 +245,13 @@ contains
    end subroutine test_stratified_rest
 
    subroutine test_inertial_oscillation(error)
-      !! Short-window inertial response check.  Uniform u = U0,
-      !! v = 0, uniform h, T = T_ref, S = S_ref (rho = rho_0
-      !! everywhere -> PGF = 0).  Closed walls force mass_flux = 0
-      !! at the boundary, which excites a surface gravity wave
-      !! travelling inward at c = sqrt(g*H_total) ~ 54 m/s.  We run
-      !! short enough that the wave hasn't reached the central probe
-      !! (probe ~7 cells from each wall, c*t ~3 cells of travel at
-      !! t = 5*DT) so the probe still sees pure inertial dynamics.
-      !!
-      !! Inertial rotation after t = N*DT is v = -f*U0*t to leading
-      !! order in (f*t).  We verify the early-time linear response
-      !! rather than the full quarter-period rotation (closed walls +
-      !! Heun's known marginal instability on the wave equation make
-      !! the long-time rotation test impossible without proper
-      !! Phase 4b split-explicit substepping).
+      !! Short-window inertial response: uniform u = U0, v = 0, uniform h, T and S
+      !! (rho = rho_0, PGF = 0). Closed walls excite a gravity wave travelling inward at
+      !! c = sqrt(g*H_total) ~ 54 m/s; the window is short enough that it has not reached
+      !! the central probe (~7 cells from each wall). Checks v = -f*U0*t to leading order in
+      !! (f*t). The full quarter-period rotation is not tested: closed walls with Heun's
+      !! marginal stability on the wave equation make it unusable without split-explicit
+      !! substepping.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -350,25 +330,12 @@ contains
    end subroutine test_inertial_oscillation
 
    subroutine test_conservation(error)
-      !! Conservation of total volume + total tracer mass through the
-      !! multilayer driver.  The test isolates conservation from
-      !! stability: walls are closed (`mass_flux = 0` at boundaries
-      !! enforced by continuity), and we drive the system with a
-      !! solenoidal-ish u, v pattern at a small amplitude so the
-      !! gravity-wave excitation stays in the linear regime over the
-      !! integration window.  Conservation is an algebraic property of
-      !! the discrete divergence — the closed-wall divergence sums to
-      !! zero by construction regardless of the wave state — so even
-      !! short windows expose conservation bugs at machine precision.
-      !!
-      !! Heun's method is *not* unconditionally stable on the linear
-      !! gravity-wave equation (the SSP-RK2 stability region only
-      !! touches the imaginary axis tangentially at 0), so we keep
-      !! amplitude small and step count modest to avoid running into
-      !! the slow Heun-on-wave amplification.  Phase 4b's split-
-      !! explicit substepping will resolve the surface mode at the
-      !! fast inner dt and let the slow outer step run safely on the
-      !! baroclinic mode.
+      !! Conservation of total volume and tracer mass through the driver. Walls are closed
+      !! (`mass_flux = 0` at the boundaries) and a small solenoidal-ish u, v pattern keeps the
+      !! gravity waves linear over the window. The closed-wall divergence sums to zero by
+      !! construction, so even short windows expose conservation bugs at machine precision.
+      !! Heun's method is not unconditionally stable on the gravity-wave equation (its region
+      !! touches the imaginary axis only tangentially), so amplitude and step count stay modest.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -475,17 +442,12 @@ contains
    end subroutine test_conservation
 
    subroutine test_kshear_vertex_kv_wire(error)
-      !! End-to-end WIRE check for the vertex kappa-shear corner-Kv
-      !! seam: the dispatch (`vmix_apply_in_stage`) must hand the
-      !! kappa-shear `kd_corner` carrier to `vdiff_apply_momentum` as
-      !! `kv_corner_source` scaled by `prandtl_turb`.  Two identical
-      !! full driver steps with a SEEDED corner field, differing ONLY
-      !! in `prandtl_turb` (1 vs 0): in vertex mode prandtl_turb has NO
-      !! other pathway to the momentum solve (the cell-centred kv merge
-      !! is suppressed, and thermodynamics are off so the corner solve
-      !! never overwrites the seed) — so the velocities differ IFF the
-      !! corner->face wire is alive.  A dead wire (corner source not
-      !! passed) makes the two runs bit-identical and the test fails.
+      !! End-to-end WIRE check for the vertex kappa-shear corner-Kv seam: `vmix_apply_in_stage`
+      !! must hand the `kd_corner` carrier to `vdiff_apply_momentum` as `kv_corner_source`,
+      !! scaled by `prandtl_turb`. Two driver steps from a SEEDED corner field differing only in
+      !! `prandtl_turb` (1 vs 0): in vertex mode it has no other path to the momentum solve, so
+      !! the velocities differ iff the corner-to-face wire is alive (a dead wire gives
+      !! bit-identical runs).
       type(error_type), allocatable, intent(out) :: error
       real(wp), allocatable :: u_pr1(:, :, :), u_pr0(:, :, :)
       checks: block

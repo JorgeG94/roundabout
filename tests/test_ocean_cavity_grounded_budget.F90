@@ -1,85 +1,31 @@
 !! THE GROUNDED-CAVITY BUDGET GATE: a land column holds nothing, and it
 !! holds nothing from step 0.
 module test_ocean_cavity_grounded_budget
-   !! ### What a budget is, and what this suite refuses to accept
+   !! ### Budget gate
    !!
-   !! The console prints, per conserved quantity, a RELATIVE residual
+   !! The console prints a RELATIVE residual `[(total(t)-total(0)) + out - src]/total(0)`.
+   !! It must sit at round-off (`1e-12`) at EVERY step, including step 0. The bound is
+   !! never relaxed and the baseline never re-latched: a change in the domain total must
+   !! be a tracked source, never an unexplained residual.
    !!
-   !! ```
-   !!   Error = [ (total(t) - total(0)) + out - src ] / total(0)
-   !! ```
+   !! ### Defect pinned
    !!
-   !! and the statement this suite gates is the maintainer's: **that
-   !! residual must sit at round-off, at EVERY step, starting at step 0.
-   !! When the domain total changes, the change must be a TRACKED SOURCE
-   !! — never an unexplained residual.**  A jump between step 0 and step
-   !! 1 is not "the initial transient"; it is content that entered or
-   !! left the total without passing through a term the budget names.
+   !! A column that grounds (`b - z_draft < h_min_cavity`) becomes land through
+   !! `seed_wet_mask_impl` with a negative water column. `ocean_state_seed_land_cells`
+   !! floored `h_layer` to `H_VANISHED` but kept `hTr = val*H_VANISHED`, an implied
+   !! concentration of order -1e7. The budget latched it and the first ALE regrid
+   !! discarded it, which showed as a step in `Error` between steps 0 and 1.
    !!
-   !! So the bound here is `1e-12` RELATIVE, asserted at every one of the
-   !! 20 steps INCLUDING step 0, and it is never relaxed to accommodate a
-   !! result.  Re-latching the baseline after the first step, subtracting
-   !! the jump, or dropping cells from the integral after the fact would
-   !! each make this suite pass while the defect it was written for was
-   !! still there.
+   !! ### Land-state contract
    !!
-   !! ### The defect this suite was written for
+   !! A LAND T-cell holds `h_layer = H_VANISHED` and `hTr = 0`, however it became land,
+   !! at `t = 0` and every later step. `grounded_holds_the_ordinary_land_state` checks
+   !! this bitwise against an ordinary-land column.
    !!
-   !! An ice-shelf column that GROUNDS (`b - z_draft < [ocean.cavity_dyn]
-   !! h_min_cavity`) becomes LAND through `seed_wet_mask_impl`, exactly as
-   !! an ordinary shallow-bathymetry column does.  Its water column
-   !! `b - z_draft` is NEGATIVE — by hundreds of metres for a real draft
-   !! over a real bed — so its seeded `h_layer` is negative too.
+   !! ### `mem:separate`
    !!
-   !! `ocean_state_seed_land_cells` then floored `h_layer` to
-   !! `H_VANISHED` (correct: the mass total closed) but tried to hold the
-   !! tracer at its seeded concentration with
-   !! `val = hTr/max(h_old, H_VANISHED)`, then `hTr = val*H_VANISHED`.
-   !! For `h_old <= H_VANISHED` that pair is an exact ALGEBRAIC IDENTITY:
-   !! `hTr` came out of it UNCHANGED, i.e. a full-column `S*(b - z_draft)`
-   !! sitting next to a floored `h` — an implied concentration of order
-   !! `-1e7` PSU.  The budget latch integrated it; the first ALE regrid
-   !! then discarded it (a land layer is pinned AT the `H_VANISHED`
-   !! vanish marker, so the remap's `h > H_FLOOR` concentration gate is
-   !! false and it writes `hTr = 0`), and the whole thing showed up as a
-   !! step change in `Error` between step 0 and step 1.
-   !!
-   !! On `validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml`
-   !! (39.4 % of interior columns grounded) that step change was **0.609
-   !! of the initial salt content** and `-0.080` of the heat, while mass
-   !! closed at `-5.0e-14`.  It scaled with the grounded columns' summed
-   !! DEPTH DEFICIT `sum(z_draft - b)`, not with their AREA, which is why
-   !! two runs at 39.4 % and 14 % grounded gave 6.09e-01 and 1.87e-02
-   !! rather than anything proportional to the fraction.
-   !!
-   !! ### The land-state contract this suite pins
-   !!
-   !! ```
-   !!   a LAND T-cell holds   h_layer = H_VANISHED   and   hTr = 0
-   !! ```
-   !!
-   !! — for every land cell, however it became land, at `t = 0` and at
-   !! every step after.  `h` is pinned AT the D4 vanish marker, so a land
-   !! layer is on the vanished side of every `h > H_VANISHED` gate in the
-   !! tree; `hTr = 0` is the content those gates already give it.  The
-   !! seed's job is to hand the budget latch that same state, so
-   !! `grounded_holds_the_ordinary_land_state` asserts it BITWISE against
-   !! an ordinary-land column in the same run, before and after 20 steps.
-   !!
-   !! ### `mem:separate` discipline
-   !!
-   !! The engine maps the whole state with `engine_enter_data`, and every
-   !! budget term here is formed by the PRODUCTION reducers
-   !! (`compute_total_h` / `compute_total_tracer`, which carry their own
-   !! `!$acc parallel loop ... present(...)`) rather than by a host loop,
-   !! so the totals are correct on the GPU build without a single extra
-   !! transfer.  The three places that genuinely need HOST data — the
-   !! land/wet cell-class comparisons — pull it with an explicit
-   !! `!$acc update self` of COMPONENT arrays, never of an aggregate
-   !! derived type, and the tracer registry's array-of-derived-type
-   !! indirection is dereferenced through an `associate` first (the
-   !! `window_totals` pattern in `test_ocean_conservation_salt_heat`).
-   !! All of it is inert on the host build.
+   !! Totals use the production reducers, so the GPU build needs no extra transfers.
+   !! Host reads of the land/wet class use `!$acc update self` on component arrays only.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
@@ -186,17 +132,12 @@ contains
             "wind_stress_x = 0.0"//new_line("a")// &
             "wind_stress_y = 0.0"//new_line("a")// &
             topo//new_line("a")// &
-            ! Stratified, so the wet columns carry a live baroclinic
-            ! pressure gradient and the run is not a vacuous rest state.
-            !
-            ! T is kept STRICTLY POSITIVE (1..3 degC) on purpose.  The
-            ! heat total is `sum h*T*area*rho`, so a profile straddling
-            ! 0 degC would make the reference `total(0)` a near-cancelled
-            ! sum and turn a RELATIVE residual into a measure of that
-            ! cancellation rather than of conservation.  A budget gate
-            ! must not be reading its own denominator's round-off.
-            ! (It is also comfortably above the in-situ freezing point at
-            ! these depths, so the melt variant melts rather than freezes.)
+            ! Stratified, so the wet columns carry a live baroclinic gradient and the
+            ! run is not a vacuous rest state.
+            ! T stays STRICTLY POSITIVE (1..3 degC): the heat total is `sum h*T*area*rho`,
+            ! so a profile straddling 0 degC makes `total(0)` a near-cancelled sum and the
+            ! relative residual would measure cancellation, not conservation. (Also above
+            ! the in-situ freezing point, so the melt variant melts rather than freezes.)
             "[tracer]"//new_line("a")// &
             "initial_salinity = 34.5"//new_line("a")// &
             "T_init_bottom = 1.0"//new_line("a")// &
@@ -296,36 +237,14 @@ contains
    end function melt_topo
 
    function cavity_melt_shelf() result(grp)
-      !! A shelf with BOTH kinds of column under it, over the `MELT_BED`
-      !! basin: a linear draft of 800 m at `x = 0` thinning eastward at
-      !! `8e-3 m/m`.  With `h_min_cavity = 100 m` a column GROUNDS while
-      !! the draft exceeds `MELT_BED - 100 = 700 m`, so the western six
-      !! columns are land and the rest of the basin floats under ice over
-      !! 100-250 m of water.
-      !!
-      !! There is deliberately NO CALVING FRONT inside the domain: the
-      !! shelf box is left open on every side, so the lid runs to the
-      !! east wall.  A front would put a several-hundred-metre STEP in
-      !! the ice load across one face, which at this resolution is a
-      !! barotropic shock, not a cavity — the run blows up in two steps
-      !! and the budget it would have measured never happens.  A front
-      !! is a real configuration and it is tested elsewhere
-      !! (`test_ocean_cavity_draft`, and the ISOMIP+ case, where the
-      !! draft has thinned to 90 m by the time it reaches one); this
-      !! gate is about conservation and buys nothing by carrying it.
-      !!
-      !! Both kinds must be present for the melt gate to mean anything:
-      !! the grounded columns are the defect's habitat, and the covered
-      !! WET columns are the only place the basal-melt kernel delivers a
-      !! source at all.  A fully grounded box would give a melt run with
-      !! zero melt and a gate that passes on nothing.
-      !!
-      !! `h_min_cavity` is 100 m rather than the 20 m of the other cases
-      !! for a stated reason: it puts the grounding line where the water
-      !! column is still thick enough to carry four honest layers, rather
-      !! than leaving a ring of 20 m columns under 700 m of ice at the
-      !! grounding line — which is a thin-layer stress test, not a
-      !! conservation one.
+      !! A shelf over the `MELT_BED` basin with both column kinds: draft 800 m at `x = 0`,
+      !! thinning eastward at `8e-3 m/m`. With `h_min_cavity = 100 m` the western six
+      !! columns ground (land); the rest float under 100-250 m of water.
+      !! No calving front in the domain: the ice-load step would be a barotropic shock
+      !! that blows up the run (fronts are tested in `test_ocean_cavity_draft`).
+      !! Both kinds are required: grounded columns carry the defect, and only covered
+      !! wet columns get a basal-melt source. `h_min_cavity = 100 m` keeps the grounding
+      !! line in a column thick enough for four layers.
       character(len=:), allocatable :: grp
 
       grp = "[ocean.cavity_dyn]"//new_line("a")// &
@@ -705,22 +624,13 @@ contains
    end subroutine test_grounded_is_ordinary_land
 
    subroutine test_grounded_matches_plain_land(error)
-      !! The same 64 cells made land two ways — GROUNDED under a 600 m
-      !! draft over a 400 m bed, and ordinary `b = 0` island bathymetry —
-      !! must give the same ocean.
+      !! The same 64 cells made land two ways (GROUNDED under a 600 m draft over a 400 m
+      !! bed, or ordinary `b = 0` island) must give the same ocean. The runs differ only on
+      !! the land block in `bt_H_ref` and `p_top`. If land is inert they agree BITWISE; a
+      !! tolerance would hide the leak this test exists to detect.
       !!
-      !! The two runs differ on the land block in `bt_H_ref` (`-200 m`
-      !! against `0 m`) and in `p_top` (`rho_ref*g*600` against `0`), and
-      !! they agree everywhere else.  If land is genuinely inert — every
-      !! face metric zeroed, every land layer on the vanished side of
-      !! every gate — those differences reach no wet cell at all and the
-      !! agreement is BITWISE.  That is the assertion, and it is the
-      !! strongest available: a tolerance here would hide exactly the
-      !! leak the test exists to detect.
-      !!
-      !! Non-vacuity is asserted separately: the stratified column under
-      !! the flat lid is not at rest, so `max|hS|` over the wet cells
-      !! moves by many decades more than the bound.
+      !! Non-vacuity: the stratified column under the flat lid is not at rest, so
+      !! `max|hS|` over the wet cells moves by many decades more than the bound.
       type(error_type), allocatable, intent(out) :: error
 
       real(wp), allocatable :: hA(:, :, :), hsA(:, :, :), htA(:, :, :), wetA(:, :)
