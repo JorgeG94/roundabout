@@ -1,43 +1,25 @@
-!! Analytical tests for the ice-shelf TOP drag (`rdb_ocean_top_drag`,
-!! `[ocean.tdrag]`) — the momentum sink at `k = nz` under an ice
-!! shelf, the mirror of the bottom drag at `k = 1`.
+!! Analytical tests for the ice-shelf TOP drag (`rdb_ocean_top_drag`, `[ocean.tdrag]`):
+!! the momentum sink at `k = nz` under an ice shelf, the mirror of the bottom drag at `k = 1`.
 !!
-!! Nothing here asserts bit-equality between two DIFFERENT code paths;
-!! every comparison carries a stated tolerance derived from the operation
-!! count, because an FMA-fusing build is free to associate the same
-!! algebra differently.  Bit-identity is asserted only where one path is
-!! required to leave an array UNTOUCHED.
+!! Comparisons carry a tolerance derived from the operation count, since an FMA-fusing
+!! build may associate the same algebra differently. Bit-identity is asserted only where
+!! one path must leave an array UNTOUCHED.
 !!
 !! Cases:
-!!   * `quadratic_layer_only_analytic` — one step of the layer-`nz`
-!!     quadratic drag reproduces `u - dt*C_d*|u|*u/h_nz` exactly;
-!!     layers `k < nz` and uncovered faces are untouched.
-!!   * `mirror_of_bottom_drag` — reflect the column (h and u flipped in
-!!     `k`) and the distributed top drag returns the distributed bottom
-!!     drag's answer, layer for layer.  This is the test that keeps the
-!!     two kernels one closure rather than two.
-!!   * `linear_distributed_decay_explicit` / `_implicit` — closed-form
-!!     spin-down at the DISTRIBUTED rate `r*htbl/h_nz`, over N steps,
-!!     both time-discretisations.
-!!   * `implicit_stable_where_explicit_overshoots` — at `dt*lambda = 2.5`
-!!     the explicit form amplifies and flips sign on step one; the
-!!     implicit form stays same-signed and strictly decreasing.
-!!   * `drag_removes_kinetic_energy` — a general multilayer flow loses
-!!     KE, every face contracts toward zero, and no face overshoots.
-!!   * `calving_front_face_mask` — the OR rule puts drag ON the frontal
-!!     face and none one face further out.
-!!   * `disabled_is_exact_no_op` — knob off ⇒ byte-identical velocities
-!!     and an essentially-zero byte count.
-!!   * `implicit_fold_matches_analytic` — with the interior viscosity
-!!     switched off, the vdiff `k = nz` diagonal fold reproduces
-!!     `u/(1 + dt*lambda)` exactly, and layers below are untouched.
-!!   * `implicit_fold_masks_wind_under_cover` — with the wind-stress
-!!     fold ALSO on, a covered face takes the drag and no wind while an
-!!     open face on the same grid takes the full wind.
-!!   * `parse_and_gate` — `form` round-trips; a typo is `TDRAG_INVALID`.
-!!   * `validate_refusals` — the configure-time matrix, including the
-!!     ONE-`C_d` agreement rule against `[ocean.cavity_melt]
-!!     cdrag_top`.
+!!   * `quadratic_layer_only_analytic`: the layer-`nz` quadratic drag equals
+!!     `u - dt*C_d*|u|*u/h_nz`; layers `k < nz` and uncovered faces are untouched.
+!!   * `mirror_of_bottom_drag`: a reflected column gives the bottom drag's answer.
+!!   * `linear_distributed_decay_explicit` / `_implicit`: spin-down at rate `r*htbl/h_nz`.
+!!   * `implicit_stable_where_explicit_overshoots`: at `dt*lambda = 2.5` the explicit form
+!!     flips sign; the implicit form stays same-signed and decreasing.
+!!   * `drag_removes_kinetic_energy`: a multilayer flow loses KE, no face overshoots.
+!!   * `calving_front_face_mask`: the OR rule puts drag on the frontal face only.
+!!   * `disabled_is_exact_no_op`: knob off gives byte-identical velocities.
+!!   * `implicit_fold_matches_analytic`: the vdiff `k = nz` diagonal fold gives `u/(1 + dt*lambda)`.
+!!   * `implicit_fold_masks_wind_under_cover`: covered faces take drag and no wind.
+!!   * `parse_and_gate`: `form` round-trips; a typo is `TDRAG_INVALID`.
+!!   * `validate_refusals`: the configure-time matrix, incl. the one-`C_d` rule against
+!!     `[ocean.cavity_melt] cdrag_top`.
 module test_ocean_top_drag
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -233,17 +215,11 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_mirror_of_bottom(error)
-      !! Reflect the column about its middle — `h` and `u` flipped in
-      !! `k` — and the HBBL-distributed bottom drag and the
-      !! HTBL-distributed top drag must return the same per-layer
-      !! tendency, layer for mirrored layer.  A non-uniform `h` is
-      !! essential: it is what makes the band walk (partial last layer,
-      !! `h_in/h_face` weighting) do real work rather than reduce to a
-      !! single layer.
-      !!
-      !! Tolerance, not bit-equality: the two kernels are separate
-      !! translation units and a fusing build may associate the band
-      !! integral differently.
+      !! Reflect the column (`h` and `u` flipped in `k`): the HBBL-distributed bottom drag and
+      !! the HTBL-distributed top drag must return the same per-layer tendency, layer for mirrored
+      !! layer. A non-uniform `h` is essential: it makes the band walk (partial last layer,
+      !! `h_in/h_face` weighting) do real work. Tolerance, not bit-equality, since the kernels
+      !! are separate translation units and a fusing build may associate the band differently.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms_b, ms_t
@@ -334,24 +310,12 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine spin_down_case(implicit_form, u_final, rate, error)
-      !! Barotropic-uniform flow under a full lid, flat bed, no rotation,
-      !! LINEAR top drag distributed over `htbl`.
-      !!
-      !! `htbl = 4 m` inside uniform `h = 10 m` layers: the band is the
-      !! top layer alone (the walk exits once the cumulative thickness
-      !! reaches `htbl`) and its share of the stress is
-      !! `h_in/h_face = 4/10`.  So the top layer relaxes at the
-      !! DISTRIBUTED rate
-      !!
+      !! Barotropic-uniform flow under a full lid, flat bed, no rotation, LINEAR top drag over
+      !! `htbl`. With `htbl = 4 m` in uniform `h = 10 m` layers the band is the top layer alone,
+      !! with stress share `h_in/h_face = 4/10`, so it relaxes at the distributed rate
       !!     lambda = r * htbl / h_nz = 0.4 * r
-      !!
-      !! and the exact N-step solutions are
-      !!
-      !!     explicit:  u_N = U0 * (1 - dt*lambda)^N
-      !!     implicit:  u_N = U0 / (1 + dt*lambda)^N
-      !!
-      !! This routine runs the kernel and hands both back; the two tests
-      !! below assert against the closed forms.
+      !! with exact N-step solutions `U0*(1 - dt*lambda)^N` (explicit) and
+      !! `U0/(1 + dt*lambda)^N` (implicit). The tests below assert against these.
       logical, intent(in) :: implicit_form
       real(wp), intent(out) :: u_final, rate
       type(error_type), allocatable, intent(inout) :: error
@@ -758,17 +722,11 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_fold_analytic(error)
-      !! `[ocean.vdiff] implicit_top_drag` puts the top-drag Rayleigh
-      !! rate on the vertical-friction tridiagonal's SURFACE diagonal
-      !! instead of applying it explicitly.  With the interior viscosity
-      !! switched off (`K_v_momentum = 0`, no `kv_source`) the matrix is
-      !! the identity plus that one term, so the solve is exactly
-      !!
-      !!     u_nz^{n+1} = u_nz / (1 + dt*lambda),   lambda = C_d*|U|/h_nz
-      !!
-      !! and every layer below is left alone.  That isolates the fold: the
-      !! same closed form the in-kernel `implicit` branch produces,
-      !! reached through a completely different operator.
+      !! `[ocean.vdiff] implicit_top_drag` puts the top-drag Rayleigh rate on the vertical-
+      !! friction tridiagonal's SURFACE diagonal. With interior viscosity off (`K_v_momentum = 0`,
+      !! no `kv_source`) the solve is exactly `u_nz^{n+1} = u_nz / (1 + dt*lambda)`,
+      !! `lambda = C_d*|U|/h_nz`, with layers below untouched: the same closed form as the
+      !! in-kernel `implicit` branch, reached through a different operator.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

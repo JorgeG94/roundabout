@@ -1,85 +1,28 @@
-!! Tests for file-backed surface forcing (`rdb_ocean_data_forcing`,
-!! PR-15) — the `(file, variable) -> forcing slot` consumer of the PR-14
-!! reader.
+!! Tests for file-backed surface forcing (`rdb_ocean_data_forcing`): the
+!! `(file, variable) -> forcing slot` consumer of the `rdb_ocean_data_reader` reader.
+!! NetCDF I/O: must run with `OMP_NUM_THREADS=1`.
 !!
-!! Tests (NetCDF I/O — must run with OMP_NUM_THREADS=1):
-!!   data_forcing_disabled_is_noop  — T0: `enable = .false.` registers
-!!                                    nothing and `apply` leaves every
-!!                                    slot at its configure-time value.
-!!                                    The bit-identity guarantee.
-!!   data_forcing_tau_half_amp      — T1: a 2-record tau file (0 at t=0,
-!!                                    TAU at t=T) queried at T/2 puts
-!!                                    exactly TAU/2 on every physical
-!!                                    face — the half-amplitude wind that
-!!                                    drives the half-amplitude Ekman
-!!                                    response.  Device-resident: the
-!!                                    whole session runs inside one
-!!                                    mapped region and the result is
-!!                                    read back with `update self`.
-!!   data_forcing_ghosts_extended   — T2: ghost faces carry the
-!!                                    zero-gradient extension of their
-!!                                    nearest physical face, not the zero
-!!                                    the reader leaves behind.
-!!   data_forcing_stress_mag_fresh  — T3: `stress_mag` tracks the BLENDED
-!!                                    wind across a bracket advance.  The
-!!                                    regression guard for the trap that
-!!                                    KPP/EPBL would otherwise mix on the
-!!                                    configure-time wind forever.
-!!   data_forcing_heat_to_q_heat    — T4: with the component set off, the
-!!                                    heat tag lands in `Q_heat` and sets
-!!                                    `has_heat`.
-!!   data_forcing_cyclic_wrap       — T5: a climatology queried past the
-!!                                    end of its period wraps to the
-!!                                    (nt,1) seam bracket rather than
-!!                                    aborting.
-!!   data_forcing_components_route  — T6: with the component set ON, the
-!!                                    heat/salt tags route to
-!!                                    `heat_added`/`salt_flux` (NOT
-!!                                    `Q_heat`/`Q_salt`, which the
-!!                                    assembler would overwrite) and the
-!!                                    freshwater tags reach `evap`/
-!!                                    `lprec`.  Also asserts `Q_heat`
-!!                                    stays untouched, which is the
-!!                                    whole point of the routing rule.
-!!   data_forcing_ekman_matches_const
-!!                                  — T7: THE wiring test.  A
-!!                                    time-constant forcing file driven
-!!                                    through the full RK2 dyn step
-!!                                    reproduces the equivalent
-!!                                    `set_wind_stress_const` run to
-!!                                    round-off, AND shows the physical
-!!                                    Ekman signature (surface u grows,
-!!                                    Coriolis turns it southward).  The
-!!                                    earlier tests prove the file
-!!                                    reaches `tau_x`; this one proves
-!!                                    `tau_x` reaches the flow.
-!!   data_forcing_ekman_half_amp    — T8: the half-amplitude claim,
-!!                                    stated exactly.  One step taken at
-!!                                    the midpoint of a 0->TAU bracket
-!!                                    produces half the surface velocity
-!!                                    of one step under the full TAU.
-!!
-!!   data_forcing_config_predicates — T9: both branches of every
-!!                                    `[ocean.dataovr]` validity
-!!                                    predicate.  These are what
-!!                                    `validate_config` turns into an
-!!                                    abort, so this is the coverage for
-!!                                    the fail-loud paths — reached
-!!                                    through the pure predicate rather
-!!                                    than an in-process death test
-!!                                    (`error stop` would take the test
-!!                                    binary down with it; test-drive's
-!!                                    `should_fail` does NOT help,
-!!                                    it expects a RETURNED error).
-!!
-!! Why the predicates live in `rdb_config` and run in `validate_config`
-!! rather than at registration: a broken config must not run at all.
-!! `ocean_data_forcing_configure` executes deep in the driver setup,
-!! after the grid, bathymetry and IC are built; an input typo caught
-!! there has already cost the user all of that. Everything checkable
-!! from `cfg` alone is therefore checked before any work happens. The
-!! registration-time guards remain for the programmatic (non-input)
-!! caller.
+!! Tests:
+!!   - `data_forcing_disabled_is_noop`: `enable = .false.` registers nothing and
+!!     leaves every slot at its configure-time value (bit-identity).
+!!   - `data_forcing_tau_half_amp`: a 2-record tau file queried at T/2 gives TAU/2
+!!     on every physical face; device-resident, read back with `update self`.
+!!   - `data_forcing_ghosts_extended`: ghost faces carry the zero-gradient extension
+!!     of their nearest physical face, not the zero the reader leaves behind.
+!!   - `data_forcing_stress_mag_fresh`: `stress_mag` tracks the blended wind across a
+!!     bracket advance (KPP/EPBL would otherwise mix the configure-time wind forever).
+!!   - `data_forcing_heat_to_q_heat`: with components off, the heat tag lands in
+!!     `Q_heat` and sets `has_heat`.
+!!   - `data_forcing_cyclic_wrap`: a climatology queried past its period wraps to the
+!!     (nt,1) seam bracket rather than aborting.
+!!   - `data_forcing_components_route`: with components on, heat/salt route to
+!!     `heat_added`/`salt_flux` (not `Q_heat`/`Q_salt`) and freshwater to `evap`/`lprec`.
+!!   - `data_forcing_ekman_matches_const`: a time-constant file through the full RK2
+!!     step matches `set_wind_stress_const` to round-off, with the Ekman signature.
+!!   - `data_forcing_ekman_half_amp`: one step at the midpoint of a 0->TAU bracket
+!!     gives half the surface velocity of one step at TAU.
+!!   - `data_forcing_config_predicates`: both branches of each `[ocean.dataovr]`
+!!     validity predicate (`rdb_config`, run by `validate_config` before any setup).
 module test_ocean_data_forcing
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -355,23 +298,13 @@ contains
    ! =================================================================
 
    subroutine test_ghosts_extended(error)
-      !! The inverse of what an earlier revision asserted.
-      !!
-      !! Stress ghosts are exchange-owned: `ocean_seam_refresh_surface_stress`
-      !! fills them by MPI exchange, periodic wrap, or fold — never by
-      !! copying this rank's edge value outward.  Two halves:
-      !!
-      !!   (a) NON-PERIODIC single rank: every ghost is BC-owned, so the
-      !!       refresh must leave them exactly as it found them.  A
-      !!       zero-gradient extension (the old behaviour) would fail this.
-      !!   (b) PERIODIC single rank: the ghosts must equal their wrapped
-      !!       interior partner, which is a genuinely different value from
-      !!       the adjacent edge cell — so this also distinguishes a correct
-      !!       wrap from an edge-copy.
-      !!
-      !! Both halves also confirm the physical block landed at
-      !! `(nghost+1, nghost+1)`; an off-by-nghost landing would otherwise
-      !! satisfy (a) trivially.
+      !! Stress ghosts are exchange-owned: `ocean_seam_refresh_surface_stress` fills them
+      !! by MPI exchange, periodic wrap, or fold, never by copying this rank's edge outward.
+      !!   (a) Non-periodic, single rank: ghosts are BC-owned and must be left as found
+      !!       (a zero-gradient extension would fail this).
+      !!   (b) Periodic, single rank: ghosts equal their wrapped interior partner, which
+      !!       differs from the adjacent edge cell, so an edge copy also fails.
+      !! Both confirm the physical block landed at `(nghost+1, nghost+1)`.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NT = 2
@@ -1040,17 +973,11 @@ contains
    ! =================================================================
 
    subroutine test_ekman_matches_const(error)
-      !! The wiring test.  Everything before this proves the file value
-      !! reaches `surface_stress%tau_x`; this proves `tau_x` reaches the
-      !! momentum equation, by driving the full RK2 dyn step with a
-      !! TIME-CONSTANT forcing file and demanding round-off agreement
-      !! with the equivalent `set_wind_stress_const` run.
-      !!
-      !! The physical-signature checks are not redundant with the
-      !! comparison: if both runs were broken the same way (e.g. the
-      !! stress never reached the top layer at all), the difference would
-      !! still be zero.  Asserting the Ekman signature makes the
-      !! agreement meaningful.
+      !! Wiring test: a TIME-CONSTANT forcing file through the full RK2 dyn step must match
+      !! the equivalent `set_wind_stress_const` run to round-off, and show the Ekman signature
+      !! (surface u grows, Coriolis turns it southward). The signature check is needed: if both
+      !! runs were broken alike (stress never reaching the top layer), the difference alone
+      !! would still be zero.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NT = 2
@@ -1094,17 +1021,12 @@ contains
    ! =================================================================
 
    subroutine test_ekman_half_amp(error)
-      !! The half-amplitude claim from the plan, stated exactly: one step
-      !! taken at the midpoint of a 0 -> TAU bracket must produce half
-      !! the surface velocity of one step under the full TAU.
-      !!
-      !! ONE step, from rest, on purpose.  The response is then linear in
-      !! tau to within the momentum-advection term (quadratic in
-      !! velocity, ~1e-4 relative here), which is why the tolerance is
-      !! 1e-3 relative and not round-off.  Over many steps the file wind
-      !! would keep ramping while the reference stayed constant, so a
-      !! multi-step form of this comparison would not be a clean
-      !! statement about the blend weight.
+      !! Half-amplitude claim: one step from rest at the midpoint of a 0 -> TAU bracket gives
+      !! half the surface velocity of one step under the full TAU. ONE step on purpose: the
+      !! response is linear in tau up to the momentum-advection term (quadratic in velocity,
+      !! ~1e-4 relative), hence the 1e-3 relative tolerance. Over many steps the file wind
+      !! would keep ramping while the reference stayed constant, so this would not be a clean
+      !! blend-weight test.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NT = 2
