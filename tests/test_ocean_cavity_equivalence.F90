@@ -1,134 +1,35 @@
 !! THE CAVITY EQUIVALENCE GATE: a flat ice lid is indistinguishable from
 !! a shallower ocean — unloaded (P5.1) and loaded (P5.2).
 module test_ocean_cavity_equivalence
-   !! ### What is being claimed
+   !! A uniform draft `d` over a flat bed `b` must evolve like a cavity-free
+   !! ocean over bed `b-d`: the datum gives `bt_H_ref = b-d`, `sum(h_layer) =
+   !! b-d` and `bt_eta = 0`. The paired cases differ only in bed depth and
+   !! cavity settings; at `t=0` their prognostics are bitwise identical.
    !!
-   !! Put a UNIFORM ice draft `d` over a flat bed `b` and run the full
-   !! split solver.  Because the datum
-   !! absorbs the draft exactly (`bt_H_ref = b - d`, `sum h_layer = b - d`,
-   !! `bt_eta = 0`), the model should evolve like a cavity-free ocean over
-   !! the shallower bed `b - d`.  Nothing about a flat lid is dynamics; it
-   !! is bookkeeping, and this is the test that says so.
+   !! After stepping, FV_MOM6's pressure stack depends on absolute `z`.
+   !! Its surface condition is `pa(nz+1) = rho_ref*GRAVITY*eta_geo`, with
+   !! `eta_geo = -b + sum(h)`. The uniform lid therefore adds the constant
+   !! `C = rho_ref*g*draft ~= 5.08e6 Pa` to the stack. This cancels from
+   !! pressure gradients in exact arithmetic, but changes floating-point
+   !! rounding. The unloaded P5.1 and loaded P5.2 cases assert derived
+   !! round-off bounds (`bound_accel`, `bound_accel_loaded`); the
+   !! `[ocean.pgf] p_top_in_bc` load removes the offset and leaves the
+   !! anomaly scale `PA_ANOM` (about 5 Pa). A uniform draft does not
+   !! require that option because its load has no gradient.
+   !! The EOS reference pressure is scalar, `in_eos` is off, z-level T/S
+   !! overlays are refused under a cavity, and the remaining forcing,
+   !! Coriolis, and metrics depend on horizontal position only.
    !!
-   !! ### What matches BITWISE, and what does not — and why
-   !!
-   !! At `t = 0` every prognostic is bit-for-bit identical, and that is
-   !! structural rather than lucky: `b - z_draft` is `1000 - 500` in one
-   !! run and `b` is `500` in the other, both exact, and every seed below
-   !! (layer split, tracers, wet mask, datum) reads that one number.
-   !!
-   !! After stepping they are NOT bitwise identical, and cannot be.  ONE
-   !! thing in the dyn-core legitimately depends on ABSOLUTE z: the
-   !! FV_MOM6 pressure stack.  It is an anomaly about `rho_ref*g*z`, seeded
-   !! at the bed (`e_face(1) = -b`, from the TRUE bed on both runs) and
-   !! closed at the surface with
-   !!
-   !!     pa(nz+1) = rho_ref*GRAVITY*eta_geo,   eta_geo = -b + sum h.
-   !!
-   !! Under the lid `eta_geo = -500`, so the whole `pa` stack is offset by
-   !! the constant `C = rho_ref*g*500 ~ 5e6 Pa` relative to the shallow
-   !! run.  A CONSTANT offset produces exactly zero pressure-gradient
-   !! force in exact arithmetic (that is the theorem `[ocean.pgf]
-   !! p_top_in_bc` rests on) — but in floating point the two stacks round
-   !! differently, because one accumulates `O(1e4)` anomalies on top of
-   !! `-5e6` and the other on top of `0`.  The surviving difference is a
-   !! few ulp OF THE OFFSET, not of the signal.
-   !!
-   !! That is precisely the leak the load term is for: wiring
-   !! `p_ice_ref` into `pa(nz+1)` cancels `C` inside the boundary
-   !! condition and puts the stack back on its anomaly scale.  The
-   !! honest assertion either way is a ROUND-OFF BOUND, and this suite
-   !! states how each one is built (`bound_accel`,
-   !! `bound_accel_loaded`) instead of tuning a number until the test
-   !! goes green.  BOTH variants ship: the unloaded one documents the
-   !! offset (a UNIFORM draft is the one cavity configuration that does
-   !! not require `[ocean.pgf] p_top_in_bc`, because a load with no
-   !! gradient is provably inert in the top BC), the loaded one is the
-   !! P5.2 gate.
-   !!
-   !! Everything else is shift-invariant by construction: the EOS
-   !! reference pressure is the scalar `[ocean.eos] p_ref` (never a
-   !! function of z), `in_eos` is off, the z-level T/S overlay is refused
-   !! under a cavity, and `[ocean.topo]` forcing, the Coriolis
-   !! parameter and every metric depend on (x, y) alone.
-   !!
-   !! ### Why it is not trivially at rest
-   !!
-   !! Both runs carry a stratified water column and an identical INITIAL
-   !! zonal jet (`U_SEED`, written through `rdb_ocean_set_u`), so the
-   !! flow is O(mm/s) through the whole window — nine decades above the
-   !! tighter of the two bounds.  The suite asserts that separately
-   !! (non-vacuity), because a gate that passes on a motionless ocean
-   !! proves nothing.
-   !!
-   !! The stirrer used to be a two-gyre WIND stress and can no longer
-   !! be: P2c masks every atmospheric forcing term with
-   !! `1 - cover_frac`, a uniform flat lid covers the whole domain, and
-   !! so the cavity run correctly feels no wind while its uncovered twin
-   !! feels all of it.  See `U_SEED`.
-   !!
-   !! ### Measured, gfortran 15.1 Release, 2026-09-20
-   !!
-   !! (Re-measured when the stirrer changed from the two-gyre wind to the
-   !! `U_SEED` initial jet — see below.  Same shape, same decade counts;
-   !! the LOADED margin tightened from 24x to 6x because a jet dropped
-   !! into an unbalanced stratified column excites the pressure stack
-   !! somewhat harder than a six-step wind spin-up did.)
-   !!
-   !! ```
-   !!                      UNLOADED (P5.1)        LOADED (P5.2)
-   !!   max|du|            2.854e-13 m/s          4.987e-18 m/s
-   !!   max|dv|            2.645e-13 m/s          3.578e-18 m/s
-   !!   max|dh|            5.684e-14 m            0 (exactly)
-   !!   max|deta|          4.547e-13 m            0 (exactly)
-   !!   bound              3.136e-11              3.09e-17
-   !!   margin                 110x                    6x
-   !!   max|u| (signal)    1.559e-03 m/s          (same run)
-   !! ```
-   !!
-   !! **The load buys 5.7e4x — 4.8 decades — on the velocity difference,
-   !! and exact agreement on thickness and SSH.**  Inverting the bound's
-   !! own algebra, the effective pressure-stack discrepancy falls from
-   !! `7.2e-10 Pa` (= `eps * rho_ref*g*DRAFT`, i.e. exactly the offset's
-   !! own rounding, which is the term the load cancels) to `3.0e-15 Pa`
-   !! (= a few `eps * PA_ANOM`, the anomaly stack's own rounding — the
-   !! floor, with no offset left to remove).
-   !!
-   !! So: still not bitwise, and the reason is still one identified term;
-   !! a derived bound with margin in both variants; and after the load,
-   !! fifteen decades of separation from the physics.  If `du` in the
-   !! LOADED variant ever reaches its bound, the cancellation inside
-   !! `pa(nz+1)` has stopped happening.
-   !!
-   !! ### The thickness-rounding floor (the loaded "0 (exactly)" is luck)
-   !!
-   !! The table's loaded `dh = deta = 0` is not guaranteed.  The two runs'
-   !! velocities differ by ~1e-18 m/s, so each continuity update's EXACT
-   !! results differ by `~du*DT*h/DX ~ 3e-17 m`, nearly three decades
-   !! below `spacing(h) = 1.4e-14 m`.  Almost always both round to the
-   !! same float, but a cell whose exact value sits within that 3e-17 of a
-   !! rounding boundary rounds to ADJACENT floats in the two runs.  Which
-   !! cell, if any, depends on FMA contraction, so on the compiler and the
-   !! `-march`.  Measured after `mask_time_mean_velocities` changed the
-   !! trajectory (gfortran 15.1, Release, `-march=x86-64-v3`, the CI
-   !! target): steps 1-4 bit-identical, then at step 5 ONE cell
-   !! (`i=12, j=10, k=1`, the bed layer in the corner) differs by exactly one ulp;
-   !! at step 6 `dh = 2.84e-14` (2 ulp of the 83 m layer), `deta =
-   !! 2.27e-13` (2 ulp of the 1000 m z bookkeeping) and `du = 1.33e-15`.
-   !! The same source at `-march=native` rounds every cell identically and
-   !! lands on the table above.
-   !!
-   !! That `du` is not a leak in the load cancellation: it is the
-   !! gravity-wave response `sqrt(g/H)*dh = 2.0e-15` to a one-ulp column
-   !! discrepancy, and it only shows up in the loaded variant because
-   !! that bound is four decades below it.  So the two variants now bound
-   !! what the pair can actually represent: `h` and `eta` to at least
-   !! one ulp per step (`thickness_floor`, `eta_floor`), and `u` to the
-   !! load-cancelled bound PLUS the gravity-wave response to the
-   !! MEASURED thickness discrepancy (`gw_response`).  That response is
-   !! itself capped a priori, because `dh`/`deta` are asserted under
-   !! their floors first.  When the thicknesses agree bit for bit the
-   !! term is zero and the loaded gate keeps its full 3.09e-17 tightness.
+   !! The test uses an initially seeded zonal jet (`U_SEED`) in a
+   !! stratified column to ensure the comparison is non-vacuous. The
+   !! measured gfortran 15.1 Release case had unloaded/loaded `max|du|`
+   !! of `2.854e-13` / `4.987e-18 m/s`, against bounds `3.136e-11` /
+   !! `3.09e-17` (margins 110x / 6x). Loaded thickness and SSH can differ
+   !! by an ulp depending on compiler/FMA rounding; the tests allow the
+   !! representable `thickness_floor` and `eta_floor`, and include the
+   !! gravity-wave response to measured `dh`/`deta` in `gw_response`.
+   !! Seam tests check zero and live surface-pressure seams; the API test
+   !! refuses a bathymetry change under an active cavity.
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check

@@ -1,114 +1,49 @@
 !! Gent-McWilliams thickness-diffusion (eddy-induced bolus transport) slot.
 module rdb_ocean_gm
-   !! Gent & McWilliams (1990) / Griffies (1998) skew-flux thickness diffusion.  The
-   !! eddy-induced ("bolus") overturning is realized as a layer THICKNESS flux (never an explicit
-   !! velocity), applied as its OWN sequential operator on the CURRENT thickness, after the
-   !! dynamics of every outer step (`rdb_continuity :: continuity_gm_apply`, driven by
-   !! `rdb_ocean_dyn :: run_gm_step`), as MOM6 applies `thickness_diffuse`; `h` is updated in
-   !! place.
+   !! Gent-McWilliams thickness diffusion (Gent & McWilliams, 1990; Griffies,
+   !! 1998). Bolus overturning is a layer-thickness flux, not an explicit
+   !! velocity, applied sequentially to the current thickness after each outer
+   !! dynamics step (`continuity_gm_apply` via `run_gm_step`).
    !!
-   !! ### Why sequential, not folded
+   !! At each face `Sfn_unlim=-(KhTh*dy_Cu)*Slope`; the surface-to-bed
+   !! recurrence starts with `uhtot=0` and limits
+   !! `uhD(k)=max(min(Sfn_in_H-uhtot,h_avail_i),-h_avail_{i+1})`,
+   !! updating `uhtot += uhD(k)`. Thus `Sum_k uhD=0` at the bed. The availability cap
+   !! `h_avail=A*(h-H_VANISHED)/(4*dt)` bounds the four-face outflow and keeps
+   !! `h_new>=H_VANISHED`. It must use post-dynamics thickness: folding a cap
+   !! computed from stage-entry thickness into resolved continuity can make
+   !! thin partial cells negative. Bottom-blocking acts on the unlimited
+   !! streamfunction, removing donor portions below the receiving bed.
+   !! Limiters run in order: safe-streamfunction slope blend, mass-availability
+   !! bound, then donor cap selected by the sign of `uhtot`.
    !!
-   !! The per-face availability cap `h_avail = A·(h − H_VANISHED)/(4·dt)` bounds four faces'
-   !! outflow by `h − H_VANISHED`, so `h_new >= H_VANISHED`, but ONLY for the `h` it was computed
-   !! from.  Folding `uhD` from the stage-entry `h` into the resolved continuity sweeps would let
-   !! the resolved outflow come on top of the capped GM outflow and drive a thin partial bed cell
-   !! negative.  Computed from the thickness the dynamics LEFT, the cap bounds what is there.
+   !! `KhTh` is a 2D face field initialized from `[ocean.gm] khth` (VarMix/MEKE
+   !! adds with `+=`) and CFL-clamped; `gm_src` is nonnegative PE release for a
+   !! stable tilted column. Layers are bottom-up (`k=1` bed, `k=nz` surface);
+   !! cap slopes vanish. On `z_fixed` faces with
+   !! `[vcoord] zfixed_closed_faces`, only open/live layers participate:
+   !! closed layers carry zero transport and availability, and the recurrence
+   !! closes at the topmost open layer. Thus transport is zero in fillers and
+   !! still sums to zero. With the knob off, masks are not indexed and the
+   !! full-column arithmetic is unchanged. Non-finite slopes become zero
+   !! before NaN-blind relaxed-FP min/max limiters.
    !!
-   !! At each u/v face the eddy streamfunction is
-   !!     Sfn_unlim = -(KhTh * dy_Cu) * Slope
-   !! using the STORED isopycnal slope from the slopes slot.  The per-layer
-   !! bolus transport is the vertical difference of the limited
-   !! streamfunction, formed by the column recurrence (surface->bed,
-   !! uhtot=0 at surface):
-   !!     uhD(k) = max( min(Sfn_in_H - uhtot, h_avail_i), -h_avail_{i+1} )
-   !!     uhtot  = uhtot + uhD(k)
-   !! so `Sum_k uhD = 0` (closes at the bed) — mass/tracer conservative.
+   !! With `use_fgnv`, Ferrari, Griffies, Nurser & Vallis (2010) replaces the
+   !! local streamfunction by the SPD tridiagonal discretization of
+   !! `c^2*d2(psi)/dz2-N^2*psi=-N^2*(1+s)*psi_unlim`, with zero bed/surface
+   !! boundaries, solved by Thomas. The local bottom-blocked streamfunction
+   !! and EBT diffusivity feed the solve; the same limiters preserve zero
+   !! column-integrated transport. `c^2=s*c_face^2`, `s=fgnv_filter_scale`,
+   !! `c_face=(cg1_L+cg1_R)/2`; `psi_unlim` is scaled by `1+s`, so `c^2=0`
+   !! returns exactly that limit. Stratification is floored at
+   !! `(fgnv_strat_floor*Omega)^2`; `fgnv_c_min` is accepted but unused.
    !!
-   !! Bottom-blocking (MOM6's rule for the GM streamfunction) acts on the
-   !! UNLIMITED streamfunction first: no transport from a donor layer that
-   !! lies entirely below the receiving column's bed, and a share scaled by
-   !! the fraction above it for a donor layer that straddles it
-   !! (`gm_block_below_bed`).  On an open z-level step this is what keeps GM
-   !! from pouring deep water through the step into the fillers below the
-   !! shallow column's bed.
-   !!
-   !! Three limiters, in order: (1) safe-streamfunction blend toward a
-   !! column-spread return flow where slope > slope_max; (2) mass-
-   !! availability rsum bound (the conservation guard keeping each layer
-   !! >= H_VANISHED); (3) per-layer donor cap.  The donor side is keyed on
-   !! the SIGN of `uhtot` (column i when uhtot<=0, else i+1).
-   !!
-   !! KhTh is a 2D face field, constant-filled from `[ocean.gm] khth` (the VarMix/MEKE seam adds
-   !! to it via +=), CFL-clamped per face.  `gm_src(nx,ny)` carries the GM PE release (>= 0 for
-   !! a stable tilted column).
-   !!
-   !! Bottom-up convention (k=1 bed, k=nz surface; interface K=1 bed,
-   !! K=nz+1 surface); the slopes slot zeroes the slope at both caps so the
-   !! streamfunction vanishes there and the recurrence closes.
-   !!
-   !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
-   !!
-   !! Under `z_fixed` a layer that is an inert FILLER on either side of a face (inside the bed or
-   !! the ice draft) is a WALL for that layer at that face (`metrics%open_u/open_v == 0`).
-   !! Continuity applies that mask to the resolved flux; GM does not pass through it, so GM
-   !! builds its overturning on the OPEN part of each face column itself.  With the knob on,
-   !! each face first marks its open layers,
-   !!     ok(k) = open(k) .and. live(h_W(k)) .and. live(h_E(k))
-   !! (`rdb_vl_is_live`), and the recurrence then:
-   !!
-   !!   * gives a not-`ok` layer ZERO transport and zero availability (`h_avail = 0`, so it adds
-   !!     nothing to `rsum`): the streamfunction is carried UNCHANGED across it, so it is 0 at
-   !!     the BOTTOM of the open column;
-   !!   * closes the column into the TOPMOST open layer `k_top_open` (`uhD(k_top_open) = -uhtot`)
-   !!     instead of `k = nz`, so the streamfunction is also 0 at the TOP of the open column (the
-   !!     free surface, or the ice base with fillers above it).
-   !!
-   !! Hence `uhD == 0` on every closed face-layer and filler, and `Sum_k uhD = 0` at every face.
-   !! With nothing closed `ok` is all-true, `k_top_open = nz` and the arithmetic is the
-   !! full-column form operation for operation.  The slopes slot zeroes slope / N^2 at every
-   !! interface not strictly inside a face's open column on this path, so `gm_src` sees only the
-   !! open column as well.  Knob OFF => `use_open = .false.`, the masks are never indexed =>
-   !! byte-identical.
-   !!
-   !! Non-finite guard: the streamfunction limiters are `min`/`max` clamps, which nvfortran's
-   !! relaxed FP lowers NaN-blind (CLAUDE.md), so a non-finite slope is read as ZERO slope (no GM
-   !! at that interface) before any clamp sees it; finite inputs are untouched.
-   !!
-   !! ### FGNV streamfunction (`use_fgnv`)
-   !!
-   !! With `use_fgnv` the local `Sfn_unlim` is replaced, per face column, by
-   !! the solution of the Ferrari, Griffies, Nurser & Vallis (2010) vertical
-   !! boundary-value problem
-   !!     c^2 d2(psi)/dz2 - N^2 psi = -N^2 (1+s) psi_unlim,  psi = 0 at surface and bed,
-   !! discretised as a symmetric positive-definite tridiagonal system over
-   !! the interior interfaces and solved by Thomas (`gm_fgnv_solve_column`,
-   !! called from the existing face-column kernels).  `psi_unlim` is the
-   !! (bottom-blocked) local streamfunction, built from the same per-interface
-   !! diffusivity as the local form (so the EBT structure of `use_ebt_struct`
-   !! enters it); the limiter chain then runs unchanged on the SOLVED psi, so
-   !! `Sum_k uhD = 0` still holds by construction.
-   !! `c^2 = s * c_face^2` with `s = fgnv_filter_scale` and
-   !! `c_face = (cg1_L + cg1_R)/2`: the filter scale multiplies the smoothing
-   !! TERM, so the effective speed is `sqrt(s)*cg1` (OM3, 0.1: `0.316 cg1`).
-   !! `psi_unlim` is amplified by `(1 + s)` before the solve, so the small-`c`
-   !! limit is `(1+s)*psi_unlim` and `c^2 = 0` short-circuits to exactly that
-   !! (no solve).  `N^2 >= (fgnv_strat_floor*Omega)^2`.  `fgnv_c_min` is
-   !! accepted for input parity but not applied.  Away from the caps
-   !! (`c/N` small against the vertical scale of the slope) psi follows
-   !! psi_unlim; near the surface and bed it is smoothed over the deformation
-   !! depth `c/N` and forced to zero, replacing ad-hoc tapering.
-   !!
-   !! `gm_src` defaults to the PE release `rho0*KH*S^2*N^2*h/4` of the
-   !! LOCAL form (`gm_pe_release`), which does not see FGNV, the EBT
-   !! structure or the limiters, so with FGNV on it overstates the release
-   !! actually performed near the caps.  `src_work`
-   !! (`[ocean.gm] gm_src_form = "work"`) instead has `gm_work_source`
-   !! replace it by the rate of potential-energy release of the FINAL
-   !! transports, face by face (see `gm_work_face`).
-   !!
-   !! Refs: Gent & McWilliams (1990); Gent et al. (1995); Griffies (1998);
-   !! Ferrari, Griffies, Nurser & Vallis (2010), Ocean Modelling 32, 143-156.
+   !! Default `gm_src` is local-form `rho0*KH*S^2*N^2*h/4` and does not
+   !! include FGNV, EBT or limiter effects. With
+   !! `[ocean.gm] gm_src_form="work"`, `gm_work_source` instead reports PE
+   !! release from final transports. References: Gent & McWilliams (1990);
+   !! Gent et al. (1995); Griffies (1998); Ferrari, Griffies, Nurser & Vallis
+   !! (2010), Ocean Modelling 32, 143-156.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH
 #else

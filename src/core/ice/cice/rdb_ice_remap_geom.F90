@@ -23,222 +23,48 @@ module rdb_ice_remap_geom
    ! Rev. 132 1341); the edge flux adjustment is the idea of M. Bentsen
    ! discussed there.
    !
-   !! **What this module is.**  The geometric half of the remapping: for every
-   !! cell edge, the region the fluid crossing the edge in one step came from
-   !! (the DEPARTURE REGION) cut into at most six triangles, each lying in one
-   !! source cell, with its vertices in that cell's own frame and its signed
-   !! area.  The flux integrals (`rdb_ice_remap_flux`) integrate the reconstructed
-   !! fields over those triangles.  Nothing here depends on a category or a
-   !! tracer, so the geometry is built ONCE per step and reused by every
-   !! `ncat x ntrace` integral.
+   !! Builds departure-region triangles once per step for all categories and
+   !! tracers; `rdb_ice_remap_flux` integrates their reconstructed fields.
+   !! Corner velocities are masked and averaged from faces unless supplied by
+   !! the caller; midpoint trajectories yield the departure points. Edge
+   !! areas use face velocity, edge length and dt, positive out of the cell.
    !!
-   !! **Stages (each ONE `do concurrent` launch over its range).**
-   !!  1. `remap_corner_velocity`: the face velocities to the NE corners with
-   !!     the dynamics' OWN averaging (`evp_average_impl`, the same expression):
-   !!     `uc(i,j)` the `earea`-weighted mean of the two east faces `E(i,j)`,
-   !!     `E(i,j+1)`, `vc(i,j)` the `narea`-weighted mean of the two north faces,
-   !!     both MULTIPLIED BY THE CORNER MASK `uvm` (zero at any corner touching
-   !!     land).  A caller that already holds the dynamics' `uvelU/vvelU` passes
-   !!     them to `remap_geometry` and this stage is skipped.  The mask is what
-   !!     keeps a closed face (zero face velocity, land across it) from getting
-   !!     triangles: both its corners touch land, so both displacements are zero,
-   !!     and its prescribed area is zero, so the edge is inactive.
-   !!  2. `remap_departure_points`: at each corner the back trajectory
-   !!     `-dt (u, v)` improved with the velocity at the trajectory MIDPOINT,
-   !!     interpolated bilinearly from the four corner velocities around it
-   !!     (Dukowicz and Baumgardner 2000), giving `dpx, dpy` (m).
-   !!  3. `remap_edge_areas`: the area prescribed for each edge,
-   !!     `edgearea_e(i,j) = u(i+1,j) HTE(i,j) dt`, `edgearea_n(i,j) =
-   !!     v(i,j+1) HTN(i,j) dt` (m^2), POSITIVE for eastward / northward
-   !!     flow, i.e. positive when fluid leaves cell `(i,j)` across the edge.
-   !!     It is exactly the continuity flux of the same face velocity.
-   !!  4. `remap_locate_east` / `remap_locate_north`: the triangles.
-   !! `remap_geometry` runs all of them (six launches: the corner average
-   !! computes four arrays in one launch, then departure points, the two edge
-   !! areas, east and north triangles).
+   !! `E(i,j)` and `N(i,j)` are the east and north edges of cell `(i,j)`;
+   !! `U(i,j)` is its NE corner. North-edge coordinates point east/north;
+   !! east-edge coordinates are rotated to point south/east. The departure
+   !! quadrilateral overlaps up to six source cells. Displacement beyond one
+   !! cell, crossing departure points or vertices beyond the allowed region
+   !! set `ICE_ERR_TRANSPORT_CFL`.
    !!
-   !! **Index and frame conventions** (those of `rdb_ice_cgrid_metrics`).
-   !! Arrays are `(nx, ny)` with ghost rings, addressed by the cell they
-   !! belong to: the EAST edge `E(i,j)` is the east face of cell `(i,j)`, the
-   !! NORTH edge `N(i,j)` its north face, the corner `U(i,j)` its NE corner;
-   !! `u(nx+1, ny)` has the east face of `(i,j)` at `u(i+1,j)`, `v(nx, ny+1)`
-   !! the north face at `v(i,j+1)`.  `dxU, dyU` are the corner lengths,
-   !! `HTE, HTN` the east / north face lengths, `earea, narea` the areas of
-   !! the cells centred on the east / north faces (the area factors).
+   !! Edge-flux adjustment shifts the centre polygon to match the prescribed
+   !! face area; the triangle sum must agree within `1e-13*areafac` or it sets
+   !! `ICE_ERR_TRANSPORT_CONSERV`. Without adjustment the summed area is the
+   !! output. Nearly degenerate crossings are bracketed for rounding safety;
+   !! an ill-conditioned pinned shift can still be refused by the CFL check.
    !!
-   !! **Departure region.**  In a frame with its origin at the edge midpoint,
-   !! the edge runs from `CL = (-1/2, 0)` to `CR = (1/2, 0)` in units of the
-   !! corner lengths; for a NORTH edge `x` is east, `y` north (`CL` is the NW
-   !! corner `U(i-1,j)`, `CR` the NE corner `U(i,j)`); for an EAST edge the
-   !! frame is turned by 90 degrees (`x` points south, `y` east; `CL` is the
-   !! NE corner `U(i,j)`, `CR` the SE corner `U(i,j-1)`), so one routine
-   !! serves both.  `DL`, `DR` are the departure points of `CL`, `CR`
-   !! (`CL + dp/dxU`, scaled by the corner lengths), `DM = (DL + DR)/2`.  The
-   !! region is `CL-CR-DR-DL`; it overlaps up to six cells: `TL TC TR` on the
-   !! far side of the edge, `BL BC BR` on the near side (`BC` is the cell
-   !! `(i,j)` itself, `TC` the one the edge leads into).  A back trajectory
-   !! must stay within one cell: a corner whose scaled displacement exceeds 1
-   !! in either component, or departure points that cross (`DR` not east of
-   !! `DL`), raise `ICE_ERR_TRANSPORT_CFL` (the reference checks only one
-   !! sign, against the wrong length); outputs are then unspecified.
-   !! **Rounding guards** (each pinned by a `test_cice_remap_geom` / `test_cice_remap_flux` case).
-   !!  - Where the symmetry of a state demands a zero corner velocity (a bipole, the centre vertex of a
-   !!    symmetric domain) an FMA-contracted device build leaves `+-1e-20`, so a departure point sits on
-   !!    a side line with an ordinate of the opposite sign to the other and the computed axis crossing
-   !!    of `DL-DR` can fall one ulp OUTSIDE the bracket `[xdl, xdr]`.  The crossing is held to that
-   !!    bracket, the opposite-sides test is a pair of sign tests (not a product, which underflows), and
-   !!    every decision of the table reads one evaluation of each ordinate, so the branches stay
-   !!    exclusive and exhaustive whatever the rounding (`degenerate_corners_device_vs_host`).
-   !!  - The pinned-crossing tests of the edge flux adjustment are closed intervals, `xcl <= xic < 0`
-   !!    and `0 <= xic <= xcr`, so a departure point a hair off a cell side that puts the crossing `IC`
-   !!    ON the corner after rounding is still adjusted (`test_cice_remap_flux`).
-   !!  - A nearly stagnant edge (one corner at rest, the other displaced by `1e-9` cells along the edge
-   !!    and `1e-11` across it, nothing prescribed) puts the adjusted midpoint on the far side of the
-   !!    axis with both segments to it flatter than `puny`.  The reference takes their axis crossings as
-   !!    0, which is not on the segment whose end sits ON the axis, and the sum misses the prescribed
-   !!    area; `shifted_crossing` returns the crossing of a flat segment that does cross
-   !!    (`flat_shifted_midpoint_crossing`).
-   !!  - A departure point one or two ulp OUTSIDE the column is moved to the side line; the other point
-   !!    has an ordinate of round-off size and the opposite sign, and the crossing held to the bracket
-   !!    of the points before the move stays that ulp past the corner, so neither pinned-crossing test
-   !!    is true and the edge keeps the unadjusted area.  Once the moved points are on opposite sides
-   !!    the crossing is held to the column (`pinned_crossing_past_the_corner`).
+   !! Each direction has up to six slots: `src=0` marks unused, otherwise
+   !! `remap_src_di/dj` decode the source-cell offset. `area` is signed:
+   !! positive leaves the edge's cell, negative enters it. `xp/yp` are
+   !! vertices in the source cell's frame; signed pairs can extend outside
+   !! the cell, so flux integration must extrapolate rather than clip them.
+   !! `icase` records the branch for coverage. With adjustment, a zero-area
+   !! face with no prescribed area is inactive even if its corners move.
+   !! Invalid non-finite geometry sets `ICE_ERR_NONFINITE`.
    !!
-   !! **Known limit: an ill-conditioned pinned shift.**  With the departure points on opposite sides of
-   !! the edge and one of them displaced MORE THAN HALF A CELL along it (`DR` left of the edge
-   !! midpoint, or `DL` right of it), the pinned crossing lies next to that point; the base `w2` of the
-   !! triangle the shifted midpoint closes is then tiny, and any difference between the prescribed and
-   !! the swept area throws the midpoint far out.  Example: north edge, `DL - CL = (0, -0.3)`, `DR - CR
-   !! = (-0.55, 1e-5)`, prescribed area `1.001` times the swept one: a vertex `5.7` cells out, so the
-   !! edge is refused with the fatal `ICE_ERR_TRANSPORT_CFL` (its sum closes).  A difference of that
-   !! size is normal: the prescribed area is the FACE velocity times the edge length and the step
-   !! (`remap_edge_areas`), the swept one comes from the CORNER velocities.  The condition is an ice
-   !! Courant number above one half along an edge: at `1 m/s` a step of `30000 s` on a `60 km` cell or
-   !! `2500 s` on a `5 km` one, against `1800 s` on the 1-degree global grid (Courant `0.03`).
-   !! Lifting it means conditioning the pin when `w2` is tiny against the segment, or falling back to
-   !! the unpinned shift there; neither is done.
-   !!
-   !! **The case table.**  The side cells are decided by where the lines
-   !! `DL-DM`, `DM-DR` cut the sides `x = -+1/2` and the line `DL-DR` cuts the
-   !! axis: left `{TL, BL, TL1+BL1, TL2+BL2}`, right `{TR, BR, TR1+BR1,
-   !! TR2+BR2}`, and the centre column (two departure points inside it) has
-   !! twelve branches on the signs of `ydl, ydr, ydm` and `xic`.  They are the
-   !! reference's, one for one; `icase` returns the branch taken per edge as
-   !! `left + 5 right + 25 centre + 325 efa` (left, right in 0..4, centre in
-   !! 0..12, efa in 0..4; zero = branch not taken), which is how the tests
-   !! prove every branch was run.  Twelve centre branches: 1 `TC1a/2a/3a`,
-   !! 2 the rare `TC1b/2b + BC3b` (both points above, `DM` below), 3
-   !! `BC1a/2a/3a`, 4 the rare mirror, 5-8 `DL` above and `DR` below with
-   !! `xic >=< 0` and `ydm >=< 0`, 9-12 the mirror (`DL` below, `DR` above).
-   !!
-   !! **Edge flux adjustment (EFA, `efa = 1`: the C-grid mode).**  The
-   !! departure region is tweaked, following Bentsen, so that its area is the
-   !! prescribed `edgearea`: the side triangles are kept, and the midpoint
-   !! `DM` of the central part is shifted along the normal of `DL-DR` until
-   !! the centre polygon has the area left over (`edgearea` minus the side
-   !! areas); when the two departure points lie in different cells the point
-   !! where `DL-DR` meets the axis is pinned and the lone triangle's area is
-   !! taken off first.  This is what makes the area transported across an
-   !! edge identical to the continuity flux (`sum(triarea) = edgearea`), and
-   !! it is why the full table is live.  The sum equals `edgearea` TO ROUND-OFF
-   !! (a few ulp of the cell area, not bitwise: the reference computes the
-   !! side areas, the shifted centre and the final triangles by different
-   !! expressions, and drops a triangle smaller than `1e-16` cell areas); the
-   !! check `|sum - edgearea| <= 1e-13 areafac` raises
-   !! `ICE_ERR_TRANSPORT_CONSERV`.  A one-cell-wide channel (both
-   !! departure points at the corners, `edgearea /= 0`) is an active edge:
-   !! the shifted midpoint alone carries the area.  `efa = 0` is the
-   !! unadjusted (B-grid) region: `edgearea` is then an OUTPUT, the sum of the
-   !! triangle areas.
-   !!
-   !! **Output layout (for the flux integration).**  Per edge direction
-   !! (suffix `_e` east, `_n` north), `s` = triangle slot 1..6 (the
-   !! reference's groups; at most five are non-empty at once):
-   !!  - `src(i,j,s)` `integer(int8)`: 0 = slot UNUSED (also when the edge is
-   !!    inactive or the triangle was dropped as smaller than `1e-16` cell
-   !!    areas); else `1 + (di+1) + 3 (dj+1)` with `(di, dj)` in `-1:1` the
-   !!    offset of the SOURCE cell from the edge's own cell `(i,j)`
-   !!    (decode with `remap_src_di`, `remap_src_dj`).
-   !!  - `area(i,j,s)`: the signed physical area (m^2) = (positive area factor)
-   !!    x (area of the triangle in cell units, taken with the sign of the
-   !!    departure region's orientation).  POSITIVE when the fluid it holds
-   !!    moves from `BC` (the cell `(i,j)`) toward `TC`: a triangle in `TC`
-   !!    carries a NEGATIVE area (inflow).  Their sum over the slots is the
-   !!    net area leaving cell `(i,j)` through the edge.  Zero for an unused
-   !!    slot.
-   !!  - `xp(i,j,v,s)`, `yp(i,j,v,s)`, `v = 1..3`: the vertices in the SOURCE
-   !!    cell's own frame (origin at its centre, `x` east, `y` north, cell
-   !!    sides at `+-1/2`), after the vertex translation (and, for an
-   !!    east edge, the quarter turn back).  Defined only where `src /= 0`.
-   !!    Most triangles lie inside their cell, but a pair of triangles of
-   !!    OPPOSITE sign in one source cell (the "rare" centre branches, where the
-   !!    line `DL-DR` meets the axis outside the edge) may reach beyond it, by
-   !!    at most one cell: the signed areas cancel exactly, the part outside
-   !!    the cell being counted once positive and once negative, so the flux
-   !!    integral must evaluate the (linear) reconstruction there by
-   !!    extrapolation, not clip it.  A vertex beyond `|x|,|y| > 3/2`
-   !!    raises `ICE_ERR_TRANSPORT_CFL` (a shifted midpoint that left the two
-   !!    cells of the edge).
-   !!  - `icase(i,j)` `integer(int32)`: the branch code above; 0 for an
-   !!    inactive edge.
-   !!  - `edgearea_e/_n(i,j)`: input (EFA) or output (`efa = 0`).
-   !! An edge is ACTIVE when either of its two corners has a non-zero
-   !! departure displacement or (with `efa`) `edgearea /= 0`; an inactive
-   !! edge gets `src = 0`, `area = 0`, `icase = 0`.  With `efa`, an edge whose own
-   !! cell has EXACTLY zero area (`earea`/`narea` = 0; a NaN or negative area stays active and raises the error bit: the zero-length face at a bipole of a
-   !! tripolar grid, in water) AND no prescribed area is inactive whatever its corners do: it
-   !! carries nothing (else the zero-length fold face raises a fatal bit).
-   !!
-   !! **Rule for the flux integration (matches the reference).**  With
-   !! `<R_c, T>` the integral of the reconstruction of cell `c` over triangle
-   !! `T` evaluated at the STORED vertices in THAT cell's frame, UNCLIPPED:
-   !! `F_e(i,j) = sum_s area_e(i,j,s) * <R_{(i+di, j+dj)}, triangle s>` (same for
-   !! `F_n`, with the source offset of its own slot), and
-   !! `delta(mass*area)(i,j) = -(F_e(i,j) - F_e(i-1,j) + F_n(i,j) - F_n(i,j-1))`.
-   !! Never take `|area|`: the sign carries the inflow and the cancelling pairs.
-   !! Vertices may lie up to one cell outside their source cell (see below), so
-   !! each triangle integral must be exact for the (linear) reconstruction
-   !! there, and the monotonicity tests of the flux integrals must hit those branches
-   !! (centre branches 2 and 4 and the pinned-axis ones).
-   !!
-   !! **Ranges and halos.**  The caller gives the owned window `is:ie, js:je`
-   !! and `nghost >= 3` of valid input around it.  East edges `E(is-1:ie,
-   !! js:je)` and north edges `N(is:ie, js-1:je)` are produced (the cell
-   !! `(i,j)` gathers `E(i-1,j), E(i,j), N(i,j-1), N(i,j)`); the departure
-   !! points on `U(is-1:ie, js-1:je)`; the corner velocities on
-   !! `U(is-2:ie+1, js-2:je+1)`.  Inputs, when the corner velocities are
-   !! computed here: faces `u, v` on `(is-2:ie+2, js-2:je+2)`; masks `epm,
-   !! npm, uvm` on `(is-2:ie+1, js-2:je+1)`; `earea` on `(is-3:ie+1,
-   !! js-2:je+2)`, `narea` on `(is-2:ie+2, js-3:je+1)`; (with caller-supplied
-   !! corner velocities the faces are needed only for the edge areas, `u(is:ie+1,
-   !! js:je)`, `v(is-1:ie, js:je+1)` of the face index, and the corner arrays on
-   !! the window above.)  Always: `dxU, dyU` on the departure window, `HTE` on
-   !! `E(is-1:ie, js:je)`, `HTN` on `N(is:ie, js-1:je)`, `earea` on
-   !! `(is-1:ie, js-1:je+1)` and `narea` on `(is-1:ie+1, js-1:je)` (a corner
-   !! triangle takes the area factor of the neighbouring edge's cell, so the
-   !! same corner region seen from its two edges has the same physical area).
-   !! Nothing outside the output windows is written; the input windows are
-   !! pinned by `test_cice_remap_geom` (NaN outside them changes nothing).
-   !!
-   !! **GPU shape.**  Every stage is one `do concurrent` over its edges or
-   !! corners (loop ranges, no edge guards), kernels in the outer-shim +
-   !! flat-impl form with explicit-shape dummies.  The case table is branch
-   !! code in ONE `pure` `!$acc routine seq` per-edge routine
-   !! (`remap_edge_one`, indices `integer, value`) over fixed-size locals (six
-   !! slots of 3 x 2 coordinates, area and source), writing the global arrays
-   !! at `(i,j)` only: no scatter, no atomics, no allocation, no per-call
-   !! bundle.  `remap_locate_edge` is the same table on scalars for
-   !! host-side use.  The persistent workspace maps component-wise.
-   !!
-   !! **Errors.**  Bits OR-ed into the cell `ierr(i,j)` of the corner or edge:
-   !! `ICE_ERR_TRANSPORT_CFL` (displacement > 1 cell, crossing departure
-   !! points, a vertex more than one cell outside its source cell),
-   !! `ICE_ERR_NONFINITE` (non-finite velocity, displacement, area or metric where one is
-   !! needed, and unusable geometry input: a non-positive corner length under a non-zero
-   !! velocity, a non-positive area factor under the adjustment; the registry has no separate
-   !! "bad geometry" bit),
-   !! `ICE_ERR_TRANSPORT_CONSERV` (the EFA sum off `edgearea`).  Nothing is
-   !! clamped; the driver does not commit a step with `ierr /= 0`.
+   !! Callers provide `nghost >= 3` and the owned window `is:ie,js:je`.
+   !! East outputs span `is-1:ie,js:je`, north outputs `is:ie,js-1:je`;
+   !! departure points cover `U(is-1:ie,js-1:je)` and corner velocities
+   !! `U(is-2:ie+1,js-2:je+1)`. To compute corner velocities, faces `u,v`
+   !! cover `(is-2:ie+2,js-2:je+2)`, masks `epm,npm,uvm` cover
+   !! `(is-2:ie+1,js-2:je+1)`, `earea` covers `(is-3:ie+1,js-2:je+2)`
+   !! and `narea` covers `(is-2:ie+2,js-3:je+1)`. With supplied corners,
+   !! faces need only `u(is:ie+1,js:je)` and `v(is-1:ie,js:je+1)`.
+   !! Always provide `dxU,dyU` on the departure window, `HTE,HTN` on
+   !! their output edge windows, `earea(is-1:ie,js-1:je+1)` and
+   !! `narea(is-1:ie+1,js-1:je)`. Nothing outside the output windows is
+   !! written; `test_cice_remap_geom` checks these ranges.
+   !! Kernels use persistent component-mapped workspace, explicit-shape
+   !! dummies and per-edge local storage; errors are OR-ed into `ierr`.
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

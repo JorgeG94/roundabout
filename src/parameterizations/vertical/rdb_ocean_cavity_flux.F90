@@ -1,293 +1,42 @@
-!! Ice-shelf basal melt, COUPLED: the slot, the far-field sampler and the
-!! once-per-thermo-step driver that turns `rdb_ocean_cavity_melt`'s scalar
-!! three-equation kernel into two surface-flux components the ocean
-!! integrates.
+!! Coupled ice-shelf basal melt: sample the ocean, solve the three-equation
+!! interface law, and deliver heat, salt and optional freshwater mass.
 !!
-!! `[ocean.cavity_melt] enable` (default `.false.`) is the gate; the
-!! geometry it stands on (`z_draft`, `cover_frac`, `p_ice_ref`) is
-!! `[ocean.cavity_dyn]`'s and is required.  Knob off ⇒ the slot's
-!! arrays stay at their `(1,1)` placeholders, no kernel is launched, and
-!! every path is byte-identical.
+!! `[ocean.cavity_melt] enable` defaults off and requires cavity geometry.
+!! Disabled slots remain placeholders and do not launch kernels.
+!! `far_field_depth` is in metres below the ice base: the sampler weights
+!! partial layers by thickness, skips `H_VANISHED` layers, and excludes a
+!! column with no sample mass. The liquidus reads `ms%p_top`, assembled from
+!! ice and atmospheric loads by the cavity setup; this module does not write it.
 !!
-!! ## What this module owns
+!! Melt `m_mass` is positive for melting (kg/m^2/s); `q_ocean` is positive
+!! from ocean to interface. The ocean receives `heat_cavity = -q_ocean`
+!! (positive downward) and virtual salt `salt_cavity = -m_mass*(S_far-s_ice)`
+!! (positive salinifies). Do not substitute the interfacial salt flux:
+!! it omits meltwater dilution. The much smaller heat-dilution term is
+!! omitted in the virtual formulation.
 !!
-!! 1. `ocean_cavity_flux_t` — the 2-D device-resident state of the
-!!    interface: the sampled far field, `u*`, the interface `(T_b, S_b)`,
-!!    the canonical melt mass flux, the ocean → interface heat flux, and
-!!    the per-column solver status.
-!! 2. `cavity_far_field_impl` — the far-field sample, in METRES below the
-!!    ice base, never "layer `nz`".
-!! 3. `ocean_cavity_flux_step` — the driver: sample, solve (through
-!!    `cavity_melt_columns_2d`, which must own the `do concurrent`; see
-!!    its docstring for the nvlink reason), deliver, count, fail loud.
+!! With `freshwater = "mass"`, `w = m_mass/rho_0` grows the top layer:
+!! `d(h*S)/dt = w*s_ice` and
+!! `d(h*T)/dt = -q_ocean/(rho_0*c_p) + w*T_b`. The virtual salt flux
+!! remains in `Q_salt` for KPP/EPBL buoyancy forcing, but
+!! `ocean_cavity_mass_step` undoes its tracer increment before adding the
+!! real mass contribution; both changes are mirrored in the salt budget.
+!! Passive tracers, including ideal age, are diluted by `h_old/h_new`.
+!! `volume_compensation = "uniform_open_ocean"` removes the integrated
+!! volume from uncovered wet cells, carrying their own T and S; its mass,
+!! heat and salt sinks are budgeted. Mass sources use the console's
+!! `RHO_WATER` scaling; heat and salt use the existing surface budgets and
+!! their stage weights.
 !!
-!! ## Far-field sampling (why metres)
+!! Device arrays are mapped component-wise; only the solver status counts
+!! return to the host per step. See procedure docstrings for solver status,
+!! mass/virtual comparison and budget details.
 !!
-!! The melt rate a three-equation law returns is roughly linear in the
-!! thermal driving it is handed, and the thermal driving depends on HOW
-!! FAR FROM THE ICE the model sampled it.  That is the dominant
-!! resolution artefact in the subject, not a refinement: Gwyther et al.
-!! (2020), Burchard et al. (2022) Table 2 p. 15 (the all-bulk melt-rate
-!! error GROWS under refinement — -8 % at 6.66 m, -30 % at 0.015 m) and
-!! Yung et al. (2026) p. 2074 all identify it.  Sampling "the top layer"
-!! would therefore make the melt rate a function of the vertical
-!! coordinate's cell thickness — which is precisely the quantity a
-!! coordinate study must hold fixed.  So `far_field_depth` is in metres
-!! and the sampler is a thickness-weighted mean over the layers that
-!! span it, with a PARTIAL last layer.
-!!
-!! Vanished layers (`h <= H_VANISHED`, the D4 skip/merge marker) carry no
-!! mass and are skipped rather than clamped.  A column whose sample finds
-!! no mass at all is dropped from the cover mask — zero melt, `OK`
-!! status — not solved on a fabricated state.
-!!
-!! ## The three pressures, and which one this is
-!!
-!! The liquidus is evaluated at `multilayer_state_t%p_top` — THE
-!! interface pressure, the same field the FV_MOM6 pressure-stack
-!! boundary condition and the in-situ EOS read (the `p_top` seam contract on
-!! `multilayer_state_t%p_top`).  It is NOT `eos%p_ref` (a scalar potential
-!! -density reference, deliberately horizontally uniform) and NOT the
-!! `eta_forcing` seam (a gradient).  One pressure, three consumers, and
-!! this module is a CONSUMER — it writes nothing to `p_top`.  The sole
-!! producer is `configure_ocean_cavity`, which assembles
-!! `p_top = metrics%p_ice_ref + sf%p_surf` (re-assembled per outer step
-!! in `ocean_dyn_step_split` when the psurf seam makes `sf%p_surf`
-!! live); `configure_ocean_cavity_melt` asserts that it ran rather than
-!! seeding a second copy, because a second writer running after it would
-!! silently drop `sf%p_surf`.  A consequence worth stating: an
-!! atmospheric load under the shelf depresses the freezing point exactly
-!! as the ice load does, with no extra wiring.
-!!
-!! ## Sign and units — the table that decides whether the answer is right
-!!
-!! | quantity | symbol | unit | sign |
-!! |---|---|---|---|
-!! | melt | `melt` (`m_mass`) | kg/m^2/s | **> 0 melting** |
-!! | kernel heat flux | `q_ocean` | W/m^2 | **> 0 warms the INTERFACE** (the ocean cools) |
-!! | delivered heat | `sf%heat_cavity` | W/m^2 | positive DOWN into the ocean |
-!! | delivered salt | `sf%salt_cavity` | same as `sf%salt_flux` | positive SALINIFIES |
-!!
-!! **Heat.**  `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b) > 0` is the
-!! turbulent flux the interface takes FROM the ocean, so the component
-!! the ocean must be given is its negative:
-!!
-!!     heat_cavity = -q_ocean
-!!
-!! The assembler adds it to `Q_heat` with a plain `+`, and
-!! `apply_surface_src_2d_impl` deposits `dt/(rho0*cp) * Q_heat` at
-!! `k = nz` — positive warms.  Warm water under a shelf therefore COOLS
-!! the top of the column, which is the whole point.
-!!
-!! **Salt — and why it is not the same construction.**  Melting adds
-!! freshwater MASS the Boussinesq column does not yet carry. Emulate the
-!! dilution with a salt flux; the fixed-mass equivalent is exact. For a
-!! For a column with mass `M` per unit area receiving mass `m` at
-!! salinity `S_i`:
-!!
-!!     d(M*S)/dt = m*S_i ,   dM/dt = m
-!!  => M*dS/dt = m*S_i - S*m = -m*(S - S_i)
-!!
-!! so the virtual flux that reproduces `dS/dt` at FIXED `M` is
-!!
-!!     salt_cavity = -m_mass*(S_far - s_ice)
-!!
-!! referenced to the SAME far-field salinity the solve was handed.
-!! Melting (`m_mass > 0`, `S_far > s_ice`) freshens.
-!!
-!! The heat twin of that `-S*dM/dt` dilution term is `-m*c_w*(T_w - T_b)`
-!! and it is DELIBERATELY DROPPED.  The asymmetry is physical, not
-!! sloppiness: `S_far - s_ice ~ 34 g/kg` is O(1) of the salinity itself,
-!! while `T_w - T_b` is a few hundredths of a degree, so the dropped heat
-!! term is `m/(rho_w*gamma_t) ~ 1e-3` of `q_ocean` — a 0.1 % correction
-!! omitted by the virtual formulation, whereas the salt term is the
-!! entire meltwater buoyancy signal and cannot wait for it.
-!!
-!! Do not substitute the interfacial turbulent salt flux
-!! `rho_w*gamma_s*(S_w - S_b) = m_mass*(S_b - s_ice)`: it omits the
-!! meltwater returning to the column at `S_b`, under-freshening by
-!! `(S_b - s_ice)/(S_far - s_ice)`. The fixed-mass budget requires the
-!! dilution-equivalent flux above.
-!!
-!! ## Real freshwater mass (`[ocean.cavity_melt] freshwater`)
-!!
-!! `freshwater = "virtual"` is the default and everything above is what
-!! runs.  `freshwater = "mass"` moves the meltwater as a real Boussinesq
-!! volume instead.
-!!
-!! ### Which density converts kg to m
-!!
-!! `m_mass` is a MASS flux (kg m^-2 s^-1).  The model is BOUSSINESQ: it
-!! conserves VOLUME, `h_layer` is a thickness, and every extensive total
-!! the console prints is a volume integral scaled by a constant density.
-!! The one density that is allowed to convert a mass flux into a
-!! thickness tendency is therefore the Boussinesq reference `rho_0` —
-!! the SAME `rho_0` the surface-flux apply already divides by
-!! (`dS/dt = Q_salt/(rho_0 h)`), and the same one the EOS carries.
-!! Using the meltwater's own freshwater density (~1000) instead would
-!! make a kilogram of meltwater occupy more volume than a kilogram of
-!! the sea water it joins, which in a Boussinesq model is not a
-!! refinement but an inconsistency: the column's mass total is
-!! `rho_0 * volume` by construction, so a second density would put the
-!! tracked source and the tracked total on different scales.  So
-!!
-!!     w  ==  m_mass / rho_0          [m/s, > 0 melting]
-!!     dh ==  w * dt                  added to `h_layer(:,:,nz)`
-!!
-!! (The console's `total_mass = sum(h*areaT)*RHO_WATER` uses the MODULE
-!! constant `RHO_WATER`, which a run may configure `rho_0` away from.
-!! The tracked mass source is therefore `RHO_WATER * sum(dh*areaT)`, i.e.
-!! `(RHO_WATER/rho_0) * sum(m*area*dt)` — exactly `sum(m*area*dt)` at the
-!! default `rho_0 = RHO_WATER`.  The accumulator must measure the same
-!! mass the total does; it is not free to pick its own density.)
-!!
-!! ### The three top-layer tendencies
-!!
-!! Take the ocean column as the control volume.  Its top boundary is the
-!! ice base, and the only things that cross it are the meltwater (mass
-!! `m`, salinity `s_ice`, temperature `T_b`) and the turbulent fluxes.
-!!
-!! **Mass.**  `d h/dt = w`.
-!!
-!! **Salt.**  Across the ocean's top boundary, salt enters ADVECTIVELY
-!! with the water leaving the interface (`m*S_b`) and leaves
-!! DIFFUSIVELY into the interface (`rho_w*gamma_S*(S_w - S_b)`).  The
-!! interface itself stores nothing, so its own balance — the third of
-!! the three equations — is
-!!
-!!     m*s_ice + rho_w*gamma_S*(S_w - S_b) = m*S_b
-!!
-!! and the NET salt the ocean gains is
-!!
-!!     m*S_b - rho_w*gamma_S*(S_w - S_b) = m*S_b - m*(S_b - s_ice)
-!!                                       = m*s_ice
-!!
-!! — the ice is the only thing on the other side of the boundary, and it
-!! carries `s_ice` per kilogram.  The advective and diffusive halves
-!! cancel EXACTLY; there is nothing to approximate.  So
-!!
-!!     d(h*S)/dt = w*s_ice
-!!
-!! and for the ISOMIP+ `s_ice = 0` the salt content of the column does
-!! not change at all — the salinity falls purely because `h` grows.
-!!
-!! **Heat.**  The same control volume loses the turbulent flux
-!! `q_ocean` and gains the meltwater's enthalpy.  The model's heat
-!! content is `rho_0*c_p*integral(T dz)` with an implicit 0 degC
-!! reference (`total_heat = sum(h*T*areaT)*RHO_WATER` carries no
-!! offset), so in content (`h*T`) space the enthalpy of the added water is
-!! simply `dh*T_b`: NO heat capacity enters, and the model's `c_p` and
-!! the melt law's own `c_w` never have to agree.
-!!
-!!     d(h*T)/dt = -q_ocean/(rho_0*c_p) + w*T_b
-!!
-!! ### Why the virtual salt flux must NOT also be applied — and why it
-!! ### is nevertheless still assembled
-!!
-!! Applying both would double-count: the dilution would happen once
-!! through the growing `h` and once through the removed salt.  But the
-!! virtual flux is ALSO the entire meltwater buoyancy signal that KPP
-!! and EPBL read out of `Q_salt` to build `B_0` (`beta*Q_salt/rho_0` is
-!! ~6x the `alpha*Q_heat/(rho_0*c_p)` term at these temperatures), and
-!! the real volume source does not reach `B_0` at all.  Dropping it from
-!! `Q_salt` would leave both boundary-layer schemes blind to the
-!! dominant, destabilising half of the surface buoyancy flux.
-!!
-!! So under `"mass"` the assembled `Q_salt` is UNCHANGED — `salt_cavity`
-!! keeps carrying `-m*(S_far - s_ice)` and `B_0` is the same under both
-!! forms, which is the point — and `ocean_cavity_mass_step` removes that
-!! increment again from the TRACER in the same stage, adding the real
-!! `w*s_ice` in its place.  The undo is the exact negation of what
-!! `apply_surface_src_2d_impl` stamped (same `dt/rho_0`, same field, and
-!! `cover_frac = 1` makes the atmospheric group exactly zero on a
-!! covered column), so `x + (-x)` is zero in floating point and the
-!! salinity tracer load is left EXACTLY unchanged when `s_ice = 0`.
-!! Both increments are mirrored into `salt_budget_surface` in the same
-!! order, so the budget sees the identical pair and closes to round-off.
-!! The pseudo-salt mirror receives the same correction, so it keeps
-!! receiving "exactly salinity's surface salt flux" — its documented
-!! purpose — under either form.
-!!
-!! Passive tracers (`cavity_mass_dilute_impl`) carry no content in the
-!! meltwater: the layer grows `h0 -> hn` with its content `h*C` unchanged,
-!! so `C` is diluted by `h0/hn`.
-!! The ideal-age tracer is diluted the same way, which is the right
-!! answer (meltwater is new water).
-!!
-!! ### Agreement with the virtual form, and the size of the difference
-!!
-!! With `eps = w*dt/h0` the two forms differ EXACTLY by
-!!
-!!     dS_mass - dS_virtual = +(S0 - s_ice) * eps^2/(1 + eps)
-!!     dT_mass - dT_virtual = -eps*(A + T0 - T_b)/(1 + eps),
-!!        A = -q_ocean*dt/(rho_0*c_p*h0) = dT_virtual
-!!
-!! so the salinity difference is second order in `eps` and the
-!! temperature difference is `eps` times the (tiny) dropped dilution
-!! term plus `eps` times the virtual increment itself.  `test_ocean_
-!! cavity_freshwater` asserts those two identities rather than asserting
-!! "the two agree", because agreeing to zero is what a double count
-!! would also do.
-!!
-!! ### Sea level (`volume_compensation`)
-!!
-!! Real mass into a CLOSED domain raises it.  ISOMIP+ Sect. 3.1.3 states
-!! the protocol's position: the freshwater flux "is not compensated by a
-!! corresponding removal of water elsewhere in the domain" for the
-!! restored Ocean0-2 configurations — whose only open seam is the
-!! northern restoring band, which relaxes T and S and moves no volume —
-!! whereas the closed Ocean3/4 boxes may compensate.  Scale, for Ocean0:
-!! ~30 m/yr of melt over ~1e10 m^2 of shelf into ~4e10 m^2 of surface is
-!! metres per year of sea level.  Hence the knob.
-!!
-!! `volume_compensation = "uniform_open_ocean"` removes the
-!! domain-integrated melt volume again each thermo step, spread
-!! uniformly PER UNIT AREA over the wet cells the ice does not cover,
-!! each parcel carrying that cell's own `T` and `S` so no concentration
-!! there changes.  It is tracked as a sink in all three budgets (a
-!! parcel that carries `S` does change the domain SALT total, so the
-!! salt and heat budgets must name it too).
-!!
-!! ### Budgets
-!!
-!! Mass gains a tracked SOURCE (`ms%mass_src`), accumulated with the same
-!! per-stage weight `ms%mass_out` uses, so the console residual
-!! `(M - M0) + mass_out - mass_src` stays at round-off while the total
-!! legitimately grows.  Salt and heat need no new accumulator: every
-!! increment this path makes is mirrored into the EXISTING
-!! `salt_budget_surface` / `heat_budget_surface` contributors, by the
-!! same in-stage kernel and at the same cadence as the surface fluxes,
-!! so they carry the right `ocean_budget_stage_weight` by construction.
-!!
-!! ## Budgets
-!!
-!! Both components ride `Q_heat`/`Q_salt`, so they are integrated by
-!! `ocean_surface_flux_apply_tracers` and land in the EXISTING
-!! `ms%heat_budget_surface` / `ms%salt_budget_surface` contributors —
-!! which the console already folds in with the correct
-!! `ocean_budget_stage_weight`.  No separate frazil-style accumulator is
-!! needed, and no full-weight/half-weight decision is taken here: the
-!! source is applied by the same per-stage kernel as every other surface
-!! flux, so it carries the same weight by construction.
-!!
-!! ## `mem:separate`
-!!
-!! Every array this module touches is device-resident and mapped by the
-!! slot's `enter_data`.  Nothing is copied host↔device per step except
-!! the four status COUNTS, which come back as `do concurrent ... reduce`
-!! results (host scalars), exactly like `continuity_t%n_limited_step`.
-!!
-!! ## Citations (papers, never another model's source)
-!!
-!!   * Holland, D. M. and Jenkins, A. (1999): J. Phys. Oceanogr. 29,
-!!     1787-1800.
-!!   * Jenkins, A., Nicholls, K. W. and Corr, H. F. J. (2010): J. Phys.
-!!     Oceanogr. 40, 2298-2312.
-!!   * Asay-Davis, X. S. et al. (2016): Geosci. Model Dev. 9, 2471-2497
-!!     (ISOMIP+).
-!!   * Burchard, H. et al. (2022): Ocean Modelling 179, 102119.
-!!   * Yung, C. K. et al. (2025): The Cryosphere 19, 5827-5861.
-!!   * Yung, C. K. et al. (2026): The Cryosphere 20, 2053-2088.
+!! References: Holland and Jenkins (1999); Jenkins et al. (2010);
+!! Gwyther et al. (2020);
+!! Asay-Davis et al. (2016, ISOMIP+); Burchard et al. (2022);
+!! Yung et al. (2025, 2026).
+
 module rdb_ocean_cavity_flux
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, RHO_WATER
