@@ -26,136 +26,30 @@ module rdb_ice_thickness
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Maykut and McPhee (1995,
    ! JGR 100 24691).
    !
-   !! **Thickness changes (`ice_thickness_changes`, ktherm = 1).**  After the
-   !! temperature solve the column holds equal layers (`hilyr`, `hslyr`) with
-   !! enthalpies `zqin`, `zqsn` [J/m3] and the surface and conductive fluxes
-   !! (W/m2, positive downward into the ice) `fsurfn`, `fcondtopn`, `fcondbotn`,
-   !! the basal ocean flux `fbot` (<= 0) and the latent flux `flatn`.  The
-   !! energies available over the step are `esub = max(-flatn dt, 0)`
-   !! (sublimation), `econ = min(-flatn dt, 0)` (condensation),
-   !! `etop_mlt = max((fsurfn - fcondtopn) dt, 0)`, `ebot_mlt = max((fcondbotn -
-   !! fbot) dt, 0)` and `ebot_gro = min((fcondbotn - fbot) dt, 0)`.  They are
-   !! spent in this order, each consumption feeding the next (the order is part
-   !! of the answer): condensation onto the snow (or, with no snow, onto the top
-   !! ice layer); congelation at the base, the new ice entering at the BL99
-   !! enthalpy `qbot = -rhoi (cp_ice (Tmlts - Tbot) + Lfresh (1 - Tmlts/Tbot) -
-   !! cp_ocn Tmlts)`, `Tmlts = -S_base depressT`, capped at `-rhoi Lfresh/2`, and
-   !! mixed thickness-weighted into the bottom layer only if that layer ends
-   !! thicker than `puny` (otherwise its enthalpy is kept, as upstream); per
-   !! snow layer, sublimation then top melt; per ice layer top-down,
-   !! sublimation then top melt; per ice layer bottom-up, bottom melt; the snow
-   !! melted from below once the ice is gone; the energy left over in
-   !! `esub + etop_mlt + ebot_mlt` returns to the ocean in `fhocnn = fbot +
-   !! (...)/dt`; the new snowfall (`hsn_new = fsnow dt/rhos` at `-rhos
-   !! Lfresh`); then `ice_freeboard` and `ice_relayer`.  A layer melts by
-   !! `max(-dz, E/q)` with `q < 0` the layer enthalpy, so a layer never melts
-   !! below zero thickness and the energy it cannot take stays in the budget.
-   !! `efinal = -evap Lvap + sum(hslyr zqsn) + sum(hilyr zqin)` is formed with
-   !! `evap` still in kg/m2 and the sublimation/condensation fluxes
-   !! `evapn, evapsn, evapin` returned per second afterwards.  The history
-   !! accumulators `meltt` (top ice melt), `melts` (snow melt), `meltb` (basal
-   !! melt), `congel`, `snoice`, `dsnow` [m] are ACCUMULATED (`+=`), so the
-   !! caller zeroes them once per step.  `l_brine = .false.` keeps upstream's
-   !! fresh-ice branch (snow or ice layers warmer than 0 degC are melted back to
-   !! 0 degC and the base ice is formed at `-rhoi (Lfresh - cp_ice Tbot)`); the
-   !! melt cascade then still reads the pre-clamp layer enthalpy, as upstream.
+   !! `ice_thickness_changes` applies condensation, basal growth, snow and
+   !! ice sublimation/top melt, basal melt, snowfall, freeboard and relayering
+   !! in that order. Unspent melt energy returns to the ocean in `fhocnn`;
+   !! history fluxes accumulate, so the caller zeroes them once per step.
+   !! The fresh-ice (`l_brine=.false.`) path retains upstream's pre-clamp
+   !! enthalpy in the melt cascade.
    !!
-   !! **Errors.**  A non-finite input, `dt <= 0`, a non-negative snow
-   !! enthalpy on a layer that carries snow (`hslyr > hs_min/nslyr`, the
-   !! threshold of the vertical profile; the snow melt divides by it) or a layer
-   !! count outside the bounds sets `ICE_ERR_NONFINITE` before any output is
-   !! written (`dt <= 0` and the layer count have no bit of their own and are
-   !! reported under it).  A snow layer at or below that threshold whose
-   !! enthalpy is not negative (a raw snow-free category, `qsno = 0`) has it
-   !! WRITTEN BACK as `-rhos*Lfresh` (the melting-point value the profile
-   !! writes; idempotent after it) and is a valid input; a negative value is
-   !! kept as is.  Under `l_brine`, `Tbot >
-   !! -puny` (a base at or above the freezing point of fresh water, where the
-   !! growth enthalpy divides by `Tbot`; slightly stricter than upstream in
-   !! (-puny, 0)) sets `ICE_ERR_TBOT`; a layer
-   !! thickness below `-puny` on entry or after the melt sets
-   !! `ICE_ERR_NEG_THICK`; a non-finite result sets `ICE_ERR_NONFINITE`.  The
-   !! outputs are then unspecified and the driver does not commit the column.
-   !! Nothing is buffered: outputs are written in place.  The latent-heat
-   !! flux correction, the mushy-layer physics, the snow-grain tracers, the
-   !! melt-onset and freeze-onset days (history diagnostics) and the excess-energy arguments of calc_Tsfc = false
-   !! are not ported (all inert for ktherm = 1, calc_Tsfc = true).
+   !! Ice and snow layers are TOP-DOWN. `ice_freeboard` converts submerged
+   !! snow to ice conserving mass and enthalpy; the thermodynamic driver
+   !! books ocean freshwater and salt afterwards, excluding new snowfall.
+   !! `ice_relayer` conserves thickness and `sum(h*q)`; multi-layer snow
+   !! relayering is untested with the current one-layer limit.
+   !! `ice_update_state_vthermo` zeroes a vanished ice category; if only snow
+   !! vanishes it leaves snow enthalpy and surface temperature unchanged.
    !!
-   !! **Conservation check.**  `ice_conservation_check_vthermo` evaluates
-   !! `ferr = |efinal - einit - einp|/dt` with the energy input over the step
-   !! `einp = (fsurfn - flatn + fswint - fhocnn - fsnow Lfresh) dt` and sets
-   !! `ICE_ERR_THERMO_CONSERV` when `ferr > 1.1 ferrmax` (`ICE_FERRMAX` = 1e-3
-   !! W/m2, upstream).  It never aborts: the driver reduces the bit.
-   !!
-   !! **Cell entry.**  `ice_thickness_changes_cell(i, j, n, ...)` gathers one
-   !! `(i, j, n)` column from the `(nx, ny, ncat[, nlyr])` state arrays, calls
-   !! the column routine and scatters once; the indices are passed BY VALUE.
-   !! Every output is per category `(nx, ny, ncat)` (no cell accumulator), so
-   !! the driver runs it from `do concurrent (n, j, i)`; the merge into the
-   !! cell fluxes happens in the next per-cell kernel.
-   !!
-   !! **Layer convention.**  Ice and snow layers are indexed TOP-DOWN (k = 1 is
-   !! the top), the Icepack order; `nilyr <= ICE_NILYR_MAX`, `nslyr <=
-   !! ICE_NSLYR_MAX`.  All arguments are explicit-shape; locals are sized by the
-   !! `ICE_*_MAX` bounds (no allocation).  Every procedure is `pure` with
-   !! `!$acc routine seq`, takes the constants in the `intent(in)` bundle and
-   !! ORs its error bits into `ierr`.  A non-finite input sets
-   !! `ICE_ERR_NONFINITE` and leaves every state argument untouched (results
-   !! are formed in locals and committed only when finite); the pure outputs
-   !! `hilyr`/`hslyr` of `ice_relayer` are then set to 0.  (The thickness-change
-   !! routine above does not buffer.)
-   !!
-   !! **Freeboard (snow-ice formation).**  With ice thickness `hin`, snow `hsn`
-   !! and densities `rhoi, rhos, rhow`, the snow sits below the waterline when
-   !! `wk1 = hsn - hin*(rhow-rhoi)/rhos > puny` (and `hsn > puny`).  Then
-   !! `dhsn = min(wk1*rhoi/rhow, hsn)` of snow is removed, layer by layer from
-   !! the LAST snow layer up (upstream order; immaterial for `nslyr = 1`), and
-   !! `dhin = dhsn*rhos/rhoi` of ice is added to the top ice layer with the
-   !! snow's own enthalpy (`dzi(1)*q1 + sum(dhs*qsn)` over the new thickness).
-   !! Snow mass lost equals ice mass gained, `rhos*dhsn = rhoi*dhin`, and the
-   !! interface lands on the waterline in one non-iterative step (`wk1 = 0`
-   !! afterwards unless the snow ran out).  `snoice` accumulates `dhin` (the
-   !! history diagnostic); `dsnow` accumulates the snow change (negative here).
-   !!
-   !! **Salt and fresh water - hand-off to the thermodynamic
-   !! driver.**  `ice_freeboard` books nothing to the ocean, as upstream.  The
-   !! driver books, AFTER `thickness_changes` returns, from
-   !! `dhi = hin - worki` and `dhs = hsn - works - hsn_new` (`worki`, `works`
-   !! the thicknesses before the thickness change, `hsn_new` the new snowfall
-   !! thickness, which is EXCLUDED so snowfall is never an ocean freshwater
-   !! sink): `fresh = fresh + evapn - (rhoi*dhi + rhos*dhs)/dt` and
-   !! `fsalt = fsalt - rhoi*dhi*Sref*1e-3/dt`, both ACCUMULATED (`+=`), with
-   !! `dhi` the TOTAL ice change (growth, melt AND the snow-ice `dhin`).  The
-   !! prognostic-salinity salt-flux option is a separate branch and must fail
-   !! loud.  Snow-ice formation then gives zero fresh water and salt
-   !! `-rhoi*dhin*Sref*1e-3/dt` leaving the ocean (`rhoi*dhin = rhos*dhsn`).
-   !! The driver also passes `Tbot` (set to `Tf`) as the `Tf` of
-   !! `ice_update_state_vthermo`.  Ported as is; this module adds no flux.
-   !!
-   !! **Dropped.**  The snow-grain tracers (`massice`, `massliq`, `smice`,
-   !! `smliq`, `rsnw`) and the mushy-physics salinity relayering are not ported
-   !! (`snwgrain = .false.`, `ktherm = 1`), and the dead `ice age` lines.
-   !!
-   !! **Relayering.**  `ice_relayer` is the block of upstream's thickness
-   !! change that follows the growth/melt: `hilyr = hin/nilyr` (0 if
-   !! `hin <= 0`, and then `hin` is set to exactly 0), the same for snow, and
-   !! `adjust_enthalpy` from the unequal old layers to the equal new ones.  It
-   !! conserves `sum(h*q)` and `hin`; on return `dzi = hilyr` and `dzs = hslyr`
-   !! (upstream leaves them stale; nothing reads them afterwards).  For
-   !! `nslyr = 1` the snow enthalpy is not touched.
-   !!
-   !! The `nslyr > 1` snow relayering branch is unreachable while
-   !! `ICE_NSLYR_MAX = 1` and has no test.
-   !!
-   !! **State update.**  `ice_update_state_vthermo` zeroes the category when
-   !! `hin <= 0` exactly (area, volumes, all layer enthalpies, and `Tsf = Tf`)
-   !! and otherwise sets `vicen = aicen*hin`, `vsnon = aicen*hsn`.  Quirk kept:
-   !! when only the SNOW vanishes (`hsn = 0`, `hin > 0`), `vsnon` becomes 0 but
-   !! the snow enthalpy and `Tsf` are left alone.  Downstream aggregates must
-   !! therefore weight the snow enthalpy by `vsnon`; the vertical-profile
-   !! initialisation of the next step resets `zqsn = -rhos*Lfresh` when the
-   !! snow layer is below its threshold, which is how upstream discards the
-   !! stale value.
+   !! The conservation check compares the energy residual against
+   !! `1.1*ICE_FERRMAX` and sets `ICE_ERR_THERMO_CONSERV`. Invalid or
+   !! non-finite inputs, negative thickness and invalid basal temperature
+   !! set the corresponding error bits; outputs are unspecified on error.
+   !! A snow-free layer with non-negative enthalpy is reset to `-rhos*Lfresh`.
+   !! Thickness changes write in place; other routines buffer finite results.
+   !! Cell wrappers gather/scatter one category and use explicit-shape,
+   !! fixed-size local arrays for device execution. Unsupported mushy and
+   !! snow-grain physics are not ported.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp

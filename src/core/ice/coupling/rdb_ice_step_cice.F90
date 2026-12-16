@@ -1,154 +1,35 @@
 !! The ice step sequencer of the CICE-port sea ice (`scheme = "cice"`; roundabout-original).
 module rdb_ice_step_cice
-   !! `ice_step_cice` owns the ORDER of one ice step, the cadence switches and the error enforcement
-   !! between stage groups.  It computes nothing: every stage is a call to an existing driver or a
-   !! PROCEDURE HOOK that defaults to "stage missing".  It lives in the main library (not
-   !! `rdb_ice_core_objs`) because it takes the state slots.  The engine calls it once per outer
-   !! step (`ice_cice_step`, `rdb_ice_cice_hooks`).
+   !! `ice_step_cice` sequences one ice step per outer ocean step; stage
+   !! implementations are drivers or procedure hooks. `ice_step_plan_t`
+   !! records the manifest, while the step executes it in this order:
+   !! import ocean and atmospheric inputs; zero fluxes and save the initial
+   !! state; radiation/therm1, then therm2; refresh category halos and ghost
+   !! aggregates; map stress and run dynamics; transport, ridge, refresh
+   !! halos and aggregate; finally hand fluxes to the ocean.
    !!
-   !! **The stage MANIFEST** (`ice_step_plan_t` lists it as data; the step itself is straight-line
-   !! code in this order).  One ice step, `dt` = the outer ocean step, `ndtd = 1`, every outer step:
+   !! Radiation and therm1 share one call but separate status entries.
+   !! Therm2 consumes therm1's `rside`. Dynamics reads refreshed category
+   !! ghosts; transport uses `ICE_TRANSPORT_POST_NONE` so ridging sees the
+   !! advected `aice0` before the final aggregate. Handoff accumulates every
+   !! step and applies averaged fluxes only on `ctx%thermo_step`.
    !!
-   !! | # | stage | kind | group |
-   !! |---|-------|------|-------|
-   !! | 1 | `ocean_import` | hook | prep |
-   !! | 2 | `velocity_to_T` | hook, only if `highfreq` | prep |
-   !! | 3 | `atm_prepare` | hook | prep |
-   !! | 4 | `flux_zero` | `ice_flux_zero` | prep |
-   !! | 5 | `save_init` | `ice_save_init` | prep |
-   !! | 6 | `radiation` | `ice_step_sw_therm1`, first half | thermo |
-   !! | 7 | `therm1` | `ice_step_sw_therm1`, second half | thermo |
-   !! | 8 | `therm2` | `ice_step_therm2` | thermo |
-   !! | 9 | `halo_state` | hook | dynamics |
-   !! | 10 | `aggregate_ghost` | `ice_update_state(.true.)` | dynamics |
-   !! | 11 | `stress_to_faces` | hook | dynamics |
-   !! | 12 | `dynamics` | hook (strength + EVP) | dynamics |
-   !! | 13 | `transport` | hook, post mode NONE | transport |
-   !! | 14 | `ridging` | hook | close |
-   !! | 15 | `halo_state_post` | hook | close |
-   !! | 16 | `aggregate` | `ice_update_state(.true.)` | close |
-   !! | 17 | `ocean_handoff` | hook | out |
+   !! The import hook reads the ocean frazil bank every ice step; therm2
+   !! spends it and handoff alone writes the remainder back. The ocean is
+   !! debited through `fhocn`, not `frzmlt`. Dynamics writes persistent
+   !! `work%tau_x/y`, read by basal heat next step and registered for restart.
+   !! Thermodynamic and dynamic tendency diagnostics use snapshots around the
+   !! stage groups; they do not affect model state.
    !!
-   !! Stages 6 and 7 are ONE call (`ice_step_sw_therm1`, the single owner of radiation, vertical
-   !! thermodynamics and the through-ice shortwave merge); they stay two entries so the radiation
-   !! placement (step-start state, after the snapshot) is visible and the two status values tell
-   !! which half failed.
-   !!
-   !! **Why this order.**
-   !! - *Thermodynamics before dynamics* (the reference model's order within a step).
-   !!   The ridging consumes the deformation rates of THIS step's dynamics and the
-   !!   transported state, and the next step's basal heat reads this step's ice-ocean
-   !!   stress, so the dynamics comes last among the state changes.
-   !! - *Inputs first, then zero, then save.*  The three input hooks write only the
-   !!   work slot, so every refusal that depends on them (the forcing heights) happens
-   !!   before the first state or flux write; the flux slot is then zeroed once and
-   !!   every producer adds; the snapshot (`aicen_init`) is the weight of every merge
-   !!   and the input of the linear ITD remap; the shortwave runs on the step-start
-   !!   state (`aicen == aicen_init`, `sw_lag = .false.`).
-   !! - *therm1 before therm2.*  therm1 produces `rside`, which the lateral melt of
-   !!   therm2 consumes; therm2 (rain, remap, new ice, lateral melt, cleanup) ends with
-   !!   ONE aggregate (the cleanup's).
-   !! - *Halo, ghost aggregate, strength, EVP.*  The dynamics reads the category state
-   !!   and the aggregates in the ghost ring (the strength at the face neighbours, the
-   !!   face ice areas), so after therm2 the state ring is refreshed (`halo_state`:
-   !!   exchange, periodic wrap and fold on one rank too) and the aggregates are rebuilt
-   !!   over the ghosted extent (`aggregate_ghost`).  The `dynamics` hook then computes
-   !!   `ice_compute_strength` from that post-thermodynamics, haloed state and runs the
-   !!   EVP.  `stress_to_faces` (therm1's `strair_x_T/y_T` onto the faces) precedes it.
-   !! - *Transport, ridging, halo, aggregate.*  Transport runs with post mode
-   !!   `ICE_TRANSPORT_POST_NONE`; the error word is enforced right after it so the
-   !!   ridging never runs on a state transport flagged; nothing aggregates between
-   !!   transport and ridging (the ridging closes the ADVECTED open water `aice0`; an
-   !!   aggregate before it would replace it by `1 - aice`, and its own cleanup removes
-   !!   the slivers transport creates).  Transport updates the owned cells only, so the
-   !!   ring is refreshed (`halo_state_post`) before the final ghosted aggregate.
-   !! - *`ocean_handoff` last.*  The flux averager accumulates EVERY step and applies
-   !!   into the ocean's surface fluxes only on the ocean thermo step
-   !!   (`ctx%thermo_step`); the ocean is debited only through `fhocn`.
-   !!
-   !! **Tendency diagnostics.**  Right after `aggregate_ghost` (stage 10) the sequencer copies the
-   !! post-thermodynamics aggregates `aice, vice` into the flux slot's scratch (`ice_snap_thermo`, one
-   !! launch, no manifest entry: it is not a stage, it writes nothing the model reads and it never
-   !! fails).  With the start-of-step snapshot they give the history fields `dvidtt, daidtt` (thermodynamic)
-   !! and, against the end-of-step aggregate, `dvidtd, daidtd` (`rdb_ocean_diag_ice_cice`).
-   !!
-   !! **The freezing potential and the frazil bank (contract).**  `frzmlt` is ONE signed
-   !! field.  The `ocean_import` hook forms it EVERY ice step from the CURRENT ocean-side
-   !! bank held in `work%bank_ocean`: copy it into `work%bank`, set the positive part
-   !! `frzmlt = work%bank/dt` (zero once spent) and the negative part per the coupling
-   !! layer's melt rule.  The new-ice stage (in therm2) spends `work%bank` (zeroes it where
-   !! it made ice).  The SINGLE write-back owner is the `ocean_handoff` hook: it copies the
-   !! spent `work%bank` back into the ocean-side bank (`work%bank_ocean`, which the ocean
-   !! frazil provider aliases) every step, so a bank is frozen exactly once however many
-   !! ice steps a thermo window spans.  The ocean is debited only through `fhocn`, never
-   !! through `frzmlt`.
-   !!
-   !! **The ice-ocean stress (contract).**  `work%tau_x, work%tau_y` (the stress of the
-   !! ice on the ocean per ICE area at T, last step's dynamics output) are PERSISTENT
-   !! state, not scratch: written by the `dynamics` hook, read by the basal heat of the
-   !! next step, never zeroed by the sequencer, registered for restart by
-   !! `ice_work_register_restart` (module `rdb_ice_restart_register`; tags `ice_strocnTx`, `ice_strocnTy`).  The dynamics
-   !! hook (`rdb_ice_dyn_c`) owns the field's physics; it may move the arrays into its own slot but
-   !! must keep the tags.
-   !!
-   !! **The wet mask.**  `work%wet` is produced by the setup from the land mask through
-   !! `work%set_wet`; the step is refused if it was never set.
-   !!
-   !! **Cadence.**  The whole ice step runs every outer step.  `thermo_step`
-   !! (`dyn%is_thermo_step()` in the engine) is handed to the hooks as `ctx%thermo_step`;
-   !! only `ocean_handoff` acts on it (apply the averaged flux), `ocean_import` forms
-   !! `frzmlt` every step.
-   !!
-   !! **Errors.**  The cell error word is cleared BEFORE the first stage, so a bit raised by the
-   !! import hook survives to the first enforcement point.  The kernels skip a cell carrying a bit of
-   !! the COMPILE-TIME fatal mask (`ICE_ERR_FATAL_MASK`); the driver stops the step on
-   !! `opts%fatal_mask`, which also holds the bits `fatal_on_error` promotes, so a promoted bit stops
-   !! the step at the end of the stage group that raised it.  The word is reduced (`ice_err_reduce`,
-   !! one host sync) after therm2, the dynamics, transport and the final aggregate.  A fatal bit stops
-   !! the step before the next stage (`ICE_STEP_FATAL`; `res%summary` holds the reduction; the CALLER
-   !! aborts with `ice_err_enforce`).  A hook or driver returning a non-zero status stops the step at
-   !! that stage (`ICE_STEP_STAGE_FAILED`).
-   !!
-   !! **Refusals before anything is written.**  `ice_step_cice` checks the step envelope first and
-   !! returns without writing a state or flux value: a missing REQUIRED stage (named in
-   !! `res%message`), a test double without `opts%allow_test_doubles`, `ndtd /= 1`, a non-positive
-   !! rank count, `nghost < 3`, an ice step different from the outer step, a non-finite or
-   !! non-positive `dt`, layer or category counts above the compile-time maxima, an unmapped or
-   !! disagreeing slot, an unconfigured radiation slot, a wet mask never set.  The forcing heights
-   !! `zlvl, zlvs` (filled by `atm_prepare`) are checked right after the input hooks, still before
-   !! the first write.  The default hook returns `ICE_HOOK_MISSING`; it is never a silent skip.
-   !!
-   !! **Hook contract (what a hook must satisfy).**  Every hook is
-   !! `subroutine(ctx, status)`; `status = 0` is success.  `ctx` carries the slots by
-   !! pointer (`ctx%cice, ctx%flux, ctx%rad, ctx%work`), `ctx%dt`, `ctx%istep`,
-   !! `ctx%thermo_step` and `ctx%transport_post` (the post mode the `transport` hook MUST
-   !! pass to `ice_step_transport`).  All arrays are device-mapped; a hook launches
-   !! kernels and never copies state to the host.
-   !! - `ocean_import`: `work%sst`, `work%Tf` (ice-side linear freezing
-   !!   point), `work%bank` and the signed `work%frzmlt` (above).
-   !! - `velocity_to_T` (only when `p%atm%highfreq`): `work%uvel, work%vvel`.
-   !! - `atm_prepare`: `work%uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow,
-   !!   frain, sw_down` and the scalars `work%zlvl, work%zlvs`.
-   !! - `halo_state` and `halo_state_post`: refresh the ghost ring
-   !!   of the category state (`aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon`) and
-   !!   `aice0` (exchange on split axes, periodic wrap, fold; also on one rank).
-   !!   On several ranks every hook status is reduced (`opts%seam`, `seam_max_one`) before the step goes
-   !!   on, as is the verdict of the thermodynamics, and the error words (`enforce`) are combined over
-   !!   the ranks by the collective `ice_err_set_combine` binds: the stages after them hold collectives,
-   !!   so a rank must never stop alone.
-   !! - `stress_to_faces` and `dynamics`: the first maps
-   !!   `work%strair_x_T/y_T` onto the faces; the second computes `ice_compute_strength`
-   !!   from the post-thermodynamics, halo-refreshed category state, runs the EVP
-   !!   (`ice_evp_c_step`) and fills `work%rdg_conv, work%rdg_shear` and the persistent
-   !!   `work%tau_x, work%tau_y`.
-   !! - `transport`, `ridging` (adapters over `ice_step_transport` with
-   !!   `post = ctx%transport_post` and `ice_step_ridge`, which also adds the
-   !!   `ICE_ERR_RIDGE_PASSES` bit from `niter`).
-   !! - `ocean_handoff`: accumulate `ctx%flux` every step; apply
-   !!   when `ctx%thermo_step`; write the spent `work%bank` back to `work%bank_ocean`.
-   !!
-   !! Teardown: `ice_sw_wiring_cleanup` (module `rdb_ice_sw_wiring`) releases the zero
-   !! snow-absorption array `ice_step_sw_therm1` allocates lazily.
+   !! The driver validates the step envelope, required hooks, mapped slots,
+   !! wet mask and forcing heights before state/flux writes. Hooks accept
+   !! `(ctx,status)`, operate on device-mapped arrays and report failure.
+   !! The cell error word is cleared before import and enforced after therm2,
+   !! dynamics, transport and the final aggregate. Multi-rank hook verdicts
+   !! and error words are reduced before proceeding so ranks stop together.
+   !! A fatal bit returns `ICE_STEP_FATAL`; a failed hook or driver returns
+   !! `ICE_STEP_STAGE_FAILED`. See the hook interfaces and `ice_step_plan_t`
+   !! for stage-specific inputs and restrictions.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

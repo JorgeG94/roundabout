@@ -1,120 +1,50 @@
 !! Category ice/snow transport + compress_ice (SIS2 port, PR 4b).
 module rdb_ice_transport
-   !! Port of SIS2's DEFAULT (velocity, non-merged) `ice_cat_transport`
-   !! (`SIS_transport.F90:127`) + `finish_ice_transport` (`:255`) +
-   !! `compress_ice` (`:898`), grounded per `SPEC_ice-pr4b-transport.md`.
-   !! Source citations below are `SIS_transport.F90` / `SIS_continuity.F90`
-   !! / `SIS_tracer_advect.F90` unless noted; when this module and the
-   !! SIS2 source disagree, the source (re-verified against the running
-   !! SIS2 tree for this port) wins.
+   !! Port of SIS2's default velocity-driven, non-merged `ice_cat_transport`
+   !! (`SIS_transport.F90:127`), `finish_ice_transport` (`:255`) and
+   !! `compress_ice` (`:898`), per `SPEC_ice-pr4b-transport.md`. Source
+   !! references are `SIS_transport.F90`, `SIS_continuity.F90`,
+   !! `SIS_tracer_advect.F90` and `SIS_dyn_trans.F90`; the verified SIS2
+   !! source is authoritative if this port disagrees.
    !!
-   !! **What SIS2 actually runs** (`MERGED_CONTINUITY` defaults `.false.`,
-   !! `SIS_dyn_trans.F90:2377`): per-medium continuity driven by FACE
-   !! VELOCITIES (`uc`/`vc`), not the merged/proportionate-split variant.
-   !! `ice_continuity` (`SIS_continuity.F90:69`) reconstructs a PPM
-   !! parabola on the CATEGORY-SUMMED mass, computes ONE total-mass face
-   !! transport from that parabola, then splits it into per-category
-   !! flux proportionally to each category's share of the summed mass
-   !! (`SIS_continuity.F90:1184-1215`) — there is no separate "split"
-   !! pass. Snow rides its OWN independent PPM solve on summed snow mass,
-   !! then is masked to zero wherever the CO-LOCATED ice flux is exactly
-   !! zero (`SIS_continuity.F90:1210-1215`; the `frac_neglect` second
-   !! masking clause is dead at SIS2's own default `frac_neglect=0`, so it
-   !! is not ported). `x_first` is fixed by `FIRST_DIRECTION` (default 0);
-   !! the second (y) pass reads the ALREADY-UPDATED post-x-pass masses
-   !! (`SIS_continuity.F90:170-216`).
+   !! `ice_continuity` (`SIS_continuity.F90:69,1184-1215`) forms one PPM
+   !! transport from category-summed ice mass and splits it by category mass
+   !! share. Snow has an independent PPM transport on summed snow mass and is
+   !! zeroed wherever co-located ice transport is zero. Each substep is fixed
+   !! x then y (`FIRST_DIRECTION=0`; y reads post-x masses). Tracers use PCM
+   !! upwind riding before the mass update, with SIS2's `H_NEGLECT` guard.
    !!
-   !! Algorithm per outer call (`ice_transport_step`):
-   !!   Phase 0 — gates (`is_init`, `ncat==1`) + velocity sampling +
-   !!     zero-velocity exact no-op.
-   !!   Phase 1 — IST -> CAS (`ice_state_to_cell_ave_state`, `:465`):
-   !!     `mca_ice(c) = part_size(c)*m_ice(c)`, ditto snow.
-   !!   Phase 2 — `adv_substeps` iterations, each an x-pass then y-pass;
-   !!     each pass does (a) total-mass PPM + proportionate ice-flux
-   !!     split, (b) same for snow + the co-located mask, (c) PCM tracer
-   !!     riding (mass-weighted, BEFORE the mass update, with SIS2's
-   !!     `H_NEGLECT` conditioning guard for thin remainders), (d) the
-   !!     mass update, then a fail-loud positivity/orphan-snow reduction.
-   !!   Phase 3 — CAS -> IST (`cell_ave_state_to_ice_state`, `:540`):
-   !!     re-derive `part_size` by division, with the pre-floor + optional
-   !!     thin-ice rolling + general floor.  `part_size(0)` may go
-   !!     negative here — compress (Phase 4) is what fixes it.
-   !!   Phase 4 — `compress_ice` (`:898`, no-ridge default, ponds
-   !!     dropped): thinnest-first cascade that returns `part_size(0)` to
-   !!     >= 0 by compacting / promoting categories, tracer-merging on
-   !!     transfer.
-   !!   Phase 5 — `ice_adjust_categories` (PR 4a, unchanged): restore the
-   !!     ITD partition.
-   !!
-   !! **GPU race-hazard note (Phase 2c, tracer riding).** A per-cell
-   !! update that reads a NEIGHBOUR cell's intensive value (the upwind
-   !! donor of the west/east face) while another loop iteration may be
-   !! WRITING that same neighbour is a `do concurrent` race — iteration
-   !! order is unspecified.  This module never reads a neighbour's `val`
-   !! directly: it first runs a FACE-indexed gather kernel
-   !! (`ice_gather_flux_{x,y}[_layer]_impl`) that computes `tr_flux(I) =
-   !! uh(I)*val(donor of I)` — reading `val` ONLY at that face's own donor
-   !! cell, writing to the SEPARATE `tr_flux_x_work`/`tr_flux_y_work` face
-   !! buffer (never `val` itself) — then a CELL-indexed update kernel
-   !! (`ice_ride_update_{x,y}[_layer]_impl`) that reads only the face
-   !! buffer plus its OWN cell's prior mass/value and writes
-   !! `val(i,j,c[,l])`.  This mirrors `rdb_continuity`'s `Tr_face_left_x`
-   !! gather/scatter split (`tracer_advect_zonal_one_impl`) verbatim in
-   !! spirit.
-   !!
-   !! **Reuse contract.** The five SIS2-equivalent PPM helpers
+   !! `ice_transport_step` converts IST to cell-average state, performs
+   !! `adv_substeps`, converts back (including the pre-floor, optional
+   !! thin-ice rolling and general floor), compresses thinnest-first to restore
+   !! `part_size(0) >= 0` with tracer merges at each transfer, then calls
+   !! `ice_adjust_categories`. Compression drops ponds; Roundabout has none.
+   !! Zero velocity and `ncat==1` are exact no-ops. The shared PPM helpers
    !! (`ppm_mirror_h`, `volcfl_face`, `ppm_limited_slope`,
-   !! `ppm_cell_limiter`, `ppm_limit_pos`) are promoted to production
-   !! public in `rdb_continuity` and called verbatim here — their bodies
-   !! are NOT duplicated (SPEC §2).
+   !! `ppm_cell_limiter`, `ppm_limit_pos`) are reused from `rdb_continuity`.
    !!
-   !! **Documented divergences from SIS2** (kept in sync with
-   !! `SPEC_ice-pr4b-transport.md` §10):
-   !!   D1: continuity scheme fixed to Roundabout's PPM (H3-style limited
-   !!     edges + CW84 + limit_pos) rather than SIS2's in-code legacy
-   !!     default `UPWIND_2D`; matches SIS2's modern PPM configs in
-   !!     structure.
-   !!   D2: no massless-category `mH` fill (SIS2 `:509-520`) — moot under
-   !!     PCM tracer riding (a massless category's scalar value is never
-   !!     read: its face fluxes are always zero because `mca=0`).
-   !!   D3: tracer riding is PCM (piecewise-constant upwind), one of
-   !!     SIS2's four schemes (`SIS_TRACER_ADVECTION_SCHEME=PCM`) — not
-   !!     the PPM:H3 modern configs use.  Upgrade path open.
-   !!   D4: no melt ponds (Roundabout carries none).
-   !!   D5: fixed x-first directional split (SIS2 `FIRST_DIRECTION`
-   !!     default 0; no alternation).
-   !!   D6: zero-velocity early-exit and `ncat==1` early-exit are Roundabout
-   !!     bit-identity contract additions; SIS2 has neither.
-   !!   D7: fail-loud negativity/orphan-snow detection via a post-pass
-   !!     device REDUCTION + driver abort, instead of SIS2's in-loop
-   !!     FATALs (GPU portability — a `do concurrent` kernel cannot abort
-   !!     mid-loop).  Also STRICTLY SAFER than SIS2 at the top-category
-   !!     compaction: `part(ncat) <= excess` (negative- or, at the exact
-   !!     tie, zero-denominator `f`) is routed into the fail-loud branch
-   !!     (SIS2 has that hole).
-   !!   D8: `compress_ice` tracer-merges INSIDE the thinnest-first cascade
-   !!     at each transfer site, whereas SIS2 defers to
-   !!     `advect_tracers_thicker` AFTER the category k-loop — equivalent
-   !!     to round-off (each boundary visited once in a fixed order with
-   !!     running masses; same argument as the PR-4a `ice_adjust_categories`
-   !!     merge).
+   !! For race-free tracer riding, face-indexed gather kernels read only each
+   !! face's donor value into separate face buffers; cell-indexed updates then
+   !! use those buffers and their own prior cell state. No concurrent iteration
+   !! reads a neighbour's intensive value while another may write it.
    !!
-   !! **Multi-rank / periodic** (`ice_transport_step` with `bc`): the ice
-   !! uses the ocean's decomposition and `nghost` (>= 3 on a decomposed
-   !! run, `ocean_halo_init`).  X4 — the CAS masses and every riding
-   !! tracer are halo-exchanged at the TOP of every advective substep
-   !! (`ocean_halo_exchange_ice_transport`; on one rank with a periodic
-   !! axis the same call wraps it).  One exchange per substep suffices at
-   !! `nghost = 3`: the x-pass flux, ride and mass update run over every
-   !! row, ghost rows included, from corner-valid inputs, so the y-pass
-   !! reads ghost rows that are already post-x-pass.  The physical-edge
-   !! wall faces are zeroed only on a PHYSICAL, non-periodic edge
-   !! (`bc%has_*`) — an MPI or periodic seam is an ordinary face.  The
-   !! zero-velocity early exit and the validity / compress `ok` flags are
-   !! made RANK-UNIFORM (global max / min) before anyone acts on them: a
-   !! rank that skipped the CAS<->IST round trip or returned early while
-   !! another entered X4 would deadlock, and a rank-local abort would
-   !! strand the others in the next exchange.
+   !! Divergences from SIS2: Roundabout's PPM (H3-style edges, CW84,
+   !! `limit_pos`) replaces the legacy `UPWIND_2D` default; massless-category
+   !! `mH` fill and melt ponds are absent; PCM riding is used rather than the
+   !! PPM:H3 tracer scheme; the split is always x-first. The exact no-op gates
+   !! are bit-identity additions. Positivity/orphan-snow errors are detected
+   !! by a device reduction and driver abort (kernels cannot abort); top-category
+   !! compaction also fails loudly when `part(ncat) <= excess`. Tracers are
+   !! merged inside the cascade rather than by SIS2's post-loop
+   !! `advect_tracers_thicker`; each boundary is visited once in fixed order.
+   !!
+   !! On decomposed runs, the ice uses the ocean decomposition and at least
+   !! three ghost cells. CAS masses and riding tracers are exchanged at each
+   !! substep; x-pass updates include ghost rows, making y-pass inputs valid.
+   !! Physical non-periodic wall faces are zeroed only where `bc%has_*`; MPI
+   !! and periodic seams remain ordinary faces. Early-exit and error/validity
+   !! decisions are rank-uniform before acting, preventing divergent exchanges
+   !! or rank-local aborts.
    use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: real64
    use rdb_grid, only: hgrid_t
