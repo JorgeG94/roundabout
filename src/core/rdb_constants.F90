@@ -69,8 +69,8 @@ module rdb_constants
       !!
       !! **Do not hand-roll the predicate.** Tracers are CONCENTRATION, so a filler (`h <=
       !! H_VANISHED`) keeps the last concentration it held. Use `rdb_vl_is_live` and
-      !! `rdb_vl_column_conc` (`src/shared_module_utilities/rdb_vanished_layer.inc`), which lists
-      !! the deliberate substitutes.
+      !! `rdb_vl_column_conc` (`src/shared_module_utilities/rdb_vanished_layer.inc`); the deliberate
+      !! substitutes are tabled in `docs/codebase/CONTRACTS.md`.
    real(wp), parameter :: H_DIV_EPS = 1.0e-20_wp
       !! Pure division-safety epsilon (m), far below any physical thickness: `1/(h+H_DIV_EPS)`
       !! only prevents a 1/0. Use where a divisor is ALREADY guaranteed positive (MOM6

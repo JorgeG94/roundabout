@@ -20,7 +20,7 @@ module rdb_ocean_diag
    !!
    !!   3. **Vanished layers are missing, not zero** (NaN in the buffer,
    !!      excluded from console min/max/mean, zero weight in a remap); see
-   !!      the consumer table in `rdb_vanished_layer.inc`.
+   !!      the consumer table in `docs/codebase/CONTRACTS.md`.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_diag_mask, only: diag_mask_t, diag_mask_destroy

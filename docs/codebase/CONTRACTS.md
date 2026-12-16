@@ -9,7 +9,8 @@ is the bug.
 
 | Contract | Owner (read this) |
 |---|---|
-| Vanished-layer predicate, donor read and the consumer-substitution table | header of `src/shared_module_utilities/rdb_vanished_layer.inc` |
+| Vanished-layer predicate and donor read | header of `src/shared_module_utilities/rdb_vanished_layer.inc` |
+| Vanished-layer consumer-substitution table | "One definition, many consumers" below |
 | Thin-layer constants `H_VANISHED` / `H_DIV_EPS` | `src/core/rdb_constants.F90` |
 | Batched windowed drain (`ppm_h3`): the tracer list (`tb_it`, every tracer with `do_horizontal_advection`) is FROZEN by `continuity_batch_setup` at configure time; a tracer registered after it is never drained | `continuity_batch_setup`, `src/core/ocean/kernels/continuity_ppm/rdb_continuity.F90` |
 | Land state (`h = H_VANISHED`, `c = 0`) | `seed_land_tracer_hold_impl` and `ocean_state_seed_land_cells`, `src/core/ocean/state/ocean_state/rdb_ocean_state_seed.F90` |
@@ -107,7 +108,24 @@ separate momentum flux across the ocean top, it gets its own always-allocated co
 per-step fill, never a fold into `stress_mag`.
 
 **One definition, many consumers.** Never hand-roll a vanished-layer test; use
-`rdb_vl_*` from the `.inc`, and document a deliberate substitution in its consumer table.
+`rdb_vl_*` from `rdb_vanished_layer.inc`. A filler's stored `c` is only safe where it is multiplied by
+the filler's own thickness. A reader that integrates it over live water reads the donor's `c` through
+`rdb_vl_column_conc`: the FV-MOM6 cross-face Boole integral
+(`test_ocean_pgf_insitu :: open_step_filler_faces_*`), the BBL stratification and Redi. The FV-lite /
+FV-Wright `rho_face*dz_centre` correction has the same hazard and does not read the donor yet.
+
+Substituting something other than the donor's `c` is legal when the consumer answers a different
+question. These consumers must NOT go through `rdb_vl_column_conc`; add any new one here:
+
+| Consumer | Substitution on a vanished layer | Why |
+|---|---|---|
+| `rdb_eos` (`eos_*_impl`) | reference T/S, `rho = rho0` | a filler must not perturb the PGF density column |
+| `rdb_ocean_sponge` | nearest massive layer | the relaxation target must be a physical water mass |
+| diagnostic fills, `rho_layer`, MLD | NaN, or never marks | a plot shows a gap; a filler's `rho0` is no pycnocline |
+| `rdb_ocean_pseudo_salt` deviation | NaN | 0 is the perfect score, and a filler must not read as one |
+| diagnostic output-vcoord remap | zero weight | a NaN would be smeared over the target cells |
+| `rdb_ocean_cavity_flux` sampler | `cycle` | a filler carries no water to melt against |
+| `rdb_ocean_kappa_shear` | massless merge | the solve needs a well-conditioned grid |
 
 **Kernels stay diagnostic-agnostic.** No `diag%send` in a kernel. New derived quantities go into the diag
 registry as a fill.

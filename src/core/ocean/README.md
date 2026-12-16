@@ -152,7 +152,8 @@ the rules that have no single owner (indexing, `is_init`, memory gating, one rho
 
 | Topic | Read |
 |---|---|
-| Vanished layers: the live predicate, the donor read, who may substitute what | header of `src/shared_module_utilities/rdb_vanished_layer.inc` |
+| Vanished layers: the live predicate and the donor read | header of `src/shared_module_utilities/rdb_vanished_layer.inc` |
+| Vanished layers: who may substitute what | "One definition, many consumers" in `docs/codebase/CONTRACTS.md` |
 | Tracer source deposits and the refusal rule | header of `src/shared_module_utilities/rdb_tracer_conc.inc` |
 | `p_top`, the three pressures, rules for a builder joining the seam | `p_top` in `src/core/rdb_multilayer_state.F90` |
 | `eta_forcing` seam: tide + SAL + surface pressure | `src/core/ocean/forcing/rdb_ocean_p_surf.F90` |

@@ -4,8 +4,8 @@
 ! Fillers (`h <= H_VANISHED`) keep their last concentration `c`, right for transport. Only a
 ! consumer integrating `c` over depth the filler does not occupy (FV-MOM6 cross-face Boole, BBL
 ! stratification, Redi) reads the donor substitution (`rdb_vl_column_conc`). Other consumers
-! substitute differently (`rdb_eos` reference T/S, sponge nearest massive layer, NaN for
-! diagnostics, `cycle` for cavity flux): never route those through `rdb_vl_column_conc`.
+! substitute differently and must never go through `rdb_vl_column_conc`: their table is in
+! `docs/codebase/CONTRACTS.md` ("One definition, many consumers"); add any new one there.
 ! Everything here is `pure` and device-callable; do NOT add state, logging or anything impure.
 ! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`.
 
