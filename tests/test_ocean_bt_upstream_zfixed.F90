@@ -1,66 +1,28 @@
-!! `[ocean.bt] upstream_h_face` (and `substep_drag` / `wave_drag`)
-!! under the partial-step z-level face closure (`[vcoord]
-!! zfixed_closed_faces`) — the barotropic face depth must be the OPEN
+!! `[ocean.bt] upstream_h_face` (and `substep_drag` / `wave_drag`) under the partial-step z-level
+!! face closure (`[vcoord] zfixed_closed_faces`): the barotropic face depth must be the OPEN
 !! column's.
 !!
-!! ### The defect
+!! Defect: the substep transports `h_face_up·ubt·dy_cu_bt`, where `dy_cu_bt` is narrowed by the
+!! centred open fraction. `compute_h_face_upstream` summed the full upstream column instead, which
+!! overstates the transport by an O(1) factor at a staircase face (not round-off).
 !!
-!! Under closed faces the barotropic substep transports on
-!! `h_face_up·ubt·dy_cu_bt`, where `dy_cu_bt = dy_cu·φ_c` carries the
-!! CENTRED open fraction `φ_c = Σ h_c·open / Σ h_c`, while `ubt` is the
-!! OPEN-column upstream mean and the renormaliser hands `uhbt` to the
-!! open layers only.  `compute_h_face_upstream` used to sum the FULL
-!! upstream column `H_up`, so the fast loop transported `H_up·φ_c` per
-!! unit `ubt` where the layers carry `Σ_k h_up,k·open_k`.  At a staircase
-!! face between a deep column `H_D` and a shallow one `H_S` that ratio is
-!! `2·H_D/(H_D+H_S)` for flow off the deep side and `2·H_S/(H_D+H_S)` off
-!! the shallow side — O(1), not round-off (`python_prototypes/
-!! bt_upstream_zfixed/`).  On the 1-degree Southern Ocean it took the
-!! barotropic velocity to the `maxvel` clamp and to NaN at step 309.
+!! Assertions:
+!!   * `upstream_face_depth_is_open_column`: direct, on a hand-built staircase face with
+!!     `dy_cu_bt` from `closed_faces_update_bt_widths`. The per-width face depth must equal the
+!!     open upstream column for both flow directions, to a derived round-off bound, and the
+!!     full-column product must differ there so the case cannot pass vacuously.
+!!   * `bt_rem_is_open_column`: `compute_bt_rem` and `compute_bt_rem_wave_drag` damp on the
+!!     open-column face depth.
+!!   * `resting_stratified_staircase_upstream`: a stratified staircase basin at rest stays at
+!!     rest.
+!!   * `staircase_seiche_upstream`: unforced seiche with the production porous refresh. Closed
+!!     faces stay exactly zero, KE+PE does not grow, and the period matches
+!!     `stepped_basin_period`.
+!!   * `rotating_staircase_upstream`: the same basin at f = 1e-3; closed faces zero, no energy
+!!     growth.
 !!
-!! ### The assertions
-!!
-!! **`upstream_face_depth_is_open_column`** — the DIRECT statement, on a
-!! hand-built staircase face with `dy_cu_bt` from the production
-!! `closed_faces_update_bt_widths`: the fast-loop face depth per unit
-!! width, `h_face_up·dy_cu_bt/dy_cu`, must equal the open upstream column
-!! `Σ_k h_up,k·open_k` for BOTH flow directions, to a derived round-off
-!! bound.  It also asserts the full-column product DIFFERS here (by the
-!! factor above), so the case cannot pass vacuously.  Fails on the
-!! pre-port code by `4/3` and `2/3`.
-!!
-!! **`bt_rem_is_open_column`** — `compute_bt_rem` (`substep_drag`) and
-!! `compute_bt_rem_wave_drag` (`wave_drag`) damp on the OPEN-column face
-!! depth `Σ_k h_face·open` — the closed form, to round-off — and the
-!! full-column answer is shown to differ on the same face.
-!!
-!! **`resting_stratified_staircase_upstream`** — a stably stratified
-!! staircase basin at rest, `upstream_h_face` on, `pred_corr`: it stays
-!! at rest.  The bed is aligned with the nominal layers so there is no
-!! partial cell and the open-face PGF is exactly zero; the bound is
-!! round-off on the velocity.
-!!
-!! **`staircase_seiche_upstream`** — the unforced, undamped staircase
-!! seiche with `upstream_h_face` on, the production per-outer-step
-!! `ocean_porous_refresh` of the narrowed BT widths, and `pred_corr`:
-!! closed faces carry exactly zero velocity, `KE+PE` does not grow, and
-!! the period is the EXACT stepped-basin one (`stepped_basin_period`).
-!!
-!! **`rotating_staircase_upstream`** — the same basin at `f = 1e-3`:
-!! closed faces exactly zero, no energy growth.
-!!
-!! What discriminates, and what does not.  The two DIRECT statements fail
-!! on the pre-port code (face depth `266.67` against `200`, the `4/3` of
-!! the 400 | 200 m face; `bt_rem` at the full-column value).  The three
-!! integration legs are regression gates for the ported path and do NOT
-!! discriminate at this size: MEASURED (gfortran 15.1) `KE+PE` ratios
-!! 0.848 / 0.923 (seiche / rotating) ported against 0.851 / 0.924 with
-!! the full-column sum restored — an 80 km, 4-layer, unforced basin
-!! damps the inconsistency faster than it amplifies.  The amplification
-!! needs the production envelope; it is measured on the 1-degree Southern
-!! Ocean (`zfixed_audit/bt_upstream_h_face`: day-1 MaxCFL 0.196 and NaN at
-!! step 309 before, day-10 `En 5.709E-04` / MaxCFL `0.02935` after,
-!! against the knob-off `5.493E-04` / `0.02326`).
+!! The two direct checks fail on the pre-port code. The integration legs are regression gates for
+!! the ported path and do not discriminate at this basin size.
 module test_ocean_bt_upstream_zfixed
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
@@ -743,19 +705,11 @@ contains
    end subroutine test_rotating
 
    pure function stepped_basin_period() result(period)
-      !! Exact gravest-mode period of a closed 1-D basin of length `L`,
-      !! depth `H1 = H_DEEP` on the western half and `H2 = H_SHELF` on the
-      !! eastern half.  `η = A·cos(k1·x)` west, `B·cos(k2·(L−x))` east,
-      !! `k = ω/√(gH)`; continuity of `η` and of the transport `H·∂η/∂x`
-      !! at `x = L/2` gives
-      !!
-      !! ```
-      !! F(ω) = √H1·tan(ω·L/(2c1)) + √H2·tan(ω·L/(2c2)) = 0
-      !! ```
-      !!
-      !! whose smallest positive root lies in `(π·c2/L, π·c1/L)` (the
-      !! shelf argument past `π/2`, the deep one below it), where `F` runs
-      !! monotonically from `−∞` to `+∞`.  Bisection to round-off.
+      !! Exact gravest-mode period of a closed 1-D basin of length L: depth H_DEEP on the west half
+      !! and H_SHELF on the east. η = A·cos(k1·x) west and B·cos(k2·(L−x)) east, k = ω/√(gH).
+      !! Continuity of η and of H·∂η/∂x at x = L/2 gives
+      !! F(ω) = √H1·tan(ω·L/(2c1)) + √H2·tan(ω·L/(2c2)) = 0. The smallest positive root lies in
+      !! (π·c2/L, π·c1/L), where F is monotone; bisection to round-off.
       real(wp) :: period
       real(wp) :: c1, c2, el, lo, hi, mid, f_mid
       integer :: it

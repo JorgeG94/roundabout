@@ -143,20 +143,15 @@ contains
    end subroutine test_lake_at_rest
 
    subroutine test_inertial_oscillation_rk2(error)
-      !! Inertial oscillation through the SSP-RK2 driver.  IC:
-      !! uniform u = U0, v = 0, h = H0 (so the continuity step has
-      !! zero divergence on the interior — the probe is far enough
-      !! from the walls that the small wall-edge mass perturbations
-      !! haven't propagated in over the integration horizon).
+      !! Inertial oscillation through the SSP-RK2 driver. IC: uniform u = U0, v = 0, h = H0, so the
+      !! continuity step has zero interior divergence (the probe is far enough from the walls that
+      !! wall-edge mass perturbations do not reach it over the horizon).
       !!
-      !! Analytic solution at t = N*dt:
-      !!   u(t) =  U0 * cos(f*t),  v(t) = -U0 * sin(f*t)
+      !! Analytic: u(t) = U0 cos(f t), v(t) = -U0 sin(f t) at t = N*dt.
       !!
-      !! Phase 3a's forward-Euler kernel gives ~0.8% magnitude
-      !! growth over 157 steps at f*dt = 0.01.  Heun's method
-      !! (SSP-RK2) should drop that to ~2e-7.  We demand magnitude
-      !! error < 1e-5 (5000x tighter than the FE tolerance from
-      !! the Phase 3a test).
+      !! Forward Euler gives ~0.8% magnitude growth over 157 steps at f*dt = 0.01. Heun's method
+      !! (SSP-RK2) should reduce that error far below it; the 1e-5 magnitude bound is far below the
+      !! forward-Euler growth, so it separates the two schemes.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(barotropic_state_t) :: bs
@@ -221,18 +216,15 @@ contains
    end subroutine test_inertial_oscillation_rk2
 
    subroutine test_mass_conservation(error)
-      !! 100-step closed-basin run through the full driver with a
-      !! non-trivial initial h and a smooth velocity field that
-      !! vanishes at the walls.  Total mass = sum(h)*dx*dy must
-      !! drift by less than 1e-10 relative — the round-off floor
-      !! the bare continuity kernel demonstrated in Phase 2c, now
-      !! demanded of the full Coriolis-advection-coupled driver.
+      !! 100-step closed-basin run through the full driver, with a non-trivial initial h and a
+      !! smooth
+      !! velocity that vanishes at the walls. Total mass sum(h)*dx*dy must drift by less than 1e-10
+      !! relative: the round-off floor of the bare continuity kernel, now required of the full
+      !! Coriolis-advection-coupled driver.
       !!
-      !! Sadourny + KE-gradient terms do not change h directly; they
-      !! mutate (u, v) which then enters mass_flux_x = u*h_face at
-      !! the next stage.  The flux divergence telescopes to wall
-      !! fluxes (0) regardless of the velocity field, so total mass
-      !! still conserves at round-off.
+      !! Sadourny and KE-gradient terms do not change h directly; they change (u, v), which enters
+      !! mass_flux_x = u*h_face at the next stage. The flux divergence telescopes to zero at the
+      !! walls whatever the velocity, so mass conserves to round-off.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(barotropic_state_t) :: bs

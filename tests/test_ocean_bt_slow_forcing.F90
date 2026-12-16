@@ -1,72 +1,27 @@
-!! THE `F_slow` MEMBERSHIP CONTRACT — a layer velocity tendency applied
-!! inside the split solver's corrected set reaches the DEPTH MEAN exactly
-!! once, whether or not its depth mean was summed into `F_slow`.
+!! The `F_slow` membership contract: a layer velocity tendency applied inside the split solver's
+!! corrected set reaches the depth mean exactly once, whether or not its depth mean was summed
+!! into `F_slow`.
 !!
-!! ## Why this test exists
+!! `sum_slow_tendencies_into_F_slow` builds the frozen barotropic forcing from a hard-coded
+!! five-term list (PGF, Coriolis-advection, horizontal viscosity, bottom drag, surface stress).
+!! The side-wall channel drag (`ocean_channel_drag_apply_tendencies`) is applied outside that
+!! list, which invites the reading that its depth-mean effect is lost or arrives a stage late.
+!! It does not: `apply_bt_correction` adds an increment Δu = u_bt^end − u_bt^n − dt·F_bt to every
+!! layer rather than replacing the depth mean. With T_k the tendencies in `F_slow` and D_k one
+!! applied but omitted, the thickness-weighted depth mean is ⟨u^{n+1}⟩ = u_bt^end + dt·⟨D⟩, so
+!! ⟨D⟩ is applied exactly once. Membership matters only at second order (the substep's η, ζ, KE
+!! and transports); omitting a term is a first-order-in-dt operator split, not a missing term.
 !!
-!! `sum_slow_tendencies_into_F_slow` builds the frozen barotropic forcing
-!! from a HARD-CODED five-term list (PGF, Coriolis-advection, horizontal
-!! viscosity, bottom drag, surface stress).  The side-wall CHANNEL drag
-!! (`ocean_channel_drag_apply_tendencies`) is applied to the layers one
-!! line after the bottom drag and is NOT in that list, which invites the
-!! reading that its depth-mean effect is "lost" or enters the barotropic
-!! mode one stage late.
+!! Two arms, in a doubly periodic flat-bottom uniform-density box with a uniform barotropic
+!! current and one drag on, so that drag owns the whole answer:
+!!   * `channel_drag_depth_mean_decay`: side-wall drag, not in `F_slow`; closed-form reference.
+!!   * `bottom_drag_depth_mean_decay`: bed-only linear drag, in `F_slow`; only k = 1 moves.
+!! Both are checked against the outer scheme's exact recursion under both split schemes. A dropped
+!! ⟨D⟩ would leave arm 1 undecayed; a double count would decay it at twice the rate.
 !!
-!! It is neither, and the reason is structural: `apply_bt_correction`
-!! adds an INCREMENT
-!!
-!!     Δu = u_bt^end − u_bt^n − dt·F_bt
-!!
-!! to every layer — it does not REPLACE the layer depth mean with
-!! `u_bt^end`.  Write `T_k` for the tendencies that are in `F_slow` and
-!! `D_k` for one that is applied but omitted.  The stage does
-!!
-!!     u_k^{n+1} = u_k^n + dt·(T_k + D_k) + (u_bt^end − u_bt^n − dt·F_bt)
-!!
-!! with `F_bt = ⟨T⟩_h` and `⟨u^n⟩_h = u_bt^n` (`derive_bt_from_layers`).
-!! Taking the thickness-weighted depth mean:
-!!
-!!     ⟨u^{n+1}⟩ = u_bt^n + dt·⟨T⟩ + dt·⟨D⟩ + u_bt^end − u_bt^n − dt·F_bt
-!!               = u_bt^end + dt·⟨D⟩.
-!!
-!! So `⟨D⟩` is applied EXACTLY ONCE, on top of the barotropic solution —
-!! not lost, not double counted.  The mirror algebra for an in-`F_slow`
-!! term is just as tight: the fast loop integrates `⟨T⟩` over the
-!! substeps and the `−dt·F_bt` guard takes it straight back out, so a
-!! term's `F_slow` membership is depth-mean NEUTRAL to leading order.
-!! What membership actually buys is second order: the substep's live
-!! η / ζ / KE / `bt_rem` trajectory, and the time-mean transports
-!! `bt_uhbt` handed to continuity, see the forcing.  Omitting a term is a
-!! first-order-in-dt operator SPLIT, not a missing term.
-!!
-!! ## The two arms
-!!
-!! A doubly-periodic, flat-bottom, uniform-density, non-rotating box
-!! carrying a uniform barotropic current, with every closure off but one
-!! drag.  Uniformity makes `∇·(hu) ≡ 0`, `η ≡ 0`, `ζ ≡ 0`, `∇KE ≡ 0`, so
-!! the PGF, the Coriolis-advection and the whole barotropic response are
-!! identically zero and the ONE active drag owns the entire answer.
-!!
-!! * `channel_drag_depth_mean_decay` — channel drag, which is NOT in
-!!   `F_slow`.  `wet_q ≡ 0` makes the blocked perimeter fraction 1 at
-!!   every face, so `λ = cdrag_side·|u|/dyCu` is uniform and the implicit
-!!   apply `u ← u/(1 + dt·λ)` has a closed form through the outer scheme.
-!! * `bottom_drag_depth_mean_decay` — bed-only linear bottom drag, which
-!!   IS in `F_slow`, on the identical box.  Its depth mean is `−r·u/nz`
-!!   and only `k=1` moves.
-!!
-!! Both arms are checked against the outer scheme's exact scalar
-!! recursion under BOTH split schemes.  If an omitted tendency's depth
-!! mean were dropped, arm 1 would not decay at all (every layer is
-!! dragged identically, so the whole signal is barotropic); if it were
-!! double counted it would decay at twice the rate.  The measured value
-!! is neither — it is the analytic one to round-off.
-!!
-!! **Contract for a new tendency**: read the `sum_slow_tendencies_into_F_slow`
-!! docstring before adding one.  Summing it into `F_slow` is the default
-!! (it keeps the fast loop's η and transports consistent with the
-!! forcing); omitting it is legal and costs one operator-split lag, but
-!! never a lost or duplicated term.
+!! New tendency: read `sum_slow_tendencies_into_F_slow` first. Summing into `F_slow` is the
+!! default (it keeps the fast loop's η and transports consistent with the forcing). Omitting it is
+!! legal but costs one operator-split lag, and must never lose or duplicate the term.
 module test_ocean_bt_slow_forcing
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -278,19 +233,13 @@ contains
    end subroutine run_box
 
    pure function channel_drag_reference(split_scheme) result(u_end)
-      !! Closed form for arm 1, carried through the outer scheme.
-      !! Per stage the side drag is the frozen-rate backward-Euler
-      !! `u ← u/(1 + dt_vel·λ)` with `λ = cdrag_side·|u_stage_entry|/dy`
-      !! and `f_blocked = 1`.  Every other operator contributes zero, and
-      !! `apply_bt_correction`'s Δ is `u_bt^end − u_bt^n − dt·F_bt = 0`
-      !! because the substep's only forcing IS `F_bt` and η never moves.
-      !!
-      !!   `ssp_rk2`   — two identical stages at `dt`, then the SSP
-      !!                 average `u^{n+1} = ½(u^n + u^{(2)})`.
-      !!   `pred_corr` — the predictor's provisional velocity is
-      !!                 discarded by `restore_state`, and the corrector
-      !!                 re-derives λ from the restored `u^n`, so the
-      !!                 whole step is ONE `dt` application.
+      !! Closed form for arm 1, carried through the outer scheme. Per stage the side drag is the
+      !! frozen-rate backward-Euler update u <- u/(1 + dt_vel·λ), λ = cdrag_side·|u_stage_entry|/dy,
+      !! with f_blocked = 1. The barotropic correction is zero (u_bt^end − u_bt^n − dt·F_bt = 0),
+      !! because the substep's only forcing is F_bt and η never moves.
+      !!   `ssp_rk2`: two identical stages at dt, then u^{n+1} = ½(u^n + u^(2)).
+      !!   `pred_corr`: the predictor's velocity is discarded by `restore_state`, so the whole
+      !!     step is one dt application.
       integer, intent(in) :: split_scheme
       real(wp) :: u_end
       real(wp) :: u, u1, u2, c_side

@@ -1,32 +1,18 @@
-!! Tests for the ocean bulk-flux consumer (`rdb_ocean_bulk_forcing`,
-!! OM3 forcing wave-3, C2c-3a) -- PLAN_C2c.md §5 tests 4-5 (ocean half).
+!! Tests for the ocean bulk-flux consumer (`rdb_ocean_bulk_forcing`, OM3 forcing wave-3, C2c-3a).
 !!
-!! Every synthetic `atm_state_t` here is built BY HAND (the nine field
-!! arrays allocated and filled directly, `enable = .true.` set
-!! directly) -- no NetCDF reader, no filelist, matching the brief's
-!! "synthetic in-memory atm state is fine, no files needed". Likewise
-!! `bulk_forcing_t` is hand-built rather than run through
-!! `bulk_forcing_configure` (which needs a full parsed `config_t`):
-!! every field it reads at apply time (`cfg_atm`, `cfg_bulk`,
-!! `taux_c`/`tauy_c`/`open_water` scratch) is set directly.
+!! Every synthetic `atm_state_t` is built by hand (nine field arrays, `enable = .true.`), with no
+!! NetCDF reader or filelist. `bulk_forcing_t` is hand-built as well, with every field read at
+!! apply time set directly, so `bulk_forcing_configure` (which needs a full parsed `config_t`) is
+!! not used.
 !!
 !! Tests:
-!!   bulk_forcing_matches_column_and_rotates -- §5 test 4: uniform atm
-!!     + uniform SST + zero current, ice disabled (open_water == 1) ==>
-!!     every physical cell's q_sens/q_lat/evap/taux_c/tauy_c equals a
-!!     DIRECT `bulk_flux_column` call BITWISE; the interior stress FACE
-!!     equals the (uniform) cell value; q_sw == (1-albedo)*rsds; q_lw
-!!     matches `bulk_flux_longwave_up` exactly. A second sub-case sets
-!!     `angle_dx = 30 deg` uniformly and checks the output stress is
-!!     the EXACT 30-degree rotation (to 1e-13) of the angle=0 case's
-!!     stress -- a property of this bulk formula (stress is parallel
-!!     to the rotated relative-wind vector, whose magnitude rotation
-!!     does not change), not merely a code-structure echo.
-!!   bulk_forcing_open_water_halves -- §5 test 5 (ocean half): 50% ice
-!!     cover (`part_size(:,:,0) = 0.5`) halves every ocean component
-!!     (q_sens, q_lat, evap, taux_c, tauy_c, q_sw, q_lw, lprec, fprec)
-!!     relative to the ice-disabled run, to round-off; `p_surf_atm` is
-!!     NOT scaled (it is a pressure-loading term, not a flux).
+!!   bulk_forcing_matches_column_and_rotates: uniform atm, SST and zero current, ice disabled
+!!     (open_water == 1). Each cell's q_sens, q_lat, evap, taux_c and tauy_c equal a direct
+!!     `bulk_flux_column` call bitwise; the interior stress face equals the cell value;
+!!     q_sw = (1-albedo)*rsds; q_lw matches `bulk_flux_longwave_up`. With angle_dx = 30 deg, the
+!!     stress is the exact 30-degree rotation of the angle = 0 stress, to 1e-13.
+!!   bulk_forcing_open_water_halves: 50% ice cover (part_size = 0.5) halves every ocean flux to
+!!     round-off; p_surf_atm is not scaled, since it is a pressure term, not a flux.
 module test_ocean_bulk_forcing
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, DEG2RAD
@@ -413,19 +399,12 @@ contains
    end subroutine test_cons_abs_sst
 
    subroutine test_rotation_exact(error)
-      !! angle_dx = 30 deg uniformly: the output stress is the EXACT
-      !! 30-degree rotation (to round-off, `TOL_ROT = 1e-13`) of the
-      !! angle=0 stress -- a property of this bulk formula (stress is
-      !! parallel to the rotated relative wind, whose SPEED -- hence
-      !! cd/ch/ce -- is rotation-invariant), not merely a code-structure
-      !! echo. Every comparison here uses `TOL_ROT`, not an exact
-      !! `thr=0`: `cos(30deg)*uas(i,j) + sin(30deg)*vas(i,j)` and this
-      !! test's own identically-written scalar recombination are two
-      !! SEPARATE compilation units, and `-O3 -march=native` is free to
-      !! contract either into a differently-rounded FMA sequence -- a
-      !! round-off artifact, not a correctness bug (the angle=0 test
-      !! above, which involves no trig recombination at all, holds to
-      !! the exact bit).
+      !! angle_dx = 30 deg uniformly: the output stress is the exact 30-degree rotation of the
+      !! angle = 0 stress, to round-off (`TOL_ROT = 1e-13`). The stress is parallel to the rotated
+      !! relative wind, whose speed (hence cd/ch/ce) is rotation-invariant, so this checks the
+      !! formula, not just the code structure. The tolerance is not exact because the rotation and
+      !! this test's own recombination are compiled separately and may be contracted into
+      !! different FMA sequences. The angle = 0 test has no trig and holds to the bit.
       type(error_type), allocatable, intent(out) :: error
 
       type(hgrid_t) :: grid

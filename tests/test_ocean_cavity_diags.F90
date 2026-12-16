@@ -1,35 +1,25 @@
 !! The ice-shelf-cavity DIAGNOSTIC catalog: thirteen entries, each
 !! checked against an independent host computation from the slot fields.
 module test_ocean_cavity_diags
-   !! What this suite is for.  A diagnostic is the only part of a model
-   !! most readers ever see, so the failure mode that matters is not "it
-   !! crashed" but "it printed a plausible number".  Three classes of
-   !! that are pinned here:
+   !! The ice-shelf-cavity diagnostic catalog: thirteen entries, each checked against an independent
+   !! host computation from the slot fields. The failure that matters is a plausible wrong number,
+   !! not a crash:
    !!
-   !!   * **A wrong VALUE.**  Every fill is compared against the same
-   !!     quantity computed independently on the host from the slot
-   !!     arrays — not against itself, and not against a golden number.
-   !!   * **A wrong UNIT.**  `melt_m_per_yr` is the ISOMIP+ reporting
-   !!     convention (`/ rho_fw = 1000`, x seconds per year), and the
-   !!     conversion is hand-checked against a number worked out in the
-   !!     docstring rather than against the code's own product.
-   !!   * **A number where there is no cavity.**  Outside the cover
-   !!     every entry must be the IEEE NaN sentinel, never zero.  Zero
-   !!     melt is a LEGAL answer, so a plane of zeros over open ocean is
-   !!     how a 30 m/yr shelf gets averaged down to 2 and published.
+   !!   * **A wrong VALUE.** Each fill is compared with the same quantity computed on the host from
+   !!     the slot arrays, never against itself or a golden number.
+   !!   * **A wrong UNIT.** `melt_m_per_yr` uses the ISOMIP+ convention (`/ rho_fw = 1000`, times
+   !!     seconds per year), hand-checked in `test_melt`.
+   !!   * **A number where there is no cavity.** Outside the cover every entry is the IEEE NaN
+   !!     sentinel, never zero: zero melt is a legal answer, so zeros over open ocean would average
+   !!     a 30 m/yr shelf down.
    !!
-   !! Plus the fail-loud gate: a cavity diagnostic requested on a run
-   !! with no cavity is a configure error, asserted through the
-   !! `derived_catalog_requires` lookup rather than by provoking
-   !! `error stop` — the repo's standing pattern for testing a
-   !! fail-loud rule without killing the runner.
+   !! Also the fail-loud gate: a cavity diagnostic requested on a run with no cavity is a configure
+   !! error, asserted through `derived_catalog_requires` rather than by provoking `error stop`.
    !!
-   !! `mem:separate` discipline: the state goes to the device through
-   !! `ocean_state_enter_data`, the cavity arrays are pushed with an
-   !! explicit `!$acc update device` (they are host-filled AFTER the
-   !! map), and every read-back is an `!$acc update self` of COMPONENT
-   !! arrays, never of an aggregate derived type.  All inert on the host
-   !! build, which is exactly why it is written unconditionally.
+   !! `mem:separate`: state goes to the device via `ocean_state_enter_data`, the cavity arrays are
+   !! pushed with `!$acc update device` (they are host-filled after the map), and read-backs use
+   !! `!$acc update self` on component arrays, never on an aggregate type. All inert on the host
+   !! build.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -254,17 +244,12 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_melt(error)
-      !! `melt` is the slot field verbatim, and `melt_m_per_yr` is it in
-      !! the ISOMIP+ reporting unit.
-      !!
-      !! THE CONVERSION, HAND-CHECKED.  `m_per_yr = (kg m-2 s-1) /
-      !! rho_fw * seconds_per_year` with `rho_fw = 1000 kg/m^3` and a
-      !! 365-day year (Asay-Davis et al. 2016 §3.3), so the factor is
-      !! `31 536 000 / 1000 = 31 536` exactly and a melt flux of
-      !! `1e-3 kg/m^2/s` is `31.536 m/yr`.  Both numbers are written out
-      !! here rather than recomputed from the module's own constants —
-      !! otherwise the test would agree with any pair of constants the
-      !! module happened to hold.
+      !! `melt` is the slot field verbatim, and `melt_m_per_yr` is it in ISOMIP+ reporting units.
+      !! Conversion, hand-checked: m_per_yr = (kg m-2 s-1) / rho_fw * seconds_per_year, with
+      !! rho_fw = 1000 kg/m^3 and a 365-day year (Asay-Davis et al. 2016, Sect. 3.3). The factor is
+      !! 31 536 000 / 1000 = 31 536 exactly, so 1e-3 kg/m^2/s is 31.536 m/yr. The numbers are
+      !! written out here, not taken from the module's own constants, so the test cannot agree with
+      !! any pair the module holds.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state

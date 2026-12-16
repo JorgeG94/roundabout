@@ -1,35 +1,24 @@
-!! Unit tests for the ocean advective-CFL velocity truncation (E7),
-!! `apply_velocity_truncation` in `rdb_ocean_dyn`.
+!! Unit tests for the ocean advective-CFL velocity truncation (E7), `apply_velocity_truncation` in
+!! `rdb_ocean_dyn`.
 !!
-!! The kernel runs two stages at the end of each outer dyn step:
-!!   1. CFL clip (gated `cfl_trunc > 0`): any face whose local
-!!      advective CFL `|u|·dt·idx` exceeds `cfl_trunc` is reset to
-!!      `sign(0.9·cfl_trunc/(dt·idx), u_old)` and counted.
-!!   2. maxvel cap (gated `maxvel > 0`): the absolute physical
-!!      backstop, applied second.
+!! Two stages run at the end of each outer dyn step:
+!!   1. CFL clip (gated `cfl_trunc > 0`): a face with |u|·dt·idx above `cfl_trunc` is reset to
+!!      sign(0.9·cfl_trunc/(dt·idx), u_old) and counted.
+!!   2. maxvel cap (gated `maxvel > 0`): the absolute physical backstop, applied second.
 !!
-!! Cases (analytical, high-leverage):
-!!   * T1 clip correctness — a super-CFL +u face and a super-CFL −u
-!!     face clip to ±0.9·cfl_trunc·dx/dt (sign preserved); a sub-CFL
-!!     face is byte-identical.  Same for a v-face with idyCv.
-!!   * T2 count — seed exactly N faces (mix u + v) above threshold,
-!!     assert ntrunc_step == N.
-!!   * T4 maxvel interaction — both knobs set.  (a) CFL clip lands a
-!!     face above maxvel ⇒ final = maxvel (maxvel runs second, wins).
-!!     (b) maxvel large, cfl_trunc binds ⇒ final = 0.9·cfl_trunc·dx/dt.
-!!   * T5 NaN-catch (step −1; pdc 8c2fd674/366dd5f4, adapted 25d6f911)
-!!     — NaN/±Inf faces are zeroed + counted in `n_nanzero` BEFORE the
-!!     clip and the maxvel cap, with maxvel ON: proves a non-finite
-!!     velocity can never launder to ±maxvel.
-!!   * T6 cell-metric clip (pdc 6991988f, adapted 74966912) — the
-!!     θ-edge escape: a face benign on idxCu but super-threshold on the
-!!     adjacent idxT passes the face-metric clip (mode a, escape
-!!     documented) and is clipped on max(idxT−,idxT+) under
-!!     clip_cell_metric=.true. (mode b, the panic basis).
+!! Cases (analytical):
+!!   * T1 clip: super-CFL +u and -u faces clip to +/-0.9·cfl_trunc·dx/dt, sign kept; a sub-CFL
+!!     face is byte-identical. Same for a v-face with idyCv.
+!!   * T2 count: N faces (mixed u and v) above threshold give ntrunc_step == N.
+!!   * T4 maxvel interaction: a CFL clip that lands above maxvel gives final = maxvel (maxvel runs
+!!     second); with maxvel large, cfl_trunc binds.
+!!   * T5 NaN catch: NaN and +/-Inf faces are zeroed and counted in `n_nanzero` before the clip and
+!!     the cap, with maxvel on, so a non-finite velocity can never become +/-maxvel.
+!!   * T6 cell-metric clip: a face benign on idxCu but over threshold on the adjacent idxT escapes
+!!     the face-metric clip and is clipped on max(idxT-, idxT+) under `clip_cell_metric = .true.`.
 !!
-!! The double_gyre byte-gate (T3, bit-identity at the default
-!! cfl_trunc = 0) is a run-time regression, not a unit test — it is
-!! exercised by the build/validate harness, not here.
+!! The double_gyre byte gate (T3, bit-identity at the default cfl_trunc = 0) is a run-time
+!! regression, run by the build and validate harness, not here.
 module test_ocean_cfl_trunc
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, &
                                                                                ieee_positive_inf
@@ -332,18 +321,13 @@ contains
    ! T6: cell-metric clip — the theta-edge escape is closed
    ! -----------------------------------------------------------------
    subroutine test_cell_metric_clip(error)
-      !! The console panic / compute_max_cfl measure CFL on the CELL
-      !! metric idxT; the clip historically bounded on the FACE metric
-      !! idxCu.  Where the two diverge (grounding theta-edge, anomalous
-      !! cell) a face can satisfy `|u|·dt·idxCu ≤ cfl_trunc` while the
-      !! panic sees `|u|·dt·idxT > cfl_trunc` — truncations climb but
-      !! the panic still fires (measured: MaxCFL 0.689 past a 0.5
-      !! ceiling at 1024²/dt=800).  Uniform Cartesian metrics with one
-      !! idxT (and one idyT) spiked ×4 by hand reproduce the divergence:
-      !! (a) face-metric mode leaves the face untouched (the escape),
-      !! (b) clip_cell_metric=.true. clips on max(idxT−,idxT+) — and a
-      !! uniform-metric face already clipped in (a) stays sub-threshold
-      !! in (b) (the 0.9 relax + metric equality ⇒ bit-identity there).
+      !! The CFL diagnostic (`compute_max_cfl`, console panic) measures CFL on the CELL metric
+      !! idxT, but the clip bounded on the FACE metric idxCu. Where they diverge (grounding
+      !! theta-edge, anomalous cell) a face can pass the clip while the panic still sees
+      !! |u|*dt*idxT > cfl_trunc. Uniform Cartesian metrics with one idxT and idyT spiked x4 by hand
+      !! reproduce this: (a) the face-metric mode leaves the face untouched (the escape); (b)
+      !! clip_cell_metric = .true. clips on max(idxT-, idxT+), and a face clipped in (a) stays
+      !! sub-threshold there, so uniform metrics give bit-identical results.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
