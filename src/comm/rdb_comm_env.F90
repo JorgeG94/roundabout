@@ -70,6 +70,9 @@ module rdb_comm_env
    logical, save :: env_initialised = .false.
       !! True between comm_env_init and comm_env_finalize; makes init idempotent and finalize a
       !! no-op when MPI was never initialised.
+   logical, save :: roles_initialised = .false.
+      !! True between comm_env_setup_roles and comm_env_finalize; makes setup_roles idempotent
+      !! (the bundled fpm test binary reaches it once per test module).
    integer, save :: cached_rank = -1
    integer, save :: cached_size = -1
    integer, save :: cached_compute_rank = -1
@@ -113,12 +116,16 @@ contains
    subroutine comm_env_setup_roles(use_io_server)
       !! Phase 2: Assign roles (I/O server vs compute), bind GPU
       !! Call this after reading config, before decomp/solver init.
+      !! Idempotent: a second call before comm_env_finalize is a no-op and keeps the roles
+      !! the first call assigned.
       logical, intent(in) :: use_io_server
          !! Dedicate one rank per node as I/O server
 
       type(comm_t) :: node_comm
       integer :: node_rank, node_size, gpu_rank, i, n_dev
       integer, allocatable :: world_ranks(:)
+
+      if (roles_initialised) return
 
       ! Compute node-local rank for GPU binding and I/O server assignment
       node_comm = comm_global%split()
@@ -203,6 +210,7 @@ contains
 #endif
          call print_gpu_binding(gpu_rank)
       end if
+      roles_initialised = .true.
 
    end subroutine comm_env_setup_roles
 
@@ -249,6 +257,7 @@ contains
       call comm_global%finalize()
       call pic_mpi_finalize()
       env_initialised = .false.
+      roles_initialised = .false.
    end subroutine comm_env_finalize
 
    function comm_env_rank() result(rank)
