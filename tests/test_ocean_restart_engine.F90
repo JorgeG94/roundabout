@@ -1,62 +1,26 @@
-!! Bit-exact warm restart through the PRODUCTION engine path.
+!! Bit-exact warm restart through the production engine path. `test_ocean_restart` builds its states
+!! by hand and never runs `engine_setup`, so it cannot see what the configure chain does to a state
+!! after the restart read. Three defects lived there, each making a 1/4-degree Southern Ocean resume
+!! diverge from the run that wrote the checkpoint:
+!! 1. the `pred_corr` carried viscous tendency (`hvisc%du_visc`/`dv_visc`) was not checkpointed, and
+!!    the scratch attach zero-filled it;
+!! 2. `configure_ocean_land_mask` reseeded land columns to uniform `H_VANISHED` instead of the
+!!    carried layout;
+!! 3. the init-time periodic wrap and the halo exchanges re-derived checkpointed ghosts, but the
+!!    duplicated seam faces of `u` are not a pure function of the owned interior at a step boundary.
 !!
-!! `test_ocean_restart` builds its two states by hand and never runs
-!! `engine_setup`, so it cannot see what the configure chain does to a
-!! state AFTER the restart read.  Three defects lived exactly there, and
-!! all three made a 1/4-degree Southern Ocean resume diverge from the run
-!! that wrote the checkpoint (2026-10-01):
-!!   1. the `pred_corr` predictor's carried viscous tendency
-!!      (`hvisc%du_visc`/`dv_visc`) was not checkpointed, and the scratch
-!!      attach zero-filled it even once it was;
-!!   2. `configure_ocean_land_mask` re-seeded every land column to uniform
-!!      `H_VANISHED`, while the running model (the ALE remap regrids land
-!!      columns like any other) had carried a different layout;
-!!   3. the init-time periodic wrap, the host halo exchange and the
-!!      device warm-up exchange re-derived the checkpointed ghosts, and at
-!!      a step boundary the duplicated seam faces of `u` are not a pure
-!!      function of the owned interior.
+!! Gate: engine A steps N_WRITE, writes a checkpoint, then steps N_AFTER more. Engine B resumes from
+!! it and steps N_AFTER. Every restart-registry field (full local arrays, ghosts included, and the
+!! registered scalars) and the carried surface forcing (`tau_x/tau_y`, `stress_mag`,
+!! `Q_heat/Q_salt`) must be bitwise identical. Each step is `engine_step`, `engine_step_ice`,
+!! `engine_step_finalize`.
 !!
-!! Gate: engine A steps N_WRITE steps, writes a checkpoint, steps
-!! N_AFTER more.  Engine B resumes from the checkpoint and steps N_AFTER.
-!! EVERY restart-registry field -- FULL local arrays, ghosts included,
-!! and the registered scalars -- must be bitwise identical, and so must
-!! the carried surface forcing the next step would read (`tau_x/tau_y`,
-!! `stress_mag`, `Q_heat/Q_salt`).  Each step is the driver's sequence:
-!! `engine_step` -> `engine_step_ice` -> `engine_step_finalize`.
-!!
-!! Variants:
-!!   * island_periodic_zfixed -- land (an island) under `z_fixed` (so the
-!!     remap reshapes the land columns), a periodic axis (seam ghosts), and
-!!     lateral viscosity under the default `pred_corr` (the carried
-!!     tendency);
-!!   * sea_ice_periodic{,_ssp_rk2} -- sea ice with thermo + ITD, EVP
-!!     dynamics (CFL clip, `project_ci`), the ice->ocean stress blend, the
-!!     category transport, snowfall and penetrating shortwave, in a cooled
-!!     re-entrant channel.  `dt_therm_ratio = 2` with N_WRITE odd puts the
-!!     checkpoint in the MIDDLE of a thermo window: the ice fluxes the
-!!     ocean integrates on the resumed step come from the window that
-!!     closed before the checkpoint, so the restart must carry them.  The
-!!     periodic edge puts ice across the wrap seam, whose ghosts the
-!!     checkpoint holds and setup must not re-derive (the cold-start ice
-!!     exchange is skipped on a warm restart);
-!!   * sea_ice_components -- the same under `[ocean.forcing]
-!!     enable_components`, where `Q_heat`/`Q_salt` are ASSEMBLED at the
-!!     end of each thermo window and carried, unchanged, through the steps
-!!     until the next one;
-!!   * gm_meke_varmix_therm2 -- Gent-McWilliams + MEKE + VarMix over a
-!!     stratified seamount under `dt_therm_ratio = 2`, N_WRITE odd.  The GM
-!!     operator runs AFTER the dynamics of every outer step and leaves
-!!     `gm_src`, which MEKE reads at the top of the next thermo step; on
-!!     the step between two thermo refreshes it also reads the slopes and
-!!     the VarMix(+MEKE) KhTh the last refresh left.  All of it is carried
-!!     across the checkpoint, so all of it must be restart-registered.
-!!   * seamount_periodic_zstar_visc_rem_kshear_vertex -- compat row c069:
-!!     the vertex kappa-shear closure's corner carrier `kshear%kd_corner`
-!!     is only (re)allocated by `configure_ocean_kappa_shear`, which runs
-!!     AFTER the restart read in `engine_setup` -- so unlike every other
-!!     carried field above, it cannot be put in the registry the READ
-!!     sees unless something allocates it EARLIER.  A warm resume's first
-!!     stage read it at the cold `0` instead of the checkpointed value.
+!! Variants (see the `select case`): land under `z_fixed` with a periodic seam and lateral
+!! viscosity; sea ice with thermo, ITD, EVP and penetrating shortwave. With `dt_therm_ratio = 2` and
+!! odd N_WRITE the checkpoint lands mid thermo window, so the restart must carry that window's ice
+!! fluxes. Also GM + MEKE + VarMix, where MEKE reads `gm_src` and the last refresh's slopes and
+!! KhTh; and the vertex kappa-shear closure, whose `kd_corner` must be allocated before the restart
+!! read.
 module test_ocean_restart_engine
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -304,41 +268,14 @@ contains
                "[output]"//NL// &
                "output_to_file = false"//NL
       case ("seamount_periodic_zstar_visc_rem_kshear_vertex")
-         ! c069 restart fix regression.  A wind-driven channel over a
-         ! seamount (real depth variation -> real vertical shear, needed
-         ! so the vertex kappa-shear corner solve produces a non-trivial
-         ! `kd_corner` -- a flat-bottom / weakly-sheared column leaves it
-         ! at exactly 0 whether warm-started or not, which would make this
-         ! case pass for the wrong reason) on `zstar` (MOM6 z*), with the
-         ! kappa-shear VERTEX closure live (`[ocean.kappa_shear]
-         ! enable = .true., at_vertex = .true.`) and the visc_rem chain
-         ! (`[ocean.bt] visc_rem_chain = true`).
-         ! `wind_stress_x =
-         ! 2.0` is deliberately strong -- it is what pushes the corner
-         ! solve's converged `kd_corner` well above `kappa_trunc`
-         ! (~1e-9) by step 12, so the bug (below) is not masked by both
-         ! sides happening to floor to the same 0.
-         !
-         ! `visc_rem_precompute` -- called at the START of every stage,
-         ! BEFORE that stage's own `vmix_apply_in_stage` refreshes the
-         ! kappa-shear corner carrier `kshear%kd_corner` -- reads
-         ! `kd_corner` as the vertex form's corner Kv source on EVERY
-         ! stage, including the FIRST stage of a warm-restarted run.
-         ! `kd_corner` is only ever (re)allocated by
-         ! `configure_ocean_kappa_shear`'s `init_vertex` call, which runs
-         ! well AFTER the restart read in `engine_setup` -- so without
-         ! the early, knob-gated `init_vertex` call added ahead of the
-         ! restart read (`rdb_ocean_engine.F90`), a warm resume's first
-         ! stage read `kd_corner` at the cold `0` `init_vertex` seeds it
-         ! with instead of the checkpointed value, perturbing
-         ! `bt_visc_rem_u/v` at the `kappa_trunc` scale and, from there,
-         ! every carried field (compat row c069). This is the MINIMAL
-         ! reproduction found by bisecting c069's 16-axis cell: only
-         ! `vcoord = zstar` + `kappa_shear(at_vertex)` + the visc_rem
-         ! chain are load-bearing; geometry/tripolar, GM/MEKE, KPP,
-         ! Bryan-Lewis and pseudo-salt are NOT (the real c069 cell fails
-         ! identically with or without them, and passes identically with
-         ! or without them once this fix is in).
+         ! c069 regression. A wind-driven channel over a seamount gives the vertex kappa-shear
+         ! corner solve real shear, so `kd_corner` is non-trivial (a flat column leaves it at 0 warm
+         ! or cold, which would pass for the wrong reason). `wind_stress_x = 2.0` pushes `kd_corner`
+         ! above `kappa_trunc` by step 12.
+         ! `visc_rem_precompute` reads `kd_corner` as the vertex Kv source on every stage, including
+         ! a warm restart's first. `configure_ocean_kappa_shear` allocates it after the restart
+         ! read, so the early knob-gated `init_vertex` call in `rdb_ocean_engine` must come first,
+         ! or the first stage reads 0.
          nml = "[sim]"//NL// &
                'sim_type = "ocean"'//NL// &
                "[time]"//NL// &
@@ -969,17 +906,14 @@ contains
    end function swap
 
    function cavity_nml(label) result(nml)
-      !! Ice-shelf cavity with basal melt (and optionally top drag) over a
-      !! seamount, closed basin, `enable_components`: the engine-driven
-      !! cavity inputs of the cavity engine tests.  The label selects the
-      !! variant by substring: `zfixed` = z_fixed (no KPP, 8 fixed-z layers,
-      !! top drag on) else sigma with the default KPP and 4 layers;
-      !! `tdrag` = top drag on a sigma cavity; `ustar` = sigma, 16 thin
-      !! layers and a large tidal friction velocity (`u_tide = 0.2`), so the
-      !! under-ice KPP boundary layer is active; `therm2` = `dt_therm_ratio
-      !! = 2`; `ssp` = `ssp_rk2` (else `pred_corr`); `mass` =
-      !! `freshwater = 'mass'`; `_uo` = `volume_compensation =
-      !! 'uniform_open_ocean'`.
+      !! Ice-shelf cavity with basal melt (optionally top drag) over a seamount, in a closed basin,
+      !! with `enable_components`: the engine-driven cavity inputs of the cavity engine tests. The
+      !! label selects the variant by substring: `zfixed` is z_fixed (no KPP, 8 fixed-z layers, top
+      !! drag on); otherwise sigma with the default KPP and 4 layers. `tdrag` is top drag on a sigma
+      !! cavity. `ustar` is sigma with 16 thin layers and a large tidal friction velocity
+      !! (`u_tide = 0.2`), so the under-ice KPP boundary layer is active. `therm2` is
+      !! `dt_therm_ratio = 2`, `ssp` is `ssp_rk2` (else `pred_corr`), `mass` is
+      !! `freshwater = 'mass'`, and `_uo` is `volume_compensation = 'uniform_open_ocean'`.
       character(len=*), intent(in) :: label
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
@@ -1356,22 +1290,13 @@ contains
    end subroutine test_engine_bit_exact
 
    subroutine test_engine_bit_exact_visc_rem(error)
-      !! `visc_rem_chain` live (D1 follow-up: was `correction_visc_rem`,
-      !! retired 2026-10 -- `visc_rem_chain` gives the same NON-trivial
-      !! `visc_rem_u/v` at checkpoint via the self-sufficient forcing/
-      !! renorm/bt_rem_from producer, plus broader restart coverage of
-      !! those three).  PR-2 (bt-rem-from-av-rem) closes
-      !! compat row `restart_visc_rem` for real: checkpointing
-      !! `bt_work%visc_rem_u/v` (PR-1) was necessary but NOT sufficient,
-      !! because `visc_rem_precompute` (the pre-substep producer, gated
-      !! on `is_pc .or. forcing_visc_rem .or. renorm_visc_rem`) builds its
-      !! remnant matrix from the PREVIOUS stage's `vmix%kv` -- a one-stage
-      !! lag, by design, mirroring MOM6's `vertvisc_coef` -- and `vmix%kv`
-      !! itself was never checkpointed.  Registering `vmix_kv`
-      !! (`ocean_state_build_restart_registry`,
-      !! `src/core/ocean/state/ocean_state/rdb_ocean_state_restart.F90`) closes the gap: this
-      !! now runs the FULL round trip (N_AFTER steps post-restart, not
-      !! just the at-resume-point snapshot) and is bit-exact end to end.
+      !! `visc_rem_chain` live, so the visc_rem fields are non-trivial at checkpoint. Checkpointing
+      !! `bt_work%visc_rem_u/v` alone is not sufficient: `visc_rem_precompute` builds its remnant
+      !! matrix from the previous stage's `vmix%kv`, a one-stage lag by design (mirroring MOM6
+      !! `vertvisc_coef`), so `vmix%kv` must be restart-registered too
+      !! (`ocean_state_build_restart_registry` in `rdb_ocean_state_restart.F90`). This runs the full
+      !! round trip, N_AFTER steps after the restart, not only the resume-point snapshot, and it
+      !! must be bit-exact.
       type(error_type), allocatable, intent(out) :: error
       integer :: n_ice
       call run_round_trip(error, "island_periodic_zfixed_visc_rem", 6, 3, n_ice)
@@ -1406,21 +1331,14 @@ contains
    end subroutine test_engine_bit_exact_bkgnd_profile
 
    subroutine test_engine_bkgnd_full_reseed_on_restart(error)
-      !! Narrower companion to `test_engine_bit_exact_bkgnd_profile`:
-      !! asserts the array values THEMSELVES, right at the resume point
-      !! (before any post-restart step runs `vmix_assemble`, which would
-      !! otherwise recompute `kd_bg` from scratch every stage and mask a
-      !! stale seed within one step -- confirmed empirically: the
-      !! bitwise round-trip test above does NOT, by itself, distinguish
-      !! a correct full reseed from the original bug, because
-      !! `vmix_bkgnd_fill_impl` self-heals `kd_bg` on the very first
-      !! `vmix_assemble` call either way).  `island_periodic_zfixed_bkgnd`
-      !! sets `pp81_kappa_bg = 4.0e-5`, distinct from the 1.0e-5 type
-      !! default `ocean_vmix_init`'s COLD seed would leave `kt`/`ks`/
-      !! `kd_bg` at if the warm-restart config-copy wrongly skipped them
-      !! (the original bug) -- so reading back the type default here
-      !! instead of 4.0e-5 is the direct, trajectory-independent
-      !! signature of that bug.
+      !! Narrower companion to `test_engine_bit_exact_bkgnd_profile`. It asserts the array values
+      !! themselves at the resume point, before any post-restart `vmix_assemble` runs. That call
+      !! recomputes `kd_bg` every stage and would mask a stale seed within one step, and the bitwise
+      !! round trip alone cannot tell a correct full reseed from the original bug, because
+      !! `vmix_bkgnd_fill_impl` self-heals `kd_bg` on the first call. `island_periodic_zfixed_bkgnd`
+      !! sets `pp81_kappa_bg = 4.0e-5`, distinct from the 1.0e-5 type default. A warm restart that
+      !! skipped the config copy leaves `kt`/`ks`/`kd_bg` at that default, so reading it back here
+      !! is the direct signature of the bug.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
@@ -1471,17 +1389,12 @@ contains
    end subroutine test_engine_bkgnd_full_reseed_on_restart
 
    subroutine test_engine_cold_seeds_kv_without_checkpoint(error)
-      !! PR-2 review: a restart from a checkpoint that does NOT carry
-      !! `vmix_kv` (simulating an older checkpoint schema, before
-      !! `vmix_kv` was registered) must cold-seed `kv` from the
-      !! configured `pp81_nu_bg` background -- not crash, not leave `kv`
-      !! at whatever the allocator handed back, and `kv_from_restart`
-      !! must read back `.false.` (the signal `configure_ocean_lateral`
-      !! uses to decide whether to skip the reseed).  Uses
-      !! `ocean_state_restart_write_drop_field` (test-only,
-      !! `RDB_ENABLE_TESTING`) to write a checkpoint with `vmix_kv`
-      !! stashed under a mangled tag, so the read genuinely cannot find
-      !! it -- not a hand-set flag standing in for the file contents.
+      !! A restart from a checkpoint without `vmix_kv` (an older schema, before the field was
+      !! registered) must cold-seed `kv` from the configured `pp81_nu_bg` background. It must not
+      !! crash or leave `kv` at allocator garbage, and `kv_from_restart` must read back `.false.`,
+      !! the signal `configure_ocean_lateral` uses to skip the reseed.
+      !! `ocean_state_restart_write_drop_field` (test-only, `RDB_ENABLE_TESTING`) writes the
+      !! checkpoint with `vmix_kv` under a mangled tag, so the read genuinely cannot find it.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
@@ -1538,20 +1451,15 @@ contains
    end subroutine test_engine_cold_seeds_kv_without_checkpoint
 
    subroutine test_engine_cavity_old_checkpoint_loads(error)
-      !! OLD-CHECKPOINT path of the cavity restart fields.  The six
-      !! `cavity_*` / `shelf_stress` entries are optional on read, so a
-      !! checkpoint written before they were registered must still load
-      !! (with the "Restart file lacks optional field" warning) and the
-      !! absent field keeps its zero seed.  `drop_field` drops ONE tag per
-      !! call; the one dropped here is `shelf_stress`, the one that feeds
-      !! the melt-only under-ice `u_*` of the first resumed step (the case
-      !! is the melt-only `cavity_sigma_ustar`, where that stress is
-      !! non-zero).  Asserts: setup succeeds, the run is a warm restart,
-      !! the dropped field is at its zero seed while a carried sibling
-      !! (`cavity_ustar`) was restored, and it steps and stays finite.
-      !! NOT bitwise by design (the first resumed step has no under-ice
-      !! u_*); the bitwise gate is the `restart_engine_bit_exact_cavity_*`
-      !! set.
+      !! Old-checkpoint path of the cavity restart fields. The six `cavity_*` / `shelf_stress`
+      !! entries are optional on read, so a checkpoint written before they were registered must
+      !! still load, with the "Restart file lacks optional field" warning, and the absent field
+      !! keeps its zero seed. `drop_field` drops one tag per call, here `shelf_stress`, which feeds
+      !! the melt-only under-ice `u_*` of the first resumed step (case `cavity_sigma_ustar`).
+      !! Asserts: setup succeeds, it is a warm restart, the dropped field is at zero while a carried
+      !! sibling (`cavity_ustar`) was restored, and the run steps and stays finite.
+      !! Not bitwise by design (the first resumed step has no under-ice u_*). The bitwise gate is
+      !! the `restart_engine_bit_exact_cavity_*` set.
       use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb

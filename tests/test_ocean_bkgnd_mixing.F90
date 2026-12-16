@@ -1,71 +1,18 @@
-!! Unit tests for the C7 depth-varying background mixing profiles
-!! (Bryan & Lewis 1979 + the Henyey, Wright & Flatte 1986 latitude
-!! factor, in the constant-N0 simplification of Harrison & Hallberg
-!! 2008) in `rdb_ocean_vmix`.
+!! Unit tests for the C7 depth-varying background mixing profiles: Bryan & Lewis (1979), and the
+!! Henyey, Wright & Flatte (1986) latitude factor in the constant-N0 form of Harrison & Hallberg
+!! (2008), in `rdb_ocean_vmix`.
 !!
-!! `bkgnd_profile` (Bryan-Lewis) and `bkgnd_henyey` are MUTUALLY
-!! EXCLUSIVE background schemes, matching the reference formulation
-!! (which FATALs when a second background scheme is selected):
+!! `bkgnd_profile` (Bryan-Lewis) and `bkgnd_henyey` are mutually exclusive, as in the reference,
+!! which FATALs on a second scheme. Bryan-Lewis replaces the scalar kt_bg/ks_bg floor with a
+!! per-interface depth profile (kv floor = bkgnd_prandtl * kd_bg). Henyey scales the kt_bg/ks_bg
+!! floors by the latitude-only factor L(phi), floored at `bkgnd_kd_min`: max(kd_min, kt_bg*L). kv_bg
+!! is deliberately not scaled. With both off, the scalar floor path runs verbatim (bit-identical).
 !!
-!!   * `bkgnd_profile` — `vmix_assemble` replaces the SCALAR kt_bg/ks_bg
-!!     additive floor with a per-interface Bryan-Lewis depth profile
-!!     (kv floor = bkgnd_prandtl * kd_bg).
-!!   * `bkgnd_henyey`  — the SCALAR kt_bg/ks_bg floors are scaled by a
-!!     latitude-only factor `L(phi)` (`henyey_lat_factor_impl`) and
-!!     floored at `bkgnd_kd_min`:  max(kd_min, kt_bg*L(phi)).  The
-!!     momentum floor `kv_bg` is deliberately NOT scaled.
-!!
-!! Both default off ⇒ the scalar floor path is used verbatim
-!! (bit-identical).
-!!
-!! MUTATION NOTE.  Every Henyey case below deliberately avoids phi = 30
-!! deg as the *discriminating* latitude: `L(30 deg) == 1` by
-!! construction, so a test that only probes 30 deg cannot tell "factor
-!! applied" from "factor never applied" and lets the whole branch be
-!! deleted while staying green.  The load-bearing latitudes here are
-!! 45 deg, 90 deg and their southern mirrors, and the knob values are
-!! deliberately NON-default so a kernel that hardcoded them fails.
-!!
-!! Cases:
-!!   * Bryan-Lewis SHAPE: a column's kd_bg follows the atan between the
-!!     surface (Kd_sfc) and deep (Kd_deep) asymptotes, hits the midpoint
-!!     (Kd_sfc+Kd_deep)/2 at z=z0, and is monotonic with depth.
-!!   * DEFAULT-OFF bit-identity: with bkgnd_profile off the assembly
-!!     background == the scalar kv_bg/kt_bg/ks_bg path, exactly.
-!!   * Profile-ON floor: an interface below the local Bryan-Lewis floor is
-!!     raised to it; kv floor = bkgnd_prandtl * kd_bg.
-!!   * Henyey knob defaults: N0_2Omega=20, max_lat=95, master switch off.
-!!   * Henyey ANALYTICAL: the closed-form factor at phi = 0/30/45/90 deg
-!!     against a Python `math.acosh` oracle (not merely "small"/"less
-!!     than 1" -- the pole value is > 1 under the default N0_2Omega),
-!!     then the same latitudes through the clip kernel where the
-!!     equatorial column lands on the `kd_min` FLOOR rather than zero.
-!!   * Henyey HEMISPHERIC SYMMETRY: L(-phi) == L(+phi) bitwise at three
-!!     latitudes, and the poleward clamp fires in the SOUTH too -- the
-!!     `abs()` on both `sin(lat)` and the clamp comparison is the only
-!!     thing standing between the Southern Ocean and a NEGATIVE floor
-!!     that `max(kt, floor)` would swallow without a trace.
-!!   * Henyey TRACER FLOORS: with kt_bg /= ks_bg the SAME factor scales
-!!     both tracer floors -- checked with the two backgrounds an order of
-!!     magnitude apart, so scaling only one cannot reproduce both -- and
-!!     the momentum floor kv_bg is left unscaled (the documented scope).
-!!   * Henyey KD_MIN floor: `max(kd_min, kt_bg*L)` with the MOM6-shaped
-!!     `0.01*kt_bg` default resolved from the negative sentinel, and the
-!!     explicit-knob path.  The equatorial column is the discriminator.
-!!   * Henyey max_lat clamp: poleward of the cutoff the factor collapses
-!!     to a tiny POSITIVE floor (~1.2e-9), NOT to the exact zero the
-!!     equator gives.  The oracle is DERIVED from the public
-!!     `HENYEY_MIN_SINLAT` rather than hardcoded.
-!!   * Henyey DEVICE RESIDENCY + slot knobs: `geolat` mapped at 45 deg
-!!     with a NON-default `bkgnd_henyey_n0_2omega` on the slot, host copy
-!!     poisoned on GPU builds -- an unmapped/stale-host read would give
-!!     the poisoned answer, and a kernel ignoring the slot knob would
-!!     give the default-N0 answer (pattern: test_ocean_diag_reduce.F90).
-!!   * Henyey SLOT max_lat, southern latitude, through `vmix_assemble`.
-!!   * Henyey METRICS THREADING: a full `ocean_dyn_step` on a SPHERICAL
-!!     grid -- the only case that proves `vmix_apply_in_stage` forwards
-!!     `metrics%geolatT` and not `geolonT` / `geolatBu`, which on this
-!!     grid give demonstrably different factors.
+!! Mutation note: Henyey cases avoid phi = 30 deg as the discriminator, since L(30 deg) == 1 by
+!! construction and a test there cannot tell "factor applied" from "factor never applied". The
+!! load-bearing latitudes are 45 and 90 deg and their southern mirrors, with non-default knob
+!! values. Poleward of `max_lat` the factor is a tiny positive floor, not zero. The southern clamp
+!! needs `abs()`: otherwise `max(kt, floor)` would swallow a negative floor without a trace.
 module test_ocean_bkgnd_mixing
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, PI
@@ -416,27 +363,13 @@ contains
    end subroutine test_henyey_defaults
 
    subroutine test_henyey_factor_analytical(error)
-      !! Hand-verified closed-form latitude factor (Python `math.acosh`
-      !! oracle) at four latitudes, asserted BOTH on the scalar kernel
-      !! `henyey_lat_factor_impl` and end-to-end through
-      !! `vmix_assemble_clip_henyey_impl` with `kt_bg == 1`, so the
-      !! assembled tracer floor is `max(kd_min, L(phi))` directly.
-      !!
-      !! 45 deg and 90 deg are the load-bearing values: `L(30 deg) == 1`
-      !! by construction, so 30 deg alone cannot distinguish "factor
-      !! applied" from "factor never applied".
-      !!
-      !! RE-BASELINED EQUATOR ORACLE.  This case used to assert that the
-      !! assembled background at the equator was EXACTLY 0, which encoded a
-      !! deliberate deviation: rdb multiplied `L(phi)` straight in with
-      !! no minimum-diffusivity floor, so the equatorial and poleward limits
-      !! collapsed toward zero instead of the documented "returned to the
-      !! MINIMUM diffusivity".  The floor now ships (`max(Kd_min, Kd*L)`,
-      !! MOM6 `KD_MIN`), so the assembled equatorial value is `KD_MIN` --
-      !! here the explicitly-set 1.0e-7 -- and the old `== 0` oracle would
-      !! now be asserting the absence of the floor.  The RAW factor is still
-      !! exactly 0 at the equator; that assertion stays, one level down, on
-      !! `henyey_lat_factor_impl` itself.
+      !! Closed-form latitude factor, checked against a Python `math.acosh` oracle at four
+      !! latitudes. It is asserted on the scalar kernel `henyey_lat_factor_impl` and end to end
+      !! through `vmix_assemble_clip_henyey_impl` with `kt_bg == 1`, so the tracer floor is
+      !! `max(kd_min, L(phi))`. 45 and 90 deg are the load-bearing latitudes (see the mutation note
+      !! above). At the equator the assembled background is `KD_MIN` (1.0e-7 here), not zero: the
+      !! floor is the minimum diffusivity. The raw factor is exactly 0 at the equator, and that is
+      !! asserted on `henyey_lat_factor_impl` itself.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -548,22 +481,14 @@ contains
    end subroutine test_henyey_hemispheric_symmetry
 
    subroutine test_henyey_scales_tracer_floors(error)
-      !! The SAME latitude factor must scale BOTH tracer background floors.
-      !! `kt_bg` and `ks_bg` are set an order of magnitude apart, so a
-      !! kernel that scaled only one of them (or reused one floor for both)
-      !! cannot reproduce `kt_bg*L` and `ks_bg*L` simultaneously.
-      !!
-      !! Second half pins the documented SCOPE: the momentum floor `kv_bg`
-      !! is deliberately NOT scaled.  Roundabout's scalar background carries
-      !! `kv_bg` as an independent momentum floor rather than
-      !! `prandtl*kt_bg`, so there is no single background `Kd` for the
-      !! reference `Kv_bkgnd = PRANDTL_BKGND*Kd` tie to reproduce.  Asserted
-      !! rather than merely commented, so changing it is a deliberate act
-      !! that re-baselines a test.
-      !!
-      !! 45 deg (not 30 deg, where L == 1 by construction) so "factor never
-      !! applied" is distinguishable; `kd_min` is 0 so the floor cannot mask
-      !! the factor at either background.
+      !! The same latitude factor must scale both tracer background floors. `kt_bg` and `ks_bg` are
+      !! set an order of magnitude apart, so a kernel that scaled only one, or reused one floor for
+      !! both, cannot reproduce `kt_bg*L` and `ks_bg*L` together.
+      !! The second half pins the documented scope: the momentum floor `kv_bg` is not scaled. It is
+      !! an independent momentum floor, not `prandtl*kt_bg`, so there is no single background Kd for
+      !! the reference `Kv = PRANDTL*Kd` tie. This is asserted, so changing it is a deliberate
+      !! re-baseline. 45 deg (30 deg has L == 1) and `kd_min = 0`, so the floor cannot mask the
+      !! factor.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -608,18 +533,14 @@ contains
    end subroutine test_henyey_scales_tracer_floors
 
    subroutine test_henyey_kd_min_floor(error)
-      !! The `max(Kd_min, Kd*L(phi))` minimum-diffusivity floor (MOM6
-      !! `KD_MIN`), through the full `vmix_assemble` device path.
-      !!
-      !! Equatorial latitude: `L(0 deg) == 0` exactly, so the floor is the
-      !! ONLY thing keeping the background off zero -- which makes this the
-      !! discriminating case for the floor's existence.  Two configurations:
-      !! an explicit `bkgnd_kd_min`, and the negative sentinel resolving to
-      !! the reference `0.01*kt_bg` default.
-      !! The two configurations use SEPARATE slot variables on purpose: a
-      !! `destroy` + `init` round trip does NOT restore a derived type's
-      !! default component initialisation, so reusing one slot would carry
-      !! the explicit `bkgnd_kd_min` into the sentinel case and test nothing.
+      !! The `max(Kd_min, Kd*L(phi))` minimum-diffusivity floor (MOM6 `KD_MIN`), through the full
+      !! `vmix_assemble` device path. At the equator `L == 0` exactly, so the floor is the only
+      !! thing keeping the background off zero: this is the discriminating case for the floor. Two
+      !! configs: an explicit `bkgnd_kd_min`, and the negative sentinel resolving to the reference
+      !! `0.01*kt_bg`.
+      !! They use separate slot variables: `destroy` + `init` does not restore a derived type's
+      !! default component initialisation, so reusing one slot would carry the explicit value into
+      !! the sentinel case.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid, grid_d
       type(multilayer_state_t) :: ms, ms_d
@@ -678,19 +599,13 @@ contains
    end subroutine test_henyey_kd_min_floor
 
    subroutine test_schemes_mutually_exclusive(error)
-      !! Bryan-Lewis and Henyey are MUTUALLY EXCLUSIVE background schemes,
-      !! matching the reference code (`check_bkgnd_scheme` FATALs when a
-      !! second scheme is selected).
-      !!
-      !! The rule is asserted on the `bkgnd_henyey_conflicts_profile`
-      !! PREDICATE rather than end-to-end, because both enforcement sites
-      !! (`validate_config`'s logger + the `configure_ocean_vmix`
-      !! `error stop` backstop) terminate the process and are unreachable
-      !! from a unit test without a subprocess harness.  Extracting the
-      !! rule into a `pure` predicate is what makes it testable at all --
-      !! with the condition inlined at the guard, deleting it was a
-      !! mutation the whole suite survived.  Both call sites go through
-      !! this function, so a wrong rule here is a wrong rule everywhere.
+      !! Bryan-Lewis and Henyey are mutually exclusive, matching the reference (`check_bkgnd_scheme`
+      !! FATALs on a second scheme). The rule is asserted on the pure predicate
+      !! `bkgnd_henyey_conflicts_profile`, because both enforcement sites (`validate_config`'s
+      !! logger and the `configure_ocean_vmix` `error stop`) terminate the process. Extracting the
+      !! rule into a pure predicate is what makes it testable; with the condition inlined, deleting
+      !! it survived the suite. Both call sites go through this function, so a wrong rule here is
+      !! wrong everywhere.
       type(error_type), allocatable, intent(out) :: error
       checks: block
          call check(error, bkgnd_henyey_conflicts_profile(.true., .true.), &
@@ -752,23 +667,14 @@ contains
    end subroutine test_henyey_max_lat_clamp
 
    subroutine test_henyey_device_resident(error)
-      !! GPU residency discriminator (pattern: test_ocean_diag_reduce.F90)
-      !! AND slot-knob wiring, in one case.
-      !!
-      !! `geolat` is mapped to device at 45 deg, then the HOST copy is
-      !! poisoned to 0 deg (factor == 0) on GPU builds only: a kernel that
-      !! bound to an implicit per-launch copyin instead of the mapped
-      !! device buffer would come back with the equatorial answer.
-      !!
-      !! `bkgnd_henyey_n0_2omega` is set to a NON-default 5.0 on the slot,
-      !! so the expected answer (L45_N5) differs from the default-knob
-      !! answer (L45_N20) by ~4% -- a kernel that hardcoded the shipped
-      !! default instead of reading the slot fails here.  45 deg (not the
-      !! normalisation latitude 30 deg) so "factor never applied" is also
-      !! distinguishable.
-      !!
-      !! `bkgnd_kd_min = 0` so the floor cannot mask any of that; the floor
-      !! itself is `test_henyey_kd_min_floor`'s business.
+      !! GPU residency and slot-knob wiring in one case. `geolat` is mapped to device at 45 deg,
+      !! then the host copy is poisoned to 0 deg (factor 0) on GPU builds only: a kernel that bound
+      !! to an implicit per-launch copyin instead of the mapped buffer would return the equatorial
+      !! answer. The slot knob `bkgnd_henyey_n0_2omega` is set to a non-default 5.0, so the expected
+      !! answer differs from the default-N0 answer by a few percent, and a kernel that hardcoded the
+      !! shipped default fails here. 45 deg (not 30) keeps "factor never applied" distinguishable.
+      !! `bkgnd_kd_min = 0` so the floor cannot mask the factor; the floor itself is
+      !! `test_henyey_kd_min_floor`'s business.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -840,19 +746,13 @@ contains
    end subroutine test_henyey_slot_clamp_south
 
    subroutine test_henyey_metrics_threading(error)
-      !! END-TO-END: one full `ocean_dyn_step` on a SPHERICAL grid with
-      !! Henyey on and the closure output driven below any floor, so the
-      !! assembled `kt(i,j,k)` must equal
-      !! `KD_CONST * L(metrics%geolatT(i,j))` at every column.
-      !!
-      !! This is the only case that covers the `metrics%geolatT` argument
-      !! threaded through `vmix_apply_in_stage` into `vmix_assemble`.
-      !! Everything else in this file calls `vmix_assemble` directly with
-      !! a latitude array the test itself supplies, so a production
-      !! dispatch that forwarded `geolonT` (same shape) or `geolatBu`
-      !! (corner-shaped, sequence-associated) would stay green.  The final
-      !! assertion proves the discrimination: on this grid the longitude
-      !! field gives a materially different factor at the probe column.
+      !! End to end: one full `ocean_dyn_step` on a spherical grid with Henyey on and the closure
+      !! output below any floor, so the assembled `kt(i,j,k)` must equal
+      !! `KD_CONST * L(metrics%geolatT(i,j))` at every column. Only this case covers
+      !! `metrics%geolatT` threaded through `vmix_apply_in_stage` into `vmix_assemble`. Other cases
+      !! pass a latitude array directly, so a dispatch that forwarded `geolonT` (same shape) or
+      !! `geolatBu` (corner-shaped) would stay green. The final assertion shows the discrimination:
+      !! on this grid the longitude field gives a materially different factor at the probe column.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
