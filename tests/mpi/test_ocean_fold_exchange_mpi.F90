@@ -1,32 +1,21 @@
-!! MPI test of the distributed tripolar north-fold exchange
-!! (`rdb_ocean_fold_exchange`) against the serial fold kernels.
-!!
-!! Every rank builds the SAME global, index-encoded, x-periodic field
-!! (value = fid*1e6 + c*1e3 + J*10 + k + 1/4, exact in wp; c the reduced
-!! physical column, J the global storage row), folds it with the serial
-!! `rdb_ocean_fold` kernel (the 1-rank reference), and folds its own tile
-!! window through the px-dispatching entry points.  Two legs per field:
-!!   (a) OWNER-ONLY: the window holds only the tile's OWNED points (T/v:
-!!       cells ng+1..ng+w; u/corner: faces ng+2..ng+w+1, never the D1
-!!       west-seam copy), everything else NaN — every slot the fold writes
-!!       (all north ghost rows; the fold-line row's west half and, for a
-!!       vector, its self-conjugate column) must equal the reference
-!!       bitwise.  Proves the owner routing needs no prior x exchange.
-!!   (b) FULL WINDOW: x ghosts as the x exchange leaves them, north ghosts
-!!       NaN — the whole storage window must equal the reference bitwise
-!!       (nothing else is touched; east-half fold-row slots stay).
-!! Fields: T, u, v (2D + 3D), corner (copy + negate), and one GROUP (T3d,
-!! u3d, v3d, corner2d negated, T2d in one message per peer).
+!! MPI test of the distributed tripolar north-fold exchange (`rdb_ocean_fold_exchange`) against
+!! the serial fold kernels. Every rank builds the same global, index-encoded, x-periodic field
+!! (exact in wp), folds it with the serial `rdb_ocean_fold` kernel (the 1-rank reference), and
+!! folds its own tile window through the px-dispatching entry points. Two legs per field:
+!!   (a) OWNER-ONLY: the window holds only the tile's owned points, all else NaN. Every slot the
+!!       fold writes must equal the reference bitwise, so owner routing needs no prior x exchange.
+!!   (b) FULL WINDOW: x ghosts as the x exchange leaves them, north ghosts NaN. The whole storage
+!!       window must equal the reference bitwise.
+!! Fields: T, u, v (2D and 3D), corner (copy and negate), and a grouped message.
 !!
 !! Rank-count legs (x-only splits unless noted; ng = 3):
-!!   np 1: px = 1 — the dispatcher must hit the local kernels (leg (b)).
+!!   np 1: px = 1. The dispatcher must hit the local kernels (leg (b)).
 !!   np 2: ni 30, 31 (odd: self-conjugate v column), 8.
-!!   np 3: ni 30 (self-mirror middle tile), 32 (straddling self-mirror),
-!!         31, 10.
-!!   np 4: 4x1 with ni 30 (8/8/7/7), 31, 13 (tiles narrower than ng+1),
-!!         and 2x2 (only the north rank row folds).
-!! Host mode (`device_resident=.false.`): the arrays are host locals.  The
-!! device path is exercised end-to-end by the engine tests on the GPU build.
+!!   np 3: ni 30 (self-mirror middle tile), 32 (straddling self-mirror), 31, 10.
+!!   np 4: 4x1 with ni 30 (8/8/7/7), 31, 13 (tiles narrower than ng+1), and 2x2 (only the
+!!         north rank row folds).
+!! Host mode (`device_resident=.false.`): the arrays are host locals. The device path is
+!! exercised by the engine tests on the GPU build.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_fold_exchange_mpi
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan

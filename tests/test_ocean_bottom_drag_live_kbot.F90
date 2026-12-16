@@ -1,35 +1,21 @@
-!! #178: a free-surface drawdown under `z_fixed` can thin the nominal bed
-!! sliver `k_bot_u/v` (the STATIC index, filled once at configure from the
-!! `η = 0` target) points at below `H_VANISHED` without moving the index
-!! itself. Before the fix the bottom-drag kernels and the vdiff bed-BC row
-!! stayed glued to that now-massless row; `zlevel_faces` then decoupled it
-!! from the live layer above, so `visc_rem` sat at exactly `1.0` and NO
-!! bottom drag reached the water (measured on a global 1-degree ice run: a
-!! grounding shelf jet ran away and the run died by `ERROR STOP` at step
-!! 8296 — see `tmp_local_artifacts/ice_hunt/RESULT_A.md` /
-!! `RESULT_B2.md`). `kb_live` — the first row at/above the static index
-!! whose face thickness is still live by the shared `rdb_blf_is_live`
-!! criterion (`src/shared_module_utilities/rdb_bed_live_face.inc`) — fixes
-!! this in every drag/BBL consumer.
+!! A free-surface drawdown under `z_fixed` can thin the nominal bed sliver `k_bot_u/v` (the static
+!! index, set once at configure from the `η = 0` target) below `H_VANISHED` without moving the
+!! index. The bottom-drag kernels and the vdiff bed-BC row then stayed on that massless row, and
+!! `zlevel_faces` decoupled it from the live layer above, so `visc_rem` stayed at 1 and no bottom
+!! drag reached the water. `kb_live` is the first row at or above the static index whose face
+!! thickness is still live (`rdb_blf_is_live`, `src/shared_module_utilities/rdb_bed_live_face.inc`).
+!! Every drag and BBL consumer uses it.
 !!
-!! Each column here has ONE live layer surviving a drawdown that vanished
-!! the static `k_bot_u`'s own row (and, for the "drawdown" case, a couple
-!! of configure-time fillers below that too): `kb_live = nz`, which
-!! degenerates the vdiff column solve to the documented single-layer case
-!! (no interior coupling at all), giving a closed-form answer this test
-!! can check to near machine precision instead of just a sign/trend.
+!! Each column has one live layer, so `kb_live = nz` and the vdiff solve reduces to the single-layer
+!! case with no interior coupling. That gives a closed form this test checks to near machine
+!! precision. Each case runs a drawdown column against a control column built from the same formula
+!! with `kb_live = k_bot_u` from the start, which is the bit-identity guard.
 !!
 !! Cases:
-!!   1. explicit path (`bbl_glue = .false.`): `ocean_bottom_drag_t`'s own
-!!      implicit quadratic drag, called directly with no vdiff solve.
-!!   2. BBL-glue path (`bbl_glue = .true.`, the production default): the
-!!      MOM6 bed piston folded into the vdiff tridiagonal via
-!!      `vdiff_apply_momentum`, read back through `visc_rem_u`.
-!! Each case runs a DRAWDOWN column (static `k_bot_u` vanished, kb_live
-!! one row up) against a CONTROL column (no drawdown, kb_live = k_bot_u
-!! already) built from the exact same formula, which is the bit-identity
-!! guard: the control's analytic answer is identical in form, only with
-!! `kb_live = k_bot_u` baked in from the start.
+!!   1. explicit path (`bbl_glue = .false.`): `ocean_bottom_drag_t`'s implicit quadratic drag,
+!!      called directly.
+!!   2. BBL-glue path (`bbl_glue = .true.`, the production default): the MOM6 bed piston folded
+!!      into the vdiff tridiagonal via `vdiff_apply_momentum`, read back through `visc_rem_u`.
 module test_ocean_bottom_drag_live_kbot
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED

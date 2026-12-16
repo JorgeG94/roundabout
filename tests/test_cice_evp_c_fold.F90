@@ -1,57 +1,27 @@
-!! The CICE6 C-grid EVP (`rdb_ice_evp_c`) under the tripolar north fold and on
-!! the sphere (D9.3), ice-only: raw ice-name arrays and analytic metrics, no
-!! ocean.  Hunke and Dukowicz (1997, 2002), Kimmritz et al. (2016) and Lemieux
-!! et al. (2024) define the scheme; Murray (1996) the fold.
+!! The CICE6 C-grid EVP (`rdb_ice_evp_c`) under the tripolar north fold and on the sphere (D9.3),
+!! ice-only, with raw ice-name arrays and analytic metrics. Hunke and Dukowicz (1997, 2002),
+!! Kimmritz et al. (2016) and Lemieux et al. (2024) define the scheme; Murray (1996) the fold.
 !!
-!! **The fold as a symmetry.**  The folded domain (`nj` physical rows, the north
-!! edge glued to itself by `(x, y) -> (ni - x, 2 nj - y)`) is the quotient of a
-!! DOUBLED domain (`2 nj` rows, walls south and north, periodic in x) by the
-!! 180-degree rotation about `(ni/2, nj)`.  So a state of the doubled domain
-!! that is invariant under the rotation (scalars copy, vectors negate) must stay
-!! invariant, and the folded run must reproduce the lower half of the doubled
-!! run.  Every array of the fixtures is built by ONE rule (`rot_fill`): the rows
-!! up to the fold line come from an analytic formula, the rest is the exact
-!! rotated copy of them (the fold-line row of a stagger that has one: the east
-!! half is the formula, the west half its image), so the doubled state and the
-!! folded ghost rows are bit-for-bit images.  The map indices are an
-!! INDEPENDENT host statement of the fold (a re-derivation from the continuous
-!! coordinates, not a call of the code under test).
+!! **The fold as a symmetry.** The folded domain is the quotient of a doubled domain (`2 nj` rows,
+!! walls south and north, periodic in x) by the 180-degree rotation about `(ni/2, nj)`. A
+!! rotation-invariant state must stay invariant, and the folded run must match the lower half of the
+!! doubled run. Fixtures come from one rule (`rot_fill`); the map indices are an independent host
+!! statement of the fold.
 !!
 !! Cases:
-!!   * `fold_kernel_matches_host_map`    the fold kernel (1 launch) equals the
-!!                                       host rotation on random faces, bitwise;
-!!                                       idempotent; the fold-line row is
-!!                                       antisymmetric, the self-conjugate column of an odd ni is 0
-!!                                       (ni = 12 and 13).
-!!   * `doubled_domain_symmetry`         rotation-invariant state, doubled domain,
-!!                                       N steps: asymmetry measured (bitwise or the
-!!                                       round-off bound, and which operation).
-!!   * `fold_equals_doubled_domain`      folded run == lower half of the doubled run
-!!                                       (u, v, the five stresses, strength,
-!!                                       deformations), non-uniform metrics, an
-!!                                       island next to the fold.
-!!   * `corner_storage_mirror_formulas`  the mirror index of every corner storage (stress12U SW storage,
-!!                                       shearU/deltaU NE storage) and its fold row, from the continuous map.
-!!   * `zero_width_face_pole`            a zero-length closed face between two wet T cells (a bipole of
-!!                                       the tripolar grid, where the ocean metrics are degenerate):
-!!                                       finite stresses and velocities (was 0/0 in the T strain rates).
-!!   * `ice_crossing_fold`               a patch driven across the fold by a vortex
-!!                                       wind: flux through the fold telescopes,
-!!                                       ghost rows are exact images, the ghost-ring
-!!                                       stresses agree with their mirrored owned
-!!                                       values, subcycle by subcycle.
-!!   * `fold_line_dofs_consistent`       after EVERY subcycle: the duplicated v row
-!!                                       is antisymmetric (exactly), the fold is
-!!                                       idempotent, the duplicated corner stress
-!!                                       slots agree.
-!!   * `solid_body_rotation_sphere`      lon-lat metrics (converging meridians): the
-!!                                       rigid rotation has exactly zero strain and
-!!                                       zero stress divergence with metric-consistent
-!!                                       corner lengths; with the natural spherical
-!!                                       lengths the corner shear converges at O(h^2).
-!!   * `free_drift_sphere`               latitude-varying Coriolis parameter: the
-!!                                       scheme's free-drift velocity against the local
-!!                                       analytic balance, second order in the cell size.
+!!   * `fold_kernel_matches_host_map` fold equals the host rotation bitwise; idempotent;
+!!         antisymmetric row
+!!   * `doubled_domain_symmetry` the rotation-invariant state stays symmetric over N steps
+!!   * `fold_equals_doubled_domain` folded run equals the lower half of the doubled run (non-uniform
+!!         metrics)
+!!   * `corner_storage_mirror_formulas` mirror index of each corner storage and its fold row
+!!   * `zero_width_face_pole` a zero-length face (bipole) gives finite stresses and velocities
+!!   * `ice_crossing_fold` flux through the fold telescopes; ghost rows mirror owned values
+!!   * `fold_line_dofs_consistent` each subcycle: duplicated v row antisymmetric, corner slots agree
+!!   * `solid_body_rotation_sphere` rigid rotation on lon-lat metrics: zero strain; corner shear
+!!         O(h^2)
+!!   * `free_drift_sphere` latitude-varying Coriolis: free-drift velocity matches the analytic
+!!         balance
 module test_cice_evp_c_fold
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

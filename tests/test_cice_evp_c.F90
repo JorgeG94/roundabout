@@ -1,39 +1,24 @@
-!! C-grid EVP dynamics (CICE6 port D9.1): analytic, symmetry, mask, convergence
-!! and device-parity tests of `rdb_ice_evp_c` / `rdb_ice_evp_c_prep`.
-!!
-!! Links only the ice core library.  Every array a kernel touches is mapped
-!! (`mem:separate`), results are pulled back with `update self`.  Expected
-!! numbers are closed forms written out here, a scalar re-transcription of the
-!! per-point formulas on ice-name arrays (`ref_run`, host loops), and the
-!! numbers of the stdlib-only Python transcript
+!! C-grid EVP dynamics (CICE6 port D9.1): analytic, symmetry, mask, convergence and device-parity
+!! tests of `rdb_ice_evp_c` and `rdb_ice_evp_c_prep`. Links only the ice core library. Arrays are
+!! mapped (`mem:separate`); results are pulled back with `update self`. Expected values are closed
+!! forms, a scalar host transcription (`ref_run`), or the Python transcript
 !! (`python_prototypes/cice_evp_c/evp_c_transcript.py`).
 !!
 !! Cases:
-!!   * `dyn_params`        defaults, every refusal code, derived constants.
-!!   * `uniform_velocity`  uniform u,v: zero strain, zero stress, zero divergence.
-!!   * `solid_body_rotation` zero divergence/shear, vorticity 2*Omega.
-!!   * `linear_field_*`    exact divu/shear/vort/rdg_*, viscosities, replacement
-!!                         pressure and the first stress update in closed form
-!!                         (classic + revised EVP, capping max/sum, Ktens,
-!!                         avg_zeta/avg_strength).
-!!   * `div_stress_linear` stress divergence of prescribed linear stresses;
-!!                         `free_drift_approx` gating.
-!!   * `free_drift_*`      momentum balance of wind, tilt, ocean drag (with a
-!!                         turning angle) and Coriolis, closed form.
-!!   * `mirror_x/y`        mirrored inputs give the mirrored solution.
-!!   * `periodic_shift`    translation invariance of the periodic channel.
-!!   * `closed_basin_*`    onshore wind: no flow through walls, bounded stress.
-!!   * `ndte_convergence`  residual against a long-subcycle reference decreases.
-!!   * `zero_ice_cells`    ice-free cells untouched.
-!!   * `nan_*`             non-finite input is flagged, never laundered.
-!!   * `python_transcript` T stress and one momentum update vs the Python numbers.
-!!   * `reference_*`       every output on every cell vs the scalar re-transcription
-!!                         on a random masked state (classic, revised, avg_strength).
-!!   * `answer_checksum`   bitwise FNV fold of every output of two full steps (both EVP variants, both
-!!                         viscosity options, free drift on, a doubly periodic case) against literals taken from the unoptimised
-!!                         solver: a single-bit change in a single cell changes the checksum (CPU builds).
-!!   * `throughput`        opt-in (`RDB_CICE_EVP_BENCH=1`): the random 100 %-ice state and a polar-band
-!!                         state (ice in ~20 % of the cells, two land masses).
+!!   * `dyn_params`, `uniform_velocity`, `solid_body_rotation`: refusals and derived constants;
+!!     zero strain for uniform flow; vorticity 2*Omega for rotation.
+!!   * `linear_field_*`, `div_stress_linear`: deformations, viscosities, pressure and the first
+!!     stress update in closed form, for classic and revised EVP.
+!!   * `free_drift_*`: momentum balance of wind, tilt, ocean drag and Coriolis, in closed form.
+!!   * `mirror_x/y`, `periodic_shift`, `closed_basin_*`: symmetry, periodic translation, no flow
+!!     through walls.
+!!   * `ndte_convergence`: residual against a long-subcycle reference decreases.
+!!   * `zero_ice_cells`, `nan_*`: ice-free cells untouched; non-finite input is flagged, not
+!!         laundered.
+!!   * `python_transcript`, `reference_*`: match the Python numbers and the scalar transcription.
+!!   * `answer_checksum`: bitwise FNV fold of two full steps against literals from the unoptimised
+!!     solver. A one-bit change in one cell changes it (CPU builds).
+!!   * `throughput`: opt-in (`RDB_CICE_EVP_BENCH=1`), a 100%-ice and a polar-band state.
 module test_cice_evp_c
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
@@ -80,10 +65,10 @@ module test_cice_evp_c
                                                                 93337576_int64, 377867828_int64, 3068225428_int64], [NCK, NCASE])
    real(wp), parameter :: PI = 3.14159265358979323846_wp
 #ifdef RDB_GPU_OFFLOAD
-   real(wp), parameter :: TOL_REF = 1.0e-12_wp   ! FMA on host code too; measured worst 1e-15 relative (V100)
+   real(wp), parameter :: TOL_REF = 1.0e-12_wp   ! GPU build: FMA applies to host code too
    real(wp), parameter :: TOL_CF = 1.0e-11_wp
 #else
-   real(wp), parameter :: TOL_REF = 1.0e-13_wp   ! measured worst 2e-16 relative
+   real(wp), parameter :: TOL_REF = 1.0e-13_wp
    real(wp), parameter :: TOL_CF = 1.0e-12_wp
 #endif
 
@@ -452,7 +437,7 @@ contains
    end subroutine field_diff
 
    subroutine expect_field(error, name, a, b, i0, i1, j0, j1, rtol)
-      !! `a == b` to `rtol * max|b|` (+ tiny) over a window; prints the measured worst.
+      !! `a == b` to `rtol * max|b|` (+ tiny) over a window; prints the worst difference.
       type(error_type), allocatable, intent(inout) :: error
       character(len=*), intent(in) :: name
       real(wp), intent(in) :: a(:, :), b(:, :)
@@ -1387,7 +1372,8 @@ contains
          write (error_unit, '(a,l1,a,5es10.2,a,es10.2)') "  [evp_c] ndte convergence revised=", revised, &
             " residuals ", res(:, im), "  |u|max ", ref(im)
          if (revised) then
-            ! revised EVP: the iteration count, not dt/ndte, controls convergence; 10 -> 160 must improve
+            ! revised EVP: the iteration count, not dt/ndte, controls convergence; 10 -> 160 must
+            ! improve
             call check(error, res(5, im) < res(1, im), .true., "revised: residual at 160 below that at 10")
          else
             call check(error, all(res(2:5, im) < res(1:4, im)), .true., "classic: residual decreases monotonically")
@@ -2279,8 +2265,9 @@ contains
       integer :: stat
 
 #if defined(RDB_GPU_OFFLOAD) || defined(RDB_FP_REASSOC)
-      ! the recorded checksums are bit patterns of the unoptimised CPU solver: on a device or a reassociating build the
-      ! only assertion is compiled out, so say so instead of running five cases that assert nothing
+      ! the recorded checksums are bit patterns of the unoptimised CPU solver: on a device or a
+      ! reassociating build the only assertion is compiled out, so say so instead of running five
+      ! cases that assert nothing
       call skip_test(error, "answer checksum is bitwise: unoptimised CPU builds only")
       return
 #endif

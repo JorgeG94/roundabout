@@ -272,17 +272,13 @@ contains
    end function diff_for
 
    subroutine test_stratification_scaling(error)
-      !! WHY the routine and the seed differ by ~0.5 %, pinned by scaling.
-      !! The seed's potential integrates the density at the REST layer
-      !! thickness, as if the layers were flat.  In the model the layers
-      !! stretch with the SSH, so a column with eta > 0 has its interfaces
-      !! displaced by O(eta); across them the BACKGROUND stratification
-      !! contributes a real interface-tilt term, g/rho0 (rho_k - rho_{k+1})
-      !! grad(z_interface), that the model's PGF carries and the seed omits.
-      !! That term is proportional to the SSH (so to dT, like the velocity
-      !! itself: the RELATIVE difference is independent of dT) and to the
-      !! background density jump (so to dT/dz: halving dT/dz halves it, up
-      !! to a small remainder from the anomaly's own stretching).
+      !! Explains the ~0.5 % difference between the routine and the seed. The seed integrates the
+      !! density at the rest layer thickness, as if the layers were flat. In the model the layers
+      !! stretch with the SSH, so across displaced interfaces the background stratification adds an
+      !! interface-tilt term, g/rho0 (rho_k - rho_{k+1}) grad(z_interface), that the model's PGF
+      !! carries and the seed omits. The term scales with the SSH (so with dT, like the velocity)
+      !! and with the background density jump (so with dT/dz), up to a small remainder from the
+      !! anomaly's own stretching. The relative difference is therefore independent of dT.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: e_ref, e_half_dT, e_half_N, r_dT, r_N
       character(len=160) :: msg

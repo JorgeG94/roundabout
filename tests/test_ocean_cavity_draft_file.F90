@@ -1,35 +1,22 @@
-!! Gates for `[ocean.cavity_dyn] draft_config = "file"` — the static
-!! 2-D NetCDF ice draft, read through the PR-14 reader
-!! (`rdb_ocean_data_input::ocean_data_input_load_static_2d`).
+!! Gates for `[ocean.cavity_dyn] draft_config = "file"`: the static 2-D NetCDF ice draft, read
+!! through `rdb_ocean_data_input::ocean_data_input_load_static_2d`.
 !!
-!! Lives in its own suite (rather than joining `test_ocean_cavity_draft`)
-!! because it WRITES NetCDF, which makes it a `NETCDF_REQUIRED_TESTS`
-!! member; the analytic draft tests must keep building with
-!! `RDB_ENABLE_NETCDF=OFF`.
+!! Kept in its own suite because it writes NetCDF (a `NETCDF_REQUIRED_TESTS` member). The analytic
+!! draft tests must still build with `RDB_ENABLE_NETCDF=OFF`. The NetCDF writer is local to this
+!! module, as in the other data-input tests. Files go under `tmp_local_artifacts/`.
 !!
-!! What is asserted:
-!!   1. `roundtrip_depth_convention` — a field written as a DEPTH
-!!      (positive down) comes back cell-for-cell, in the interior, with
-!!      the ghost band filled by constant extrapolation exactly as the
-!!      file bathymetry loader fills it.
-!!   2. `elevation_convention_is_negated` — the same file read with
-!!      `draft_sign="elevation"` (the ISOMIP+ `iceDraft` convention,
-!!      z_d <= 0) comes back as `-z_d`, and open water (z_d = 0) stays a
-!!      POSITIVE zero rather than `-0.0`.
-!!   3. `wrong_sign_is_caught_not_silently_accepted` — reading an
-!!      elevation file as a depth yields a negative draft, which the
-!!      existing `cavity_draft_is_finite_nonneg` guard rejects.  This is
-!!      the whole reason `draft_sign` is an explicit knob.
-!!   4. `dim_mismatch_is_reported` — a file on the wrong grid returns a
-!!      non-zero status rather than reading garbage.
-!!   5. `ghosts_are_filled` — no ghost cell is left at the alloc-time
-!!      zero when the interior is non-zero (the standing formula-setter
-!!      rule, which the file path must match).
-!!
-!! The NetCDF writer is local to this module, matching the house pattern
-!! (`test_ocean_data_input`, `test_ocean_zinit`): there is no shared
-!! test helper that writes NetCDF.  Files go under `tmp_local_artifacts/`
-!! per CLAUDE.md, relative to wherever ctest runs the binary.
+!! Asserted:
+!!   1. `roundtrip_depth_convention`        a depth (positive down) field comes back cell for cell
+!!                                          in the interior, with the ghost band filled by
+!!                                          constant extrapolation.
+!!   2. `elevation_convention_is_negated`   `draft_sign="elevation"` (ISOMIP+ `iceDraft`, z_d <= 0)
+!!                                          returns `-z_d`; open water stays a positive zero.
+!!   3. `wrong_sign_is_caught_not_silently_accepted`  an elevation file read as depth gives a
+!!                                          negative draft, which `cavity_draft_is_finite_nonneg`
+!!                                          rejects. This is why `draft_sign` is an explicit knob.
+!!   4. `dim_mismatch_is_reported`          a file on the wrong grid returns a non-zero status.
+!!   5. `ghosts_are_filled`                 no ghost cell stays at the alloc-time zero when the
+!!                                          interior is non-zero.
 module test_ocean_cavity_draft_file
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

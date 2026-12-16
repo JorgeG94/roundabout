@@ -1,57 +1,25 @@
-!! The barotropic-correction FOLD WEIGHT
-!! (`rdb_barotropic_coupling::apply_bt_correction`).
+!! The barotropic-correction fold weight (`rdb_barotropic_coupling::apply_bt_correction`).
 !!
-!! The fold adds `Δ·wt_k` to every layer velocity, `Δ` the barotropic
-!! increment, with
+!! The fold adds `Δ·wt_k` to every layer velocity, with `wt_k = open_k·vr_k / ⟨vr⟩_h` and
+!! `⟨vr⟩_h = Σ h_o·vr / Σ h_o`. `vr = visc_rem` when `use_visc_rem` is `.true.`, else 1; `open ≡ 1`
+!! unless `[vcoord] zfixed_closed_faces`. Without visc_rem this is MOM6's uniform fold
+!! (`accel_layer_u(I,j,k) = u_accel_bt(I,j)`). The retired `[ocean.bt] correction_visc_rem` input
+!! does not reach this path. The tests call `apply_bt_correction` directly, so the weighted kernel
+!! stays covered.
 !!
-!!     wt_k = open_k·vr_k / ⟨vr⟩_h,     ⟨vr⟩_h = Σ h_o·vr / Σ h_o,
-!!
-!! `vr = visc_rem` when the kernel's `use_visc_rem` dummy is `.true.`, else 1,
-!! and `open ≡ 1` unless `[vcoord] zfixed_closed_faces`.  Without visc_rem
-!! that is the uniform fold, MOM6's `accel_layer_u(I,j,k) = u_accel_bt(I,j)`.
-!! `[ocean.bt] correction_visc_rem` — the input path that used to drive
-!! `use_visc_rem` — is RETIRED (D1 follow-up, 2026-10): MOM6 never weights
-!! this fold, and roundabout's weighted version is what NaNs the 1-degree
-!! Southern Ocean z* open-step case under `bbl_glue`.  `visc_rem_chain` uses
-!! the UNIFORM branch below. The tests here call `apply_bt_correction`
-!! directly with a raw `use_visc_rem` argument, so the weighted-fold KERNEL
-!! path stays covered even though no live input reaches it any more.
-!!
-!! ### Why this file exists
-!!
-!! The retired `[ocean.bt] correction_h_weighted` used `wt = h/⟨h⟩_h`.
-!! Both weights preserve the depth mean, so a depth-mean test cannot tell
-!! them apart.  ENERGY can: for any depth-mean-preserving weight the
-!! column KE change is
-!!
-!!     ΔKE = H·(ū·Δ + Δ²/2)  +  ½Δ²·Σ h(wt−1)²  +  Δ·Σ h·u′·(wt−1),
-!!
-!! the first term the barotropic KE change the fast loop accounts for,
-!! the second a positive-definite source (`½Δ²H(κ−1)` for the h weight,
-!! `κ = Σh³Σh/(Σh²)²`), the third a shear feedback.  On the stretched
-!! 50-level tanh `z_fixed` stack the h weight has `κ − 1 ≈ 0.2`, and that
-!! feedback grew the 1-degree Southern Ocean and the coastal-noise box to a
-!! non-finite state.  The uniform fold has only the first term.
+!! Energy tells apart weights that preserve the depth mean. The column KE change is
+!! `ΔKE = H(ū·Δ + Δ²/2) + ½Δ² Σh(wt−1)² + Δ Σh·u′(wt−1)`. The second term is a positive-definite
+!! source (`½Δ²H(κ−1)` for the h weight, `κ = Σh³Σh/(Σh²)²`) and the third a shear feedback. On a
+!! stretched 50-level tanh stack the h weight has `κ−1 ≈ 0.2`, and that feedback can drive a run
+!! non-finite. The uniform fold has only the first term.
 !!
 !! Tests:
-!!   * `uniform_fold_energy_stretched_column` — on a 500 m column cut from
-!!     the shipped 50-level tanh stack (κ−1 asserted ≥ 0.15): depth mean
-!!     moved by exactly Δ, every layer moved by exactly Δ, and the column
-!!     KE change equals the barotropic `H(ūΔ + Δ²/2)` to round-off, while
-!!     the retired h weight's extra energy on the SAME column is asserted
-!!     to be decades above that round-off (the column discriminates).
-!!   * `closed_faces_open_column` — the same with the bed layers CLOSED:
-!!     closed layers untouched, OPEN-column mean moved by Δ, OPEN-column
-!!     KE change barotropic; with and without visc_rem.
-!!   * `visc_rem_unity_is_uniform` — `visc_rem ≡ 1` reproduces the uniform
-!!     fold bit for bit.
-!!   * `visc_rem_biases_against_bed` — damped bed gets less, depth mean
-!!     preserved exactly, on the stretched column.
-!!   * `skip_nonfinite_fold_input` — a non-finite Δ is skipped and counted,
-!!     on the uniform and the visc_rem branch.
-!!   * `h_weighted_refused` / `visc_rem_chain_standalone` — the retired
-!!     knob is refused with its reason on the error ring; the visc_rem
-!!     chain configures without it.
+!!   * `uniform_fold_energy_stretched_column` mean and layers move by exactly Δ; KE is barotropic
+!!   * `closed_faces_open_column`          closed layers untouched; open-column mean moves by Δ
+!!   * `visc_rem_unity_is_uniform`         `visc_rem ≡ 1` reproduces the uniform fold bitwise
+!!   * `visc_rem_biases_against_bed`       damped bed gets less; depth mean preserved exactly
+!!   * `skip_nonfinite_fold_input`         a non-finite Δ is skipped and counted
+!!   * `h_weighted_refused`                the retired knob is refused with its reason
 module test_ocean_bt_correction_weight
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -477,10 +445,8 @@ contains
    end subroutine test_h_weighted_refused
 
    subroutine test_visc_rem_chain(error)
-      !! D1 (revised once MOM6 settled the BT-correction fold question):
-      !! `correction_visc_rem` (the weighted fold) alone is now REFUSED.
-      !! The three real consumers are each SELF-SUFFICIENT — no longer
-      !! "require" a separate producer knob — and compose freely.
+      !! `correction_visc_rem` (the weighted fold) alone is REFUSED. The three real consumers are
+      !! each self-sufficient and compose freely.
       type(error_type), allocatable, intent(out) :: error
       call expect_status(error, base_nml("correction_visc_rem = true"), .false., &
                          "correction_visc_rem alone (retired)")
@@ -501,7 +467,7 @@ contains
    end subroutine test_visc_rem_chain
 
    subroutine test_chain_on_helpers(error)
-      !! PR-3 (D1): the `ocean_bt_*_on` helpers in `rdb_config` are
+      !! The `ocean_bt_*_on` helpers in `rdb_config` are
       !! `visc_rem_chain .OR. <the direct knob>` — never a superset, never
       !! a subset — and `ocean_bt_visc_rem_producer_on` is the OR of the
       !! three real consumers plus the (retired, direct-cfg-only) raw
@@ -509,8 +475,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
 
-      ! PR-4 (the flip): `visc_rem_chain` now defaults ON at the type level,
-      ! so this truth-table test (exercising every combination by hand,
+      ! `visc_rem_chain` defaults ON at the type level, so this truth-table test (every combination,
       ! starting from "neither set") pins it OFF explicitly first.
       cfg%ocean%bt%visc_rem_chain = .false.
 
@@ -616,7 +581,7 @@ contains
    end subroutine test_chain_strong_drag
 
    subroutine test_accel_visc_rem_retired(error)
-      !! PR-3: `[ocean.vdiff] accel_visc_rem = true` is REFUSED at
+      !! `[ocean.vdiff] accel_visc_rem = true` is REFUSED at
       !! configure (no MOM6 state-update equivalent — see its docstring
       !! in `rdb_config.F90`), naming the real MOM6 mechanisms on the
       !! error ring.  The underlying kernels + their own direct unit

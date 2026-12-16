@@ -1,42 +1,26 @@
-!! I1, the Stefan column: one wet column of the CICE-port sea ice (`[ocean.ice] scheme = "cice"`) over a 20 m
-!! ocean slab at its freezing point, under a constant -30 C atmosphere, 60 days at dt = 900 s, run through the
-!! production engine path (`engine_step` -> `engine_step_ice` -> `engine_step_finalize`).
+!! I1, the Stefan column: one wet column of the CICE-port sea ice (`[ocean.ice] scheme = "cice"`)
+!! over a 20 m ocean slab at its freezing point, under a constant -30 C atmosphere, 60 days at
+!! dt = 900 s, run through the production engine path.
 !!
-!! The reference is INDEPENDENT of the model's thermodynamics: `ref_integrate` below is a small one-dimensional
-!! enthalpy-method (fixed grid, 2 cm, explicit) solution of the freezing problem of Stefan (1891) for sea ice, written
-!! from physical constants and the published constitutive laws (the Pringle et al. 2007 conductivity, the Bitz and
-!! Lipscomb 1999 enthalpy of brine-bearing ice at the mean salinity 2.6 ppt of their profile, the freezing point of sea
-!! water and its rise with the brine the ice rejects, a surface balance of longwave, sensible and latent heat).  It calls
-!! none of the model's thermodynamics.  Its own correctness is pinned by `test_reference_neumann`: with the surface held
-!! at a fixed temperature and fresh, constant-property ice it reproduces the exact one-phase solution (Neumann/Stefan:
-!! `h = 2 lambda sqrt(kappa t)`, `lambda sqrt(pi) exp(lambda^2) erf(lambda) = c dT / L`) to better than 0.5 percent.
+!! The reference is independent of the model's thermodynamics. `ref_integrate` is a 1-D
+!! enthalpy-method solution (2 cm grid, explicit) of the Stefan (1891) freezing problem, built from
+!! physical constants and published laws (Pringle et al. 2007 conductivity; Bitz and Lipscomb 1999
+!! brine enthalpy; brine-dependent freezing point). `test_reference_neumann` pins it to the exact
+!! one-phase Neumann solution to within 0.5 percent.
 !!
-!! SHARED WITH THE MODEL BY DESIGN (the forcing definition, copied from the model's configuration, NOT independent
-!! physics, and not checked here): the air density `p/(R (1 + 0.608 q) T)` and the air POTENTIAL temperature referenced
-!! to 1000 hPa, `T (1e5/p)^0.286` (0.9 K below `uni_tas`; worth about 1.4 percent of h(60 d)); equal scalar and
-!! momentum roughness; the stable-branch profile function (Holtslag and de Bruin; never reached, the surface is warmer
-!! than the air throughout, so the layer is unstable and the transfer coefficient about twice the neutral value);
-!! the windless sensible-heat term of Jordan et al. (1999), 1 W m-2 K-1; the roughness `z0 = 5e-4 m`, the emissivity
-!! 0.985, the 4 ppt salt-flux reference salinity.  A wrong value of any of them in BOTH the model and this file is not
-!! seen.
+!! Shared with the model by design: the forcing (air density and potential temperature, roughness,
+!! stable-branch profile, the windless sensible-heat term of Jordan et al. (1999), `z0`, emissivity,
+!! reference salinity) is copied from the configuration and not checked here.
 !!
-!! WEAKLY SENSITIVE TO THE TURBULENT COEFFICIENTS.  The conductive resistance of the ice dominates the heat transfer
-!! (h/k = 0.6 m2 K/W at 1.4 m against about 0.1 for the whole surface), so scaling the model's sensible and latent
-!! coefficients by 0.8 moves h(60 d) by only 0.3 percent, below what the gate resolves.  This test does NOT gate the
-!! transfer coefficients; the atmosphere kernel's own tests do.
+!! Weakly sensitive to the turbulent coefficients (conduction dominates), so not gated here.
 !!
-!! THE GATE.  The model's four ice layers (and five-category linear ITD) overshoot the continuum answer by a ONE-SIGNED
-!! error: with 2, 4 and 8 layers h(60 d) = 1.3985, 1.3914, 1.3870 m (differences 0.0071, 0.0044, ratio 0.62, Richardson
-!! limit 1.3798 m against the reference's 1.3796 m).  So the gate is asymmetric and centred where the 4-layer model
-!! sits: `+0.3 percent <= (h - h_ref)/h_ref <= +1.8 percent` on every day 10-60 (measured +0.77 to +1.33; margin 0.47
-!! percent to each side).  The ice salinity (0 to 4 ppt) moves the reference by 0.5 percent, inside the margin.  A model
-!! error of -1.4 percent in h(60 d) (conductivity x0.95, or Lfresh x1.05) lands at -0.6 percent and fails it.  The heat
-!! the surface loses to the atmosphere over the run is gated the same way, `+0.5 .. +2.0 percent` of the reference
-!! (measured +1.1).
+!! The gate: the model's four ice layers overshoot the continuum answer by a one-signed
+!! discretisation error, so the band is asymmetric: `+0.3 percent <= (h - h_ref)/h_ref <= +1.8
+!! percent` on every day 10-60. An error of -1.4 percent in h(60 d), such as conductivity or Lfresh
+!! off by 5 percent, falls outside it. Surface heat loss is gated the same way,
+!! `+0.5 .. +2.0 percent`.
 !!
-!! Conservation (independently accumulated): the ocean's heat and salt come from the ocean's own tracer arrays,
-!! the ice's from the state totals; the atmosphere's input from the ice's surface-flux terms (`ledger tab`), the
-!! hand-over from the ocean assembler's arrays.  The vertical solver's error is a bound
+!! Conservation is accumulated independently. The vertical solver's error is a bound
 !! (`1.1 ICE_FERRMAX dt sum(A aice_init)`, Bitz and Lipscomb 1999), never a subtracted term.
 module test_cice_stefan_column
    use, intrinsic :: iso_fortran_env, only: int32, output_unit
@@ -66,7 +50,8 @@ module test_cice_stefan_column
    real(wp), parameter :: TAIR = 243.15_wp
       !! Air temperature, -30 C [K].
    real(wp), parameter :: RLDS = 198.2_wp
-      !! Downward longwave [W m-2]: sigma TAIR^4 to 0.01 percent, so that a thin ice surface relaxes to TAIR.
+      !! Downward longwave [W m-2]: sigma TAIR^4 to 0.01 percent, so that a thin ice surface relaxes
+      !! to TAIR.
    real(wp), parameter :: HUSS = 1.87e-4_wp
       !! Specific humidity [kg kg-1]: 80 percent of saturation over ice at TAIR.
    real(wp), parameter :: WIND = 5.0_wp
@@ -119,13 +104,16 @@ module test_cice_stefan_column
       real(wp) :: hoc = HSLAB
          !! Slab depth [m]; huge freezes the ocean (no salinity feedback).
       real(wp) :: ts_fixed = 1.0e3_wp
-         !! A value below 900 holds the surface at that temperature [K] instead of the atmosphere balance.
+         !! A value below 900 holds the surface at that temperature [K] instead of the atmosphere
+         !! balance.
       real(wp) :: kfix = -1.0_wp
          !! Positive: constant conductivity [W m-1 K-1] (else Pringle et al. 2007).
       real(wp) :: cfix = -1.0_wp
-         !! Positive: constant heat capacity [J kg-1 K-1] and no brine (else Bitz and Lipscomb 1999).
+         !! Positive: constant heat capacity [J kg-1 K-1] and no brine (else Bitz and Lipscomb
+         !! 1999).
       real(wp) :: lam = -1.0_wp
-         !! Positive: start from the exact Neumann profile of that root (`kfix`, `cfix`, `ts_fixed` set).
+         !! Positive: start from the exact Neumann profile of that root (`kfix`, `cfix`, `ts_fixed`
+         !! set).
       integer :: ndays = NDAYS
    end type ref_cfg_t
 
@@ -141,9 +129,11 @@ module test_cice_stefan_column
       real(wp) :: r_heat = 0.0_wp, bound_heat = 0.0_wp, sc_heat = 0.0_wp, r_salt = 0.0_wp, sc_salt = 0.0_wp
       real(wp) :: r_water = 0.0_wp, sc_water = 0.0_wp, hand_mis = 0.0_wp
       real(wp) :: bl99_ratio = 0.0_wp
-         !! Worst per-step `|heat residual in therm1|` over `1.1 ICE_FERRMAX dt sum(A aice_init)` (<= 1).
+         !! Worst per-step `|heat residual in therm1|` over `1.1 ICE_FERRMAX dt sum(A aice_init)`
+         !! (<= 1).
       real(wp) :: frz_lat = 0.0_wp, atot = 1.0_wp, e_gain = 0.0_wp
-         !! New-ice latent heat booked by the ledger [J]; the column area [m2]; heat the ice gained from the atmosphere [J].
+         !! New-ice latent heat booked by the ledger [J]; the column area [m2]; heat the ice gained
+         !! from the atmosphere [J].
       real(wp) :: atm_heat = 0.0_wp
          !! Heat the ice lost to the atmosphere, per unit area [J m-2] (positive = lost).
       real(wp) :: fresh_sum = 0.0_wp
@@ -171,8 +161,9 @@ contains
    ! ------------------------------------------------------------------
 
    pure function q_ice(t, s) result(q)
-      !! Energy to bring a unit volume of ice of salinity `s` [ppt] at `t` [C] to sea water at its melting point,
-      !! [J m-3] (Bitz and Lipscomb 1999, eq. 1): `rho [c (Tm - T) + L (1 - Tm/T)]`, `Tm = -mu s`.
+      !! Energy to bring a unit volume of ice of salinity `s` [ppt] at `t` [C] to sea water at its
+      !! melting point, [J m-3] (Bitz and Lipscomb 1999, eq. 1): `rho [c (Tm - T) + L (1 - Tm/T)]`,
+      !! `Tm = -mu s`.
       real(wp), intent(in) :: t, s
       real(wp) :: q, tm
 
@@ -181,8 +172,9 @@ contains
    end function q_ice
 
    pure function t_of_e(e, s, tf, cfix) result(t)
-      !! Temperature [C] of a cell holding enthalpy `e` [J m-3] (zero when melted, `-q_ice` frozen); the cell sits at
-      !! the freezing point `tf` while it freezes.  With `cfix > 0` the ice has that constant heat capacity.
+      !! Temperature [C] of a cell holding enthalpy `e` [J m-3] (zero when melted, `-q_ice` frozen);
+      !! the cell sits at the freezing point `tf` while it freezes.  With `cfix > 0` the ice has
+      !! that constant heat capacity.
       real(wp), intent(in) :: e, s, tf, cfix
       real(wp) :: t, tm, q, b
 
@@ -214,13 +206,15 @@ contains
    end function qsat_ice
 
    pure function atm_loss(ts, z0t_fac, qa) result(f)
-      !! Net heat the surface at `ts` [K] loses to the atmosphere [W m-2]: longwave (emissivity, downward longwave
-      !! `RLDS`) + sensible + latent (sublimation).  The turbulent fluxes are Monin-Obukhov similarity over a rough
-      !! surface (`Z0ICE`, scalar roughness `z0t_fac Z0ICE`) at `ZREF`: Paulson (1970) functions for the unstable surface
-      !! layer (the ice is warmer than the air at every stage of the growth: the conductive flux needs `Ts > Ta`), iterated
-      !! to convergence, the virtual-temperature buoyancy flux, and the windless term of Jordan et al. (1999), `1 W m-2 K-1`.
-      !! The air temperature the surface sees is the potential temperature referenced to 1000 hPa, which is how the
-      !! model's forcing is defined (`theta = T (1e5/p)^0.286`).
+      !! Net heat the surface at `ts` [K] loses to the atmosphere [W m-2]: longwave (emissivity,
+      !! downward longwave `RLDS`) + sensible + latent (sublimation).  The turbulent fluxes are
+      !! Monin-Obukhov similarity over a rough surface (`Z0ICE`, scalar roughness `z0t_fac Z0ICE`)
+      !! at `ZREF`: Paulson (1970) functions for the unstable surface layer (the ice is warmer than
+      !! the air at every stage of the growth: the conductive flux needs `Ts > Ta`), iterated to
+      !! convergence, the virtual-temperature buoyancy flux, and the windless term of Jordan et al.
+      !! (1999), `1 W m-2 K-1`. The air temperature the surface sees is the potential temperature
+      !! referenced to 1000 hPa, which is how the model's forcing is defined (`theta = T
+      !! (1e5/p)^0.286`).
       real(wp), intent(in) :: ts, z0t_fac, qa
       real(wp) :: f, rhoa, theta, qs, ust, tst, qst, zeta, xx, psim, psih, dth, dq, ths, qsurf, vt, lnm, lnh, lnq, tv
       real(wp), parameter :: GRAV = 9.80665_wp
@@ -248,7 +242,8 @@ contains
             psim = 2.0_wp*log((1.0_wp + xx)/2.0_wp) + log((1.0_wp + xx*xx)/2.0_wp) - 2.0_wp*atan(xx) + 0.5_wp*PI
             psih = 2.0_wp*log((1.0_wp + xx*xx)/2.0_wp)
          else
-            ! stable: Holtslag and de Bruin (1988), as used for the stable branch of this surface layer
+            ! stable: Holtslag and de Bruin (1988), as used for the stable branch of this surface
+            ! layer
             psim = -(0.7_wp*zeta + 0.75_wp*(zeta - 14.3_wp)*exp(-0.35_wp*zeta) + 10.7_wp)
             psih = psim
          end if
@@ -263,8 +258,9 @@ contains
    end function atm_loss
 
    subroutine ref_integrate(rc, h_t, e_atm, h_final)
-      !! Integrate the reference.  `h_t(d)` is the thickness at the end of day `d`; `e_atm` the heat the surface lost to
-      !! the atmosphere (or, for a fixed surface temperature, the conductive heat that reached it) [J m-2].
+      !! Integrate the reference.  `h_t(d)` is the thickness at the end of day `d`; `e_atm` the heat
+      !! the surface lost to the atmosphere (or, for a fixed surface temperature, the conductive
+      !! heat that reached it) [J m-2].
       type(ref_cfg_t), intent(in) :: rc
       real(wp), intent(out) :: h_t(0:NDAYS), e_atm, h_final
       integer, parameter :: NMAX = 600
@@ -280,7 +276,8 @@ contains
       z0f = rc%z0t_fac
       ts_old = 250.0_wp
       qa = HUSS
-      ! the initial ice: H0 thick, linear from TICE0 at the top to the freezing point at the base (as the model seeds it)
+      ! the initial ice: H0 thick, linear from TICE0 at the top to the freezing point at the base
+      ! (as the model seeds it)
       tfi = -MUF*so
       e = 0.0_wp
       nd = nint(HINI/rc%dz)
@@ -313,7 +310,8 @@ contains
          if (rc%ts_fixed < 900.0_wp) then
             qc = kk(1)*(temp(1) - (rc%ts_fixed - 273.15_wp))/(0.5_wp*rc%dz)
          else
-            ! secant iteration on the balance `conduction supply(Ts) = atmosphere loss(Ts)`, warm-started from the last step
+            ! secant iteration on the balance `conduction supply(Ts) = atmosphere loss(Ts)`,
+            ! warm-started from the last step
             lo = ts_old
             hi = ts_old + 0.05_wp
             glo = kk(1)*(temp(1) + 273.15_wp - lo)/(0.5_wp*rc%dz) - atm_loss(lo, z0f, qa)
@@ -347,7 +345,8 @@ contains
             end if
          end do
          if (mod(istep, spd) == 0) h_t(istep/spd) = h
-         ! brine rejection raises the slab salinity, lowering its freezing point: the sensible heat that releases goes to the ice base
+         ! brine rejection raises the slab salinity, lowering its freezing point: the sensible heat
+         ! that releases goes to the ice base
          dso = RHOI*(so - SALREF)*(h - hprev)/(RHOW*rc%hoc)
          hprev = h
          so = so + dso
@@ -388,7 +387,8 @@ contains
    end function k_of_t
 
    function neumann_lambda(st) result(lam)
-      !! Root of `lambda sqrt(pi) exp(lambda^2) erf(lambda) = st` (the one-phase Stefan problem, Stefan 1891).
+      !! Root of `lambda sqrt(pi) exp(lambda^2) erf(lambda) = st` (the one-phase Stefan problem,
+      !! Stefan 1891).
       real(wp), intent(in) :: st
       real(wp) :: lam, lo, hi, mid, g
       integer :: it
@@ -409,8 +409,9 @@ contains
    end function neumann_lambda
 
    subroutine test_reference_neumann(error)
-      !! The reference against the exact one-phase Stefan solution: fresh constant-property ice, surface held at
-      !! -30 C, water at 0 C (frozen slab).  Started from the exact solution at `t_s`; compared 20 days later.
+      !! The reference against the exact one-phase Stefan solution: fresh constant-property ice,
+      !! surface held at -30 C, water at 0 C (frozen slab).  Started from the exact solution at
+      !! `t_s`; compared 20 days later.
       type(error_type), allocatable, intent(out) :: error
       type(ref_cfg_t) :: rc
       real(wp) :: h_t(0:NDAYS), ea, hf, k, c, dtemp, st, lam, kappa, ts_s, h_exact, h_stefan0
@@ -426,7 +427,8 @@ contains
       rc = ref_cfg_t(sice=0.0_wp, dz=0.02_wp, dt=100.0_wp, so=0.0_wp, hoc=1.0e30_wp, &
                      ts_fixed=TSURF + 273.15_wp, kfix=k, cfix=c, lam=lam, ndays=20)
       call ref_integrate(rc, h_t, ea, hf)
-      ! exact: h(t) = 2 lam sqrt(kappa (t + t_s)) once the profile has relaxed to the similarity form (a few h0^2/kappa)
+      ! exact: h(t) = 2 lam sqrt(kappa (t + t_s)) once the profile has relaxed to the similarity
+      ! form (a few h0^2/kappa)
       h_exact = 2.0_wp*lam*sqrt(kappa*(20.0_wp*86400.0_wp + ts_s))
       h_stefan0 = sqrt(2.0_wp*k*dtemp*20.0_wp*86400.0_wp/(RHOI*LFUS) + H0**2)
       write (output_unit, "(a,f7.4,a,f7.4,a,f7.4,a,f6.3)") "  Neumann: reference h(20 d) =", hf, ", exact =", h_exact, &
@@ -540,7 +542,8 @@ contains
    end subroutine pull_state
 
    subroutine run_column(nml, nsteps, rd)
-      !! Run the engine `nsteps` steps; record the thickness curve, the ocean's margin above freezing and the closures.
+      !! Run the engine `nsteps` steps; record the thickness curve, the ocean's margin above
+      !! freezing and the closures.
       character(len=*), intent(in) :: nml
       integer, intent(in) :: nsteps
       type(column_run_t), intent(out) :: rd
@@ -631,7 +634,8 @@ contains
                   fsalt_n = fsalt_n + DT*area(i, j)*f%fsalt(i, j)
                   a_dt = a_dt + DT*area(i, j)*c%aice_init(i, j)
                   do k = 1, nz
-                     ! the slab never sits below the freezing point of its own salinity (linear in S)
+                     ! the slab never sits below the freezing point of its own salinity (linear in
+                     ! S)
                      tfz = -MUF*ms%tracers(ms%idx_salinity)%c(i, j, k)
                      rd%tmargin = min(rd%tmargin, ms%tracers(ms%idx_temperature)%c(i, j, k) - tfz)
                   end do
@@ -675,16 +679,19 @@ contains
             rd%aice0_end = minval(c%aice0(is:ie, js:je))
             rd%vice_end = hprev
          end associate
-         ! heat: dH_ocean + dE_ice = atmosphere -> ice + the open water's share + the hand-over applied - the hand-over booked
+         ! heat: dH_ocean + dE_ice = atmosphere -> ice + the open water's share + the hand-over
+         ! applied - the hand-over booked
          expected = sum_ext + open_app + ice_app - icefl_all
          rd%r_heat = (h1o - h0o) + (e1 - e0) - expected
          rd%bound_heat = 1.1_wp*ICE_FERRMAX*a_dt
          rd%sc_heat = max(abs(h1o - h0o), abs(e1 - e0), abs(sum_ext), abs(icefl_all), 1.0_wp)
          rd%hand_mis = abs(ice_app + ice_asm_last - icefl_all)/max(abs(icefl_all), 1.0_wp)
-         ! salt [kg]: ice + (ocean salt content)/1000 + the salt flux in transit + the applied virtual-salt dilution
+         ! salt [kg]: ice + (ocean salt content)/1000 + the salt flux in transit + the applied
+         ! virtual-salt dilution
          rd%r_salt = (si1 - si0) + (so1o - so0o)/1000.0_wp + fsalt_last + dil_app/1000.0_wp
          rd%sc_salt = max(abs(si1 - si0), abs(so1o - so0o)/1000.0_wp, abs(dil_app)/1000.0_wp, 1.0e-30_wp)
-         ! water [kg]: the ice's mass change + what it booked to the ocean (`fresh`) = what the atmosphere delivered to it
+         ! water [kg]: the ice's mass change + what it booked to the ocean (`fresh`) = what the
+         ! atmosphere delivered to it
          rd%r_water = (m1 - m0) + fresh_all - w_in - rain_in
          rd%sc_water = max(abs(m1 - m0), abs(fresh_all), abs(w_in), 1.0e-30_wp)
          rd%atm_heat = -atm_sum/atot
@@ -739,8 +746,9 @@ contains
    end subroutine check_closures
 
    subroutine test_stefan_growth(error)
-      !! I1 gates 1-3: thickness against the independent reference (asymmetric gate, see the module header), monotone
-      !! growth, closures, slab T >= Tf, no new-ice (frazil) heat, and the heat the surface lost to the atmosphere.
+      !! I1 gates 1-3: thickness against the independent reference (asymmetric gate, see the module
+      !! header), monotone growth, closures, slab T >= Tf, no new-ice (frazil) heat, and the heat
+      !! the surface lost to the atmosphere.
       type(error_type), allocatable, intent(out) :: error
       type(column_run_t) :: rd
       type(ref_cfg_t) :: rc
@@ -764,7 +772,8 @@ contains
       write (output_unit, "(a,f8.4,a,f8.4,a,f6.3,a,f6.3)") "    days 10-60, relative deviation from", devmin, " to", devmax, &
          "; gate", GATE_LO, " to", GATE_HI
       write (output_unit, "(a,f8.4,a,f8.4,a,f8.4)") "    margins: lower", devmin - GATE_LO, ", upper", GATE_HI - devmax
-      ! the zero-surface-resistance Stefan law of the plan (h^2 = h0^2 + 2 k dT t/(rho L), k = 2.35 above any ice value)
+      ! the zero-surface-resistance Stefan law of the plan (h^2 = h0^2 + 2 k dT t/(rho L), k = 2.35
+      ! above any ice value)
       dstefan = sqrt(H0**2 + 2.0_wp*2.35_wp*(30.0_wp - 1.836_wp)*real(NDAYS, wp)*86400.0_wp/(RHOI*LFUS))
       call check(error, rd%h(NDAYS) < dstefan, "h(60 d) is below the zero-surface-resistance Stefan law (k = 2.35)")
       if (allocated(error)) return
@@ -777,9 +786,10 @@ contains
       call check(error, rd%tmargin >= -1.0e-12_wp, "slab temperature stays at or above the freezing point")
       if (allocated(error)) return
       write (output_unit, "(a,es10.3,a,es10.3)") "    new-ice latent heat booked [J]:", rd%frz_lat, ", atmosphere heat loss x area", rd%atm_heat*rd%atot
-      ! A trace of frazil ice forms (brine rejection and the one-step-old freezing point); its latent heat is paid by the
-      ! ocean's own tracers, which the closure already holds, so it is not an extra source.  It must stay far below the
-      ! throughput, and the closure must hold within the solver bound with it added in either sign.
+      ! A trace of frazil ice forms (brine rejection and the one-step-old freezing point); its
+      ! latent heat is paid by the ocean's own tracers, which the closure already holds, so it is
+      ! not an extra source.  It must stay far below the throughput, and the closure must hold
+      ! within the solver bound with it added in either sign.
    call check(error, abs(rd%frz_lat) <= 2.0e-6_wp*abs(rd%atm_heat)*rd%atot, "new-ice latent heat below 2e-6 of the heat throughput")
       if (allocated(error)) return
       call check(error, abs(abs(rd%r_heat) + abs(rd%frz_lat)) <= rd%bound_heat, "closure holds within the solver bound even with the new-ice heat added")
@@ -793,10 +803,11 @@ call check(error, edev >= HEAT_LO .and. edev <= HEAT_HI, "heat lost to the atmos
    end subroutine test_stefan_growth
 
    subroutine test_stefan_snow(error)
-      !! Variant with snowfall (1e-4 kg m-2 s-1, 130 kg m-2 over 15 days): the snow insulates (the ice is more than 10
-      !! percent thinner than the snow-free reference's at day 15); the snow that floods through the negative freeboard
-      !! becomes ice (less than 80 percent of the fallen snow mass is still snow; sublimation is two orders smaller and
-      !! nothing melts), and the mass, salt and heat closures hold through that conversion.  No independent reference for
+      !! Variant with snowfall (1e-4 kg m-2 s-1, 130 kg m-2 over 15 days): the snow insulates (the
+      !! ice is more than 10 percent thinner than the snow-free reference's at day 15); the snow
+      !! that floods through the negative freeboard becomes ice (less than 80 percent of the fallen
+      !! snow mass is still snow; sublimation is two orders smaller and nothing melts), and the
+      !! mass, salt and heat closures hold through that conversion.  No independent reference for
       !! the snow itself.
       type(error_type), allocatable, intent(out) :: error
       type(column_run_t) :: rs
@@ -824,10 +835,10 @@ call check(error, edev >= HEAT_LO .and. edev <= HEAT_HI, "heat lost to the atmos
    end subroutine test_stefan_snow
 
    subroutine test_melt_out(error)
-      !! Reversal: warm air and shortwave melt a 0.1 m ice out (day 8.1 measured); meltwater goes to the ocean (the slab
-      !! freshens), the cell returns to open water (`aice0 = 1`, to a nanometre of residue: a 1e-12 threshold was fragile, a sub-nanometre sliver
-      !! outlives melt-out for a while when Lfresh is 5 percent larger) and stays there, and the closures hold.  The melt-out day
-      !! (6.9-9.4) is a regression pin on the measured 8.1, not independent physics; the independent part is the energy bound.
+      !! Reversal: warm air and shortwave melt a 0.1 m ice out. Meltwater goes to the ocean (the
+      !! slab freshens), and the cell returns to open water (`aice0 = 1`) and stays there. The
+      !! melt-out day must fall in 6.9 to 9.4 days: a regression band, not independent physics. The
+      !! independent part is the energy bound.
       type(error_type), allocatable, intent(out) :: error
       type(column_run_t) :: rd
       real(wp) :: eneed
@@ -848,8 +859,9 @@ call check(error, edev >= HEAT_LO .and. edev <= HEAT_HI, "heat lost to the atmos
       end do
       write (output_unit, "(a,es10.3,a,es10.3,a,f7.3)") "    energy to melt the seed [J m-2]:", eneed, "; heat the ice gained from the atmosphere:", &
          -rd%atm_heat, "; ratio", -rd%atm_heat/eneed
-      ! the ice cannot melt without receiving its enthalpy (ratio >= 1); the excess is the shortwave that passes through the thin
-      ! ice into the ocean, which the same ledger term counts (at most a third of 250 W m-2 over the 8 days)
+      ! the ice cannot melt without receiving its enthalpy (ratio >= 1); the excess is the shortwave
+      ! that passes through the thin ice into the ocean, which the same ledger term counts (at most
+      ! a third of 250 W m-2 over the 8 days)
       call check(error, -rd%atm_heat/eneed >= 1.0_wp .and. -rd%atm_heat/eneed < 1.7_wp, &
                  "the ice gained at least the energy its enthalpy needs to melt, and not 70 percent more")
       if (allocated(error)) return

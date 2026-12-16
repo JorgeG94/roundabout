@@ -487,23 +487,15 @@ contains
    end subroutine test_nan
 
    subroutine test_device(error)
-      !! The three routines called per (i, j, n) from one
-      !! `do concurrent (n, j, i)` over mapped `(nx, ny, ncat[, nlyr])` arrays of
-      !! 256 x 256 x 5 x 7 (every array and the constants bundle
-      !! device-resident under `mem:separate`), compared with the same kernel
-      !! run serially on the host (tolerance, not bitwise: FMA is on in the GPU
-      !! build; 1e-12 relative plus a 1e-14 m absolute floor, 1e-6 J/m3 on the
-      !! enthalpies).  The timings are informational (one line on stdout).
+      !! The three routines called per (i, j, n) from one `do concurrent (n, j, i)` over mapped
+      !! `(nx, ny, ncat[, nlyr])` arrays of 256 x 256 x 5 x 7, device-resident under `mem:separate`.
+      !! They are compared with a serial host run of the same kernel. The tolerance is not bitwise
+      !! (FMA is on in the GPU build): 1e-12 relative, a 1e-14 m absolute floor, and 1e-6 J/m3 on
+      !! enthalpies.
       !!
-      !! The loop indices reach the kernel as `value` dummies: passing the
-      !! `do concurrent` indices by reference to the `routine seq` kernel made
-      !! nvfortran 26.5 read wrong cells (silently, no conversion in 99.9 % of
-      !! the cells).
-      !!
-      !! Layout note: the state's layer index is LAST, so the kernel gathers
-      !! the two layered columns (`dzi`, `zqin`) into per-thread locals once and
-      !! scatters them back; the per-call local footprint is reported in the
-      !! header of `cell_kernel`.
+      !! The loop indices reach the kernel as `value` dummies; passed by reference, nvfortran read
+      !! wrong cells.
+      !! The layer index is LAST, so the kernel gathers the layered columns into per-thread locals.
       type(error_type), allocatable, intent(out) :: error
       type(ice_constants_t) :: c
       integer, parameter :: NX = 256, NY = 256, NC = 5, NL = 7
