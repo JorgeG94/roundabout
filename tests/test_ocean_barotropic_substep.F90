@@ -139,19 +139,11 @@ contains
    end subroutine test_rest_state
 
    subroutine test_constant_force(error)
-      !! Apply a constant u-forcing F to a flat resting column, no
-      !! η gradient anywhere.  Forward-Euler integration of
-      !! ∂u/∂t = F gives u(n·dt) = F·n·dt at step n; the running sum
-      !! over n = 1..N is F·dt·(1+2+...+N) = F·dt·N(N+1)/2, so the
-      !! time-mean ⟨u⟩ = F·dt·(N+1)/2.  (Note: not F·dt·N/2 — that's
-      !! the continuous analytic; the FE version samples at the END
-      !! of each substep so the running sum is the trapezoidal-
-      !! upper-Riemann sum.)
+      !! Constant u-forcing F on a flat resting column, no eta gradient. Forward-Euler
+      !! gives u(n dt) = F n dt, so the time-mean over N steps is F dt (N+1)/2 (not F dt N/2:
+      !! the FE sum samples at the end of each substep).
       !!
-      !! With η starting at 0 and no flux divergence (uniform u_bt
-      !! across a wall-bounded domain, but in the interior the
-      !! continuity step DOES write -div(H·u_bt) = 0 since u is
-      !! uniform), the wave isn't excited — pure ramping.
+      !! eta stays at 0 (div(H u_bt) = 0 for uniform u), so no wave is excited: pure ramping.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_dyn_t) :: dyn
@@ -198,18 +190,10 @@ contains
    end subroutine test_constant_force
 
    subroutine test_gravity_wave(error)
-      !! Linear shallow-water gravity wave: ∂²η/∂t² = g·H·∇²η on a
-      !! periodic-ish strip.  With closed walls our analytic match
-      !! is a standing wave: η(x, t) = A·cos(k·x)·cos(ω·t), ω = c·k,
-      !! c = √(g·H).  After one period τ = 2π/ω, the η field should
-      !! return to its initial shape.
-      !!
-      !! Because closed walls truncate the cosine half-wavelength
-      !! match, we use an even number of half-wavelengths spanning
-      !! the interior columns and test on the running time-mean —
-      !! after a full period the time-mean is ZERO (the running
-      !! integral of cos over one period is zero), which is what we
-      !! check.
+      !! Linear shallow-water standing wave: d2eta/dt2 = g H lap(eta), eta = A cos(kx) cos(wt),
+      !! w = c k, c = sqrt(g H). The domain spans an even number of half-wavelengths. Closed
+      !! walls truncate the cosine, so the check is the running time-mean over one period
+      !! tau = 2 pi / w, which must be zero.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_dyn_t) :: dyn
@@ -506,25 +490,13 @@ contains
    end subroutine test_nonlinear_coriolis_rotation
 
    subroutine test_nonlinear_wall_row_branches(error)
-      !! Regression guard on the wall-adjacent half-stencil branches
-      !! of `barotropic_substep_nonlinear`'s `v_at_u` / `u_at_v` averages.
-      !! The 4-point average drops to a 2-point average at the south
-      !! wall row (j == 1), the north wall row (j == ny), the west
-      !! wall column (i == 1), and the east wall column (i == nx);
-      !! `test_nonlinear_coriolis_rotation` only probes the deep
-      !! interior so those branches go un-asserted.  This test runs
-      !! the same Coriolis spinup and probes the wall rows directly:
-      !!
-      !!   * `bt_ubt(i_probe, 1)`, `bt_ubt(i_probe, ny)` — finite,
-      !!     same sign as the deep-interior response (Coriolis pulls
-      !!     u down via -f·v term in dv/dt feedback), magnitude
-      !!     within order-of-magnitude of deep-interior.
-      !!   * `bt_vbt(1, j_probe)`, `bt_vbt(nx, j_probe)` — same
-      !!     finiteness check on the mirror branch.
-      !!
-      !! Catches: a NaN in any wall branch, a sign flip from a typo
-      !! in the half-stencil, or a 2× scaling slip from forgetting
-      !! the `0.5` factor on the dropped row.
+      !! Regression guard for the wall-adjacent half-stencil branches of
+      !! `barotropic_substep_nonlinear`'s `v_at_u` / `u_at_v` averages (2-point average at
+      !! j = 1, j = ny, i = 1, i = nx). The deep-interior Coriolis test does not reach them.
+      !!   * `bt_ubt(i_probe, 1)`, `bt_ubt(i_probe, ny)`: finite, same sign as the interior
+      !!     response, magnitude within an order of magnitude of it.
+      !!   * `bt_vbt(1, j_probe)`, `bt_vbt(nx, j_probe)`: finite (mirror branch).
+      !! Catches a NaN in a wall branch, a sign flip, or a 2x slip from a missing 0.5.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_dyn_t) :: dyn
@@ -604,21 +576,13 @@ contains
    end subroutine test_nonlinear_wall_row_branches
 
    subroutine test_nonlinear_zero_transport_at_walls(error)
-      !! Regression for the Phase 3 barotropic-substep physical-wall closure
-      !! (2026-05-19).  Without the fix, the barotropic substep closed walls
-      !! only at array edges (i=1, i=nx+1) and not at the physical
-      !! walls (i=nghost+1, i=nghost+nx_phys+1) where slow continuity
-      !! closes — so during substeps the barotropic substep integrated free-
-      !! surface transport through the 2-cell ghost strip carrying
-      !! full `bt_H_ref`, and `bt_uhbt` at the physical wall came
-      !! out non-zero.  Drove the long-run `Σ_k(h_layer) − (H +
-      !! bt_eta_end)` drift that NaN'd momentum at ~step 1295 on
-      !! the realistic-β_S `test_ocean_baroclinic_longrun`.
+      !! Regression guard: the barotropic substep must close walls at the physical boundaries
+      !! (`i = nghost+1`, `i = nghost+nx_phys+1`), not only at the array edges. Otherwise
+      !! free-surface transport leaks through the ghost strip and the depth budget drifts.
       !!
-      !! This test runs `barotropic_substep_nonlinear` from an η perturbation
-      !! IC with no slow forcing, then asserts the time-mean
-      !! depth-integrated transports `bt_uhbt`, `bt_vhbt` are zero
-      !! at every wall face — both array edges AND physical walls.
+      !! Runs `barotropic_substep_nonlinear` from an eta perturbation with no slow forcing and
+      !! asserts the time-mean `bt_uhbt`, `bt_vhbt` are zero at every wall face, array edges
+      !! and physical walls alike.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_dyn_t) :: dyn
@@ -1151,23 +1115,13 @@ contains
    ! -----------------------------------------------------------------
    ! BEBT (velocity-projection) cases
    ! -----------------------------------------------------------------
+   ! `bt_work%bebt` (MOM6 `BT_PROJECT_VELOCITY`) replaces the eta-update transport with
+   ! ubt_trans = (1 + bebt) ubt^n - bebt ubt^(n-1); bebt = 0 is forward-backward Euler.
    !
-   ! The MOM6 `BT_PROJECT_VELOCITY` knob exposed as `bt_work%bebt`
-   ! replaces the η-update transport with a forward-time extrapolation
-   !   ubt_trans = (1 + bebt) · ubt^n − bebt · ubt^{n-1}
-   ! collapsing to plain forward-backward Euler at `bebt = 0`.  Tests:
-   !
-   !   * `bebt_first_substep_is_no_op` — `bt_ubt_prev` is seeded to
-   !     `bt_ubt` at the start of every `barotropic_substep_nonlinear`
-   !     call, so substep #1 must give bit-identical η regardless of
-   !     `bebt` (the projection has no previous state to extrapolate
-   !     from).
-   !
-   !   * `bebt_engages_after_first_substep` — once substep #1's
-   !     Pass 2 has advanced `bt_ubt` past `bt_ubt_prev`, the
-   !     extrapolation has something to bite on.  Running `n_steps=2`
-   !     at `bebt=0` vs `bebt=0.5` must give a measurably different
-   !     η (the projection actually does something).
+   !   * `bebt_first_substep_is_no_op`: `bt_ubt_prev` is seeded to `bt_ubt` on each call,
+   !     so substep 1 gives bit-identical eta for any `bebt`.
+   !   * `bebt_engages_after_first_substep`: from substep 2 the extrapolation acts, so
+   !     `n_steps = 2` at `bebt = 0` and `bebt = 0.5` must give different eta.
 
    subroutine bebt_make_dyn(grid, dyn, h_ref, eta_pulse)
       !! Helper: build a fresh ocean_dyn_t with a uniform-flow +

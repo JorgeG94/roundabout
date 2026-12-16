@@ -1,54 +1,24 @@
-!! Analytic tests for category ice/snow transport + compress_ice (PR 4b):
-!! `ice_transport_step` (`rdb_ice_transport`).
+!! Analytic tests for category ice/snow transport and `compress_ice` (`ice_transport_step`,
+!! `rdb_ice_transport`). Harness: `ocean_metrics_t` from `make_cartesian_metrics`, a multilayer
+!! state with the face velocities driven directly, and `ocean_sea_ice_t` with `ncat=3`, `nk_ice=2`.
 !!
-!! Harness: `grid%init` + `ocean_test_metrics::make_cartesian_metrics` (the
-!! cheap way to get a `wet_T`/`dy_cu`/`dx_cv`/`iareaT`-populated
-!! `ocean_metrics_t`) + `multilayer_state_t` with `u_face_x_layer(:,:,nz)`
-!! / `v_face_y_layer(:,:,nz)` driven directly (bypassing the v1 ocean sampler
-!! is confirmed fine — the sampler just reads those two arrays + the metrics
-!! wet_u/wet_v mask, both always 1 on this all-wet harness) + `ocean_sea_ice_t`
-!! with `ncat=3`/`nk_ice=2`/`transport=.true.`.
+!! **GPU mem:separate**: one enter_data/exit_data span per case; `!$acc update self` of touched
+!! arrays before host assertions. Directives are no-ops on host builds, so they are written
+!! unconditionally; a CPU run proves nothing about device data motion.
 !!
-!! **GPU mem:separate discipline**: one shared enter_data/exit_data span per
-!! case (`run_transport`), `!$acc update self` the touched arrays before any
-!! host assertion. Directives are inert no-ops on host builds — written
-!! unconditionally; a green multicore run proves nothing about device data
-!! motion.
-!!
-!! Compress-kernel hand-check numbers (test 3) reproduce
-!! `tmp_local_artifacts/proto_ice_transport.py`'s printed output exactly
-!! (both branches independently cross-checked against the PR coordinator's
-!! `tmp_local_artifacts/coord_verify_transport.py`).
-!!
-!! Cases (SPEC_ice-pr4b-transport.md §7):
-!!   * `uniform_advection_conserves` — Gaussian multi-category ice+snow
-!!     patch, uniform flow at CFL~0.2, N=10 steps: ice/snow mass, per-layer
-!!     enthalpy/salt, and total area conserved to 1e-13 rel; positivity;
-!!     centroid displacement within 20% of u*N*dt.
-!!   * `mirror_symmetry` — advect a patch with +u0 and its i-mirror with
-!!     -u0; the two final states must be exact i-mirrors (~1e-13). Pins
-!!     the swept-face donor-edge orientation (a wrong-side edge read
-!!     breaks this at O(1) while conservation/uniform-tracer tests stay
-!!     green).
-!!   * `positive_definite` — one-directional drain toward a wall at
-!!     CFL~0.8 (see the module docstring note on why a genuinely divergent
-!!     interior point at this CFL is an ill-posed test, not a bug): no
-!!     negatives, validity stays ok, conservation to round-off.
-!!   * `part_sum_bounded` — convergent flow piling ice until compress must
-!!     fire: Sum(part) <= 1+1e-12, part(0)>=0, mass/enth/salt conserved
-!!     through compress. PLUS the direct single-cell compress hand-check
-!!     (both in-place and cascading-transfer-with-tracer-merge branches).
-!!   * `intensive_fields_ride` — uniform enth/sal on a non-uniform-mass
-!!     patch, nonzero flow: post-step uniformity holds to 1e-14 rel.
-!!   * `zero_velocity_noop` — populated state, u_ice=v_ice=0: BITWISE no-op.
-!!   * `ncat1_noop` — ncat=1, nonzero velocity: BITWISE no-op (early return).
-!!   * `disabled_bitident` — `ice%transport=.false.` (or `is_init=.false.`):
-!!     guarded no-op; `ice%ncat==1` early-return predicate re-asserted here
-!!     as the direct kernel-level analogue of the config-level abort (the
-!!     config-level `transport=.true.+ncat=1` abort itself is exercised via
-!!     `validate_config`, not unit-testable without a live process abort —
-!!     this case instead proves the kernel-level guard SPEC §5 Phase 0 relies
-!!     on as defence-in-depth).
+!! Cases:
+!!   * `uniform_advection_conserves`: Gaussian ice+snow patch, CFL ~0.2, 10 steps; mass,
+!!     enthalpy, salt and area conserved to 1e-13 rel; positivity; centroid moves within 20%
+!!     of u N dt.
+!!   * `mirror_symmetry`: +u0 and -u0 advection of mirror patches give exact i-mirrors
+!!     (~1e-13); pins the swept-face donor-edge orientation, which conservation cannot see.
+!!   * `positive_definite`: one-way drain to a wall at CFL ~0.8: no negatives, validity ok,
+!!     conservation to round-off.
+!!   * `part_sum_bounded`: convergent flow until compress fires: Sum(part) <= 1+1e-12,
+!!     part(0) >= 0, mass/enth/salt conserved; plus a single-cell hand-check of both branches.
+!!   * `intensive_fields_ride`: uniform enth/sal on a non-uniform-mass patch stays uniform (1e-14).
+!!   * `zero_velocity_noop`, `ncat1_noop`: bitwise no-ops.
+!!   * `disabled_bitident`: `transport=.false.` or `is_init=.false.` is a guarded no-op.
 module test_ocean_ice_transport
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -399,17 +369,11 @@ contains
    end subroutine test_uniform_advection_conserves
 
    subroutine test_mirror_symmetry(error)
-      !! Advect a Gaussian patch with +u0 for N steps; independently
-      !! advect its i-mirror-image with -u0 for N steps.  The two final
-      !! states must be exact i-mirrors of each other (~1e-13) — the
-      !! zonal flux stencil must be structurally symmetric for u>0 vs
-      !! u<0.  This is the test that pins the swept-face DONOR-EDGE
-      !! orientation: a wrong-side edge read (e.g. `hr(i-1)` where the
-      !! PPM edge convention wants `hl(i)`) breaks the symmetry at O(1),
-      !! while conservation + uniform-tracer tests stay green — so this
-      !! is the gate that catches it.  Also implicitly covers the y-pass
-      !! index symmetry (v_ice = 0 here, so the y-pass is a checked
-      !! no-op).
+      !! Advect a Gaussian patch with +u0 for N steps, and its i-mirror image with -u0; the final
+      !! states must be exact i-mirrors (~1e-13). This pins the swept-face DONOR-EDGE orientation:
+      !! a wrong-side edge read (e.g. `hr(i-1)` where PPM wants `hl(i)`) breaks the symmetry at O(1)
+      !! while conservation and uniform-tracer tests stay green. Also covers the y-pass index
+      !! symmetry (a no-op here, since v_ice = 0).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -599,26 +563,11 @@ contains
 
          before = global_totals(grid, ice)
 
-         ! NOTE: 3 steps is enough to force compress at the convergence
-         ! line (verified: Sum(part) already saturates by step 2-3).
-         ! Running MANY MORE steps at a persistent convergence drives the
-         ! two cells straddling the convergence line into a state where
-         ! one is fully category-saturated (part_size(top_cat)=1,
-         ! part(0)=0) while its immediate neighbour asymptotes toward
-         ! near-zero mass — at that point BOTH of the near-empty cell's
-         ! faces carry a large total-mass transport (one large inflow,
-         ! one large outflow, `uhtot` set by the SATURATED neighbour's
-         ! reconstructed edge value, not by the near-empty cell's own
-         ! tiny content), and the category-proportionate share extracted
-         ! at the near-empty cell's OWN outflow face can exceed its
-         ! entire content in one step — a genuine, unavoidable
-         ! positivity hazard of ANY single-step proportionate-split PPM
-         ! transport scheme (the same "combined through-cell flux can
-         ! exceed content" class as a genuinely divergent interior point,
-         ! just reached here after several steps of sustained
-         ! convergence rather than immediately) — SIS2 itself would FATAL
-         ! on this (D7); it is not a defect in the port.  3 steps stays
-         ! well clear of this regime while still exercising compress.
+         ! NOTE: 3 steps saturates `Sum(part)` and forces compress at the convergence line.
+         ! Many more steps drive one cell fully category-saturated while its neighbour nears zero
+         ! mass; its outflow share can then exceed its content in one step. This is a limit of any
+         ! single-step proportionate-split PPM scheme, not a defect in the port (SIS2 would abort
+         ! here too), so 3 steps stays clear of this regime while still exercising compress.
          do n = 1, 3
             call run_transport(grid, metrics, ms, ice, DT_THERM, 1, 1.0_wp, ok)
             call check(error, ok, "part_sum_bounded: step returned ok")
@@ -984,17 +933,11 @@ contains
    end subroutine test_disabled_bitident
 
    subroutine test_runaway_truncates_and_completes(error)
-      !! PR 36, case 6 -- the roadmap's literal "done when": a forced
-      !! runaway ice velocity (CFL=2, uniform, adv_substeps=1) drives
-      !! `ice_transport_step` to the abort path (a) -- proving the
-      !! PPM-over-drain -> negative `mca_ice` ->
-      !! `ice_validity_reduce_impl` -> `ok=.false.` chain is REAL and
-      !! reachable, not a defended-against hypothetical (untested before
-      !! this PR: no existing case in this file drives `ok=.false.`).
-      !! With `evp_truncate_final_impl` (`cfl_trunc=0.5`) applied to the
-      !! SAME runaway velocity first (b), the step completes
-      !! (`ok=.true.`) with positivity + conservation intact -- the CFL
-      !! clip demotes the abort to a backstop, not the only defence.
+      !! Forced runaway ice velocity (CFL=2, uniform, adv_substeps=1) drives `ice_transport_step`
+      !! to the abort path (a): PPM-over-drain -> negative `mca_ice` -> `ice_validity_reduce_impl`
+      !! -> `ok=.false.`. With `evp_truncate_final_impl` (`cfl_trunc=0.5`) applied to the same
+      !! velocity first (b), the step completes with `ok=.true.` and positivity and conservation
+      !! intact: the CFL clip is a backstop, not the only defence.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1058,19 +1001,13 @@ contains
    end subroutine test_runaway_truncates_and_completes
 
    subroutine test_seam_face_is_interior_ppm(error)
-      !! F2 regression (sea-ice MPI plan): the `u > 0` flux at the WEST
-      !! tile-edge face `nghost+1`, with that face NOT a wall (an MPI or
-      !! periodic seam), must be the full PPM flux — bit-for-bit the flux
-      !! the same five cells give at an INTERIOR face.  Its donor is cell
-      !! `nghost` and its stencil cells `1 .. nghost+2`; with
-      !! `nghost = 3` that is exactly the kernel's first PPM cell, whose
-      !! left edge the old first-order fallback overwrote (`hr_x_work(3) =
-      !! htot(2)`), so a decomposed run's seam face disagreed with the
-      !! serial run's interior face.  Profile A puts a curved column at
-      !! cells 1..5 (read by face 4); profile B shifts it by `S` cells
-      !! (read by face 4+S, an interior face).  Translation invariance of
-      !! the interior PPM makes the two fluxes bitwise equal.  The meridional
-      !! twin (`hr_y_work(:,3)`) is checked the same way.
+      !! Sea-ice MPI seam: the `u > 0` flux at the WEST tile-edge face `nghost+1`, when that face
+      !! is not a wall, must be the full PPM flux, bit-for-bit equal to the flux the same five cells
+      !! give at an interior face. Its donor is cell `nghost`; with `nghost = 3` the stencil reaches
+      !! the kernel's first PPM cell, whose left edge must not be overwritten by the first-order
+      !! fallback (`hr_x_work(3) = htot(2)`). Profile A puts a curved column at cells 1..5; profile
+      !! B shifts it by `S` cells. Interior-PPM translation invariance makes the two fluxes equal.
+      !! The meridional twin (`hr_y_work(:,3)`) is checked the same way.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NG3 = 3, NXP = 10, NYP = 10, S = 3, NC1 = 1
       integer, parameter :: NXT = NXP + 2*NG3, NYT = NYP + 2*NG3

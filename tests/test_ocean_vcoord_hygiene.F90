@@ -1,35 +1,18 @@
-!! Vertical-coordinate hygiene: knob plumbing + the fail-loud envelope.
+!! Vertical-coordinate hygiene: knob plumbing and the fail-loud envelope. Three things are pinned:
 !!
-!! Three things this suite pins, each of which was found by reading the
-!! `[vcoord]` group end-to-end rather than by a failing run:
+!!   1. **`zstar_h_surf_target` / `zstar_h_min` reach the slot on the production input path.**
+!!      Both are copied in `engine_setup` BEFORE the IC seed, which needs them (`build_zref_full`
+!!      reads `zstar_h_surf_target`). `configure_ocean_lateral` rewrites the other vcoord members
+!!      and deliberately leaves this pair alone; a tidy-up that copies the pair there too would
+!!      silently un-anchor every ZSTAR_FULL reference table. This test is the tripwire.
+!!   2. **`vcoord_type = "zsigma"` is refused**: its deep branch reads `z_ref_global` as metres,
+!!      but the only writer fills it with dimensionless `k/nz`.
+!!   3. **`zstar_h_min > H_VANISHED` under an INERT-role family is an error**, not a warning: a
+!!      filler above the `H_VANISHED` skip/merge marker is treated as LIVE by every h-gating
+!!      kernel while the coordinate treats it as throwaway.
 !!
-!!   1. **`zstar_h_surf_target` / `zstar_h_min` actually reach the slot on
-!!      the PRODUCTION input path.**  Both are copied in `engine_setup`
-!!      (`rdb_ocean_engine`), BEFORE the IC seed — which is load-bearing,
-!!      because the seed's tail calls `vcoord%build_zref_full(b)` and that
-!!      reads `zstar_h_surf_target`.  `configure_ocean_lateral` runs later
-!!      and rewrites the OTHER vcoord members (`coord_type`,
-!!      `remap_method`, `z_fixed_h_ref`, the RHO targets,
-!!      `regrid_time_scale`, `remap_vel_conserve_ke`) while deliberately
-!!      leaving this pair alone.  A future tidy-up that "completes" that
-!!      block by copying the pair there too would move the assignment to
-!!      AFTER the seed and silently un-anchor every ZSTAR_FULL reference
-!!      table; this test is the tripwire for that.
-!!
-!!   2. **`vcoord_type = "zsigma"` is refused** — its deep branch reads
-!!      `z_ref_global` as metres while the only writer fills it with the
-!!      dimensionless `k/nz`.  See
-!!      `test_ocean_vcoord_interface_depths :: documents_zsigma_*` for the
-!!      measured collapse.
-!!
-!!   3. **`zstar_h_min > H_VANISHED` under an INERT-role family is an
-!!      error**, not a warning: a filler above the D4 skip/merge marker is
-!!      a filler every h-gating kernel treats as LIVE while the coordinate
-!!      still treats it as throwaway.
-!!
-!! Each refusal is exercised through `validate_config`'s `ierr` form (the
-!! `error stop` form is untestable), the same harness
-!! `test_ocean_cavity_draft` uses.
+!! Each refusal is exercised through `validate_config`'s `ierr` form (the `error stop` form is
+!! untestable), as in `test_ocean_cavity_draft`.
 module test_ocean_vcoord_hygiene
    use rdb_constants, only: wp, VCOORD_ZSTAR_FULL
    use rdb_ocean_status, only: OCEAN_STATUS_OK
@@ -129,18 +112,12 @@ contains
    end subroutine expect_config
 
    subroutine test_knob_plumbing(error)
-      !! Drive the PRODUCTION configure path — `engine_setup`, the same
-      !! entry `driver_run_ocean` and `rdb_ocean_create_from_string` both
-      !! call — with non-default `zstar_h_surf_target` / `zstar_h_min`,
-      !! then read the values back off `state%vcoord`.
-      !!
-      !! `z_ref(:, :, 1)` is checked too, because the copy being present
-      !! is necessary but not sufficient: it must happen BEFORE
-      !! `ocean_state_seed_from_cfg` runs `build_zref_full`, or the
-      !! reference table would be built from the stale default.  With
-      !! `h_surf_target = 137 m` on a 1000 m flat bed and the auto
-      !! `n_surf = max(1, nz/3) = 1`, the first table interface must sit
-      !! at exactly 137 m.
+      !! Drives the production configure path (`engine_setup`, the entry `driver_run_ocean` and
+      !! `rdb_ocean_create_from_string` both call) with non-default `zstar_h_surf_target` /
+      !! `zstar_h_min`, then reads them back from `state%vcoord`. `z_ref(:, :, 1)` is checked too:
+      !! the copy must happen BEFORE `ocean_state_seed_from_cfg` runs `build_zref_full`, or the
+      !! reference table is built from the stale default. With `h_surf_target = 137 m` on a 1000 m
+      !! flat bed and `n_surf = 1`, the first table interface must sit at exactly 137 m.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
@@ -310,17 +287,12 @@ contains
    end function nml_cavity
 
    subroutine test_draft_uniform(error)
-      !! The ONE varying-draft predicate, exercised directly.  It carries
-      !! two rules that must not drift apart, because two different rules
-      !! turn on it: the `[ocean.pgf] p_top_in_bc` REFUSAL (a load with
-      !! a gradient must have a consumer) and the `z_fixed` x cavity
-      !! staircase WARNING (only a uniform draft is validated on a
-      !! quasi-geopotential coordinate).
-      !!
-      !! `"none"` is uniform because it is identically zero; `"flat"` is
-      !! uniform only when NO box bound clips it, because a clipped flat
-      !! draft has a calving front and a front is a step; `"linear"` never
-      !! is.
+      !! The ONE varying-draft predicate, exercised directly. Two rules must not drift apart, since
+      !! both turn on it: the `[ocean.pgf] p_top_in_bc` refusal (a load with a gradient needs a
+      !! consumer) and the `z_fixed` x cavity staircase warning (only a uniform draft is valid on a
+      !! quasi-geopotential coordinate). `"none"` is uniform (identically zero); `"flat"` is uniform
+      !! only when no box bound clips it (a clipped flat draft has a calving front, i.e. a step);
+      !! `"linear"` never is.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr
@@ -440,21 +412,13 @@ contains
    end subroutine test_cavity_z_fixed
 
    subroutine test_cavity_z_fixed_pgf_reconstruct(error)
-      !! `[ocean.pgf] reconstruct_for_pressure` is REFUSED under
-      !! `z_fixed` x cavity, and only there.
-      !!
-      !! Measured on ISOMIP+ Ocean0 idealised (z_fixed + closed faces,
-      !! melt off, from rest) on the v0.1.0 defaults: the knob spins up
-      !! En ~ 1E-03 m2/s2 within 3 hours and holds it for 30 days,
-      !! ~19 000x the layer-mean-density run (it went non-finite at day
-      !! 0.41 before the filler rule and bebt = 0.1) — the in-layer PLM/PPM edge build
-      !! reads the inert top-side fillers as neighbouring water at the
-      !! partial top cell (`cavity_rest_growth_diagnosis.md` §Q.0 item
-      !! 9).  Until the
-      !! filler-aware reconstruction lands the configuration must not
-      !! start.  The ACCEPT rows pin the scope: the same knob on the SAME
-      !! cavity under `sigma` (no fillers) is legal, and the same cavity
-      !! under `z_fixed` with the knob off is legal.
+      !! `[ocean.pgf] reconstruct_for_pressure` is REFUSED under `z_fixed` x cavity, and only there.
+      !! Without it, the in-layer PLM/PPM edge build reads the inert top-side fillers as
+      !! neighbouring water at the partial top cell, and the knob spins up unphysical kinetic energy
+      !! (ISOMIP+
+      !! idealised, closed faces, melt off). Until a filler-aware reconstruction lands, the
+      !! configuration must not start. The ACCEPT rows pin the scope: the same knob under `sigma`
+      !! (no fillers) and the cavity under `z_fixed` with the knob off are legal.
       type(error_type), allocatable, intent(out) :: error
       checks: block
          call expect_config(error, &
@@ -478,19 +442,12 @@ contains
    end subroutine test_cavity_z_fixed_pgf_reconstruct
 
    subroutine test_cavity_z_fixed_nu_h_envelope(error)
-      !! `nu_h < ZFIXED_CAVITY_NU_H_MIN` under `z_fixed` x cavity WARNS and
-      !! still VALIDATES.  On ISOMIP+ Ocean0 (2 km, melt off) `nu_h = 0`
-      !! carries an inviscid mode growing exponentially at 0.18 /day
-      !! (d15-30, accelerating; V100, v0.1.0 defaults) while `nu_h = 2`
-      !! decelerates (§Q.3 re-measured); the vcoord stability matrix
-      !! runs inviscid ON PURPOSE, so a refusal would be wrong.
-      !!
-      !! Three things are asserted: the predicate's truth table (it fires
-      !! below the bound on `z_fixed` x cavity and nowhere else), that the
-      !! inviscid configuration is ACCEPTED, and that `validate_config`
-      !! actually emits the WARNING — captured through the logger's file
-      !! sink, so a refactor that drops the call site is caught, not only
-      !! one that breaks the predicate.
+      !! `nu_h < ZFIXED_CAVITY_NU_H_MIN` under `z_fixed` x cavity WARNS and still VALIDATES. The
+      !! inviscid configuration is intentional for the vcoord stability matrix (on ISOMIP+ Ocean0,
+      !! `nu_h = 0` carries a growing inviscid mode), so a refusal would be wrong. Asserted: the
+      !! predicate's truth table (fires below the bound on `z_fixed` x cavity and nowhere else);
+      !! that the inviscid configuration is ACCEPTED; and that `validate_config` emits the WARNING,
+      !! captured through the logger's file sink, so a dropped call site is caught.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr
