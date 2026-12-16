@@ -1,60 +1,26 @@
-!! Analytical tests for the grounded-layer PGF gate
-!! (`[ocean.isopycnal] pgf_skip_nonoverlap` →
+!! Analytical tests for the grounded-layer PGF gate (`[ocean.isopycnal] pgf_skip_nonoverlap` →
 !! `ocean_pressure_force_t%skip_nonoverlap`).
 !!
-!! The defect these pin
-!! --------------------
-!! The face PGF is a two-point Jacobian,
+!! The face PGF is a two-point Jacobian, `PGF_x = -(1/rho0)·[(p_c^R − p_c^L)/dx + g·rho_face·
+!! (z_c^R − z_c^L)/dx]`. The terms cancel at rest only while the abutting layer centres share a
+!! z-interval whose ambient density is the layer's own `rho_layer`. In an isopycnal column a layer
+!! grounded on sloping topography is squeezed to the `angstrom_h` floor on the shallow side while
+!! massive one cell away. The centres then sit far apart in z, the interval holds other density
+!! classes, and the cancellation leaves `g·(rho_layer − rho_ambient)·dz/dx` of spurious acceleration
+!! on a motionless ocean. The gate zeroes the face where a layer's z-extents do not overlap, since
+!! there is no common depth to difference.
 !!
-!!     PGF_x = -(1/rho0)*[ (p_c^R - p_c^L)/dx + g*rho_face*(z_c^R - z_c^L)/dx ]
+!! Each case runs for `fv_lite` and `fv_mom6`. The gate concerns geometry, not quadrature. `fv_mom6`
+!! reads `pgf%b`, so each case sets it to the column-integrated thickness (a genuine rest state);
+!! `fv_lite` ignores `b`.
 !!
-!! whose two terms cancel AT REST only while the two abutting layer centres
-!! lie in a common z-interval whose AMBIENT density is the layer's own
-!! `rho_layer`.  In an isopycnal (VCOORD_LAGRANGIAN) column a layer that has
-!! grounded against sloping topography is squeezed onto the `angstrom_h` floor
-!! on the shallow side while remaining massive one cell away: the two centres
-!! are then hundreds of metres apart in z, the interval between them is filled
-!! with OTHER density classes, and the cancellation leaves
-!!
-!!     g*(rho_layer - rho_ambient)*dz/dx
-!!
-!! of pressure-gradient acceleration on a MOTIONLESS ocean.  Nothing bounds it,
-!! so it spins a basin-scale current up out of nothing — the shipped quiescent
-!! case `validation_examples/ocean/seamount/seamount_conservative_floor.toml`
-!! reached 6.7 cm/s (En 2.24e-3) and was still growing when the run stopped.
-!!
-!! The fix asserted here: where the layer's z-extents in the two abutting
-!! columns do NOT overlap there is no common depth to difference the pressure
-!! across, so the honest face value is zero.
-!!
-!! Variants
-!! --------
-!! The gate is variant-agnostic — it is a statement about GEOMETRY, not about
-!! the quadrature — so every case below runs twice, once for `fv_lite` (the
-!! layer-centre two-point Jacobian) and once for `fv_mom6` (the faithful
-!! layer-integrated FV-Bouss form).  `fv_mom6` reads the bathymetry, so every
-!! case sets `pgf%b` to the column-integrated thickness, which puts the free
-!! surface at z = 0 and makes the seeded state a genuine rest state for it
-!! too; `fv_lite` measures z from the surface and ignores `b`, so the same
-!! call is inert there.
-!!
-!! Cases
-!! -----
-!!   * `flat_isopycnals_over_slope_are_at_rest` — the regression proper.  Seed
-!!     the exact `thickness_config="uniform_z"` resting state (flat isopycnals,
-!!     sub-bathymetry layers collapsed onto the floor) over a sloping bed with
-!!     a layered density stack.  That state is an EXACT rest state: pressure is
-!!     horizontally uniform at every depth.  Ungated, the PGF is large and
-!!     O(g*drho*db/dx); gated, it must be zero to round-off in EVERY layer.
-!!   * `gate_is_inert_on_aligned_columns` — no false positives.  Columns whose
-!!     layers align in z must be bit-identical with the gate on and off.
-!!   * `gate_preserves_a_real_density_gradient` — the gate must not eat physics:
-!!     a genuine horizontal density contrast in fully overlapping layers still
-!!     produces the same PGF with the gate on.
-!!   * `gate_spares_massive_nonoverlapping_layers` — non-overlap is not
-!!     grounding: a sigma-shaped stack over a bathymetric step puts massive
-!!     layers in disjoint z-intervals, and the gate (which also requires the
-!!     layer to be at the floor on one side) must leave them bit-identical.
+!! Cases:
+!!   * `flat_isopycnals_over_slope_are_at_rest` — the regression: a `uniform_z` rest state over a
+!!     sloping bed. Ungated the PGF is O(g·drho·db/dx); gated, it must be zero to round-off.
+!!   * `gate_is_inert_on_aligned_columns` — no false positives: bitwise identical gate on and off.
+!!   * `gate_preserves_a_real_density_gradient` — a real contrast in overlapping layers is
+!!     unchanged.
+!!   * `gate_spares_massive_nonoverlapping_layers` — non-overlap is not grounding (see below).
 module test_ocean_pgf_grounded
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -424,20 +390,15 @@ contains
    end subroutine test_spares_massive_fv_mom6
 
    subroutine test_spares_massive(error, variant)
-      !! Non-overlap is not grounding.  A SIGMA-shaped stack over a 100 m ->
-      !! 250 m step (the default `thickness_config` under
-      !! `vcoord_type="lagrangian"`): every layer is massive on both sides
-      !! (10 m vs 25 m), yet seven of the eight layers occupy disjoint
-      !! z-intervals across the step face.  That is a steep coordinate surface,
-      !! which the FV forms are built to difference — the same face under
-      !! `vcoord_type="sigma"` — so the gate must leave every face BITWISE
-      !! untouched.  Before the gate required a vanished side it zeroed those
-      !! seven layers, and on the compat-matrix staircase the run grew without
-      !! bound (`test_ocean_lagrangian_staircase`).
+      !! Non-overlap is not grounding. A sigma-shaped stack over a 100 m → 250 m step (the default
+      !! `thickness_config` under `vcoord_type="lagrangian"`) has every layer massive on both sides
+      !! (10 m vs 25 m), yet seven of eight layers occupy disjoint z-intervals across the step face.
+      !! That is a steep coordinate surface, which the FV forms are built to difference, so the gate
+      !! must leave every face bitwise untouched. Gating these massive layers zeroes them, and a
+      !! failure here means exactly that.
       !!
-      !! Guarded against vacuity twice: the setup must actually present
-      !! non-overlapping layers at the step face, and the ungated PGF there
-      !! must be non-zero (so "unchanged" is not "zero = zero").
+      !! Two guards against vacuity: the setup must present non-overlapping layers at the step face,
+      !! and the ungated PGF there must be nonzero, so "unchanged" cannot mean "zero = zero".
       type(error_type), allocatable, intent(out) :: error
       integer, intent(in) :: variant
       type(hgrid_t) :: grid

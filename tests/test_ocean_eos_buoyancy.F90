@@ -5,61 +5,29 @@
 module test_ocean_eos_buoyancy
    !! What is locked here, and why each case exists.
    !!
-   !!   (a) **Correctness of the derivatives.** `eos_buoyancy_coeffs` is
-   !!       differentiated in closed form per EOS variant, so the one
-   !!       failure mode is an algebra slip in a polynomial.  Centred
-   !!       finite differences of THE SAME variant's `eos_density_point`
-   !!       catch that and nothing else — a shared coefficient typo would
-   !!       cancel, which is exactly right: the contract is "the analytic
-   !!       derivative of the density this EOS actually returns".  The
-   !!       sweep deliberately includes the COLD CORNER (−2…2 degC,
-   !!       33–35 PSU, 0–1e7 Pa), the ice-shelf-cavity regime the
-   !!       capability exists for and the one the 10 degC-tuned constants
-   !!       are worst in.
-   !!
-   !!       No published α table is used as an oracle: neither Wright
-   !!       (1997, JAOT 14:735-740) nor Roquet et al. (2015, Ocean
-   !!       Modelling 90:29-43) is available in this tree's papers folder
-   !!       (`/home/jorge/nci/cdx/python_prototypes/papers/` carries the
-   !!       ice-shelf set only), and this repository does not ship
-   !!       unverified constants — so the finite-difference identity plus
-   !!       the qualitative trends below are the whole check.  The
-   !!       underlying coefficient tables are themselves already locked
-   !!       against published values by `test_ocean_eos_handle` (Wright)
-   !!       and `test_ocean_eos_roquet` (Roquet, 128/128 vs the verified
-   !!       prototype), so this suite only has to lock the DERIVATIVE.
-   !!
-   !!   (b) **Physical trends.**  α under Wright must FALL toward the
-   !!       freezing point and RISE with pressure (thermobaricity).  Those
-   !!       two signs are the entire physical argument for the knob, so
-   !!       they are asserted directly rather than inferred.
-   !!
-   !!   (c) **Bit-identity under the linear EOS.**  Structural, not
-   !!       coincidental: the linear branch of `eos_buoyancy_coeffs`
-   !!       returns the handle members themselves rather than
-   !!       `−ρ²·dSV/dX`, so `buoyancy_coeffs = "eos"` and `"constant"`
-   !!       must agree to the LAST BIT — asserted with `==` on the
-   !!       coefficients and on whole kv/kt fields out of the real
-   !!       kernels.
-   !!
-   !!   (d) **The routed consumers, on the device path.**  The KPP and
-   !!       double-diffusion cases drive the PRODUCTION kernels through
-   !!       `enter_data` / `!$acc update self` under the `mem:separate`
-   !!       contract, which is also the only correct way to test the new
-   !!       `!$acc routine seq` point routine from a test executable: the
-   !!       `do concurrent` that calls it lives inside the shared library
-   !!       (`vmix_kpp_overlay_impl`, `vmix_split_ddiff_eos_impl`), never
-   !!       in this translation unit, because nvlink cannot resolve a
-   !!       `routine seq` symbol across the library boundary from a test
-   !!       executable's own kernel.  That is the pattern vmix and EPBL
-   !!       already use for `eos_specvol_derivs`, followed exactly.
-   !!
-   !!       `kpp_wright_cold_kv_scales_as_cuberoot_alpha` is the
-   !!       quantitative one: with zero wind and an unstratified column
-   !!       the KPP scale collapses to `w_s = w_* = (−B_0·h_b)^(1/3)` and
-   !!       `B_0 ∝ α`, so the overlay's kv must scale as the CUBE ROOT of
-   !!       the α ratio — an analytic relation that pins the routing, the
-   !!       device data motion and the coefficient value in one number.
+   !!   (a) **Derivatives.** `eos_buoyancy_coeffs` is differentiated in closed form per EOS
+   !!       variant, so the failure mode is an algebra slip in a polynomial. Centred finite
+   !!       differences of the same variant's `eos_density_point` catch that; a shared
+   !!       coefficient typo cancels, which is right, since the contract is the analytic
+   !!       derivative of the density this EOS returns. The sweep includes the cold corner
+   !!       (−2…2 degC, 33–35 PSU, 0–1e7 Pa), the ice-shelf-cavity regime the 10 degC-tuned
+   !!       constants are worst in. No published α table is an oracle here: the coefficient
+   !!       tables are locked against Wright (1997) and Roquet et al. (2015) in
+   !!       `test_ocean_eos_handle` and `test_ocean_eos_roquet`.
+   !!   (b) **Physical trends.** α under Wright must fall toward the freezing point and rise
+   !!       with pressure (thermobaricity). These signs are the physical case for the knob,
+   !!       so they are asserted directly.
+   !!   (c) **Bit identity under the linear EOS.** The linear branch returns the handle
+   !!       members rather than `−ρ²·dSV/dX`, so `buoyancy_coeffs = "eos"` and `"constant"`
+   !!       must agree to the last bit (asserted with `==`, on the coefficients and on kv/kt).
+   !!   (d) **Routed consumers, on the device path.** The KPP and double-diffusion cases drive
+   !!       the production kernels through `enter_data` and `!$acc update self` under
+   !!       `mem:separate`. The `do concurrent` that calls the `!$acc routine seq` point routine
+   !!       lives in the shared library, because nvlink cannot resolve a `routine seq` symbol
+   !!       across the library boundary from a test executable.
+   !!       `kpp_wright_cold_kv_scales_as_cuberoot_alpha` is the quantitative check: with zero
+   !!       wind and an unstratified column, kv scales as the cube root of the α ratio. That
+   !!       one number pins the routing, the device data motion and the coefficient value.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
@@ -460,26 +428,16 @@ contains
    end subroutine test_kpp_linear
 
    subroutine test_kpp_wright(error)
-      !! The quantitative Wright case, at the cold corner the capability
-      !! exists for.
+      !! The quantitative Wright case, at the cold corner the capability exists for.
       !!
-      !! Configuration chosen so the answer is CLOSED FORM: zero wind
-      !! (`u_* = 0`), a uniform `rho_layer` (no bulk-Ri crossing, so
-      !! `h_b` is the full column depth in BOTH runs), net cooling and
-      !! salting (`B_0 < 0`, destabilizing).  KPP then reduces to
-      !!
-      !!     w_s = w_* = (−B_0·h_b)^(1/3),   kv = h_b·w_s·G(σ)
-      !!
-      !! with `B_0 = g·(α·q_T − β·q_S)`, so every interface's kv scales
-      !! as the CUBE ROOT of the B_0 ratio between the two settings.
-      !! That ratio is computed HOST-SIDE from `eos_buoyancy_coeffs` at
-      !! the column's own (−1.9 degC, 34.5 PSU, 0 Pa) and from the handle
-      !! constants, and must show up in the kernel's output — which pins
-      !! the routing, the α value and the device data motion at once.
-      !!
-      !! The surface layer is kept thick enough that the shape-function
-      !! kv is orders above the PP81 background, so the `max()` in the
-      !! overlay never truncates the comparison.
+      !! Zero wind (`u_* = 0`), a uniform `rho_layer` (no bulk-Ri crossing, so `h_b` is the full
+      !! column depth in both runs) and net cooling and salting (`B_0 < 0`) give a closed form:
+      !! `w_s = w_* = (−B_0·h_b)^(1/3)`, `kv = h_b·w_s·G(σ)`, `B_0 = g·(α·q_T − β·q_S)`. So each
+      !! interface's kv scales as the cube root of the B_0 ratio between the two settings. That
+      !! ratio is computed host-side at (−1.9 degC, 34.5 PSU, 0 Pa) and must appear in the kernel
+      !! output, pinning the routing, α and the device data motion together. The surface layer is
+      !! thick enough that the shape-function kv clears the PP81 background, so `max()` never
+      !! truncates the comparison.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 8
       real(wp), parameter :: H_LAYER = 40.0_wp

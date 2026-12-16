@@ -1,35 +1,24 @@
-!! Unit tests for the map-driven ocean sponge (PR-23,
-!! `rdb_ocean_sponge::ocean_sponge_t` + `ocean_sponge_apply_maps`, plus the
-!! `[ocean.sponge] damp_source="band"` map builder in
-!! `rdb_ocean_setup::configure_ocean_sponge`).
+!! Unit tests for the map-driven ocean sponge (`rdb_ocean_sponge::ocean_sponge_t`,
+!! `ocean_sponge_apply_maps`, and the `[ocean.sponge] damp_source="band"` map builder in
+!! `rdb_ocean_setup::configure_ocean_sponge`). The test list is in
+!! `docs/plans/PLAN_PR23_real_sponge.md` §9.
 !!
-!! See `docs/plans/PLAN_PR23_real_sponge.md` §9 for the full test list and
-!! the reasoning behind each. Cases:
-!!   (1) `sponge_relaxes_tracer_to_3d_target_analytically` — the headline
-!!       property missing from the legacy band (§2.2): a VERTICALLY VARYING
-!!       reference is only expressible with a 3-D field.
-!!   (2) `sponge_relaxes_momentum_to_u_ref_not_zero` — the legacy band always
-!!       relaxes toward zero (§2.1); the map-driven path relaxes toward the
-!!       configured `u_ref`.
-!!   (3) `sponge_idamp_zero_is_exact_identity` — `Idamp = 0` IS the sponge
-!!       mask; a cell outside it must be bit-for-bit untouched.
-!!   (4) `sponge_band_builder_reproduces_cosine_ramp` — the analytic
-!!       `damp_source="band"` filler reproduces the legacy kernel's cosine
-!!       ramp at the exact cell/u-face/v-face offsets.
-!!   (5) `sponge_band_corners_sum` — overlapping edge bands SUM their rates.
-!!   (6) `sponge_source_closes_the_heat_budget` — the tracer relaxation's S/T
-!!       source, mirrored into `ms%heat_budget_sponge`, closes the console
-!!       heat budget via `ocean_heat_src_sum`.
-!!   (7) `sponge_reference_is_the_ic_not_the_restart` — the reference
-!!       snapshot freezes whatever state existed AT CALL TIME and is inert
-!!       to any later mutation of `ms` — the property the driver's call-site
-!!       ordering (BEFORE the restart read) relies on to make
-!!       `target_source="ic"` mean the IC and not a resumed run's mid-run
-!!       state (docs/plans/PLAN_PR23_real_sponge.md §13.1 item 4).
+!! Cases:
+!!   (1) `sponge_relaxes_tracer_to_3d_target_analytically` — a vertically varying reference, which
+!!       only a 3-D field can express.
+!!   (2) `sponge_relaxes_momentum_to_u_ref_not_zero` — momentum relaxes toward `u_ref`, not zero.
+!!   (3) `sponge_idamp_zero_is_exact_identity` — `Idamp = 0` is the sponge mask; a cell outside it
+!!       is bitwise untouched.
+!!   (4) `sponge_band_builder_reproduces_cosine_ramp` — the analytic `damp_source="band"` filler
+!!       matches the cosine ramp at the exact cell and u/v-face offsets.
+!!   (5) `sponge_band_corners_sum` — overlapping edge bands sum their rates.
+!!   (6) `sponge_source_closes_the_heat_budget` — the S/T relaxation source, mirrored into
+!!       `ms%heat_budget_sponge`, closes the console heat budget via `ocean_heat_src_sum`.
+!!   (7) `sponge_reference_is_the_ic_not_the_restart` — the reference snapshot freezes the state at
+!!       call time and is inert to later changes to `ms`.
 !!
-!! Every kernel-level test maps `ms` and `sp` to the device (`!$acc enter
-!! data` + bound `enter_data`, `!$acc update self` before host reads) per
-!! CLAUDE.md's `mem:separate` contract (§6.6 of the plan) — a green
+!! Every kernel-level test maps `ms` and `sp` to the device (`!$acc enter data` and the bound
+!! `enter_data`, `!$acc update self` before host reads), per the `mem:separate` contract. A green
 !! multicore run proves nothing about device data motion.
 module test_ocean_sponge
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -534,19 +523,11 @@ contains
    ! (7) the reference snapshot is the IC, not whatever `ms` becomes later
    ! ------------------------------------------------------------------
    subroutine test_reference_is_ic_not_restart(error)
-      !! Directly tests the property the driver's call-site ordering relies
-      !! on (docs/plans/PLAN_PR23_real_sponge.md §13.1 item 4): call
-      !! `ocean_sponge_snapshot_reference` once, on an `ms` holding the
-      !! seeded IC (`T_IC`); THEN mutate `ms` to a different value (`T_
-      !! RESTART`, standing in for what a warm-restart read would overwrite
-      !! it with AFTER the snapshot ran, exactly as the driver orders it —
-      !! see `rdb_driver.F90` around `ocean_state_seed_from_cfg` /
-      !! `ocean_sponge_snapshot_reference` / `ocean_state_restart_read`).
-      !! The snapshot must be inert to the later mutation: `sp%ref_tracer`
-      !! must equal `T_IC`, bit-for-bit, never `T_RESTART`.  Under the
-      !! ORIGINAL (rejected) design — snapshotting at `configure_ocean_sponge`
-      !! time, which the driver runs AFTER the restart read — this assertion
-      !! would fail against `T_RESTART`.
+      !! Checks the property the driver's call ordering relies on. `ocean_sponge_snapshot_reference`
+      !! runs once, on an `ms` holding the seeded IC (`T_IC`); then `ms` is set to `T_RESTART`,
+      !! standing in for the warm-restart read the driver does after the snapshot. The snapshot must
+      !! stay inert: `sp%ref_tracer` must equal `T_IC` bitwise, never `T_RESTART`. A snapshot taken
+      !! in `configure_ocean_sponge` runs after the restart read and would fail this check.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

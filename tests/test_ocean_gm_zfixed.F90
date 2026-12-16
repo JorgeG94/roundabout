@@ -1,34 +1,26 @@
-!! Gent-McWilliams thickness diffusion on `z_fixed` with partial-step
-!! CLOSED faces (`[vcoord] zfixed_closed_faces`).  Every case runs the
-!! production device kernels — `ocean_slopes_compute` +
-!! `gm_compute_transports` (+ the GM operator `continuity_gm_apply` for the multi-step case) — over a
-!! hand-specified staircase whose layer thicknesses AND closed-face masks
-!! come from the SAME production builders a configured run uses
-!! (`ocean_vcoord_z_fixed_target_uniform` → `ocean_vcoord_closed_face_masks`),
-!! so "filler" and "closed" have their one production definition.
+!! Gent-McWilliams thickness diffusion on `z_fixed` with partial-step closed faces
+!! (`[vcoord] zfixed_closed_faces`). Every case runs the production device kernels,
+!! `ocean_slopes_compute` and `gm_compute_transports` (plus `continuity_gm_apply` for the
+!! multi-step case), over a hand-specified staircase. Layer thicknesses and closed-face masks
+!! come from the production builders a configured run uses (`ocean_vcoord_z_fixed_target_uniform`,
+!! then `ocean_vcoord_closed_face_masks`), so "filler" and "closed" have one definition.
 !!
-!! Bottom-up (k = 1 bed, k = nz top).  Linear EOS, T-only stratification.
+!! Bottom-up (k = 1 bed, k = nz top). Linear EOS, T-only stratification.
 !!
-!!  1. `rest_flat_staircase_zero_transport` — z-level (layer-uniform)
-!!     stratification over a staircase bed with partial bottom cells and
-!!     bed fillers: the slope is 0 at every interface and GM moves NOTHING
-!!     (to round-off: |S| <= 1e-14, |uhD| <= 1e-12·KhTh·dx, gm_src <=
-!!     1e-20 — the slope pass is exact only to an ulp on a partial
-!!     cell carrying the fillers' h_min debt).  Fails on the pre-port
-!!     slopes, whose interface-tilt term differences the heights ABOVE THE
-!!     LOCAL BED and so reads the bathymetry step as an isopycnal slope.
-!!  2. `tilted_staircase_open_column` — tilted isopycnals over the same
-!!     staircase, NSTEP GM-operator steps: a closed face-layer carries
-!!     EXACTLY zero GM flux, every face's column-integrated transport is 0
-!!     to round-off, no field is non-finite, the fillers keep their
-!!     thickness exactly, fillers keep their stale concentration, and mass + T content
-!!     are conserved.  Fails on the pre-port GM (flux through closed
-!!     faces / into fillers via the full-column closure).
-!!  3. `ice_top_closure_in_open_column` — fillers ABOVE the open column
-!!     (an ice draft, `z_top > 0`): the non-divergence closure must land in
-!!     the topmost OPEN layer, never in the `k = nz` filler.  The kernel
-!!     property only — GM under a cavity is still refused at configure
-!!     (the slopes slot is), this pins the closure rule it will need.
+!!  1. `rest_flat_staircase_zero_transport` — z-level stratification over a staircase bed with
+!!     partial bottom cells and bed fillers. The slope is 0 at every interface and GM moves
+!!     nothing, to round-off (|S| <= 1e-14, |uhD| <= 1e-12·KhTh·dx, gm_src <= 1e-20; the slope
+!!     pass is exact only to an ulp on a partial cell carrying the fillers' h_min debt). A
+!!     failure means the slope reads the bathymetry step as an isopycnal slope, which happens
+!!     when heights are not taken above the local bed.
+!!  2. `tilted_staircase_open_column` — tilted isopycnals over the same staircase, NSTEP GM
+!!     steps. A closed face carries exactly zero GM flux, each face's column-integrated transport
+!!     is 0 to round-off, no field is non-finite, fillers keep their thickness and stale
+!!     concentration, and mass and T content are conserved. A failure means flux crossed closed
+!!     faces or entered fillers through the full-column closure.
+!!  3. `ice_top_closure_in_open_column` — fillers above the open column (an ice draft, `z_top > 0`):
+!!     the non-divergence closure must land in the topmost open layer, never in the `k = nz` filler.
+!!     This checks the kernel property only; GM under a cavity is still refused at configure.
 module test_ocean_gm_zfixed
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
@@ -80,20 +72,16 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine build_case(grid, metrics, ms, sl, gm, eos, tgt, draft, gx, gy)
-      !! Grid + closed-face metrics + a z_fixed staircase state.
+      !! Grid, closed-face metrics and a z_fixed staircase state.
       !!
-      !! Bed depth steps down eastward AND northward (30 m per column, 20 m
-      !! per row — off the 50 m nominal spacing, so the bottom live layer
-      !! is a PARTIAL cell and the columns carry 0..3 bed fillers); ghost
-      !! columns replicate the nearest physical column.  `draft` (m, >= 0)
-      !! puts an ice base over the WHOLE domain for case 3.  The thickness
-      !! field is the production `z_fixed` target at eta = 0 and the masks
-      !! are built from that same target by the production builder.
+      !! Bed depth steps down east and north (30 m per column, 20 m per row, off the 50 m nominal
+      !! spacing), so the bottom live layer is a partial cell with 0..3 bed fillers. Ghost columns
+      !! copy the nearest physical column. `draft` (m, >= 0) puts an ice base over the whole domain
+      !! for case 3. Thickness and masks come from the production `z_fixed` target at eta = 0 and
+      !! its closed-face builder.
       !!
-      !! T is a function of NOMINAL layer depth plus a horizontal tilt
-      !! `gx*x + gy*y`: with `gx = gy = 0` every column carries the same T
-      !! in the same layer — a z-level (flat) stratification.  Fillers are
-      !! then given their donor's concentration.
+      !! T depends on nominal layer depth plus a tilt `gx*x + gy*y`; with `gx = gy = 0` every
+      !! column has the same T per layer (z-level). Fillers take their donor's concentration.
       type(hgrid_t), intent(out) :: grid
       type(ocean_metrics_t), intent(inout) :: metrics
       type(multilayer_state_t), intent(inout) :: ms

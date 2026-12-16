@@ -1,68 +1,26 @@
-!! Redi continuous neutral diffusion on `z_fixed` with partial-step CLOSED
-!! faces (`[vcoord] zfixed_closed_faces`).  Every case runs the
-!! production device kernels — `redi_calc_coeffs` + `redi_apply_flux` (for the
-!! multi-step case) — over a
-!! hand-specified staircase whose layer thicknesses AND closed-face masks come
-!! from the SAME production builders a configured run uses
-!! (`ocean_vcoord_z_fixed_target_uniform` → `ocean_vcoord_closed_face_masks`),
-!! so "filler" and "closed" have their one production definition.
+!! Redi continuous neutral diffusion on `z_fixed` with partial-step closed faces
+!! (`[vcoord] zfixed_closed_faces`). Cases run `redi_calc_coeffs` and `redi_apply_flux` over a
+!! hand-specified staircase whose layers and closed-face masks come from the production builders
+!! (`ocean_vcoord_z_fixed_target_uniform`, `ocean_vcoord_closed_face_masks`). Bottom-up (k = 1 bed);
+!! linear EOS; the bed deepens 30 m per column and 20 m per row (partial cells, 0..3 fillers).
+!! Pairing is checked on the coefficients (`pairing_census`), the flux on the tracer itself.
 !!
-!! Bottom-up (k = 1 bed, k = nz top).  Linear EOS.  The bed deepens WESTWARD
-!! and SOUTHWARD in 30 m / 20 m steps (off the 50 m nominal spacing: partial
-!! bottom cells, 0..3 bed fillers per column).
-!!
-!! The face-level property is asserted on the Phase-A COEFFICIENTS, which is
-!! where Redi decides what it pairs: every neutral sublayer with a non-zero
-!! effective thickness scatters (Phase B) into native layers `nz+1-KoL` /
-!! `nz+1-KoR`, and both must be open at the face and live on both sides
-!! (`pairing_census`).  Phase B is then checked on the tracer field itself
-!! (fillers untouched, content, extrema, finiteness).
-!!
-!!  1. `uniform_ts_zero_flux` — uniform T/S over the staircase (every
-!!     neutral-surface comparison is a tie): the Redi update is identically
-!!     zero, everything finite.
-!!  2. `tilted_isopycnals_open_window` — T warm over the DEEP side, with a
-!!     half-compensating S gradient (so T and S vary along the neutral
-!!     surfaces) and an isopycnal offset of ~50 m per column — more than a
-!!     bed step, so a deep-side layer that is CLOSED at the face (below the
-!!     shallow side's bed) has the density of live water across it: NSTEP
-!!     steps, no pairing touches a closed face-layer or a filler, fillers'
-!!     content untouched by Redi, T and S content conserved to round-off, no
-!!     new extrema, all finite.  Fails on the pre-port
-!!     Redi (full-column pairing: closed face-layers paired with hEff up to
-!!     the layer thickness).
-!!  3. `ice_draft_open_window` — fillers ABOVE the open column (an ice
-!!     draft, `z_top > 0`): the window's top is the topmost open layer, no
-!!     pairing reaches a draft filler.  The kernel property only — Redi
-!!     under a cavity is still refused at configure.
-!!  4. `all_open_matches_full_column` — flat bed, nothing closed: the knob
-!!     ON (window = the whole column) gives the knob-OFF answer BITWISE.
-!!  5. `open_steps_drained_cell_bounded` — the same tilted staircase with
-!!     closed faces OFF (`zstar`'s open steps, MOM6-style: the window is the
-!!     whole column, so fillers are paired), and one live partial bed cell
-!!     OVER-DRAINED by the continuity step to `h = -8.2e-4 m`, its content
-!!     advected with it (`hTr = c·h`) — the cell kind, and the value, the
-!!     1-degree Southern Ocean reached at step 12 (a thin partial cell
-!!     beside two open filler faces, drained by the GM bolus flux folded into
-!!     the same continuity sweeps as the resolved flux).  Redi must read that
-!!     layer's concentration through the donor read (`rdb_vl_column_conc`: a
-!!     non-live layer reads its donor's), so every live cell stays inside the
-!!     initial live range, no cell's content exceeds 2·max|c|·H_NOM, and
-!!     everything stays finite.  Phase A (`redi_calc_coeffs`) runs on the
-!!     healthy state and Phase B (`redi_apply_flux`) on the drained one, as
-!!     in the model (coefficients at the start of the thermo step, the flux
-!!     after continuity).  Fails on the floored read `hTr/max(h, 1e-20)`:
-!!     measured hT = 2.4e18 in the drained cell and a live T of -3.0e16.
-!!  6. `filler_paired_flux_conserves` — Phase B on a hand-specified pairing
-!!     (open staircase, closed faces OFF).  Face A pairs a LIVE left layer
-!!     with a bed FILLER right layer (the `hEff ~ 2*h_filler` sublayer the
-!!     neutral search can form against a filler); face B pairs two live
-!!     layers (non-vacuity: it must move tracer).  A filler refuses deposits
-!!     (the tracer is stored as a concentration), so a flux paired with a
-!!     filler on EITHER end must be dropped on BOTH ends of the face, else the
-!!     live side exchanges tracer with nothing: `sum(h*c)` of T and S is
-!!     conserved to round-off and the live cells beside face A are untouched.
-!!     Fails on a guard that tests only one side of the face.
+!!  1. `uniform_ts_zero_flux` — uniform T/S, so every neutral comparison ties: zero update.
+!!  2. `tilted_isopycnals_open_window` — tilted isopycnals with an offset larger than a bed step, so
+!!     closed layers carry live-water density. Over NSTEP steps nothing pairs with a closed layer or
+!!     a filler, and T and S content is conserved to round-off. A failure means pairing reaches
+!!     closed layers.
+!!  3. `ice_draft_open_window` — fillers above the open column (`z_top > 0`): the window top is the
+!!     topmost open layer. Kernel property only; Redi under a cavity is still refused at configure.
+!!  4. `all_open_matches_full_column` — flat bed, nothing closed: ON equals OFF bitwise.
+!!  5. `open_steps_drained_cell_bounded` — open zstar-style steps, one live bed cell over-drained to
+!!     h = −8.2e-4 m with content advected (`hTr = c·h`). Redi reads the donor's concentration
+!!     (`rdb_vl_column_conc`), so live cells stay in the initial range. A failure means a floored
+!!     read (`hTr/max(h, 1e-20)`).
+!!  6. `filler_paired_flux_conserves` — a hand-specified pairing of a live layer with a bed filler,
+!!     plus a live-live face (non-vacuity). A filler refuses deposits, so the flux is dropped on
+!!     both ends; `sum(h*c)` of T and S is conserved to round-off. A failure means a guard tests one
+!!     side of the face only.
 module test_ocean_redi_zfixed
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
@@ -124,18 +82,16 @@ contains
 
    subroutine build_case(grid, metrics, ms, rd, eos, tgt, draft, gx_, gy_, gz_, &
                          sx_, sy_, staircase, closed)
-      !! Grid + (closed-face) metrics + a z_fixed state + a Redi slot.
+      !! Grid, (closed-face) metrics, a z_fixed state and a Redi slot.
       !!
-      !! `staircase`: the bed steps 30 m per column eastward and 20 m per row
-      !! northward (else a flat 400 m bed); ghost columns replicate the
-      !! nearest physical column.  `draft` (m, >= 0) puts an ice base over
-      !! the whole domain.  The thickness field is the production `z_fixed`
-      !! target at eta = 0; with `closed` the masks are built from that same
-      !! target by the production builder, else the metrics keep the
-      !! `(1,1,1)` placeholders and the knob is off.
+      !! `staircase`: the bed steps 30 m per column eastward and 20 m per row northward (else a flat
+      !! 400 m bed); ghost columns copy the nearest physical column. `draft` (m, >= 0) puts an ice
+      !! base over the whole domain. Thickness is the production `z_fixed` target at eta = 0. With
+      !! `closed` the masks come from that target via the production builder; otherwise the metrics
+      !! keep `(1,1,1)` placeholders and the knob is off.
       !!
-      !! T = T0 + gz*z + gx*x + gy*y and S = S0 + sx*x + sy*y at the NOMINAL
-      !! layer height; fillers are then given their donor's concentration.
+      !! T = T0 + gz*z + gx*x + gy*y and S = S0 + sx*x + sy*y at the nominal layer height. Fillers
+      !! take their donor's concentration.
       type(hgrid_t), intent(out) :: grid
       type(ocean_metrics_t), intent(inout) :: metrics
       type(multilayer_state_t), intent(inout) :: ms

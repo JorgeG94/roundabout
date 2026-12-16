@@ -1,43 +1,23 @@
-!! Tripolar north-fold regression tests for the sea-ice category state
-!! (fold-seam fix, `fix/ice-fold-seam`).
+!! Tripolar north-fold regression tests for the sea-ice category state.
 !!
-!! **Root cause this guards.**  `ocean_halo_exchange_ice_state` /
-!! `ocean_halo_exchange_ice_transport` refreshed the ice category state's
-!! seam ghosts through the plain MPI/periodic halo primitives only -- on a
-!! `north = 'tripolar_fold'` grid those primitives fill every ghost band
-!! EXCEPT the north cap, which needs the 180-degree-rotated mirror
-!! (`rdb_ocean_fold`).  The ocean's own prognostics (`h_layer`,
-!! `u_face_x_layer`, ...) got that fold through `ocean_fold_wrap_state`;
-!! the ice category state (`part_size`/`m_ice`/`m_snow`/`enth_ice`/
-!! `sal_ice`/`enth_snow`/`mca_ice`/`mca_snow`) did not.  Every reader one
-!! cell into that band (the transport's 5-point PPM stencil, first and
-!! foremost) therefore saw a stale/zero mirror instead of the correct
-!! fold image, which is how ice piled up without bound on the fold-seam
-!! row (max 1.4 m -> 195 m over a year on the global 1-degree ice case).
+!! On a `north = 'tripolar_fold'` grid the ice halo exchanges (`ocean_halo_exchange_ice_state`,
+!! `ocean_halo_exchange_ice_transport`) must fill the north cap with the 180-degree mirror
+!! (`rdb_ocean_fold`). The plain MPI/periodic halo primitives fill every ghost band except that
+!! cap. Without the mirror, readers one cell into the band (the transport's 5-point PPM stencil
+!! first) see a stale or zero ghost, and ice accumulates on the fold-seam row.
 !!
 !! Cases:
-!!   * `ice_state_fold_mirrors_exactly` / `ice_transport_fold_mirrors_exactly`
-!!     -- seed every category field with a j/i-dependent (NOT already
-!!     fold-symmetric) pattern on physical cells only, call the exchange
-!!     host-side (`device_resident=.false.`), and assert every north-halo
-!!     ghost cell equals the EXACT `fold_north_centre` mirror of its
-!!     physical source cell, for every field the two exchanges carry.
-!!     FAILS before the fix (the ghost band stays at its `init` value --
-!!     0 for everything but `part_size(:,:,0)`, which stays 1 -- while the
-!!     true mirror is the seeded nonzero pattern).
-!!   * `ice_fold_seam_conserves_and_bounded` -- a full `ice_transport_step`
-!!     integration: an i-mirror-SYMMETRIC category IC (uniform across
-!!     physical i) advected by a meridional velocity at the exact fold
-!!     face that is i-ANTIsymmetric (step function, `v(p) = -v(mirror
-!!     p)`, the only velocity pattern consistent with the fold's own
-!!     v-face contract) over N steps.  The combination is a symmetry of
-!!     the transport equations, so a correctly fold-exchanged run must
-!!     keep the category state exactly i-mirror-symmetric and conserve
-!!     total ice mass to round-off; the fold-row thickness, bounded by
-!!     that conserved mass, cannot blow up.  Before the fix the PPM
-!!     stencil at the seam face reads the wrong ghost, mass conservation
-!!     and the mirror symmetry both break, and the fold-row thickness
-!!     grows well past the bound this test enforces.
+!!   * `ice_state_fold_mirrors_exactly`, `ice_transport_fold_mirrors_exactly`: seed every category
+!!     field with a j/i-dependent pattern that is not fold-symmetric, on physical cells only. Call
+!!     the exchange host-side (`device_resident=.false.`) and assert every north-halo ghost equals
+!!     the exact `fold_north_centre` mirror of its physical source. A failure means the ghost band
+!!     still holds its init value.
+!!   * `ice_fold_seam_conserves_and_bounded`: a full `ice_transport_step` run. An i-mirror-symmetric
+!!     category IC is advected by a meridional velocity that is i-antisymmetric at the fold face
+!!     (`v(p) = -v(mirror p)`, the only pattern the fold's v-face contract allows) for N steps. This
+!!     is a symmetry of the transport equations, so a correct exchange keeps the state exactly
+!!     i-mirror-symmetric, conserves total ice mass to round-off, and keeps the fold-row thickness
+!!     under the bound enforced here. A failure means the seam-face PPM stencil reads a wrong ghost.
 module test_ocean_ice_fold
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -329,17 +309,11 @@ contains
       mass0 = global_ice_mass(grid, ice, i_lo, i_hi, j_lo, j_hi)
       h_max0 = max_fold_row_thickness(grid, ice, i_lo, i_hi, j_hi)
 
-      ! GPU mem:separate discipline (CLAUDE.md "Writing GPU tests"): every
-      ! array `ice_transport_step` touches must be device-present BEFORE
-      ! the first call, or its `do concurrent`/`!$acc` kernels silently
-      ! read/write stale host memory -- no crash, just a wrong answer
-      ! (this is exactly what happened here before this map was added:
-      ! host-only, the case passed; on the GPU build it failed on mass
-      ! conservation, not because the fix is wrong, but because the test
-      ! never mapped `ms`/`ice`). Map once, after the IC/velocity seed
-      ! above (setup-time host edits must precede the map), pull the
-      ! touched arrays back every step for the per-step symmetry check,
-      ! unmap once at the end.
+      ! GPU mem:separate discipline: every array `ice_transport_step` touches must be
+      ! device-present before the first call, or its kernels silently read and write stale host
+      ! memory (a wrong answer, not a crash). Map once, after the IC and velocity seed (setup host
+      ! edits must precede the map), pull the touched arrays back each step for the symmetry check,
+      ! and unmap once at the end.
       !$acc enter data copyin(ms)
       call ms%enter_data()
       call ice%enter_data()

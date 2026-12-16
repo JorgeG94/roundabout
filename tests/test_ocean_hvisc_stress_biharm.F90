@@ -1,37 +1,24 @@
-!! PR-4 — regression + physics gate for the `stress_tensor` early-return
-!! fix in `ocean_horizontal_viscosity_compute_tendencies`.
-!!
-!! Before this PR, `if (this%stress_tensor) then ... return` short-
-!! circuited the procedure, so the biharmonic add-on below it (constant
-!! `nu_4`, flow-aware `smag_ah`, `leith_biharm`) was dead code whenever
-!! `stress_tensor = .true.` — exactly zero on `main`.  This PR converts
-!! the `return` into an `else if` so the biharmonic composes with the
-!! stress-divergence harmonic operator, matching MOM6 (`BIHARMONIC`
-!! "may be used with `LAPLACIAN`").
+!! Regression and physics gate for the `stress_tensor` dispatch in
+!! `ocean_horizontal_viscosity_compute_tendencies`. The biharmonic add-on (constant `nu_4`,
+!! flow-aware `smag_ah`, `leith_biharm`) must run when `stress_tensor = .true.` and compose with
+!! the stress-divergence harmonic operator, as in MOM6 (`BIHARMONIC` may be used with `LAPLACIAN`).
 !!
 !! Covers:
-!!   1. `stress_plus_nu4_dissipates` — the roadmap's named regression
-!!      gate: a grid-scale checkerboard u-mode is measurably damped
-!!      under `stress_tensor + nu_4`.  Exactly zero on `main`.
-!!   2. `stress_biharm_matches_laplacian_biharm` — the combined
-!!      `stress_tensor + nu_h + nu_4` tendency agrees with the
-!!      `Laplacian + nu_h + nu_4` tendency to round-off (uniform grid,
-!!      uniform h, all-wet, h >> H_VANISHED).
-!!   3. `stress_biharm_analytic_k4_decay` — magnitude AND sign: a single
-!!      Fourier mode decays at the discrete `-nu_4 * beta_sq**2`
-!;      eigenvalue (beta_sq the discrete Laplacian eigenvalue), not just
-!!      "non-zero".
-!!   4. `stress_plus_smag_ah_engages` — the flow-aware face-biharmonic
-!!      arm (Smag_AH) is also reachable under `stress_tensor`, not just
-!!      the scalar `nu_4` arm.
-!!   5. `stress_biharm_off_is_bit_identical` — an inert biharmonic
-!!      config (`nu_4=0`, no flow-aware closure) is bit-for-bit (`==`)
-!!      identical whether or not a `lateral_mix` argument is passed —
-!!      pins the new dispatch reached via the deleted `return`.
-!!   6. `aniso_plus_biharm_compose` — `kh_aniso` (off-axis direction) and
-!!      `nu_4` are independent linear operators that superpose exactly
-!!      under `stress_tensor` — the exclusion the roadmap asked to be
-!!      guarded dissolves; this proves no guard is needed.
+!!   1. `stress_plus_nu4_dissipates` — a grid-scale checkerboard u-mode is measurably damped
+!!      under `stress_tensor + nu_4`.
+!!   2. `stress_biharm_matches_laplacian_biharm` — the `stress_tensor + nu_h + nu_4` tendency
+!!      matches the `Laplacian + nu_h + nu_4` tendency to round-off (uniform grid, uniform h,
+!!      all-wet, h >> H_VANISHED).
+!!   3. `stress_biharm_analytic_k4_decay` — a single Fourier mode decays at the discrete
+!!      `-nu_4 * beta_sq**2` eigenvalue (`beta_sq` the discrete Laplacian eigenvalue), so both
+!!      sign and magnitude are checked, not just "non-zero".
+!!   4. `stress_plus_smag_ah_engages` — the flow-aware face-biharmonic arm (Smag_AH) is reachable
+!!      under `stress_tensor`, not only the scalar `nu_4` arm.
+!!   5. `stress_biharm_off_is_bit_identical` — an inert biharmonic config (`nu_4=0`, no flow-aware
+!!      closure) is bitwise (`==`) identical with or without a `lateral_mix` argument, which pins
+!!      the dispatch.
+!!   6. `aniso_plus_biharm_compose` — `kh_aniso` (off-axis direction) and `nu_4` are independent
+!!      linear operators that superpose exactly under `stress_tensor`.
 module test_ocean_hvisc_stress_biharm
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, PI
@@ -526,23 +513,14 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_aniso_plus_biharm_compose(error)
-      !! `stress_tensor=.true.`, `kh_aniso > 0` with an off-axis
-      !! `aniso_dir` (cross terms live) PLUS `nu_4 > 0`.  Both are
-      !! independent LINEAR operators on `u`/`v`, so the combined
-      !! tendency must equal the sum of the `kh_aniso`-only and the
-      !! `nu_4`-only tendencies to round-off.  This is the assertion
-      !! that would catch a future re-introduction of an early return
-      !! (or any other coupling bug between the two operators) — it
-      !! replaces the mutual-exclusion GUARD the roadmap asked for with
-      !! a proof that no guard is needed.
+      !! `stress_tensor=.true.`, `kh_aniso > 0` with an off-axis `aniso_dir` (cross terms live)
+      !! and `nu_4 > 0`. Both are independent linear operators on `u`/`v`, so the combined tendency
+      !! must equal the sum of the `kh_aniso`-only and `nu_4`-only tendencies to round-off. An early
+      !! return or other coupling between the two operators breaks this.
       !!
-      !! `nu_h = 0` throughout (in `run_case` below): isolates the two
-      !! add-on operators under test.  With a shared nonzero `nu_h`
-      !! baseline present in BOTH the "aniso-only" and "nu4-only" runs,
-      !! naive addition would double-count the isotropic Laplacian term
-      !! — the superposition principle only holds relative to a common
-      !! baseline, and zeroing it out is the simplest way to keep this
-      !! test an honest, direct additivity check.
+      !! `nu_h = 0` throughout (in `run_case`): with a shared nonzero `nu_h` in both single-operator
+      !! runs, naive addition would double-count the isotropic Laplacian, since superposition holds
+      !! only against a common baseline.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

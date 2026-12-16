@@ -378,24 +378,16 @@ contains
    end subroutine test_stratified_rest_state
 
    subroutine test_horizontal_gradient(error)
-      !! Density varies linearly with i in the bed layer; uniform in
-      !! the layers above.  Analytic Mont-form prediction:
+      !! Density varies linearly with i in the bed layer and is uniform in the layers above.
+      !! Analytic Mont-form prediction, per column: `p_edge(NZ+1) = 0` at the surface and
+      !! `p_edge(k) = p_edge(k+1) + g·rho_layer(k)·h_layer(k)`, with `p_centre` the layer mean of
+      !! `p_edge`. The face acceleration is
       !!
-      !! Per-column:
-      !!   p_edge(NZ+1) = 0
-      !!   p_edge(k)    = p_edge(k+1) + g * rho_layer(k) * h_layer(k)
-      !!   p_centre(k)  = 0.5 * (p_edge(k) + p_edge(k+1))
-      !! Face acceleration:
-      !!   dpdx_face(i, j, k) = -(1/rho0) * (p_centre(i, j, k)
-      !!                                    - p_centre(i-1, j, k)) / dx
+      !!   dpdx_face(i,j,k) = -(1/rho0)·(p_centre(i,j,k) - p_centre(i-1,j,k))/dx
       !!
-      !! For the gradient ONLY in layer 1: layer 1 sees a full PGF;
-      !! layers 2 and NZ see zero (rho there is uniform across i, so
-      !! their p_centre is the same in adjacent cells).
-      !!
-      !! Direction sanity: rho increases with i (east is denser),
-      !! so pressure on the east side of the face is higher,
-      !! du/dt < 0 (flow accelerates westward, away from high p).
+      !! Only layer 1 sees a full PGF; layers 2 and NZ see zero, because rho is uniform in i there.
+      !! Direction: rho increases eastward, so pressure is higher on the east face and du/dt < 0
+      !! (flow accelerates westward, away from high p).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -470,20 +462,14 @@ contains
    end subroutine test_horizontal_gradient
 
    subroutine test_uniform_rho_varying_bathy(error)
-      !! Regression for the FV-PGF bed→surface z_centre bug
-      !! (commit 45421d4): uniform rho_layer over a horizontally-
-      !! varying h_layer must produce zero dpdx_face on every face.
-      !! Pre-fix the Jacobian was missing the `−g·ρ·dH/dx` term and
-      !! injected `g·dH/dx` per face — `O(1 m/s²)` at a typical
-      !! shelf-break slope.  Post-fix the Jacobian uses surface-
-      !! relative `z_centre` and the residual is FP roundoff only.
+      !! Regression for the FV-PGF bed-to-surface `z_centre` Jacobian: uniform rho_layer over a
+      !! horizontally varying h_layer must give zero dpdx_face on every face. A Jacobian that omits
+      !! the `−g·ρ·dH/dx` term injects `g·dH/dx` per face, O(1 m/s²) at a shelf-break slope. The
+      !! surface-relative `z_centre` leaves only FP round-off.
       !!
-      !! Test setup: h_layer is built from a per-column `b(i)` that
-      !! varies linearly with `i`.  All other fields are uniform
-      !! (no Coriolis, no shear, no stratification — just bathy and
-      !! density).  Use OPGF_VARIANT_FV_LITE explicitly because the
-      !! Montgomery variant doesn't apply the Jacobian and would
-      !! always fail this test by design.
+      !! h_layer comes from a per-column `b(i)` that varies linearly with `i`. All other fields are
+      !! uniform (no Coriolis, shear or stratification). Uses OPGF_VARIANT_FV_LITE explicitly: the
+      !! Montgomery variant does not apply the Jacobian and would always fail by design.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
