@@ -222,7 +222,10 @@ contains
       if (allocated(error)) return
       call check(error, abs(eh - sh) <= 1.0e-12_wp*max(abs(sh), 1.0e-30_wp), "console hi area")
       if (allocated(error)) return
-#ifndef RDB_GPU_OFFLOAD
+#if !defined(RDB_GPU_OFFLOAD) && !defined(_OPENMP)
+      ! Serial CPU builds only: a GPU kernel or an OpenMP `parallel do reduction` (the
+      ! acc_to_omp translation) combines partial sums in an order that differs from this host
+      ! loop, so only the tolerance checks above hold there.
       call check(error, ec == sc .and. eh == sh .and. ew == sw, &
                  "FP console totals bitwise equal on the CPU build")
       if (allocated(error)) return
