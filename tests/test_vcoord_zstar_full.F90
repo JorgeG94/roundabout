@@ -107,17 +107,12 @@ contains
    end subroutine test_builder_anchors_bed
 
    subroutine test_builder_dry_cell_nonneg(error)
-      !! REGRESSION (Lakes Entrance 2026-05-11): land cells in the
-      !! structured solver have bathymetric `b > 0` (above sea level),
-      !! so the production wrapper `ml_build_vcoord_zstar_full` clamps
-      !! `-b` to a non-negative value before calling this kernel.  But
-      !! the kernel itself must ALSO be robust to `h_bed = 0` — the
-      !! degenerate / dry-land case — by producing a column of zeros,
-      !! NOT negative interfaces.  A previous bug propagated negative
-      !! `z_ref_col` values from a `h_bed < 0` input, which then surfaced
-      !! as negative `dz_new` in the per-step builder and crashed the
-      !! solver via NaN CFL.  This test asserts non-negativity of all
-      !! interfaces and monotonicity.
+      !! Regression: the kernel must stay robust to `h_bed = 0` (dry land).
+      !! The production wrapper clamps `-b` to non-negative first, but the
+      !! kernel itself must return a column of zeros, never negative
+      !! interfaces. Negative `z_ref_col` would become negative `dz_new` and a
+      !! NaN CFL in the per-step builder. The test asserts all interfaces are
+      !! non-negative and monotone.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 6
       real(wp) :: z_ref_col(0:NZ)

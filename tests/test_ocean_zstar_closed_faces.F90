@@ -2,33 +2,25 @@
 !! `vcoord_type = "zstar"` — MOM6 z* (`ocean_vcoord_zstar_target`).
 !!
 !! z* lays the `z_fixed` nominal profile (here a `list` profile: two 20 m
-!! layers over four 40 m layers, 200 m in all) DILATED by the column's
-!! free-surface stretching `(H + eta)/H`.  A column shallower than a
-!! nominal level ends in a partial bed cell over `zstar_h_min` FILLERS —
-!! the `z_fixed` staircase.  Because every layer's liveness is decided at
-!! `eta = 0` and the dilation keeps ratios (MOM6 `build_zstar_column`: a
-!! layer is below the bed iff its nominal top is, whatever `eta` is), the
-!! pattern is EXACTLY static and the configure-time mask applies with
-!! every consumer unchanged.
+!! layers over four 40 m layers, 200 m in all) dilated by the free-surface
+!! stretching `(H + eta)/H`. A column shallower than a nominal level ends in a
+!! partial bed cell over `zstar_h_min` FILLERS. Liveness is decided at
+!! `eta = 0` and the dilation keeps ratios (a layer is below the bed iff its
+!! nominal top is, whatever `eta` is), so the pattern is exactly static and the
+!! configure-time mask applies with every consumer unchanged.
 !!
-!! What each case pins:
-!!
-!!   * `mask_matches_the_zstar_target` — the mask is built from the SAME
-!!     target the ALE regrid computes (`ocean_vcoord_eta0_target` ->
-!!     `ocean_vcoord_zstar_target`), which at `eta = 0` is the `z_fixed`
-!!     target bit for bit; every interior face is open exactly when both
-!!     columns are live.
-!!   * `pattern_static_for_eta_of_both_signs` — the property that makes a
-!!     configure-time mask sound, for `eta` of EITHER sign (stronger than
-!!     `z_fixed`, which flips a partial cell thinner than `|eta|`, and than
-!!     `zstar_full`, which clips `eta < 0` from the bed).
+!!   * `mask_matches_the_zstar_target` — the mask uses the same target the ALE
+!!     regrid computes (`ocean_vcoord_eta0_target`); every interior face is open
+!!     exactly when both columns are live.
+!!   * `pattern_static_for_eta_of_both_signs` — the property that makes the mask
+!!     sound for `eta` of either sign.
 !!   * `refuses_without_a_profile` — z* without a resolved `z_fixed_h_ref`
-!!     degenerates to sigma: nothing to close, fail-loud.
-!!   * `resting_staircase_stays_at_rest` — END TO END through the C API:
-!!     a stratified resting ocean over a 200 m / 30 m shelf break, seeded
-!!     ON the coordinate.  With the mask the velocity stays at round-off;
-!!     the SAME state with the knob off is driven from rest by the
-!!     staircase pressure gradient — the test fails without the mask.
+!!     degenerates to sigma, so it fails loud.
+!!   * `resting_staircase_stays_at_rest` — end to end through the C API: a
+!!     stratified resting ocean over a 200 m / 30 m shelf break, seeded on the
+!!     coordinate. With the mask the velocity stays at round-off; with the knob
+!!     off the staircase pressure gradient drives it from rest, so the test
+!!     fails without the mask.
 module test_ocean_zstar_closed_faces
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_null_ptr, c_f_pointer, c_double
    use rdb_constants, only: wp, H_VANISHED
