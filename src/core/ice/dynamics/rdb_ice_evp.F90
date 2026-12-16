@@ -1,59 +1,17 @@
 !! C-grid elastic-viscous-plastic (EVP) sea-ice dynamics.
 module rdb_ice_evp
-   !! Exponential and trigonometric evaluations use the local
-   !! `rdb_sm_*` helpers so results do not depend on vector position or
-   !! tile layout.
+   !! Exponential and trigonometric evaluations use the local `rdb_sm_*` helpers, so results do not
+   !! depend on vector position or tile layout.
    !!
-   !! Indexing: u-face `(i,j)` is west of cell `(i,j)`; v-face `(i,j)`
-   !! is south of the cell; corner `(i,j)` is southwest. The four cells
-   !! around a corner are `(i-1,j-1)`, `(i,j-1)`, `(i-1,j)`, `(i,j)`.
+   !! Indexing: u-face `(i,j)` is west of cell `(i,j)`; v-face `(i,j)` is south of it; corner `(i,j)` is
+   !! southwest. Ice-free wet cells give zero strength; masks encode land and boundary policy, not ice
+   !! presence. The massless momentum denominator uses `m_neglect`; with `a_face_stress` the drag is
+   !! skipped at zero face concentration. Workspaces `ice%evp_ws` stay device-resident through the subcycle loop.
    !!
-   !! Ice-free cells remain ordinary wet cells: zero ice mass gives zero
-   !! strength, and stress decays through elastic relaxation. Masks encode
-   !! land and physical-boundary policy, not ice presence. Each denominator
-   !! has its own guard; the massless momentum denominator uses
-   !! `m_neglect`. With `a_face_stress`, the drag term is skipped at zero
-   !! face concentration to avoid nonzero forcing divided by negligible mass.
-   !!
-   !! EVP workspaces live in `ice%evp_ws`, are allocated and mapped with
-   !! the sea-ice state, and remain device-resident through the subcycle
-   !! loop. `ice_evp_dynamics` passes their components to the explicit-shape
-   !! implementation.
-   !!
-   !! The solve omits the sea-surface-tilt terms `PFu`/`PFv`. Landfast ice,
-   !! drag limits, underflow controls, variable rheology cadence, and
-   !! specialized stress diagnostics are not implemented. `project_ci` and
-   !! the transport-CFL clips are available but default off, unlike SIS2.
-   !! `project_ci` advances concentration each subcycle as
-   !! `ci_proj = ci*exp(-t_cum*sh_dd)`. The final `cfl_trunc` clip uses
-   !! `dt_transport` and donor area divided by the face width; optional
-   !! `cfl_trunc_dyn_its` applies the exact bound at each subcycle. The final
-   !! clip reports affected ice-bearing faces as a warning.
-   !!
-   !! The v-momentum solve reads the pre-update u velocity. With `ncat==1`,
-   !! concentration is 1 where `m_ice > 0`; multi-category concentration
-   !! comes from the category state.
-   !!
-   !! Boundaries are walls or periodic, with the tripolar north fold
-   !! supported. The single-rank minimum is `nghost >= 2`; decomposed runs
-   !! require `nghost >= 3`. Face velocities are folded and halo-exchanged
-   !! before each subcycle and after the final clip. Masks treat only
-   !! physical, non-periodic edges as land. Stress fields are recomputed in
-   !! ghost cells from exchanged inputs rather than exchanged; category-state
-   !! ghosts are refreshed at cold start and after each thermodynamic block.
-   !!
-   !! The ice receives the full atmospheric stress snapshot; there is no
-   !! ice-specific bulk drag law. `a_face_stress` weights both wind and
-   !! ice-ocean drag by face concentration `a`, giving
-   !! `m du/dt = grad.sigma + a*(tau_a - tau_w)` and closing the momentum
-   !! budget. With the default `.false.`, the ice receives unweighted stress
-   !! and drag while the ocean receives `(1-a)*tau_a + a*fxoc`, leaving a
-   !! transient difference `(1-a)*(tau_a-fxoc)` at fractional cover. Do not
-   !! weight only one term.
-   !!
-   !! Stress mediation is one-step lagged. The exact blended ocean stress
-   !! is restart-carried in `tau_ocn_x/y` and copied back on resume;
-   !! `tau_a_x/y` are refreshed from the wind-stress configuration.
+   !! Omitted: the sea-surface-tilt terms `PFu`/`PFv`, landfast ice, drag limits, underflow controls,
+   !! variable rheology cadence and specialized stress diagnostics. `project_ci` and the transport-CFL
+   !! clips exist but default off (unlike SIS2). The v-momentum solve reads the pre-update u.
+   !! At `ncat==1`, concentration is 1 where `m_ice > 0`.
    use rdb_constants, only: wp
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
@@ -200,19 +158,12 @@ contains
 
    subroutine ice_evp_step(grid, metrics, f_corner, ice, ms, dt_slow, par, &
                            bc, dt_transport, n_trunc)
-      !! Gathers `mis`/`mice`/`ci` from the category state (mode-branched,
-      !! mirrors PR 4b's IST->CAS dispatch), pulls the one-step-lagged
-      !! ocean surface velocity, and calls `ice_evp_dynamics` on
-      !! `ice%u_ice/v_ice/str_d/str_t/str_s/fxoc/fyoc`.  No-op when the
-      !! ice slot is not live or `dynamics` is off (defence-in-depth; the
-      !! driver already gates this call on `ice%dynamics`).
+      !! Gathers `mis`/`mice`/`ci` from the category state (mode-branched), pulls the one-step-lagged
+      !! ocean surface velocity, and calls `ice_evp_dynamics` on `ice%u_ice`, `v_ice`, `str_*`, `fxoc`,
+      !! `fyoc`. No-op when the ice slot is not live or `dynamics` is off.
       !!
-      !! DEVIATION from SPEC §4.1's literal signature: `par` is an
-      !! explicit argument here (the spec's shim signature omits it, but
-      !! the shim has no other route to `[ocean.ice]` — the driver
-      !! builds `par` ONCE via `ice_evp_params_from_config` and passes it
-      !! into every call, which is both cheaper and clearer than a hidden
-      !! module-level singleton).
+      !! `par` is an explicit argument, not a module singleton: the driver builds it once via
+      !! `ice_evp_params_from_config` and passes it to every call.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       real(wp), intent(in) :: f_corner(:, :)
@@ -294,19 +245,10 @@ contains
                                fxoc, fyoc, dt_slow, par, periodic_x, periodic_y, ws, &
                                dt_transport, n_trunc, halo_x, halo_y, &
                                land_w, land_e, land_s, land_n, bc)
-      !! One outer (slow) EVP call: `evp_sub_steps` subcycles advancing
-      !! `ui`/`vi`/`str_d`/`str_t`/`str_s`, plus the subcycle-averaged
-      !! ice->ocean stress `fxoc`/`fyoc`.
-      !!
-      !! Thin public shim (test seam): unpacks the caller-supplied
-      !! `evp_workspace_t` slot's components into the explicit-shape
-      !! flat-impl args of `ice_evp_dynamics_impl` — the outer-shim +
-      !! flat-impl pattern.  NEVER read `ws%component` inside a
-      !! `do concurrent` (per-launch descriptor copies); the impl takes the
-      !! scratch as explicit-shape `(nx,ny)` dummies instead.  `ws` must be
-      !! `init`+`enter_data`'d for this `(grid%nx_total, grid%ny_total)`
-      !! (the driver does this in `ocean_sea_ice_t%init`/`enter_data`; tests
-      !! build a local `evp_workspace_t`).
+      !! One outer (slow) EVP call: `evp_sub_steps` subcycles advancing `ui`/`vi`/`str_d`/`str_t`/`str_s`,
+      !! plus the subcycle-averaged ice->ocean stress `fxoc`/`fyoc`. Thin shim (test seam) that unpacks `ws`
+      !! into the explicit-shape args of `ice_evp_dynamics_impl`. Never read `ws%component` inside a
+      !! `do concurrent`. `ws` must be `init`+`enter_data`'d for `(grid%nx_total, grid%ny_total)`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       real(wp), intent(in) :: f_corner(:, :)
@@ -375,21 +317,13 @@ contains
                                     sh_ds_w, mi_ratio_a_q_w, q_w, mask_q_w, &
                                     halo_x, halo_y, land_w, land_e, land_s, land_n, &
                                     dt_transport, n_trunc, bc)
-      !! Flat-impl core of `ice_evp_dynamics`: the EVP subcycle body with
-      !! the persistent scratch passed as EXPLICIT-SHAPE dummies (memory:
-      !! never assumed-shape into a `do concurrent` feeder — NVHPC would
-      !! emit descriptor-walk memcpys per launch).  The `*_w` scratch names
-      !! mirror the retired module workspace 1:1, so the body below is
-      !! unchanged from the pre-slot version.
+      !! Flat-impl core of `ice_evp_dynamics`: the EVP subcycle body with the persistent scratch as
+      !! explicit-shape dummies (never assumed-shape into a `do concurrent`). The `*_w` names mirror the
+      !! retired module workspace.
       !!
-      !! **Ghost policy is SPLIT — not "all owned here".**  This routine
-      !! owns the ghost policy (periodic wrap or zero) for the workspace
-      !! copies of `mis`/`mice`/`ci`, for `ui`/`vi`, and for
-      !! `str_d`/`str_t`/`str_s` — it wraps those below.  The `intent(in)`
-      !! `uo`/`vo`/`tau_ax`/`tau_ay` are consumed DIRECTLY (the momentum
-      !! kernel reads their ghost rows, e.g. `uo(i,j)`, `vo(i-1,j+1)`), so
-      !! their ghosts are the CALLER's responsibility: a test in a periodic
-      !! config must fill those four with their ghosts already wrapped.
+      !! Ghost policy is split. This routine wraps or zeroes the workspace copies of `mis`/`mice`/`ci`,
+      !! `ui`/`vi` and `str_*`. The `intent(in)` `uo`/`vo`/`tau_ax`/`tau_ay` are read directly, ghost rows
+      !! included, so a periodic-config caller must pre-wrap those four.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       real(wp), intent(in) :: f_corner(:, :)
@@ -722,18 +656,11 @@ contains
    pure subroutine evp_build_masks_impl(wet_t, mask_t, mask_u, mask_v, mask_q, &
                                         nx_phys, ny_phys, nghost, wrap_x, wrap_y, &
                                         land_w, land_e, land_s, land_n, nx, ny)
-      !! `mask_t`: `wet_T` inside the physical domain AND in every ghost
-      !! band that is not pinned; a ghost band on a physical, non-periodic
-      !! edge (`land_*`) is 0 (SIS2 `mask2dT` semantics — pins a wall
-      !! edge's ghosts to land, matching SIS2's own domain-edge convention
-      !! even when a driver run's `wet_T` ghost happens to read 1).  An MPI
-      !! seam ghost follows `wet_T`, which the ocean setup exchanged; the
-      !! local periodic wrap (`wrap_x/_y`, only on an axis the halo does
-      !! not own) then overwrites a single-rank periodic band, so on one
-      !! rank the result is the same wrap-or-0 mask as before.
-      !! `mask_u(i,j) = mask_t(i-1,j)*mask_t(i,j)`, `mask_v` ditto in y,
-      !! `mask_q` = product of the 4 surrounding `mask_t` (SIS2
-      !! `mask2dBu`).
+      !! `mask_t` is `wet_T` inside the domain and in every unpinned ghost band. A ghost band on a
+      !! physical, non-periodic edge (`land_*`) is 0, as in SIS2 `mask2dT`. An MPI seam ghost follows
+      !! `wet_T`; a local periodic wrap (`wrap_x/_y`, axes the halo does not own) then overwrites it.
+      !! `mask_u(i,j) = mask_t(i-1,j)*mask_t(i,j)`, `mask_v` likewise in y, `mask_q` the product of the
+      !! four surrounding `mask_t` (SIS2 `mask2dBu`).
       integer, intent(in) :: nx_phys, ny_phys, nghost, nx, ny
       real(wp), intent(in) :: wet_t(nx, ny)
       logical, intent(in) :: wrap_x, wrap_y
@@ -775,19 +702,10 @@ contains
             mask_v(i, j) = mask_t(i, j - 1)*mask_t(i, j)
          end if
       end do
-      ! Interior corners, then the array edge (land) in loops of its own.
-      ! NOT one loop with a four-way `i == 1 .or. i == nx+1 .or. j == 1
-      ! .or. j == ny+1` guard: nvfortran 26.5's CPU vectoriser (-O2 and up)
-      ! miscompiles that guard whenever nx+1 is a multiple of the vector
-      ! width (AVX2: nx = 3 mod 4) -- the last vector chunk takes the
-      ! interior branch at i = nx+1, so the edge column got
-      ! mask_t(nx+1, j) = the next row's first cell, and at j = ny a read
-      ! past the end of the array (uninitialised memory: the outermost
-      ! ghost corner of the EVP stresses then differed run to run, which
-      ! the restart round trip caught on a 2x2 decomposition, 19-cell
-      ! tiles).  Same split in `evp_q_and_mi_ratio_impl`,
-      ! `ice_limit_stresses` and `evp_str_s_relax_impl`.  Bit-identical
-      ! wherever the compiler was right.
+      ! Interior corners, then the array edge (land), in separate loops. A single loop with a four-way
+      ! guard was miscompiled by nvfortran 26.5 when nx+1 is a multiple of the AVX2 vector width
+      ! (nx = 3 mod 4), reading past the array edge. The same split is used in `evp_q_and_mi_ratio_impl`,
+      ! `ice_limit_stresses` and `evp_str_s_relax_impl`.
       do concurrent(j=2:ny, i=2:nx) local(mt_sw, mt_se, mt_nw, mt_ne)
          mt_sw = mask_t(i - 1, j - 1)
          mt_se = mask_t(i, j - 1)
@@ -891,19 +809,10 @@ contains
    end subroutine evp_pres_mice_impl
 
    pure subroutine evp_project_ci_impl(ci, sh_dd, dt_cum, p0_rho, c0, pres_mice, nx, ny)
-      !! PR 36: `PROJECT_ICE_CONCENTRATION` (SIS2 `SIS_dyn_cgrid.F90:1064-
-      !! 1077`). `ci_proj = ci*exp(-dt_cum*sh_dd)` then `pres_mice =
-      !! p0_rho*rdb_sm_exp(-c0*max(1-ci_proj, 0))`. `ci_proj` is a `local()`
-      !! scalar, NOT an array: SIS2 materialises it only for the
-      !! sigI/sigII/find_ice_strength diagnostics Roundabout does not have
-      !! (documented divergence). `del_sh_min_pr` is NOT recomputed here
-      !! (it has no `ci` dependence, `evp_pres_mice_impl` above). `ci_proj`
-      !! is deliberately unclamped above 1 -- `max(1-ci_proj, 0)` already
-      !! saturates the effect at `p0_rho`, and for `dt_cum*|sh_dd| > 709`
-      !! (an unreachable regime in any sane run) `exp` overflows to `+Inf`,
-      !! `max(1-Inf, 0) = 0`, `exp(0) = 1` -- IEEE launders the overflow to
-      !! exactly the correct saturated value, so no guard is needed (SIS2
-      !! has none either).
+      !! `PROJECT_ICE_CONCENTRATION` (SIS2 `SIS_dyn_cgrid.F90:1064-1077`): `ci_proj = ci*exp(-dt_cum*sh_dd)`,
+      !! then `pres_mice = p0_rho*rdb_sm_exp(-c0*max(1-ci_proj, 0))`. `ci_proj` is a per-cell scalar, not an
+      !! array. It is unclamped above 1: `max(1-ci_proj, 0)` saturates, and an `exp` overflow to `+Inf`
+      !! launders to the saturated value under IEEE, so no guard is needed.
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: ci(nx, ny), sh_dd(nx, ny)
       real(wp), intent(in) :: dt_cum, p0_rho, c0
@@ -929,33 +838,16 @@ contains
 
    pure subroutine evp_truncate_velocity_impl(areaT, dy_cu, dx_cv, ui, vi, cfl_trunc, dt_tr, &
                                               backoff, nghost, nx_phys, ny_phys, nx, ny)
-      !! PR 36: the shared CFL-clip algebra -- the transport-CFL bound on
-      !! the ice velocity (SIS2 `SIS_dyn_cgrid.F90:839-870`, the in-loop
-      !! half at `:1338-1361`, the final half at `:1443-1500`; this
-      !! routine is the counting-free, caller-chosen-backoff form both
-      !! reuse; `evp_truncate_final_impl` below wraps it with the 0.95
-      !! back-off and the `mi > m_neglect` count).
+      !! Shared CFL-clip algebra: the transport-CFL bound on the ice velocity (SIS2
+      !! `SIS_dyn_cgrid.F90:839-870`). The caller chooses the backoff; `evp_truncate_final_impl` wraps
+      !! this with the 0.95 backoff and a count.
       !!
-      !! `u_max(face) = +cfl_trunc*areaT(donor for u>0)/(dt_tr*dy_cu(face))`,
-      !! `u_min(face) = -cfl_trunc*areaT(donor for u<0)/(dt_tr*dy_cu(face))`
-      !! -- "the flux out of a cell in one slow step cannot exceed
-      !! cfl_trunc of its volume". The donor asymmetry is load-bearing:
-      !! `+u` at rdb u-face `(i,j)` (the WEST face of cell `(i,j)`,
-      !! module docstring §1) drains the WEST cell `(i-1,j)`; `-u` drains
-      !! the EAST cell `(i,j)`. v-mirror: `+v` drains the SOUTH cell
-      !! `(i,j-1)`, `-v` drains the NORTH cell `(i,j)`.
-      !!
-      !! `dy_cu`/`dx_cv` (NOT the unmasked `dyCu`/`dxCv`) are the
-      !! topography-aware OPEN face widths -- zero at a closed/land face,
-      !! which is why the bound is guarded `> 0.0`: a closed face gets
-      !! `u_hi = u_lo = 0` (forces `ui = 0` there), not a finite spurious
-      !! bound from dividing by a nonzero length at land.
-      !!
-      !! Loop ranges are copied VERBATIM from `evp_u_momentum_impl` (u) and
-      !! `evp_v_momentum_impl` (v) -- physical faces only. Over that range
-      !! `i-1 >= nghost >= 1` (resp. `j-1 >= nghost >= 1`) always, so no
-      !! array-edge branch is needed (unlike `evp_mi_face_impl`, which
-      !! loops the full `1:nx+1`/`1:ny+1` and does need one).
+      !! `u_max = +cfl_trunc*areaT(donor)/(dt_tr*dy_cu)` for `u>0` and `u_min` likewise for `u<0`: the
+      !! outflow from a cell in one slow step is at most `cfl_trunc` of its volume. The donor asymmetry is
+      !! load-bearing: `+u` at face `(i,j)` drains the WEST cell `(i-1,j)`, `-u` drains the EAST cell
+      !! `(i,j)`; `+v` drains the SOUTH cell, `-v` the NORTH. `dy_cu`/`dx_cv` are the masked open widths;
+      !! the bound is guarded `> 0.0`, so a closed face gets zero bound, not a spurious finite one.
+      !! Loops cover physical faces only, so no array-edge branch is needed.
       integer, intent(in) :: nghost, nx_phys, ny_phys, nx, ny
       real(wp), intent(in) :: areaT(nx, ny)
       real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1)
@@ -1006,20 +898,14 @@ contains
    pure subroutine evp_truncate_final_impl(areaT, dy_cu, dx_cv, mi_u, mi_v, ui, vi, &
                                            cfl_trunc, dt_tr, m_neglect, nghost, nx_phys, &
                                            ny_phys, nx, ny, n_trunc, count_w, count_s)
-      !! PR 36: the FINAL CFL clip (SIS2 `:1443-1500`) -- `TRUNC_BACKOFF`
-      !! (0.95) back-off instead of the exact bound, PLUS a count of the
-      !! ice-bearing faces it touched (`mi > m_neglect`, SIS2 `:1466,1469`
-      !! -- massless faces clip silently, matching SIS2: counting them
-      !! would flood the driver's warning with meaningless ice-free clips
-      !! at every margin). Uses `do concurrent reduce(+:n_acc)`
-      !! (`ice_compress_impl` is the local precedent for a `reduce` clause
-      !! that also mutates the arrays it walks). Same bound algebra as
-      !! `evp_truncate_velocity_impl`,
-      !! duplicated rather than shared: the in-loop variant runs
-      !! `evp_sub_steps` (432 by default) times per outer step and must
-      !! NOT carry a reduction (each would be a device->host sync); this
-      !! variant runs once and must. `CLAUDE.md`'s "duplicate explicitly"
-      !! rule -- merging the two costs 432 syncs per outer step.
+      !! FINAL CFL clip (SIS2 `SIS_dyn_cgrid.F90:1443-1500`): as `evp_truncate_velocity_impl` but with
+      !! `TRUNC_BACKOFF` (0.95) and a count of the ice-bearing faces it touched (`mi > m_neglect`). Massless
+      !! faces clip silently, as in SIS2; counting them would flood the warning. The count uses
+      !! `do concurrent reduce(+:n_acc)`; this is a copy of the in-loop variant, which must not carry a
+      !! reduction (it runs every substep, and each reduction is a device-to-host sync).
+      !! `count_w`/`count_s` (default `.true.`): the WEST/SOUTH edge face is clipped either way but counted
+      !! only when this tile owns it. Across a seam the neighbour or the opposite edge owns it, so counting
+      !! there would double-count in the rank sum.
       integer, intent(in) :: nghost, nx_phys, ny_phys, nx, ny
       real(wp), intent(in) :: areaT(nx, ny)
       real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1)
@@ -1480,34 +1366,14 @@ contains
                                        q, str_d, str_t, str_s, uo, vo, tau_ax, ui, vi, &
                                        fxoc, m_neglect, i_cdrhodt, cdrho, dt, &
                                        nx_phys, ny_phys, nghost, nx, ny, a_u, a_face_on)
-      !! u-momentum (:1172-1231, requirement 1: fxic_now carries the FULL
-      !! str_t force term). Loop over u-faces `ng+1..ng+nxp+1` x
-      !! `ng+1..ng+nyp` — each iteration writes only its own face.
-      !!
-      !! PR 62 (`a_face_on`): weights BOTH the wind (`tau_ax`) AND the
-      !! ice-ocean drag (`drag_u`) by the face ice concentration `a_u`, in
-      !! the momentum balance ONLY — `fxoc` stays unweighted (per unit ice
-      !! area) so `ice_ocean_stress_flux_impl`'s `a_u*fxoc` on the coupler
-      !! side is the ocean's share (see the module docstring D7 + the
-      !! `ice_ocean_stress_flux` F5 caveat). Weighting the wind alone would
-      !! convert today's leak (zero at steady free drift) into a permanent
-      !! one — do not "simplify" this to a single weighted term.
-      !!
-      !! The `a_fac > 0.0` branch is a MANDATORY 0/0 guard, not defensive
-      !! tidiness: at an ice-free face `mi_u = 0`, so a naive
-      !! `a_fac*drag_u` collapses the denominator to `m_neglect` alone
-      !! against a generally-nonzero `dt*fxic_now`, producing `O(1e30)` on
-      !! the first substep. The `else` branch (`uio_c = 0` => `ui = uo`) is
-      !! the SIS2 limit (`set_wind_stresses_C`'s `else WindStr_x_Cu = 0.0`)
-      !! reached without the division hazard. Do NOT floor `a_fac` instead
-      !! of branching — a `max(a_fac, eps)` floor reintroduces a
-      !! (much smaller but nonzero) ghost-drift artefact.
-      !!
-      !! The drag PREDICTOR (`b_vel0`/`uio_pred`, below) is deliberately NOT
-      !! folded by `a_u`: conservation depends only on `drag_u`'s use in the
-      !! `uio_c`/`fxoc` pair (§3.3 of the PR-62 plan), not on the predictor's
-      !! accuracy, and `drag_u`'s own `max(uio_init**2, ...)` converges to
-      !! the exact quadratic drag as the substep loop converges regardless.
+      !! u-momentum (requirement 1: `fxic_now` carries the full `str_t` force term). Loop over u-faces
+      !! `ng+1..ng+nxp+1` x `ng+1..ng+nyp`; each iteration writes only its own face.
+      !! `a_face_on` weights BOTH the wind (`tau_ax`) and the ice-ocean drag by `a_u`, in the momentum
+      !! balance ONLY. `fxoc` stays unweighted (per unit ice area), so the coupler's `a_u*fxoc` is the
+      !! ocean's share. Weighting the wind alone would leak at steady free drift.
+      !! The `a_fac > 0.0` branch is a mandatory 0/0 guard: at an ice-free face `mi_u = 0`, so a naive
+      !! `a_fac*drag_u` gives `O(1e30)`. Do not floor `a_fac` instead (that leaves a ghost-drift artefact).
+      !! The drag predictor (`b_vel0`/`uio_pred`) is deliberately NOT weighted by `a_u`.
       integer, intent(in) :: nx_phys, ny_phys, nghost, nx, ny
       real(wp), intent(in) :: idxCu(nx + 1, ny), idyCu(nx + 1, ny)
       real(wp), intent(in) :: dy2h(nx, ny), dx2q(nx + 1, ny + 1)
@@ -1564,17 +1430,9 @@ contains
 
          uio_init = ui(i, j) - uo(i, j)
 
-         ! TWO FULLY SEPARATE ARMS, not `a_fac = 1.0_wp` feeding one shared
-         ! expression: the off arm below is TEXTUALLY UNCHANGED from the
-         ! pre-PR kernel, predictor included.  A shared `tau_eff`/`drag_eff`
-         ! computed via `a_fac = 1.0_wp` is mathematically exact (1.0*x==x
-         ! in IEEE) but NVHPC's GPU codegen does not guarantee identical FMA
-         ! contraction/rounding across ~5000 chained substeps for two
-         ! syntactically different expression trees that merely evaluate to
-         ! the same VALUE — confirmed empirically (`a_face_full_cover_
-         ! bitident` drifted ~1e-14 rel under exactly that construction
-         ! before this fix; the `7d283fe8` GPU FMA precedent, CLAUDE.md
-         ! Gotchas).  Keep the off arm untouched, full stop.
+         ! Two separate arms, not one shared `a_fac = 1.0_wp` expression: the off arm is textually unchanged
+         ! from the pre-weighting kernel. A shared expression is exact in IEEE, but GPU FMA contraction over
+         ! ~5000 substeps drifted ~1e-14 relative (`a_face_full_cover_bitident`), so keep the off arm untouched.
          if (a_face_on) then
             a_fac = a_u(i, j)
             tau_eff = a_fac*tau_ax(i, j)

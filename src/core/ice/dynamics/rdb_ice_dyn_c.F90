@@ -1,79 +1,23 @@
 module rdb_ice_dyn_c
-   !! Engine driver of the CICE6 C-grid EVP dynamics under the SIS2-derived ice state
-   !! (`[ocean.ice_dyn] dyn_scheme = "cice_c"`, port D9.2): the coupling kernels that feed
-   !! `rdb_ice_evp_c` from the ocean state and the ice aggregates, the subcycle loop with the face
-   !! halo, and the ice-ocean stress.  Solver: Lemieux et al. (2024) (see `rdb_ice_evp_c`).
-   !! Roundabout-original (no upstream code).
+   !! Engine driver of the CICE6 C-grid EVP dynamics under the SIS2-derived ice state (`[ocean.ice_dyn]
+   !! dyn_scheme = "cice_c"`): the coupling kernels, the subcycle loop with the face halo, and the
+   !! ice-ocean stress. Solver: Lemieux et al. (2024) (see `rdb_ice_evp_c`).
    !!
-   !! **Index map** (see `rdb_ice_cgrid_metrics`): `E(i,j) = u(i+1,j)` is the east face of `T(i,j)`,
-   !! `N(i,j) = v(i,j+1)` its north face.  The ice velocity is `ocean_sea_ice_t%u_ice/v_ice`, the arrays
-   !! the category transport reads.
+   !! `E(i,j) = u(i+1,j)` is the east face of `T(i,j)`, `N(i,j) = v(i,j+1)` its north face. Strength is
+   !! Hibler (1979) on the aggregates (`kstrength = 0`); the densities are those of the filling state
+   !! (SIS2 905/330 or CICE 917/330). Nothing is clamped: fatal error words abort via `ice_err_enforce`.
    !!
-   !! **Ice state seen by the solver.**  The scheme-neutral aggregates of the ice slot (`aice`, `vice`,
-   !! `vsno`, `aice0`, filled by `ice_aggregates_fill` after every thermodynamics window; ghosts valid)
-   !! with the densities of the state that filled them: the SIS2 column densities (905/330) under
-   !! `scheme = "sis2"`, the CICE parameter densities (`rhoi` 917, `rhos` 330) under `scheme = "cice"`.
-   !! The strength is the Hibler (1979) strength of the aggregates (`kstrength = 0`); the start-of-step
-   !! concentration is the current one.
+   !! Any rank count (`nghost >= 3`) and a tripolar north fold. `ice_halo_faces` folds the face pair
+   !! across the seam (vector: negate). Gates: `test_cice_evp_c_fold`, `tripolar_fold_runs`.
    !!
-   !! **One step** (`ice_dyn_c_step`), all kernels device-resident:
+   !! Coupling back to the ocean: the stress handed over is explicit and one step old, which with the
+   !! lagged tilt grows a period-2-dt height oscillation. `implicit_ocean_drag` (default on) stores
+   !! `lam = a Cw cos(w) |u_ocn - u_ice|` [m/s] (Hunke and Dukowicz 1997) and `u_ref` on the ocean faces,
+   !! and the next friction solve applies `rho0 lam (u_ref - u_new)` implicitly. Only the `cos(w)` part
+   !! is implicit, so momentum is not exactly conserved within a step. `tilt_ssh = "bt_mean"` (default)
+   !! adds `bt_tilt_shift` (Hallberg 1997).
    !!
-   !!   1. `ssh = sum_k h_layer - b` at T (one launch);
-   !!   2. the inputs at E and N in ONE launch over the owned cells: Coriolis (mean of the two end-point
-   !!      corner values), sea-surface slope `(ssh(i+1) - ssh(i))/dxCu` (`dyCv` in y), wind stress on the
-   !!      ice (snapshot `tau_a` weighted by the face ice concentration, so the ice + ocean momentum
-   !!      budget closes at fractional cover), the ocean velocity along each face from the face's
-   !!      surface layer (first LIVE layer at or below `k_top_u/v` of both columns) and the tangential
-   !!      one as the area-weighted mean of the four surrounding faces (the solver's weights);
-   !!   3. `ice_evp_c_prep`, the face halo, `ndte` subcycles of `ice_evp_c_substep` with
-   !!      `ice_halo_faces` after each, the average and `ice_evp_c_finish` (strain-rate diagnostics,
-   !!      `strocnxE/yN`, velocity guard);
-   !!   4. the face stress per ice area, the mirrors of the two face masks and `strocnT`: per ice area
-   !!      at T, `0.5 (w_E(i-1) A_E(i-1) + w_E(i) A_E(i)) / A_T`, `w = strocn/ai` where `ai > puny`;
-   !!      the division by the face area comes BEFORE the average to T.  Fold-blind: the face stresses
-   !!      are exchanged as centre fields, valid because only the west/south neighbours are read;
-   !!   5. one reduction of the error words; a fatal bit (`ICE_ERR_DYN_VEL` for a non-finite or
-   !!      above-cap velocity, the strength guard, ...) aborts through `ice_err_enforce`; nothing is
-   !!      ever clamped.
-   !!
-   !! The ice-ocean stress hand-off (`-strocn`) is `ice_ocean_stress_flux_c` (`rdb_ice_ocean_coupler`).
-   !!
-   !! Any rank count (D9.4: the face pair is exchanged every subcycle, `nghost >= 3`; under
-   !! `scheme = "cice"` the whole ice step runs on several ranks too); a tripolar north fold is
-   !! supported (D9.3, `px > 1` too).  The face halo of every subcycle is `ice_halo_faces`
-   !! (`rdb_ice_cgrid_metrics`): on a periodic axis it keeps the east/north seam face the solver
-   !! computes and copies it onto the duplicate (the ocean's own wrap goes the other way and would
-   !! clobber it), then folds the pair across the north seam (vector: negate, the duplicated fold-line
-   !! `v` row projected antisymmetric).  Everything else the solver reads beyond the owned cells is
-   !! recomputed in the ghost ring, or is T state / forcing the engine already folds (field-by-field
-   !! table in `rdb_ice_evp_c`).  `ssh` at the north ghost row comes from the folded `h_layer` and `b`,
-   !! so the tilt at the fold-line faces is antisymmetric by construction.  The blended stress at the
-   !! west/south seam face is copied from the east/north one before the ocean's seam refresh (see
-   !! `ice_ocean_stress_flux_c`).  Gates: `test_cice_evp_c_fold`, `tripolar_fold_runs` of
-   !! `test_cice_dyn_c_engine`.
-   !!
-   !! **Coupling back to the ocean (the 2-dt flip fix).**  The stress handed over by
-   !! `ice_ocean_stress_flux_c` is explicit and one step old; on a 1-2 m top layer that
-   !! drag is unstable past `|du| ~ 0.5 m/s` at `dt = 900 s`, and the tilt read from the
-   !! end-of-step height is a one-step-lagged gravity-wave term outside the barotropic fast
-   !! loop; together they grow a grid-scale, period-2-dt oscillation of the height.  Two
-   !! knobs remove it.  `implicit_ocean_drag` (default on): after the final iterate the
-   !! step stores `lam = a Cw cos(w) |u_ocn - u_ice|` [m/s] (Hunke and Dukowicz 1997) and
-   !! `u_ref`, the ocean velocity the ice saw, on the ocean faces (`dync%lam_u/uref_u/lam_v/uref_v`,
-   !! refreshed through `ice_halo_faces`: `u_ref` as a vector, `lam` as a scalar); the next
-   !! ocean vertical friction solve takes `tau = tau_now + rho0 lam (u_ref - u_new)` implicitly
-   !! in its surface row (`vdiff_apply_momentum`).  Only the `cos(w)` part is implicit; ice + ocean
-   !! momentum is not exactly conserved within a step (`rho0 lam (u_ref - u_new)`); the fold acts on
-   !! every friction solve (predictor, remnant-only); an ice-shelf top drag and `lam` share the row.
-   !! `tilt_ssh = "bt_mean"` (default): `eta_shift` (`bt_work%bt_tilt_shift`, the time-mean minus
-   !! end-of-step barotropic height of the final fast loop; Hallberg 1997) is added to the snapshot,
-   !! so the tilt reads the time mean of the step's final barotropic solve: exact for `pred_corr`
-   !! (the corrector spans the full step), an approximation under `ssp_rk2`, the snapshot when
-   !! there is no fast loop.  The drag faces are restart state (a file without them: one explicit step).
-   !!
-   !! Open ocean boundaries are land for the ice (wall or periodic edges only).  `strocnT_x/y` is
-   !! restart state.  When the ice mass loads the surface (`[ocean.psurf] ice_load`) the tilt uses the
-   !! pressure-loaded surface `sum h - b + p_surf/(rho0 g)` (`p_surf`, `inv_rho0_g` of `ice_dyn_c_step`).
+   !! Open ocean boundaries are land for the ice. `strocnT_x/y` and the drag faces are restart state.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
@@ -187,18 +131,12 @@ contains
       real(wp), intent(in), optional :: inv_rho0_g
          !! `1/(rho0 g_bt)` of the surface-pressure seam; required with `p_surf`.
       real(wp), intent(inout), optional :: eta_shift(:, :)
-         !! `[ocean.ice_dyn] tilt_ssh = "bt_mean"`: the barotropic time-mean minus end-of-step height
-         !! (`bt_work%bt_tilt_shift`), added to the snapshot `ssh` on wet cells so the tilt reads the
-         !! time mean of the step's final barotropic solve.  Its ghost ring is refreshed here (centre
-         !! exchange or periodic wrap, then the tripolar fold) because the fast loop's exit freshen
-         !! does not cover it on every `bt_halo` path.  Absent (or an unallocated actual): the
-         !! snapshot, bit-identical.
-         !! The category-state hand-over of `scheme = "cice"` (additive; absent =
-         !! the SIS2-derived state, bitwise the previous behaviour): the category areas
-         !! and volumes the strength is computed from (`ice_compute_strength`, per
-         !! `kstrength`), the start-of-step concentration, and the flag that the wind
-         !! stress on the faces (`dync%strairxE/yN`) was already filled by
-         !! `ice_atm_stress_to_faces` and must not be rebuilt from the snapshot.
+         !! `[ocean.ice_dyn] tilt_ssh = "bt_mean"`: barotropic time-mean minus end-of-step height
+         !! (`bt_work%bt_tilt_shift`), added to `ssh` on wet cells so the tilt reads the time mean. The ghost
+         !! ring is refreshed here (exchange or wrap, then fold). Absent: the snapshot, bit-identical.
+         !! `scheme = "cice"` hand-over (absent = SIS2-derived state): category areas and volumes for the
+         !! strength, the start-of-step concentration, and whether the face wind stress was already filled by
+         !! `ice_atm_stress_to_faces` (then it is not rebuilt from the snapshot).
 
       type(ice_evp_c_const_t) :: k
       type(ice_err_summary_t) :: summ
@@ -509,21 +447,13 @@ contains
                                ssh, idxCu, idyCv, hm, tarea, earea, narea, epm, npm, aice, tau_a_x, tau_a_y, &
                                fcorE, fcorN, strairxE, strairyN, ss_tltxE, ss_tltyN, uocnE, vocnE, uocnN, vocnN, &
                                keep_strair)
-      !! The forcing of the solver at the owned faces `E(is:ie, js:je)` and
-      !! `N(is:ie, js:je)`, one launch.  `E(i,j)` is the x-face `i+1`, `N(i,j)`
-      !! the y-face `j+1`.
-      !!   * `fcorE`, `fcorN`: mean of the Coriolis parameter at the two ends of
-      !!     the face;
-      !!   * `ss_tltxE = (ssh(i+1,j) - ssh(i,j)) idxCu(i+1,j)` and
-      !!     `ss_tltyN = (ssh(i,j+1) - ssh(i,j)) idyCv(i,j+1)`, zero on a closed
-      !!     face;
-      !!   * `strairxE`, `strairyN`: the wind stress snapshot times the face ice
-      !!     concentration `a = (hm A_T aice)` two-point mean (the expression of
-      !!     the preparation, so the ice and the ocean weigh the same `a`);
-      !!   * the ocean velocity: the component along the face from the face's
-      !!     surface layer, the tangential one as the mean of the four
-      !!     surrounding faces weighted by their face area (the weights of the
-      !!     solver's interpolation), masked by the face mask.
+      !! Solver forcing at the owned faces `E(is:ie, js:je)` and `N(is:ie, js:je)`, one launch.
+      !! `E(i,j)` is x-face `i+1`, `N(i,j)` is y-face `j+1`.
+      !!   * `fcorE`, `fcorN`: mean Coriolis parameter at the face ends;
+      !!   * `ss_tltxE = (ssh(i+1,j) - ssh(i,j)) idxCu(i+1,j)` and `ss_tltyN` likewise, zero on a closed face;
+      !!   * `strairxE`, `strairyN`: wind-stress snapshot times the two-point mean of `hm A_T aice`;
+      !!   * ocean velocity: normal component from the face's surface layer, tangential component as the
+      !!     area-weighted mean of the four surrounding faces, masked by the face mask.
       integer, intent(in) :: nx, ny, nz, is, ie, js, je
       real(wp), intent(in) :: h_layer(nx, ny, nz), u_x(nx + 1, ny, nz), v_y(nx, ny + 1, nz)
       integer, intent(in) :: k_top_u(nx + 1, ny), k_top_v(nx, ny + 1)

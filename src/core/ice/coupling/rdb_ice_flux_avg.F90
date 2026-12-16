@@ -1,48 +1,25 @@
 !! Window-mean flux averager between the ice step and the ocean thermo step (roundabout-original).
 module rdb_ice_flux_avg
-   !! The CICE-port ice steps EVERY outer step (ice dt = outer dt, `ndtd = 1`),
-   !! while the ocean applies surface fluxes at the thermo step
-   !! (`is_thermo_step()`, every `dt_therm_ratio` outer steps; MOM6
-   !! `THERMO_SPANS_COUPLING`).  `ice_flux_avg_t` holds the TIME-WEIGHTED MEAN of
-   !! the ice's cell fluxes `fresh, fsalt, fhocn, fswthru`
-   !! (per unit cell area, per second, Icepack signs) over the
-   !! ice steps since the last hand-off.  The ocean applies that mean for the
-   !! whole window, so `sum_cells A*applied*window = sum_steps sum_cells A*flux*dt`
-   !! (closure B).
+   !! The CICE-port ice steps every outer step, while the ocean applies surface fluxes at the
+   !! thermo step (`is_thermo_step()`, every `dt_therm_ratio` outer steps). `ice_flux_avg_t` holds
+   !! the TIME-WEIGHTED MEAN of `fresh, fsalt, fhocn, fswthru` (per unit area and second, Icepack
+   !! signs) over the ice steps since the last hand-off, so the ocean applies it for the whole
+   !! window (closure B: `sum A*applied*window = sum_steps sum A*flux*dt`).
    !!
-   !! **Running mean, not `acc += flux*dt`.**  The sum form
-   !! `acc += flux*dt; Q = acc/(n*dt)` is not used; this module keeps the mathematically
-   !! identical running mean `acc <- acc + (flux - acc)*w`, `w = dt/(t_acc + dt)`,
-   !! because the sum form is NOT bitwise the direct hand-off at ratio 1
-   !! (`(f*dt)/dt /= f` for some `f`).  With the running mean the first step of a
-   !! window has `t_acc = 0`, so `w = dt/dt = 1` exactly and
-   !! `acc = 0 + (f - 0)*1 = f` bit for bit.  Later steps are weighted by their
-   !! own `dt` (the weight is the ice step, so a changed `dt` mid-window stays
-   !! exact); with equal steps `acc` is the arithmetic mean to round-off.  A
-   !! non-finite flux enters `acc` as NaN (no clamp, no mask) and stays until
-   !! `ice_flux_avg_reset`.
+   !! **Running mean, not `acc += flux*dt`.** It uses `acc <- acc + (flux - acc)*w` with
+   !! `w = dt/(t_acc + dt)`, which is bitwise the direct hand-off at ratio 1. A non-finite flux
+   !! enters as NaN (no clamp, no mask) until `ice_flux_avg_reset`.
    !!
-   !! **Window = the steps between two resets.**  The averager does not know the
-   !! cadence: the caller accumulates after every ice step and, at
-   !! `is_thermo_step()`, hands `acc_*` to the adapters
-   !! (`rdb_ice_cice_adapters`, which also call `ice_flux_avg_reset`).
-   !! `n_acc` counts the steps in the open window, `t_acc` the seconds.
+   !! **Window = steps between two resets.** The caller accumulates after every ice step and at
+   !! `is_thermo_step()` hands `acc_*` to `rdb_ice_cice_adapters`, which resets. `n_acc` counts
+   !! steps, `t_acc` seconds. Valid on OWNED cells only; ghosts are zero.
    !!
-   !! **Valid on OWNED cells only** (the merged ice fluxes are); ghosts are zero.
+   !! **Restart.** A mid-window checkpoint resumes bitwise: `register_restart` adds the four means
+   !! and `ice_avg_n`/`ice_avg_t`, optional by default and REQUIRED when the file came from the
+   !! CICE-port scheme. Under `scheme = "sis2"` nothing is allocated or tagged.
    !!
-   !! **Restart.**  A checkpoint in the middle of a window must resume bitwise:
-   !! `register_restart` adds the four mean arrays under the tags
-   !! `ice_avg_{fresh,fsalt,fhocn,fswthru}` (owned slice, like every registry entry) and the host
-   !! scalars `ice_avg_n`, `ice_avg_t`: `optional` by default, REQUIRED
-   !! (`register_restart(reg, required=.true.)`) when the file was written by the CICE-port scheme, so
-   !! a partial window cannot be dropped silently.  The slot is initialised, mapped and registered
-   !! ONLY under that scheme (plus the always-optional pending-heat stash `ice_avg_pend_fhocn`,
-   !! `ice_avg_pend_t`); under `scheme = "sis2"` nothing exists and no tag is added (9 entries of
-   !! `MAX_RESTART_ENTRIES = 256`).
-   !!
-   !! **Lifecycle** (`mem:separate`): `init` allocates zeros; `enter_data` maps the
-   !! COMPONENT arrays with `copyin` (host zeros or restart-seeded values);
-   !! `exit_data` deletes them; `bytes()` counts every array.
+   !! **Lifecycle** (`mem:separate`): `init` allocates zeros; `enter_data` maps the component
+   !! arrays with `copyin`; `exit_data` deletes them.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

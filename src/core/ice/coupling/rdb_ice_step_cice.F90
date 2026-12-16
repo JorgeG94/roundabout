@@ -1,35 +1,23 @@
 !! The ice step sequencer of the CICE-port sea ice (`scheme = "cice"`; roundabout-original).
 module rdb_ice_step_cice
-   !! `ice_step_cice` sequences one ice step per outer ocean step; stage
-   !! implementations are drivers or procedure hooks. `ice_step_plan_t`
-   !! records the manifest, while the step executes it in this order:
-   !! import ocean and atmospheric inputs; zero fluxes and save the initial
-   !! state; radiation/therm1, then therm2; refresh category halos and ghost
-   !! aggregates; map stress and run dynamics; transport, ridge, refresh
-   !! halos and aggregate; finally hand fluxes to the ocean.
+   !! `ice_step_cice` sequences one ice step per outer ocean step; each stage is a driver or a hook.
+   !! Order: import ocean and atmospheric inputs; zero fluxes, save the initial state; radiation and
+   !! therm1, then therm2; refresh category halos and ghost aggregates; map stress and run dynamics;
+   !! transport, ridge, refresh halos and aggregate; hand fluxes to the ocean. `ice_step_plan_t` is
+   !! the manifest.
    !!
-   !! Radiation and therm1 share one call but separate status entries.
-   !! Therm2 consumes therm1's `rside`. Dynamics reads refreshed category
-   !! ghosts; transport uses `ICE_TRANSPORT_POST_NONE` so ridging sees the
-   !! advected `aice0` before the final aggregate. Handoff accumulates every
-   !! step and applies averaged fluxes only on `ctx%thermo_step`.
+   !! Radiation and therm1 share one call with separate status entries. Therm2 consumes `rside`.
+   !! Transport uses `ICE_TRANSPORT_POST_NONE` so ridging sees the advected `aice0`. Handoff
+   !! accumulates every step and applies averaged fluxes only on `ctx%thermo_step`.
    !!
-   !! The import hook reads the ocean frazil bank every ice step; therm2
-   !! spends it and handoff alone writes the remainder back. The ocean is
-   !! debited through `fhocn`, not `frzmlt`. Dynamics writes persistent
-   !! `work%tau_x/y`, read by basal heat next step and registered for restart.
-   !! Thermodynamic and dynamic tendency diagnostics use snapshots around the
-   !! stage groups; they do not affect model state.
+   !! The import hook reads the ocean frazil bank every ice step; therm2 spends it and handoff writes
+   !! the remainder back. The ocean is debited through `fhocn`, not `frzmlt`. Dynamics writes
+   !! persistent `work%tau_x/y`, read by basal heat next step and registered for restart.
    !!
-   !! The driver validates the step envelope, required hooks, mapped slots,
-   !! wet mask and forcing heights before state/flux writes. Hooks accept
-   !! `(ctx,status)`, operate on device-mapped arrays and report failure.
-   !! The cell error word is cleared before import and enforced after therm2,
-   !! dynamics, transport and the final aggregate. Multi-rank hook verdicts
-   !! and error words are reduced before proceeding so ranks stop together.
-   !! A fatal bit returns `ICE_STEP_FATAL`; a failed hook or driver returns
-   !! `ICE_STEP_STAGE_FAILED`. See the hook interfaces and `ice_step_plan_t`
-   !! for stage-specific inputs and restrictions.
+   !! The driver validates the step envelope, hooks, slots, wet mask and forcing heights before any
+   !! state or flux write. The cell error word is cleared before import and enforced after therm2,
+   !! dynamics, transport and the final aggregate; multi-rank verdicts are reduced so ranks stop
+   !! together. A fatal bit returns `ICE_STEP_FATAL`; a failed hook or driver `ICE_STEP_STAGE_FAILED`.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
