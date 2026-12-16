@@ -1,34 +1,21 @@
 !! Unit tests for the fused diagnostic statistics reduction,
 !! `rdb_ocean_diag::diag_reduce_stats`.
 !!
-!! The emit path of `ocean_diag_t%step` used to make three host passes over
-!! every diagnostic buffer (`minval` / `maxval` / `sum`).  Those are now one
+!! The emit path of `ocean_diag_t%step` reduces each diagnostic buffer in one
 !! `do concurrent(k, j, i) reduce(min:) reduce(max:) reduce(+:)`, gated on
-!! `ocean_diag_t%on_device` so it only runs where the buffer actually lives.
-!! This file pins down both halves of that contract:
+!! `ocean_diag_t%on_device` so it only runs where the buffer lives. Two halves:
 !!
-!!   * NUMERICS — the fused reduction agrees with the intrinsics it replaced,
-!!     across ordinary and degenerate shapes and across every sign pattern.
-!!   * RESIDENCY — the reduction really does read DEVICE memory on a GPU
-!!     build, not a stale host copy.
+!!   * NUMERICS: the reduction agrees with the intrinsics it replaced, across
+!!     ordinary and degenerate shapes and every sign pattern.
+!!   * RESIDENCY: on a GPU build the reduction reads DEVICE memory, not a stale copy.
 !!
-!! Exactness policy, applied consistently below:
-!!   * `min` / `max` are associative AND commutative, so no partitioning of the
-!!     index space can change the answer.  They are asserted BIT-IDENTICAL to
-!!     `minval` / `maxval`; a mismatch is a miscompile or a logic bug, never
-!!     round-off.
-!!   * `+` on floating point is NOT associative.  A parallel reduction sums a
-!!     different tree than the intrinsic, so the result may differ in the last
-!!     few ulps (the commit that introduced the kernel measured exactly this:
-!!     an emitted mean moving -2.23986E-17 -> -2.23987E-17 on a
-!!     cancellation-dominated field).  The general sum is therefore compared
-!!     within a relative tolerance scaled by `sum(abs(...))`, which stays
-!!     meaningful even when the signed sum cancels to near zero.
-!!   * The one exception is `reduce_sum_exact_on_integer_valued`: for
-!!     integer-valued data whose partial sums never leave the exactly
-!!     representable range (|x| < 2**53), EVERY addition is exact whatever the
-!!     order, so the sum is asserted bit-identical there too.  That case would
-!!     catch a dropped or double-counted element that a tolerance hides.
+!! Exactness policy:
+!!   * `min` / `max` are associative and commutative: asserted BIT-IDENTICAL to
+!!     `minval` / `maxval`. A mismatch is a bug, never round-off.
+!!   * Floating `+` is not associative, so the general sum is compared within a
+!!     relative tolerance scaled by `sum(abs(...))`, meaningful even when the sum cancels.
+!!   * Exception: `reduce_sum_exact_on_integer_valued` (integer-valued data with
+!!     partial sums below 2**53) is exact in any order, so it is bit-identical.
 module test_ocean_diag_reduce
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -371,45 +358,11 @@ contains
    end subroutine test_mixed_sign
 
    ! ---------------------------------------------------------------------
-   ! Device residency
-   !
-   ! `-gpu=..., mem:separate` — the GPU build has NO managed/unified memory,
-   ! so host and device memory are two distinct copies and the only thing that
-   ! ties them together is an explicit map.  A device test that merely maps a
-   ! buffer, reduces it, and compares to the host values proves NOTHING on its
-   ! own: delete the `enter data` and it still passes on every build, because
-   ! the two copies were identical the whole time.  It would be a host test
-   ! wearing a device costume.
-   !
-   ! The construction below makes the two copies DISAGREE.  The buffer is
-   ! copied in, and then, ON A GPU BUILD ONLY, the HOST copy is overwritten
-   ! with POISON:
-   !
-   !     device : the real pattern      host : POISON everywhere
-   !
-   ! The assertions demand the pattern's statistics, so only a reduction that
-   ! read the DEVICE copy can pass.  Concretely, for this kernel `-Minfo`
-   ! reports
-   !
-   !     Generating implicit copyin(buf(:n1,:n2,:n3)) [if not already present]
-   !
-   ! — i.e. with the map in place the kernel binds to the resident device copy,
-   ! and without it nvfortran implicitly stages the HOST buffer across, which
-   ! is now POISON.  VERIFIED by deleting the two directives below and
-   ! rebuilding: exactly these two tests go red (`vmin must be the mapped
-   ! device data, not the host copy`) while the nine host-side numerics tests
-   ! stay green.  Whether an unmapped buffer degrades to an implicit stage-in
-   ! or to raw garbage is a compiler-version detail; either way the answer is
-   ! not the device copy, and either way these assertions catch it.
-   !
-   ! The poison is `#ifdef RDB_GPU_OFFLOAD` because that macro is defined
-   ! exactly when the `!$acc enter data` above it is a real device transfer
-   ! (cmake/compiler_flags.cmake).  On a host / multicore build the directive
-   ! is an inert comment, there is only one copy of the buffer, and poisoning
-   ! it would be poisoning the data under test.  The `!$acc exit data delete`
-   ! is mandatory, not tidiness: `buf` is a stack array, and leaving a present
-   ! -table entry pointing at a dead frame corrupts a later test in the same
-   ! binary.
+   ! Device residency. `mem:separate` gives two copies tied only by an explicit map, so
+   ! the buffer is copied in and, on a GPU build only (`RDB_GPU_OFFLOAD`), the HOST copy
+   ! is overwritten with POISON. Only a reduction reading the DEVICE copy can pass. Keep
+   ! the `!$acc exit data delete`: `buf` is a stack array, and a stale present-table entry
+   ! would corrupt a later test. On a host build there is one copy, so no poison.
    ! ---------------------------------------------------------------------
 
    subroutine test_device_resident(error)
@@ -621,20 +574,10 @@ contains
    ! ---------------------------------------------------------------------
    ! Missing-data (NaN sentinel) handling
    !
-   ! A diagnostic buffer legitimately carries IEEE NaN: `fill_tracer_impl`
-   ! writes one into every land column and every dynamically vanished layer,
-   ! because 0 degC / 0 PSU are legal ocean values and must not be confused
-   ! with "no water here" (`test_ocean_diag/fill_temperature_vanished_layer_is_nan`
-   ! pins that sentinel).  The emit path therefore has to reduce over the
-   ! FINITE cells only.
-   !
-   ! The bug these tests lock out: a plain `minval`/`maxval`/`sum` over the
-   ! whole buffer.  Comparisons with NaN are FALSE, so min/max silently
-   ! skipped the sentinel cells while `sum` propagated them -- the console
-   ! line came out as `min= 1.5E+01  max= 1.5E+01  mean= NaN` for runs whose
-   ! state was entirely healthy (island / coastline / vanishing-layer
-   ! configurations), and the regression suite's NaN gate failed them.
-   ! Reproduced identically under gfortran 15.1 and nvfortran 25.5.
+   ! Land and vanished layers carry IEEE NaN (`fill_tracer_impl`), since 0 degC and 0 PSU
+   ! are legal values. The emit path must reduce over FINITE cells only: a plain
+   ! `minval`/`maxval`/`sum` skips NaN in min/max but propagates it through `sum`, so the
+   ! mean reads NaN on healthy runs. See `test_ocean_diag/fill_temperature_vanished_layer_is_nan`.
    ! ---------------------------------------------------------------------
 
    subroutine fill_pattern_missing(buf, every)
@@ -771,20 +714,11 @@ contains
    end subroutine test_stats_skips_nan
 
    subroutine test_stats_all_finite(error)
-      !! No missing cell anywhere -- the overwhelmingly common case, and the
-      !! one that must not move: every case in the regression corpus without
-      !! land or a vanishing layer has to keep emitting the console numbers
-      !! it always did.  The statistic must take the UNMASKED intrinsic
-      !! branch and divide by the full size.
+      !! No missing cell anywhere: the common case, which must not move. The statistic
+      !! takes the UNMASKED intrinsic branch and divides by the full size.
       !!
-      !! Exactness follows this file's stated policy: `min`/`max` are
-      !! order-independent and asserted bit-identical to the intrinsics; the
-      !! mean carries a float `+` and so is compared within SUM_RTOL, scaled
-      !! by the mean of |buf|.  (Asserting the mean bit-identical to a
-      !! separately-compiled `sum(buf)/N` expression fails on nvfortran,
-      !! which reassociates the two sums differently -- a property of the
-      !! reference expression, not of the code under test, which runs the
-      !! same single `sum(buf)` it always ran.)
+      !! `min`/`max` are asserted bit-identical to the intrinsics; the mean is compared
+      !! within SUM_RTOL, scaled by the mean of |buf|, because float `+` reassociates.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: N1 = 11, N2 = 7, N3 = 3
       real(wp) :: buf(N1, N2, N3)

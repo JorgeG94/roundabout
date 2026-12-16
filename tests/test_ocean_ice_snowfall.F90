@@ -1,54 +1,27 @@
-!! Analytic tests for the sea-ice snowfall source term (`m_snow`, PR 26):
-!! `ice_snow_accumulate` (`rdb_ice_mass`), the `fprec`/`snow` threading
-!! through `rdb_ice_column`, the atmospheric seam fill (`rdb_ice_atm_
-!! forcing`), the pre-column ocean-share snapshot
-!! (`ice_snow_part_ocn_fill_impl`, `rdb_ice_thermo_driver`), and the
-!! ice-free-share ocean contributor (`ice_snowfall_ocean_share`,
-!! `rdb_ice_snow`).
+!! Analytic tests for the sea-ice snowfall source term (`m_snow`):
+!! `ice_snow_accumulate` (`rdb_ice_mass`), the `fprec`/`snow` threading through
+!! `rdb_ice_column`, the atmospheric seam fill (`rdb_ice_atm_forcing`), the pre-column
+!! ocean-share snapshot (`ice_snow_part_ocn_fill_impl`), and the ice-free-share ocean
+!! contributor (`ice_snowfall_ocean_share`, `rdb_ice_snow`).
 !!
-!! Harness mirrors `test_ocean_ice_driver_column.F90`: grid 6x4, NGHOST=2,
-!! NZ=3, H_LAYER=10, S_INIT=35, DT_THERM=1200. Cases 1-4 call
-!! `ice_column_step`/`ice_snow_accumulate` directly (no GPU mapping
-!! needed -- pure scalar/local-array arguments). Cases 5-9 drive the full
-!! thermo-cadence chain through `run_chain_snow`, the PR-26 twin of that
-!! file's `run_chain` (adds the has_snowfall-gated `ice_snow_part_ocn_
-!! fill_impl` call inside `ice_thermo_driver_step` + the `ice_snowfall_
-!! ocean_share` contributor, mandated order per `rdb_driver.F90`).
+!! Harness mirrors `test_ocean_ice_driver_column.F90`: grid 6x4, NGHOST=2, NZ=3,
+!! H_LAYER=10, S_INIT=35, DT_THERM=1200. Cases 1-4 call `ice_column_step` and
+!! `ice_snow_accumulate` directly. Cases 5-9 drive the thermo-cadence chain through
+!! `run_chain_snow`, which adds the `has_snowfall`-gated ocean-share calls in the order
+!! `rdb_driver.F90` mandates.
 !!
-!! **GPU mem:separate discipline** (per PR-3a/3b/3c + `test_open_
-!! boundary_out_closes`): one shared enter_data/exit_data span around the
-!! whole kernel chain; `!$acc update self` the touched arrays before any
-!! host assertion; `atm_fprec`/`snow_part_ocn`/`fprec_ocn_diag` are mapped
-!! by `ice%enter_data()` (`rdb_ice_state.F90`), so the existing `ice%
-!! enter_data()`/`exit_data()` pair covers them too. Directives are inert
-!! no-ops on host builds -- write them unconditionally; a green multicore
-!! run proves nothing about device data motion.
+!! GPU `mem:separate`: one enter/exit_data span around the kernel chain, and
+!! `!$acc update self` before any host assertion (directives are inert on host builds).
 !!
-!! Cases (PLAN_PR26_snowfall.md S9):
-!!   * `column_snow_accumulates_linearly` -- the roadmap's acceptance
-!!     test: m_snow after N cold, non-melting windows == N*fprec*dt_therm
-!!     to 1e-12 rel.
-!!   * `snow_arrives_at_layer_enthalpy` -- SIS2's "the snow enthalpy
-!!     should not have changed" convention, both as an exact algebraic
-!!     identity on `ice_snow_accumulate` directly and as a loose
-!!     (numerical-noise-tolerant) sanity check through the full column.
-!!   * `new_snow_melts_before_ice` -- new snow is a real thermodynamic
-!!     buffer IN THE SAME WINDOW it falls (the add is before the melt
-!!     peels, not after).
-!!   * `snow_reaches_snow_albedo` -- the roadmap's literal "done when":
-!!     snow albedo (0.85 vs bare 0.5826) is reachable, and the melt point
-!!     switches from T_f(S_ice) to 0 once snow is present.
-!!   * `mass_budget_closes_ncat1` / `mass_budget_closes_ncat5` -- the
-!!     roadmap's second acceptance test (snow mass + ocean-received mass
-!!     = precipitated mass to round-off), at both area conventions
-!!     (ncat==1 per-CELL, ncat>1 per-ICE-AREA).
-!!   * `no_orphan_snow_created` -- guards the `rdb_ice_transport`
-!!     fail-loud `mca_snow>0` where `mca_ice<=0` reduction.
-!!   * `ocean_energy_and_salt_close` -- no silent energy leak (the
-!!     `sw_thru` failure mode) through the REAL apply-tracers kernel.
-!!   * `snowfall_disabled_bitident` -- the house default-off gate,
-!!     against an independent reference chain that never references the
-!!     new PR-26 procedures at all.
+!! Cases:
+!!   * `column_snow_accumulates_linearly`: m_snow == N*fprec*dt_therm to 1e-12 rel.
+!!   * `snow_arrives_at_layer_enthalpy`: snow enters without changing its enthalpy.
+!!   * `new_snow_melts_before_ice`: new snow melts in the window it falls, before ice.
+!!   * `snow_reaches_snow_albedo`: snow albedo; melt point switches T_f(S_ice) -> 0.
+!!   * `mass_budget_closes_ncat1` / `_ncat5`: snow + ocean mass = precipitated mass.
+!!   * `no_orphan_snow_created`: guards the `rdb_ice_transport` `mca_snow>0` fail-loud.
+!!   * `ocean_energy_and_salt_close`: no silent energy leak through the tracers kernel.
+!!   * `snowfall_disabled_bitident`: default-off gate against a reference chain.
 module test_ocean_ice_snowfall
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -314,17 +287,11 @@ contains
    end subroutine test_column_snow_accumulates_linearly
 
    subroutine test_snow_arrives_at_layer_enthalpy(error)
-      !! SIS2's "the snow enthalpy should not have changed" convention.
-      !! Part (a): exact algebraic identity directly on `ice_snow_
-      !! accumulate` -- the routine does not take enthalpy as an
-      !! argument at all, so this pins the CONTRACT (a future "helpful"
-      !! rewrite that mixes in an atmospheric temperature would have to
-      !! change the signature, breaking every call site). Part (b): one
-      !! full `ice_column_step` call on a genuinely isothermal, zero-flux
-      !! column (sf_0=dsf_dt=sw_dn=fb=0, uniform T everywhere including
-      !! the pre-existing snow) -- a true numerical fixed point, so
-      !! `enth_snow_pt` returning unchanged is a meaningful integration
-      !! check, not just unit-level algebra.
+      !! SIS2's "snow enthalpy should not change" convention. (a) An exact identity on
+      !! `ice_snow_accumulate`, which takes no enthalpy argument, so a rewrite that mixes in
+      !! an air temperature must change the signature. (b) One `ice_column_step` on a
+      !! genuinely isothermal, zero-flux column (uniform T, including existing snow): a true
+      !! numerical fixed point, so unchanged `enth_snow_pt` is a meaningful integration check.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: m_lay(0:NK), enthalpy(0:NK)
       real(wp) :: enth_snow0, snow_amt, col_before, col_after
@@ -397,23 +364,11 @@ contains
    end subroutine test_snow_arrives_at_layer_enthalpy
 
    subroutine test_new_snow_melts_before_ice(error)
-      !! New snow is meltable in the SAME window it falls: a warm-restoring,
-      !! snow-free-entering column with a generous new snowfall (50 kg/m2)
-      !! must lose SOME of that new snow (proving the add precedes the
-      !! melt peels) while leaving m_ice untouched (the peel loop must
-      !! stop inside the snow layer). Uses a REALISTIC restoring
-      !! coefficient (lambda=20 W/m2/K, the driver's own convention,
-      !! SF(T)=lambda*(T-air_temp)) -- a huge "stiff pin" dsf_dt (as used
-      !! elsewhere to hold tsurf tightly for a NON-melting experiment)
-      !! turns out to inject an effectively unbounded tmelt once the
-      !! clamp fires, melting through everything in one window; that is
-      !! a modelling artifact of the pin technique, not something this
-      !! case should exercise. The ice column is seeded ISOTHERMAL AT
-      !! tfw (the column's bottom BC) so the base carries no spurious
-      !! one-step conduction transient -- verified numerically while
-      !! developing this test (an isothermal seed away from tfw leaves a
-      !! small but real bottom-melt residual unrelated to the top-melt
-      !! question this case is about).
+      !! New snow is meltable in the SAME window it falls: a warm-restoring, snow-free column
+      !! with 50 kg/m2 of new snowfall must lose some of it (the add precedes the melt peels)
+      !! while `m_ice` is untouched. Uses a realistic restoring coefficient (lambda = 20
+      !! W/m2/K); a stiff `dsf_dt` pin injects an unbounded tmelt once the clamp fires. The ice
+      !! column is seeded ISOTHERMAL AT `tfw` to avoid a spurious one-step conduction transient.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: AIR_TEMP = 20.0_wp
       real(wp), parameter :: LAMBDA = 20.0_wp
@@ -455,20 +410,11 @@ contains
    end subroutine test_new_snow_melts_before_ice
 
    subroutine test_snow_reaches_snow_albedo(error)
-      !! The roadmap's literal "done when": snow albedo (0.85 vs bare
-      !! 0.5826) is reachable, and the melt point switches to 0 once snow
-      !! is present. Part A accumulates a thick snowpack (5 kg/m2 x 10
-      !! cold windows = 50 kg/m2, well past the ICE_SNOW_PATCH=0.02 m
-      !! masking depth) then checks the CSIM4 albedo directly. Part B
-      !! restores BOTH a bare and a snow-covered column, isothermal AT
-      !! tfw (the column's bottom BC -- eliminates a spurious one-step
-      !! basal transient, same rationale as `test_new_snow_melts_
-      !! before_ice`), toward a target (-0.1 degC) BETWEEN bare ice's
-      !! T_f(S_ice)=-0.216 and snow's 0: the bare column must melt, the
-      !! snow-covered column must not -- the observable signature of tsf
-      !! switching from T_f(S_ice) to 0. Realistic restoring (lambda=300
-      !! W/m2/K; see `test_new_snow_melts_before_ice`'s docstring for why
-      !! a "stiff pin" dsf_dt is the wrong tool once a clamp can fire).
+      !! Snow albedo (0.85 vs bare 0.5826) is reachable, and the melt point switches to 0 once
+      !! snow is present. Part A accumulates 50 kg/m2 (past the `ICE_SNOW_PATCH` masking depth)
+      !! and checks the albedo. Part B restores a bare and a snow-covered column, isothermal at
+      !! `tfw`, toward -0.1 degC, between bare ice's T_f(S_ice) and snow's 0: the bare column
+      !! must melt, the snow-covered one must not. Restoring is lambda = 300 W/m2/K.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: TSURF_COLD = -10.0_wp
       real(wp), parameter :: AIR_TEMP_NEAR0 = -0.1_wp
