@@ -663,7 +663,7 @@ contains
          engine%state%vcoord%zstar_h_min = cfg%zstar_h_min
          ! `z_fixed` nominal layering (uniform or a stretched profile): the
          ! cavity z_fixed seed below lays `h_layer` from the target builder.
-         call configure_ocean_z_fixed_profile(cfg, engine%state, rank, log_it=.true.)
+         call configure_ocean_z_fixed_profile(cfg, engine%state)
       end if
 
       ! Analytical IC from cfg scalars — or, when P2.5 geometry injection
@@ -971,11 +971,6 @@ contains
       call engine%geo%init(engine%grid)
       engine%geo%enable = cfg%ocean%geothermal%enable
       engine%geo%q_geo_const = cfg%ocean%geothermal%q_geo
-      if (rank == 0 .and. engine%geo%enable .and. cfg%ocean%geothermal%q_geo /= 0.0_wp) then
-         call logger%info("Geothermal flux:  Q_geo = "// &
-                          to_string(cfg%ocean%geothermal%q_geo)//" W/m2")
-      end if
-
       ! P2.5 geometry injection: in-memory supergrid arrays
       ! (rdb_ocean_stage_metrics) bypass the cfg%ocean%grid%grid_config
       ! dispatch entirely — metrics_assemble_from_supergrid_arrays is the
@@ -1019,12 +1014,9 @@ contains
             end if
          end block
          call metrics_finalize(engine%state%metrics)
-         if (rank == 0) then
-            call logger%info("Grid config:      injected (in-memory supergrid arrays)")
-         end if
          if (present(ierr)) ierr = OCEAN_STATUS_OK
       else
-         call configure_ocean_metrics(cfg, engine%state, engine%grid, rank, ierr=ierr)
+         call configure_ocean_metrics(cfg, engine%state, engine%grid, ierr=ierr)
          if (setup_failed(ierr)) return
       end if
 
@@ -1087,7 +1079,7 @@ contains
       call configure_ocean_hdiff(cfg, engine%state, rank)
       call configure_ocean_vmix(cfg, engine%state, rank, ierr=ierr)
       if (setup_failed(ierr)) return
-      call configure_ocean_tracers(cfg, engine%state, rank)
+      call configure_ocean_tracers(cfg, engine%state)
       call configure_ocean_lateral(cfg, engine%state, engine%grid, rank, ierr=ierr)
       if (setup_failed(ierr)) return
 

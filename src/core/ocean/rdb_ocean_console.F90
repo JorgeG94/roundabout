@@ -12,6 +12,8 @@ module rdb_ocean_console
    use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_engine, only: ocean_engine_t
+   use rdb_ocean_vmix, only: vmix_resolve_kd_min
+   use rdb_eos, only: TS_CONS_ABS
    use rdb_ice_cice_hooks, only: ice_cice_ledger_report
    use rdb_halo, only: halo_allreduce_sum
    use rdb_mem_report, only: mem_log_device_growth, mem_log_computed_budget, &
@@ -26,7 +28,7 @@ module rdb_ocean_console
    implicit none
    private
 
-   public :: ocean_console_t
+   public :: ocean_console_t, format_startup_detail, format_startup_real
 
    type :: ocean_console_t
       !! Console state: the reference snapshot, the cadence and the running counters.
@@ -187,6 +189,7 @@ contains
       if (.not. this%is_root) return
 
       call print_banner("ocean")
+      call print_configuration_details(cfg, engine)
       call logger%info("")
       call logger%info("Run")
       call logger%info("  Grid:     "//to_string(cfg%nx)//" x "//to_string(cfg%ny)// &
@@ -370,6 +373,187 @@ contains
       call logger%info("")
       call print_status_heading()
    end subroutine ocean_console_print_header
+
+   subroutine print_configuration_details(cfg, engine)
+      type(config_t), intent(in) :: cfg
+      type(ocean_engine_t), intent(in) :: engine
+
+      character(len=32) :: kv_max_text, kd_max_text
+      integer :: n
+
+      call logger%info("")
+      call logger%info("Configuration details")
+      if (allocated(engine%staged_metrics_x)) then
+         call print_startup_detail("Grid config", "injected (in-memory supergrid arrays)")
+      else
+         select case (trim(cfg%ocean%grid%grid_config))
+         case ("spherical")
+            call print_startup_detail("Grid config", "spherical lon-lat sector")
+         case ("supergrid")
+            call print_startup_detail("Grid config", "supergrid (mosaic) from "// &
+                                      trim(cfg%ocean%grid%supergrid_file))
+         case ("tripolar")
+            call print_startup_detail("Grid config", "tripolar (Murray 1996), phi_join="// &
+                                      trim(format_startup_real(cfg%ocean%grid%phi_join))// &
+                                      " lon_pole="//trim(format_startup_real(cfg%ocean%grid%lon_pole)))
+         case default
+            call print_startup_detail("Grid config", "cartesian")
+         end select
+      end if
+      if (engine%state%vcoord%z_fixed_use_profile) then
+         if (allocated(engine%state%vcoord%z_fixed_dz)) then
+            n = size(engine%state%vcoord%z_fixed_dz)
+            call print_startup_detail("Vertical profile", trim(cfg%vcoord_type)//" "// &
+                                      trim(cfg%z_fixed_profile)//"; nominal dz "// &
+                                      trim(format_startup_real(engine%state%vcoord%z_fixed_dz(n)))// &
+                                      " m at surface, "// &
+                                      trim(format_startup_real(engine%state%vcoord%z_fixed_dz(1)))// &
+                                      " m at bed; total "// &
+                                      trim(format_startup_real(engine%state%vcoord%z_fixed_h_ref))// &
+                                      " m over "//to_string(n)//" layers")
+         end if
+      end if
+      if (cfg%ocean%geothermal%enable .and. cfg%ocean%geothermal%q_geo /= 0.0_wp) then
+         call print_startup_detail("Geothermal flux", &
+                                   "Q_geo = "//trim(format_startup_real(cfg%ocean%geothermal%q_geo))//" W/m2")
+      end if
+      if (cfg%ocean%coriolis%bound_coriolis) then
+         call print_startup_detail("Coriolis bound", "ON - "//trim(cfg%ocean%coriolis%form)// &
+                                   " acceleration clamped to the (f+zeta)*v velocity-form range (MOM6)")
+      end if
+      if (engine%state%eos%ts_convention == TS_CONS_ABS) then
+         call print_startup_detail("T/S convention", &
+                                   "cons_abs (T = Conservative Temperature, S = Absolute Salinity)")
+      end if
+      if (cfg%ocean%vmix%bkgnd_profile) then
+         call print_startup_detail("Background mixing", "Bryan-Lewis (Kd_sfc="// &
+                                   trim(format_startup_real(cfg%ocean%vmix%bkgnd_kd_sfc))// &
+                                   "; Kd_deep="//trim(format_startup_real(cfg%ocean%vmix%bkgnd_kd_deep))// &
+                                   "; z0="//trim(format_startup_real(cfg%ocean%vmix%bkgnd_z0))//" m)")
+      end if
+      if (cfg%ocean%vmix%bkgnd_henyey) then
+         call print_startup_detail("Background mixing", "Henyey IGW latitude factor (N0_2Omega="// &
+                                   trim(format_startup_real(cfg%ocean%vmix%bkgnd_henyey_n0_2omega))// &
+                                   "; max_lat="//trim(format_startup_real(cfg%ocean%vmix%bkgnd_henyey_max_lat))// &
+                                   " degN; Kd_min="// &
+                                   trim(format_startup_real(vmix_resolve_kd_min( &
+                                                            cfg%ocean%vmix%bkgnd_kd_min, cfg%ocean%vmix%pp81_kappa_bg)))// &
+                                   " m^2/s)")
+      end if
+      if (cfg%ocean%vmix%kd_max < huge(1.0_wp) .or. cfg%ocean%vmix%kv_max < huge(1.0_wp)) then
+         kv_max_text = "unbounded"
+         kd_max_text = "unbounded"
+         if (cfg%ocean%vmix%kv_max < huge(1.0_wp)) then
+            kv_max_text = format_startup_real(cfg%ocean%vmix%kv_max)
+         end if
+         if (cfg%ocean%vmix%kd_max < huge(1.0_wp)) then
+            kd_max_text = format_startup_real(cfg%ocean%vmix%kd_max)
+         end if
+         call print_startup_detail("Vmix limits", "kv_max="// &
+                                   trim(kv_max_text)//"; kd_max="//trim(kd_max_text)//" m^2/s")
+      end if
+      if (cfg%ocean%vmix%kd_smooth_iterations > 0) then
+         call print_startup_detail("Vmix smoothing", &
+                                   to_string(cfg%ocean%vmix%kd_smooth_iterations)// &
+                                   " 1-2-1 pass(es) on kv/kt (wet-mask aware)")
+      end if
+      if (cfg%ocean%vmix%vmix_guard) then
+         call print_startup_detail("Vmix guard", "negative/NaN guard ON")
+      end if
+      if (trim(cfg%ocean%vmix%tracer_advection_scheme) == "ppm_h3") then
+         call print_startup_detail("Tracer advection", "ppm_h3 (Huynh 3rd-order edges + CW84 limiter)")
+      end if
+      if (cfg%ocean%tracers%enable_ideal_age) then
+         call print_startup_detail("Ideal age", "surface reset after rk2_average + remap")
+         if (cfg%ocean%tracers%ideal_age_sfc_growth_rate /= 0.0_wp) then
+            call print_startup_detail("Ideal age vintage", "young_val="// &
+                                      trim(format_startup_real(cfg%ocean%tracers%ideal_age_young_val))// &
+                                      "; growth_rate="// &
+                                      trim(format_startup_real(cfg%ocean%tracers%ideal_age_sfc_growth_rate))// &
+                                      " 1/s")
+         end if
+      end if
+      if (cfg%ocean%epbl%enable .and. cfg%ocean%epbl%use_lt) then
+         call print_startup_detail("EPBL Langmuir", "LF17 wind-only; scheme="// &
+                                   trim(cfg%ocean%epbl%lt_scheme)//"; coef="// &
+                                   trim(format_startup_real(cfg%ocean%epbl%lt_enhance_coef))//"; exp="// &
+                                   trim(format_startup_real(cfg%ocean%epbl%lt_enhance_exp)))
+      end if
+      if (cfg%ocean%epbl%enable) then
+         call print_startup_detail("EPBL", "mstar="//trim(cfg%ocean%epbl%mstar_scheme)// &
+                                   "; nstar="//trim(format_startup_real(cfg%ocean%epbl%nstar))// &
+                                   "; tke_decay="//trim(format_startup_real(cfg%ocean%epbl%tke_decay))// &
+                                   "; rivermix_depth="// &
+                                   trim(format_startup_real(cfg%ocean%epbl%rivermix_depth))// &
+                                   "; vstar="//trim(cfg%ocean%epbl%vel_scale_scheme)// &
+                                   "; combine="//trim(cfg%ocean%epbl%combine))
+      end if
+      if (cfg%ocean%kshear%enable) then
+         if (cfg%ocean%kshear%at_vertex) then
+            call print_startup_detail("Kappa-shear", "interior closure enabled (ri_crit="// &
+                                      trim(format_startup_real(cfg%ocean%kshear%ri_crit))// &
+                                      "; prandtl_turb="// &
+                                      trim(format_startup_real(cfg%ocean%kshear%prandtl_turb))// &
+                                      "; at_vertex)")
+         else
+            call print_startup_detail("Kappa-shear", "interior closure enabled (ri_crit="// &
+                                      trim(format_startup_real(cfg%ocean%kshear%ri_crit))// &
+                                      "; prandtl_turb="// &
+                                      trim(format_startup_real(cfg%ocean%kshear%prandtl_turb))//")")
+         end if
+      end if
+      if (cfg%ocean%bbl_mixing%enable) then
+         call print_startup_detail("BBL mixing", "law-of-the-wall diffusivity enabled (effic="// &
+                                   trim(format_startup_real(cfg%ocean%bbl_mixing%effic))// &
+                                   "; max_decay="// &
+                                   trim(format_startup_real(cfg%ocean%bbl_mixing%max_decay))// &
+                                   "; kd_max="//trim(format_startup_real(cfg%ocean%bbl_mixing%kd_max))//")")
+      end if
+      if (cfg%ocean%foxkemper%enable) then
+         if (cfg%ocean%foxkemper%use_bodner) then
+            call print_startup_detail("Fox-Kemper MLE", "restratification enabled; "// &
+                                      "Bodner-2023 frontogenesis arrest (Cr="// &
+                                      trim(format_startup_real(cfg%ocean%foxkemper%cr))//")")
+         else
+            if (cfg%ocean%foxkemper%use_mom_mixrate) then
+               call print_startup_detail("Fox-Kemper MLE", "restratification enabled (Ce="// &
+                                         trim(format_startup_real(cfg%ocean%foxkemper%ce))// &
+                                         "; timescale=FK11-mixrate)")
+            else
+               call print_startup_detail("Fox-Kemper MLE", "restratification enabled (Ce="// &
+                                         trim(format_startup_real(cfg%ocean%foxkemper%ce))// &
+                                         "; timescale=bare Ce/|f|)")
+            end if
+         end if
+      end if
+      if (cfg%ocean%vmix%pp81_nu0 /= 1.0e-2_wp .or. cfg%ocean%vmix%pp81_nu_bg /= 1.0e-4_wp .or. &
+          cfg%ocean%vmix%pp81_kappa_bg /= 1.0e-5_wp .or. cfg%ocean%vmix%pp81_alpha /= 5.0_wp .or. &
+          cfg%ocean%vmix%shear2_floor /= 1.0e-10_wp) then
+         call print_startup_detail("PP81 closure", "nu0="// &
+                                   trim(format_startup_real(cfg%ocean%vmix%pp81_nu0))// &
+                                   "; nu_bg="//trim(format_startup_real(cfg%ocean%vmix%pp81_nu_bg))// &
+                                   "; kappa_bg="//trim(format_startup_real(cfg%ocean%vmix%pp81_kappa_bg))// &
+                                   "; alpha="//trim(format_startup_real(cfg%ocean%vmix%pp81_alpha))// &
+                                   "; shear2_floor="//trim(format_startup_real(cfg%ocean%vmix%shear2_floor)))
+      end if
+      call logger%info("")
+   end subroutine print_configuration_details
+
+   subroutine print_startup_detail(label, value)
+      character(len=*), intent(in) :: label, value
+
+      call logger%info(format_startup_detail(label, value))
+   end subroutine print_startup_detail
+
+   pure function format_startup_detail(label, value) result(line)
+      character(len=*), intent(in) :: label, value
+      character(len=:), allocatable :: line
+      integer, parameter :: LABEL_WIDTH = 20
+      integer :: padding
+
+      padding = max(1, LABEL_WIDTH - len_trim(label))
+      line = "  "//trim(label)//repeat(" ", padding)//": "//trim(value)
+   end function format_startup_detail
 
    function format_startup_real(value) result(text)
       !! Compact six-significant-digit display; does not change the stored value.

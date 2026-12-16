@@ -29,6 +29,7 @@ module test_ocean_stability_audit
                                         ocean_diffusive_number, &
                                         ocean_munk_delta_m, &
                                         ocean_munk_required_nu_h, &
+                                        ocean_munk_warning_lines, &
                                         ocean_viscous_cfl_limit, &
                                         ocean_sigma_stiffness, &
                                         ocean_sigma_stiffness_worst, &
@@ -51,6 +52,7 @@ contains
                   new_unittest("diffusive_number_formula", test_diffusive_number), &
                   new_unittest("munk_delta_m_formula", test_munk_delta_m), &
                   new_unittest("munk_required_nu_h_formula", test_munk_required_nu_h), &
+                  new_unittest("munk_warning_details", test_munk_warning_details), &
                   new_unittest("audit_viscous_cfl_real_failure_errors", &
                                test_audit_viscous_cfl_real_failure_errors), &
                   new_unittest("audit_viscous_cfl_bound_kh_downgrades", &
@@ -157,6 +159,29 @@ contains
       call check(error, nu_h_req > 2.0e4_wp .and. nu_h_req < 2.4e4_wp, &
                  "required nu_h matches acc_channel.toml's own derivation (~2.2e4)")
    end subroutine test_munk_required_nu_h
+
+   subroutine test_munk_warning_details(error)
+      type(error_type), allocatable, intent(out) :: error
+      character(len=256), allocatable :: lines(:)
+      real(wp) :: beta, dx, ratio, required
+
+      beta = 1.76e-11_wp
+      dx = 55660.0_wp
+      ratio = ocean_munk_delta_m(10000.0_wp, beta)/dx
+      required = ocean_munk_required_nu_h(beta, dx, 2.0_wp)
+      lines = ocean_munk_warning_lines(10000.0_wp, beta, dx, ratio, 4, required)
+      call check(error, index(lines(1), "run continues") > 0, "Munk warning identifies non-fatal severity")
+      if (allocated(error)) return
+      call check(error, index(lines(2), "1.49 cells") > 0 .and. index(lines(2), "2.00") > 0, &
+                 "Munk warning shows estimated resolution and target")
+      if (allocated(error)) return
+      call check(error, index(lines(5), "effective viscosity may differ") > 0, &
+                 "Munk warning identifies the background-viscosity estimate")
+      if (allocated(error)) return
+      call check(error, index(lines(6), "refine the grid") > 0 .and. &
+                 index(lines(6), "[ocean.hvisc] nu_h") > 0 .and. index(lines(7), "viscous CFL") > 0, &
+                 "Munk warning offers both remedies and cautions about the viscous CFL")
+   end subroutine test_munk_warning_details
 
    ! -----------------------------------------------------------------
    ! Layer 2: end-to-end `ocean_stability_audit` tests
