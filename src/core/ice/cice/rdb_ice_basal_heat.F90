@@ -74,7 +74,8 @@ module rdb_ice_basal_heat
    use rdb_ice_dims, only: ICE_NCAT_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICEN_NEG
    use rdb_ice_lateral_melt, only: ice_lateral_rside
-   use rdb_ice_params, only: ice_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private
 
@@ -222,27 +223,25 @@ contains
       if (ie /= 0_int32) ierr(i, j) = ior(ierr(i, j), ie)
    end subroutine ice_frzmlt_bottom_lateral_cell
 
-   subroutine ice_basal_heat_step(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, p, &
-                                  aicen, vicen, vsnon, qicen, qsnon, frzmlt, sst, Tf, tau_x, tau_y, &
-                                  fbot, rside, wlat, ierr)
-      !! Driver over the owned cells `i_lo:i_hi, j_lo:j_hi`: one `do concurrent`
-      !! calling the cell entry.  Every array must be device-present on a GPU
-      !! build; the parameter bundle is read on the host (scalars go into the
-      !! kernel), so it needs no mapping.
-      integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi
+   subroutine ice_basal_heat_step(cice, work, i_lo, i_hi, j_lo, j_hi, dt)
+      !! Host shim over the owned cells `i_lo:i_hi, j_lo:j_hi`: calls
+      !! `basal_heat_impl`, whose `do concurrent` calls the cell entry.  Reads the category state, `p` and the cell error
+      !! word of `cice` and the ocean forcing of `work` (`frzmlt, sst, Tf, tau_x,
+      !! tau_y`); writes `work%fbot, rside, wlat` and ORs into `cice%ice_err`.  The
+      !! objects are unpacked into the explicit-shape kernel here.  Every array must
+      !! be device-present on a GPU build; the parameter bundle is read on the host
+      !! (scalars go into the kernel), so it needs no mapping.
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_step_work_t), intent(inout) :: work
+      integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in) :: dt
-      type(ice_params_t), intent(in) :: p
-      real(wp), intent(in) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
-      real(wp), intent(in) :: qicen(nx, ny, ncat, nilyr), qsnon(nx, ny, ncat, nslyr)
-      real(wp), intent(in) :: frzmlt(nx, ny), sst(nx, ny), Tf(nx, ny), tau_x(nx, ny), tau_y(nx, ny)
-      real(wp), intent(inout) :: fbot(nx, ny), rside(nx, ny), wlat(nx, ny)
-      integer(int32), intent(inout) :: ierr(nx, ny)
 
-      call basal_heat_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, &
-                           p%thermo%ustar_min, p%thermo%floediam, p%thermo%floeshape, &
-                           p%c%rhow, p%c%cp_ocn, p%c%pi, p%c%puny, &
-                           aicen, vicen, vsnon, qicen, qsnon, frzmlt, sst, Tf, tau_x, tau_y, &
-                           fbot, rside, wlat, ierr)
+      call basal_heat_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, cice%nslyr, i_lo, i_hi, j_lo, j_hi, dt, &
+                           cice%p%thermo%ustar_min, cice%p%thermo%floediam, cice%p%thermo%floeshape, &
+                           cice%p%c%rhow, cice%p%c%cp_ocn, cice%p%c%pi, cice%p%c%puny, &
+                           cice%aicen, cice%vicen, cice%vsnon, cice%qicen, cice%qsnon, &
+                           work%frzmlt, work%sst, work%Tf, work%tau_x, work%tau_y, &
+                           work%fbot, work%rside, work%wlat, cice%ice_err)
    end subroutine ice_basal_heat_step
 
    subroutine basal_heat_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, &

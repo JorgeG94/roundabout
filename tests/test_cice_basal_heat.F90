@@ -32,6 +32,10 @@ module test_cice_basal_heat
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICEN_NEG
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
+   use test_cice_util, only: ice_test_objects
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM
    use rdb_ice_basal_heat, only: ice_frzmlt_bottom_lateral, ice_frzmlt_bottom_lateral_cell, ice_basal_heat_step, &
                                  ICE_FBOT_CH
@@ -934,6 +938,10 @@ contains
       real(wp) :: dt, worst, x
       integer :: i, j, nmelt, nzero, nlim
       logical :: ring(NX, NY)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+      integer :: ierr
 
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, NC, NIL, NSL)
       dt = 1200.0_wp
@@ -953,11 +961,17 @@ contains
                                                 a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fbh, rsh, wlh, ieh)
          end do
       end do
-      !$acc enter data copyin(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
-      call ice_basal_heat_step(NX, NY, NC, NIL, NSL, 2, NX - 1, 2, NY - 1, dt, p, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, &
-                               fb, rs, wl, ie)
-      !$acc update self(fb, rs, wl, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      call ice_test_objects(cice, flux, work, NX, NY, 0, p, ierr)
+      call check(error, ierr, 0, "object build")
+      if (allocated(error)) return
+      call pack_objects(cice, work, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      call cice%enter_data()
+      call work%enter_data()
+      call ice_basal_heat_step(cice, work, 2, NX - 1, 2, NY - 1, dt)
+      !$acc update self(work%fbot, work%rside, work%wlat, cice%ice_err)
+      call work%exit_data()
+      call cice%exit_data()
+      fb = work%fbot; rs = work%rside; wl = work%wlat; ie = cice%ice_err
       worst = 0.0_wp
       nmelt = 0; nzero = 0; nlim = 0
       do j = 1, NY
@@ -1012,8 +1026,11 @@ contains
       real(wp), allocatable :: frz(:, :), sst(:, :), Tf(:, :), tx(:, :), ty(:, :), fb(:, :), rs(:, :), wl(:, :)
       integer(int32), allocatable :: ie(:, :)
       real(wp) :: t0, t1
-      integer :: i, j, it
+      integer :: i, j, it, ierr
       real(wp) :: secs, tot
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
 
       allocate (a(NX, NY, NC), v(NX, NY, NC), vs(NX, NY, NC), qi(NX, NY, NC, NIL), qs(NX, NY, NC, 1))
       allocate (frz(NX, NY), sst(NX, NY), Tf(NX, NY), tx(NX, NY), ty(NX, NY), fb(NX, NY), rs(NX, NY), wl(NX, NY))
@@ -1025,19 +1042,24 @@ contains
          end do
       end do
       fb = 0.0_wp; rs = 0.0_wp; wl = 0.0_wp; ie = 0_int32
-      !$acc enter data copyin(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
-      call ice_basal_heat_step(NX, NY, NC, NIL, NSL, 1, NX, 1, NY, 1200.0_wp, p, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, &
-                               fb, rs, wl, ie)                                ! warm-up
-      !$acc update self(fb)
+      call ice_test_objects(cice, flux, work, NX, NY, 0, p, ierr)
+      call check(error, ierr, 0, "object build")
+      if (allocated(error)) return
+      call pack_objects(cice, work, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      call cice%enter_data()
+      call work%enter_data()
+      call ice_basal_heat_step(cice, work, 1, NX, 1, NY, 1200.0_wp)                                ! warm-up
+      !$acc update self(work%fbot)
       t0 = wall_seconds()
       do it = 1, NIT
-         call ice_basal_heat_step(NX, NY, NC, NIL, NSL, 1, NX, 1, NY, 1200.0_wp, p, a, v, vs, qi, qs, frz, sst, Tf, tx, &
-                                  ty, fb, rs, wl, ie)
+         call ice_basal_heat_step(cice, work, 1, NX, 1, NY, 1200.0_wp)
       end do
-      !$acc update self(fb)
+      !$acc update self(work%fbot)
       t1 = wall_seconds()
-      !$acc update self(rs, wl, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      !$acc update self(work%rside, work%wlat, cice%ice_err)
+      call work%exit_data()
+      call cice%exit_data()
+      fb = work%fbot; rs = work%rside; wl = work%wlat; ie = cice%ice_err
       secs = (t1 - t0)
       write (output_unit, '(a,f9.3,a,es10.3,a)') "basal_heat driver 512x512x5x7: ", 1.0e3_wp*secs/real(NIT, wp), &
          " ms/step, ", real(NX, wp)*real(NY, wp)*real(NIT, wp)/secs, " cells/s"
@@ -1046,5 +1068,19 @@ contains
       if (allocated(error)) return
       call check(error, count(fb < 0.0_wp) > NX*NY/4, "cells melted")
    end subroutine test_throughput
+
+   subroutine pack_objects(cice, work, a, v, vs, qi, qs, frz, sst, Tf, tx, ty, fb, rs, wl, ie)
+      !! The test's flat host arrays into the owning objects (host values; the caller maps them).
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_step_work_t), intent(inout) :: work
+      real(wp), intent(in) :: a(:, :, :), v(:, :, :), vs(:, :, :), qi(:, :, :, :), qs(:, :, :, :)
+      real(wp), intent(in) :: frz(:, :), sst(:, :), Tf(:, :), tx(:, :), ty(:, :), fb(:, :), rs(:, :), wl(:, :)
+      integer(int32), intent(in) :: ie(:, :)
+
+      cice%aicen = a; cice%vicen = v; cice%vsnon = vs; cice%qicen = qi; cice%qsnon = qs
+      work%frzmlt = frz; work%sst = sst; work%Tf = Tf; work%tau_x = tx; work%tau_y = ty
+      work%fbot = fb; work%rside = rs; work%wlat = wl
+      cice%ice_err = ie
+   end subroutine pack_objects
 
 end module test_cice_basal_heat

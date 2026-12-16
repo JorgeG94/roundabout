@@ -14,12 +14,16 @@ module test_cice_atm_inputs
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
-   use rdb_ice_dims, only: ICE_NTHX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, &
                              ice_q_from_T, ice_qsno_from_T, ice_salinity_profile
    use rdb_ice_atmo, only: ice_atm_boundary_ice
    use rdb_ice_therm1, only: ice_step_therm1
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
+   use rdb_ice_rad_state, only: ice_rad_state_t
+   use test_cice_util, only: ice_test_objects
    use rdb_ice_atm_inputs, only: ice_atm_prepare_cell_inputs, ice_atm_cell_inputs, ice_atm_heights, &
                                  ice_atm_velocity_T, ice_atm_stress_to_faces, ice_atm_grid_rotation, ICE_ATM_BENIGN_POTT, &
                                  ICE_ATM_BENIGN_RHOA
@@ -607,73 +611,71 @@ contains
       integer, intent(out) :: istat
       integer, parameter :: NC = 3, NL = 4, NS = 1
       type(ice_params_t) :: p
-      real(wp), dimension(nx, ny) :: Tf, sst, frzmlt, tau_x, tau_y, fsalt, evap, fswabs, meltt, meltb, congel, snoice
-      real(wp) :: thx(nx, ny, ICE_NTHX), thxn(nx, ny, NC, ICE_NTHX)
-      real(wp), dimension(nx, ny) :: fbot, rside, wlat
-      real(wp), dimension(nx, ny, NC) :: aicen_init, vsnon, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, evapn
-      real(wp), dimension(nx, ny, NC) :: fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, sxn, syn
-      integer(int32) :: ierr_n(nx, ny, NC)
-      real(wp) :: qicen(nx, ny, NC, NL), sicen(nx, ny, NC, NL), Iswabsn(nx, ny, NC, NL), qsnon(nx, ny, NC, NS)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+      type(ice_rad_state_t) :: rad
       real(wp) :: Sswabsn(nx, ny, NC, NS), S(NL + 1)
-      integer :: i, j, k, n
+      integer :: i, j, k, n, ierr
       real(wp), parameter :: AR(NC) = [0.3_wp, 0.4_wp, 0.0_wp], HI(NC) = [0.5_wp, 1.5_wp, 0.0_wp]
       real(wp), parameter :: HS(NC) = [0.0_wp, 0.1_wp, 0.0_wp]
 
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, NC, NL, NS)
       p%atm%highfreq = .true.
+      p%sw%sw_redist = .false.
       call ice_salinity_profile(NL, p%c%saltmax, p%c%min_salin, S)
-      Tf = -1.8_wp
-      sst = -1.8_wp
-      frzmlt = 0.0_wp
-      tau_x = 0.02_wp
-      tau_y = 0.0_wp
-      fresh = 0.0_wp; fsalt = 0.0_wp; fhocn = 0.0_wp; evap = 0.0_wp; fsens = 0.0_wp; flat = 0.0_wp
-      flwout = 0.0_wp; fswabs = 0.0_wp; meltt = 0.0_wp; meltb = 0.0_wp; congel = 0.0_wp; snoice = 0.0_wp
-      sx = 0.0_wp; sy = 0.0_wp; fbot = 0.0_wp; rside = 0.0_wp; wlat = 0.0_wp
-      ice_err = 0_int32
-      ierr_n = 0_int32
-      vsnon = 0.0_wp; fswsfcn = 0.0_wp; fswintn = 0.0_wp; fswthrun = 0.0_wp; freshn = 0.0_wp; fsaltn = 0.0_wp
-      fhocnn = 0.0_wp; evapn = 0.0_wp; fsensn = 0.0_wp; flatn = 0.0_wp; flwoutn = 0.0_wp; fswabsn = 0.0_wp
-      melttn = 0.0_wp; meltbn = 0.0_wp; congeln = 0.0_wp; snoicen = 0.0_wp; thx = 0.0_wp; thxn = 0.0_wp; sxn = 0.0_wp; syn = 0.0_wp
-      qicen = 0.0_wp; sicen = 0.0_wp; Iswabsn = 0.0_wp; qsnon = 0.0_wp; Sswabsn = 0.0_wp
+      call ice_test_objects(cice, flux, work, nx, ny, 0, p, ierr)
+      if (ierr /= 0) error stop "run_therm1: object build refused"
+      call rad%init(nx, ny, NC, NL, ierr)
+      if (ierr /= 0) error stop "run_therm1: radiation slot refused"
+      work%Tf = -1.8_wp
+      work%sst = -1.8_wp
+      work%frzmlt = 0.0_wp
+      work%tau_x = 0.02_wp
+      work%tau_y = 0.0_wp
+      Sswabsn = 0.0_wp
       do n = 1, NC
          do j = 1, ny
             do i = 1, nx
-               aicen(i, j, n) = AR(n)
-               aicen_init(i, j, n) = AR(n)
-               vicen(i, j, n) = AR(n)*HI(n)
-               vsnon(i, j, n) = AR(n)*HS(n)
-               Tsfcn(i, j, n) = merge(-10.0_wp, 0.0_wp, AR(n) > 0.0_wp)
+               cice%aicen(i, j, n) = AR(n)
+               cice%aicen_init(i, j, n) = AR(n)
+               cice%vicen(i, j, n) = AR(n)*HI(n)
+               cice%vsnon(i, j, n) = AR(n)*HS(n)
+               cice%Tsfcn(i, j, n) = merge(-10.0_wp, 0.0_wp, AR(n) > 0.0_wp)
                do k = 1, NL
-                  sicen(i, j, n, k) = S(k)
+                  cice%sicen(i, j, n, k) = S(k)
                   if (AR(n) > 0.0_wp) then
-                     qicen(i, j, n, k) = ice_q_from_T(-6.0_wp + 4.0_wp*real(k - 1, wp)/real(NL - 1, wp), S(k), p%c, &
-                                                      p%thermo%l_brine)
+                     cice%qicen(i, j, n, k) = ice_q_from_T(-6.0_wp + 4.0_wp*real(k - 1, wp)/real(NL - 1, wp), S(k), p%c, &
+                                                           p%thermo%l_brine)
                   end if
                end do
-               if (AR(n) > 0.0_wp) qsnon(i, j, n, 1) = ice_qsno_from_T(-5.0_wp, p%c)
+               if (AR(n) > 0.0_wp) cice%qsnon(i, j, n, 1) = ice_qsno_from_T(-5.0_wp, p%c)
             end do
          end do
       end do
+      work%uatm = uatm; work%vatm = vatm; work%wind = wind; work%potT = potT; work%Qa = Qa; work%rhoa = rhoa
+      work%flw = flw; work%fsnow = fsnow; work%uvel = uvel; work%vvel = vvel
 
-      !$acc enter data copyin(p, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-      !$acc&  fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, sx, sy, fbot, rside, &
-      !$acc&  wlat, ice_err, aicen_init, aicen, vicen, vsnon, Tsfcn, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, &
-      !$acc&  evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, thx, thxn, sxn, syn, ierr_n, qicen, sicen, &
-      !$acc&  Iswabsn, qsnon, Sswabsn)
-      call ice_step_therm1(nx, ny, NC, NL, NS, 1, nx, 1, ny, 900.0_wp, p, .false., 10.0_wp, 10.0_wp, &
-                           uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-                           aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                           fswsfcn, fswintn, fswthrun, Iswabsn, Sswabsn, &
-                           fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, thx, &
-                           freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
-                           melttn, meltbn, congeln, snoicen, thxn, sxn, syn, sx, sy, fbot, rside, wlat, ierr_n, ice_err, istat)
-      !$acc update self(fresh, fsens, flat, flwout, fhocn, sx, sy, aicen, vicen, Tsfcn, ice_err)
-      !$acc exit data delete(p, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-      !$acc&  fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, sx, sy, fbot, rside, &
-      !$acc&  wlat, ice_err, aicen_init, aicen, vicen, vsnon, Tsfcn, fswsfcn, fswintn, fswthrun, freshn, fsaltn, fhocnn, &
-      !$acc&  evapn, fsensn, flatn, flwoutn, fswabsn, melttn, meltbn, congeln, snoicen, thx, thxn, sxn, syn, ierr_n, qicen, sicen, &
-      !$acc&  Iswabsn, qsnon, Sswabsn)
+      call cice%enter_data()
+      call flux%enter_data()
+      call work%enter_data()
+      call rad%enter_data()
+      !$acc enter data copyin(Sswabsn)
+      call ice_step_therm1(cice, flux, work, rad, Sswabsn, 1, nx, 1, ny, 900.0_wp, istat)
+      !$acc update self(flux%fresh, flux%fsens, flux%flat, flux%flwout, flux%fhocn, work%strair_x_T, work%strair_y_T) &
+      !$acc& self(cice%aicen, cice%vicen, cice%Tsfcn, cice%ice_err)
+      !$acc exit data delete(Sswabsn)
+      call rad%exit_data()
+      call work%exit_data()
+      call flux%exit_data()
+      call cice%exit_data()
+      fresh = flux%fresh; fsens = flux%fsens; flat = flux%flat; flwout = flux%flwout; fhocn = flux%fhocn
+      sx = work%strair_x_T; sy = work%strair_y_T
+      aicen = cice%aicen; vicen = cice%vicen; Tsfcn = cice%Tsfcn; ice_err = cice%ice_err
+      call rad%destroy()
+      call work%destroy()
+      call flux%destroy()
+      call cice%destroy()
    end subroutine run_therm1
 
    subroutine test_therm1(error)

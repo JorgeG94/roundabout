@@ -18,6 +18,8 @@ module test_cice_therm1_ledger
                              ice_salinity_profile
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_grid_extents, only: ice_extents_from_grid
+   use rdb_ice_step_work, only: ice_step_work_t
+   use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_save_init
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
    use rdb_ice_therm1, only: ice_step_therm1
@@ -44,12 +46,10 @@ contains
       type(ice_cice_state_t) :: st
       type(ice_flux_t) :: fx
       type(ice_ledger_mirror_t) :: led
-      real(wp) :: uatm(NX, NY), vatm(NX, NY), wind(NX, NY), potT(NX, NY), Qa(NX, NY), rhoa(NX, NY), flw(NX, NY)
-      real(wp) :: fsnow(NX, NY), uvel(NX, NY), vvel(NX, NY), Tf(NX, NY), sst(NX, NY), frzmlt(NX, NY), tau_x(NX, NY)
-      real(wp) :: tau_y(NX, NY), sx(NX, NY), sy(NX, NY), fbot(NX, NY), rside(NX, NY), wlat(NX, NY), area_a(NX, NY)
-      real(wp) :: fswsfcn(NX, NY, NCAT), fswintn(NX, NY, NCAT), fswthrun(NX, NY, NCAT), sxn(NX, NY, NCAT), syn(NX, NY, NCAT)
-      real(wp) :: Isw(NX, NY, NCAT, NIL), Ssw(NX, NY, NCAT, 1)
-      integer(int32) :: ierr_n(NX, NY, NCAT)
+      real(wp) :: area_a(NX, NY)
+      real(wp) :: Ssw(NX, NY, NCAT, 1)
+      type(ice_step_work_t) :: wrk
+      type(ice_rad_state_t) :: rad
       real(wp), parameter :: A(NCAT) = [0.05_wp, 0.15_wp, 0.30_wp, 0.25_wp, 0.10_wp]
       real(wp), parameter :: H(NCAT) = [0.12_wp, 0.45_wp, 1.0_wp, 1.9_wp, 3.1_wp]
       real(wp), parameter :: HS(NCAT) = [0.0_wp, 0.03_wp, 0.08_wp, 0.15_wp, 0.2_wp]
@@ -63,8 +63,15 @@ contains
       call st%init(ice_extents_from_grid(g), p, ierr)
       call check(error, ierr, 0, "state init")
       if (allocated(error)) return
+      st%p%sw%sw_redist = .true.
       call fx%init(ice_extents_from_grid(g), NCAT, ierr)
       call check(error, ierr, 0, "flux init")
+      if (allocated(error)) return
+      call wrk%init(st, ierr)
+      call check(error, ierr, 0, "work init")
+      if (allocated(error)) return
+      call rad%init(st%nx, st%ny, NCAT, NIL, ierr)
+      call check(error, ierr, 0, "radiation slot init")
       if (allocated(error)) return
       call ice_salinity_profile(NIL, p%c%saltmax, p%c%min_salin, Sp)
       do n = 1, NCAT
@@ -80,17 +87,18 @@ contains
          st%qsnon(IC, JC, n, 1) = ice_qsno_from_T(-4.5_wp, p%c)
       end do
       area_a = AREA
-      uatm = 6.0_wp; vatm = 0.0_wp; wind = 6.0_wp; rhoa = 1.3_wp; uvel = 0.0_wp; vvel = 0.0_wp
-      Tf = -1.8_wp; tau_x = 0.03_wp; tau_y = 0.0_wp
-      fswsfcn = 0.0_wp; fswintn = 0.0_wp; fswthrun = 0.0_wp; Isw = 0.0_wp; Ssw = 0.0_wp
-      sxn = 0.0_wp; syn = 0.0_wp; sx = 0.0_wp; sy = 0.0_wp; fbot = 0.0_wp; rside = 0.0_wp; wlat = 0.0_wp
-      ierr_n = 0_int32
-      potT = 263.0_wp; Qa = 6.0e-4_wp; flw = 200.0_wp; fsnow = 0.0_wp; sst = -1.8_wp; frzmlt = 0.0_wp
+      wrk%uatm = 6.0_wp; wrk%vatm = 0.0_wp; wrk%wind = 6.0_wp; wrk%rhoa = 1.3_wp; wrk%uvel = 0.0_wp; wrk%vvel = 0.0_wp
+      wrk%Tf = -1.8_wp; wrk%tau_x = 0.03_wp; wrk%tau_y = 0.0_wp
+      rad%fswsfcn = 0.0_wp; rad%fswintn = 0.0_wp; rad%fswthrun = 0.0_wp; rad%Iswabsn = 0.0_wp; Ssw = 0.0_wp
+      wrk%strairxn = 0.0_wp; wrk%strairyn = 0.0_wp; wrk%strair_x_T = 0.0_wp; wrk%strair_y_T = 0.0_wp; wrk%fbot = 0.0_wp; wrk%rside = 0.0_wp; wrk%wlat = 0.0_wp
+      wrk%ierr_n = 0_int32
+      wrk%potT = 263.0_wp; wrk%Qa = 6.0e-4_wp; wrk%flw = 200.0_wp; wrk%fsnow = 0.0_wp; wrk%sst = -1.8_wp; wrk%frzmlt = 0.0_wp
 
       call st%enter_data()
       call fx%enter_data()
-      !$acc enter data copyin(area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
-      !$acc& copyin(sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
+      call wrk%enter_data()
+      call rad%enter_data()
+      !$acc enter data copyin(area_a, Ssw)
       worst_w = 0.0_wp
       worst_s = 0.0_wp
       worst_h = 0.0_wp
@@ -101,56 +109,48 @@ contains
          ph = TWOPI*real(s - 1, wp)/real(NSTEP, wp)
          Tair = 266.0_wp - 18.0_wp*cos(ph)
          SWr = 260.0_wp*(0.5_wp - 0.5_wp*cos(ph))**2
-         potT = Tair
+         wrk%potT = Tair
          qs = 11637800.0_wp*exp(-5897.8_wp/Tair)/1.3_wp
-         Qa = 0.8_wp*qs
-         flw = 0.8_wp*5.67e-8_wp*Tair**4
-         fsnow = merge(1.5e-4_wp, 0.0_wp, Tair < 270.0_wp .and. mod(s, 50) < 5)
-         frzmlt = -30.0_wp*max(0.0_wp, -cos(ph))
-         sst = Tf + merge(0.2_wp, 0.0_wp, SWr > 100.0_wp)
+         wrk%Qa = 0.8_wp*qs
+         wrk%flw = 0.8_wp*5.67e-8_wp*Tair**4
+         wrk%fsnow = merge(1.5e-4_wp, 0.0_wp, Tair < 270.0_wp .and. mod(s, 50) < 5)
+         wrk%frzmlt = -30.0_wp*max(0.0_wp, -cos(ph))
+         wrk%sst = wrk%Tf + merge(0.2_wp, 0.0_wp, SWr > 100.0_wp)
          wsum = 0.0_wp
          do k = 1, NIL
             wk(k) = 0.5_wp**k
             wsum = wsum + wk(k)
          end do
          do n = 1, NCAT
-            fswsfcn(:, :, n) = 0.25_wp*SWr
-            fswthrun(:, :, n) = 0.03_wp*SWr*real(n, wp)/5.0_wp
-            fswintn(:, :, n) = 0.08_wp*SWr
+            rad%fswsfcn(:, :, n) = 0.25_wp*SWr
+            rad%fswthrun(:, :, n) = 0.03_wp*SWr*real(n, wp)/5.0_wp
+            rad%fswintn(:, :, n) = 0.08_wp*SWr
             do k = 1, NIL
-               Isw(:, :, n, k) = 0.08_wp*SWr*wk(k)/wsum
+               rad%Iswabsn(:, :, n, k) = 0.08_wp*SWr*wk(k)/wsum
             end do
          end do
-         !$acc update device(potT, Qa, flw, fsnow, frzmlt, sst, fswsfcn, fswthrun, fswintn, Isw)
+         !$acc update device(wrk%potT, wrk%Qa, wrk%flw, wrk%fsnow, wrk%frzmlt, wrk%sst, rad%fswsfcn, rad%fswthrun, rad%fswintn, rad%Iswabsn)
 
          call ice_flux_zero(fx)
          call ice_save_init(st)
          call led%open(st, area_a, DT, 1)
          !$acc update self(st%aicen_init)
-         call ice_step_therm1(st%nx, st%ny, NCAT, NIL, 1, IC, IC, JC, JC, DT, st%p, .true., 10.0_wp, 10.0_wp, &
-                              uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-                              st%aicen_init, st%aicen, st%vicen, st%vsnon, st%Tsfcn, st%qicen, st%sicen, st%qsnon, &
-                              fswsfcn, fswintn, fswthrun, Isw, Ssw, &
-                              fx%fresh, fx%fsalt, fx%fhocn, fx%evap, fx%fsens, fx%flat, fx%flwout, fx%fswabs, fx%meltt, &
-                              fx%meltb, fx%congel, fx%snoice, fx%thx, &
-                              fx%freshn, fx%fsaltn, fx%fhocnn, fx%evapn, fx%fsensn, fx%flatn, fx%flwoutn, fx%fswabsn, &
-                              fx%melttn, fx%meltbn, fx%congeln, fx%snoicen, fx%thxn, sxn, syn, sx, sy, fbot, rside, wlat, &
-                              ierr_n, st%ice_err, istat)
+         call ice_step_therm1(st, fx, wrk, rad, Ssw, IC, IC, JC, JC, DT, istat)
          call check(error, istat, 0, "step accepted")
          if (allocated(error)) exit
-         ! the radiation driver's aggregate: fswthru = sum aicen_init * fswthrun
+         ! the radiation driver's aggregate: fswthru = sum aicen_init * rad%fswthrun
          a0 = 0.0_wp
          fthr = 0.0_wp
          do n = 1, NCAT
             if (st%aicen_init(IC, JC, n) > p%c%puny) then
                a0 = a0 + st%aicen_init(IC, JC, n)
-               fthr = fthr + st%aicen_init(IC, JC, n)*fswthrun(IC, JC, n)
+               fthr = fthr + st%aicen_init(IC, JC, n)*rad%fswthrun(IC, JC, n)
             end if
          end do
          fx%fswthru(IC, JC) = fthr
          !$acc update device(fx%fswthru)
-         w_ext = DT*AREA*fsnow(IC, JC)*a0
-         h_ext = DT*AREA*(a0*flw(IC, JC) - p%c%Lfresh*fsnow(IC, JC)*a0)
+         w_ext = DT*AREA*wrk%fsnow(IC, JC)*a0
+         h_ext = DT*AREA*(a0*wrk%flw(IC, JC) - p%c%Lfresh*wrk%fsnow(IC, JC)*a0)
          call led%close(st, fx, area_a, w_ext, h_ext)
          !$acc update self(st%ice_err)
          if (st%ice_err(IC, JC) /= 0_int32) then
@@ -180,8 +180,9 @@ contains
          !$acc update self(st%vsnon)
          if (sum(st%vsnon(IC, JC, :)) > 0.0_wp) nsnow = nsnow + 1
       end do
-      !$acc exit data delete(area_a, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y) &
-      !$acc& delete(sx, sy, fbot, rside, wlat, fswsfcn, fswintn, fswthrun, sxn, syn, Isw, Ssw, ierr_n)
+      !$acc exit data delete(area_a, Ssw)
+      call rad%exit_data()
+      call wrk%exit_data()
 900   continue
       call fx%exit_data()
       call st%exit_data()

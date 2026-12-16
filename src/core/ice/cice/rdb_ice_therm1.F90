@@ -117,11 +117,15 @@ module rdb_ice_therm1
    use rdb_constants, only: wp
    use rdb_ice_atmo, only: ice_atm_boundary_ice
    use rdb_ice_basal_heat, only: ice_basal_heat_step
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_rad_state, only: ice_rad_state_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_bl99, only: ice_temperature_changes, ICE_NITERMAX
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX, ICE_NTHX, ICE_TH_EVAPI, ICE_TH_EVAPS, ICE_TH_MELTS
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_FATAL_MASK
    use rdb_ice_flux, only: ice_flux_merge_impl
-   use rdb_ice_params, only: ice_constants_t, ice_atm_params_t, ice_params_t
+   use rdb_ice_params, only: ice_constants_t, ice_atm_params_t
    use rdb_ice_thermo_shared, only: ICE_SFC_BULK
    use rdb_ice_thickness, only: ice_thickness_changes, ice_conservation_check_vthermo, ice_update_state_vthermo, &
                                 ICE_FERRMAX
@@ -486,19 +490,21 @@ contains
       !$acc end data
    end subroutine ice_therm1_merge_impl
 
-   subroutine ice_step_therm1(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p, sw_redist, zlvl, zlvs, &
-                              uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-                              aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                              fswsfcn, fswintn, fswthrun, Iswabsn, Sswabsn, &
-                              fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, thx, &
-                              freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
-                              melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, strair_x_T, strair_y_T, &
-                              fbot, rside, wlat, ierr_n, ice_err, istat)
+   subroutine ice_step_therm1(cice, flux, work, rad, Sswabsn, is, ie, js, je, dt, istat)
       !! The host shim of the whole step (see the module header): basal heat
       !! launch, category launch, flux merge launch, stress/error merge launch.
-      !! The parameter bundle `p` is unpacked into scalars and its two all-scalar
-      !! sub-bundles (`p%c`, `p%atm`) here; on an offload build `p` must have been
-      !! mapped ONCE at setup (`enter data copyin(p)`) so the launch does not copy it.
+      !! It takes the owning objects and unpacks them into the explicit-shape
+      !! kernels here and only here: `cice` (the category state, `p`, `ice_err`,
+      !! the extents), `flux` (cell accumulators and per-category outputs), `work`
+      !! (atmosphere and ocean inputs, `zlvl, zlvs`, the stress and `fbot, rside,
+      !! wlat, ierr_n` outputs) and the radiation slot `rad` (`fswsfcn, fswintn,
+      !! fswthrun, Iswabsn`; filled by `ice_step_radiation`).  `Sswabsn(nx, ny,
+      !! ncat, nslyr)` is the snow shortwave absorption the caller owns (zero under
+      !! the CCSM3 scheme; the redistribution can only write zero into it).
+      !! `sw_redist` is `cice%p%sw%sw_redist`.  The parameter bundle `cice%p` is
+      !! unpacked into scalars and its two all-scalar sub-bundles (`p%c`, `p%atm`)
+      !! here; on an offload build it must have been mapped ONCE (`cice%enter_data`)
+      !! so the launch does not copy it.
       !! `is:ie, js:je` are the owned cells (`ice_therm1_cell` requires the
       !! ghost-extent arrays `(nx, ny, ...)`).  The cell accumulators `fresh ...
       !! snoice` are ADDED to (zeroed once per step by `ice_flux_zero`), the
@@ -506,59 +512,52 @@ contains
       !! overwritten, and `ice_err` is OR-ed into.  Cell fluxes are valid on the
       !! owned cells only.  `istat` is 1 for a layer or category count outside the `ICE_*_MAX`
       !! bounds and 2 for a non-finite or non-positive `dt, zlvl, zlvs`; nothing runs then.
-      integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, is, ie, js, je
-      real(wp), intent(in) :: dt, zlvl, zlvs
-      type(ice_params_t), intent(in) :: p
-      logical, intent(in) :: sw_redist
-      real(wp), intent(in) :: uatm(nx, ny), vatm(nx, ny), wind(nx, ny), potT(nx, ny), Qa(nx, ny), rhoa(nx, ny)
-      real(wp), intent(in) :: flw(nx, ny), fsnow(nx, ny), uvel(nx, ny), vvel(nx, ny), Tf(nx, ny), sst(nx, ny)
-      real(wp), intent(in) :: frzmlt(nx, ny), tau_x(nx, ny), tau_y(nx, ny)
-      real(wp), intent(in) :: aicen_init(nx, ny, ncat), fswthrun(nx, ny, ncat)
-      real(wp), intent(inout) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat), Tsfcn(nx, ny, ncat)
-      real(wp), intent(inout) :: qicen(nx, ny, ncat, nilyr), qsnon(nx, ny, ncat, nslyr)
-      real(wp), intent(in) :: sicen(nx, ny, ncat, nilyr)
-      real(wp), intent(inout) :: fswsfcn(nx, ny, ncat), fswintn(nx, ny, ncat)
-      real(wp), intent(inout) :: Iswabsn(nx, ny, ncat, nilyr), Sswabsn(nx, ny, ncat, nslyr)
-      real(wp), intent(inout) :: fresh(nx, ny), fsalt(nx, ny), fhocn(nx, ny), evap(nx, ny), fsens(nx, ny), flat(nx, ny)
-      real(wp), intent(inout) :: flwout(nx, ny), fswabs(nx, ny), meltt(nx, ny), meltb(nx, ny), congel(nx, ny), snoice(nx, ny)
-      real(wp), intent(inout) :: thx(nx, ny, ICE_NTHX)
-      real(wp), intent(inout) :: freshn(nx, ny, ncat), fsaltn(nx, ny, ncat), fhocnn(nx, ny, ncat), evapn(nx, ny, ncat)
-      real(wp), intent(inout) :: fsensn(nx, ny, ncat), flatn(nx, ny, ncat), flwoutn(nx, ny, ncat), fswabsn(nx, ny, ncat)
-      real(wp), intent(inout) :: melttn(nx, ny, ncat), meltbn(nx, ny, ncat), congeln(nx, ny, ncat), snoicen(nx, ny, ncat)
-      real(wp), intent(inout) :: thxn(nx, ny, ncat, ICE_NTHX)
-      real(wp), intent(inout) :: strairxn(nx, ny, ncat), strairyn(nx, ny, ncat), strair_x_T(nx, ny), strair_y_T(nx, ny)
-      real(wp), intent(inout) :: fbot(nx, ny), rside(nx, ny), wlat(nx, ny)
-      integer(int32), intent(inout) :: ierr_n(nx, ny, ncat), ice_err(nx, ny)
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      type(ice_rad_state_t), intent(inout) :: rad
+      real(wp), intent(inout) :: Sswabsn(cice%nx, cice%ny, cice%ncat, cice%nslyr)
+      integer, intent(in) :: is, ie, js, je
+      real(wp), intent(in) :: dt
       integer, intent(out) :: istat
 
       ! configuration validated ONCE here, never per category: nothing runs (and `istat /= 0`) on a bad one
       istat = 0
-      if (ncat < 1 .or. ncat > ICE_NCAT_MAX .or. nilyr < 1 .or. nilyr > ICE_NILYR_MAX &
-          .or. nslyr < 1 .or. nslyr > ICE_NSLYR_MAX) istat = 1
-      if (.not. (ieee_is_finite(dt) .and. ieee_is_finite(zlvl) .and. ieee_is_finite(zlvs))) then
+      if (cice%ncat < 1 .or. cice%ncat > ICE_NCAT_MAX .or. cice%nilyr < 1 .or. cice%nilyr > ICE_NILYR_MAX &
+          .or. cice%nslyr < 1 .or. cice%nslyr > ICE_NSLYR_MAX) istat = 1
+      if (.not. (ieee_is_finite(dt) .and. ieee_is_finite(work%zlvl) .and. ieee_is_finite(work%zlvs))) then
          istat = 2
-      else if (.not. (dt > 0.0_wp .and. zlvl > 0.0_wp .and. zlvs > 0.0_wp)) then
+      else if (.not. (dt > 0.0_wp .and. work%zlvl > 0.0_wp .and. work%zlvs > 0.0_wp)) then
          istat = 2
       end if
       if (istat /= 0) return
-      call ice_basal_heat_step(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p, &
-                               aicen, vicen, vsnon, qicen, qsnon, frzmlt, sst, Tf, tau_x, tau_y, &
-                               fbot, rside, wlat, ice_err)
-      call ice_therm1_impl(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p%c, p%atm, &
-                           p%thermo%conduct, p%thermo%l_brine, p%thermo%emissivity, p%thermo%ice_ref_salinity, &
-                           sw_redist, p%sw%sw_frac, p%sw%sw_dtemp, ICE_NITERMAX, ICE_SFC_BULK, 0.0_wp, 0.0_wp, zlvl, zlvs, &
-                           uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, fbot, &
-                           aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                           fswsfcn, fswintn, fswthrun, Iswabsn, Sswabsn, &
-                           freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
-                           melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, ice_err, ierr_n)
-      call ice_flux_merge_impl(nx, ny, ncat, is, ie, js, je, p%thermo%emissivity, p%c%puny, flw, aicen_init, &
-                               freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
-                               melttn, meltbn, congeln, snoicen, thxn, &
-                               fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, &
-                               meltt, meltb, congel, snoice, thx, ice_err)
-      call ice_therm1_merge_impl(nx, ny, ncat, is, ie, js, je, aicen_init, strairxn, strairyn, ierr_n, &
-                                 strair_x_T, strair_y_T, ice_err)
+      call ice_basal_heat_step(cice, work, is, ie, js, je, dt)
+      call ice_therm1_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, cice%nslyr, is, ie, js, je, dt, &
+                           cice%p%c, cice%p%atm, &
+                           cice%p%thermo%conduct, cice%p%thermo%l_brine, cice%p%thermo%emissivity, &
+                           cice%p%thermo%ice_ref_salinity, &
+                           cice%p%sw%sw_redist, cice%p%sw%sw_frac, cice%p%sw%sw_dtemp, ICE_NITERMAX, ICE_SFC_BULK, &
+                           0.0_wp, 0.0_wp, work%zlvl, work%zlvs, &
+                           work%uatm, work%vatm, work%wind, work%potT, work%Qa, work%rhoa, work%flw, work%fsnow, &
+                           work%uvel, work%vvel, work%Tf, work%fbot, &
+                           cice%aicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
+                           cice%qicen, cice%sicen, cice%qsnon, &
+                           rad%fswsfcn, rad%fswintn, rad%fswthrun, rad%Iswabsn, Sswabsn, &
+                           flux%freshn, flux%fsaltn, flux%fhocnn, flux%evapn, flux%fsensn, flux%flatn, &
+                           flux%flwoutn, flux%fswabsn, &
+                           flux%melttn, flux%meltbn, flux%congeln, flux%snoicen, flux%thxn, &
+                           work%strairxn, work%strairyn, cice%ice_err, work%ierr_n)
+      call ice_flux_merge_impl(cice%nx, cice%ny, cice%ncat, is, ie, js, je, cice%p%thermo%emissivity, cice%p%c%puny, &
+                               work%flw, cice%aicen_init, &
+                               flux%freshn, flux%fsaltn, flux%fhocnn, flux%evapn, flux%fsensn, flux%flatn, &
+                               flux%flwoutn, flux%fswabsn, &
+                               flux%melttn, flux%meltbn, flux%congeln, flux%snoicen, flux%thxn, &
+                               flux%fresh, flux%fsalt, flux%fhocn, flux%evap, flux%fsens, flux%flat, &
+                               flux%flwout, flux%fswabs, &
+                               flux%meltt, flux%meltb, flux%congel, flux%snoice, flux%thx, cice%ice_err)
+      call ice_therm1_merge_impl(cice%nx, cice%ny, cice%ncat, is, ie, js, je, cice%aicen_init, &
+                                 work%strairxn, work%strairyn, work%ierr_n, &
+                                 work%strair_x_T, work%strair_y_T, cice%ice_err)
    end subroutine ice_step_therm1
 
 end module rdb_ice_therm1

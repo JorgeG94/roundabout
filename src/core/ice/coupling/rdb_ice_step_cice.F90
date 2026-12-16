@@ -746,19 +746,7 @@ contains
       ! ---- thermodynamics group: radiation + therm1 + through-ice shortwave are ONE call ----
       if (.not. opts%skip_thermo) then
          call note_exec(res, ICE_STAGE_RADIATION)
-         call ice_step_sw_therm1(rad, cice%p%sw, nx, ny, nc, nl, ns, is, ie, js, je, dt, cice%p, cice%p%sw%sw_redist, &
-                                 work%zlvl, work%zlvs, work%sw_down, work%uatm, work%vatm, work%wind, work%potT, &
-                                 work%Qa, work%rhoa, work%flw, work%fsnow, work%uvel, work%vvel, work%Tf, work%sst, &
-                                 work%frzmlt, work%tau_x, work%tau_y, &
-                                 cice%aicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, &
-                                 cice%sicen, cice%qsnon, &
-                                 flux%fresh, flux%fsalt, flux%fhocn, flux%evap, flux%fsens, flux%flat, flux%flwout, &
-                                 flux%fswabs, flux%meltt, flux%meltb, flux%congel, flux%snoice, flux%thx, &
-                                 flux%freshn, flux%fsaltn, flux%fhocnn, flux%evapn, flux%fsensn, flux%flatn, &
-                                 flux%flwoutn, flux%fswabsn, flux%melttn, flux%meltbn, flux%congeln, flux%snoicen, flux%thxn, &
-                                 work%strairxn, work%strairyn, work%strair_x_T, work%strair_y_T, &
-                                 work%fbot, work%rside, work%wlat, work%ierr_n, cice%ice_err, &
-                                 flux%fswthru, flux%fswthru_vis, ierr, istat)
+         call ice_step_sw_therm1(rad, cice, flux, work, is, ie, js, je, dt, ierr, istat)
          ! decided on the reduced values: the stages after this one are collective
          call seam_max_one(opts%seam, ierr)
          call seam_max_one(opts%seam, istat)
