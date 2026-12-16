@@ -65,19 +65,14 @@ module rdb_ocean_diag
       end subroutine diag_emit_proc
 
       subroutine diag_remap_proc(state_handle, z_out, layer_buf, output_buf, is_extensive)
-          !! Vertical-remap routine signature. Called by the manager after `fill` when a var's
-          !! `output_vgrid` is not LAYER. `layer_buf` is the native-grid scratch the fill wrote
-          !! into; `output_buf` is the remap target on the output vgrid (z-levels / isopycnals /
-          !! 2D). State data the remap needs (e.g. `h_layer`, bathy) comes via `select type` on
-          !! `state_handle`.
-         !!
-         !! Conservation contract:  `is_extensive` (forwarded by the
-         !! manager from `diag_var_t%is_extensive`) selects the operator.
-         !! `.false.` — INTENSIVE: the target value is the
-         !! thickness-weighted average of the overlapping source layers.
-         !! `.true.` — EXTENSIVE: the column integral is conservatively
-         !! REDISTRIBUTED (Σ output == Σ layer_buf), for thickness-
-         !! integrated quantities (tracer content h·c, h·KE, transports).
+          !! Vertical-remap routine signature, called by the manager after `fill` when a var's
+          !! `output_vgrid` is not LAYER. `layer_buf` is the native-grid scratch `fill` wrote into;
+          !! `output_buf` is the remap target on the output vgrid. State the remap needs (e.g.
+          !! `h_layer`, bathy) comes via `select type` on `state_handle`.
+          !!
+          !! Conservation: `is_extensive` (from `diag_var_t%is_extensive`) selects the operator.
+          !! `.false.` (INTENSIVE): target is the thickness-weighted mean of source layers.
+          !! `.true.` (EXTENSIVE): column integral is conservatively REDISTRIBUTED (sum conserved).
          import :: wp
          implicit none
          class(*), intent(in) :: state_handle
@@ -357,18 +352,14 @@ module rdb_ocean_diag
 contains
 
    function parse_diag_spec(spec) result(specs)
-      !! Parse the `[ocean.diag] diags` selection string into structured
-      !! entries.  Entries are whitespace/comma-separated; within an entry,
-      !! colon-separated attributes are self-identifying (order-free):
-      !!
-      !!   * `off`                        -> skip the diagnostic
-      !!   * `instant`/`mean`/`max`/`min` -> time-operator override
-      !!   * `<int><unit>` (s/m/h/d)      -> cadence override
-      !!
-      !! The first colon field is always the diagnostic name (case-sensitive,
-      !! matched against registered / catalog names).  Attribute matching is
-      !! case-insensitive.  An empty/blank string yields a zero-length array
-      !! (the bit-identical default).  An unrecognised attribute fails loud.
+      !! Parse the `[ocean.diag] diags` selection string into structured entries. Entries are
+      !! whitespace/comma-separated; colon-separated attributes within an entry are order-free:
+      !!   * `off` skips the diagnostic
+      !!   * `instant`/`mean`/`max`/`min` override the time operator
+      !!   * `<int><unit>` (s/m/h/d) overrides the cadence
+      !! The first colon field is the diagnostic name (case-sensitive); attributes are
+      !! case-insensitive. A blank string yields a zero-length array (the bit-identical default).
+      !! An unrecognised attribute fails loud.
       character(len=*), intent(in) :: spec
       type(diag_spec_t), allocatable :: specs(:)
       character(len=len(spec)) :: buf
@@ -698,22 +689,16 @@ contains
    subroutine ocean_diag_register(this, name, units, fill, n1, n2, n3, &
                                   long_name, standard_name, time_op, dt_out, &
                                   output_vgrid, remap, mask, is_extensive, has_missing)
-      !! Register a new diagnostic variable.  Grows the registry via
-      !! capacity doubling on overflow.  Buffer allocation depends on
-      !! `output_vgrid`:
-      !!   * `LAYER` (default): one `output_buffer(n1, n2, n3)` —
-      !!     `fill` writes directly into it.
-      !!   * `Z_FIXED` (or any non-LAYER target): two buffers —
-      !!     `layer_buffer(n1, n2, n3)` for the fill, plus
-      !!     `output_buffer(n1, n2, this%nz_out)` for the remapped
-      !!     result.  Caller must have configured `nz_out` via
-      !!     `set_output_z_levels` first, and bind a `remap` proc.
-      !! Caller binds `fill` to a routine that knows how to populate
-      !! the layer-native buffer from the state handle.
+      !! Register a new diagnostic variable, growing the registry by capacity doubling on overflow.
+      !! Buffer allocation depends on `output_vgrid`:
+      !!   * `LAYER` (default): one `output_buffer(n1, n2, n3)`, which `fill` writes directly.
+      !!   * non-LAYER (e.g. `Z_FIXED`): `layer_buffer(n1, n2, n3)` for the fill plus
+      !!     `output_buffer(n1, n2, this%nz_out)` for the remapped result. Caller must call
+      !!     `set_output_z_levels` first and bind a `remap` proc.
+      !! Caller binds `fill` to a routine that fills the layer-native buffer from the state handle.
       !!
-      !! `mask` (optional): restricts accumulation to the region
-      !! where `mask%weight > 0`.  See `diag_mask_t` builders in
-      !! `rdb_ocean_diag_mask`.
+      !! `mask` (optional) restricts accumulation to cells where `mask%weight > 0` (see
+      !! `rdb_ocean_diag_mask`).
       class(ocean_diag_t), intent(inout) :: this
       character(len=*), intent(in) :: name
       character(len=*), intent(in) :: units
@@ -933,29 +918,16 @@ contains
    end subroutine ocean_diag_set_output_zstar_levels
 
    subroutine ocean_diag_step(this, state_handle, dt, t)
-      !! Advance every registered variable.  Behaviour by `time_op`:
+      !! Advance every registered variable. By `time_op`:
+      !!   * `INSTANT`: skip until `dt_accum >= dt_out`, then fill once (snapshot) and emit.
+      !!   * `MEAN` / `INTEGRAL` / `MAX` / `MIN`: fill every step and fold the sample into the
+      !!     accumulator; when `dt_accum >= dt_out`, finalise into `output_buffer`, emit, reset.
+      !! Z_FIXED fills go to `layer_buffer` and are remapped; the post-remap value is what
+      !! accumulates (so the mean of T at fixed z is taken in z-space).
       !!
-      !!   * `INSTANT`: skip until `dt_accum >= dt_out`, then fill once
-      !!     (snapshot) and emit.
-      !!   * `MEAN` / `INTEGRAL` / `MAX` / `MIN`: fill EVERY step, fold
-      !!     the sample into the accumulator.  When `dt_accum >= dt_out`,
-      !!     finalise the accumulator into `output_buffer` (see
-      !!     `finalise_accumulator`), emit, reset.
-      !!
-       !! Fill writes into `output_buffer` for LAYER vgrid or into `layer_buffer` (then remap to
-       !! `output_buffer`) for Z_FIXED. The post-remap value is the unit of accumulation, so the
-       !! mean of T at fixed z-levels is computed in z-space (matters when h_layer drifts).
-      !!
-      !! Time stamping (CF-1.8 convention):
-      !!   * INSTANT, MAX, MIN -> emit at `t` (end of window).
-       !!   * MEAN, INTEGRAL    -> emit at the centre of the window, `t - dt_accum / 2`, the
-       !!     temporal centroid of the time-weighted average (CF-aware tools plot it correctly).
-      !!
-      !! The emitted `[diag]` line's min / max / mean are taken over the
-      !! FINITE cells only (`diag_field_stats`) — land columns and
-      !! vanished layers carry the NaN missing-data sentinel — and the
-      !! line gains a `missing=<excluded>/<total>` suffix whenever any
-      !! cell was excluded.
+      !! Time stamps (CF-1.8): INSTANT, MAX, MIN at `t` (end of window); MEAN, INTEGRAL at the
+      !! window centre `t - dt_accum / 2`. Console min/max/mean use FINITE cells only
+      !! (`diag_field_stats`) and add `missing=<excluded>/<total>` when any cell is excluded.
       class(ocean_diag_t), intent(inout) :: this
       class(*), intent(in) :: state_handle
       real(wp), intent(in) :: dt
@@ -1036,21 +1008,15 @@ contains
    end subroutine ocean_diag_step
 
    pure subroutine diag_field_stats(buf, on_device, vmin, vmax, vmean, n_valid, n_total)
-       !! The `[diag]` console line's min / max / mean for one diagnostic buffer, **over the
-       !! finite cells only**.
+       !! Min / max / mean of one diagnostic buffer for the `[diag]` console line, over finite
+       !! cells only. NaN is the "no water here" sentinel (land columns, and ZSTAR_FULL bed layers
+       !! pinched out below `zstar_h_min`); 0 degC / 0 PSU are legal values, so not zero. The mean
+       !! divides by `n_valid`, not the array size. Unguarded `minval`/`maxval`/`sum` are not
+       !! portable: NaN-false comparisons hide NaN from min/max while `sum` propagates it, and
+       !! nvfortran may lower an unguarded `min`/`max` to a NaN-blind select (clamps launder NaN).
        !!
-       !! A diagnostic buffer carries IEEE NaN as its "no water here" sentinel: `fill_tracer_impl`
-       !! writes one into every land column and every dynamically vanished layer (ZSTAR_FULL bed
-       !! layers pinched out below `zstar_h_min`), because 0 degC / 0 PSU are legal ocean values.
-       !! None of the three statistics may see those cells and the mean divides by `n_valid`, not
-       !! the array size. A plain `minval`/`maxval`/`sum` would skip the NaNs in min/max (NaN
-       !! comparisons are FALSE) yet propagate them through `sum`, and is not portable:
-       !! nvfortran's relaxed-FP default may lower an unguarded `min`/`max` to a NaN-blind select
-       !! (see CLAUDE.md's clamp-laundering gotcha).
-       !!
-       !! `n_valid == n_total` (no land, no vanished layer) takes the unmasked intrinsics.
-       !! `n_valid == 0` reports `DIAG_MISSING_VALUE` for all three rather than the reduction's
-       !! `+huge`/`-huge` seeds or a zero that reads as a legal value.
+       !! `n_valid == n_total` takes the unmasked intrinsics. `n_valid == 0` reports
+       !! `DIAG_MISSING_VALUE` for all three, not the reduction seeds or a legal-looking zero.
       real(wp), intent(in) :: buf(:, :, :)  ! assumed-shape-ok: diag emit — cadence-bounded
       logical, intent(in) :: on_device
          !! `.true.` when `buf` is device-resident, so the fused device
@@ -1087,22 +1053,15 @@ contains
    end subroutine diag_field_stats
 
    pure subroutine diag_reduce_stats(buf, n1, n2, n3, vmin, vmax, vsum, n_valid)
-       !! Whole-array min / max / sum of a diagnostic buffer in ONE pass, over the FINITE cells
-       !! only: a single `do concurrent ... reduce`, so on a GPU build it runs where the buffer
-       !! lives and only a few scalars come back. Explicit-shape dummies so NVHPC does not walk a
-       !! descriptor per launch; index order is `(k, j, i)` with the contiguous index last.
+       !! Whole-array min / max / sum of a diagnostic buffer in ONE pass over FINITE cells only,
+       !! as a single `do concurrent ... reduce` so a GPU build runs where the buffer lives.
        !!
-       !! **Missing data.** NaN is the "no water here" sentinel (`fill_tracer_impl` writes it into
-       !! land columns and vanished layers; see `test_fill_vanished_nan`), so every cell is
-       !! `ieee_is_finite`-guarded and `n_valid` counts the cells that contributed; the caller
-       !! divides the sum by THAT. Relying on NaN-false comparisons is not enough: it leaves `sum`
-       !! poisoned and nvfortran may lower an unguarded `min`/`max` to a NaN-blind select.
+       !! NaN is the missing-data sentinel, so each cell is `ieee_is_finite`-guarded and `n_valid`
+       !! counts contributors; the caller divides the sum by it. NaN-false comparisons alone leave
+       !! `sum` poisoned, and nvfortran may lower an unguarded `min`/`max` to a NaN-blind select.
        !!
-       !! `n_valid == 0` leaves the `+huge` / `-huge` / `0` seeds untouched; the caller substitutes
-       !! the missing-value sentinel.
-       !!
-       !! The caller MUST only invoke this when the buffer is device-resident on a GPU build; see
-       !! `ocean_diag_t%on_device`.
+       !! `n_valid == 0` leaves the `+huge` / `-huge` / `0` seeds; the caller substitutes sentinel.
+       !! Call only when the buffer is device-resident on a GPU build (`ocean_diag_t%on_device`).
       integer, intent(in) :: n1, n2, n3
       real(wp), intent(in) :: buf(n1, n2, n3)
       real(wp), intent(out) :: vmin, vmax, vsum
@@ -1172,21 +1131,13 @@ contains
    end subroutine fill_and_remap
 
    subroutine fold_sample(v, dt)
-      !! Combine the current `output_buffer` sample into `accumulator`
-      !! per `time_op`.
+      !! Combine the current `output_buffer` sample into `accumulator` per `time_op`.
+      !! MEAN and INTEGRAL fold dt-weighted (`accumulator += sample · dt`): `(1/T) ∫ f dt` and
+      !! `∫ f dt`; fixed `dt` matches a count-weighted sum. MAX / MIN are dt-independent.
       !!
-       !! MEAN and INTEGRAL fold dt-weighted: `accumulator += sample · dt`. With variable `dt`
-       !! this gives the true `(1/T) ∫ f dt` (MEAN) or `∫ f dt` (INTEGRAL); fixed `dt` matches a
-       !! count-weighted sum.
-      !!
-      !! MAX / MIN are dt-independent — the running extremum doesn't
-      !! care about sample weight.
-      !!
-      !! When `v%mask` is allocated, the sample is multiplied by the
-      !! mask weight (broadcast across z) before folding.  Cells with
-      !! weight = 0 contribute nothing to MEAN / INTEGRAL.  For MAX /
-      !! MIN, masked cells are taken as `-huge` / `+huge` respectively
-      !! so they never win — masked output stays at the seed value.
+      !! With `v%mask` allocated, the sample is multiplied by the mask weight (broadcast across z)
+      !! before folding, so zero-weight cells add nothing to MEAN / INTEGRAL. MAX / MIN take masked
+      !! cells as `-huge` / `+huge` so they never win; masked output stays at the seed value.
       type(diag_var_t), intent(inout) :: v
       real(wp), intent(in) :: dt
       if (.not. allocated(v%accumulator)) return

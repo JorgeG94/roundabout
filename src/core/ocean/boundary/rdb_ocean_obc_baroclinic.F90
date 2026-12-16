@@ -51,16 +51,14 @@ module rdb_ocean_obc_baroclinic
 contains
 
    subroutine ocean_obc_apply_baroclinic(grid, bc, bt_work, ms, dt)
-      !! Set per-layer normal velocity at open-ish faces after
-      !! `apply_bt_correction`.  Scheme via `bc%radiation_scheme`:
-      !!   RAD_ANOMALY (0, default): Flather mean + zero-gradient anomaly.
-      !!   RAD_ORLANSKI (1): per-layer implicit-upwind radiation (Orlanski 1976),
-      !!     running-mean phase speed `rx`; `u_prev` snapshot refreshed at END
-      !!     so cold-start (u_prev=0) sees rx=0 for a quiescent IC.
-      !! Optional nudging (Marchesiello et al. 2001) composes AFTER either
-      !! scheme when the selected tau > 0, toward the edge `clamped_u/v`:
-      !! tau_in when incoming (dhdt·dhdx ≤ 0 Orlanski; outward vel ≤ 0 anomaly),
-      !! else tau_out.  CLAMPED: u_layer(wall) = clamped_u, all layers.
+      !! Set per-layer normal velocity at open-ish faces after `apply_bt_correction`.
+      !! Scheme via `bc%radiation_scheme`: RAD_ANOMALY (0, default) is Flather mean plus
+      !! zero-gradient anomaly; RAD_ORLANSKI (1) is per-layer implicit-upwind radiation
+      !! (Orlanski 1976) with running-mean phase speed `rx`. `u_prev` is refreshed at END,
+      !! so a cold start (u_prev=0) sees rx=0 for a quiescent IC.
+      !! Nudging (Marchesiello et al. 2001) runs after either scheme when the selected tau > 0,
+      !! toward `clamped_u/v`: tau_in when incoming (dhdt·dhdx ≤ 0 Orlanski; outward vel ≤ 0
+      !! anomaly), else tau_out. CLAMPED sets u_layer(wall) = clamped_u for all layers.
       !! No-op when no edge is open-ish.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(inout) :: bc
@@ -1092,27 +1090,15 @@ contains
    end subroutine ocean_obc_fill_ghosts
 
    subroutine ocean_obc_refill_ghost_ssh(grid, bc, ms, bt_H_ref)
-      !! Re-establish a zero-gradient free surface in the open-edge GHOST columns, called at the END of the
-      !! outer step (after the ALE remap) so the diagnostic manager sees a consistent halo.
+      !! Re-establish a zero-gradient free surface in the open-edge GHOST columns, called at the
+      !! END of the outer step (after the ALE remap) so diagnostics see a consistent halo.
       !!
-      !! Why: the ghost cells are updated by the slow continuity over the full array (`i = 1..nx_total`)
-      !! using the zeroed array-edge fluxes, and the conservative ALE remap (`remap_h_ref = Σh − bt_eta`)
-      !! PRESERVES that spurious ghost transport divergence.  Nothing else re-imposes the open-boundary
-      !! zero-gradient invariant before the diagnostic read, so `SSH = Σ_k h_layer − b` in the ghosts
-      !! drifts to tens of metres (worst where the boundary bathymetry is steep and at corners where two
-      !! open edges meet), while the physical interior stays healthy.
-      !!
-      !! Method: overwrite each open-edge ghost column with the nearest interior column SCALED so the
-      !! ghost column total equals `bt_H_ref(ghost) + η_interior`, i.e. the free-surface anomaly is flat
-      !! across the open boundary.  Since `bt_H_ref == b`, `SSH_ghost = η_interior` for ANY bathymetry,
-      !! including formula topographies whose ghost `b` differs from the first interior cell.  For file
-      !! bathymetry (ghost `b` constant-extrapolated) the scale collapses to 1, a plain zero-gradient
-      !! re-copy that discards the accumulated ghost drift.
-      !!
-      !! Physics-neutral: the next outer step's stage-1 `ocean_obc_fill_ghosts` re-fills the ghost h_layer
-      !! BEFORE any physics kernel reads it, so this pass only affects what the diagnostics (and other
-      !! halo consumers) observe; the prognostic trajectory is bit-identical.  Gated on open-ish edges
-      !! => WALL/PERIODIC => no-op.
+      !! Why: the ghost columns take the slow continuity from zeroed array-edge fluxes, and the
+      !! ALE remap preserves that spurious divergence, so `SSH = Σ_k h_layer − b` in the ghosts
+      !! can drift to tens of metres. Method: scale the nearest interior column so the ghost total
+      !! is `bt_H_ref(ghost) + η_interior` (`SSH_ghost = η_interior`); file bathymetry: scale 1.
+      !! Physics-neutral: stage-1 `ocean_obc_fill_ghosts` refills ghosts before any physics read, so
+      !! only diagnostics see this and the prognostics stay bit-identical. WALL/PERIODIC: no-op.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       type(multilayer_state_t), intent(inout) :: ms
@@ -1601,17 +1587,14 @@ contains
    ! Open-edge tracer reservoir update
 
    subroutine ocean_obc_update_reservoirs(grid, bc, ms, dt)
-      !! Evolve per-edge reservoir concentrations `tres` one timestep.
-      !! Called after `continuity_tracer_step_split` while
-      !! `ms%mass_flux_{x,y}_layer` still hold the stage's wall-face fluxes.
-      !! Per open-ish edge (with allocated `tres_*`), per (j|i, k, tracer):
-      !!   u_n = sign_edge * mass_flux(wall) / max(h_int, h_min)  (outward normal)
-      !! Implicit backward-Euler (Marchesiello et al. 2001):
-      !!   c_out = max(0,u_n)*dt/L_out, c_in = max(0,-u_n)*dt/L_in  (0 if L==0)
-      !!   tres = (tres + c_out*T_int + c_in*T_data)/(1 + c_out + c_in)
-      !! Degenerate L_out==0 & u_n>0 ⇒ tres = T_int (L_in==0 & u_n<0 ⇒ T_data).
-      !! T_int = c(int); T_data = clamped_tracer(it).
-      !! No-op when both length scales are zero (default path).
+      !! Evolve per-edge reservoir concentrations `tres` one timestep. Called after
+      !! `continuity_tracer_step_split` while `ms%mass_flux_{x,y}_layer` hold the wall-face fluxes.
+      !! Per open-ish edge (with allocated `tres_*`) and per (j|i, k, tracer), with outward normal
+      !! u_n = sign_edge * mass_flux(wall) / max(h_int, h_min), implicit backward-Euler
+      !! (Marchesiello et al. 2001): c_out = max(0,u_n)*dt/L_out, c_in = max(0,-u_n)*dt/L_in
+      !! (0 if L==0), tres = (tres + c_out*T_int + c_in*T_data)/(1 + c_out + c_in), with
+      !! T_int = c(int) and T_data = clamped_tracer(it). Degenerate L_out==0 & u_n>0 gives
+      !! tres = T_int (L_in==0 & u_n<0 gives T_data). No-op when both length scales are zero.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(inout) :: bc
       type(multilayer_state_t), intent(in) :: ms
