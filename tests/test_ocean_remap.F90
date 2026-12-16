@@ -824,21 +824,16 @@ contains
    end subroutine test_driver_closes_target_total
 
    subroutine closure_case(error, method)
-      !! The driver must hand the overlap sweep a target whose column total
-      !! equals the source total BIT FOR BIT.  A target builder reaches the
-      !! sum by another arithmetic route, so it is off by round-off; a SHORT
-      !! target used to delete the source's top sliver and its content
-      !! `delta*c_top`, one sign, every call (a steady heat drift).
+      !! The driver must hand the overlap sweep a target whose column total equals
+      !! the source total bit for bit. A short target deletes the source's top sliver
+      !! and its content `delta*c_top` (a steady heat drift). A target built by
+      !! another arithmetic route is off by round-off.
       !!
-      !! Stratified sigma columns of varied depth, a thin top layer carrying
-      !! a huge tracer value (so one lost ulp of thickness is a visible
-      !! relative content loss), source thicknesses nudged off the exact sigma
-      !! sum by a few ulp, pushed through `ocean_apply_ale_remap_step`.
-      !! Per column: `sum(h*c)` conserved to round-off, and `sum(h_new) ==
-      !! sum(h_old)` EXACTLY in the sweep's own bed-up summation order.
-      !! Like its neighbours this drives the driver on host-resident fixtures
-      !! (no `!$acc` mapping of `ms`/`vc`; see `precondition_scan_cases` for
-      !! the mapped pattern).
+      !! Stratified sigma columns with a thin top layer carrying a large tracer value,
+      !! source thicknesses nudged off the exact sigma sum by a few ulp, run through
+      !! `ocean_apply_ale_remap_step`. Per column, `sum(h*c)` is conserved to round-off
+      !! and `sum(h_new) == sum(h_old)` exactly in the sweep's bed-up order. The
+      !! fixtures are host-resident (no `!$acc` mapping; see `precondition_scan_cases`).
       type(error_type), allocatable, intent(out) :: error
       integer, intent(in) :: method
          !! REMAP_PLM / REMAP_PPM / REMAP_PQM.
@@ -911,19 +906,15 @@ contains
    end subroutine closure_case
 
    subroutine test_precondition_scan(error)
-      !! `ocean_remap_scan_preconditions` is the domain sweep the fail-loud
-      !! guard (`[vcoord] remap_check_preconditions`) runs at the thermo
-      !! cadence (audit findings V5, V6).  It must be silent on a healthy
-      !! field, count exactly the offending columns, and report magnitudes
-      !! large enough to identify the producer — a relative column-total
-      !! mismatch and the most negative thickness.
+      !! `ocean_remap_scan_preconditions` is the domain sweep the fail-loud guard
+      !! (`[vcoord] remap_check_preconditions`) runs at the thermo cadence (audit
+      !! findings V5, V6). It must be silent on a healthy field, count exactly the
+      !! offending columns, and report magnitudes that identify the producer: the
+      !! relative column-total mismatch and the most negative thickness.
       !!
-      !! The sweep is a `present`-clause device reduction (production feeds it
-      !! `vcoord%remap_h_old` / `vcoord%target_h`, both mapped by
-      !! `ocean_vcoord_enter_data_impl`), so under `-gpu=mem:separate` these
-      !! host fixtures must be mapped too and re-pushed after every host edit
-      !! — otherwise the kernel aborts on a missing `h_old`.  All the
-      !! directives below are inert no-ops on the host/multicore builds.
+      !! The sweep is a `present`-clause device reduction, so under `mem:separate` the
+      !! host fixtures must be mapped and re-pushed after every host edit, or the
+      !! kernel aborts on a missing `h_old`. The directives are inert on host builds.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 5, NY = 4, NZ = 6
       real(wp) :: h_old(NX, NY, NZ), h_new(NX, NY, NZ)
@@ -1055,17 +1046,15 @@ contains
    end subroutine fill_varied_state
 
    subroutine test_step_nwork_invariance(error)
-      !! The column-remap kernels walk their columns with `nwork` persistent
-      !! workers over the warp-blocked column workspace (`rdb_column_pool`); a worker reuses its
-      !! lane for column after column.  Any value one column leaves in a slot
-      !! that the next reads before writing would make the answer depend on
-      !! which columns share a worker, so the remap step must give the SAME
-      !! BITS with the default worker count, with 1 (every column through one
-      !! lane) and with 7 (uneven striding): target closure, the reference
-      !! tracer kernel (stream off) and both face kernels with the KE rescale
-      !! on -- for every reconstruction (PCM, PLM, PPM, PPM_H4, PQM), each with
-      !! `remap_boundary_extrap` and `remap_nonuniform_weights` off and on,
-      !! since each method and knob reads its own slots.
+      !! The column-remap kernels walk their columns with `nwork` persistent workers
+      !! over the warp-blocked column workspace (`rdb_column_pool`), each reusing its
+      !! lane column after column. A value left in a slot that the next column reads
+      !! before writing would make the answer depend on worker assignment. So the remap
+      !! step must give the SAME BITS with the default worker count, with 1, and with 7
+      !! (uneven striding), for target closure, the reference tracer kernel (stream
+      !! off) and both face kernels with the KE rescale on, for every reconstruction
+      !! (PCM, PLM, PPM, PPM_H4, PQM), with `remap_boundary_extrap` and
+      !! `remap_nonuniform_weights` each off and on.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 7, NY = 5, NZ = 12
       real(wp), parameter :: H_TOTAL = 600.0_wp

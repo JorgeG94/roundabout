@@ -1,52 +1,28 @@
 !! Analytic tests for the multi-category ice thickness distribution (ITD)
-!! restore (sea-ice PR 4a): `ice_itd_category_bounds` (`rdb_ice_state`) and
+!! restore: `ice_itd_category_bounds` (`rdb_ice_state`) and
 !! `ice_adjust_categories` (`rdb_ice_itd`).
 !!
-!! Harness mirrors `test_ocean_ice_driver_column.F90`: grid 6x4, NGHOST=2,
-!! NZ=3, H_LAYER=10, S_INIT=35; `dt_therm = 1200 s`. Ice seeded directly onto
-!! `part_size`/`m_ice`/`m_snow`/`enth_ice`/`enth_snow`/`sal_ice` (never via the
-!! frazil path) so each case isolates the ITD-restore algebra. Seed numbers
-!! reproduce `tmp_local_artifacts/proto_itd_adjust.py` exactly (see the
-!! literal comments at each assertion — they are the prototype's printed
-!! numbers, not independently re-derived).
+!! Harness as in `test_ocean_ice_driver_column.F90`: grid 6x4, NGHOST=2, NZ=3,
+!! H_LAYER=10, S_INIT=35, `dt_therm = 1200 s`. Ice is seeded directly onto the
+!! state arrays, not via frazil, so each case isolates the ITD-restore algebra.
+!! Literals at each assertion are the prototype's printed values, not re-derived.
 !!
-!! **GPU mem:separate discipline** (per PR-3a/3b/3c precedent): every case
-!! that calls `ice_adjust_categories` maps state via `ice%enter_data()` before
-!! the kernel and pulls the touched arrays host-ward with
-!! `!$acc update self` before any host assertion. Directives are inert
-!! no-ops on host builds — written unconditionally; a green multicore run
-!! proves nothing about device data motion.
+!! GPU `mem:separate`: each case calling `ice_adjust_categories` maps state with
+!! `ice%enter_data()` and pulls touched arrays back with `!$acc update self`
+!! before any host assertion. Directives are inert on host builds.
 !!
-!! Cases (SPEC_ice-pr4a-multicat.md §8):
-!!   * `itd_bounds` — `ice_itd_category_bounds` exact literals at ncat=1/5/9,
-!!     plus the `ice%init`-computed `h_lim`/`mh_lim` match.
-!!   * `adjust_conserves` — the prototype's `mixed_grow_melt` case: five
-!!     per-cell conservation totals to <=1e-13 rel, every occupied category
-!!     in its bin, Σpart==1, and a second call is a bit-exact no-op
-!!     (idempotence).
-!!   * `grow_promotes_category` — three sub-cases (promote into an occupied
-!!     destination, a 3-boundary cascade, a demote) plus the two cleanup
-!!     edges (part>0/m=0 cleanup, phantom m>0/part=0 inert).
-!!   * `multicat_thermo_conserves` — the full ncat=5 thermo-window chain
-!!     (forcing -> basal -> uptake -> thermo-driver -> couplers -> adjust)
-!!     WITH a live frazil bank on the cell: the PR-3c driver-column budget
-!!     identities, part-weighted, with the frazil salt term proven live
-!!     (not a `0.0_wp` placeholder) alongside the net-melt term.
-!!   * `ncat1_bit_identical` — an ncat=1 state is an untouched bit-exact
-!!     no-op through `ice_adjust_categories` (the short-circuit contract).
-!!   * `disabled_bitident` — a never-`init`'d `ocean_sea_ice_t` (is_init
-!!     false) is a guarded no-op.
-!!   * PR-58 (`hlim` override, PLAN_PR58_ice_hlim_override.md §9) adds:
-!!     `itd_bounds` itself is extended (case 1: `hlim_cfg` UNALLOCATED
-!!     reproduces the pre-PR-58 default path exactly — the byte-identity
-!!     gate). `itd_bounds_override_full` (case 2), `itd_bounds_override_
-!!     partial_extrapolates` (case 3 — the extrapolation-resume-point
-!!     pin, the single highest-value case), `itd_bounds_override_ncat1`
-!!     (case 4), `itd_adjust_respects_override_bins` (case 5 — the knob
-!!     changes which category ice occupies), `itd_override_resolves_
-!!     thick_pack` (case 6 — the Antarctic motivation: a thick pack that
-!!     collapses into one category under the default bins spreads over
-!!     >=3 categories under an override).
+!! Cases:
+!!   * `itd_bounds`: exact bounds at ncat = 1/5/9; `ice%init` `h_lim`/`mh_lim` match.
+!!   * `adjust_conserves`: per-cell totals conserved to 1e-13 relative, every
+!!     occupied category in its bin, Sum part = 1, second call is a bit-exact no-op.
+!!   * `grow_promotes_category`: promote, 3-boundary cascade, demote, cleanup edges.
+!!   * `multicat_thermo_conserves`: full ncat = 5 thermo chain with a live frazil bank.
+!!   * `ncat1_bit_identical`, `disabled_bitident`: no-op short-circuits.
+!!   * PR-58 `hlim` override: unallocated `hlim_cfg` reproduces the default bounds
+!!     exactly (byte-identity gate); `itd_bounds_override_partial_extrapolates`
+!!     pins the extrapolation resume point; `itd_adjust_respects_override_bins`
+!!     checks which category ice occupies; `itd_override_resolves_thick_pack`
+!!     checks a thick pack spreads over >= 3 categories instead of collapsing.
 module test_ocean_ice_itd
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -567,26 +543,14 @@ contains
    end subroutine test_grow_promotes_category
 
    subroutine test_multicat_thermo_conserves(error)
-      !! Case 4: the full ncat=5 thermo window (forcing -> basal ->
-      !! uptake -> thermo-driver -> couplers -> adjust) on a small wet
-      !! grid, mirroring `test_ocean_ice_driver_column`'s harness. Seed a
-      !! multi-cat state (occupied cats 1/2/4, nonzero snow on cat4) plus
-      !! a frazil bank on the cell and a warm SST (melt side on the
-      !! seeded ice). Assert the PR-3c driver-column identities,
-      !! part-weighted, WITH the frazil term proven live
-      !! (`m_frozen_diag > 0`) — this is the `ncat>1` compose case, the
-      !! only gate on the `+=` at `rdb_ice_thermo_driver.F90`'s multicat
-      !! reduce (the `ncat==1` twin is `compose_frazil_and_melt_salt` in
-      !! `test_ocean_ice_driver_column.F90`). Note the cell state here is
-      !! `SST = 5 degC` (drives `fb > 0`) **and** a live bank — a state
-      !! the live driver cannot itself reach (the PR-1 frazil clamp only
-      !! banks when `SST < T_f`, warming the surface to `T_f` as it
-      !! banks), but a legal unit-test state (the kernels gate on
-      !! `frazil_heat > 0`, not on SST) that exercises `fb > 0` and the
-      !! bank simultaneously — strictly more coverage than the driver can
-      !! reach. `compose_frazil_and_melt_salt` covers the
-      !! physically-reachable (`fb == 0`) compose state; this is the
-      !! adversarial one.
+      !! Case 4: the full ncat = 5 thermo window (forcing -> basal -> uptake ->
+      !! thermo driver -> couplers -> adjust) on a small wet grid. The state has
+      !! occupied categories 1/2/4, snow on cat 4, a frazil bank on the cell and
+      !! SST = 5 degC, so the frazil term is live (`m_frozen_diag > 0`). This is the
+      !! only gate on the `ncat > 1` `+=` reduce in `rdb_ice_thermo_driver.F90`. The
+      !! bank-plus-warm-SST state is not reachable from the live driver, but it is a
+      !! legal unit state (the kernels gate on `frazil_heat > 0`, not on SST).
+      !! `compose_frazil_and_melt_salt` covers the reachable `fb == 0` case.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1008,19 +972,14 @@ contains
    end subroutine test_itd_adjust_respects_override_bins
 
    subroutine test_itd_override_resolves_thick_pack(error)
-      !! Case 6 (PLAN_PR58 §9) — THE ANTARCTIC MOTIVATION. One wet cell,
-      !! ncat=5, four equal-area category populations at
-      !! h=1.2/1.6/2.0/2.4 m (RESUME §10's validated polar freeze-up run
-      !! landed a 2.49 m mean pack against a 1.1 m default top edge).
-      !! (a) Default bins: the ENTIRE ice area collapses into cat5 —
-      !! `part_size(5) == Sum(part_size(1:5))`, `part_size(1:4) == 0`
-      !! — reproducing the pathology this PR exists to fix, as a test
-      !! that can never be re-forgotten. (b) An override placing bin
-      !! edges strictly between each pair of seed thicknesses
-      !! (hlim=[1e-10,1.3,1.7,2.1,2.5,3.0]) keeps every seed in its OWN
-      !! starting category (no promotion fires — each h_k is already
-      !! inside its own bin) — the area spreads over >= 3 distinct
-      !! categories (here, all 4).
+      !! Case 6, the Antarctic motivation: one wet cell, ncat = 5, four equal-area
+      !! populations at h = 1.2/1.6/2.0/2.4 m, against a 1.1 m default top edge.
+      !! (a) Default bins: the whole ice area collapses into cat 5
+      !!     (`part_size(5) == Sum(part_size(1:5))`, `part_size(1:4) == 0`). This is
+      !!     the pathology the override exists to fix, pinned as a test.
+      !! (b) An override with edges between the seed thicknesses
+      !!     (hlim = [1e-10,1.3,1.7,2.1,2.5,3.0]) keeps each seed in its own category.
+      !!     No promotion fires, and the area spreads over >= 3 categories.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

@@ -3,47 +3,29 @@
 module test_ocean_cavity_freshwater
    !! ### What this suite gates
    !!
-   !! `[ocean.cavity_melt] freshwater = "mass"` stops emulating the
-   !! meltwater and adds it: `dh = m*dt/rho_0` on the top layer, `d(hS) =
-   !! dh*s_ice`, `d(hT) = dh*T_b`, with the virtual salt flux removed
-   !! again from the tracer so the dilution is not counted twice.  The
-   !! derivation is in `rdb_ocean_cavity_flux`'s module docstring; this
-   !! suite asserts the CONSEQUENCES, analytically where it can and
-   !! through the production split solver where it must.
+   !! `[ocean.cavity_melt] freshwater = "mass"` adds the meltwater instead of
+   !! emulating it: `dh = m*dt/rho_0` on the top layer, `d(hS) = dh*s_ice`,
+   !! `d(hT) = dh*T_b`, with the virtual salt flux removed from the tracer so the
+   !! dilution is not counted twice (derivation: `rdb_ocean_cavity_flux`).
    !!
-   !! Three things are easy to get wrong and each has its own gate here.
+   !! Three traps, each with its own gate:
    !!
-   !! 1. **Double counting.**  Applying both the volume and the virtual
-   !!    salt flux gives a dilution twice as strong, and it still looks
-   !!    plausible.  `top_salinity_follows_the_exact_dilution_law` pins
-   !!    `S(t) = S0*h0/(h0 + m t/rho_0)` — the closed form, not a
-   !!    tendency — so a double count is off by a factor the tolerance
-   !!    cannot absorb.
-   !!
-   !! 2. **"Agrees with the old form".**  A double count ALSO agrees with
-   !!    the virtual form to leading order, so "the two are close" proves
-   !!    nothing.  The two equivalence gates therefore assert the EXACT
-   !!    difference — `(S0 - s_ice)*eps^2/(1 + eps)` for salinity and
-   !!    `-eps*(A + T0 - T_b)/(1 + eps)` for temperature, `eps = m dt/
-   !!    (rho_0 h0)` — and separately that it is NOT zero.
-   !!
-   !! 3. **An untracked source.**  The maintainer's budget principle is
-   !!    that the residual sits at round-off at EVERY step from step 0,
-   !!    and that a change in the domain total is a TRACKED SOURCE.  Mass
-   !!    now changes, so `mass_src` has to name it.  The 3-D gates assert
-   !!    all three relative residuals at `1e-12` at every step, and that
-   !!    the mass total actually GREW (a closed budget with a zero source
-   !!    is the same statement as "nothing happened").
+   !! 1. **Double counting.** Volume plus virtual salt flux dilutes twice as hard.
+   !!    `top_salinity_follows_the_exact_dilution_law` pins `S(t) = S0*h0/(h0 +
+   !!    m t/rho_0)`, not a tendency.
+   !! 2. **"Agrees with the old form".** A double count also agrees to leading
+   !!    order, so the equivalence gates assert the exact difference,
+   !!    `(S0 - s_ice)*eps^2/(1 + eps)` (salinity) and `-eps*(A + T0 - T_b)/(1 + eps)`
+   !!    (temperature), `eps = m dt/(rho_0 h0)`, and that it is nonzero.
+   !! 3. **Untracked source.** The residual must sit at round-off every step, and
+   !!    the domain-total change must be a tracked source (`mass_src`). The 3-D
+   !!    gates check all residuals at `1e-12` and that mass grew.
    !!
    !! ### `mem:separate` discipline
    !!
-   !! The direct-kernel cases map every local array they hand a device
-   !! kernel with `!$acc enter data copyin(...)`, push host-set values,
-   !! read results back with `!$acc update self(...)` on the COMPONENT
-   !! arrays (never an aggregate), and release with `!$acc exit data
-   !! delete(...)`.  The engine cases use `engine_enter_data` and read
-   !! through the PRODUCTION reducers, which carry their own `present(...)`
-   !! clauses.  All of it is inert on the host build.
+   !! Direct-kernel cases map local arrays with `!$acc enter data copyin(...)` and
+   !! read results back with `!$acc update self(...)` on component arrays only.
+   !! Engine cases read through the production reducers. Inert on the host build.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
@@ -506,26 +488,16 @@ contains
    end subroutine test_freezing_clamp
 
    subroutine test_clamp_survives_remap(error)
-      !! The damage the floor exists to prevent (audit V10), asserted end
-      !! to end rather than by inspecting the constant.
+      !! The clamp's purpose, asserted end to end (audit V10). The clamp fires,
+      !! then the run aborts, but only after the state is written and the ALE
+      !! remap runs on the same thermo step. `H_VANISHED` is the D4 skip/merge
+      !! marker and every gate tests it with a strict `>`: a layer left exactly on
+      !! the marker is empty, and its concentration is carried along stale, so the
+      !! heat and salt the clamp protects are dropped from the ledger.
       !!
-      !! The clamp fires, then the run aborts — but the abort happens
-      !! AFTER the state is written, and the ALE remap runs on the same
-      !! thermo step.  `H_VANISHED` is the D4 skip/merge MARKER and every
-      !! gate tests it with a strict `>`: a layer left EXACTLY on the
-      !! marker is EMPTY, carries no content, and its (now meaningless)
-      !! concentration is just carried along stale — so the heat and salt
-      !! the clamp was protecting are silently dropped from the ledger by
-      !! the next step.
-      !!
-      !! So: run the clamped apply, hand the resulting `(h, c)` to the
-      !! production column remap with `h_new = h_old` (what a coordinate
-      !! at rest gives), and require (a) the layer to be LIVE and (b) the
-      !! concentration back exactly, i.e. its content `h*c` intact.  One
-      !! ulp decides (a), which is why it is worth its own gate.  (In the
-      !! old content storage the failure showed up as `hTr = 0`; with
-      !! concentration storage it shows up as a layer the remap treats as
-      !! empty, hence the explicit liveness assertion.)
+      !! Run the clamped apply, pass `(h, c)` to the production column remap with
+      !! `h_new = h_old`, and require the layer to be live and `c` back exactly
+      !! (content `h*c` intact). One ulp decides liveness, hence the explicit check.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: a_h(1, 1), a_melt(1, 1), a_sfar(1, 1), a_tb(1, 1)
       real(wp) :: a_hl(1, 1, 1), a_s(1, 1, 1), a_t(1, 1, 1)
@@ -1558,17 +1530,14 @@ contains
    end subroutine test_default_bit_identical
 
    subroutine test_b0_equivalence(error)
-      !! The surface buoyancy forcing KPP and EPBL read (`Q_salt`, which
-      !! is `beta*Q_salt/rho_0` in `B_0`) must be the SAME under both
-      !! forms — that is the whole reason the virtual flux is still
-      !! assembled under `"mass"` and removed from the TRACER instead.
+      !! `Q_salt` (in `B_0` as `beta*Q_salt/rho_0`), read by KPP and EPBL, must
+      !! match under both forms. The virtual flux is still assembled under
+      !! `"mass"` and removed from the tracer instead, for this reason.
       !!
-      !! Decisive version: after ONE outer step the two runs have had
-      !! identical state everywhere the mass kernel could act (melt is
-      !! still zero during step 1), so the melt solve at the end of step
-      !! 1 sees identical inputs and `Q_salt` must come out BIT-IDENTICAL.
-      !! It is also asserted NON-ZERO, so the gate cannot pass on two
-      !! runs that both forgot to assemble anything.
+      !! After ONE outer step the two runs have identical state wherever the mass
+      !! kernel acts (melt is zero during step 1), so `Q_salt` must be bit-identical.
+      !! It is also asserted nonzero, so the gate cannot pass when neither run
+      !! assembled anything.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t) :: e_v, e_m
       type(config_t) :: c_v, c_m

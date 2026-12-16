@@ -1,39 +1,28 @@
 !! Analytical + device tests for Gent-McWilliams thickness diffusion
-!! (capability [2], `rdb_ocean_gm`).  All cases RUN THE DEVICE KERNELS via
-!! `gm_compute_transports` (the production entry) with a linear EOS and the
-!! slopes slot supplying the stored isopycnal slope.
+!! (capability [2], `rdb_ocean_gm`). All cases run the device kernels via
+!! `gm_compute_transports` with a linear EOS; the slopes slot supplies the
+!! stored isopycnal slope.
 !!
-!! Bottom-up convention: k=1 bed, k=nz surface; interface K=1 bed,
-!! K=nz+1 surface (both zero slope).  GM transports `uhD`/`vhD` satisfy
-!! `Sum_k uhD = 0` per face by the surface/bed BCs (the column recurrence
-!! closes at the surface via `uhD(nz) = -uhtot`).
+!! Bottom-up: k=1 bed, k=nz surface. Interfaces K=1 and K=nz+1 have zero slope,
+!! and `Sum_k uhD = 0` per face through the surface/bed BCs.
 !!
-!!  1. gm_conserves_mass     — Sum_{i,j,k} h unchanged after a GM step.
-!!  2. gm_flattens_isopycnal — a tilted 2-layer interface relaxes toward
-!!                             flat under GM-only (tilt monotone-decreasing).
-!!  3. gm_tracer_conserves   — tracer content conserved through the GM
-!!                             operator (`continuity_gm_apply`).
-!!  4. gm_slope_limiter      — S >> slope_max ⇒ bounded Psi, h >= H_VANISHED.
-!!  5. gm_gm_src_sign        — gm_src >= 0 (PE release) for a stable column.
-!!  6. gm_sequential_partial_cell — an 8.6 cm partial bed cell under a
-!!                             dome, drained at the cap on all four faces.
-!!                             GM computed from the thickness the dynamics
-!!                             LEFT keeps it >= H_VANISHED and conserves
-!!                             volume + T/S content; the same transport
-!!                             computed from the stage-ENTRY thickness (the
-!!                             old fold) takes it negative.  With FILLERS in
-!!                             the neighbours (the 1-degree Southern Ocean
-!!                             step) MOM6's bottom-blocking keeps GM from
-!!                             draining it below their bed at all.
-!!  7-10. gm_ebt_*          — EBT vertical structure of KhTh
-!!                             (`use_ebt_struct`): struct = 1 is bit-identical
-!!                             to off; a 1/0 step zeroes the transport below
-!!                             it and still closes; `gm_src` is LINEAR in the
-!!                             layer structure (impulse responses sum to the
-!!                             struct-off value and reproduce a smooth
-!!                             profile), which catches a mis-indexed layer;
-!!                             tracer/mass conserved with a varying struct;
-!!                             configure refuses without GM / `use_ebt`.
+!!  1. gm_conserves_mass      — Sum h unchanged after a GM step.
+!!  2. gm_flattens_isopycnal  — a tilted 2-layer interface relaxes toward flat
+!!                              under GM only (tilt decreases monotonically).
+!!  3. gm_tracer_conserves    — tracer content conserved (`continuity_gm_apply`).
+!!  4. gm_slope_limiter       — S >> slope_max gives bounded Psi, h >= H_VANISHED.
+!!  5. gm_gm_src_sign         — gm_src >= 0 (PE release) for a stable column.
+!!  6. gm_sequential_partial_cell — partial bed cell under a dome, drained at the
+!!                              cap on all four faces. GM must use the thickness
+!!                              the dynamics left, or the cell goes negative.
+!!                              With fillers below a shallower neighbour's bed,
+!!                              bottom-blocking keeps GM from draining it.
+!!  7-10. gm_ebt_*           — EBT vertical structure of KhTh (`use_ebt_struct`):
+!!                              struct = 1 is bit-identical to off; a 1/0 step
+!!                              zeroes transport below it and still closes; gm_src
+!!                              is linear in the layer structure (catches a
+!!                              mis-indexed layer); tracer and mass conserved;
+!!                              configure refuses without GM / `use_ebt`.
 module test_ocean_gm
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
@@ -576,28 +565,16 @@ contains
    ! shallower neighbour's bed
    ! ------------------------------------------------------------------
    subroutine test_sequential_partial_cell(error)
-      !! A column whose bed layer is an 8.6 cm PARTIAL cell (z* open steps,
-      !! nothing closed) under stored isopycnals DOMED over it, so GM drains
-      !! its deep water outward on all four faces.  The dynamics of the step
-      !! has already taken 60 % of the partial cell.
+      !! A column whose bed layer is an 8.6 cm PARTIAL cell under isopycnals domed
+      !! over it, so GM drains it on all four faces (the dynamics has already taken
+      !! 60 % of the cell).
       !!
-      !! (a) DEEPER neighbours (their bed layer is a full live layer): GM
-      !!     drains the partial cell at the availability cap
-      !!     `A·(h − H_VANISHED)/(4·dt)` on every face.
-      !!   * FOLDED (the pre-2026-10 path): the transport computed from the
-      !!     stage-ENTRY thickness (8.6 cm) and applied to what the dynamics
-      !!     left (3.44 cm) — the cap bounds the wrong `h` and the cell goes
-      !!     NEGATIVE.  Asserted, as the witness that the case bites.
-      !!   * SEQUENTIAL (now): computed from the thickness the dynamics left —
-      !!     the cell ends at >= H_VANISHED, every layer stays >=
-      !!     min(h, H_VANISHED), and volume and T/S content are conserved to
-      !!     round-off.
-      !! (b) SHALLOWER neighbours holding a FILLER in that layer (the 1-degree
-      !!     Southern Ocean geometry): the partial cell lies below their bed,
-      !!     so MOM6's bottom-blocking (`gm_block_below_bed`) scales the
-      !!     streamfunction by the fraction of it above their bed (1e-4 m of
-      !!     8.6 cm) — GM does not pour water through the step into the
-      !!     fillers (unblocked, every face carried the full cap).
+      !! (a) Deeper neighbours: GM drains the cell at the cap
+      !!     `A*(h - H_VANISHED)/(4*dt)` on every face. The transport must use the
+      !!     thickness the dynamics left; the stage-entry thickness drives the cell
+      !!     NEGATIVE. Volume and T/S content are conserved to round-off.
+      !! (b) Shallower neighbours with a FILLER in that layer: `gm_block_below_bed`
+      !!     scales the streamfunction by the fraction above their bed.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -904,17 +881,13 @@ contains
    end subroutine test_ebt_step
 
    subroutine test_ebt_gm_src(error)
-      !! `gm_src = 1/4 rho0 Sum_{k=2}^{nz} e_face(k) F_k h(k-1)` with
-      !! `F_k` the 2-D release of interface k (`KH S^2 N^2`, summed over the
-      !! four faces) and `e_face(k)` the structure of the layer ABOVE it.
-      !! For a layer-only profile `e(k)` on a uniform-thickness column
-      !! `e_face(k) = e(k)`, so `gm_src` is LINEAR in `e`:
-      !!   gm_src[e] = Sum_{k=2}^{nz} e(k) G_k,   G_k = gm_src[delta_{k,.}].
-      !! `G_k` is measured with unit impulses (one interface switched on at
-      !! a time), which makes the check independent of how `F_k` varies in
-      !! k: (a) the impulses must sum to the plain (struct-off) `gm_src`,
-      !! and (b) a smooth profile must equal its impulse expansion, both to
-      !! 1e-12 relative.  A mis-indexed layer (ka vs kb) breaks (b).
+      !! `gm_src = 1/4 rho0 Sum_{k=2}^{nz} e_face(k) F_k h(k-1)`, where `F_k` is the
+      !! 2-D release of interface k and `e_face(k)` is the structure of the layer
+      !! above it. On a uniform column `gm_src` is therefore linear in `e`. The
+      !! impulse responses `G_k` (one interface on at a time) make the check
+      !! independent of how `F_k` varies in k: (a) the impulses sum to the struct-off
+      !! `gm_src`, and (b) a smooth profile equals its impulse expansion, both to
+      !! 1e-12 relative. A mis-indexed layer (ka vs kb) breaks (b).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

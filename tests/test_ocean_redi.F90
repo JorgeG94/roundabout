@@ -214,20 +214,12 @@ contains
                  "deep: the outer edges must take the end layers' values")
    end subroutine test_interface_scalar_deep
 
-   ! --------------------------------------------------------------------------
-   ! MOM6 lines ~2662-2682 (test_ifndp(v, dRhoNeg, Pneg, dRhoPos, Ppos, Ptrue)):
-   !   (-1, 0, 1, 1) -> 0.5   'mid-point'
-   !   ( 0, 0, 1, 1) -> 0.0   'bottom'
-   !   ( 0.1,0,1.1,1)-> 0.0   'below'
-   !   (-1, 0, 0, 1) -> 1.0   'top'
-   !   (-1, 0,-0.1,1)-> 1.0   'above'
-   !   (-1, 0, 3, 1) -> 0.25  '1/4'
-   !   (-3, 0, 1, 1) -> 0.75  '3/4'
-   !   ( 1, 0, 1, 1) -> 0.0   'dRho=0 below'
-   !   (-1, 0,-1, 1) -> 1.0   'dRho=0 above'
-   !   ( 0, 0, 0, 1) -> 0.5   'dRho=0 mid'
-   !   (-2,.5, 5,.5) -> 0.5   'dP=0'
-   ! --------------------------------------------------------------------------
+    ! Cases from MOM6's `test_ifndp(v, dRhoNeg, Pneg, dRhoPos, Ppos, Ptrue)`,
+    ! as (v, dRhoNeg, Pneg, dRhoPos, Ppos) -> Ptrue:
+    !   (-1,0,1,1) -> 0.5 mid-point;  (0,0,1,1) -> 0 bottom;  (0.1,0,1.1,1) -> 0 below
+    !   (-1,0,0,1) -> 1 top;  (-1,0,-0.1,1) -> 1 above;  (-1,0,3,1) -> 0.25;  (-3,0,1,1) -> 0.75
+    !   (1,0,1,1) -> 0 dRho=0 below;  (-1,0,-1,1) -> 1 dRho=0 above
+    !   (0,0,0,1) -> 0.5 dRho=0 mid;  (-2,.5,5,.5) -> 0.5 dP=0
    subroutine test_interpolate_position(error)
       type(error_type), allocatable, intent(out) :: error
 
@@ -643,20 +635,13 @@ contains
          ms%h_layer = DZ
          ms%u_face_x_layer = 0.0_wp
          ms%v_face_y_layer = 0.0_wp
-         ! FLAT isopycnals: density set by T(z) only (no x-tilt) at fixed S
-         ! contribution from temperature; salinity carries a horizontal
-         ! (cross-isopycnal) step so the neutral surfaces are horizontal and
-         ! the S-difference along them is purely down-gradient.
-         !
-         ! The salinity step must be SMALL: salinity feeds density too
-         ! (dR/dS = beta_S = 0.78 kg/m^3/PSU), so a large dS would tilt the
-         ! neutral surfaces and connect different depths (the surfaces would no
-         ! longer be horizontal — defeating the "cross-isopycnal" framing and
-         ! letting the along-neutral redistribution create apparent new
-         ! extrema).  dS = 0.01 PSU/cell => 0.0078 kg/m^3, ~25x below the
-         ! per-layer T-stratification (alpha_T*GZ*DZ = 0.2 kg/m^3), so the
-         ! isopycnals stay ~horizontal and the S transport is purely
-         ! down-gradient.
+          ! Flat isopycnals: density set by T(z) only, at fixed S, with a small
+          ! horizontal salinity step so the S-difference along neutral surfaces is
+          ! purely down-gradient. The step must stay small: dR/dS = beta_S = 0.78
+          ! kg/m^3/PSU, and a large dS would tilt the neutral surfaces and connect
+          ! different depths. dS = 0.01 PSU per cell gives 0.0078 kg/m^3, about 25x
+          ! below the per-layer T stratification (0.2 kg/m^3), so isopycnals stay
+          ! ~horizontal.
          allocate (s_before(ni, nj, NZ))
          do k = 1, NZ
             z_c = (real(k, wp) - 0.5_wp)*DZ
@@ -1222,18 +1207,14 @@ contains
       call ms%destroy()
    end subroutine checker_run
 
-   ! --------------------------------------------------------------------------
-   ! The coefficient and flux kernels run `rd%nwork` persistent workers, each
-   ! reusing its lane of the column workspace (`rdb_column_pool`) from one face
-   ! (or cell) to the next.  A slot read before it is written within a column
-   ! would leak the previous column's leftovers into this one, and only show
-   ! up when a worker visits more than one column.  So: the same heterogeneous
-   ! domain (per-column tilt, a cross-isopycnal S gradient, vanished bed
-   ! layers in some columns) with the default worker count, with ONE worker
-   ! (every face and cell in sequence through one lane) and with 7 (uneven
-   ! striding).  Every Phase-A coefficient and both tracers after Phase B must
-   ! agree BITWISE.
-   ! --------------------------------------------------------------------------
+    ! The coefficient and flux kernels run `rd%nwork` persistent workers, each
+    ! reusing its lane of the column workspace (`rdb_column_pool`) from one face or
+    ! cell to the next. A slot read before it is written would leak the previous
+    ! column's leftovers, visible only when a worker visits more than one column.
+    ! The same heterogeneous domain (per-column tilt, cross-isopycnal S gradient,
+    ! vanished bed layers) runs with the default worker count, with ONE worker, and
+    ! with 7 (uneven striding). Phase-A coefficients and both tracers after Phase B
+    ! must agree BITWISE.
    subroutine test_nwork_invariance(error)
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 12
