@@ -1,61 +1,29 @@
 !! Conservative vertical remapping for ALE coordinates
 module rdb_remap_column
    !! Pure per-column conservative vertical remap, shared by both backends.
-   !! Reconstruction methods:
-   !!   PCM    — piecewise constant (donor cell)
-   !!   PLM    — piecewise linear, minmod limiter
-   !!   PPM    — piecewise parabolic (Colella & Woodward 1984)
-   !!   PPM_H4 — PPM with non-uniform 4th-order edge values (White & Adcroft 2008)
-   !!   PQM    — piecewise quartic (White & Adcroft 2008)
+   !! Reconstructions: PCM (donor cell), PLM (minmod), PPM (Colella & Woodward 1984),
+   !! PPM_H4 (non-uniform 4th-order edges) and PQM (piecewise quartic), the last two
+   !! from White & Adcroft (2008).
    !!
-   !! All routines are pure so they run inside `do concurrent` (one GPU thread
-   !! per column, sequential O(nz) vertical sweep). Conservation:
-   !! sum(q_new*dz_new) = sum(q_old*dz_old) to machine precision when
-   !! sum(dz_old) = sum(dz_new).
+   !! Pure, so they run inside `do concurrent` (one thread per column, O(nz) sweep).
+   !! Conserves sum(q_new*dz_new) = sum(q_old*dz_old) when sum(dz_old) = sum(dz_new).
    !!
-   !! **Two entry points per method, one arithmetic.**  The CORE `*_l`
-   !! routines take a lane stride `ld` and read every column array as
-   !! `x(1, k)` on an `x(ld, n)` dummy, with their scratch passed in, so a
-   !! kernel hands them one lane of a warp-blocked workspace
-   !! (`ld = WS_LANES`, see `rdb_constants :: WS_LANES`) and nothing is
-   !! sized at compile time; `remap_column_l` dispatches them on a
-   !! `REMAP_NSLOT`-slot workspace.  The 1-D routines (`remap_column`,
-   !! `remap_column_ppm`, ...) keep their plain-column interface for callers
-   !! that hold one on the HOST (tests, setup): each declares only its own
-   !! method's scratch, sized by `nz`, and calls its core with `ld = 1`.  They
-   !! are not device routines: a kernel calls a core on a workspace lane.  The cores
-   !! themselves are the shared include `rdb_remap_column_core.inc`: a GPU
-   !! kernel module includes its own copy so they inline into its kernels
-   !! (`rdb_ocean_remap`); called across modules they stay a device call with
-   !! a runtime stride.
+   !! **Two entry points per method, one arithmetic.** The `*_l` cores take a lane stride
+   !! `ld` and read each column array as `x(1, k)` on an `x(ld, n)` dummy, so a kernel passes
+   !! one lane of a warp-blocked workspace (`ld = WS_LANES`). The 1-D routines
+   !! (`remap_column`, `remap_column_ppm`, ...) are for host callers only and call their core
+   !! with `ld = 1`. The cores are in `rdb_remap_column_core.inc`, which GPU kernel modules
+   !! include so they inline (`rdb_ocean_remap`).
    !!
-   !! **Boundary-cell closure.** Every reconstruction above PCM needs a
-   !! stencil the outermost cells do not have. By default (and matching
-   !! MOM6 `BOUNDARY_EXTRAPOLATION = False`) `k=1` and `k=nz` collapse to
-   !! PCM, so the remap is FIRST-ORDER in the two cells adjacent to the
-   !! boundary no matter which method is selected — PLM, PPM, PPM_H4 and
-   !! PQM all share that closure and all remap a linear-in-z profile with
-   !! the same O(h) error there. The optional `bnd_extrap` argument
-   !! selects `boundary_half_jump` instead: the linear-exact one-sided
-   !! edge pair, which makes the whole column exact for a profile linear
-   !! in z. It is the remap-side twin of
-   !! `rdb_ocean_pgf_reconstruct :: boundary_edges_linear`. Default
-   !! `.false.` everywhere ⇒ bit-identical.
+   !! **Boundary-cell closure.** By default `k=1` and `k=nz` collapse to PCM, so the remap is
+   !! first order in the two boundary-adjacent cells. `bnd_extrap` selects the linear-exact
+   !! one-sided edge pair (`boundary_half_jump`), exact for a profile linear in z. Default
+   !! `.false.`.
    !!
-   !! **Non-uniform-grid weights.** PLM's slope and PPM's edge estimate are
-   !! both written for a UNIFORM source column — the minmod half-difference
-   !! `0.5·minmod(Δq_l, Δq_r)` and the `(7/12, -1/12)` four-cell average are
-   !! the equal-thickness specialisations of Colella & Woodward (1984)
-   !! eqs (1.6)-(1.8).  On a STRETCHED source column they are only
-   !! first-order-consistent, so a profile linear in `z` is NOT reproduced —
-   !! the same defect the boundary closure above fixes at `k=1`/`k=nz`, but
-   !! in the interior and driven by the thickness RATIO rather than by the
-   !! missing stencil.  The optional `nonunif` argument selects the proper
-   !! thickness-weighted forms (MOM6 `PLM_slope_cw` / CW84 (1.6)-(1.8)),
-   !! which reduce to the shipped formulae exactly on a uniform column.
-   !! PPM_H4 and PQM already carry thickness-weighted stencils and are
-   !! unaffected except through their small-`nz` fallbacks.  Default
-   !! `.false.` everywhere ⇒ bit-identical.
+   !! **Non-uniform-grid weights.** PLM's slope and PPM's edge estimate assume a uniform
+   !! source column, so a linear-in-z profile is not reproduced on a stretched one. `nonunif`
+   !! selects the thickness-weighted forms (CW84 eqs (1.6)-(1.8)). PPM_H4 and PQM are already
+   !! thickness-weighted. Default `.false.`.
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, REMAP_PCM, REMAP_PLM, REMAP_PPM, &
                             REMAP_PPM_H4, REMAP_PQM
    implicit none
@@ -99,29 +67,16 @@ contains
 
    pure function remap_column_preconditions_ok(nz, dz_old, dz_new, rel_tol) result(ok)
       !$acc routine seq
-      !! Precondition test for one remap column, as a `pure` predicate so the
-      !! caller decides what to do about a violation (audit findings V5, V6).
+      !! Precondition test for one remap column, as a `pure` predicate; the caller decides
+      !! what a violation means. Both must hold:
+      !!   * `dz_old(k) >= 0` and `dz_new(k) >= 0`: a negative thickness makes `z_old`
+      !!     non-monotone and the sweep creates mass, with no NaN.
+      !!   * `sum(dz_old) == sum(dz_new)`: a short target drops its tail, a long one dilutes
+      !!     the outermost cell.
       !!
-      !! The overlap sweep every method shares assumes BOTH of
-      !!
-      !!   * `dz_old(k) >= 0` and `dz_new(k) >= 0` — a negative source
-      !!     thickness makes the cumulative interface stack `z_old`
-      !!     NON-MONOTONE, and the sweep then integrates the reversed
-      !!     interval twice, CREATING mass with no NaN and no bounds hit;
-      !!   * `sum(dz_old) == sum(dz_new)` — the sweep integrates the
-      !!     reconstruction only over the overlap of the two stacks, so a
-      !!     SHORT target silently deletes the non-overlapping tail and a
-      !!     LONG target integrates it as `q = 0`, diluting the outermost
-      !!     target cell.
-      !!
-      !! The ALE drivers (`rdb_ocean_remap`) guarantee the total equality by
-      !! running `remap_close_column` on every source/target column pair before
-      !! the kernels, so a column that reaches them differs by zero ulp.
-      !!
-      !! Neither is checked inside the kernels: they are caller obligations,
-      !! and a kernel-side check would cost a branch per column in the hot
-      !! loop for a condition that must never hold.  This predicate exists so
-      !! a cadence-bounded caller can assert them and fail loud.
+      !! The kernels do not check either (a branch per column in the hot loop). A
+      !! cadence-bounded caller asserts them with this predicate; `rdb_ocean_remap` makes the
+      !! totals equal with `remap_close_column` first.
       integer, intent(in) :: nz
       real(wp), intent(in) :: dz_old(nz)
          !! Source-column thicknesses.
