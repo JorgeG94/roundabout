@@ -1,55 +1,28 @@
-!> Redi neutral (along-isopycnal) tracer diffusion.  Continuous (non-iterative)
-!! neutral-surface geometry of the Griffies rotated-diffusion tensor + the two-phase GPU flux
-!! kernel (Redi 1982; Griffies et al. 1998; Griffies 2004).
+!> Redi neutral (along-isopycnal) tracer diffusion. Continuous (non-iterative) neutral-surface
+!! geometry of the Griffies rotated-diffusion tensor + the two-phase GPU flux kernel
+!! (Redi 1982; Griffies et al. 1998; Griffies 2004).
 !!
-!! INDEXING CONVENTION (load-bearing).  The neutral-surface sweep routines are TOP-DOWN
-!! (k=1 surface interface, k=nk+1 bed); the model is bottom-up (k=1 bed, k=nk surface).  The
-!! k-flip is confined to the Phase-B flux scatter (native k = nz+1-Ko).  Do NOT call the sweep
-!! routines with bottom-up arrays without flipping first.
+!! INDEXING (load-bearing). The neutral-surface sweeps are TOP-DOWN (k=1 surface, k=nk+1
+!! bed); the model is bottom-up. The k-flip is confined to the Phase-B flux scatter
+!! (native k = nz+1-Ko). Do NOT call the sweeps with bottom-up arrays without flipping.
 !!
 !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
+!! A filler layer (inside the bed or the ice draft) is a WALL at that face. Without a seam
+!! the neutral sweep would pair it with live water across the wall (`test_ocean_redi_zfixed`).
+!! With `metrics%use_closed_faces` each face is first reduced to its OPEN WINDOW:
 !!
-!! Under `z_fixed` a layer that is an inert FILLER on either side of a face (inside the bed or
-!! the ice draft) is a WALL for that layer at that face (`metrics%open_u/open_v == 0`).
-!! Neutral diffusion pairs the two columns of a face by sweeping neutral surfaces through BOTH
-!! columns, so without a seam it pairs a layer closed at the face (live on the deep side,
-!! below the shallow side's bed) with live water on the other side: a tracer flux THROUGH the
-!! wall, plus an `O(h_min)` one into the fillers (`test_ocean_redi_zfixed`).
+!!     ok(k) = open(k) .and. live(h_W(k)) .and. live(h_E(k))
+!!     kt = topmost ok layer; kb..kt = contiguous run of ok layers counted down from kt
 !!
-!! With the knob on (`metrics%use_closed_faces`) each face is reduced to its OPEN WINDOW first:
+!! (`rdb_vl_is_live`). Phase A sweeps the window only; Phase B scatters only into it, so the
+!! flux on every closed face-layer and filler is EXACTLY zero. A mid-column gap cuts the
+!! window: layers below take no flux there. `Ko` stays in the full top-down frame; the window
+!! is stored per face (`uKb/uKt`, `vKb/vKt`), and a face whose window layer is no longer live
+!! on both sides in Phase B is skipped (symmetric, so content is still conserved).
 !!
-!!     ok(k)  = open(k) .and. live(h_W(k)) .and. live(h_E(k))
-!!     kt     = the topmost ok layer
-!!     kb..kt = the contiguous run of ok layers counted down from kt
-!!
-!! (`rdb_vl_is_live`; `ok` is the set GM's open-column streamfunction uses).  Phase A builds
-!! both columns' interface T/S/P and runs the continuous sweep on the `nk = kt-kb+1` window
-!! layers ONLY, so a neutral surface can neither start nor end in a filler or a closed
-!! face-layer, and the PPM edge reconstruction never reads a filler (PCM ends at the window
-!! edges: the sweep's own `b_method = 1`).  Phase B rebuilds the tracer columns on the same
-!! window and scatters only into native layers inside it, so the flux on every closed
-!! face-layer and filler is EXACTLY zero.
-!!
-!!   * **Pairing rules.**  Only window layers are paired, and the window is CONTIGUOUS, so no
-!!     pairing crosses a closed layer.  `ok` is the intersection of two contiguous live
-!!     ranges, so contiguous by construction; a gap (a layer thinned to the marker
-!!     mid-column) cuts the window there, and the layers below it take no Redi flux at that
-!!     face rather than be paired across.
-!!   * **Pressure frame.**  `P` is the surface-relative hydrostatic pressure of the FULL column
-!!     sliced to the window (fillers above it add their `h_min`), so an all-open face is the
-!!     full-column arithmetic operation for operation.
-!!   * **Storage.**  `Ko` stays in the full TOP-DOWN frame (`Ko_win + nz - kt`), so the Phase-B
-!!     scatter `native k = nz+1-Ko` is unchanged; the trailing `2*(nz-nk)` surfaces of a short
-!!     window are inert padding (`hEff = 0`, never read).  The window is stored per face
-!!     (`uKb/uKt`, `vKb/vKt`) because Phase B runs at later time levels than Phase A; a window
-!!     layer no longer live on both sides in Phase B skips the whole face (both cells read the
-!!     same `h`, so the skip is symmetric and content is still conserved).
-!!
-!! Content is conserved (each sublayer flux is formed identically by both cells of the face
-!! and enters one with `+`, the other with `-`), and the down-gradient sign guard keeps the flux
-!! down the along-neutral gradient.  Every divisor in the window is a live thickness
-!! (`> H_VANISHED`).  Knob OFF => `kb = 1`, `kt = nz` on every face, the window IS the column
-!! and the arithmetic is the full-column form => byte-identical.
+!! Each sublayer flux enters one cell with `+` and the other with `-`; the down-gradient sign
+!! guard keeps flux down the along-neutral gradient. Every divisor is a live thickness
+!! (`> H_VANISHED`). Knob OFF => `kb = 1`, `kt = nz`: byte-identical.
 module rdb_ocean_redi
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY
@@ -101,18 +74,13 @@ module rdb_ocean_redi
    real(wp), parameter :: REDI_H_NEGLECT = 1.0e-30_wp
       !! Default negligible thickness of the PPM edge reconstruction (MOM6 `h_neglect`).
 
-   ! ---- Column workspace (`ws` / `wss` / `iws`: regions of the shared `rdb_column_pool`) ----
-   ! The coefficient and flux kernels run `nwork` persistent workers over their faces / cells;
-   ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
-   ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants ::
-   ! WS_LANES`), so the scratch follows the run's `nz`.
-   ! The SLOT index runs inside the layer index: column `S` of a lane is `ws(lane, S, k, blk)`,
-   ! read through a dummy `x(REDI_LD, nz+1)` as `x(1, k)`, so every slot of a lane sits at a
-   ! compile-time offset from one base and the column stride `REDI_LD` is a constant too (the
-   ! slot-outer order `ws(WS_LANES, nz+1, slot, nblk)` put the slots a RUNTIME `nz` apart, one
-   ! live base pointer per array: Phase A at 255 registers, the run 14 % slower).  The
-   ! neutral-surface arrays (`2*nz+2` entries) live in `wss` / `iws`, the same layout with
-   ! `2*(nz+1)` levels.  Phase A (coefficients, per face):
+    ! ---- Column workspace (`ws` / `wss` / `iws`: regions of the shared `rdb_column_pool`) ----
+    ! Worker `w` keeps column scratch in lane `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`
+    ! of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants :: WS_LANES`). The slot index runs
+    ! inside the layer index, `ws(lane, S, k, blk)`, read as `x(1, k)` through a dummy
+    ! `x(REDI_LD, nz+1)`, so every slot sits at a compile-time offset and `REDI_LD` is constant
+    ! (slot-outer order put the slots a runtime `nz` apart, costing registers). Neutral-
+    ! surface arrays (`2*nz+2` entries) live in `wss` / `iws`, same layout with `2*(nz+1)` levels.
    integer, parameter :: A_HL = 1, A_TL = 2, A_SL = 3, A_HR = 4, A_TR = 5, A_SR = 6
       !! The two native columns of the face (h, T, S; left then right).
    integer, parameter :: A_HTD = 7, A_TTD = 8, A_STD = 9, A_CT = 10, A_CS = 11, A_DIFF = 12
@@ -1043,18 +1011,13 @@ contains
 
    pure subroutine redi_build_column_l(ld, nz, kb, kt, h_col, thtr_col, shtr_col, eos, &
                                        Pint, Tint, Sint, dRdT, dRdS, htd, ttd, std, cT, cS, diff)
-      !! Build one column's TOP-DOWN interface P/T/S + density derivs from the
-      !! BOTTOM-UP native column, restricted to the face's open window
-      !! `kb..kt` (`nk = kt-kb+1` layers; the whole column `1..nz` off the
-      !! z-level closed-face path).  Layer T/S = the stored
-      !! concentration on a live layer, the donor's on a vanished one
-      !! (`rdb_vl_column_conc_l`); interface
-      !! T/S = PPM edge reconstruction on the flipped window; interface P =
-      !! surface-relative hydrostatic, seeded with the column ABOVE the
-      !! window (fillers under an ice draft; nothing — exactly 0 — when
-      !! `kt = nz`); dR/dT, dR/dS = -rho² dSV/dX at each interface.  Only
-      !! the first `nk+1` entries of the outputs are written.  Every array is
-      !! one column of a lane-strided workspace (`ld = WS_LANES`).
+      !! Build one column's TOP-DOWN interface P/T/S + density derivs from the BOTTOM-UP native
+      !! column, restricted to the face's open window `kb..kt` (`nk = kt-kb+1` layers). Layer T/S
+      !! is the stored concentration on a live layer, the donor's on a vanished one
+      !! (`rdb_vl_column_conc_l`); interface T/S is PPM edge reconstruction on the flipped window.
+      !! Interface P is surface-relative hydrostatic, seeded with the column ABOVE the window
+      !! (exactly 0 when `kt = nz`). dR/dT, dR/dS = -rho² dSV/dX. Only the first `nk+1` entries
+      !! are written. Each array is one column of a lane-strided workspace (`ld = WS_LANES`).
       !$acc routine seq
       integer, intent(in) :: ld
       integer, intent(in) :: nz
@@ -1888,21 +1851,13 @@ contains
                                   PoL, PoR, KoL, KoR, hEff, kb, kt, use_open, &
                                   coef, is_left, nzw, wsl)
       !$acc routine seq
-      !! Accumulate ONE C-grid face's neutral-surface tracer flux into the
-      !! owning cell's `dTr` (slot `B_DTR` of the worker's lane `wsl`).  Builds
-      !! the left/right tracer columns from the READ-ONLY snapshot `c_in` (the
-      !! live `c` is also written by the loop — reading it would be a
-      !! do-concurrent read-write race) and loops the `ns-1` neutral sublayers.
-      !! The column scratch lives in the lane's `B_*` slots.
-      !! `is_left`: this cell is the LEFT (west/south) column ⇒ `+flx` into
-      !! native layer `nz+1-KoL`; else the RIGHT column ⇒ `-flx` into
-      !! `nz+1-KoR`.  `(iL,jL)`/`(iR,jR)` index the columns; `(fa,fb)` the faces.
-      !! `kb..kt` is the face's Phase-A open window (`1..nz` off the z-level
-      !! closed-face path): the tracer columns are reconstructed on it alone
-      !! and the full-frame `Ko` are read in the window frame (`Ko - nz +
-      !! kt`).  An empty window, or (`use_open`) one whose layers are no
-      !! longer all live on both sides, contributes nothing — both cells of
-      !! the face take the same decision from the same `h`.
+      !! Accumulate ONE C-grid face's neutral-surface tracer flux into the owning cell's `dTr`
+      !! (slot `B_DTR` of lane `wsl`). Tracer columns come from the READ-ONLY snapshot `c_in`
+      !! (reading the live `c` would race under do-concurrent) and loop the `ns-1` sublayers.
+      !! `is_left`: `+flx` into native layer `nz+1-KoL`; else `-flx` into `nz+1-KoR`.
+      !! `kb..kt` is the face's Phase-A window: columns are reconstructed on it alone and `Ko`
+      !! is read in the window frame (`Ko - nz + kt`). An empty window, or (`use_open`) one whose
+      !! layers are not all live on both sides, contributes nothing; both cells decide alike.
       integer, intent(in) :: nz, ns, nxc, nyc, nfa, nfb
       integer, intent(in) :: iL, jL, iR, jR, fa, fb
       real(wp), intent(in) :: h_layer(nxc, nyc, nz), c_in(nxc, nyc, nz)
@@ -1974,18 +1929,14 @@ contains
                                         vPoL, vPoR, vKoL, vKoR, vhEff, &
                                         uKb, uKt, vKb, vKt, use_open, use_cap, cap, n_itt, &
                                         nwork, nzw, nblk, ws)
-      !! Flat-impl Phase-B kernel for ONE tracer.  Cell-centric double-visit
-      !! (no-scatter rule on the C-grid): cell (i,j) recomputes the
-      !! along-neutral flux on each of its four bounding faces and accumulates
-      !! ONLY into its own `dTr`; interior-face fluxes are computed twice but
-      !! no thread writes a neighbour ⇒ race-free.  `nwork` workers stride over
-      !! the cells, each keeping `dTr` and the column scratch in its lane of `ws`.
-      !!   Face sign: the LEFT (west/south) cell of a face gets +Flx into
-      !!   native layer nz+1-KoL; the RIGHT (east/north) cell gets -Flx into
-      !!   nz+1-KoR.  The top-down→native flip k=nz+1-Ko is the only k-flip.
-      !!   Flux = dT_layer * hEff * Coef, Coef_u = dt*khtr_u*dy_cu*idxCu
-      !!   (capped / split over `n_itt` passes by `redi_limit_coef`);
-      !!   divergence c(k) += dTr(k)/(areaT*h(k)) (conservative in h*c).
+      !! Flat-impl Phase-B kernel for ONE tracer. Cell-centric double-visit (no-scatter rule on
+      !! the C-grid): cell (i,j) recomputes the along-neutral flux on its four faces and
+      !! accumulates ONLY into its own `dTr`, so no thread writes a neighbour (race-free).
+      !! Workers stride the cells, each with `dTr` and its column scratch in its lane of `ws`.
+      !!   Face sign: LEFT (west/south) cell gets +Flx into native layer nz+1-KoL; RIGHT gets
+      !!   -Flx into nz+1-KoR. The top-down-to-native flip `k = nz+1-Ko` is the only k-flip.
+      !!   Flux = dT_layer * hEff * Coef, Coef_u = dt*khtr_u*dy_cu*idxCu (capped / split over
+      !!   `n_itt` passes by `redi_limit_coef`); divergence c(k) += dTr(k)/(areaT*h(k)).
       integer, intent(in) :: nx, ny, nz, ns
       real(wp), intent(in) :: dt
       integer, intent(in) :: nghost, nxp, nyp
