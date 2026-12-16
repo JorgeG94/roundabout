@@ -1058,30 +1058,14 @@ contains
    end subroutine halo_allreduce_sum_i8
 
    subroutine halo_allreduce_efp_list(local_list, global_list, nval)
-      !! Order-invariant EXACT cross-rank combine of `nval` EFP values in ONE collective (one
-      !! packed `allreduce` in place of N scalar `halo_allreduce_sum` calls).
-      !!
-      !! Transport (derivation in `rdb_efp`'s module docstring): `pic_mpi_lib` has no
-      !! `integer(int64)` allreduce, so the six int64 bins per value are packed as
-      !! exactly-representable `real64` doubles and combined with a plain `MPI_SUM`. Exact as
-      !! long as every partial sum stays `<= 2**53`, enforced by two fail-loud guards:
-      !!
-      !!   1. `num_ranks <= EFP_MAX_RANKS` (2**17): bins 2..6 (each `< 2**P` after a local
-      !!      carry) stay summable across ranks within 2**53.
-      !!   2. `efp_bin1_within_transport_bound` on every LOCAL value: bin 1 is not bounded by
-      !!      `efp_carry` (see `rdb_efp`), so `|e(1)| <= 2**53 / num_ranks` is checked at run time.
-      !!
-      !! COLLECTIVE: every compute rank must call it with the SAME `nval`. Both guards read
-      !! rank-uniform data, so a violation aborts identically on every rank (no rank-dependent
-      !! branch that could hang the collective; `rdb_console_stats.F90` collective-panic idiom).
-      !! Non-in-place: `local_list` and `global_list` must be distinct actual arguments.
-      !!
-      !! Non-finite propagation: `efp_to_transport`/`efp_from_transport` carry each value's
-      !! `poison` counter through the SAME `MPI_SUM` as the bins (`EFP_TRANSPORT_WIDTH` per
-      !! value), so a NaN/+-Inf/overflow summand on ANY rank makes `global_list(i)` NaN on EVERY
-      !! rank. A NaN-poisoned local value decomposes to zeroed bins, passes guard 2 and is
-      !! resolved by the poison counter alone; an overflow-poisoned one saturates `v(1)` and
-      !! typically trips guard 2 at >1 rank.
+      !! Order-invariant EXACT cross-rank combine of `nval` EFP values in ONE collective.
+      !! Bins are packed as exact `real64` for a plain `MPI_SUM` (see `rdb_efp`). Exact only while
+      !! partial sums stay `<= 2**53`, guarded by `num_ranks <= EFP_MAX_RANKS` (2**17) and
+      !! `efp_bin1_within_transport_bound` on each LOCAL value (`|e(1)| <= 2**53 / num_ranks`).
+      !! COLLECTIVE: all compute ranks call with the SAME `nval`; the guards use rank-uniform data,
+      !! so a violation aborts on every rank together. Non-in-place: distinct actual arguments.
+      !! Non-finite: the `poison` counter rides the same `MPI_SUM`, so a NaN/Inf on any rank makes
+      !! `global_list(i)` NaN on every rank. A NaN local value passes guard 2 (zeroed bins).
       type(efp_t), intent(in) :: local_list(:)
       type(efp_t), intent(out) :: global_list(:)
       integer, intent(in) :: nval
