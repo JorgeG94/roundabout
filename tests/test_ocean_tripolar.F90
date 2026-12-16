@@ -1,34 +1,19 @@
-!! Integration tests for a RUNNING tripolar ocean configuration (M4c).
-!! The pure fold seam operators are unit-tested in test_ocean_fold.F90;
-!! here we drive the FULL split-RK2 dyn loop on a small Murray bipolar-cap
-!! grid with the north-fold tag active and assert the seam stays
-!! physically consistent under dynamics.
+!! Integration tests for a RUNNING tripolar ocean configuration. The pure fold seam operators are
+!! unit-tested in test_ocean_fold.F90; these drive the full split-RK2 dyn loop on a small Murray
+!! bipolar-cap grid with the north-fold tag active.
 !!
 !! Tests:
-!!   T1 quiescent gate: resting uniform-(T,S) tripolar basin, a few full
-!!      dyn steps -> max|u|,|v| < 1e-10 (tier-1.5 trap incl. the seam).
-!!   T2 v-seam antisymmetry: seed a smooth flow, step, assert v on the
-!!      fold row satisfies v(i) = -v(i') to roundoff after each step.
-!!   T3 cross-seam coherence: a tracer anomaly adjacent to the seam stays
-!!      single-valued + globally conserved (no doubling/ghosting).
-!!   T4 bit-identity guard: a non-tripolar (cartesian) bc has north_fold
-!!      = .false. so it takes none of the new branches.
-!!   T5/T6 near-pole metrics + quiescent gate.
-!!   T7/T8 cross-fold conservation (pred_corr / ssp_rk2): a bump + salt
-!!      blob seeded ON the fold; mass, salt and the boundary outflux are
-!!      conserved to round-off, the fold-line v and mass flux pair off
-!!      exactly, and the north ghosts are exact fold images (finding B1).
-!!   T9 rest over topography + a land island straddling the fold, with a
-!!      flat density interface: stays at rest.
+!!   T1 quiescent gate: resting uniform (T,S) basin, max|u|,|v| < 1e-10 (includes the seam).
+!!   T2 v-seam antisymmetry: v(i) = -v(i') on the fold row to round-off after each step.
+!!   T3 cross-seam coherence: a tracer anomaly at the seam stays single-valued and conserved.
+!!   T4 bit-identity guard: a non-tripolar (cartesian) bc has north_fold = .false.
+!!   T5/T6 near-pole metrics and quiescent gate.
+!!   T7/T8 cross-fold conservation (pred_corr / ssp_rk2): mass, salt, boundary outflux.
+!!   T9 rest over topography and a land island straddling the fold.
 !!   T10 no near-degenerate face, corner or cell at the cap poles.
-!!   T11 every zero-width face (the cap pole columns) is CLOSED by the
-!!      land mask, though both of its T cells are wet.
-!!   T12 a wet node-aligned pole under pred_corr: an unforced, inviscid
-!!      bump next to the partner pole must not gain energy, and the
-!!      velocity, its time mean and the barotropic velocity on every
-!!      zero-width face stay exactly zero.
-!!   T13 the energy-form Coriolis term is energy-neutral on the cap,
-!!      pole corners (areaBu = 0, so iareaBu = 0) included.
+!!   T11 zero-width pole-column faces are closed by the land mask.
+!!   T12 wet node-aligned pole under pred_corr does not gain energy.
+!!   T13 energy-form Coriolis term is energy-neutral on the cap, pole corners included.
 module test_ocean_tripolar
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, PI, OMEGA_EARTH
@@ -563,16 +548,11 @@ contains
    end subroutine test_bit_identity
 
    ! -----------------------------------------------------------------
-   ! T5: near-pole metrics — finite, positive, actually shrinking
+   ! T5: near-pole metrics are finite, positive and shrink toward the cap.
    ! -----------------------------------------------------------------
-   ! The M4c suite above (T1-T4) uses LAT_S=47, NYP=20, DLAT=1.5 => tops
-   ! out at 77N where cells are still ~37 km — it tests the fold
-   ! MECHANICS but never probes the small-cell regime where a real global
-   ! run fails (FINDINGS.md section 4: "This is the whole argument for
-   ! the end-to-end global test bed: the fold mechanics are unit-tested,
-   ! the polar metrics are not.").  T5/T6 close that gap: a grid whose
-   ! physical rows actually reach into the bipolar cap's near-pole
-   ! neighbourhood.
+   ! T1-T4 stop at 77N, where cells are still about 37 km, so they test the fold mechanics but not
+   ! the small-cell regime where a real global run fails. T5/T6 use a grid whose physical rows reach
+   ! into the bipolar cap's near-pole neighbourhood.
    subroutine test_near_pole_metrics(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
@@ -637,20 +617,14 @@ contains
 
    ! -----------------------------------------------------------------
    ! T10: no near-degenerate face, corner or cell, at any resolution.
-   ! Every cap node on a pole column (pseudo-longitude = lon_pole or
-   ! lon_pole+180) maps onto that pole, so the pole-column Cu face and
-   ! the pole corners have zero along-j length.  They must be EXACTLY
-   ! zero (a closed face / a zero-area corner that `adcroft_recip` turns
-   ! into 0): the bipolar map reaches the partner pole only through
-   ! tan(pi/2) ~ 1.6e16, and before the generator snapped pole-column
-   ! nodes the partner column's nodes landed ~1e-9 m apart -- a face
-   ! 1e-15 of its cell, 1/areaCu ~ 1e9, ~1e3 m/s barotropic velocity and
-   ! a -4.5e4 m layer at step 1 (the compatibility matrix's coarse
-   ! tripolar cap, case 1 of the table below; the 1-degree global grid,
-   ! case 4 of the table, has the same defect).
-   ! So: every T cell has positive, near-rectangular area, and every
-   ! face width / Cu / Bu area is either exactly 0 or a sane fraction of
-   ! its cell.  Rows: (ni, nj, dlat, lat_south, phi_join, lon_pole).
+   ! -----------------------------------------------------------------
+   ! Cap nodes on a pole column map onto that pole, so the pole-column Cu face and pole corners have
+   ! zero along-j length. They must be exactly zero (a closed face, and a corner that
+   ! `adcroft_recip` maps to 0). Pole-column nodes must be snapped exactly, or the partner pole,
+   ! reached only through tan(pi/2) ~ 1.6e16, sits about 1e-9 m away and gives a spurious barotropic
+   ! velocity.
+   ! Every T cell has positive, near-rectangular area; every face width and Cu/Bu area is exactly 0
+   ! or a sane cell fraction. Rows: (ni, nj, dlat, lat_south, phi_join, lon_pole).
    subroutine test_pole_columns_exact(error)
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NCASE = 6
@@ -720,18 +694,12 @@ contains
    end subroutine test_pole_columns_exact
 
    ! -----------------------------------------------------------------
-   ! T6: near-pole quiescent gate — a resting basin including the cap
-   ! poles themselves must stay finite and at rest.  Weak in the same
-   ! sense T1 is weak (uniform density + zero velocity keeps every
-   ! tendency exactly zero regardless of the fold/cap being right) —
-   ! but it is NOT vacuous for a geometry singularity: a degenerate
-   ! metric (zero area / corner-length) at the exact cap pole would
-   ! still produce 0/0 in a reciprocal-metric kernel even with zero
-   ! velocity, independent of any forcing.  The forced/dynamical
-   ! near-pole failure mode FINDINGS.md section 7 leaves open (does an
-   ! aquaplanet's missing land at the cap poles — vs. the fold itself —
-   ! explain the day 4-8 failure) is NOT settled by this test; it needs
-   ! real forcing + long integration, out of scope for a unit test.
+   ! T6: near-pole quiescent gate: a resting basin, cap poles included, stays finite and at rest.
+   ! -----------------------------------------------------------------
+   ! Like T1 this is weak for the fold itself (uniform density and zero velocity keep every tendency
+   ! zero). It does catch a degenerate metric: a zero-area or zero-length pole cell gives 0/0 in a
+   ! reciprocal-metric kernel even at zero velocity. It does not settle whether cap-pole land
+   ! explains the forced near-pole failure, which needs real forcing and a long integration.
    subroutine test_near_pole_quiescent(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
@@ -798,27 +766,15 @@ contains
    end subroutine test_near_pole_quiescent
 
    ! -----------------------------------------------------------------
-   ! T7/T8: CROSS-FOLD CONSERVATION (global-tripolar finding B1 gate).
+   ! T7/T8: cross-fold conservation (global-tripolar finding B1 gate).
    ! -----------------------------------------------------------------
-   ! A surface-height bump and a salt blob are seeded ON the fold (the last
-   ! physical T-row, x = NXP/4), so the gravity wave and the advected blob
-   ! cross the north seam every step.  Over NSTEP steps:
-   !   * total mass  Σ h·areaT      and salt Σ h·c·areaT  are conserved to
-   !     round-off (a closed periodic+fold basin has no boundary);
-   !   * the accumulated boundary outflux `ms%mass_out` stays at round-off
-   !     (the fold line telescopes).  Measured on this case, 40 steps:
-   !     mass / salt / outflux drift 2e-15 / 3e-15 / 1e-21 relative; with
-   !     the pre-fix (MOM6 north-face) indexing all three are 6e-6 — the
-   !     B1 leak through the mis-placed seam face;
-   !   * after every step the fold-line v row is EXACTLY antisymmetric and
-   !     the last stage's meridional mass flux on it pairs off exactly
-   !     (without the flux projection in `continuity_tracer_step_split` the
-   !     two slots differ by ~1e-12 relative), while carrying a real
-   !     cross-fold transport (see the f_max check);
-   !   * the north ghost rows of h / S are the exact fold images (the IC is
-   !     seeded seam-consistent, as the engine's init wrap leaves it).
-   ! Both split schemes: the pred_corr time-means (u_av/v_av/h_av) are
-   ! folded by their own seam fill, which ssp_rk2 never reads.
+   ! A surface bump and a salt blob are seeded on the fold (last physical T row, x = NXP/4), so they
+   ! cross the north seam every step. Over NSTEP steps, mass and salt are conserved to round-off,
+   ! and so is the boundary outflux `ms%mass_out`, because the fold line telescopes. Pre-fix MOM6
+   ! north-face indexing leaks far above round-off; that is the B1 leak this bound catches.
+   ! After every step the fold-line v row is exactly antisymmetric and the last meridional mass flux
+   ! pairs off exactly (this needs the flux projection in `continuity_tracer_step_split`). North
+   ! ghosts of h and S are exact fold images.
    subroutine test_cross_fold_conservation_pc(error)
       type(error_type), allocatable, intent(out) :: error
       call run_cross_fold_conservation(error, SPLIT_SCHEME_PRED_CORR)
@@ -976,15 +932,12 @@ contains
    ! -----------------------------------------------------------------
    ! T9: rest over topography on the tripolar grid.
    ! -----------------------------------------------------------------
-   ! Two layers, lighter water on top (T = 15 over T = 5), a FLAT interface
-   ! at 500 m, and a bed that varies everywhere: a meridional ridge plus a
-   ! seamount straddling the fold line at x = 3ni/4, and a land island
-   ! straddling the fold at x = ni/4 (so its fold image — the same island —
-   ! closes the fold-line faces on both sides).  With a flat interface and
-   ! flat free surface every pressure gradient vanishes, so a correct fold
-   ! (metric ghosts, masks, the seam treatment of the BT fast loop) keeps the
-   ! basin at rest.  An off-by-one fold pairs the fold-line faces with the
-   ! wrong columns' metrics / masks and drives flow through the island.
+   ! Two layers (T = 15 over T = 5) with a flat 500 m interface, and a bed that varies: a meridional
+   ! ridge, a seamount straddling the fold at x = 3ni/4, and a land island straddling it at x = ni/4
+   ! (its fold image closes the fold-line faces on both sides). With a flat interface and free
+   ! surface every pressure gradient vanishes, so a correct fold (metric ghosts, masks, the BT seam
+   ! treatment) keeps the basin at rest. An off-by-one fold pairs fold-line faces with the wrong
+   ! columns' metrics and masks, and drives flow through the island.
    subroutine test_rest_topography(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
@@ -1110,21 +1063,13 @@ contains
    ! -----------------------------------------------------------------
    ! T11: a zero-width face is a CLOSED face.
    ! -----------------------------------------------------------------
-   ! When a cap pole sits on a node column, the pole-column Cu face of every
-   ! cap row has zero length (T10) although BOTH of its T cells are wet.
-   ! Such a face carries no transport, has zero area (no kinetic energy)
-   ! and no circulation weight (`iareaBu = 0` at the pole corners) -- but
-   ! an OPEN mask leaves it a prognostic velocity that the pressure
-   ! gradient and the barotropic fast loop still drive.  Under `pred_corr`
-   ! its time mean `u_av` is never written (the transport renormaliser's
-   ! `u_cor` skips a face with `sum h*dy_cu = 0`), so the fast-loop
-   ! Coriolis reference read a frozen value while the live fast loop read
-   ! the drifting one: the wet-pole growth of T12.  The land-mask pass
-   ! must therefore close it -- wet_u = 0, idxCu = 0 -- exactly as it
-   ! closes a coast.  Rows: (ni, nj, dlat, lat_south, phi_join, lon_pole);
-   ! row 1 is the compatibility matrix's tripolar geometry, row 2 the
-   ! module grid, row 3 the coarse cap, row 4 an off-node pole (no
-   ! zero-width face at all: the mask must stay open everywhere).
+   ! The pole-column Cu face of each cap row on a node-aligned pole has zero length (T10) though
+   ! both its T cells are wet. It carries no transport, area or circulation weight, but an open mask
+   ! leaves it a prognostic velocity that the pressure gradient and the fast loop still drive, and
+   ! under `pred_corr` its frozen time mean feeds the Coriolis reference. The land-mask pass must
+   ! close it (`wet_u = 0`, `idxCu = 0`), as it closes a coast.
+   ! Rows are (ni, nj, dlat, lat_south, phi_join, lon_pole); row 4 has no zero-width face and stays
+   ! open.
    subroutine test_zero_width_faces_closed(error)
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NCASE = 4
@@ -1184,21 +1129,12 @@ contains
    ! -----------------------------------------------------------------
    ! T12: a WET node-aligned pole under pred_corr does not gain energy.
    ! -----------------------------------------------------------------
-   ! The module grid (32 x 20, cap above 65 N, lon_pole = 0 ⇒ the poles
-   ! sit on node columns 0 and 16), all wet, uniform density, inviscid,
-   ! undrag'd, unforced, planetary f.  A 2 m surface bump next to the
-   ! PARTNER pole radiates gravity waves and adjusts geostrophically; with
-   ! no energy source `KE + PE` can only fall.  Before the zero-width faces
-   ! were closed (T11) the pole-column u — driven by the free-surface
-   ! gradient across the pole, never touched by the renormaliser — left a
-   ! frozen `u_av` under the fast-loop Coriolis reference while the fast
-   ! loop integrated the live one.  Measured on this case (gfortran, the
-   ! 2000 steps below, ~14 days): KE+PE ratio 2.163 before (still
-   ! growing), 0.379 after; T11 fails before as well (15 open zero-width
-   ! faces on the matrix geometry).
-   ! On the compatibility matrix's tripolar domain (24 x 16, 15 x 1 deg
-   ! from 59 N, cap above 70 N, wind + cooling, 30 days) the same defect
-   ! took `En` to 0.66 m2/s2 (2.9e-2 at day 10) against 3.2e-3 after.
+   ! Module grid (32 x 20, cap above 65 N, lon_pole = 0, so the poles sit on node columns 0 and 16),
+   ! all wet, uniform density, inviscid, unforced, planetary f. A 2 m bump beside the partner pole
+   ! radiates and adjusts; with no energy source KE+PE can only fall. Check: (KE+PE)_end / (KE+PE)_0
+   ! <= 1 over 2000 steps, and the zero-width pole-column faces stay exactly zero. Those faces must
+   ! stay closed (T11): an open one leaves a frozen `u_av` under the fast-loop Coriolis reference,
+   ! which grows KE+PE.
    subroutine test_wet_pole_pred_corr_no_growth(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
@@ -1333,15 +1269,11 @@ contains
    ! -----------------------------------------------------------------
    ! T13: the energy-form Coriolis term is energy-neutral at the poles.
    ! -----------------------------------------------------------------
-   ! The pole corners have areaBu = 0 (iareaBu = 0: no relative vorticity
-   ! there, q = f/h).  The SADOURNY75_ENERGY transport form must still do
-   ! no work: with the f-part of the tendency isolated (the same kernel
-   ! with f and with f = 0; the KE gradient and the relative vorticity
-   ! cancel in the difference), Σ uh·dxCu·CAu + Σ vh·dyCv·CAv vanishes to
-   ! round-off for an ARBITRARY velocity and thickness field on the cap.
-   ! (This held before the T11 fix as well -- a zero-width face carries
-   ! uh = 0 -- so the slow Coriolis term was never the energy source of
-   ! the wet-pole growth; it guards the pole corners going forward.)
+   ! The pole corners have areaBu = 0 (iareaBu = 0, so q = f/h with no relative vorticity). The
+   ! SADOURNY75_ENERGY transport form must still do no work: with the f part of the tendency
+   ! isolated (the same kernel with f and with f = 0), sum uh*dxCu*CAu + sum vh*dyCv*CAv vanishes to
+   ! round-off for an arbitrary velocity and thickness field on the cap. The slow Coriolis term was
+   ! never the source of the T12 growth; this guards the pole corners going forward.
    subroutine test_pole_coriolis_energy_neutral(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

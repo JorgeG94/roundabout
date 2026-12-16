@@ -96,17 +96,13 @@ contains
    end subroutine collect_ocean_ice_evp_tests
 
    subroutine test_masks_edge_vector_width(error)
-      !! The array-edge corners of `mask_q`, `q` and `mi_ratio_a_q` are
-      !! land (0) on every tile width.  Regression for an nvfortran 26.5
-      !! CPU-vectoriser miscompile: with the edge excluded by a four-way
-      !! in-loop guard, a tile whose nx+1 is a multiple of the vector width
-      !! (nx = 19 here) took the interior branch at the last corner column,
-      !! read past the row (past the array on the last row) and stored a
-      !! non-zero mask there.  All-wet, all-ice field, so a wrong edge reads
-      !! 1 (or garbage), never 0.  Widths 16..23 cover every remainder.
-      !! The arrays are mapped around the calls (mem:separate; inert on a
-      !! host build) so the offload build runs the same check on the
-      !! device.
+      !! The array-edge corners of `mask_q`, `q` and `mi_ratio_a_q` are land (0) on every tile
+      !! width. Regression for an nvfortran CPU-vectoriser miscompile: with the edge excluded by a
+      !! four-way in-loop guard, a tile whose nx+1 is a multiple of the vector width (nx = 19) read
+      !! past the row at the last corner and stored a non-zero mask. The field is all wet and all
+      !! ice, so a wrong edge reads 1 (or garbage), never 0. Widths 16..23 cover every remainder.
+      !! The arrays are mapped around the calls (`mem:separate`, inert on host) so offload builds
+      !! check the device too.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NY = 15
       integer :: nx, nbad
@@ -985,17 +981,13 @@ contains
                     "ice_margin: NaN in ui")
          if (allocated(error)) exit checks
 
-         ! "Far east": the last INTERIOR face before the east wall (face
-         ! NGHOST+NXP+1 is the wall itself, masked to 0 by mask_u -- not
-         ! a meaningful probe of the ice-free interior's drift speed).
-         ! PR 62: this is the UNWEIGHTED (a_face_stress=.false.) form's
-         ! massless-slab GHOST DRIFT (see the PR-62 plan / rdb_ice_evp's D7
-         ! docstring) -- NOT physical ice-free-water drift.  A massless
-         ! slab pushed by the full wind and braked by the full quadratic
-         ! drag has a finite terminal velocity == the Nansen free-drift
-         ! speed, regenerated every substep, even though there is no ice
-         ! mass at this face.  `test_a_face_no_ghost_drift` is the knob-on
-         ! twin where the same face is exactly `uo` (== 0 here).
+         ! "Far east": the last interior face before the east wall. The wall face itself is masked
+         ! to 0, so it is no probe of drift. With `a_face_stress=.false.` this is massless-slab
+         ! ghost drift (see the D7 note in `rdb_ice_evp`): a massless slab pushed by the full wind
+         ! and braked by the full quadratic drag settles at the Nansen free-drift speed and is
+         ! regenerated every substep, with no ice mass at the face. It is not physical
+         ! ice-free-water drift. `test_a_face_no_ghost_drift` is the knob-on twin, where the same
+         ! face is exactly `uo` (== 0 here).
          u_free = sqrt(TAU_A/(RHO_OCEAN_DEFAULT*CDW_DEFAULT))
          worst_far_east_err = 0.0_wp
          do j = NGHOST + 1, NGHOST + NYP
@@ -1841,28 +1833,14 @@ contains
    ! =====================================================================
 
    subroutine test_a_face_full_cover_bitident(error)
-      !! Case 1: a fully-covered pack (`ci==1` everywhere, `test_nansen_
-      !! free_drift`'s exact fully-periodic uniform-cover setup) must be
-      !! the IDENTITY under `a_face_stress`: `a=1` reproduces the knob-off
-      !! answer to a TIGHT relative tolerance (1e-10, matching this file's
-      !! `test_nansen_free_drift` convention), on/off.  NOT exact `==`:
-      !! empirically, on this GPU build, routing the SAME face's wind/drag
-      !! through the extra `a_fac`/`tau_eff`/`drag_eff` locals (even at
-      !! `a_fac==1.0_wp` exactly, itself IEEE-exact) versus the bare
-      !! literals accumulates a ~1e-14 RELATIVE drift over the ~5000
-      !! chained substeps in this test (432 subcycles/outer * N_OUTER) --
-      !! the `7d283fe8` GPU FMA/codegen-non-associativity gotcha
-      !! (CLAUDE.md Gotchas) applies even with the off arm fully separated
-      !! and textually untouched (verified: the off arm alone reproduces
-      !! itself bit-for-bit run-to-run; only crossing through the on arm's
-      !! differently-shaped code introduces the drift).  The REAL default-
-      !! off bit-identity gate is structural (the off arm's source is
-      !! byte-for-byte the pre-PR expression) plus the full `ctest -R
-      !! rdb` regression, which encodes tight pre-PR golden values this
-      !! PR does not move.  Also catches an `a_u` built from the UNWRAPPED
-      !! `ci` instead of `ci_w` -- the periodic seam would then read
-      !! a_u=0.5, not 1, and this case would fail by an O(1) margin, far
-      !! outside any FMA-drift tolerance.
+      !! Case 1: a fully covered pack (`ci==1`, the fully periodic uniform-cover setup of
+      !! `test_nansen_free_drift`) must be the identity under `a_face_stress`: `a=1` matches the
+      !! knob-off answer to a relative 1e-10. The bound is not exact `==`: the extra
+      !! `a_fac`/`tau_eff`/`drag_eff` locals change GPU FMA and codegen, so round-off accumulates
+      !! over the ~5000 chained substeps (FMA entry in `docs/codebase/GOTCHAS.md`). The default-off
+      !! bit identity is gated separately, by structure and `ctest -R rdb`. Also catches an `a_u`
+      !! built from the unwrapped `ci` instead of `ci_w`: the periodic seam then reads 0.5, an O(1)
+      !! failure.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXP = 4, NYP = 4
       real(wp), parameter :: DX = 2000.0_wp
@@ -2063,17 +2041,12 @@ contains
    end subroutine test_a_face_ballistic_scaling
 
    subroutine test_a_face_momentum_closes(error)
-      !! Case 3 (analytical, the headline): periodic uniform box,
-      !! `f_corner=0`, `ci==0.5`, DEFAULT cdw (drag live), from rest, ONE
-      !! outer step (deliberately a TRANSIENT -- today's unweighted form
-      !! is ALSO exactly conservative at steady free drift, so a converged
-      !! run would not discriminate).  Drives the REAL coupler kernel
-      !! (`ice_ocean_stress_flux_impl`) and checks the momentum the
-      !! atmosphere supplied == the momentum the ice took + the momentum
-      !! the ocean got, exactly, at fractional cover, in a transient --
-      !! the whole PR in one assertion.  The knob-off control's residual
-      !! is pinned QUANTITATIVELY to the predicted leak
-      !! `dt_slow*(1-a)*(tau_a-fxoc)` (PR-62 plan Sec 3.2/3.3).
+      !! Case 3 (the headline analytical check): periodic uniform box, `f_corner=0`, `ci==0.5`,
+      !! default cdw, from rest, ONE outer step. The step is a deliberate transient: the unweighted
+      !! form is also exactly conservative at steady free drift, so a converged run would not
+      !! discriminate. Drives the real coupler kernel (`ice_ocean_stress_flux_impl`) and asserts
+      !! that atmosphere momentum equals ice plus ocean momentum exactly at fractional cover. The
+      !! knob-off residual is pinned to the predicted leak `dt_slow*(1-a)*(tau_a-fxoc)`.
       use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux_impl
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXP = 4, NYP = 4
@@ -2660,22 +2633,14 @@ contains
    end subroutine test_trunc_disabled_bitident
 
    subroutine test_trunc_bound_donor_asymmetry(error)
-      !! Case 2 (PR-36, THE DISCRIMINATOR): direct call to the published
-      !! `evp_truncate_final_impl` on a hand-built NON-UNIFORM `areaT`.
-      !! Every other EVP test uses `make_cartesian_metrics` (uniform
-      !! `areaT`), under which a symmetrised (WRONG) donor bound is
-      !! indistinguishable from the correct asymmetric one -- this is
-      !! the only gate that can tell them apart. Also pins the `0.95`
-      !! back-off, the +/- sign, and the `mi > m_neglect` massless-face
-      !! count gate (SIS2 :1466,1469).
+      !! Case 2 (the discriminator): direct call to `evp_truncate_final_impl` on a hand-built
+      !! non-uniform `areaT`. Uniform `areaT` (`make_cartesian_metrics`) cannot tell a symmetrised,
+      !! wrong donor bound from the asymmetric one. Also pins the `0.95` back-off, the +/- sign and
+      !! the `mi > m_neglect` massless-face count gate (SIS2 :1466,1469).
       !!
-      !! Minimal grid: nghost=1, nx_phys=ny_phys=1 -> nx=ny=3, ONE
-      !! physical T-cell (2,2) flanked by ghost cells. u-face(3,2) (east
-      !! face of the physical cell) has WEST donor areaT(2,2)=1e8, EAST
-      !! donor areaT(3,2)=4e8; v-face(2,3) (north face) mirrors with
-      !! areaT(2,2)=1e8 south donor, areaT(2,3)=4e8 north donor.
-      !! u-face(2,2) (west face) has BOTH donors at the default 1e8 --
-      !! the massless-face discriminator (E) reuses that symmetry.
+      !! Grid: nghost=1, one physical T-cell (2,2) in a 3x3 array. u-face(3,2) has west donor
+      !! areaT(2,2)=1e8 and east donor areaT(3,2)=4e8. v-face(2,3) mirrors this with south 1e8 and
+      !! north 4e8. u-face(2,2) has both donors at 1e8, which is the massless-face check.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 3, NY = 3, NGH = 1, NXP = 1, NYP = 1
       real(wp), parameter :: CFL_TRUNC = 0.5_wp, DT_TR = 600.0_wp
@@ -2876,18 +2841,12 @@ contains
    end subroutine test_trunc_final_clips_and_counts
 
    subroutine test_trunc_below_bound_bitident(error)
-      !! Case 4 (PR-36): the no-false-trigger gate. `cfl_trunc=0.5` ON,
-      !! but a drift far below the bound: `ui`/`vi` (physical faces) and
-      !! `str_d`/`str_t`/`str_s`/`fxoc`/`fyoc` (full array -- neither is
-      !! touched by the clip machinery) are bit-identical to
-      !! `cfl_trunc=0`, and `n_trunc==0`. A sign error, a missing
-      !! `dt_tr` in the denominator, or a lost `areaT` would clamp every
-      !! ordinary drift to a wrong value and this is what catches it.
-      !! (Physical-face-only comparison for `ui`/`vi`: the FINAL clip's
-      !! mandatory periodic re-wrap runs whenever `cfl_trunc>0`,
-      !! refreshing the ghost rows even when no face actually clips --
-      !! an intentional PR-36 divergence in GHOST bookkeeping only, not
-      !! a claim about the physical interior.)
+      !! Case 4: no false trigger. With `cfl_trunc=0.5` and a drift far below the bound, the
+      !! physical `ui`/`vi` and the full `str_d`/`str_t`/`str_s`/`fxoc`/`fyoc` arrays are
+      !! bit-identical to `cfl_trunc=0`, and `n_trunc==0`. A sign error, a missing `dt_tr` in the
+      !! denominator or a lost `areaT` would clamp ordinary drift and fail here.
+      !! Only physical faces are compared for `ui`/`vi`: the final clip's periodic re-wrap refreshes
+      !! ghost rows whenever `cfl_trunc>0`, even when nothing clips.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXP = 4, NYP = 4
       real(wp), parameter :: DX = 2000.0_wp
@@ -3009,18 +2968,13 @@ contains
    end subroutine test_trunc_below_bound_bitident
 
    subroutine test_trunc_uses_transport_dt(error)
-      !! Case 5 (PR-36): the sharpest structural finding (Sec 2.5),
-      !! asserted. Identical state, `cfl_trunc=0.5`, driven hard enough
-      !! to saturate the clip every outer call: `dt_transport` ABSENT
-      !! must equal `dt_transport=dt_slow` bit-for-bit, and
-      !! `dt_transport=4*dt_slow` must clip to EXACTLY 1/4 the bound
-      !! (`evp_truncate_final_impl` overwrites a clipped face
-      !! unconditionally with a value that depends only on
-      !! `areaT`/`dy_cu`/`cfl_trunc`/`dt_tr` -- never on the momentum
-      !! solve's trajectory -- so once saturated the ratio is exact).
-      !! Without this, `dt_transport` is a dead argument the driver
-      !! could silently stop passing, and at `dt_therm_ratio > 1` the
-      !! bound would be too loose by exactly that factor.
+      !! Case 5: the clip bound uses `dt_transport`. Same state, `cfl_trunc=0.5`, driven hard enough
+      !! to clip every outer call. Absent `dt_transport` must equal `dt_transport=dt_slow` bit for
+      !! bit, and `dt_transport=4*dt_slow` must clip to exactly 1/4 of the bound. A clipped face is
+      !! set from `areaT`, `dy_cu`, `cfl_trunc` and `dt_tr` only, not from the solve trajectory, so
+      !! the ratio is exact once saturated. Without this, `dt_transport` could become a dead
+      !! argument, and the bound would be too loose by the `dt_transport/dt_slow` factor when
+      !! `dt_therm_ratio > 1`.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXP = 4, NYP = 4
       real(wp), parameter :: DX = 2000.0_wp
@@ -3144,24 +3098,14 @@ contains
    end subroutine test_trunc_uses_transport_dt
 
    subroutine test_project_ci_zero_divergence_bitident(error)
-      !! Case 7 (PR-36): `PROJECT_ICE_CONCENTRATION` under PURE SHEAR
-      !! (`sh_Dd == 0` by construction, `impose_shear`/`test_shear_2d`'s
-      !! setup) is an EXACT no-op: `exp(-t_cum*0) = 1 => ci_proj == ci`,
-      !! so `pres_mice` is untouched regardless of `project_ci`. Run at
-      !! `ci=0.9` (unsaturated -- `max(1-ci,0) /= 0`) so the assertion
-      !! isn't a vacuous "already-saturated" case. A dropped minus, a
-      !! `sh_Dt` used for `sh_Dd`, or a `t_cum` that is `dt` instead of
-      !! `n*dt` all survive a naive "does it stiffen" test but die here.
-      !!
-      !! `impose_shear` zeros `v` at the physical N/S WALL faces
-      !! (`j=nghost+1`/`j=nghost+nxy+1`), so `sh_Dd` is exactly 0 only in
-      !! the DEEP interior (`j` in `[nghost+2, nghost+nxy-1]`) -- the two
-      !! rows immediately touching a wall see `v_wall=0` against
-      !! `v_interior=gamma_dot*x_i`, a genuine nonzero divergence there
-      !! (confirmed by `test_shear_2d`'s own near-wall requirement-4
-      !! checks). The bit-identity assertion below is restricted to that
-      !! interior J range accordingly -- it is not a weaker test, it is
-      !! the CORRECT domain of the "sh_Dd==0" claim.
+      !! Case 7: `PROJECT_ICE_CONCENTRATION` under pure shear (`sh_Dd == 0`, the `impose_shear`
+      !! setup) is an exact no-op: `exp(-t_cum*0) = 1`, so `ci_proj == ci` and `pres_mice` is
+      !! untouched for either `project_ci`. Runs at `ci=0.9`, so `max(1-ci,0) /= 0` and the case is
+      !! not vacuously saturated. A dropped minus, `sh_Dt` used for `sh_Dd`, or `t_cum=dt` instead
+      !! of `n*dt` all pass a naive 'does it stiffen' test and fail here.
+      !! `impose_shear` zeros `v` on the wall faces, so `sh_Dd` is exactly 0 only in the deep
+      !! interior. The bit-identity check is therefore restricted to J in
+      !! `[nghost+2, nghost+nxy-1]`, the correct domain of the claim.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXY = 20
       real(wp), parameter :: DX = 25000.0_wp
@@ -3276,33 +3220,15 @@ contains
    end subroutine test_project_ci_zero_divergence_bitident
 
    subroutine test_project_ci_stiffens_convergence(error)
-      !! Case 8 (PR-36, analytical, signed) -- the whole feature in one
-      !! case, including its limit. `evp_sub_steps=1` makes `t_cum =
-      !! dt_slow` exactly and the algebra closed-form: with `str_d`
-      !! starting at 0 (a fresh call) and `zeta = 0.5*pres_mice*mice/
-      !! del_sh` (`del_sh` purely kinematic -- independent of
-      !! `pres_mice`/`ci`), `str_d` after the single substep is LINEAR
-      !! in `pres_mice`, so `str_d(project_ci=on)/str_d(off) ==
-      !! pres_mice_proj/pres_mice0` EXACTLY (in this regime, away from
-      !! the `del_sh_min_pr` floor branch). (a)+(b) pin BOTH the
-      !! magnitude (to the analytic ratio, 1e-12 rel) AND both signs --
-      !! a symmetric "it changed" assertion would pass with the sign
-      !! flipped, which would make converging ice WEAKER and actively
-      !! destabilise the pack. (c) is Sec 2.4's conclusion written into
-      !! the suite: at `ci=1` (a saturated jam), `max(1-ci_proj,0)=0`
-      !! either way, so `project_ci` is PROVABLY inert at the wall.
-      !!
-      !! `GAMMA`/`DT_SLOW` are chosen so `del_sh` (purely kinematic,
-      !! `~GAMMA*sqrt(1+1/EC^2)`) dominates `del_sh_min_pr*pres_mice`
-      !! (the floor branch, where zeta -- and hence the ratio -- is NOT
-      !! linear in `pres_mice`) by ~2 orders of magnitude: at the
-      !! SIS2-default `del_sh_min_scale=2`/`tdamp<0` rule, `tdamp_eff =
-      !! 3*dt_slow` (since `evp_sub_steps=1` => `dt=dt_slow`), so
-      !! `del_sh_min_pr = 2*del_sh_min_scale*dt_slow/(3*dxharm^2)` grows
-      !! LINEARLY with `dt_slow` -- a smaller `dt_slow` (100s, not the
-      !! 1800s SIS2-nominal value) keeps the floor comfortably
-      !! subdominant while `GAMMA` stays small enough for a genuinely
-      !! UNSATURATED `ci_proj` (a graded ratio, not a degenerate 0/1 clip).
+      !! Case 8 (analytical, signed): the whole feature in one case, including its limit.
+      !! `evp_sub_steps=1` gives `t_cum = dt_slow`, and with `str_d` starting at 0, `str_d` is
+      !! linear in `pres_mice` after the single substep (`zeta = 0.5*pres_mice*mice/del_sh`,
+      !! `del_sh` kinematic). So `str_d(on)/str_d(off) == pres_mice_proj/pres_mice0` to 1e-12
+      !! relative. Both signs are pinned: a sign flip would make converging ice weaker and
+      !! destabilise the pack. At `ci=1` the projection is inert (`max(1-ci_proj,0)=0`).
+      !! `GAMMA` and a short `DT_SLOW` (100 s, not 1800 s) keep `del_sh` well above the
+      !! `del_sh_min_pr` floor, where `zeta` is not linear in `pres_mice`, and keep `ci_proj`
+      !! unsaturated.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXY = 20
       real(wp), parameter :: DX = 25000.0_wp

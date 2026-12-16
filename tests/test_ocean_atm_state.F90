@@ -1,94 +1,21 @@
-!! Tests for the JRA55-do-style prescribed atmospheric-state provider
-!! (`rdb_atm_state`, OM3 wave-3 C2c-2a/C2c-2b).  Synthetic files written
-!! IN-TEST (NetCDF I/O -- must run with OMP_NUM_THREADS=1).
+!! Tests for the JRA55-do-style prescribed atmospheric-state provider (`rdb_atm_state`). Synthetic
+!! files are written in-test (NetCDF I/O, so run with OMP_NUM_THREADS=1).
 !!
-!! Every synthetic field is f(lon, lat, t) = A + B*lon + C*lat + D*t
-!! (degrees for lon/lat) -- affine, so BOTH the bilinear spatial regrid
-!! and the linear time-blend reproduce it exactly (to round-off)
-!! regardless of where the query point/time falls inside the source
-!! window, which is what makes an END-TO-END analytic check possible
-!! without re-deriving `rdb_regrid_latlon`'s own accuracy (covered by
-!! `test_regrid_latlon`).
+!! Every synthetic field is f(lon, lat, t) = A + B*lon + C*lat + D*t, affine in degrees for lon/lat.
+!! Both the bilinear spatial regrid and the linear time blend reproduce it to round-off wherever the
+!! query falls in the source window, which makes an end-to-end analytic check possible without
+!! re-testing `rdb_regrid_latlon` (covered by `test_regrid_latlon`). `fluxes_regrid = "bilinear"`
+!! throughout: these tests cover the reader-blend, regrid and scatter wiring, not the conservative
+!! weight math.
 !!
-!! Tests:
-!!   atm_state_time_interp_exactness  -- §5 test 1a: single file, every
-!!                                       one of the nine fields recovers
-!!                                       A+B*lon+C*lat+D*t at an off-node
-!!                                       query time, <= 1e-10 absolute.
-!!   atm_state_file_boundary_bracket  -- §5 test 1b: two files, query
-!!                                       straddles the file boundary.
-!!   atm_state_ryf_wrap_bitid         -- §5 test 1c: time_mode=
-!!                                       "repeat_year"; querying one full
-!!                                       period later reproduces the same
-!!                                       wrapped value (mirrors
-!!                                       `test_ocean_data_input`'s
-!!                                       `test_filelist_ryf_wrap`).
-!!   atm_state_cadence_asymmetry      -- §5 test 2: the five states (one
-!!                                       time axis) and four fluxes
-!!                                       (a DIFFERENT time axis) blended
-!!                                       at the same query time each
-!!                                       recover their OWN analytic
-!!                                       value -- proof every field uses
-!!                                       its own reader id/bracket, not
-!!                                       a shared one.
-!!   atm_state_gpu_resident           -- §5 test 7: enter_data + update
-!!                                       entirely under `!$acc`, `bytes()`
-!!                                       reconciled against the mapped
-!!                                       arrays' own sizes (mem:separate
-!!                                       contract template).
-!!   atm_state_disabled_bit_identity  -- §5 test 8: `enable = .false.`
-!!                                       leaves every slot untouched
-!!                                       (`this%enable` stays `.false.`,
-!!                                       `atm_state_update` a no-op).
-!!   atm_sw_held_record_edge          -- §5 test 3a: `sw_interp="coszen"`,
-!!                                       `sw_offset_s=+5400` -- every
-!!                                       query in bucket k reads
-!!                                       `rsds_rec` as EXACTLY record k
-!!                                       (the record stamped at that
-!!                                       bucket's centre; held, not
-!!                                       blended toward the next one).
-!!   atm_sw_energy_identity           -- §5 test 3b: a day at a sunset +
-!!                                       sunrise cell, dt = 600/1800/3600
-!!                                       -- `Sum rsds*dt` over EACH 3 h
-!!                                       bucket equals `rsds_rec*3h` to
-!!                                       <= 1e-9 relative, and `rsds <=
-!!                                       rsds_rec*3h/dt` everywhere.
-!!   atm_sw_failing_geometry          -- regression: 34.7S 74.5W, day of
-!!                                       year 3, the bucket holding the
-!!                                       local sunset (the cell that blew
-!!                                       the 1-degree Southern Ocean up
-!!                                       at t = 48 h with `rsds` ~ 1e4 x
-!!                                       the record).
-!!   atm_sw_polar                     -- polar night: `rsds` exactly 0;
-!!                                       polar day: energy-exact, bounded
-!!                                       and smooth step to step.
-!!   atm_sw_record_alignment          -- a record that is non-zero in
-!!                                       exactly ONE bucket deposits its
-!!                                       energy in that bucket only.
-!!   atm_sw_axis_checks               -- configure refuses `sw_offset_s = -5400`
-!!                                       and a spacing/offset mismatch;
-!!                                       6-hourly records run exactly.
-!!   atm_sw_shape                     -- step-mean `cosz` against an
-!!                                       independent 1e4-node quadrature
-!!                                       (sunset step, lon -280, a short
-!!                                       night, polar night/day).
-!!   atm_sw_coszen_analytic           -- §5 test 3d: equinox, lat=lon=0
-!!                                       -- local noon gives `cosz`
-!!                                       within 1e-3 of 1.0, midnight
-!!                                       gives `cosz = 0` (clamped).
+!! Cases: time interpolation (exactness to 1e-10 absolute, file-boundary bracket, repeat-year wrap,
+!! cadence asymmetry between states and fluxes on different time axes); GPU residency; disabled bit
+!! identity; shortwave `coszen` (held record edges, energy identity per 3 h bucket, the failing
+!! Southern Ocean sunset geometry, polar night and day, record alignment, axis checks, quadrature
+!! shape, analytic equinox, straddling windows).
 !!
-!!   §5 test 3c ("sw_interp='linear' reproduces test 1") needs no
-!!   separate test: `test_time_interp_exactness` above already runs with
-!!   `base_cfg`'s `sw_interp = "linear"` and asserts `rsds` (not
-!!   `rsds_rec`) against the plain affine blend -- unchanged by C2c-2b.
-!!
-!! Scope note: only the fp64 exactness tolerance (plan §5 test 1: "<=
-!! 1e-12 relative on the fp64 variant") is exercised here -- the fp32
-!! ("<= 2e-6") file variant is not written by this chunk's test file
-!! (budget; every synthetic file here is `NC_WP` = working precision).
-!! `fluxes_regrid = "bilinear"` throughout (the conservative weight
-!! MATH is `test_regrid_latlon`'s job; these tests exercise the
-!! reader-blend -> regrid -> scatter WIRING only).
+!! Scope: only fp64 is exercised. Every synthetic file here is `NC_WP` (working precision), so the
+!! fp32 tolerance path is not tested.
 module test_ocean_atm_state
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check, skip_test
@@ -810,16 +737,12 @@ contains
 
    subroutine test_sw_held_record_edge(error)
       !! `sw_interp="coszen"` registers `rsds` with `hold=.true.` and
-      !! `t_offset=sw_offset_s=+5400`.  The synthetic SW file's records
-      !! are spatially uniform (`B=C=0`) and carry the record's OWN raw
-      !! stamp time as the value (`D=1`), so a blended (non-held) read
-      !! would vary with the query time inside the bracket while a HELD
-      !! read stays exactly one record's value for every query in a
-      !! bucket.  The records are stamped at the bucket CENTRES (01:30,
-      !! 04:30, 07:30 -- JRA55-do), so every query in [00:00,03:00) reads
-      !! record 1 (5400.0) and every query in [03:00,06:00) reads record
-      !! 2 (16200.0): the record of the bucket that CONTAINS the query
-      !! time, switching exactly at the 03:00 boundary.
+      !! `t_offset = sw_offset_s = +5400`. The synthetic SW records are spatially uniform (`B=C=0`)
+      !! and carry their own stamp time as the value (`D=1`). A blended read would vary inside the
+      !! bracket, while a held read stays one record's value for every query in a bucket. Records
+      !! are stamped at the bucket centres (01:30, 04:30, 07:30, JRA55-do), so every query in
+      !! [00:00,03:00) reads record 1 (5400.0) and every query in [03:00,06:00) reads record 2
+      !! (16200.0), switching exactly at the boundary.
       type(error_type), allocatable, intent(out) :: error
 
       character(len=*), parameter :: OTHER8(8) = &
@@ -1490,23 +1413,14 @@ contains
    end subroutine test_sw_one_bucket_direct
 
    subroutine test_sw_one_bucket_recorded(error)
-      !! Windows that lie inside ONE bucket (every configuration that ran before
-      !! the straddling-window kernel existed) must reproduce the pre-change
-      !! answers BIT FOR BIT.  The fingerprints were recorded from the code
-      !! before this change (gfortran, OMP_NUM_THREADS=1) over four runs
-      !! covering `dt_therm_ratio` 1/2/3, both `diabatic_first` conventions and
-      !! four cells; a change to the arithmetic of the one-bucket path (the
-      !! snapping, `t_off`, the bucket scalars or the kernel) changes them.
-      !! Fails before: any edit that routes a one-bucket window through the
-      !! straddle kernel (its rounding differs from the one-bucket kernel's).
-      !!
-      !! VALID ONLY where the kernel runs on the host with contraction off: the
-      !! gfortran and nvfortran CPU builds (the global FMA-contraction-off
-      !! default).  The constants were recorded on gfortran CPU and reproduce on
-      !! nvfortran CPU.  On the GPU build (`RDB_GPU_OFFLOAD`) the kernel runs on the
-      !! device with FMA contraction on, so the bits differ legitimately: the test
-      !! is SKIPPED there (`atm_sw_one_bucket_direct` is the every-backend check),
-      !! and it has not been recorded for ifx.
+      !! Windows inside ONE bucket must reproduce the pre-change answers bit for bit
+      !! (`dt_therm_ratio` 1/2/3, both `diabatic_first` conventions, four cells). The fingerprints
+      !! are constants recorded from the pre-change code (gfortran, OMP_NUM_THREADS=1), so any
+      !! change to the one-bucket arithmetic changes them. A window routed through the straddle
+      !! kernel fails, since that kernel rounds differently.
+      !! Valid only where the kernel runs on the host with contraction off (gfortran and nvfortran
+      !! CPU). On `RDB_GPU_OFFLOAD` the device kernel contracts FMA, so the test is skipped there
+      !! (`atm_sw_one_bucket_direct` covers every backend).
       type(error_type), allocatable, intent(out) :: error
       integer(int64), parameter :: GOLDEN(4) = [int(z'233EF6B694DC96CC', int64), int(z'336B755D63A04D21', int64), &
                                                 int(z'71DAA718B98CEB42', int64), int(z'3DA28DC75F670B9C', int64)]
@@ -1686,20 +1600,15 @@ contains
    end subroutine win_run
 
    subroutine test_sw_straddle_conservation(error)
-      !! 7200 s windows (`dt = 1800`, `dt_therm_ratio = 4`) against 10800 s
-      !! buckets, two UTC days of consecutive windows, BOTH `diabatic_first`
-      !! conventions and BOTH `fluxes_regrid` choices: in every cell
-      !! `Sum_windows rsds * wlen = Sum_buckets rec * bucket` (buckets that see
-      !! the Sun; 0 in polar night) to 1e-11 relative, with a DIFFERENT record
-      !! in every bucket (and, in the last cell, a record in ONE bucket only,
-      !! which must reach nothing outside the windows overlapping it).  Cells:
-      !! a sunset sliver (34.7 S), a mid-latitude cell, a short-night cell
-      !! (65 N, late June), polar night and polar day (80 N).  Every window
-      !! stays within `(rec_a + rec_b) * bucket / wlen`, is finite and >= 0,
-      !! and one straddling window's `cosz` matches an independent quadrature.
-      !! Fails before: the old code refused at the first step; a wrong
-      !! record pairing (previous instead of next bucket, or the current record
-      !! on both pieces) breaks the per-cell sum because the records differ.
+      !! 7200 s windows (`dt = 1800`, `dt_therm_ratio = 4`) against 10800 s buckets, over two UTC
+      !! days, with both `diabatic_first` conventions and both `fluxes_regrid` choices. In every
+      !! cell, `sum_windows rsds * wlen = sum_buckets rec * bucket` (buckets that see the Sun) to
+      !! 1e-11 relative, with a different record in every bucket. The last cell has a record in one
+      !! bucket only, which must reach nothing outside the windows that overlap it.
+      !! Cells: a sunset sliver (34.7 S), mid-latitude, short night (65 N, late June), polar night
+      !! and day (80 N). Each window stays within `(rec_a + rec_b) * bucket / wlen`, is finite and
+      !! >= 0, and one straddling window's `cosz` matches a quadrature. A wrong record pairing
+      !! breaks the per-cell sum, because the records differ.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NC = 6, NWIN = 24, NREC = 20
