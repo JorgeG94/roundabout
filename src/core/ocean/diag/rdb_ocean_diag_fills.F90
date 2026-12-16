@@ -2168,9 +2168,10 @@ contains
             call fill_zero_impl(buf)
             return
          end if
-         call fill_surface_tracer_impl(size(buf, 1), size(buf, 2), state%multilayer%nz_ml, &
+         call fill_surface_tracer_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                                       state%multilayer%nz_ml, &
                                        state%multilayer%h_layer, state%multilayer%tracers(it)%c, &
-                                       state%multilayer%k_top, buf)
+                                       state%multilayer%k_top, ieee_value(0.0_wp, ieee_quiet_nan), buf)
       end select
    end subroutine fill_sst
 
@@ -2186,23 +2187,37 @@ contains
             call fill_zero_impl(buf)
             return
          end if
-         call fill_surface_tracer_impl(size(buf, 1), size(buf, 2), state%multilayer%nz_ml, &
+         call fill_surface_tracer_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                                       state%multilayer%nz_ml, &
                                        state%multilayer%h_layer, state%multilayer%tracers(it)%c, &
-                                       state%multilayer%k_top, buf)
+                                       state%multilayer%k_top, ieee_value(0.0_wp, ieee_quiet_nan), buf)
       end select
    end subroutine fill_sss
 
-   pure subroutine fill_surface_tracer_impl(nx, ny, nz, h_layer, c, k_top, buf)
-      !! `buf(i,j,1) = c(i,j,k)` at the first live layer at or below `k_top(i,j)`.
+   pure subroutine fill_surface_tracer_impl(nx, ny, nz, h_layer, c, k_top, qnan, buf)
+      !! `buf(i,j,1) = c(i,j,k)` at the first live layer at or below `k_top(i,j)`, the NaN
+      !! missing-data sentinel where that layer is not live (land, a fully dry column:
+      !! `rdb_vl_first_live` then returns `k_top` itself) -- the `fill_tracer_impl` convention, so no
+      !! "no water here" cell gets a plausible-looking value.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: c(nx, ny, nz)
       integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(in) :: qnan
+         !! Quiet NaN, built host-side (`ieee_value` is a host intrinsic).
       real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      integer :: i, j, k
-      do concurrent(j=1:ny, i=1:nx) local(k)
+      integer :: i, j, k, nxl, nyl
+      ! `nx`/`ny` are the STATE extents (the explicit-shape dummies must match the actual arrays);
+      ! write only the part of `buf` that exists (the registered buffer matches the state).
+      nxl = min(nx, size(buf, 1))
+      nyl = min(ny, size(buf, 2))
+      do concurrent(j=1:nyl, i=1:nxl) local(k)
          k = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
-         buf(i, j, 1) = c(i, j, k)
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
+            buf(i, j, 1) = c(i, j, k)
+         else
+            buf(i, j, 1) = qnan
+         end if
       end do
    end subroutine fill_surface_tracer_impl
 
@@ -2335,15 +2350,30 @@ contains
       ! (`rdb_vl_first_live` from `k_top`, the surface-flux rule).  A daily surface field costs a
       ! 1/nz of the 3-D one.  Opt-in: registered ONLY when named in `diags`, so the default output
       ! set is unchanged.
+      ! Metadata follows the T/S convention exactly as `temperature`/`salinity` do: under TEOS-10
+      ! (`cons_abs`) the surface values are conservative temperature and absolute salinity, which
+      ! CF names as sea-water quantities (no sea-surface-specific CF name exists for them).
       if (state%multilayer%idx_temperature > 0 .and. spec_requested(specs, "SST")) then
-         call register_one_canonical(state, specs, dcoord, dtout, "SST", "degC", fill_sst, &
-                                     1, DIAG_OP_MEAN, "sea_surface_temperature", &
-                                     "sea_surface_temperature")
+         if (state%eos%ts_convention == TS_CONS_ABS) then
+            call register_one_canonical(state, specs, dcoord, dtout, "SST", "degC", fill_sst, &
+                                        1, DIAG_OP_MEAN, "sea-surface conservative temperature", &
+                                        "sea_water_conservative_temperature")
+         else
+            call register_one_canonical(state, specs, dcoord, dtout, "SST", "degC", fill_sst, &
+                                        1, DIAG_OP_MEAN, "sea_surface_temperature", &
+                                        "sea_surface_temperature")
+         end if
       end if
       if (state%multilayer%idx_salinity > 0 .and. spec_requested(specs, "SSS")) then
-         call register_one_canonical(state, specs, dcoord, dtout, "SSS", "psu", fill_sss, &
-                                     1, DIAG_OP_MEAN, "sea_surface_salinity", &
-                                     "sea_surface_salinity")
+         if (state%eos%ts_convention == TS_CONS_ABS) then
+            call register_one_canonical(state, specs, dcoord, dtout, "SSS", "g kg-1", fill_sss, &
+                                        1, DIAG_OP_MEAN, "sea-surface absolute salinity", &
+                                        "sea_water_absolute_salinity")
+         else
+            call register_one_canonical(state, specs, dcoord, dtout, "SSS", "psu", fill_sss, &
+                                        1, DIAG_OP_MEAN, "sea_surface_salinity", &
+                                        "sea_surface_salinity")
+         end if
       end if
       if (state%multilayer%idx_age > 0) then
          call register_one_canonical(state, specs, dcoord, dtout, "age", "s", fill_age, &

@@ -21,7 +21,7 @@ module test_ocean_diag
                              DIAG_VGRID_DENSITY, DIAG_MISSING_VALUE, &
                              diag_spec_t, parse_diag_spec
    use rdb_ocean_diag_fills, only: register_default_diags, fill_ssh, fill_ke, &
-                                   fill_temperature, remap_layer_to_z, &
+                                   fill_temperature, fill_sst, fill_sss, remap_layer_to_z, &
                                    set_diag_remap_method, is_canonical_diag_name, &
                                    set_diag_mask_vanished, canonical_diag_gate_hint
    use rdb_ocean_diag_derived, only: register_derived, apply_diag_selection, &
@@ -77,6 +77,7 @@ contains
                   new_unittest("register_default_diags_adds_age_when_enabled", test_default_diag_age), &
                   new_unittest("fill_age_matches_htr_over_h", test_fill_age), &
                   new_unittest("fill_temperature_vanished_layer_is_nan", test_fill_vanished_nan), &
+                  new_unittest("fill_sst_sss_first_live_layer_nan_dry", test_fill_sst_sss), &
                   new_unittest("fill_ssh_matches_h_minus_b", test_fill_ssh), &
                   new_unittest("fill_ke_matches_half_u2_plus_v2", test_fill_ke), &
                   new_unittest("set_output_z_levels_stores_grid", test_set_z_levels), &
@@ -697,17 +698,17 @@ contains
    end subroutine test_typo_routes_to_derived
 
    subroutine test_gate_hint_coverage(error)
-      !! PR-64 §9 case 5 — the anti-drift lock. Each of the twenty
+      !! PR-64 §9 case 5 — the anti-drift lock. Each of the twenty-two
       !! conditionally-registered canonical names has a non-empty
       !! `canonical_diag_gate_hint`; each of the four unconditional names
       !! (SSH/u/v/KE) has an empty one. The count of non-empty hints across
-      !! this canonical subset must equal 20 — so a future PR that adds a
+      !! this canonical subset must equal 22 — so a future PR that adds a
       !! further gated canonical diagnostic to `register_default_diags`
       !! without adding its hint here fails THIS test (§13's lock-step
       !! contract). (OM3 C2c-2b added the ten `atm_*` names.)
       type(error_type), allocatable, intent(out) :: error
       character(len=16), parameter :: gated(*) = [character(len=16) :: &
-                                                  "temperature", "salinity", "age", &
+                                                  "temperature", "salinity", "SST", "SSS", "age", &
                                                   "MLD_EPBL", "Kd_EPBL", "Kd_KSHEAR", "Kd_TIDAL", "Kd_BBL", &
                                                   "ice_conc", "ice_thick", &
                                                   "atm_tas", "atm_huss", "atm_uas", &
@@ -716,7 +717,7 @@ contains
       character(len=16), parameter :: ungated(*) = [character(len=16) :: &
                                                     "SSH", "u", "v", "KE"]
       character(len=16), parameter :: all_canonical(*) = [character(len=16) :: &
-                                                          "SSH", "temperature", "salinity", &
+                                                          "SSH", "temperature", "salinity", "SST", "SSS", &
                                                           "age", "u", "v", "KE", &
                                                           "MLD_EPBL", "Kd_EPBL", "Kd_KSHEAR", "Kd_TIDAL", "Kd_BBL", &
                                                           "ice_conc", "ice_thick", &
@@ -743,8 +744,8 @@ contains
                n_hinted = n_hinted + 1
             end if
          end do
-         call check(error, n_hinted == 20, &
-                    "exactly 20 of the 24 canonical names checked should carry a gate hint")
+         call check(error, n_hinted == 22, &
+                    "exactly 22 of the 26 canonical names checked should carry a gate hint")
       end block checks
    end subroutine test_gate_hint_coverage
 
@@ -877,6 +878,53 @@ contains
       end block checks
       call state%destroy()
    end subroutine test_fill_vanished_nan
+
+   subroutine test_fill_sst_sss(error)
+      !! SST / SSS (2-D, k=1 plane): the value of the first LIVE layer at or below the column top
+      !! (`k_top`, = NZ here).  Three columns: an ordinary one reads the top layer; one whose top
+      !! layer has vanished reads the layer below it (not the stale value the vanished layer
+      !! keeps); a fully dry column (land) reads the NaN missing-data sentinel, not a plausible
+      !! number.  SSS follows the same rule.
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp) :: buf(NX, NY, 1)
+      integer :: itt, its
+      real(wp), parameter :: H_COL = 10.0_wp, T_DEEP = 4.0_wp, T_TOP = 18.0_wp
+      real(wp), parameter :: S_DEEP = 34.9_wp, S_TOP = 34.1_wp
+      checks: block
+         call setup_state(grid, state)
+         itt = state%multilayer%idx_temperature
+         its = state%multilayer%idx_salinity
+         call check(error, itt > 0 .and. its > 0, "temperature and salinity must be registered")
+         if (allocated(error)) exit checks
+
+         state%multilayer%h_layer = H_COL
+         state%multilayer%tracers(itt)%c = T_DEEP
+         state%multilayer%tracers(itt)%c(:, :, NZ) = T_TOP
+         state%multilayer%tracers(its)%c = S_DEEP
+         state%multilayer%tracers(its)%c(:, :, NZ) = S_TOP
+         state%multilayer%h_layer(3, 2, NZ) = 0.0_wp      ! vanished top layer: stale c = T_TOP
+         state%multilayer%h_layer(4, 2, :) = 0.0_wp       ! fully dry column (land)
+
+         call fill_sst(state, buf)
+         call check(error, abs(buf(5, 2, 1) - T_TOP) < 1.0e-12_wp, &
+                    "SST of an ordinary column must be the top layer's temperature")
+         if (allocated(error)) exit checks
+         call check(error, abs(buf(3, 2, 1) - T_DEEP) < 1.0e-12_wp, &
+                    "SST under a vanished top layer must come from the first live layer below")
+         if (allocated(error)) exit checks
+         call check(error, ieee_is_nan(buf(4, 2, 1)), "SST of a fully dry column must be NaN")
+         if (allocated(error)) exit checks
+
+         call fill_sss(state, buf)
+         call check(error, abs(buf(5, 2, 1) - S_TOP) < 1.0e-12_wp .and. &
+                    abs(buf(3, 2, 1) - S_DEEP) < 1.0e-12_wp .and. ieee_is_nan(buf(4, 2, 1)), &
+                    "SSS must follow the same first-live-layer / NaN rule as SST")
+      end block checks
+      call state%destroy()
+   end subroutine test_fill_sst_sss
 
    subroutine test_fill_ssh(error)
       !! Stamp h_layer (column-sum equivalent to barotropic h) and b

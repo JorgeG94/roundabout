@@ -94,8 +94,9 @@ It also includes every canonical field whose feature is switched on:
      - ``[ocean.atm_forcing] enable`` (NetCDF build)
 
 Every other field in the catalogue is **opt-in**: it is written only if you
-name it in ``diags``. That covers the derived fields, the ``ice_conc`` and
-``ice_thick`` aliases, and the sea-ice drift fields.
+name it in ``diags``. That covers the derived fields, the 2-D ``SST`` and
+``SSS``, the ``ice_conc`` and ``ice_thick`` aliases, and the sea-ice drift
+fields.
 
 The ``diags`` selection list
 ----------------------------
@@ -304,6 +305,20 @@ Core ocean state (always registered)
      - layer
      - Practical salinity. Under ``ts_convention = "cons_abs"`` it is
        absolute salinity in ``g kg-1``.
+   * - ``SST``
+     - degC
+     - 2-D
+     - **Opt-in.** Sea-surface temperature: the temperature of the first live
+       layer at or below the column top (the layer surface fluxes land on),
+       NaN on land and in a fully dry column. Same convention as
+       ``temperature`` (conservative temperature under ``cons_abs``). A daily
+       ``SST`` costs ``1/nz`` of a daily 3-D ``temperature``, so long runs can
+       write daily surface maps with monthly 3-D means.
+   * - ``SSS``
+     - psu
+     - 2-D
+     - **Opt-in.** Sea-surface salinity, the same rule as ``SST``; absolute
+       salinity in ``g kg-1`` under ``cons_abs``.
    * - ``u``
      - m s-1
      - layer
