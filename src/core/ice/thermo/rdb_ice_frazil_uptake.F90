@@ -1,48 +1,24 @@
 !! Frazil-heat-bank spend: new-ice formation from the ocean-side supercooling bank (SIS2 port).
 module rdb_ice_frazil_uptake
-   !! Port of `add_frazil_SIS2` (SIS2_ice_thm.F90:1342-1444, Apache-2.0), bulk-salinity mode only.
-   !! Spends the WHOLE per-cell frazil bank (`ocean_sea_ice_t%frazil_heat`, banked by `rdb_ice_frazil`'s
-   !! surface-freezing clamp) once per thermo step by depositing new ice mass, evenly split across the
-   !! `nk_ice` layers of one category (`part_size` is untouched at `ncat == 1`).
+   !! Port of `add_frazil_SIS2` (SIS2_ice_thm.F90, Apache-2.0), bulk-salinity mode only. Spends the
+   !! WHOLE per-cell frazil bank (`ocean_sea_ice_t%frazil_heat`, banked by `rdb_ice_frazil`) once per
+   !! thermo step by depositing new ice mass, split evenly across the `nk_ice` layers of one category.
    !!
-   !! **TRAP #1** (see `rdb_ice_column`, `rdb_ice_mass%ice_bottom_freeze`): the ocean-water specific
-   !! enthalpy consumed by the freeze is the LIQUID form `enth_ocean = ice_enthalpy_liquid(sst,
-   !! s_surf)`, never the frozen/mushy `ice_enth_from_ts`; see `ice_frazil_uptake_column`.
+   !! **TRAP #1.** The ocean-water enthalpy consumed by the freeze is the LIQUID form
+   !! `ice_enthalpy_liquid(sst, s_surf)`, never the frozen `ice_enth_from_ts` (see `rdb_ice_column`).
+   !! **TRAP #2.** `enth_ice`/`sal_ice` are BOTTOM-UP but the bank is spent TOP-DOWN; the flip happens
+   !! only inside `ice_frazil_uptake_column`.
+   !! **Two modes.** `ncat == 1` (`ice_frazil_uptake_impl`): all frazil ice goes to category 1, per unit
+   !! CELL area. `ncat > 1` (`ice_frazil_uptake_multicat_impl`): the bank annexes open water into the
+   !! thinnest occupied-or-empty category at constant mass, then spends per unit ICE area. SIS2's
+   !! default thin-category filling mode is NOT ported.
+   !! **Salt.** Virtual-flux convention: `salt_flux_diag = (m_frozen*s_surf - salt_to_ice)/dt_therm`.
+   !! The ocean's water mass is not reduced. It goes negative when `s_surf < ICE_BULK_SALINITY`
+   !! (freezing freshens locally), as in SIS2; it is not clamped.
+   !! **Energy.** `Q_heat` is NOT written here: the surface clamp already credited the frazil latent
+   !! heat, and spending it as ice latent heat closes that exchange. A second write would double-count.
    !!
-   !! **Index-flip discipline** (TRAP #2): the state arrays `enth_ice`/`sal_ice` are BOTTOM-UP (`k=1` =
-   !! ice bottom); the SIS2 algorithm spends the bank TOP-DOWN.  The flip happens ONLY at the
-   !! gather/scatter boundary inside `ice_frazil_uptake_column`.
-   !!
-   !! **Two-mode convention (`rdb_ice_state` module docstring)**: `ncat == 1` is the lumped mode,
-   !! dispatched to `ice_frazil_uptake_impl`: ALL frazil ice deposits into category 1, per unit CELL
-   !! area (kg per m² of cell), consistent with the frazil bank (J per m² of cell) and the
-   !! brine-rejection flux.  `ncat > 1` is the SIS2 ITD mode, dispatched to
-   !! `ice_frazil_uptake_multicat_impl`: the bank ANNEXES open water into the thinnest
-   !! occupied-or-empty category (`k_merge`, SIS2 `SIS_slow_thermo.F90:1121-1146`) via an area-weighted
-   !! dilution at constant mass (`part(k_merge) += part(0)`, thickness drops, mass doesn't), then
-   !! spends the bank on that category's column PER UNIT ICE AREA (`frazil_col =
-   !! frazil_heat/part(k_merge)`, SIS_slow_thermo.F90:1181-1186) via the same
-   !! `ice_frazil_uptake_column`.  Documented divergence: SIS2's default
-   !! `SIS2_FILLING_FRAZIL=.true.` thin-category-fill mode (new ice spread across several thin
-   !! categories) is NOT ported; this always merges into a single category.
-   !!
-   !! **Salt bookkeeping** (Boussinesq virtual-flux convention): freezing `m_frozen` kg/m² of seawater
-   !! at salinity `s_surf` into ice that keeps `salt_to_ice = m_frozen * ICE_BULK_SALINITY` yields a
-   !! diag rate `salt_flux_diag = (m_frozen*s_surf - salt_to_ice)/dt_therm` [PSU·kg/m²/s].  The ocean's
-   !! water MASS is not reduced (volume-conserving virtual-salt-flux ocean, the MOM6/SIS2 default); the
-   !! closed-budget identity is exact by construction: `rho0*Delta(sum_k h·c_S) + salt_into_ice ==
-   !! m_frozen*s_surf` per cell (`rho0 = sf%rho0`; the surface-flux apply gives `Delta(hS) =
-   !! Q_salt*dt_therm/rho0`).  When `s_surf < ICE_BULK_SALINITY` the brine flux goes NEGATIVE (freezing
-   !! freshens the ocean locally); this is SIS2-faithful and not clamped.
-   !!
-   !! **Energy accounting**: Q_heat is NOT written by this module.  The frazil latent heat was already
-   !! credited to the ocean by the surface clamp (`rdb_ice_frazil`, which warmed the surface to T_f when
-   !! it banked the deficit); spending the bank here as ice latent heat is the closing half of that
-   !! exchange, and writing a Q_heat here would double-count.
-   !!
-   !! Mirrors the outer-shim + flat-impl + `!$acc routine seq`
-   !! column-worker structure of `rdb_ice_frazil` /
-   !! `rdb_ice_column%ice_thermo_columns`.
+   !! Outer shim, flat impl and `!$acc routine seq` column worker, as in `rdb_ice_frazil`.
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -114,25 +90,11 @@ contains
                                           frazil_heat, m_ice, m_snow, enth_ice, sal_ice, &
                                           m_frozen_diag, salt_flux_diag, &
                                           dt_therm, nghost, ncat, nk, nz, nx, ny)
-      !! Device kernel over PHYSICAL cells (ghosts excluded — same
-      !! physical-cells-only contract as `ice_frazil_accumulate_impl` and
-      !! `ice_thermo_columns`). Per wet, non-vanished, banked cell:
-      !! sample SST/SSS at `k = nz`, compute the seawater freezing point,
-      !! spend the WHOLE bank on category-1's column via
-      !! `ice_frazil_uptake_column`, and reset `frazil_heat` to 0 (fully
-      !! spent). The per-cell diags (`m_frozen_diag`, `salt_flux_diag`)
-      !! are zeroed UNCONDITIONALLY first, then overwritten under the
-      !! gate — an unbanked/dry/land/vanished cell reports zero, not a
-      !! stale value from a prior window.
-      !!
-      !! Decl-order: all integer dims declared before the explicit-shape
-      !! arrays that use them. Inner `if` gate only (never a masked
-      !! `do concurrent` header, per the dc-to-omp constraint).
-      !!
-      !! Bank on dry/vanished columns is NOT zeroed here — it stays
-      !! banked (conserved) until the column is wet+intact enough to
-      !! spend it, matching the "never discard a bank" contract of
-      !! `rdb_ice_frazil`.
+      !! Device kernel over PHYSICAL cells (same contract as `ice_frazil_accumulate_impl`). Per wet,
+      !! non-vanished, banked cell: sample SST/SSS at `k = nz`, spend the WHOLE bank on category 1's
+      !! column via `ice_frazil_uptake_column`, and reset `frazil_heat` to 0. The per-cell diags
+      !! (`m_frozen_diag`, `salt_flux_diag`) are zeroed unconditionally first, then set under the gate.
+      !! A bank on dry or vanished columns is kept, never discarded. Decl-order; inner `if` gate only.
       integer, intent(in) :: nghost, ncat, nk, nz, nx, ny
       real(wp), intent(in) :: c_T(nx, ny, nz)
       real(wp), intent(in) :: c_S(nx, ny, nz)
@@ -207,35 +169,13 @@ contains
                                                    enth_ice, sal_ice, &
                                                    m_frozen_diag, salt_flux_diag, &
                                                    dt_therm, nghost, ncat, nk, nz, nx, ny)
-      !! ncat>1 SIS2 ITD-mode frazil spend.  Port of SIS2 `SIS_slow_thermo.F90:1121-1146 + 1181-1186`
-      !! (non-filling mode; SIS2's default `SIS2_FILLING_FRAZIL=.true.` thin-category fill is not ported,
-      !! see module docstring).  Per banked cell (same wet/non-vanished/bank>0 gate as
-      !! `ice_frazil_uptake_impl`):
-      !!   2. Open-water annexation (SIS2:1131-1145): if `part(0) > 0`,
-      !!      dilute category `k_merge`'s thickness at CONSTANT MASS —
-      !!      `m_ice(k_merge)`/`m_snow(k_merge)` scale by
-      !!      `part(k_merge)/(part(k_merge)+part(0))`, `part(k_merge)`
-      !!      absorbs all of `part(0)`, `part(0)` -> 0. `enth`/`sal` are
-      !!      per-MASS intensive — untouched by an area-only dilution.
-      !!   3. Per-ice-area spend (SIS2:1181-1186):
-      !!      `frazil_col = frazil_heat/part(k_merge)` (J per m² of
-      !!      category area; the denominator is > 0 by construction —
-      !!      either an occupied category was found, or step 2 just grew
-      !!      `part(k_merge)` from the Σpart=1 invariant), then the SAME
-      !!      UNCHANGED `ice_frazil_uptake_column` spends it on category
-      !!      `k_merge`'s column.
-      !!   4. Diags (per cell, part-weighted back to CELL-area units to
-      !!      match the ncat==1 diag convention that the couplers and
-      !!      `rdb_ice_thermo_driver` consume): `m_frozen_diag =
-      !!      part(k_merge)*m_frozen_pt`; `salt_flux_diag =
-      !!      part(k_merge)*(m_frozen_pt*s_surf - salt_to_ice_pt)/dt_therm`;
-      !!      `frazil_heat` reset to 0 (fully spent). Both diags are
-      !!      zeroed UNCONDITIONALLY at loop top, same contract as
-      !!      `ice_frazil_uptake_impl`.
-      !!
-      !! Decl-order: all integer dims declared before the explicit-shape
-      !! arrays that use them. Inner `if` gate only, serial `do cat` scan
-      !! for k_merge — never a masked `do concurrent` header.
+      !! `ncat>1` SIS2 ITD-mode spend (port of SIS2 `SIS_slow_thermo.F90`, non-filling mode). Per banked
+      !! cell, with the same gate as `ice_frazil_uptake_impl`:
+      !!   1. Annex open water: if `part(0) > 0`, dilute `k_merge` at constant mass (`m_ice`, `m_snow`
+      !!      scale by `part(k_merge)/(part(k_merge)+part(0))`; `part(k_merge)` absorbs `part(0)`).
+      !!   2. Spend per unit ice area: `frazil_col = frazil_heat/part(k_merge)` on `k_merge`'s column.
+      !!   3. Diags are part-weighted back to CELL-area units; `frazil_heat` reset to 0.
+      !! Diags are zeroed unconditionally at loop top; inner `if` gate only.
       integer, intent(in) :: nghost, ncat, nk, nz, nx, ny
       real(wp), intent(in) :: c_T(nx, ny, nz)
       real(wp), intent(in) :: c_S(nx, ny, nz)
@@ -336,27 +276,12 @@ contains
    pure subroutine ice_frazil_uptake_column(nk, frazil, tfw, sst, s_surf, m_snow, &
                                             m_ice_tot, enth_ice_bu, sal_ice_bu, &
                                             m_frozen, salt_to_ice)
-      !! Per-(cell,category-1) column worker: gather + flip
-      !! (bottom-up -> top-down, TRAP #2 discipline), spend the whole
-      !! `frazil` bank evenly over the `nk` layers (SIS2:1402), rebalance,
-      !! scatter + flip back. Port of `add_frazil_SIS2`
-      !! (SIS2_ice_thm.F90:1342-1444), bulk-salinity mode
-      !! (`salin_freeze = ICE_BULK_SALINITY`, SIS_slow_thermo.F90:
-      !! 1207-1209) — the `ice_rel_salin` mode is NOT ported.
-      !!
-      !! Snow slot (`m_snow`, index 0 in the local top-down column) is
-      !! carried through untouched — the frazil spend loop only ever
-      !! touches `k = 1..nk` (ice layers); `enthalpy(0)`/`salin(0)` are
-      !! placeholder zeros that `ice_rebalance_layers` neither reads nor
-      !! writes.
-      !!
-      !! Empty-column degeneracy: `m_lay(k) = 0` on entry makes the
-      !! mass-weighted mix reduce exactly to
-      !! `enthalpy(k) = enth_frazil`, `salin(k) = ICE_BULK_SALINITY` —
-      !! SIS2's post-rebalance `mH_ice == 0 => enthalpy_liquid_freeze`
-      !! reset (SIS2_ice_thm.F90:1420-1424) is unreachable here (a spend
-      !! only runs when `frazil > 0`, which always deposits mass) and is
-      !! deliberately NOT ported.
+      !! Per-(cell, category-1) column worker: gather and flip (bottom-up to top-down), spend the whole
+      !! `frazil` bank evenly over the `nk` layers, rebalance, scatter and flip back. Port of
+      !! `add_frazil_SIS2`, bulk-salinity mode only (`ice_rel_salin` is NOT ported).
+      !! The snow slot (`m_snow`, local index 0) is untouched; the spend loop writes only `k = 1..nk`.
+      !! With `m_lay(k) = 0` on entry the mixture reduces to `enth_frazil` and `ICE_BULK_SALINITY`. The
+      !! SIS2 empty-column reset is not ported (unreachable: a spend always deposits mass).
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).

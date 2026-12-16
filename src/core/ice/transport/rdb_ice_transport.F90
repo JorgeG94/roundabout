@@ -1,50 +1,27 @@
 !! Category ice/snow transport + compress_ice (SIS2 port, PR 4b).
 module rdb_ice_transport
-   !! Port of SIS2's default velocity-driven, non-merged `ice_cat_transport`
-   !! (`SIS_transport.F90:127`), `finish_ice_transport` (`:255`) and
-   !! `compress_ice` (`:898`), per `SPEC_ice-pr4b-transport.md`. Source
-   !! references are `SIS_transport.F90`, `SIS_continuity.F90`,
-   !! `SIS_tracer_advect.F90` and `SIS_dyn_trans.F90`; the verified SIS2
-   !! source is authoritative if this port disagrees.
+   !! Port of SIS2's velocity-driven, non-merged `ice_cat_transport` (`SIS_transport.F90`),
+   !! `finish_ice_transport` and `compress_ice` (spec `SPEC_ice-pr4b-transport.md`). The verified
+   !! SIS2 source is authoritative if this port disagrees.
    !!
-   !! `ice_continuity` (`SIS_continuity.F90:69,1184-1215`) forms one PPM
-   !! transport from category-summed ice mass and splits it by category mass
-   !! share. Snow has an independent PPM transport on summed snow mass and is
-   !! zeroed wherever co-located ice transport is zero. Each substep is fixed
-   !! x then y (`FIRST_DIRECTION=0`; y reads post-x masses). Tracers use PCM
-   !! upwind riding before the mass update, with SIS2's `H_NEGLECT` guard.
+   !! `ice_continuity` makes one PPM transport from category-summed mass and splits it by category
+   !! mass share. Snow has its own PPM transport, zeroed wherever ice transport is zero. Each substep
+   !! is x then y. Tracers use PCM upwind riding before the mass update. `ice_transport_step` converts
+   !! to cell averages, runs `adv_substeps`, converts back, compresses thinnest-first with tracer
+   !! merges, then calls `ice_adjust_categories`. Compression drops ponds (Roundabout has none).
+   !! Zero velocity and `ncat==1` are exact no-ops.
    !!
-   !! `ice_transport_step` converts IST to cell-average state, performs
-   !! `adv_substeps`, converts back (including the pre-floor, optional
-   !! thin-ice rolling and general floor), compresses thinnest-first to restore
-   !! `part_size(0) >= 0` with tracer merges at each transfer, then calls
-   !! `ice_adjust_categories`. Compression drops ponds; Roundabout has none.
-   !! Zero velocity and `ncat==1` are exact no-ops. The shared PPM helpers
-   !! (`ppm_mirror_h`, `volcfl_face`, `ppm_limited_slope`,
-   !! `ppm_cell_limiter`, `ppm_limit_pos`) are reused from `rdb_continuity`.
+   !! Race-free riding: face gathers read donor values into face buffers, and cell updates use them,
+   !! so no iteration reads a neighbour's intensive value while another writes it.
    !!
-   !! For race-free tracer riding, face-indexed gather kernels read only each
-   !! face's donor value into separate face buffers; cell-indexed updates then
-   !! use those buffers and their own prior cell state. No concurrent iteration
-   !! reads a neighbour's intensive value while another may write it.
+   !! Divergences from SIS2: PPM (H3-style edges, CW84, `limit_pos`) replaces `UPWIND_2D`; no
+   !! massless-category `mH` fill; PCM riding, not PPM:H3; the split is always x-first; tracers merge
+   !! inside the compression cascade. Positivity and orphan-snow errors are reduced on device and
+   !! abort in the driver.
    !!
-   !! Divergences from SIS2: Roundabout's PPM (H3-style edges, CW84,
-   !! `limit_pos`) replaces the legacy `UPWIND_2D` default; massless-category
-   !! `mH` fill and melt ponds are absent; PCM riding is used rather than the
-   !! PPM:H3 tracer scheme; the split is always x-first. The exact no-op gates
-   !! are bit-identity additions. Positivity/orphan-snow errors are detected
-   !! by a device reduction and driver abort (kernels cannot abort); top-category
-   !! compaction also fails loudly when `part(ncat) <= excess`. Tracers are
-   !! merged inside the cascade rather than by SIS2's post-loop
-   !! `advect_tracers_thicker`; each boundary is visited once in fixed order.
-   !!
-   !! On decomposed runs, the ice uses the ocean decomposition and at least
-   !! three ghost cells. CAS masses and riding tracers are exchanged at each
-   !! substep; x-pass updates include ghost rows, making y-pass inputs valid.
-   !! Physical non-periodic wall faces are zeroed only where `bc%has_*`; MPI
-   !! and periodic seams remain ordinary faces. Early-exit and error/validity
-   !! decisions are rank-uniform before acting, preventing divergent exchanges
-   !! or rank-local aborts.
+   !! Decomposed runs need at least three ghost cells; CAS masses and riding tracers are exchanged each
+   !! substep. Physical non-periodic walls are zeroed only where `bc%has_*`. Early-exit and error
+   !! decisions are rank-uniform before acting.
    use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: real64
    use rdb_grid, only: hgrid_t
@@ -439,25 +416,12 @@ contains
    pure subroutine ice_cat_flux_x_impl(wet_T, dy_cu, idxT, u_ice, mca, htot_work, hl_x_work, &
                                        hr_x_work, uhtot_work, uh_out, dt_adv, nghost, nx_phys, &
                                        ncat, nx, ny, wall_w, wall_e)
-      !! SIS2 `zonal_mass_flux` (`SIS_continuity.F90:1064`): PPM
-      !! reconstruction of the category-SUMMED mass `htot`, ONE total
-      !! face transport `uhtot` from the swept-volume parabola integral
-      !! (`volcfl_face`, bit-for-bit the SIS2 face expression), then the
-      !! PROPORTIONATE split `uh(c) = uhtot*mca(donor,c)*I_htot(donor)`
-      !! (`SIS_continuity.F90:1199-1205`, Adcroft reciprocal — `I_htot=0`
-      !! when `htot(donor)<=0`).  Stencil + edge STORAGE CONVENTION +
-      !! swept-face orientation copied verbatim from `continuity_zonal_flux`
-      !! (`rdb_continuity.F90:871-948`): `hl_x_work(i)` == `h_face_left_x(i)`
-      !! is the value AT east face `i` from the LEFT cell `i-1` (that
-      !! cell's OWN downwind edge); `hr_x_work(i)` == `h_face_right_x(i)`
-      !! is from the RIGHT cell `i` (its OWN left edge).  H3-style limited
-      !! edges + CW84 + `ppm_limit_pos` (SIS2 runs `PPM_limit_pos`
-      !! UNCONDITIONALLY on the PD scheme, so it is not optional here).
-      !! CFL metric: SIS2's shipped default `vol_CFL=.false.` uses
-      !! `CFL = |u|*dt*IdxT(donor)` (`SIS_continuity.F90:1165`) — the
-      !! T-cell inverse spacing, NOT the `dy_cu*iareaT` swept-area ratio
-      !! (== SIS2's `vol_CFL=.true.` variant).  Identical on uniform
-      !! Cartesian; correct on spherical / anisotropic.
+      !! SIS2 `zonal_mass_flux` (`SIS_continuity.F90`): PPM reconstruction of the category-SUMMED `htot`,
+      !! ONE total face transport `uhtot` from the swept-volume parabola (`volcfl_face`), then the
+      !! proportionate split `uh(c) = uhtot*mca(donor,c)*I_htot(donor)` (`I_htot = 0` if `htot(donor) <= 0`).
+      !! Stencil and edge storage follow `continuity_zonal_flux` (`rdb_continuity.F90`): `hl_x_work(i)` is
+      !! the east-face value from cell `i-1`, `hr_x_work(i)` from cell `i`. H3-style limited edges, CW84 and
+      !! `ppm_limit_pos` (always on). CFL is `|u|*dt*IdxT(donor)`, as in SIS2's default `vol_CFL = .false.`.
       integer, intent(in) :: nghost, nx_phys, ncat, nx, ny
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: dy_cu(nx + 1, ny)
@@ -529,20 +493,12 @@ contains
       end do
 
       ! ---- Total-mass face transport (swept-volume PPM integral) ----
-      ! Donor-edge orientation copied verbatim from
-      ! `continuity_zonal_flux` (`rdb_continuity.F90:923-948`):
-      !   u>0 (donor i-1): edge = hl_x_work(i) [cell i-1's downwind
-      !     edge]; dh = hr_x_work(i-1) - hl_x_work(i); curv3 =
-      !     hr_x_work(i-1) + hl_x_work(i) - 2*htot(i-1).
-      !   u<0 (donor i):   edge = hr_x_work(i) [cell i's downwind edge];
-      !     dh = hl_x_work(i+1) - hr_x_work(i); curv3 = hr_x_work(i) +
-      !     hl_x_work(i+1) - 2*htot(i).
-      ! No `max(...,0)` clamp: a `ppm_limit_pos`'d parabola has a
-      ! non-negative swept mean for CFL <= 1, so `volcfl_face` stays >= 0
-      ! here — the earlier negative values were the SIGNATURE of the
-      ! wrong (now-fixed) donor-edge stencil feeding mixed-cell inputs,
-      ! not a property of the scheme (neither SIS2 nor
-      ! continuity_zonal_flux clamps).
+      ! Donor-edge orientation as in `continuity_zonal_flux` (`rdb_continuity.F90`):
+      !   u>0 (donor i-1): edge = hl_x_work(i), dh = hr_x_work(i-1) - hl_x_work(i),
+      !     curv3 = hr_x_work(i-1) + hl_x_work(i) - 2*htot(i-1).
+      !   u<0 (donor i):   edge = hr_x_work(i), dh = hl_x_work(i+1) - hr_x_work(i),
+      !     curv3 = hr_x_work(i) + hl_x_work(i+1) - 2*htot(i).
+      ! No `max(...,0)` clamp: a `ppm_limit_pos` parabola has a non-negative swept mean for CFL <= 1.
       do concurrent(j=1:ny, i=2:nx) local(u, cfl, dh_d, curv3_d, h_face)
          u = u_ice(i, j)
          if (u > 0.0_wp) then
@@ -758,17 +714,10 @@ contains
    ! ----------------------------------------------------------------------
 
    pure subroutine ice_gather_flux_x_impl(uh, val, tr_flux_x_work, ncat, nx, ny)
-      !! Gather pass (race-free): `tr_flux_x_work(I,c) = val(donor of
-      !! I,c)`, donor by the sign of the FLUX.  `uh` is exactly 0.0 at
-      !! the array-edge faces `I=1` and `I=nx+1` (the flux kernel zeros
-      !! them unconditionally), so the `I=1` donor-by-sign branch
-      !! (`uh>=0`) would read the out-of-bounds `val(0,j,c)` — guarded
-      !! explicitly below (`I==1`/`I==nx+1` fall back to the IN-BOUNDS
-      !! neighbour; the value is never actually consumed by the update
-      !! kernel there since `uh==0` at both those faces makes them
-      !! inert, but the gather must still avoid the invalid index).
-      !! Reads `val` ONLY at a donor cell — never writes `val` — so this
-      !! kernel has no race with any other iteration.
+      !! Gather pass (race-free): `tr_flux_x_work(I,c) = val(donor of I,c)`, donor by the sign of the flux.
+      !! `uh` is exactly 0 at the array-edge faces `I=1` and `I=nx+1`, so those faces fall back to the
+      !! in-bounds neighbour rather than reading `val(0,j,c)`; the value is inert there. Reads `val`
+      !! only, never writes it.
       integer, intent(in) :: ncat, nx, ny
       real(wp), intent(in) :: uh(nx + 1, ny, ncat)
       real(wp), intent(in) :: val(nx, ny, ncat)
@@ -812,32 +761,11 @@ contains
 
    pure subroutine ice_ride_update_x_impl(iareaT, uh, tr_flux_x_work, mca, val, dt_adv, &
                                           ncat, nx, ny)
-      !! Cell-update pass (race-free): reads `tr_flux_x_work` (the
-      !! GATHERED donor VALUE at each face, from `ice_gather_flux_x_impl`)
-      !! + its OWN cell's `mca`/`val` (never a neighbour's `val`), applies
-      !! SIS2's `advect_scalar_x` flux-form update + the `H_NEGLECT`
-      !! conditioning guard (`SIS_tracer_advect.F90:735-760`), writes
-      !! `val(i,j,c)`.  `hnew` is the SAME expression the mass-update
-      !! kernel (d) uses, so the implied masses agree bitwise.
-      !! Bitwise no-op when both faces carry zero flux (`F_W==F_E==0`).
-      !!
-      !! Per-area transcription of SIS2's cell-integrated algebra
-      !! (SIS2 works in `hprev = mca_old*areaT`, `uhh = flux*dt`; dividing
-      !! every SIS2 quantity by `areaT` gives the per-area form below —
-      !! `dtI = dt_adv*iareaT` plays the role of SIS2's `dt/areaT`):
-      !!   `hlst = max(mca_old, 0)`; `hnew = mca_old - dtI*(fe-fw)`.
-      !!   `hnew <= 0`            : hold (mass gone).
-      !!   `0 < hnew < H_NEGLECT`  : `h_add = H_NEGLECT - hnew`;
-      !!     `I_htot = 1/(hlst + dtI*(|fe|+|fw|))` (0 if the denominator
-      !!     is 0); `hlst_adj = hlst + h_add*hlst*I_htot`;
-      !!     `haddE = h_add*dtI*|fe|*I_htot`, `haddW = h_add*dtI*|fw|*I_htot`
-      !!     (SIS2's sign convention: `haddE` is SUBTRACTED from the east
-      !!     outflow term, `haddW` is ADDED to the west inflow term — both
-      !!     push the effective in/outflow toward "more mass stays");
-      !!     `val_new = (val*hlst_adj - ((fe*dtI-haddE)*val_e -
-      !!     (fw*dtI+haddW)*val_w)) / H_NEGLECT`.
-      !!   `hnew >= H_NEGLECT`     : plain flux form,
-      !!     `val_new = (val*mca_old - dtI*(fe*val_e-fw*val_w))/hnew`.
+      !! Cell-update pass (race-free): SIS2's `advect_scalar_x` flux-form update with the `H_NEGLECT`
+      !! guard (`SIS_tracer_advect.F90`), from the gathered donor values and the cell's own `mca`/`val`.
+      !! `hnew` matches the mass-update kernel, so implied masses agree bitwise. Zero flux on both faces is
+      !! a bitwise no-op. `hnew <= 0` holds; `0 < hnew < H_NEGLECT` adds `h_add = H_NEGLECT - hnew` with
+      !! SIS2's `haddE`/`haddW` terms; `hnew >= H_NEGLECT` is the plain flux form.
       integer, intent(in) :: ncat, nx, ny
       real(wp), intent(in) :: iareaT(nx, ny)
       real(wp), intent(in) :: uh(nx + 1, ny, ncat)
@@ -1169,33 +1097,12 @@ contains
 
    pure subroutine ice_cas_to_ist_impl(wet_mask, areaT, mca_ice, mca_snow, part_size, m_ice, &
                                        m_snow, mh_lim, roll_factor, nghost, ncat, nx, ny)
-      !! SIS2 `cell_ave_state_to_ice_state` (`:540`).  Per cell, per
-      !! category: pre-floor category 1, optional thin-ice rolling
-      !! (`roll_factor > 0`), general floor, then re-derive
-      !! `part_size(c) = mca_ice(c)/m_ice(c)` and
-      !! `m_snow(c) = m_ice(c)*(mca_snow(c)/mca_ice(c))` (per-ICE-area).
-      !! `part_size(0) = 1 - Sum_c part_size(c)` — MAY be negative here;
-      !! `ice_compress_impl` (Phase 4) is what restores >= 0.
-      !!
-      !! `roll_factor` rolling test — VERIFIED against the literal SIS2
-      !! source (`SIS_transport.F90:572-581`, `L_to_H = US%L_to_Z*Rho_ice`;
-      !! Roundabout carries no L_to_Z length rescaling, so `L_to_H =
-      !! ICE_RHO_ICE`): a VOLUME-vs-VOLUME comparison, NOT a per-area one
-      !! — `areaT` does NOT cancel (only the RHS carries it explicitly in
-      !! SIS2's actual, non-simplified code):
-      !!   `h_eff = m_ice(c)/ICE_RHO_ICE` (pre-roll per-ICE-area thickness,
-      !!   a length);
-      !!   `if (roll_factor*h_eff**3 > (mca_ice(c)/ICE_RHO_ICE)*areaT(i,j))`
-      !!   — LHS a volume (h_eff cubed), RHS `(mca_ice/ICE_RHO_ICE)` is a
-      !!   per-CELL-area ice-volume-per-area (a length) times `areaT` =
-      !!   the cell's total ice volume;
-      !!   then `m_ice(c) = max(mh_lim(1), ICE_RHO_ICE*sqrt((mca_ice(c)*
-      !!   areaT(i,j)/ICE_RHO_ICE) / (roll_factor*h_eff)))` — SIS2's sqrt
-      !!   argument is `(m_ice*areaT)/(roll_factor*mH_ice)` in ITS
-      !!   pre-division units; converting consistently (dividing the
-      !!   `mca_ice*areaT` term by `ICE_RHO_ICE` once, matching the
-      !!   `(mca_ice/ICE_RHO_ICE)*areaT` volume on the LHS test) gives the
-      !!   expression coded below.
+      !! SIS2 `cell_ave_state_to_ice_state`. Per cell and category: pre-floor, optional thin-ice rolling
+      !! (`roll_factor > 0`), general floor, then re-derive `part_size(c) = mca_ice(c)/m_ice(c)` and the
+      !! per-ice-area `m_snow`. `part_size(0) = 1 - sum_c part_size(c)` may be negative here;
+      !! `ice_compress_impl` restores `>= 0`. Rolling is a VOLUME-vs-VOLUME test (checked against
+      !! `SIS_transport.F90`), `roll_factor*h_eff**3 > (mca_ice/ICE_RHO_ICE)*areaT`, with `h_eff = m_ice/ICE_RHO_ICE`.
+      !! `areaT` does not cancel and is kept explicitly.
       integer, intent(in) :: nghost, ncat, nx, ny
       real(wp), intent(in) :: wet_mask(nx, ny)
       real(wp), intent(in) :: areaT(nx, ny)
@@ -1256,24 +1163,10 @@ contains
 
    pure subroutine ice_compress_impl(wet_mask, part_size, m_ice, m_snow, enth_ice, enth_snow, &
                                      sal_ice, mh_lim, nghost, ncat, nk, nx, ny, ok)
-      !! Outer per-cell dispatch: ONE `do concurrent(j,i)` over physical
-      !! cells (ghosts excluded), `wet_mask > 0.5` inner gate, serial in
-      !! category within the cell (same shape as
-      !! `ice_adjust_categories_impl`).  The per-cell algebra is the SAME
-      !! algorithm `ice_transport_compress_cell` implements (public,
-      !! directly unit-testable on small standalone arrays — SPEC §7 test
-      !! 3's single-cell hand-check) — but this production kernel does
-      !! NOT call it with a derived slice: `part_size(i,j,:)` etc. are
-      !! NON-CONTIGUOUS sections (the category axis is not the fastest
-      !! dimension), which a device `!$acc routine seq` call cannot take
-      !! safely (would force a compiler temporary — the array-of-
-      !! derived-type/strided-slice indirection trap, CLAUDE.md memory).
-      !! Instead the algorithm is INLINED here operating on `(i,j,c)`
-      !! triples directly, mirroring `ice_adjust_categories_impl`'s
-      !! established pattern.  `ok` is a per-cell-then-reduced flag
-      !! (D7: SIS2 FATALs on the top-category overflow inconsistency;
-      !! ported as a `do concurrent reduce(min:ok_acc)` — F2023's `reduce`
-      !! clause carries the min-reduction directly, no ACC fallback needed).
+      !! Outer per-cell dispatch: one `do concurrent(j,i)` over physical cells with a `wet_mask` inner gate,
+      !! serial in category. The per-cell algorithm is INLINED (`ice_compress_cell_inline`) rather than
+      !! called with a slice, since `part_size(i,j,:)` is non-contiguous and a device routine cannot take it
+      !! safely. `ok` is a `reduce(min:)`: a top-category overflow that SIS2 treats as FATAL clears it here.
       integer, intent(in) :: nghost, ncat, nk, nx, ny
       real(wp), intent(in) :: wet_mask(nx, ny)
       real(wp), intent(inout) :: part_size(nx, ny, 0:ncat)
@@ -1308,33 +1201,11 @@ contains
    pure subroutine ice_compress_cell_inline(part_size, m_ice, m_snow, enth_ice, enth_snow, &
                                             sal_ice, mh_lim, i, j, ncat, nk, nx, ny, ok)
       !$acc routine seq
-      !! KEEP IN SYNC with `ice_transport_compress_cell` (the HOST tested
-      !! seam twin, directly below). Same excess/ratio/compaction algorithm;
-      !! this twin exists only for a different argument shape — full
-      !! device-present arrays + scalar `(i,j)` indices for the fused device
-      !! path (fixed-size device locals), vs the twin's small standalone
-      !! per-cell arrays for the unit test. Any change to the compaction
-      !! logic here MUST be mirrored there (the test only drives the twin).
-      !!
-      !! Device-safe per-cell compress body: takes the FULL state arrays
-      !! plus scalar `(i,j)` indices (no array-section slicing — every
-      !! access below is a direct `(i,j,c[,l])` element read/write, so
-      !! this is safe to call from `!$acc parallel loop`/`do concurrent`
-      !! with the full arrays already device-present).  Same algorithm as
-      !! `ice_transport_compress_cell` (see that routine's docstring for
-      !! the algorithm narrative); duplicated rather than shared because
-      !! the two need different argument shapes (device-safe
-      !! full-array-plus-index here; small standalone per-cell arrays
-      !! there for the unit test) — CLAUDE.md "duplicate explicitly" (no
-      !! include-style body sharing).  Conservation is exact and the two
-      !! are SIS2-roundoff-equivalent, but NOT bitwise identical across
-      !! CHAINED cascades: this device body recomputes `mca_this =
-      !! part_size(c)*m_ice(c)` fresh per iteration, so after a c-1 -> c
-      !! transfer (which just re-derived `m_ice(c)` by division) its
-      !! `mca_this` differs at round-off from the standalone's running
-      !! `mca_c(c)` array (and from SIS2's own running array) — the
-      !! transferred/removed masses still telescope to the same total, so
-      !! `Σ_c part*m` is conserved regardless.
+      !! Device twin of `ice_transport_compress_cell`: full device-present arrays plus scalar `(i,j)`,
+      !! with no array sections. KEEP IN SYNC: any change to the compaction logic must be mirrored in the
+      !! host twin, since the unit test drives only the host twin. It recomputes `mca_this = part*m_ice`
+      !! each iteration, so after a transfer it differs from the host twin at round-off; both conserve
+      !! `sum_c part*m`.
       integer, intent(in) :: i, j, ncat, nk, nx, ny
       real(wp), intent(inout) :: part_size(nx, ny, 0:ncat)
       real(wp), intent(inout) :: m_ice(nx, ny, ncat)
@@ -1451,70 +1322,13 @@ contains
 
    pure subroutine ice_transport_compress_cell(part_size, m_ice, m_snow, enth_ice, enth_snow, &
                                                sal_ice, mh_lim, ncat, nk, ok)
-      !! KEEP IN SYNC with `ice_compress_cell_inline` (the DEVICE production
-      !! twin, directly above). Same excess/ratio/compaction algorithm; this
-      !! HOST twin exists only as the directly unit-testable seam (small
-      !! standalone per-cell arrays, no `!$acc routine seq`), while the
-      !! device twin takes full device-present arrays + a scalar `(i,j)`
-      !! index. Any change to the compaction logic here MUST be mirrored
-      !! there (the fused device path is what production runs).
-      !!
-      !! SIS2 `compress_ice` (`SIS_transport.F90:898-1100`), no-ridge
-      !! default, ponds dropped — single-CELL kernel (public: directly
-      !! unit-testable, SPEC §7 test 3).  `part_size(0:ncat)`,
-      !! `m_ice`/`m_snow`/`enth_snow` `(ncat)`, `enth_ice`/`sal_ice`
-      !! `(ncat, nk)`.  `part_size(0)` may be negative on entry (the
-      !! open-water deficit from Phase 3); no-op (returns `ok=.true.`)
-      !! when it is already `>= 0`.
-      !!
-      !! HOST-ONLY test entry point (no `!$acc routine seq` — this is
-      !! deliberately NOT called from device kernels; a dummy-`ncat`-sized
-      !! automatic array (`mca_c`/`msnow_c` below) is fine on the host but
-      !! would violate the fixed-size-locals rule for a device routine).
-      !! The PRODUCTION per-cell body is `ice_compress_cell_inline`
-      !! (device-safe: full arrays + scalar `(i,j)` index, no per-category
-      !! `mca_c`/`msnow_c` snapshot).  The two are CONSERVING +
-      !! SIS2-roundoff-equivalent, but NOT bitwise identical across
-      !! CHAINED cascades: this host body carries a pre-materialized
-      !! `mca_c(ncat)` array (SIS2's own running array), whereas the
-      !! device body recomputes `mca_this = part*m_ice` fresh per
-      !! iteration — after a c-1 -> c transfer they differ at round-off,
-      !! though both conserve `Σ_c part*m` exactly.  On a SINGLE transfer
-      !! (the unit-test hand-check inputs) they ARE bit-identical and
-      !! reproduce the Python prototype exactly.  Duplicated rather than
-      !! shared, per CLAUDE.md "duplicate explicitly".
-      !!
-      !! Documented divergence (D8): the tracer merge is done INSIDE the
-      !! thinnest-first cascade at each transfer site, whereas SIS2 defers
-      !! it to `advect_tracers_thicker` AFTER the category k-loop
-      !! (`SIS_tracer_advect.F90`) — equivalent to round-off since each
-      !! boundary is visited once in a fixed order with running masses
-      !! (same argument as the PR-4a `ice_adjust_categories` merge).
-      !!
-      !! Algorithm (thinnest-first, `c = 1..ncat-1`):
-      !!   `excess = -part_size(0)`; `part_size(0) = 0`.
-      !!   `mca_c(c) = part_size(c)*m_ice(c)`, `msnow_c(c) =
-      !!   part_size(c)*m_snow(c)` (the CAS-absent branch, SIS2 `:986-992`
-      !!   — recomputed here, not reused from Phase 2's `mca_ice`; SIS2
-      !!   documents the same roundoff freedom, `:986`).
-      !!   Per category `c` (while `excess > 0 .and. mca_c(c) > 0`):
-      !!     `ratio = m_ice(c)/mh_lim(c+1)`.
-      !!     If `part_size(c)*(1-ratio) >= excess`: IN-PLACE compaction —
-      !!       `f = part_size(c)/(part_size(c)-excess)`;
-      !!       `m_ice(c) *= f`; `m_snow(c) *= f`; `part_size(c) -= excess`;
-      !!       `excess = 0`.
-      !!     Else: `excess -= part_size(c)*(1-ratio)`; if
-      !!       `mca_c(c) > MASS_NEGLECT_ICE_TRANSPORT`: transfer c -> c+1
-      !!       (`part_size(c+1) += part_size(c)*ratio`; mass-weighted
-      !!       merge of `mca_c`, `msnow_c`, mass-weighted tracer merge of
-      !!       `enth_ice`/`sal_ice`/`enth_snow`; three-branch thickness
-      !!       underflow guard on `m_ice(c+1)`/`part_size(c+1)`); zero
-      !!       category `c`.
-      !!   Top category (`c = ncat`): if `excess > 0`, consistency check
-      !!   (`part_size(ncat) <= 1 .and. excess > 2*ncat*epsilon` => FATAL
-      !!   in SIS2; here `ok = .false.`), else in-place compaction (same
-      !!   formula, no transfer branch).
-      !!   Cell epilogue: `part_size(0) = max(1 - Sum_c part_size(c), 0)`.
+      !! Host twin of `ice_compress_cell_inline` and the unit-testable seam (small standalone per-cell
+      !! arrays, no `!$acc routine seq`). KEEP IN SYNC with the device twin. SIS2 `compress_ice`, no-ridge
+      !! default, ponds dropped. Thinnest-first over `c = 1..ncat-1` with `excess = -part_size(0)`: a category
+      !! that can absorb the excess compacts in place; otherwise its mass moves to `c+1` with mass-weighted
+      !! tracer merges. The top category compacts in place; `ok = .false.` on inconsistency. Tracer merges run
+      !! inside the cascade (divergence D8 from SIS2's post-loop `advect_tracers_thicker`).
+      !! Cell epilogue: `part_size(0) = max(1 - sum_c part_size(c), 0)`.
       integer, intent(in) :: ncat, nk
       real(wp), intent(inout) :: part_size(0:ncat)
       real(wp), intent(inout) :: m_ice(ncat)

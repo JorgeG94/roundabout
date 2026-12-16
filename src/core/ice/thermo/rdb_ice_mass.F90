@@ -23,24 +23,11 @@ module rdb_ice_mass
 contains
 
    pure subroutine ice_snow_accumulate(nk, m_lay, snow)
-      !! Snow source-term branch of the resize step (Winton 2000 column order): `m_lay(0) = m_lay(0) +
-      !! snow`.  The snow layer's specific enthalpy `enthalpy(0)` is UNCHANGED by snowfall (the CICE
-      !! convention, CICE v5 user guide, snowfall energy, which books the implied energy `enth_snowfall =
-      !! snow*enthalpy(0)` against the atmosphere as `Enth_Mass_in_atm`).  The atmosphere here is a
-      !! prescribed slab with no energy budget to charge, so that bookkeeping is not ported (documented
-      !! divergence).
-      !!
-      !! The CICE-family guard `if (mtot_ice == 0.0) m_lay(0) = 0.0`
-      !! (needed because CICE gates its column on
-      !! `part_size > 0` and so can reach a category with zero ice mass)
-      !! is deliberately NOT ported: `ice_column_step`'s caller only
-      !! ever reaches this routine on a category that already passed
-      !! the column's own entry gate (`m_ice > ICE_RHO_ICE*H_VANISHED`,
-      !! `rdb_ice_column.F90`), so `mtot_ice > 0` always holds here. The
-      !! ice-free share of the snowfall is routed to the ocean by
-      !! `rdb_ice_snow%ice_snowfall_ocean_share` instead of being added
-      !! as orphan snow (which would trip `rdb_ice_transport`'s
-      !! fail-loud `mca_snow > 0` where `mca_ice <= 0` reduction).
+      !! Snow source term of the resize step (Winton 2000 column order): `m_lay(0) += snow`.
+      !! `enthalpy(0)` is UNCHANGED by snowfall (CICE convention). The implied snowfall energy is not
+      !! booked against the atmosphere, since a prescribed slab has no energy budget (documented
+      !! divergence). The CICE `mtot_ice == 0` guard is not ported: callers reach this only with
+      !! `m_ice > 0`. Ice-free snowfall goes to the ocean via `ice_snowfall_ocean_share`.
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first -- decl-order).
@@ -300,42 +287,15 @@ contains
    end subroutine ice_rebalance_layers
 
    pure subroutine ice_snow_ice_flood(nk, m_lay, enthalpy, salin, rho_ratio, snow_to_ice)
-      !! Archimedes freeboard snow-ice flooding, the last block of the resize step.
-      !! Standard closure: Leppäranta (1983), *A growth model for black
-      !! ice, snow ice and snow thickness in subarctic basins*, Nordic
-      !! Hydrology 14, 59-70; Fichefet & Morales Maqueda (1997), JGR 102,
-      !! 12609-12646 §2.3.
-      !!
-      !! The column floats, displacing its own mass of seawater. If the
-      !! ice alone cannot support the snow load (`m_submerged =
-      !! (m_i+m_s)*rho_ratio > m_i`, `rho_ratio = ICE_RHO_ICE/
-      !! ICE_RHO_OCEAN`), the snow-ice interface is below the waterline
-      !! ("flooded"): convert `snow_to_ice = min(m_submerged - m_i,
-      !! m_lay(0))` kg/m^2 of snow into the TOP ice layer (local index 1
-      !! — TOP-DOWN column, TRAP #2 in `rdb_ice_column`'s module
-      !! docstring; the caller flips this to the state's bottom-up
-      !! `enth_ice(...,nk)` at the scatter boundary). One non-iterative
-      !! step suffices: the conversion is 1:1 in mass, so `m_i+m_lay(0)`
-      !! is invariant and `m_submerged` does not move, so the interface
-      !! lands EXACTLY on the waterline.
-      !!
-      !! There are no ponds (`m_pond` is a hardwired dead local in `rdb_ice_column`), so the `min(...)`
-      !! clamp is dead code: it binds iff `m_lay(0) < -m_i`, impossible for non-negative masses.  Kept for
-      !! Winton-2000 / CICE parity.
-      !!
-      !! Mass-, enthalpy- and salt-conserving WITHIN THE COLUMN, exactly
-      !! (`(m_0-s)*E_0 + (m_1+s)*[(m_1*E_1+s*E_0)/(m_1+s)] = m_0*E_0 +
-      !! m_1*E_1`, identity; the salinity dilution `S_1*m_1/(m_1+s)` IS
-      !! the mass-weighted mix since `S_snow == 0`, `salin(0)`).
-      !! `enthalpy(1)` and `salin(1)` both DECREASE — snow's cold, fresh
-      !! mass lands in the ice.
-      !!
-      !! **Known physical incompleteness, inherited from the CICE family.**  Real flooding draws SEAWATER
-      !! into the pore space, which then refreezes, releasing latent heat and rejecting brine.  The CICE
-      !! convention instead moves snow mass with the SNOW's enthalpy and ZERO salinity: snow enthalpy
-      !! (<= -L_f ~ -3.34e5 J/kg) is far more negative than near-freezing seawater, so the new ice is too
-      !! COLD; `S_snow == 0` means it is too FRESH.  `snow_to_ice` is diagnostic-only: flooding exchanges
-      !! NOTHING with the ocean ("There are no further heat or mass losses or gains by the ice+snow").
+      !! Archimedes freeboard snow-ice flooding, the last block of the resize step (Leppäranta 1983;
+      !! Fichefet and Morales Maqueda 1997). If the ice cannot carry the snow
+      !! (`m_submerged = (m_i+m_s)*rho_ratio > m_i`, `rho_ratio = ICE_RHO_ICE/ICE_RHO_OCEAN`),
+      !! `snow_to_ice = min(m_submerged - m_i, m_lay(0))` moves into the TOP ice layer (local index 1,
+      !! TRAP #2 of `rdb_ice_column`). The move is 1:1 in mass, so one step lands the interface on the
+      !! waterline. Mass, enthalpy and salt are conserved in the column; `enthalpy(1)`, `salin(1)` drop.
+      !! Known incompleteness (inherited from CICE): snow carries its own enthalpy and zero salinity, so
+      !! the new ice is too cold and too fresh; real flooding draws in seawater. `snow_to_ice` is
+      !! diagnostic only: no heat or mass is exchanged with the ocean.
       !$acc routine seq
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).

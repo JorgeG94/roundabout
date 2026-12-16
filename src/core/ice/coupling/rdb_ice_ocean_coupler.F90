@@ -1,45 +1,25 @@
 !! Ice -> ocean brine-rejection coupling: refresh the surface salt-flux, heat-flux, shortwave and
 !! stress fields from the sea-ice slot (SIS2 port).
 module rdb_ice_ocean_coupler
-   !! Bridges `ocean_sea_ice_t%salt_flux_diag` (filled by `rdb_ice_frazil_uptake%ice_frazil_uptake`)
-   !! into `ocean_surface_flux_t%Q_salt`, the field `ocean_surface_flux_apply_tracers`
-   !! (`rdb_ocean_surface_flux.F90`) reads every thermo step.
+   !! Bridges `ocean_sea_ice_t%salt_flux_diag` (from `rdb_ice_frazil_uptake`) into
+   !! `ocean_surface_flux_t%Q_salt`, read every thermo step by `ocean_surface_flux_apply_tracers`.
    !!
-   !! **Sign convention.**  `apply_surface_src_2d_impl` does `c_S(i,j,nz) += (dt/rho0) * Q_salt(i,j)
-   !! * wet_mask(i,j) / h_top`, i.e. `dS/dt = +Q_salt/(rho0*h_top)`: Q_salt is POSITIVE-SALINIFIES.
-   !! Brine rejection must raise the surface salinity, so `salt_flux_diag` (computed with that sign in
-   !! `ice_frazil_uptake_impl`) is added directly, unnegated.
+   !! **Sign.** `apply_surface_src_2d_impl` gives `dS/dt = +Q_salt/(rho0*h_top)`, so a positive
+   !! `Q_salt` raises salinity. Brine rejection must raise surface salinity, so `salt_flux_diag`
+   !! is added unnegated.
    !!
-   !! **Ownership.**  With ice on and `[ocean.forcing] enable_components = .false.` (default) this
-   !! coupler OWNS the `Q_salt` field-fill; any other field-fill path composing with sea ice must add
-   !! into `salt_flux_diag` or fold in here, not bypass this call.  **With `enable_components =
-   !! true` the coupler instead OWNS the `salt_ice` / `heat_ice` / `sw_ice` COMPONENTS**: full
-   !! overwrites, never `salt_flux` / `heat_added` / `q_sw`, which belong to the data-forcing reader
-   !! and the bulk consumer.  `ocean_surface_flux_assemble` derives the net `Q_salt`/`Q_heat` from
-   !! `Q_salt_const + (salt_flux + salt_ice)` / `Q_heat_const + (heat_added + heat_ice) + (q_sw +
-   !! sw_ice)` at the same point in the step (coupler and assembler share the thermo-cadence gate, so
-   !! the slots are re-assigned before every read and nothing accumulates), so the two modes give
-   !! identical numbers (gate `tests/test_ocean_surface_forcing_type.F90:ice_components_bitident`).
+   !! **Ownership.** With ice on and `[ocean.forcing] enable_components = .false.` (default), this
+   !! coupler owns the `Q_salt` fill; any other fill composing with sea ice must add into
+   !! `salt_flux_diag` or fold in here. With `enable_components = .true.` it owns the `salt_ice`,
+   !! `heat_ice` and `sw_ice` COMPONENTS (full overwrites), never `salt_flux`, `heat_added` or
+   !! `q_sw`. The assembler derives `Q_salt`/`Q_heat` from these at the same step point.
    !!
-   !! **Heat.**  `ice_ocean_heat_flux` refreshes Q_heat from the melt-side `heat_flux_diag` (filled by
-   !! `rdb_ice_thermo_driver`: the column's grow/melt exchange, NOT the frazil bank).  The frazil
-   !! latent heat is already credited to the ocean by the surface clamp (see `rdb_ice_frazil_uptake`),
-   !! so the two are disjoint pathways and nothing is double-counted.  Under `enable_components`,
-   !! `heat_flux_diag` lands in `heat_ice`, a net already-summed term kept apart from `heat_added` so
-   !! the data-forcing reader's value is not clobbered.
+   !! **Heat.** `ice_ocean_heat_flux` sets `Q_heat` from `heat_flux_diag` (the grow/melt exchange of
+   !! `rdb_ice_thermo_driver`, NOT the frazil bank, which the surface clamp already credits).
    !!
-   !! **Shortwave.**  `ice_ocean_sw_flux` OWNS the shortwave the ice transmits to the ocean
-   !! (`ocean_sea_ice_t%sw_thru_diag`, W/m^2, +down).  Because `q_sw` is the shortwave SHARE OF the
-   !! net heat (Q_heat CONTAINS q_sw), the coupler owns exactly ONE path per mode so the energy
-   !! reaches `Q_heat` once:
-   !!   * components ON: writes the `sw_ice` COMPONENT; the assembler sums it with `q_sw` (the
-   !!     open-water share) into `Q_heat`.  `heat_flux_diag` (-> `heat_ice`) carries only the
-   !!     non-shortwave heat.
-   !!   * components OFF: `q_sw` is unallocated and there is no assembler, so the shortwave is ADDED
-   !!     into the components-off `Q_heat` (which `ice_ocean_heat_flux` full-overwrote to
-   !!     `Q_heat_const + heat_flux_diag` immediately before, per the driver's order), giving
-   !!     `Q_heat_const + heat_flux_diag + sw_thru_diag`.
-   !! The shortwave is NEVER folded into `heat_flux_diag`, which keeps it out of `heat_added`.
+   !! **Shortwave.** `ice_ocean_sw_flux` owns the transmitted shortwave (`sw_thru_diag`, W m-2,
+   !! + down) on one path per mode: the `sw_ice` COMPONENT with components on, else added to
+   !! `Q_heat`, since `q_sw` is part of `Q_heat`. It is never folded into `heat_flux_diag`.
    use rdb_constants, only: wp
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
@@ -181,26 +161,13 @@ contains
    end subroutine ice_ocean_heat_flux_impl
 
    pure subroutine ice_ocean_sw_flux(sf, ice)
-      !! Refresh the ocean-surface shortwave from the ice slot's `sw_thru_diag`: the shortwave that
-      !! penetrated the ice to the water below (W/m^2, >= 0, POSITIVE DOWN into the ocean).
-      !!
-      !! `q_sw` is the shortwave SHARE OF the net surface heat flux (`Q_heat` CONTAINS `q_sw`), so the
-      !! delivery is mode-dependent and this routine owns exactly ONE path in each mode, so the energy
-      !! reaches `Q_heat` once:
-      !!
-      !! **Components on** (`sf%use_components`): full-array overwrite of the `sw_ice` COMPONENT (no
-      !! `_const` term).  It is NOT `q_sw`: that slot holds the open-water shortwave the bulk consumer
-      !! rewrites every step (already weighted by the open fraction), and the ice's per-cell-area
-      !! transmitted shortwave adds to it in the assembler.  `heat_flux_diag` (routed to `heat_ice`)
-      !! carries only the non-SW heat.  Sets `has_q_sw`.
-      !!
-      !! **Components off** (default): `q_sw` is unallocated and no assembler runs, so the shortwave is
-      !! ADDED into `Q_heat` here.  MUST run AFTER `ice_ocean_heat_flux` (driver order), which
-      !! full-overwrote `Q_heat = Q_heat_const + heat_flux_diag`; the net is `Q_heat_const +
-      !! heat_flux_diag + sw_thru_diag`, recomputed fresh each thermo window.  `has_heat` is already
-      !! latched by the heat coupler; `has_q_sw` is left untouched (its array is unallocated here).
-      !! The `q_sw` write is reached ONLY under `use_components`, so no `validate_config` guard is
-      !! needed.
+      !! Refresh the ocean-surface shortwave from `sw_thru_diag` (W m-2, >= 0, POSITIVE DOWN).
+      !! `q_sw` is part of `Q_heat`, so each mode owns one path and the energy reaches `Q_heat` once.
+      !! **Components on**: full overwrite of the `sw_ice` COMPONENT, summed by the assembler with
+      !! `q_sw` (the open-water share). `heat_flux_diag` carries only the non-SW heat. Sets `has_q_sw`.
+      !! **Components off** (default): `q_sw` is unallocated and no assembler runs, so the shortwave
+      !! is ADDED to `Q_heat` here. MUST run AFTER `ice_ocean_heat_flux` (driver order), which
+      !! overwrites `Q_heat`. `has_q_sw` is left untouched.
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(ocean_sea_ice_t), intent(in) :: ice
 
@@ -270,36 +237,15 @@ contains
    end subroutine ice_ocean_stress_cleanup
 
    subroutine ice_ocean_stress_flux(metrics, stress, ice, grid, bc)
-      !! Ice->ocean momentum-mediation blend, the momentum mirror of `ice_ocean_brine_flux`: FULL
-      !! overwrite each outer step from the pristine wind snapshot + the lagged EVP drag, weighted by
-      !! ice concentration at each face.
-      !!   a_u(i,j) = 0.5*(ci(i-1,j) + ci(i,j))
-      !!   tau_x(i,j) = (1-a_u)*tau_a_x(i,j) + a_u*fxoc(i,j)
-      !! ditto y (`a_v(i,j) = 0.5*(ci(i,j-1)+ci(i,j))`).  `ci` is re-gathered via
-      !! `ice_cell_concentration_impl` (shared with `rdb_ice_evp`, so this module never depends on the
-      !! EVP kernel).
-      !!
-      !! Being a full overwrite of `tau_x`/`tau_y`, it also OWNS the derived `stress_mag` (cell-centred
-      !! `|tau|`) that KPP and EPBL take `u_*` from, refreshed on the device right after the blend.
-      !! Any writer of the `tau` pair inherits the same obligation.
-      !!
-      !! **Momentum-budget caveat (F5, D7).**  The ocean gets `(1-a)*tau_a + a*fxoc` per face.  With
-      !! `[ocean.ice] a_face_stress=.false.` (default) the ice absorbs the FULL wind stress `tau_a` and
-      !! sheds the FULL drag `fxoc`, so at fractional cover `a in (0,1)` the coupled system sees a
-      !! spurious net input `(1-a)*(tau_a - fxoc)` per face; exact only at `a in {0,1}` and at steady
-      !! free drift (`fxoc == tau_a`).  `a_face_stress=true` (`evp_u_momentum_impl`/
-      !! `evp_v_momentum_impl` in `rdb_ice_evp`) closes it for every `a` by weighting BOTH the wind AND
-      !! the ice-ocean drag by the same `a_u` inside the ice momentum balance (this blend already
-      !! matches SIS2 `set_ocean_top_stress_Cgrid`).  Weighting the wind alone is worse than nothing:
-      !! it turns the leak into a permanent one, `-(1-a)*a*tau_a`.
-      !!
-      !! **Seam ghosts (X5).**  With `grid` + `bc` present (the engine always passes them) the blended
-      !! pair goes through `ocean_seam_refresh_surface_stress` (halo exchange, local periodic wrap on
-      !! an axis the halo does not own, fold), which also re-derives `stress_mag`.  The blend is
-      !! correct only on faces this rank owns: a ghost face blends against `fxoc = 0`, yet KPP/EPBL/MLE
-      !! read `tau` one cell into the halo.  The mirror into `tau_ocn_x/y` is taken AFTER the refresh
-      !! so a restart resumes the exchanged ghosts.  Absent (single-tile unit-test seam): the
-      !! `stress_mag`-only refresh.
+      !! Ice->ocean momentum blend (mirror of `ice_ocean_brine_flux`): FULL overwrite each step,
+      !! `tau_x = (1-a_u)*tau_a_x + a_u*fxoc` with `a_u = 0.5*(ci(i-1,j)+ci(i,j))`, likewise in y.
+      !! The overwrite also owns `stress_mag` (`|tau|`), read by KPP and EPBL.
+      !! **Caveat.** With `[ocean.ice] a_face_stress = .false.` (default) the ice takes the full
+      !! `tau_a` and sheds the full `fxoc`, leaking `(1-a)*(tau_a - fxoc)` per face. `a_face_stress
+      !! = .true.` weights both terms by `a_u` in the EVP and closes it; wind-only weighting makes
+      !! the leak permanent, `-(1-a)*a*tau_a`.
+      !! Correct only on owned faces: `ocean_seam_refresh_surface_stress` exchanges halos and folds,
+      !! and the `tau_ocn_x/y` mirror is taken after it. Without `grid`/`bc` only `stress_mag` is refreshed.
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_surface_stress_t), intent(inout) :: stress
       type(ocean_sea_ice_t), intent(inout) :: ice
@@ -346,21 +292,12 @@ contains
    end subroutine ice_ocean_stress_publish
 
    subroutine ice_ocean_stress_flux_c(metrics, stress, ice, grid, bc)
-      !! Ice -> ocean momentum hand-off of the C-grid EVP dynamics (`dyn_scheme = "cice_c"`), the
-      !! counterpart of the blend of `ice_ocean_stress_flux`: at every face
-      !!   `tau = (1 - ai) tau_a - strocn`
-      !! with `ai` the face concentration of the solver (`aiE`, `aiN`) and `strocn` the force on the
-      !! ice per cell area (`strocnxE`, `strocnyN`), so the ocean receives the stress the ice gave up
-      !! plus the wind stress the ice did not intercept: `sum(area * tau_from_ice) = -sum(area *
-      !! strocn)`, and with the ice weighting its wind by the same `ai` the momentum of the pair is
-      !! conserved at every fractional cover AT THE HAND-OFF.  Under `[ocean.ice_dyn]
-      !! implicit_ocean_drag` (default) the ocean then adds `rho0 lam (u_ref - u_new)` implicitly to
-      !! this stress in its surface row (see `ice_dyn_c_step`), so the pair's momentum is conserved
-      !! only up to that term within a step.  Faces outside the owned range carry `ai = 0` and take
-      !! the pure wind; the blended stress is then multiplied by the face wet mask (`wet_u`, `wet_v`)
-      !! so a closed face (wall, land) carries none, else the ghost concentration 0 would hand a
-      !! wall-adjacent face the full wind and `stress_mag` would see it.  The seam refresh then wraps
-      !! the periodic seam face; refresh and restart mirror are those of the SIS2 blend.
+      !! Ice -> ocean momentum hand-off of the C-grid EVP (`dyn_scheme = "cice_c"`): at every face
+      !! `tau = (1 - ai)*tau_a - strocn`, with `ai` the solver's face concentration and `strocn` the
+      !! force on the ice per cell area. So `sum(area*tau_from_ice) = -sum(area*strocn)`, up to the
+      !! implicit ocean drag of `[ocean.ice_dyn] implicit_ocean_drag` (default), which the ocean
+      !! adds in its surface row. Faces outside the owned range take the pure wind; the result is
+      !! multiplied by `wet_u`/`wet_v` so closed faces carry no stress.
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_surface_stress_t), intent(inout) :: stress
       type(ocean_sea_ice_t), intent(inout) :: ice

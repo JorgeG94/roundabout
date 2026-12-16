@@ -1,53 +1,29 @@
 !! Single-column Winton NkIce-layer ice thermodynamics (SIS2 port).
 module rdb_ice_column
-   !! Port of `ice_temp_SIS2` + `laytemp_SIS2` + `update_lay_enth` (SIS2_ice_thm.F90:169-945,
-   !! Apache-2.0) under the `ICE_CP_BRINE == ICE_CP_ICE` simplification (`rdb_ice_enthalpy` module
-   !! docstring): every per-layer implicit solve and T<->E inversion is a closed-form quadratic, with
-   !! no Newton / false-position iteration anywhere.  `ICE_CP_BRINE == ICE_CP_ICE` is asserted at slot
-   !! init (`ocean_sea_ice_init`, `rdb_ice_state`), so the unported Newton/false-position branches
-   !! (SIS2_ice_thm.F90:625-692, 837-870, 1876-1933) are unreachable.
+   !! Port of `ice_temp_SIS2` + `laytemp_SIS2` + `update_lay_enth` (SIS2_ice_thm.F90, Apache-2.0)
+   !! under `ICE_CP_BRINE == ICE_CP_ICE` (asserted at slot init): every per-layer implicit solve and
+   !! T<->E inversion is a closed-form quadratic, with no iteration.
    !!
-   !! **Index convention -- TRAP #2.**  Internal columns are TOP-DOWN, as in SIS2: index `0` = snow,
-   !! `1..nk` = ice, top to bottom.  The state (`ocean_sea_ice_t`) is BOTTOM-UP: `enth_ice(..., 1)` =
-   !! ice bottom (ocean side), `enth_ice(..., nk_ice)` = ice top (atm/snow side).  The flip happens ONLY
-   !! at the gather/scatter boundary in `ice_column_step` (`local(k) = state(nk+1-k)`); nothing inside
-   !! `ice_temp_sis2` / `laytemp_sis2` / `update_lay_enth` sees the bottom-up convention.
+   !! **Index convention (TRAP #2).** Internal columns are TOP-DOWN as in SIS2: `0` = snow, `1..nk` =
+   !! ice. The state `ocean_sea_ice_t` is BOTTOM-UP; the flip happens only at the gather/scatter in
+   !! `ice_column_step`.
+   !! **Ocean-freeze enthalpy (TRAP #1).** Use the liquid `ice_enthalpy_liquid(sst, s_surf)`, never
+   !! `ice_enth_from_ts(tfw, sice)`: the frozen form inflates freeze mass per Joule and makes Stefan
+   !! growth too fast.
+   !! **`fb` is a residual (TRAP #3).** The bottom matrix row always couples to `tfw`; `fb` enters once,
+   !! after the conservative enthalpy update, as `bmelt = bmelt + (dtt*fb - tflux_bot)`.
+   !! **`bb(k)` (TRAP #4).** The `(Cp_brine - Cp_ice)` term is kept explicit though zero under the
+   !! simplification, not dead code.
+   !! **`nk_ice == 2` double pass (TRAP #5).** Each layer temperature is re-solved by `laytemp_sis2`
+   !! after the tridiagonal estimate, which keeps the Stefan error small.
+   !! **Snow after optics and conduction (TRAP #6).** The `snow` add in step 4 follows steps 2 and 3,
+   !! which use the PRE-snowfall `m_snow`. New snow is meltable this window, but its albedo and
+   !! conduction effect start next window. Do not move it earlier.
+   !! **Flood order (TRAP #7).** `ice_snow_ice_flood` runs after `ice_bottom_melt_peel` and before
+   !! `ice_rebalance_layers` (SIS2 order). It writes local index 1 (the TOP ice layer), not `nk`.
    !!
-   !! **Ocean-freeze enthalpy -- TRAP #1.**  The bottom-freeze ocean-side enthalpy is the LIQUID formula
-   !! `ice_enthalpy_liquid(sst, s_surf)` (SIS_slow_thermo.F90:981), never the frozen/mushy
-   !! `ice_enth_from_ts(tfw, sice)`: the latter is ~8-9x more negative at typical sea-ice salinities,
-   !! inflating freeze mass per Joule and making Stefan growth ~3x too fast.  Used in `ice_column_step`
-   !! step 4.
-   !!
-   !! **`fb` is a post-hoc residual, not a matrix BC -- TRAP #3.**  The conduction matrix's bottom row
-   !! always couples to the freezing temperature `tfw` (`cc(nk+1) = 2*kk*dtt`); `fb` (ocean->ice heat
-   !! flux) enters exactly once, AFTER the conservative enthalpy update, as `bmelt = bmelt + (dtt*fb -
-   !! tflux_bot)`.  See `ice_temp_sis2`.
-   !!
-   !! **`bb(k)` two-branch live formula -- TRAP #4.**  Not dead code: the `(Cp_brine - Cp_ice)` term in
-   !! `ice_temp_sis2`'s `bb` is kept explicit even though it is 0 under the simplification.
-   !!
-   !! **`nk_ice == 2` quasi-conservative double-pass -- TRAP #5.**  After the up/down tridiagonal
-   !! estimate, every layer temperature is re-solved via `laytemp_sis2` (SIS2_ice_thm.F90:372-388); this
-   !! pulls the Stefan-problem error under 1%.  See `ice_temp_sis2`.
-   !!
-   !! **Snow lands AFTER optics + conduction -- TRAP #6.**  `ice_column_step`'s `snow` argument is added
-   !! in step 4 (resize, via `ice_snow_accumulate`), strictly after step 2 (optics, `ice_optics_csim4`)
-   !! and step 3 (conduction, `ice_temp_sis2`), which use the PRE-snowfall `m_snow`.  This is SIS2's
-   !! fast/slow split (`ice_resize_SIS2` runs after the conduction solve, SIS2_ice_thm.F90:1122): new
-   !! snow IS meltable in the same window (`ice_top_melt_peel` starts at k=0), but its albedo and
-   !! conduction effect are felt only on the NEXT window.  Do not move the add earlier.
-   !!
-   !! **Flood after melt, before rebalance -- TRAP #7.**  The Archimedes freeboard snow-ice flood
-   !! (`ice_snow_ice_flood`) runs AFTER `ice_bottom_melt_peel` (freshly-converted mass is not re-melted
-   !! this step and `m_i` reflects the post-melt column) and BEFORE `ice_rebalance_layers` (else the new
-   !! mass in layer 1 is never redistributed across the `nk` layers), SIS2's order (`ice_resize_SIS2` ->
-   !! `rebalance_ice_layers`, `SIS_slow_thermo.F90:998,1008`).  It writes local index 1 (the TOP ice
-   !! layer, TRAP #2); do not index `nk`.
-   !!
-   !! Everything pure; every per-column routine `!$acc routine seq`; explicit-shape dummies with integer
-   !! dims declared before the arrays that use them (decl-order); fixed-size locals capped by
-   !! `ICE_NK_MAX` in the driver.
+   !! Everything is pure; per-column routines are `!$acc routine seq`; explicit-shape dummies with
+   !! integer dims are declared first. Fixed-size locals are capped by `ICE_NK_MAX` in the driver.
    use rdb_constants, only: wp, H_VANISHED
    use rdb_ice_enthalpy, only: ICE_LAT_FUS, ICE_CP_ICE, ICE_CP_WATER, ICE_CP_BRINE, &
                                ICE_DTF_DS, ICE_ENTH_LIQ_0, ICE_LIQ_LIM, ICE_NK_MAX, &

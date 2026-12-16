@@ -1,63 +1,28 @@
 !! Ocean-ice flux accumulators and start-of-step snapshots (roundabout-original).
 module rdb_ice_flux_state
-   !! `ice_flux_t` is the slot holding the ocean-ice flux contract: cell-level accumulators `(nx, ny)`
-   !! ZEROED once per ice step by `ice_flux_zero` and ADDED INTO by every producer (no producer ever
-   !! sets).  Every flux is per unit CELL area and per second; signs are ICEPACK's: positive into the
-   !! ocean for `fresh`, `fsalt` (salinifies) and `fhocn`; positive DOWN for `fswthru` and `fswabs`;
-   !! `fsens` and `flat` are positive DOWNWARD (into the surface), `flwout` is NEGATIVE (it is
-   !! `-emis*sigma*Tsfc^4`, net of the reflected incoming longwave once merged), and `evap > 0` is
-   !! CONDENSATION (mass gain; sublimation is `evap < 0`).  `fresh` already contains `evap`
-   !! (`freshn = evapn - (rhoi*dhi + rhos*dhs)/dt`).  Each component's docstring states its unit and
-   !! producers.  The merged fields are valid on the OWNED cells only (the merge never writes ghosts):
-   !! consumers loop owned cells or halo-refresh first.  `strocnT_x/y` (restart state, owned by the
-   !! dynamics) and `strair_x_T/y_T` (atmosphere) are separate rows, not accumulators here.
+   !! `ice_flux_t` is the ocean-ice flux contract: cell accumulators `(nx, ny)`, ZEROED once per ice step
+   !! by `ice_flux_zero` and ADDED INTO by every producer. Fluxes are per unit CELL area per second, with
+   !! ICEPACK signs: positive into the ocean for `fresh`, `fsalt`, `fhocn`; positive DOWN for `fswthru`,
+   !! `fswabs`, `fsens`, `flat`; `flwout` is NEGATIVE (`-emis*sigma*Tsfc^4`, net of reflected longwave once
+   !! merged); `evap > 0` is condensation. `fresh` already contains `evap`. Merged fields: OWNED cells only.
    !!
-   !! **Cell producers versus category producers.**  The vertical thermodynamics, shortwave and
-   !! atmosphere kernels run category-parallel (`do concurrent (n, j, i)`), and different `n` must not
-   !! add into one cell (a race; atomics make the sum order non-reproducible).  So the slot ALSO holds
-   !! the per-category outputs `(nx, ny, ncat)`: `freshn, fsaltn, fhocnn, evapn, fsensn, flatn,
-   !! flwoutn, fswabsn` and the thickness bookkeeping `melttn, meltbn, congeln, snoicen`.  The category
-   !! kernels WRITE them (set, per category, once per step); the one merge kernel
-   !! `ice_flux_merge_categories` then ADDS `sum_{n=1..ncat} aicen_init*xn` into the twelve matching
-   !! cell fields in the fixed order `n = 1..ncat` (reproducible).  Cell-coupled producers (lateral
-   !! melt, new ice, ridging, the cleanup zaps, the rain pass-through, and the shortwave aggregate for
-   !! `fswthru`/`fswthru_vis`) add directly into the cell fields.  Which producer writes which field:
+   !! Category kernels run `do concurrent (n, j, i)` and must not add into one cell, so they WRITE
+   !! per-category outputs `(nx, ny, ncat)` (`freshn`, `fsaltn`, `fhocnn`, `evapn`, `fsensn`, `flatn`,
+   !! `flwoutn`, `fswabsn`, `melttn`, `meltbn`, `congeln`, `snoicen`). `ice_flux_merge_categories` then ADDS
+   !! their `aicen_init`-weighted sums into the cell fields. Cell-coupled producers add directly.
    !!
-   !! | fields | written by |
-   !! |---|---|
-   !! | `freshn, fsaltn, fhocnn, melttn, meltbn, congeln, snoicen` | therm1 / thickness changes (D3.4) |
-   !! | `evapn, fsensn, flatn, flwoutn, fswabsn` | atmosphere boundary layer + BL99 (D8.1, D3.4) |
-   !! | `fresh, fsalt, fhocn` (cell adds) | new ice (D4.2), lateral melt (D4.1), zaps (D5.3), ridging (D6), rain pass-through (therm2) |
-   !! | `fswthru, fswthru_vis` | shortwave aggregate (D7) |
-   !! | `frazil_vol, meltl` | new ice, lateral melt |
-   !! | `dardg1dt, dardg2dt, dvirdgdt, opening` | ridging driver (D6.3) |
+   !! `init(ext, ncat)` allocates at the ghosted extent, zeroed. `enter_data` maps the COMPONENT arrays with
+   !! `copyin`; `exit_data` deletes them (per-step scratch, not restart state).
    !!
-   !! **Lifecycle.**  `init(ext, ncat)` (`ext`: an `ice_extents_t`) allocates every array at the ghosted extent, zeroed.
-   !! `enter_data` maps the COMPONENT arrays (never the aggregate type) with `copyin`, so the device
-   !! holds defined zeros from the start; `exit_data` deletes them (per-step scratch, not restart
-   !! state).  `bytes()` counts every array.
+   !! `ice_save_init` snapshots `aicen, vicen, vsnon, Tsfcn, aice` into their `*_init` twins. The ice step
+   !! calls `ice_flux_zero` then `ice_save_init` first; before that the `*_init` arrays read as zero.
    !!
-   !! **Shims.**  `ice_flux_zero(flux)` zeroes everything (cell fields, per-category outputs, ghosts
-   !! included) in ONE launch.  `ice_flux_merge_categories(flux, cice, flw, ierr)` merges over the owned
-   !! cells (`flw(nx,ny)`: incoming longwave, for the `flwout` merge); on a mismatch of `nx, ny, ncat,
-   !! nghost` it returns `ICE_FLUX_ERR_SHAPE` without running the kernel.  `ice_save_init(cice)`
-   !! snapshots `aicen, vicen, vsnon, Tsfcn, aice` into their `*_init` twins (ONE launch, ghosts
-   !! included); those are `copyin`-mapped by `ice_cice_state_t` (host zeros), so before the first
-   !! `ice_save_init` they read as ZERO (a merge then adds nothing).  The ice step calls `ice_flux_zero`
-   !! then `ice_save_init` as its first two actions, before any reader.  All three are flat
-   !! `do concurrent` bodies in the ice core (`rdb_ice_flux`); the shims here only unpack components.
+   !! `aice_th, vice_th` are the cell aggregates right after thermodynamics (`ice_snap_thermo`), giving
+   !! CICE's thermodynamic tendencies against `aice_init`/`vicen_init`. `dt_step` is the ice step of the
+   !! last snapshot [s]. Scratch, never restart state.
    !!
-   !! **Thermodynamic snapshot (history diagnostics).**  `aice_th, vice_th` hold the cell aggregates
-   !! `aice, vice` right AFTER the thermodynamics (`ice_snap_thermo`, once the post-thermodynamics
-   !! aggregate is built, before dynamics, transport and ridging); with the start-of-step `aice_init`
-   !! and `sum_n vicen_init` they give CICE's thermodynamic tendencies `dvidtt = (vice_th -
-   !! vice_init)/dt`, `daidtt = (aice_th - aice_init)/dt`, and the dynamic ones (`dvidtd`, `daidtd`)
-   !! against the end-of-step aggregate.  `dt_step` is the ice step of the last snapshot [s] (the
-   !! divisor that turns a `[m per step]` field into a rate).  Scratch: written every step, never
-   !! restart state, owned cells valid.
-   !!
-   !! **Coexistence.**  The CICE run slot (`ice_cice_run_t`) composes this slot; under
-   !! `scheme = "sis2"` nothing here is allocated, mapped or counted.
+   !! The CICE run slot (`ice_cice_run_t`) composes this slot; under `scheme = "sis2"` nothing here is
+   !! allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NTHX, ice_extents_t
@@ -435,19 +400,12 @@ contains
    end subroutine ice_flux_zero
 
    subroutine ice_flux_merge_categories(flux, cice, flw, ierr)
-      !! Fold the per-category outputs into the cell accumulators over the OWNED
-      !! cells: `x += sum_{n=1..ncat} cice%aicen_init(n) * xn(n)` for
-      !! `fresh, fsalt, fhocn, evap, fsens, flat, fswabs, meltt, meltb, congel,
-      !! snoice`, and `flwout += sum_n aicen_init*(flwoutn - (1 - emis)*flw)` with
-      !! `emis = cice%p%thermo%emissivity` and `flw(nx,ny)` the incoming longwave
-      !! [W m-2].  ADDITIVE (pre-existing cell values are kept), category order
-      !! fixed, ONE launch, weights are the START-OF-STEP areas (a prior
-      !! `ice_save_init`; before one they are the zeros of the host).  A non-finite
-      !! contribution propagates into the cell and sets `ICE_ERR_NONFINITE` in
-      !! `cice%ice_err`.  Both slots must be mapped on an offload build.
-      !! `ierr = ICE_FLUX_ERR_SHAPE` (and nothing is run) if the two slots disagree
-      !! on `nx, ny, ncat, nghost`, `flw` is not `(nx, ny)`, or either is not
-      !! initialised.  Valid on owned cells only.
+      !! Fold the per-category outputs into the cell accumulators over the OWNED cells:
+      !! `x += sum_n cice%aicen_init(n)*xn(n)` (fixed order `n = 1..ncat`, ONE launch, start-of-step
+      !! weights), with `flwout += sum_n aicen_init*(flwoutn - (1 - emis)*flw)`, `flw` the incoming
+      !! longwave [W m-2]. ADDITIVE. A non-finite contribution sets `ICE_ERR_NONFINITE` in `cice%ice_err`.
+      !! `ierr = ICE_FLUX_ERR_SHAPE` (nothing run) if the slots disagree on `nx, ny, ncat, nghost`, `flw`
+      !! is not `(nx, ny)`, or either slot is uninitialised.
       type(ice_flux_t), intent(inout) :: flux
       type(ice_cice_state_t), intent(inout) :: cice
       real(wp), intent(in) :: flw(:, :)

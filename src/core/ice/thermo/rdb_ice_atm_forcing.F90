@@ -1,39 +1,22 @@
 !! Slab-atmosphere restoring filler for the ice atmospheric-forcing seam, plus the
 !! JRA55-do-driven `ice_atm_forcing_from_atm` seam.
 module rdb_ice_atm_forcing
-   !! Fills `ocean_sea_ice_t`'s coupleable seam (atm_sf0/atm_dsfdt/atm_sw_dn/atm_fprec) either from the
-   !! `[ocean.ice]` scalar restoring knobs (`ice_atm_forcing_restoring`) or from the prescribed
-   !! atmospheric state (`ice_atm_forcing_from_atm`); the engine dispatches on `atm_state_t%enable`.
-   !! SF(T) is always upward-positive, linearised at a surface temperature `T`: SF(T) = sf_0 +
-   !! dsf_dt*T.  The seam is identical whether this filler, the atm-driven one, or a live coupler fills
-   !! it, which is what makes the model coupleable.
+   !! Fills `ocean_sea_ice_t`'s coupleable seam (`atm_sf0`, `atm_dsfdt`, `atm_sw_dn`, `atm_fprec`)
+   !! from the `[ocean.ice]` restoring knobs (`ice_atm_forcing_restoring`) or from the prescribed
+   !! atmosphere (`ice_atm_forcing_from_atm`); the engine dispatches on `atm_state_t%enable`. SF(T) is
+   !! upward-positive, linearised as `sf_0 + dsf_dt*T`.
    !!
-   !! **`ice_atm_forcing_restoring`.**  SCALAR/UNIFORM: `SF(T) = lambda*(T - T_air) => sf_0 =
-   !! -lambda*T_air`, `dsf_dt = lambda`, `sw_dn = sw_down` (uniform), `atm_fprec = snowfall` (uniform).
-   !! Ghost rows are filled too (harmless: ice_thermo_columns only steps physical cells).  Never called
-   !! unless ice%enable.
+   !! **`ice_atm_forcing_restoring`.** Uniform: `SF(T) = lambda*(T - T_air)`, so `sf_0 = -lambda*T_air`
+   !! and `dsf_dt = lambda`. Ghost rows are filled too (harmless: only physical cells are stepped).
    !!
-   !! **`ice_atm_forcing_from_atm`.**  A linearisation of the surface energy balance at `T_s = 0 degC`
-   !! (`BULK_T0_KELVIN`) using Large & Yeager's (2004, 2009) over-ice constant transfer coefficients
-   !! (`C_D = C_H = C_E = 1.63e-3`; no Monin-Obukhov stability iteration, unlike the ocean's
-   !! `bulk_flux_column`): with `rho` the ambient air density (ideal-gas law off `psl`/`tas`/`huss`,
-   !! the form `bulk_flux_column` uses) and `wv = max(|(uas,vas)|, BULK_WIND_MIN)` the atmospheric wind
-   !! speed (no ice velocity subtracted, as for `tau_a_x/y`, D7 in `rdb_ice_state`):
-   !!
-   !!   sf_0   = eps*sigma*T0^4 - rlds
-   !!            + rho*cp*C_H*wv*(T0 - tas)
-   !!            + rho*L_s*C_E*wv*(qsat_ice(T0) - huss)
-   !!   dsf_dt = 4*eps*sigma*T0^3
-   !!            + rho*cp*C_H*wv
-   !!            + rho*L_s*C_E*wv*dqsat_ice_dT(T0)
-   !!
-   !! (`eps` is the bulk-flux emissivity knob `[ocean.bulk_flux] emissivity`, reused because LY09's
-   !! over-ice formula has no separate ice emissivity; `qsat_ice` is `bulk_flux_qsat_ice`, `L_s` is
-   !! `BULK_LATENT_SUBLIMATION`.)  `atm_sw_dn = rsds`, `atm_fprec = prsn`.  Ghosts of `atm_state_t` are
-   !! untouched (a ghost `tas = 0` would divide `rho` by zero), so this kernel loops the PHYSICAL
-   !! interior only (the `atm%nghost` offset idiom); ghost cells of the four seam arrays keep whatever
-   !! the restoring filler or the `source=0.0_wp` allocation left there, harmless by the same "only
-   !! physical cells are stepped" contract.
+   !! **`ice_atm_forcing_from_atm`.** Linearises the surface energy balance at `T0 = 0 degC` with
+   !! Large and Yeager (2004, 2009) over-ice coefficients `C_D = C_H = C_E = 1.63e-3`, with no
+   !! Monin-Obukhov iteration. `rho` is the ideal-gas air density from `psl`, `tas`, `huss`, and
+   !! `wv = max(|(uas,vas)|, BULK_WIND_MIN)` (no ice velocity subtracted):
+   !!   `sf_0 = eps*sigma*T0^4 - rlds + rho*cp*C_H*wv*(T0 - tas) + rho*L_s*C_E*wv*(qsat_ice(T0) - huss)`,
+   !!   `dsf_dt = 4*eps*sigma*T0^3 + rho*cp*C_H*wv + rho*L_s*C_E*wv*dqsat_ice_dT(T0)`.
+   !! `eps` is `[ocean.bulk_flux] emissivity`. `atm_sw_dn = rsds`, `atm_fprec = prsn`. Only the physical
+   !! interior is looped: a ghost `tas = 0` would divide by zero.
    use rdb_constants, only: wp
    use rdb_ice_state, only: ocean_sea_ice_t
 #ifndef RDB_NO_NETCDF
