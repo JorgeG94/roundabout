@@ -665,20 +665,14 @@ contains
    end subroutine test_obc_open_via_driver
 
    subroutine test_obc_sponge_outer_face_is_wall(error)
-      !! `OBC_SPONGE` is a WALL at its outer face (the relaxation band is
-      !! interior), so with a zero-width band a sponge edge must be
-      !! BIT-IDENTICAL to a wall edge through the full split step, and the
-      !! physical-domain mass must be conserved to round-off.
+      !! `OBC_SPONGE` is a WALL at its outer face (the relaxation band is interior). With a
+      !! zero-width band a sponge edge must be BIT-IDENTICAL to a wall edge through the full split
+      !! step, and physical-domain mass must be conserved to round-off.
       !!
-      !! The regression: the barotropic substep closed the sponge face
-      !! (its `select case` default) but every slow-path closure compared
-      !! the raw tag with `OBC_WALL` — the continuity never zeroed the
-      !! layer flux through the face, and the ghost row beyond it acted as
-      !! an unbudgeted mass reservoir.  The Southern Ocean 1-degree cut
-      !! (north = "sponge") drew ~0.9 Sv through it until the ghost column
-      !! drained and the run blew up at day 573.  The IC here puts a
-      !! surface bump ACROSS the north face (ghost rows included) and a
-      !! sheared northward flow just inside it, so an open face moves mass
+      !! Regression: the barotropic substep closed the sponge face, but the slow-path closures
+      !! compared the raw tag with `OBC_WALL`, so the layer flux through the face was never zeroed
+      !! and the ghost row acted as an unbudgeted mass reservoir. The IC puts a surface bump across
+      !! the north face and a sheared northward flow just inside it, so an open face moves mass
       !! within a few steps.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid_w, grid_s
@@ -824,20 +818,12 @@ contains
    end subroutine test_obc_sponge_outer_face_is_wall
 
    subroutine test_obc_sponge_kernel(error)
-      !! Kernel-level sponge test.  Tests `ocean_sponge_apply` directly
-      !! without the dyn driver — the driver wiring is exercised by
-      !! the OBC_OPEN test already.  Drives the sponge over a stack
-      !! of substeps and asserts the EXACT analytical decay at the
-      !! outermost band face (d=0, alpha=1) and at the innermost band
-      !! face (d=band-1) — tightened from a `< 0.4·U0` smoke bound
-      !! (PLAN_PR23_real_sponge.md §2.5 / §9.10: the kernel's own comment
-      !! says `exp(-3) ~= 0.05`, but the old test asserted `< 0.4`, so a
-      !! sponge running at half — or double — the configured rate would
-      !! still pass).  Also confirms u outside the band stays untouched.
-      !! Maps `ms` to the device (`!$acc enter data` / `ms%enter_data()`,
-      !! `!$acc update self` before the host read) per CLAUDE.md's
-      !! `mem:separate` contract — the previous version of this test ran
-      !! host-only and proved nothing about the GPU build.
+      !! Kernel-level sponge test: `ocean_sponge_apply` directly, without the dyn driver. Drives
+      !! the sponge over a stack of substeps and asserts the EXACT analytical decay at the outermost
+      !! band face (d=0, alpha=1) and the innermost (d=band-1), so a sponge at half or double the
+      !! configured rate fails. Also checks that u outside the band is untouched.
+      !! `ms` is mapped to the device (`!$acc enter data`, `ms%enter_data()`, `!$acc update self`
+      !! before the host read) per the `mem:separate` contract; a host-only run proves nothing.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1566,22 +1552,15 @@ contains
    end subroutine test_mass_contributor_closed_basin
 
    subroutine test_ideal_age_via_driver(error)
-      !! End-to-end: enable ideal-age via `with_ideal_age=.true.` and
-      !! run several outer split steps on a closed quiescent basin.
-      !! After N steps the subsurface age concentration must equal
-      !! N*DT per outer step (each SSP-RK2 outer step adds dt*h to
-      !! both stage tracers, then `rk2_average` halves the cumulative
-      !! delta — net +dt*h per outer step).  This is the interior-
-      !! aging gate — a real assertion.
+      !! End-to-end: `with_ideal_age=.true.`, several outer split steps on a closed quiescent
+      !! basin. The subsurface age must equal N*DT per outer step (each SSP-RK2 step adds dt*h to
+      !! both stage tracers and `rk2_average` halves the cumulative delta: net +dt*h per outer
+      !! step). This is the interior-aging gate.
       !!
-      !! The surface check below is kept (it is free and guards
-      !! against a reset that overshoots) but is TRIVIALLY satisfied
-      !! here: the IC seeds `hTr(:,:,NZ) = 0`, so even the pre-PR-7
-      !! buggy reset (halved by rk2_average: `0.5*(0+0) = 0`) passes
-      !! it. `test_ideal_age_surface_reset_nonzero_ic` below — which
-      !! seeds a NONZERO surface age — is the real regression gate
-      !! for the surface Dirichlet BC; do not read a green surface
-      !! check here as evidence the reset is correct.
+      !! The surface check below is kept but is trivially satisfied here (the IC seeds
+      !! `hTr(:,:,NZ) = 0`, so a reset that is halved by `rk2_average` also gives 0). Do not read
+      !! a green surface check here as evidence the reset is correct:
+      !! `test_ideal_age_surface_reset_nonzero_ic` seeds a NONZERO surface age and is the real gate.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1665,17 +1644,10 @@ contains
    end subroutine test_ideal_age_via_driver
 
    subroutine test_ideal_age_surface_reset_nonzero_ic(error)
-      !! PR-7 regression gate — the only test in the suite that
-      !! distinguishes a Dirichlet surface BC from a geometric decay.
-      !! Seed the surface layer with a LARGE nonzero age
-      !! (`A0 = 1000`), run one outer split step, and assert
-      !! it lands at EXACTLY 0 — not `0.5*A0`.  On pre-PR-7 code
-      !! (surface reset applied inside each RK2 stage, then halved by
-      !! `rk2_average_field_3d` at the outer-step boundary) this
-      !! returns `0.5*1000*10 = 5000.0`, failing by 15 orders of
-      !! magnitude.  A second outer step from the already-reset state
-      !! must ALSO land at exactly 0 — idempotence, which distinguishes
-      !! "reset once, hard" from "decay slowly toward zero".
+      !! Regression gate: the only test that distinguishes a Dirichlet surface BC from geometric
+      !! decay. Seed the surface layer with a LARGE nonzero age (`A0 = 1000`), run one outer split
+      !! step, and assert it lands at EXACTLY 0, not `0.5*A0`. A second step from the reset state
+      !! must also land at 0 (idempotence: "reset once, hard", not "decay slowly toward zero").
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1756,20 +1728,12 @@ contains
    end subroutine test_ideal_age_surface_reset_nonzero_ic
 
    subroutine test_ideal_age_thermo_cadence(error)
-      !! Analytical: `dyn%dt_therm_ratio = 2`, quiescent basin, `hTr = 0`,
-      !! N_STEPS = 4.  `is_thermo_step()` is
-      !! `mod(outer_step_count, 2) == 0` with `outer_step_count`
-      !! incremented at step end, so it fires on outer steps 1 and 3
-      !! (0-indexed count 0 and 2), each contributing `therm_dt = 2*DT`
-      !! — subsurface age must land at exactly `4*DT`, not `2*DT`
-      !! (which is what a cadence gate with the `therm_dt` scaling
-      !! forgotten would give).  This is the test that distinguishes
-      !! "gated on the cadence" from "gated and the dt-scaling
-      !! forgotten" — elapsed age must track model WALL-CLOCK TIME
-      !! independent of `dt_therm_ratio`, which is the whole point of
-      !! the tracer.  Surface stays at 0 throughout (the reset is
-      !! gated identically, and nothing writes the surface in a
-      !! quiescent basin on a non-thermo step either).
+      !! Analytical: `dyn%dt_therm_ratio = 2`, quiescent basin, `hTr = 0`, N_STEPS = 4. The
+      !! thermo gate `is_thermo_step()` fires on outer steps 1 and 3, each contributing
+      !! `therm_dt = 2*DT`, so subsurface age must land at exactly `4*DT`, not `2*DT` (what a
+      !! cadence gate with the `therm_dt` scaling forgotten would give). Age must track model time
+      !! independent of `dt_therm_ratio`. The surface stays at 0 throughout (the reset is gated the
+      !! same way).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics

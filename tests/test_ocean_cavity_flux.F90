@@ -3,39 +3,28 @@
 !! driver, the two owned surface-flux components, the budget, the status
 !! accounting and the refusal matrix.
 module test_ocean_cavity_flux
-   !! The kernel itself is tested to a 17-digit oracle in
-   !! `test_ocean_cavity_melt`; NOTHING here re-derives three-equation
-   !! physics.  What this suite pins is everything BETWEEN the ocean
-   !! state and that kernel, which is where a coupling PR goes wrong:
+   !! The kernel itself is tested to a 17-digit oracle in `test_ocean_cavity_melt`; nothing
+   !! here re-derives three-equation physics. This suite pins what lies between the ocean
+   !! state and that kernel:
    !!
-   !!   * the far field is sampled over METRES, thickness-weighted, with
-   !!     a partial last layer and vanished layers skipped;
-   !!   * the 2-D driver reproduces scalar `cavity_melt_point` calls on
-   !!     the sampled state, and leaves uncovered columns EXACTLY zero;
-   !!   * the delivered signs COOL and FRESHEN (a sign error here is a
-   !!     plausible, wrong, publishable answer);
-   !!   * the virtual salt flux is the dilution identity, so the heat and
-   !!     salt budgets close to round-off through the PRODUCTION
-   !!     assembler + apply path;
-   !!   * deeper ice ⇒ more melt, through `ms%p_top` (the ice pump);
-   !!   * a non-finite covered column is FATAL and a refused one is
-   !!     counted with zero melt;
-   !!   * every v1 gap is a configure REFUSAL, not silence.
+   !!   * the far field is sampled over metres, thickness-weighted, with a partial last
+   !!     layer and vanished layers skipped;
+   !!   * the 2-D driver reproduces scalar `cavity_melt_point` calls and leaves uncovered
+   !!     columns exactly zero;
+   !!   * the delivered signs cool and freshen;
+   !!   * the virtual salt flux is the dilution identity, so heat and salt budgets close to
+   !!     round-off through the production assembler and apply path;
+   !!   * deeper ice gives more melt, through `ms%p_top` (the ice pump);
+   !!   * a non-finite covered column is fatal; a refused one is counted with zero melt;
+   !!   * every v1 gap is a configure refusal, not silence.
    !!
-   !! `mem:separate` discipline.  Every kernel here is given
-   !! device-present arrays: state objects through their own
-   !! `enter_data`, bare test scratch through its own
-   !! `!$acc enter data ... exit data`, and every host read-back is an
-   !! `!$acc update self` of COMPONENT arrays, never of an aggregate
-   !! derived type (the `test_ocean_ice_evp` segfault class).  All of it
-   !! is inert on the host build, which is exactly why it is written
-   !! unconditionally: a green gfortran run proves nothing about device
-   !! data motion.
+   !! `mem:separate`: kernels get device-present arrays (state objects via their own
+   !! `enter_data`, scratch via `!$acc enter data`), and host read-backs are `!$acc update self`
+   !! of component arrays, never of an aggregate derived type. Inert on the host build, so a
+   !! green gfortran run proves nothing about device data motion.
    !!
-   !! Tolerances are STATED and never bit-equality across two different
-   !! code paths — the driver and the scalar kernel compute the same
-   !! algebra through different expression trees, and an FMA-contracting
-   !! build is free to round them differently.
+   !! Tolerances are stated. Bit-equality across two code paths is never used: an
+   !! FMA-contracting build may round them differently.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
@@ -904,21 +893,11 @@ contains
    ! P2c: the cover mask on atmospheric forcing
    ! ------------------------------------------------------------------
    !
-   ! Under `cover_frac = 1` there is no atmosphere.  What that has to
-   ! mean, field by field, is asserted below.  Two properties run through
-   ! every one of them:
+   !   ABSENT ⇒ UNMASKED. An absent `cover_frac` dispatches to the untouched `_impl`, so a
+   !   cavity-free run is byte-identical; `test_cover_absent` checks the twin at zero cover.
    !
-   !   ABSENT ⇒ UNMASKED.  Every masked kernel is reached through an
-   !   OPTIONAL `cover_frac`; with the argument absent the call dispatches
-   !   to the untouched `_impl`, so a run without a cavity is byte-
-   !   identical by construction.  `test_cover_absent` pins that the
-   !   cover-aware twin agrees with it when the cover is all zero, which
-   !   is the part construction does NOT give you for free.
-   !
-   !   THE CAVITY'S OWN FLUXES ARE NOT MASKED.  `heat_cavity` /
-   !   `salt_cavity` are the melt interface, not the atmosphere.  A mask
-   !   applied after the assembler would scale them away with everything
-   !   else, which is why it is applied inside it.
+   !   THE CAVITY'S OWN FLUXES ARE NOT MASKED. `heat_cavity` / `salt_cavity` are the melt
+   !   interface, not the atmosphere; masking after the assembler would scale them away.
 
    subroutine test_cover_absent(error)
       !! Cover present-but-zero reproduces cover-absent.  Asserted to a
@@ -973,16 +952,11 @@ contains
    subroutine test_cover_stress(error)
       !! No wind acts on a covered cell, and KPP/EPBL see that.
       !!
-      !! FACE RULE: a face is closed when EITHER neighbour is covered.
-      !! Both of a covered cell's faces therefore close, so its
-      !! `stress_mag` — the ONLY source of `u*` for KPP and EPBL — is
-      !! EXACTLY zero.  The price, asserted here rather than hidden, is
-      !! one face-wide transition: the first OPEN cell at the calving
-      !! front keeps one live face and so reads half the open-ocean
-      !! `|tau|`, which is the `u*` consistent with the momentum it
-      !! actually received.  An open cell with two open neighbours is
-      !! untouched, bitwise (its `tau` pair never changed, and
-      !! `stress_mag` is recomputed by the same three lines).
+      !! FACE RULE: a face closes when EITHER neighbour is covered, so a covered cell's
+      !! `stress_mag` (the only `u*` source for KPP and EPBL) is exactly zero. The price,
+      !! asserted rather than hidden: the first open cell at the calving front keeps one
+      !! live face and reads half the open-ocean `|tau|`. An open cell with two open
+      !! neighbours is untouched, bitwise.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_surface_stress_t) :: ss
@@ -1053,28 +1027,16 @@ contains
    end subroutine test_cover_stress
 
    subroutine test_cover_face_rule(error)
-      !! ONE FACE RULE, NOT TWO.
+      !! One face rule, not two.
       !!
-      !! The wind mask and the ice-shelf top drag both project the
-      !! cell-centred `cover_frac` onto velocity faces, and if they ever
-      !! disagreed the calving-front face would take the drag while still
-      !! feeling the wind (or the reverse) — a slip/no-slip line that is
-      !! exactly one face wide and in exactly the place the cavity
-      !! outflow jet leaves.  The rule is STATED once, in
-      !! `rdb_ocean_top_drag`'s module docstring; this is what keeps the
-      !! two IMPLEMENTATIONS of it honest, the same way
-      !! `mirror_of_bottom_drag` keeps the top and bottom drag one
-      !! closure rather than two.
+      !! The wind mask and the ice-shelf top drag both project the cell-centred `cover_frac`
+      !! onto velocity faces. If they disagreed, the calving-front face would take the drag
+      !! while still feeling the wind (or the reverse). The rule is stated once, in
+      !! `rdb_ocean_top_drag`'s module docstring; this keeps the two implementations honest.
       !!
-      !! Method: run `top_drag_fill_face_cover_impl` to get the drag's
-      !! own face masks, then run the wind mask over a `tau` pair of
-      !! ones and read back `1 - tau`, which IS the wind mask's face
-      !! cover.  Asserted face-for-face over the whole plane, rim faces
-      !! included — those are the only ones where the two could plausibly
-      !! have drifted apart, since there is only one neighbour in range.
-      !!
-      !! A ragged cover (not a clean western block) so the comparison
-      !! sees interior fronts in BOTH directions, not just one edge.
+      !! Method: `top_drag_fill_face_cover_impl` gives the drag's face masks; the wind mask over
+      !! a `tau` pair of ones, read back as `1 - tau`, gives the wind's face cover. Compared
+      !! face-for-face over the whole plane, rim faces included, on a ragged cover.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_surface_stress_t) :: ss
@@ -1383,28 +1345,16 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_validate_refusals(error)
-      !! Every v1 restriction fails loud at configure, and the refusal
-      !! comes from `validate_config` — NOT from the strict schema
-      !! tripping over a malformed test input.  Each case is asserted
-      !! to PARSE cleanly first, so a silently mis-built input cannot
-      !! make a refusal test pass for the wrong reason.
+      !! Every v1 restriction fails loud at configure, from `validate_config` (not the strict
+      !! schema). Each case is first asserted to PARSE cleanly, so a mis-built input cannot pass
+      !! for the wrong reason.
       !!
-      !! Four entries here used to be refusals and are now ACCEPTANCES:
-      !! wind stress, surface restoring, shortwave penetration and the
-      !! uniform scalar `q_heat`/`q_salt` were all refused while there
-      !! was no per-cell cover mask on the atmospheric forcing.  P2c
-      !! ships one, so the verdict flips — and the acceptance is asserted
-      !! rather than deleted, so a regression that re-introduced the
-      !! refusal has to delete a test to pass.  The MASKING itself is
-      !! asserted numerically in the `cavity_cover_*` suite above; this
-      !! test only pins the configure-time verdict.
+      !! Entries now accepted (wind stress, surface restoring, shortwave penetration, uniform
+      !! scalar `q_heat`/`q_salt`) are asserted ACCEPTED, so re-adding a refusal fails.
       !!
-      !! What remains a refusal, and why, is the file-driven data
-      !! override: it rewrites `tau` (and `Q_heat`) per time bracket
-      !! without the cover, so it would silently restore the unmasked
-      !! atmosphere under the shelf.  The interface pressure is NOT a
-      !! gap: the cavity assembles `ms%p_top = p_ice_ref + sf%p_surf`, so
-      !! `[ocean.psurf]` is asserted ACCEPTED below.
+      !! Still refused: the file-driven data override, which rewrites `tau` and `Q_heat` without
+      !! the cover and would restore the unmasked atmosphere under the shelf. The interface
+      !! pressure is not a gap (`ms%p_top = p_ice_ref + sf%p_surf`): `[ocean.psurf]` is ACCEPTED.
       type(error_type), allocatable, intent(out) :: error
 
       ! --- the prerequisites ---
