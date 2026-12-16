@@ -1,64 +1,27 @@
-!! Unit tests for PR-2 (bt-rem-from-av-rem): `bt_rem_u/v` built from the
-!! viscous remnant the layered momentum solve uses (`[ocean.bt]
-!! bt_rem_from_visc_rem`), MOM6's `bt_rem` construction from the
-!! vertical-friction remnant.
+!! Unit tests for `bt_rem_u/v` built from the viscous remnant the layered momentum solve uses
+!! (`[ocean.bt] bt_rem_from_visc_rem`), MOM6's `bt_rem` construction.
 !!
 !! `av_rem_u/v := Sum_k frhat_k*visc_rem_k` (`compute_bt_rem_from_visc_rem`,
-!! `rdb_barotropic_coupling.F90`) reuses `face_depth_mean_u/v`'s own
-!! arithmetic-mean face-thickness weight (`frhat_k = h_face_k /
-!! Sum_k h_face_k`) directly on `visc_rem_u/v` -- NOT
-!! `face_depth_mean_rem_u/v`'s `wt_u = h_face*visc_rem` weighting (that
-!! one is the MOM6 FORCING weight, `forcing_visc_rem`/PR-3 scope).  Then
-!! `bt_rem = av_rem**(1/n_inner)` (plain) or the `strong_drag` rational
-!! form, masked to 0 where `av_rem <= 0`.
+!! `rdb_barotropic_coupling.F90`) weights `visc_rem` by the arithmetic-mean face thickness,
+!! `frhat_k = h_face_k / Sum_k h_face_k`, as `face_depth_mean_u/v` do. It is not the
+!! `wt_u = h_face*visc_rem` forcing weight. Then `bt_rem = av_rem**(1/n_inner)` (plain) or the
+!! `strong_drag` rational form, masked to 0 where `av_rem <= 0`.
 !!
-!! The two-cell channel geometry + per-layer visc_rem profiles in
-!! `test_slosh_bounded_with_chain`/`test_slosh_undamped_without_chain`
-!! are taken directly from `python_prototypes/bt_rem/README.md`'s
-!! `fastloop_damping.py` positive result (3 T-cells: 188 m / 8.4 m sill
-!! with a 0.74 m partial bed cell / 70 m, nz=4, bed->surface visc_rem
-!! `[0.0658, 0.3071, 0.5142, 0.6201]` / `[0.0631, 0.2844, 0.4767,
-!! 0.5723]`).  The resulting `av_rem` differs numerically from the
-!! prototype's own 0.44/0.41 (roundabout's `face_depth_mean_u` uses a
-!! plain arithmetic-mean `h_face`, not necessarily the exact weighting
-!! the prototype's own `bt_rem_lib.py` used for `frhat`) -- the per-face
-!! `av_rem` asserted here is computed independently in-test by the SAME
-!! arithmetic-mean formula `face_depth_mean_u` uses, so the check is a
-!! genuine implementation-matches-its-own-spec test, not a transcription
-!! of the prototype's number.  The qualitative mechanism (undamped mode
-!! stays bounded/neutral, chain-damped mode decays by orders of
-!! magnitude over repeated outer steps) is the thing being reproduced.
+!! The channel geometry is the 3-T-cell case of `python_prototypes/bt_rem/README.md`. Expected
+!! `av_rem` is recomputed in-test with the same arithmetic-mean formula, so the check tests the
+!! implementation against its own spec rather than the prototype's number. What is reproduced is
+!! the mechanism: an undamped mode stays bounded, and a chain-damped mode decays over outer steps.
 !!
 !! Tests:
-!!   1. `test_av_rem_matches_hand_calc` -- `av_rem_u` at both interior
-!!      faces of the 3-column channel matches an independently
-!!      hand-rolled depth mean (same arithmetic as `face_depth_mean_u`)
-!!      to round-off.
-!!   2. `test_bt_rem_power_closed_form` -- `bt_rem_u**n_inner == av_rem_u`
-!!      to round-off (the plain power form), for several `n_inner`.
-!!   3. `test_bt_rem_strong_drag_closed_form` -- the `strong_drag`
-!!      rational form matches `n*av/(1+(n-1)*av)` to round-off, and its
-!!      `n_inner=1` case reduces exactly to `av_rem` (MOM6 analytic
-!!      check #2).
-!!   4. `test_bt_rem_mask_dry_face` -- a face with zero thickness on
-!!      both sides (`av_rem <= 0`) gets `bt_rem = 0`, not 1 or NaN, under
-!!      BOTH forms.
-!!   5. `test_column_spin_down_matches_av_rem` -- drives the REAL
-!!      `barotropic_substep_nonlinear_interior`: from a uniform rest
-!!      column with a nonzero `bt_ubt` IC and zero forcing, ONE call
-!!      with `n_steps = n_inner` must contract `bt_ubt` by EXACTLY
-!!      `bt_rem**n_inner = av_rem` (the depth-mean decay through the BT
-!!      path equals the layered remnant mean, by construction) --
-!!      exercises the `!$acc enter data`/`update self` round trip too
-!!      (GPU device-residency smoke test for `av_rem_u/v`/`bt_rem_u/v`).
-!!   6. `test_slosh_bounded_with_chain` / `test_slosh_undamped_without_chain`
-!!      -- the two-cell thin-channel slosh: a 2*dx eta perturbation on
-!!      the 3-column channel, run for several repeated outer-step blocks
-!!      with NO forcing/Coriolis.  With the chain on (`bt_rem` from
-!!      `av_rem`) the interior |u| decays by orders of magnitude over
-!!      the run; with `bt_rem == 1` (today's default) it stays within a
-!!      bounded, non-decaying range -- never anywhere near the damped
-!!      run's final amplitude.
+!!   1. `test_av_rem_matches_hand_calc`: `av_rem_u` matches a hand depth mean to round-off.
+!!   2. `test_bt_rem_power_closed_form`: `bt_rem_u**n_inner == av_rem_u` to round-off (plain form).
+!!   3. `test_bt_rem_strong_drag_closed_form`: `n*av/(1+(n-1)*av)`; `n_inner=1` gives `av_rem`.
+!!   4. `test_bt_rem_mask_dry_face`: a dry face gets `bt_rem = 0`, not 1 or NaN, in both forms.
+!!   5. `test_column_spin_down_matches_av_rem`: one call of `barotropic_substep_nonlinear_interior`
+!!      contracts `bt_ubt` by exactly `av_rem`; also a GPU device-residency smoke test.
+!!   6. `test_slosh_bounded_with_chain` / `test_slosh_undamped_without_chain`: 2*dx eta slosh in a
+!!      thin channel over repeated outer blocks with no forcing; with the chain the running max |u|
+!!      decays, with `bt_rem == 1` it stays bounded.
 module test_ocean_bt_rem_from_visc_rem
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -308,18 +271,13 @@ contains
    end subroutine test_bt_rem_mask_dry_face
 
    subroutine test_column_spin_down_matches_av_rem(error)
-      !! The depth-mean decay through the BT path equals the layered
-      !! remnant mean: from a spatially uniform nonzero bt_ubt IC with
-      !! zero forcing/Coriolis/eta (bt_H_ref left at its init 0, so the
-      !! continuity PGF term never activates), a SINGLE substep
-      !! (n_steps=1) must contract `bt_ubt` at each interior face by
-      !! EXACTLY that face's `av_rem` (bt_rem built with n_inner=1, so
-      !! `bt_rem == av_rem` with no exponent) -- the same single-step
-      !! exactness argument as `test_substep_applies_bt_rem`
-      !! (`tests/test_ocean_bt_substep_drag.F90`), now driven by the REAL
-      !! visc_rem-derived `av_rem_u` rather than a hand-set constant.
-      !! Also exercises the `!$acc enter data`/`update self` round trip
-      !! on `av_rem_u/v`/`bt_rem_u/v` (GPU device-residency smoke test).
+      !! The depth-mean decay through the BT path equals the layered remnant mean: from a uniform
+      !! nonzero `bt_ubt` IC with zero forcing, Coriolis or eta (`bt_H_ref` left 0, so the
+      !! continuity PGF never activates), one substep (`n_steps=1`, `bt_rem == av_rem`, no exponent)
+      !! must contract `bt_ubt` at each interior face by exactly that face's `av_rem`. Same
+      !! single-step argument as `test_substep_applies_bt_rem`
+      !! (`tests/test_ocean_bt_substep_drag.F90`), driven by the real visc_rem-derived `av_rem_u`.
+      !! Also exercises the device enter-data / update-self round trip.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -359,19 +317,12 @@ contains
 
    subroutine run_slosh(bt_work, grid, metrics, f_corner, n_outer, n_inner, dt_inner, &
                         n_early, n_late, peak_early, peak_late)
-      !! Seed the 2*dx eta perturbation (col0/col2 = +eta0, col1 = -eta0,
-      !! matching `fastloop_damping.py`), at rest, no forcing/Coriolis,
-      !! and run `n_outer` repeated blocks of `n_inner` substeps each
-      !! (bt_rem_u/v held fixed across the whole run -- visc_rem never
-      !! changes in this toy).  Reports the RUNNING-MAX interior |u| over
-      !! the first `n_early` outer blocks (lets the eta->u gravity-wave
-      !! conversion reach its natural early amplitude before anything
-      !! has had much time to damp) and over the last `n_late` blocks
-      !! (the long-run, asymptotic amplitude) -- comparing two single
-      !! instantaneous samples is not robust here because the two
-      !! interior faces have slightly different gravity-wave periods
-      !! (188|8.4 m vs 8.4|70 m flanking depths), so a lone sample can
-      !! land anywhere on the beat pattern even in the UNDAMPED case.
+      !! Seed a 2*dx eta perturbation (col0/col2 = +eta0, col1 = -eta0, as in the prototype) at
+      !! rest, no forcing or Coriolis, and run `n_outer` blocks of `n_inner` substeps (`bt_rem_u/v`
+      !! fixed, since visc_rem never changes here). Compare the RUNNING-MAX interior |u| over the
+      !! first `n_early` blocks (the eta-to-u gravity-wave conversion) and the last `n_late` blocks
+      !! (asymptotic amplitude). Single samples are unreliable: the interior faces have different
+      !! gravity-wave periods, so one sample can land anywhere on the beat even when undamped.
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
