@@ -1,36 +1,27 @@
 !! Z-level T/S initial-condition overlay.
 module rdb_ocean_z_init
    !! Puts a GEOPOTENTIAL T(z)/S(z) profile onto the seeded layer centres (`[ocean.zinit]`) and
-   !! writes the multilayer tracer slots as `c = value`.  Two sources, `[ocean.zinit] source`:
+   !! writes the multilayer tracer slots as `c = value`.  Source is `[ocean.zinit] source`:
    !!
-   !!   * `"file"` (default): reads pre-regridded T + S from a model-grid NetCDF (PRE-REGRIDDED to
-   !!     `nx_phys x ny_phys`; no in-core horizontal interpolation) and interpolates
-   !!     point-linearly in depth, with constant extrapolation beyond the source range.  Dry
-   !!     columns (`wet_mask <= 0`) get the input `land_fill_t/_s` constants.  Interior cells
-   !!     only: ghosts keep the analytical IC, because the file carries no data for them.
-   !!   * `"linear"`: an ANALYTIC affine profile, `T(z) = lin_t_ref + lin_dt_dz*z` (and the
-   !!     salinity twin) with `z` the GEOPOTENTIAL height, positive UP, zero at the `z = 0`
-   !!     datum, i.e. `z = -z_ctr`.  Needs no file, so it fills the FULL array INCLUDING ghosts
-   !!     and land columns (the formula is defined everywhere, like the formula bathymetry
-   !!     setters, and it keeps a wall-adjacent EOS evaluation off the `rho_0` fallback).  An
-   !!     idealised ice-shelf cavity needs this profile: `[tracer] T_init_surface` /
-   !!     `T_init_bottom` are linear in LAYER INDEX, which under a terrain-following coordinate
-   !!     with a SLOPING lid tilts the isopycnals with the coordinate, so it is NOT a state of
-   !!     rest.
+   !!   * `"file"` (default): pre-regridded T and S from a model-grid NetCDF (`nx_phys x ny_phys`,
+   !!     no horizontal interpolation), point-linear in depth, constant extrapolation. Dry columns
+   !!     (`wet_mask <= 0`) get `land_fill_t/_s`. Interior cells only; ghosts keep the analytic IC.
+   !!   * `"linear"`: analytic `T(z) = lin_t_ref + lin_dt_dz*z` (and the S twin), `z` the
+   !!     GEOPOTENTIAL height, positive UP, zero at the datum (`z = -z_ctr`). Needs no file and
+   !!     fills the FULL array INCLUDING ghosts and land. An idealised ice-shelf cavity needs it:
+   !!     `[tracer] T_init_surface`/`T_init_bottom` are linear in LAYER INDEX, which tilts the
+   !!     isopycnals under a sloping lid, so that is NOT a state of rest.
    !!
    !! ### Depth is measured from `z = 0`, not from the column top
    !!
-   !! `build_z_ctr` takes the geopotential depth of the column TOP (`z_top`, positive-down) and
-   !! adds the thickness above each layer centre.  In the open ocean `z_top = 0` (the
-   !! free-surface datum).  Under an ice shelf the water column starts `z_draft` metres down, so
-   !! `z_top = metrics%z_draft(i,j)`; without it a geopotential profile lands `z_draft` metres
-   !! too shallow on every shelf column and the isopycnals tilt with the ice base.  `z_draft` is
-   !! an OPTIONAL ghosted `(nx_total, ny_total)` argument; absent (no cavity) means `z_top = 0`.
+   !! `build_z_ctr` takes the geopotential depth of the column TOP (`z_top`, positive-down). Open
+   !! ocean: `z_top = 0`. Under an ice shelf `z_top = metrics%z_draft(i,j)`, otherwise the profile
+   !! lands `z_draft` too shallow and the isopycnals tilt. `z_draft` is an OPTIONAL ghosted
+   !! `(nx_total, ny_total)` argument; absent (no cavity) means `z_top = 0`.
    !!
-   !! Runs at seed time, HOST-side, BEFORE `ocean_state_enter_data`, so it uses plain host `do`
-   !! loops (NOT `do concurrent`); the later enter_data copies the host arrays up.  The module is
-   !! compiled only with `RDB_ENABLE_NETCDF=ON` (the file reader needs it), so the `"linear"`
-   !! source inherits that build requirement even though it opens nothing.
+   !! Runs at seed time, HOST-side, BEFORE `ocean_state_enter_data`: plain host `do` loops, NOT
+   !! `do concurrent`. Compiled only with `RDB_ENABLE_NETCDF=ON`, so the `"linear"` source inherits
+   !! that build requirement though it opens nothing.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_config, only: ocean_zinit_config_t
@@ -299,17 +290,15 @@ contains
 
    subroutine seed_ts_linear_z(ms, cfg, ierr, z_draft)
       !! Seed T and S from the ANALYTIC affine geopotential profiles `T(z) = lin_t_ref +
-      !! lin_dt_dz*z`, `S(z) = lin_s_ref + lin_ds_dz*z` (`z` positive UP, zero at the `z = 0`
-      !! datum), sampled at each layer centre's TRUE geopotential depth and written as
-      !! `c = value`.
+      !! lin_dt_dz*z`, `S(z) = lin_s_ref + lin_ds_dz*z` (`z` positive UP, zero at the datum),
+      !! sampled at each layer centre's geopotential depth, written as `c = value`.
       !!
-      !! Opens no file, so unlike the NetCDF path it fills the FULL array INCLUDING the ghost rows
-      !! and the dry columns: the formula is defined everywhere, and a ghost column left on some
-      !! other profile is the wall-adjacent spurious-density-jump gotcha (CLAUDE.md, "formula
-      !! bathymetry setters must fill ghost rows").  There is no `land_fill_t/_s` on this path.
+      !! Fills the FULL array INCLUDING ghost rows and dry columns (no `land_fill_t/_s` here): a
+      !! ghost column left on another profile is the wall-adjacent density-jump gotcha (CLAUDE.md,
+      !! "formula bathymetry setters must fill ghost rows").
       !!
-      !! NOT `pure`: it logs one line reporting what it seeded, matching `seed_ts_from_zfile`.
-      !! The arithmetic itself is the `pure elemental` `linear_in_z`.
+      !! NOT `pure`: it logs one line, like `seed_ts_from_zfile`. The arithmetic is the
+      !! `pure elemental` `linear_in_z`.
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_zinit_config_t), intent(in) :: cfg
       integer, intent(out), optional :: ierr

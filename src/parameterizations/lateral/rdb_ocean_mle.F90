@@ -1,58 +1,30 @@
 !! Ocean mixed-layer-eddy (Fox-Kemper) restratification slot.
 module rdb_ocean_mle
-   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the position-independent
-   !! `rdb_sm_*` library (module-local include), never the compiler intrinsic, so a column's
-   !! result does not depend on its place in a vectorised loop or on the tile width.  Quantities
-   !! constant per step, column or configuration are evaluated once, outside the loop.
+   !! **Reproducibility.** Every exp/log/pow/cbrt/erfc here is the position-independent `rdb_sm_*`
+   !! library, never the compiler intrinsic, so a column's result does not depend on its place in a
+   !! vectorised loop or on the tile width.
    !!
-   !! Fox-Kemper, Ferrari & Hallberg (2008) submesoscale mixed-layer-eddy
-   !! (MLE) restratification.  Submesoscale eddies slump lateral buoyancy
-   !! fronts in the surface mixed layer via an overturning streamfunction
-   !!     Psi(z) = Ce * (H_ml^2 / |f|) * (grad b_bar x z_hat) * mu(z)
-   !! injected as extra ML-confined per-layer mass transports `uhml`/`vhml` added to
-   !! `ms%mass_flux_{x,y}_layer` BEFORE the continuity divergence + PPM tracer advection (the
-   !! velocity fields are never touched).
-   !! per-layer weights `a(k)` satisfy `sum_k a(k) = mu(0) - mu(-1) = 0`
-   !! exactly (a closed overturning cell ⇒ mass/tracer conservative).
-   !!
-   !! Vertical convention: k=1 bed, k=nz surface.  The ML band walks from the surface down; the
-   !! FK sigma coordinate is 0 at the surface, -1 at the ML base.  `H_ml` is the EPBL `epbl%mld`.
-   !! Timescale forms (`use_mom_mixrate`): bare `Ce/max(|f|,f_floor)` (default), or FK11
-   !! momentum-mixrate (production-recommended; suppresses restratification under vigorous
-   !! mixing).  Default off => bit-identical.
+   !! Fox-Kemper, Ferrari & Hallberg (2008) mixed-layer-eddy restratification: an overturning
+   !! `Psi(z) = Ce*(H_ml^2/|f|)*(grad b_bar x z_hat)*mu(z)` injected as ML-confined transports
+   !! `uhml`/`vhml` into `ms%mass_flux_{x,y}_layer` BEFORE continuity and PPM advection. Weights
+   !! `a(k)` sum to `mu(0) - mu(-1) = 0`, so the cell is closed and conservative. `H_ml` is
+   !! `epbl%mld` (k=1 bed, k=nz surface); the timescale is bare `Ce/max(|f|,f_floor)` or the FK11
+   !! momentum-mixrate (`use_mom_mixrate`, production-recommended).
    !!
    !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
    !!
-   !! Under `z_fixed` a layer that is an inert FILLER on either side of a face (inside the bed or
-   !! the ice draft) is a WALL for that layer at that face (`metrics%open_u/open_v == 0`).
-   !! Continuity applies that mask to the resolved flux BEFORE `mle_fold_x/y` adds
-   !! `uhml`/`vhml`, so the overturning is built on the OPEN part of each face column here.  With
-   !! the knob on:
+   !! Under `z_fixed` a filler layer is a WALL at that face (`metrics%open_u/open_v == 0`) and
+   !! continuity masks the flux before `mle_fold_x/y` adds `uhml`/`vhml`, so the overturning is
+   !! built on the OPEN part of each face column. With the knob on:
+   !!   * the ML walk skips non-live layers (`rdb_vl_is_live`); it starts at the first live layer.
+   !!   * each face: `ok(k) = open(k) .and. live(h_W(k)) .and. live(h_E(k))`; sigma walks the open
+   !!     thickness only (`hf(k) = 0` carries sigma unchanged, `a(k) = 0`).
+   !!   * `H_vel` is clamped to the open-column thickness `Sum_k hf(k)`, else a deep ML over a
+   !!     shallow step never reaches -1 and the transport does not close.
+   !!   * `uhml`/`vhml` are EXACTLY zero off the open set, so `Sum_k uhml = 0` at every face.
+   !!     Knob OFF => byte-identical.
    !!
-   !!   * the ML walk (b_bar, htot) at cell centres SKIPS every non-live layer (`rdb_vl_is_live`),
-   !!     so no ML property is read from a filler and the walk starts at the first live layer
-   !!     from the top (the free surface, or the ice base under a draft);
-   !!   * each face marks its open layers
-   !!         ok(k) = open(k) .and. live(h_W(k)) .and. live(h_E(k))
-   !!     (the set GM's open column and Redi's open window use) and walks the FK sigma coordinate
-   !!     over the OPEN face thickness only (`hf(k) = 0` off the open set => sigma is carried
-   !!     unchanged across it => `a(k) = 0`): sigma = 0 at the TOP of the open column, so a
-   !!     filler above it (ice draft) carries nothing;
-   !!   * `H_vel` is clamped to the open-column thickness `Sum_k hf(k)`.  The sigma walk must
-   !!     reach -1 inside the open column for `Sum_k a(k) = mu(0) - mu(-1) = 0`; with the ML
-   !!     deeper than a face's open column (a deep column abutting a shallow step) an unclamped
-   !!     walk stops above -1 and the face transport no longer closes.  The clamped `H_vel` also
-   !!     sets the `H_vel^2` amplitude and the timescale's `H_vel`;
-   !!   * `uhml`/`vhml` are written EXACTLY zero off the open set.
-   !!
-   !! Hence the FK transport is zero on every closed face-layer and filler, its face
-   !! streamfunction vanishes at the top of the open column and below the ML, and
-   !! `Sum_k uhml = 0` at every face.  The open face thickness is staged in `uhml`/`vhml` by a
-   !! host-gated pre-pass, so the transport kernels never name the `(1,1,1)` mask placeholders
-   !! with the knob off.  Knob OFF => byte-identical.
-   !!
-   !! References: Fox-Kemper, Ferrari & Hallberg (2008); Fox-Kemper et al.
-   !! (2011).
+   !! References: Fox-Kemper, Ferrari & Hallberg (2008); Fox-Kemper et al. (2011).
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -262,17 +234,13 @@ contains
 
    pure function mle_timescale(f_abs, ustar, h_vel, ce, f_floor, use_mom_mixrate) result(ts)
       !$acc routine seq
-      !! FK restratification timescale [s].
-      !!
-      !! Bare (default):
-      !!     ts = Ce / max(|f|, f_floor)
-      !! reproduces FK08 Psi_max = Ce*H^2*|grad b|/|f| exactly.
+      !! FK restratification timescale [s]. Bare (default): `ts = Ce / max(|f|, f_floor)`, which
+      !! reproduces FK08 `Psi_max` exactly.
       !!
       !! FK11 momentum-mixrate (PRODUCTION-RECOMMENDED, `use_mom_mixrate`):
-      !!     mr = (vonKar * pi^2) * u*^2 / (|f|*H_vel^2 + 4*(H_vel+h_neg)*u*)
-      !!     ts = Ce * (|f| + 2*mr) / (|f|^2 + mr^2)
-      !! The mr term regularises 1/|f| as f -> 0 and suppresses restrat
-      !! under vigorous mixing.  The bare form is the mr -> 0 limit.
+      !! `mr = (vonKar*pi^2)*u*^2 / (|f|*H_vel^2 + 4*(H_vel+h_neg)*u*)`,
+      !! `ts = Ce*(|f| + 2*mr)/(|f|^2 + mr^2)`. The `mr` term regularises 1/|f| as f -> 0 and
+      !! suppresses restratification under vigorous mixing; the bare form is the mr -> 0 limit.
       real(wp), intent(in) :: f_abs, ustar, h_vel, ce, f_floor
       logical, intent(in) :: use_mom_mixrate
       real(wp) :: ts, mr, f_eff

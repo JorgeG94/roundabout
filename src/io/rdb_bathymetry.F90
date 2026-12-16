@@ -34,18 +34,16 @@ contains
    end subroutine load_bathymetry_into_array
 
    subroutine load_static_2d_field(filename, varname, b, grid, ierr)
-      !! Load a time-less 2-D field `varname` from a NetCDF file into a
-      !! target array shaped `(grid%nx_total, grid%ny_total)` (e.g. the
-      !! internal-tide `tideamp` and `h2` fields).
+      !! Load a time-less 2-D field `varname` from a NetCDF file into a target array shaped
+      !! `(grid%nx_total, grid%ny_total)` (e.g. the internal-tide `tideamp` and `h2` fields).
       !!
-      !! The variable is a 2-D `(x, y)` field over the WHOLE grid.  A file written in C order
-      !! (Fortran sees `(y, x)`) is detected from the name of the first dimension (`y` or `ny`) and
-      !! transposed on read; any other first-dimension name is taken as the x axis.  Only the
-      !! lengths are validated.
+      !! The variable is a 2-D `(x, y)` field over the WHOLE grid. A file written in C order (first
+      !! dimension named `y` or `ny`) is transposed on read; any other first-dimension name is the x
+      !! axis. Only lengths are validated.
       !!
-      !! Same band, ghost and transposition semantics as the bathymetry reader: the interior is the
-      !! file, ghosts are filled by constant extrapolation from the nearest interior cell, and a
-      !! decomposed tile reads only the rows its storage covers.
+      !! Same band, ghost and transposition semantics as the bathymetry reader: ghosts by constant
+      !! extrapolation from the nearest interior cell; a decomposed tile reads only the rows its
+      !! storage covers.
       character(len=*), intent(in) :: filename
       character(len=*), intent(in) :: varname
       real(wp), intent(inout) :: b(:, :)
@@ -65,21 +63,15 @@ contains
    end subroutine load_static_2d_field
 
    subroutine load_2d_core(filename, varname, label, units, b, grid, ierr)
-      !! Shared reader.  `varname` blank selects the bathymetry lookup
-      !! (`b`, `elevation`, `depth`); `label` names the field in the log.
+      !! Shared reader. `varname` blank selects the bathymetry lookup (`b`, `elevation`, `depth`);
+      !! `label` names the field in the log.
       !!
-      !! Handles NetCDF C/Fortran dimension reversal: files written by Python/C store b(x,y) in C
-      !! order, which Fortran reads as b(y,x); the reversed layout is read transposed.
+      !! NetCDF C/Fortran reversal: a C-order file (`b(x,y)` read as `b(y,x)`) is read transposed.
+      !! Ghosts by constant extrapolation (`fill_bathymetry_ghosts_array`).
       !!
-      !! Values land in the interior; ghost cells are filled by constant extrapolation from the
-      !! nearest interior cell via `fill_bathymetry_ghosts_array`.
-      !!
-      !! The file holds the WHOLE grid (`grid%nx_global x grid%ny_global`).  A decomposed tile reads
-      !! only the full-width band of rows its storage covers (physical rows +- nghost, clipped to
-      !! the grid) with a start/count window, extrapolates that band's ghosts exactly as the whole
-      !! grid would (at a GLOBAL edge the band edge is the grid edge; elsewhere the band's rows ARE
-      !! the tile's ghost rows), and keeps its own columns: every tile is bit-identical to its
-      !! slice of the single-rank array, seam ghosts included.
+      !! A decomposed tile reads only its full-width band of rows (physical rows +- nghost, clipped)
+      !! and extrapolates the band's ghosts as the whole grid would, so every tile is bit-identical
+      !! to its slice of the single-rank array.
       character(len=*), intent(in) :: filename, varname, label
       character(len=*), intent(in) :: units
          !! Unit suffix of the range log line (e.g. `" m"`); blank = none.

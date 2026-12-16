@@ -1,80 +1,27 @@
-!! Ice-shelf TOP drag: the momentum sink at the ocean's upper boundary where an ice shelf sits
-!! on it.  The mirror image of `rdb_ocean_bottom_drag` about the middle of the column; in the
-!! bottom-up convention the bed is `k = 1` and the ice base is `k = nz` (`k_top` under a
-!! `z_fixed` rigid top).
+!! Ice-shelf TOP drag: the momentum sink at the ocean's upper boundary under an ice shelf, the
+!! mirror of `rdb_ocean_bottom_drag` (bed `k = 1`, ice base `k = nz`). Own slot and knob group
+!! (`[ocean.tdrag]`) for its per-FACE ice-cover mask; `test_ocean_top_drag` pins the mirror
+!! symmetry.
 !!
-!! ## Why a separate module
+!! Quadratic stress `tau_top = rho_0*C_d*|u_top|*u_top` (opposing the flow), `C_d = 2.5e-3`
+!! (ISOMIP+, Asay-Davis et al. 2016; the coefficient Jenkins et al. 2010 use in their melt law). A
+!! linear (Rayleigh) form is also provided.
 !!
-!! The two kernels share their ALGEBRA but nothing else.  The bottom-drag slot carries the
-!! channel drag, the `bed_factor` multiplier and the `lambda_bot_u/v` fields of the BBL-glue
-!! bottom BC; a second boundary on it would make every field ask "which end?".  Top drag also
-!! needs a per-FACE ICE-COVER mask, because the upper boundary is a free surface over open
-!! water and a no-slip-like wall under a shelf in the same domain.  So: its own slot, its own
-!! knob group (`[ocean.tdrag]`), and a one-to-one correspondence with the bottom-drag algebra
-!! that the mirror-symmetry test (`test_ocean_top_drag`) pins numerically.
+!! Face cover: `metrics%cover_frac` is cell-centred binary; faces take the OR,
+!! `cover_u(i,j) = max(cover_frac(i-1,j), cover_frac(i,j))` (`cover_v` likewise). AND would leave
+!! the calving-front face frictionless, a slip line where the outflow leaves the cavity. Filled once
+!! at configure.
 !!
-!! ## The physics
+!! `htbl > 0` spreads the stress over the top `htbl` metres (Killworth & Edwards 1999), the mirror
+!! of the `hbbl` bottom mode: a grounding-line sigma top layer can be arbitrarily thin, making
+!! `C_d|U|/h` arbitrarily stiff.
 !!
-!! Under an ice shelf the top boundary is a solid, no-slip-like wall.  The stress is quadratic
-!! in the boundary-layer flow,
+!! Implicit (mutually exclusive): `[ocean.tdrag] implicit` is backward-Euler in the dragged
+!! velocity, `-lambda*u/(1 + dt*lambda)`; `[ocean.vdiff] implicit_top_drag` folds the rate into the
+!! `k = nz` diagonal of the vertical-friction tridiagonal.
 !!
-!!     tau_top = rho_0 * C_d * |u_top| * u_top          (opposing the flow)
-!!
-!! with `C_d = 2.5e-3`, the ISOMIP+ value (Asay-Davis et al. 2016, Table 4, the SAME quadratic
-!! law at top and bottom) and the coefficient Jenkins, Nicholls & Corr (2010) use with the melt
-!! law.  A linear (Rayleigh) form is also provided; its spin-down has a closed-form exponential,
-!! which is how the distributed mode is verified.
-!!
-!! ## The FACE cover rule
-!!
-!! `metrics%cover_frac` is a CELL-CENTRED binary 0/1 field; velocities live on faces.  The
-!! projection takes the **OR**:
-!!
-!!     cover_u(i,j) = max(cover_frac(i-1,j), cover_frac(i,j))
-!!     cover_v(i,j) = max(cover_frac(i,j-1), cover_frac(i,j))
-!!
-!! so a face is "under ice" if EITHER of its two cells is and the calving-front face feels the
-!! drag.  The alternative (AND) leaves the frontal face frictionless, a slip line exactly where
-!! the outflow jet leaves the cavity, where the top stress is largest.  (`cover_frac` is binary,
-!! so `max` IS the logical OR.)
-!!
-!! `cover_u`/`cover_v` are filled ONCE at configure, because `cover_frac` is static geometry
-!! (`[ocean.cavity_dyn]`).  The per-step kernel reads the face masks, never `metrics`.
-!!
-!! ## Distribution over a top boundary layer (`htbl`)
-!!
-!! The mirror of the `hbbl` mode of the bottom drag: with `htbl > 0` the stress is spread over
-!! the top `htbl` metres instead of layer `k_top` alone.  This matters near a grounding line,
-!! where a sigma coordinate makes the top layer arbitrarily thin and a single-layer explicit
-!! rate `C_d|U|/h` arbitrarily stiff.  Reference: Killworth & Edwards (1999).
-!!
-!! ## Implicit forms: two different things
-!!
-!!   * `[ocean.tdrag] implicit`: backward-Euler in the DRAGGED velocity, formed inside this
-!!     kernel: the tendency written is `-lambda*u/(1 + dt*lambda)`, so the ordinary
-!!     `u += dt*du_drag` apply reproduces `u^{n+1} = u/(1 + dt*lambda)`.  Unconditionally
-!!     stable for any `h`.  Mirrors `[ocean.bdrag] implicit`.
-!!   * `[ocean.vdiff] implicit_top_drag`: folds the rate into the vertical-friction
-!!     tridiagonal's `k = nz` DIAGONAL, where the wind stress already owns the RHS.  Mirrors
-!!     `[ocean.vdiff] implicit_drag`.  That path sets `implicit_fold` here, which fills
-!!     `lambda_top_u/v` and makes the driver SKIP the explicit apply.
-!!
-!! The two are mutually exclusive at configure (both would damp the top layer: a double count).
-!!
-!! ## Export for the boundary-layer schemes
-!!
-!! `stress_top(nx,ny)` is the cell-centred magnitude of the top stress (N/m^2), device-resident,
-!! refreshed by the kernel that writes the tendencies.  It is written, not read, here; the RK2
-!! stage drivers copy it into `surface_stress%stress_shelf`, the under-ice `u_*` source for
-!! KPP and EPBL.
-!!
-!! ## Citations
-!!
-!!   * Asay-Davis, X. S. et al. (2016): Geosci. Model Dev. 9, 2471-2497 (ISOMIP+; quadratic top
-!!     AND bottom drag, `C_d = 2.5e-3`).
-!!   * Jenkins, A., Nicholls, K. W. and Corr, H. F. J. (2010): J. Phys. Oceanogr. 40, 2298-2312.
-!!   * Killworth, P. D. and Edwards, N. R. (1999): J. Phys. Oceanogr. 29, 1221-1238 (boundary
-!!     layer of prescribed thickness).
+!! `stress_top(nx,ny)` (N/m^2) is exported to `surface_stress%stress_shelf`, the under-ice `u_*`
+!! source for KPP and EPBL.
 module rdb_ocean_top_drag
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
@@ -356,26 +303,15 @@ contains
                                             htbl, bg_vel, tbl_min, dt_imp, fold, &
                                             nx_u, ny_u, nx_v, ny_v, &
                                             nx, ny, nz)
-      !! Flat device kernel: explicit-shape dummies, no derived-type dereference inside the
+      !! Flat device kernel: explicit-shape dummies, no derived-type dereference in the
       !! `do concurrent`.
       !!
-      !! One code path covers both modes.  `htbl <= 0` is the LAYER-ONLY mode: the band is layer
-      !! `k_top` alone and `h_in/h_face == 1`, which reduces the formulae below to the exact
-      !! mirror of `ocean_bottom_drag_compute_tendencies`' bed-only branch (at the default
-      !! `bg_vel = 0`).  `htbl > 0` spreads the stress over the top `htbl` metres, the mirror of
-      !! `compute_distributed_drag`.
+      !! `htbl <= 0`: LAYER-ONLY, the band is layer `k_top` alone (exact mirror of the bottom
+      !! bed-only branch); `htbl > 0` spreads the stress over the top `htbl` metres.
       !!
-      !! Per face, two sequential passes over `k = nz` downward:
-      !!   1. band-mean velocity `U_tbl = sum_k u_k*h_in_k / max(sum_k h_in_k, tbl_min)` and the
-      !!      band thickness;
-      !!   2. per-layer rate and tendency.
-      !!
-      !! Linear:     `rate_k = r * (h_in_k/h_face_k)`
-      !! Quadratic:  `rate_k = C_d * |U_eff| * (h_in_k/h_face_k) / h_tbl`
-      !! with `|U_eff| = max(bg_vel, |U_tbl|)`, and the tendency
-      !! `-rate_k*u_k/(1 + dt_imp*rate_k)`; `dt_imp = 0` gives the explicit form bit-identically.
-      !! `h_in_k/h_face_k` is bounded by 1 (`h_in_k = min(h_face_k, ...)`) and the loop exits on
-      !! `h_face_k <= 0`, so the ratio needs no epsilon.
+      !! Two passes over `k = nz` per face: band-mean `U_tbl`, then per-layer rate and tendency
+      !! (`rate_k = r*h_in_k/h_face_k` linear; quadratic `C_d*|U_eff|*h_in_k/(h_face_k*h_tbl)`,
+      !! `|U_eff| = max(bg_vel, |U_tbl|)`). `dt_imp = 0` is the explicit, bit-identical form.
       integer, intent(in) :: nx_u, ny_u, nx_v, ny_v, nx, ny, nz, variant
       real(wp), intent(in) :: r, c_d, h_floor, htbl, bg_vel, tbl_min, dt_imp
       logical, intent(in) :: fold

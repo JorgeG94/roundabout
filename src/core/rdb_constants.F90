@@ -62,17 +62,15 @@ module rdb_constants
 
    ! ---- Thin-layer constants of record (ocean-path semantic split, D4 taxonomy) ----
    real(wp), parameter :: H_VANISHED = 1.5e-4_wp
-      !! Dynamic-vanish threshold (m). A layer thinner than this is VANISHED: skip / merge into a
-      !! neighbour, do NOT clamp. Gate on this when dividing by `h_layer` for a PHYSICAL result.
-      !! Tests are STRICT `>`: a layer exactly ON the marker reads as vanished, which the
-      !! geometric vcoord families rely on (`rdb_vcoord :: vcoord_h_min_role`).
+      !! Dynamic-vanish threshold (m). A layer thinner than this is VANISHED: skip or merge into a
+      !! neighbour, never clamp. Gate a division by `h_layer` for a PHYSICAL result on this. Tests
+      !! are STRICT `>`: a layer exactly on the marker reads as vanished (the geometric vcoord
+      !! families rely on it, `rdb_vcoord :: vcoord_h_min_role`).
       !!
-      !! **Do not hand-roll the predicate.** Tracers are stored as CONCENTRATION, so a filler
-      !! (`h <= H_VANISHED`) keeps the last concentration it held. The live-layer predicate
-      !! `rdb_vl_is_live` and the donor read `rdb_vl_column_conc` live in
-      !! `src/shared_module_utilities/rdb_vanished_layer.inc`, with the table of consumers that
-      !! deliberately substitute something else (the EOS's reference T/S, the sponge's nearest
-      !! massive layer, the diagnostics' NaN, the melt sampler's skip).
+      !! **Do not hand-roll the predicate.** Tracers are CONCENTRATION, so a filler (`h <=
+      !! H_VANISHED`) keeps the last concentration it held. Use `rdb_vl_is_live` and
+      !! `rdb_vl_column_conc` (`src/shared_module_utilities/rdb_vanished_layer.inc`), which lists
+      !! the deliberate substitutes.
    real(wp), parameter :: H_DIV_EPS = 1.0e-20_wp
       !! Pure division-safety epsilon (m), far below any physical thickness: `1/(h+H_DIV_EPS)`
       !! only prevents a 1/0. Use where a divisor is ALREADY guaranteed positive (MOM6
@@ -100,29 +98,15 @@ module rdb_constants
    integer, parameter :: WS_LANES = 1
 #endif
       !! Lane width of a WARP-BLOCKED column workspace: per-column scratch of a `do concurrent`
-      !! kernel lives here (or in a 3-D field it can overwrite), never in a per-thread array sized
-      !! by a compile-time layer bound, so no kernel limits `nz` (users: `rdb_ocean_kappa_shear`,
-      !! `rdb_ocean_remap`, `rdb_ocean_redi`,
-      !! `rdb_ocean_gm`, `rdb_ocean_min_thickness`, `rdb_ocean_wave_speed`, `rdb_ocean_vcoord`,
-      !! `rdb_ocean_diag_fills`, `rdb_ocean_tidal_mixing`, `rdb_ocean_bbl_mixing`).
-      !! A kernel runs `nwork` persistent workers over its columns and keeps their scratch in one
-      !! device array
-      !! `ws(WS_LANES, nz+1, nslot, nwork/WS_LANES + 1)`: worker `w` owns lane
-      !! `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`, so a warp touches 32 adjacent words
-      !! (coalesced, like hardware local memory), and a column array is a `x(WS_LANES, nz + 1)`
-      !! dummy indexed `x(1, k)` (`rdb_ocean_redi`, with many arrays live at once, puts the slot
-      !! inside the layer index, `ws(WS_LANES, nslot, nz+1, ...)`, so its slots sit at constant
-      !! offsets; see FORTRAN_STYLE.md).  It follows the RUNTIME nz, and costs `nwork` columns instead
-      !! of the CUDA local-memory reservation (largest frame x 2048 threads x every SM).  The
-      !! lane width should be a compile-time constant: a runtime leading dimension cost ~50 % more
-      !! instructions in the kappa-shear column solve (V100).  The `rdb_remap_column` cores take
-      !! the stride as a dummy `ld` (1 for the plain-column wrappers, `WS_LANES` from a kernel) so
-      !! one arithmetic serves both; it costs nothing only where the core INLINES into the kernel
-      !! (a module-local copy, `rdb_remap_column_core.inc`: nvfortran does not inline the
-      !! ~20k-instruction dispatcher across modules), so `ld` folds to a constant.  Called across
-      !! modules it stayed a runtime stride: +19 % instructions, 254 registers.  Size `nwork` so the launch fills whole waves
-      !! (`rdb_array_utils :: ws_balanced_nwork`).  CPU builds use 1, so each worker's column
-      !! stays contiguous.
+      !! kernel lives here, or in a 3-D field it can overwrite, never in a per-thread array sized by
+      !! a compile-time layer bound, so no kernel limits `nz`. A column array is
+      !! `x(WS_LANES, nz + 1)` indexed `x(1, k)`; with many arrays live the slot goes in the layer
+      !! index instead (see FORTRAN_STYLE.md). Worker `w` of the `nwork` persistent workers owns
+      !! lane `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`. Keep `WS_LANES` a compile-time
+      !! constant (a runtime lead dimension is measurably slower). The `rdb_remap_column` cores take
+      !! the stride as dummy `ld` (1 for plain columns, `WS_LANES` from a kernel), which folds to a
+      !! constant only where the core inlines (`rdb_remap_column_core.inc`). Size `nwork` to fill
+      !! whole waves (`rdb_array_utils :: ws_balanced_nwork`). CPU builds use 1.
 
    ! ---- Vertical coordinate type constants ----
 
