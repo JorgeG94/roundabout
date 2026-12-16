@@ -1,32 +1,22 @@
 !! Analytical unit tests for the FV_MOM6 in-layer T/S reconstruction
 !! (RECONSTRUCT_FOR_PRESSURE) of the ocean pressure-force kernel.
 !!
-!! The kernel replaces the layer-mean (PCM) density integral with a
-!! 5-point Boole quadrature of a monotone PLM/PPM sub-layer T/S profile
-!! (Adcroft, Hallberg & Harrison 2008; White, Adcroft & Hallberg 2009).
+!! The kernel replaces the layer-mean (PCM) density integral with a 5-point Boole
+!! quadrature of a monotone PLM/PPM sub-layer T/S profile (Adcroft, Hallberg &
+!! Harrison 2008; White, Adcroft & Hallberg 2009).
 !!
-!! The oracle uses the LINEAR EOS (rho = rho0 + beta_S(S-S_ref) -
-!! alpha_T(T-T_ref), no pressure dependence).  With linear T(z), S(z) the
-!! in-situ density rho(z) is linear in z, so:
-!!   * the true layer integral int rho' dz and its first moment are
-!!     CLOSED-FORM (a linear integrand) — the analytic oracle;
-!!   * the 5-point Boole rule is EXACT for a linear integrand, and the
-!!     interior-layer PLM/PPM edges of a monotone linear profile recover
-!!     the exact endpoint values, so the reconstructed dpa/intz_dpa hit
-!!     the analytic answer to round-off;
-!!   * the PCM (layer-mean) intz_dpa = 0.5*dpa*h is the moment of a
-!!     CONSTANT density, biased on a sloped layer — strictly worse.
+!! The oracle uses the linear EOS. With linear T(z) and S(z), rho(z) is linear, so
+!! the layer integral and its first moment are closed form. Boole is exact for a
+!! linear integrand, and the monotone PLM/PPM edges recover the endpoints, so the
+!! reconstructed dpa and intz_dpa match the analytic answer to round-off. PCM
+!! (intz_dpa = 0.5*dpa*h) is biased on a sloped layer.
 !!
 !! Tests:
-!!   1. flat_strat_consistency  — uniform T/S => rec dpa/intz == PCM ==
-!!      analytic to ~1e-12 (incompressible linear EOS; the N8 recipe).
-!!   2/3. error_reduction_sloped (PLM, PPM) — thick sloped interior layer,
-!!      linear T(z)/S(z): the reconstructed intz_dpa error vs the analytic
-!!      oracle is strictly smaller than the PCM error.
-!!   4. default_off_bit_identity — reconstruct OFF reproduces the baseline
-!!      FV_MOM6 PFu/PFv bit-for-bit.
-!!   5. quiescent_uniform_rho   — uniform T/S + sloped bathy + reconstruct
-!!      ON => zero PGF (no spurious acceleration on a neutral column).
+!!   1. flat_strat_consistency: uniform T/S, so reconstruction == PCM == analytic.
+!!   2/3. error_reduction_sloped (PLM, PPM): thick sloped interior layer; the
+!!      reconstructed intz_dpa error is strictly below the PCM error.
+!!   4. default_off_bit_identity: reconstruct OFF reproduces baseline PFu/PFv bit for bit.
+!!   5. quiescent_uniform_rho: uniform T/S on sloped bathymetry gives zero PGF.
 module test_ocean_pgf_reconstruct
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -370,17 +360,13 @@ contains
 
    subroutine seed_cubic_TS(ms, dTdz, dSdz, c2T, c2S, c3T, c3S, depth)
       !! Uniform-thickness column with a CUBIC continuous profile
-      !! T(z)=T_REF+dTdz*z+c2T*z^2+c3T*z^3 (z surface-relative, <=0); S alike.
-      !! The layer-mean seeded into hTr is the EXACT layer-AVERAGE over
-      !! [z_mid-dz/2, z_mid+dz/2]:
+      !! T(z) = T_REF + dTdz*z + c2T*z^2 + c3T*z^3 (z surface-relative, <= 0); S alike.
+      !! hTr holds the EXACT layer average over [z_mid - dz/2, z_mid + dz/2]:
       !!   <z^2> = z_mid^2 + dz^2/12,  <z^3> = z_mid^3 + z_mid*dz^2/4.
-      !! A CUBIC is the smallest profile that distinguishes PPM from PLM in
-      !! the first moment intz_dpa: for a quadratic, PLM's centred slope on
-      !! exact cell-means is exactly b+c, which makes the linear first moment
-      !! equal the quadratic moment (degenerate).  A cubic breaks that, so
-      !! PPM's parabola (the q6 term) is strictly closer to the analytic
-      !! cubic moment than PLM's line.  rho is affine in (T,S) under the
-      !! linear EOS, so the layer-average density = rho_lin(<T>,<S>).
+      !! A cubic is the smallest profile that separates PPM from PLM in intz_dpa. For a
+      !! quadratic, PLM's centred slope gives the exact first moment, so PPM and PLM
+      !! agree (degenerate). rho is affine in (T,S) under the linear EOS, so the
+      !! layer-mean density is rho_lin(<T>, <S>).
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dTdz, dSdz, c2T, c2S, c3T, c3S, depth
       integer :: i, j, k, nx, ny, nz
@@ -409,17 +395,14 @@ contains
    end subroutine seed_cubic_TS
 
    pure function analytic_intz_dpa_cubic(z_t, dz, dTdz, dSdz, c2T, c2S, c3T, c3S) result(intz)
-      !! Closed-form kernel intz_dpa = 0.5*g*dz^2 * [2*int_0^1 rho'(s)(1-s)ds]
-      !! for a CUBIC-in-z density anomaly.  Under the linear EOS,
-      !! rho'(z) = (RHO0-RHO_REF) + p*z + q*z^2 + r*z^3 with
+      !! Closed-form intz_dpa = 0.5*g*dz^2 * [2*int_0^1 rho'(s)(1-s) ds] for a
+      !! CUBIC-in-z density anomaly. Under the linear EOS
+      !! rho'(z) = (RHO0-RHO_REF) + p*z + q*z^2 + r*z^3, with
       !!   p = BETA_S*dSdz - ALPHA_T*dTdz,  q = BETA_S*c2S - ALPHA_T*c2T,
       !!   r = BETA_S*c3S - ALPHA_T*c3T.
-      !! Map z(s)=z_t-dz*s (s=0 top edge .. s=1 bottom edge), expand to
-      !!   rho'(s) = A + B*s + C*s^2 + D*s^3,
-      !!   A = rho'(z_t),  B = -dz(p+2q z_t+3r z_t^2),
-      !!   C = dz^2(q+3r z_t),  D = -r dz^3.
-      !! 2*int_0^1 (A+Bs+Cs^2+Ds^3)(1-s) ds = A + B/3 + C/6 + D/10
-      !! (the integrand is quartic in s; the 5-pt Boole rule is exact for it).
+      !! With z(s) = z_t - dz*s (s = 0 top, s = 1 bottom), the integral reduces to
+      !! A + B/3 + C/6 + D/10 for the cubic coefficients A..D of rho'(s). The 5-point
+      !! Boole rule is exact for this quartic integrand.
       real(wp), intent(in) :: z_t, dz, dTdz, dSdz, c2T, c2S, c3T, c3S
       real(wp) :: intz, p, q, r, AA, BB, CC, DD
       p = BETA_S*dSdz - ALPHA_T*dTdz

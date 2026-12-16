@@ -1,30 +1,22 @@
-!! Unit tests for the PR-32 ocean console-stats EFP (order-invariant
-!! reproducing-sum) path.
+!! Unit tests for the ocean console-stats EFP (order-invariant reproducing-sum) path.
 !!
 !! Coverage:
-!!   * `test_efp_impl_matches_canonical` (SS9.3) — pins the
-!!     `!$acc routine seq` twin `efp_decompose_impl`
-!!     (`rdb_efp`) bin-for-bit against the canonical
-!!     `rdb_efp::efp_decompose` over a magnitude table spanning the range
-!!     realistic console summands span.
-!!   * `test_efp_kernels_match_fp_kernels` (SS11.2 mitigation) — on the same
-!!     device-mapped state, the EFP reduction kernels
-!!     (`compute_total_h_efp`/`_tracer_efp`/`_ke_efp`/`compute_ice_totals_efp`)
-!!     must agree with their FP twins to ~1e-9 relative.  Per CLAUDE.md's
-!!     `mem:separate` gotcha, a kernel whose `present(...)` list is missing an
-!!     array reads the STALE HOST SHADOW and returns a plausible-looking but
-!!     WRONG total — this test is the guard against exactly that class of bug.
-!!   * `test_console_reproducing_sums_off_bit_identical` (SS9.5) — the
-!!     default-off bit-identity gate: `reproducing_sums` ABSENT vs `.false.`
-!!     must latch bit-identical `console_stats_t` reference fields.
-!!   * `test_console_reproducing_sums_true_agrees_with_fp` — `.true.` on the
-!!     same state must produce a Mass/KE/Salt/Heat total that agrees with the
-!!     FP path to ~1e-9 relative, and must populate the EFP reference
-!!     (`exact_sums = .true.`).
-!!   * `test_efp_console_kernel_nan_propagates` — the NaN-laundering
-!!     regression this PR fixes: a NaN `h_layer` cell must reduce
-!!     `compute_total_h_efp` to NaN (via `efp_to_real`), never a finite
-!!     (e.g. "0.000"-looking) value.
+!!   * `test_efp_impl_matches_canonical` (SS9.3): the `!$acc routine seq` twin
+!!     `efp_decompose_impl` (`rdb_efp`) matches `rdb_efp::efp_decompose` bit for
+!!     bit over a magnitude table spanning realistic console summand ranges.
+!!   * `test_efp_kernels_match_fp_kernels` (SS11.2): on the same device-mapped
+!!     state, the EFP reduction kernels must agree with their FP twins to ~1e-9
+!!     relative. This guards `mem:separate` mistakes: a kernel whose `present(...)`
+!!     list omits an array reads the stale host shadow and returns a plausible
+!!     but wrong total.
+!!   * `test_console_reproducing_sums_off_bit_identical` (SS9.5): `reproducing_sums`
+!!     absent and `.false.` must latch bit-identical `console_stats_t` references.
+!!   * `test_console_reproducing_sums_true_agrees_with_fp`: `.true.` must agree
+!!     with the FP Mass/KE/Salt/Heat totals to ~1e-9 relative and populate
+!!     `exact_sums = .true.`.
+!!   * `test_efp_console_kernel_nan_propagates`: a NaN `h_layer` cell must reduce
+!!     to NaN via `efp_to_real`, never a finite value, so the console NaN guard
+!!     (`rdb_console_stats.F90`) sees the poisoned state.
 module test_ocean_console_stats_efp
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: iso_fortran_env, only: int64, real64
@@ -347,18 +339,10 @@ contains
    end subroutine test_console_reproducing_sums_true_agrees_with_fp
 
    subroutine test_efp_console_kernel_nan_propagates(error)
-      !! The regression this PR fixes: `vcm_rx0_040_lagrangian` (tier-1
-      !! stability matrix) blew up to an all-NaN column, but under
-      !! `reproducing_sums = .true.` the console printed `En 0.000E+00`
-      !! `Salt 0.000` `Temp 0.000` instead of NaN -- the fixed-point EFP
-      !! path was laundering a NaN summand into a plausible finite number
-      !! (`efp_decompose_impl` had no NaN handling at all; a NaN input hit
-      !! `int(NaN, int64)`, compiler-undefined behaviour). This poisons ONE
-      !! interior cell of `h_layer` with NaN and asserts the reduced
-      !! `compute_total_h_efp` total reads back as NaN via `efp_to_real`
-      !! -- never a finite "0.000"-looking value -- so the console's own
-      !! NaN guard (`rdb_console_stats.F90`) actually sees the
-      !! poisoned state it is supposed to abort on.
+      !! A NaN `h_layer` cell must reduce `compute_total_h_efp` to NaN, not to a
+      !! finite total, so the console's NaN guard (`rdb_console_stats.F90`) sees
+      !! the poisoned state. Converting NaN to fixed point is undefined, so the
+      !! EFP path must flag it through `poison` and report NaN.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
@@ -399,26 +383,15 @@ contains
    end subroutine test_efp_console_kernel_nan_propagates
 
    subroutine test_ice_totals_efp_many_accumulators(error)
-      !! Regression for the GPU `-acc=gpu` code-generation defect fixed in
-      !! `compute_ice_totals_efp` (see its docstring): on a V100, the
-      !! original single-kernel implementation (21 combined scalar
-      !! reduction accumulators, plus an un-annotated inner `do c = 1,
-      !! ncat` category-gather loop ahead of the `efp_decompose_impl`
-      !! call) silently corrupted EVERY reduction, so `wet_area_efp%
-      !! poison` came back a nonzero, run-invariant garbage value and the
-      !! console printed "Ice: conc 0.0000 thick 0.0000" on a 100%
-      !! ice-covered run (`validation_examples/ocean/sea_ice_pack/
-      !! sea_ice_pack.toml`, `[ocean.ice] ncat = 5`). This test is
-      !! CPU-portable (the defect is GPU-codegen-specific and does not
-      !! reproduce on a host/multicore build -- see the GPU ctest gate for
-      !! the actual device regression check) but pins the two invariants
-      !! the fix guarantees on every backend: (1) none of
-      !! wet/ci/hi_area_efp is poisoned, and (2) the EFP totals agree with
-      !! the FP twin `compute_ice_totals` to 1e-9 relative, for an ncat=5
-      !! ITD configuration (exercises the `ncat > 1` branch, i.e. the
-      !! category-loop code path that stayed broken even after splitting
-      !! the single 21-accumulator kernel into three 7-accumulator ones --
-      !! see the docstring).
+      !! Regression test for a GPU `-acc=gpu` code-generation defect in
+      !! `compute_ice_totals_efp`: one kernel with many scalar reduction accumulators
+      !! and an inner category-gather loop corrupted every reduction on device, so
+      !! `wet_area_efp%poison` was garbage and the console printed zero ice totals.
+      !!
+      !! CPU-portable: the defect does not reproduce on host builds (the GPU ctest
+      !! gate is the device check). Pins two invariants on every backend: no
+      !! `wet/ci/hi_area_efp` is poisoned, and the EFP totals match
+      !! `compute_ice_totals` to 1e-9 relative for `ncat = 5` (the `ncat > 1` loop).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
