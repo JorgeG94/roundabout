@@ -1,54 +1,25 @@
-!! `[ocean.coriolis] form = "sadourny_hk"` next to a `z_fixed` STAIRCASE
-!! (`[vcoord] zfixed_closed_faces`): thin live partial bottom cells,
-!! inert fillers and closed face-layers.
+!! `[ocean.coriolis] form = "sadourny_hk"` on a `z_fixed` STAIRCASE
+!! (`[vcoord] zfixed_closed_faces`): thin live partial bottom cells, inert
+!! fillers and closed face-layers.
 !!
-!! ### The defect this file guards
+!! Guards the HK pair floor. Each Arakawa-Hsu term is `coef·transport`, and for
+!! the cross corner pairs `h_face/h_corner` is unbounded when a live bottom cell
+!! may be as thin as `H_VANISHED` beside a full-depth neighbour. The fix evaluates
+!! each PV at a corner thickness of at least half the larger face thickness of
+!! its pair (the energy form's bound).
 !!
-!! Every Arakawa-Hsu term is `coef·transport`, `coef` the sum of the PVs
-!! `q = (f+ζ)/h_corner` at three corners of the cell the two faces share.
-!! For two of those three corners the far cell of one of the two
-!! transports lies OUTSIDE the corner's 4-cell thickness mean (the
-!! "cross" pairs), so the factor `h_face/h_corner` the PV·transport
-!! product carries over `(f+ζ)·v` is UNBOUNDED.  A `z_fixed` staircase
-!! realises it: the live partial bottom cell may be as thin as
-!! `H_VANISHED` against a full-depth neighbour across an OPEN face.  On
-!! the 1-degree Southern Ocean (50 tanh z-levels, closed faces, pred_corr)
-!! the Coriolis tendency next to such cells grew 0.5 → 5.7 → 977 m/s per
-!! stage in ten steps and the run was NaN at step 11, while `sadourny`
-!! (velocity form, never divides by h) and `sadourny_energy` (each corner
-!! only meets transports whose two cells are inside it ⇒
-!! `h_corner >= h_face/2`) ran clean.  The fix gives the HK pairs the
-!! energy form's bound: a PV is evaluated at a corner thickness of at
-!! least half the larger face thickness of its pair.
-!!
-!! ### The cases
-!!
-!!   * `rest_is_exactly_zero` — a resting staircase (u = v = 0) gives an
-!!     exactly-zero HK tendency on every face, with no non-finite value
-!!     (the fillers' `(f+ζ)/h_corner` is large, but it must never leak).
-!!   * `geostrophic_step_is_bounded` — uniform `u = U0`, `v = V0` on every
-!!     OPEN face of the staircase (zero on the closed ones, as
-!!     `mask_layer_velocities` leaves them).  The PV part of the tendency
-!!     (`pv_flux + ∇KE`) must satisfy the energy form's bound
-!!     `|CA| <= 2·max|f+ζ|·max(|U0|,|V0|)` on every face, and reproduce
-!!     `f·V0` / `−f·U0` far from the step.  FAILS on the unfixed kernel:
-!!     the bound is exceeded by the thickness ratio across the step.
-!!   * `floor_inert_without_contrast` — on a smoothly varying, all-open
-!!     column field the closed-face branch returns the original HK
-!!     tendencies BIT FOR BIT (the floor is a no-op where no cell
-!!     outweighs the other three of its corner).
-!!   * `open_step_latch_is_bounded` — the same staircase with closed faces
-!!     OFF (`zstar` / `z_fixed` / `zstar_full` over a stepped bed: every face
-!!     open, fillers next to live cells) and flow on every face.  With the
-!!     `coriolis_adv_t%hk_pair_floor` latch the energy-form bound holds;
-!!     without it the same state exceeds the bound (non-vacuous: the
-!!     unguarded kernel is what took the compat matrix's
-!!     `zstar x sadourny_hk` cell to a negative layer at step 2).
-!!   * `pair_antisymmetry_kept` — the Coriolis work
-!!     `Σ_U uh·CAu/IdxCu + Σ_V vh·CAv/IdyCv` vanishes to round-off on the
-!!     staircase with arbitrary velocities: the floor is a property of the
-!!     PAIR, so the coefficient the u-tendency applies to `vh_V` is the one
-!!     the v-tendency applies to `uh_U` (HK energy conservation).
+!!   * `rest_is_exactly_zero`: u = v = 0 gives an exactly zero tendency, with no
+!!     non-finite value from the fillers' large `(f+ζ)/h_corner`.
+!!   * `geostrophic_step_is_bounded`: uniform `U0`, `V0` on open faces; the PV
+!!     part obeys `|CA| <= 2·max|f+ζ|·max(|U0|,|V0|)` on every face and gives
+!!     `f·V0` / `−f·U0` away from the step. Fails on the unfixed kernel.
+!!   * `floor_inert_without_contrast`: a smooth all-open column field returns
+!!     the original HK tendencies bit for bit.
+!!   * `open_step_latch_is_bounded`: the staircase with closed faces off (every
+!!     face open) and flow everywhere; the `coriolis_adv_t%hk_pair_floor` latch
+!!     must hold the bound.
+!!   * `pair_antisymmetry_kept`: the Coriolis work vanishes to round-off, so the
+!!     floor is a property of the pair (HK energy conservation).
 module test_ocean_coriolis_hk_vanished
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t

@@ -1,36 +1,23 @@
-!! Gates for the cell-centred surface-stress magnitude `stress_mag` under
-!! sea ice.
+!! Gates for the cell-centred surface-stress magnitude `stress_mag` under sea ice.
 !!
-!! `stress_mag` is the ONLY source KPP (`rdb_ocean_vmix`) and EPBL
-!! (`rdb_ocean_epbl`) take the surface friction velocity from —
-!! `u_* = sqrt(|tau| / rho0)`.  The sea-ice coupler
-!! (`ice_ocean_stress_flux`, `rdb_ice_ocean_coupler`) OVERWRITES
-!! `tau_x`/`tau_y` on the device every outer step with the
-!! concentration-weighted blend of the atmospheric-stress snapshot and the
-!! EVP ice->ocean drag, so a `stress_mag` that is only ever filled at
-!! configure time leaves both boundary-layer schemes mixing on the
-!! configure-time WIND — zero, under full ice cover with no wind at all.
+!! `stress_mag` is the only source KPP (`rdb_ocean_vmix`) and EPBL (`rdb_ocean_epbl`) take
+!! the surface friction velocity from, `u_* = sqrt(|tau| / rho0)`. The sea-ice coupler
+!! (`ice_ocean_stress_flux`) overwrites `tau_x`/`tau_y` every outer step with the
+!! concentration-weighted blend of wind stress and the EVP ice->ocean drag. A `stress_mag`
+!! filled only at configure time keeps both schemes on the configure-time wind.
 !!
-!! These gates pin the refresh at the blend:
-!!   1. `full_cover_tracks_drag`  — zero wind, full ice cover, non-zero
-!!      ice->ocean drag: `stress_mag == |(fxoc, fyoc)|`.  Without the
-!!      refresh this reads 0 everywhere (the configure-time wind).
-!!   2. `ice_free_wind_bitident`  — ice present but zero concentration:
-!!      the blend reproduces the wind exactly, so `stress_mag` must come
-!!      back BIT-IDENTICAL to its configure-time value.
-!!   3. `partial_cover_consistent` — mixed cover: `stress_mag` matches the
-!!      cell-centred magnitude of whatever `tau` pair the blend actually
-!!      produced, and is distinct from both the pure-wind and the pure-drag
-!!      magnitude (so gate 1 cannot pass by accident on a stale field).
+!!   1. `full_cover_tracks_drag`: zero wind, full cover, non-zero drag: `stress_mag` equals
+!!      `|(fxoc, fyoc)|`.
+!!   2. `ice_free_wind_bitident`: zero concentration, so the blend reproduces the wind and
+!!      `stress_mag` is BIT-IDENTICAL to its configure-time value.
+!!   3. `partial_cover_consistent`: mixed cover, `stress_mag` matches the magnitude of the tau
+!!      pair the blend produced and differs from both the pure-wind and pure-drag magnitudes,
+!!      so gate 1 cannot pass on a stale field.
 !!
-!! GPU `mem:separate` discipline throughout (canonical template:
-!! `test_open_boundary_out_closes` in `test_ocean_conservation_salt_heat.F90`):
-!! every object AND its scratch companion is mapped before the kernel call,
-!! host-set inputs ride in on `copyin`, and every host assertion is preceded
-!! by an `!$acc update self` of the COMPONENT arrays (never the aggregate
-!! derived type — that would overwrite the host descriptors with device
-!! addresses).  The coupler's own per-step blend scratch is module-level and
-!! released by `ice_ocean_stress_cleanup`.
+!! mem:separate (template `test_open_boundary_out_closes`): every object and its scratch
+!! companion is mapped before each kernel call, host inputs ride on `copyin`, and assertions
+!! follow an `!$acc update self` of COMPONENT arrays, never the aggregate derived type. The
+!! coupler's blend scratch is released by `ice_ocean_stress_cleanup`.
 module test_ocean_ice_stress_mag
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

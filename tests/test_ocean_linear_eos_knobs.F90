@@ -1,54 +1,28 @@
 !! Analytical + contract tests for the `[ocean.ic]` linear-EOS
 !! reference state (`alpha_T`, `beta_S`, `T_ref`, `S_ref`, `rho_0`).
 module test_ocean_linear_eos_knobs
-   !! Before this capability only `alpha_T` and `rho_0` reached the ocean
-   !! path's linear EOS; `beta_S`, `T_ref` and `S_ref` were fixed
-   !! `eos_t` component defaults that no input could move, and the
-   !! coastal-legacy `[tracer]` spellings of all four validated and
-   !! then did nothing.  This suite pins all three halves of the fix:
+   !! Before this, only `alpha_T` and `rho_0` reached the ocean linear EOS. `beta_S`, `T_ref`
+   !! and `S_ref` were fixed `eos_t` defaults, and the coastal `[tracer]` spellings were
+   !! validated and then ignored. Three halves of the fix are pinned:
    !!
-   !!   (a) **Configure path** — an input string carrying the full
-   !!       quintet lands on `ocean_state%eos` through the PRODUCTION
-   !!       route (`read_config_from_toml_string` -> `init_from_config`), and
-   !!       `eos_density_point` then reproduces a hand-computed density.
-   !!       The case is the ISOMIP+ protocol reference state
-   !!       (Asay-Davis et al. 2016) because it is the one that exposes
-   !!       the units trap below.
-   !!
-   !!   (b) **Units convention** — Roundabout's linear EOS is the
-   !!       DENSITY-ANOMALY form
-   !!
+   !!   (a) Configure path: the full quintet in TOML lands on `ocean_state%eos` through
+   !!       `read_config_from_toml_string` -> `init_from_config`, and `eos_density_point`
+   !!       matches a hand-computed density. The case is the ISOMIP+ reference state
+   !!       (Asay-Davis et al. 2016), which exposes the units trap below.
+   !!   (b) Units: the linear EOS is the density-anomaly form
    !!         rho = rho_0 + beta_S*(S - S_ref) - alpha_T*(T - T_ref)
+   !!       so `alpha_T`/`beta_S` are dimensional (kg/m^3 per degC / per PSU). Protocols quote
+   !!       fractional coefficients of rho = rho_0*(1 - alpha*(T - T_ref) + beta*(S - S_ref)),
+   !!       with `alpha_T = rho_0*alpha`. The density check uses the fractional form, so it
+   !!       fails if the documented conversion is wrong.
+   !!   (c) Retirement: the coastal `[tracer]` quartet reached `tracer_t%eos_coeff`/`eos_ref`,
+   !!       which no ocean kernel reads. Moving any off its default is a fail-loud
+   !!       `validate_config` error naming the `[ocean.ic]` replacement.
+   !!   (d) Bit identity: with `[ocean.ic]` untouched, all five EOS members equal the `eos_t`
+   !!       defaults, so shipped inputs are unchanged.
    !!
-   !!       so `alpha_T`/`beta_S` are DIMENSIONAL (kg/m^3 per degC /
-   !!       per PSU).  Protocols quote the FRACTIONAL coefficients of
-   !!       the equivalent
-   !!
-   !!         rho = rho_0*(1 - alpha*(T - T_ref) + beta*(S - S_ref))
-   !!
-   !!       so `alpha_T = rho_0*alpha`, `beta_S = rho_0*beta`.  The
-   !!       density check is written against the FRACTIONAL form, i.e.
-   !!       independently of the expression the kernel evaluates, so it
-   !!       fails if the conversion documented on the knobs is wrong.
-   !!
-   !!   (c) **Retirement** — the coastal-legacy `[tracer]` quartet
-   !!       (`alpha_T`, `beta_S`, `T_ref`, `S_ref`) reached
-   !!       `tracer_t%eos_coeff`/`eos_ref`, which no ocean kernel reads.
-   !!       Moving any of them off its historical default is now a
-   !!       fail-loud `validate_config` error naming the live
-   !!       `[ocean.ic]` replacement, instead of being accepted and
-   !!       silently ignored.
-   !!
-   !!   (d) **Bit-identity** — with `[ocean.ic]` untouched, all five
-   !!       EOS members equal the `eos_t` component defaults they had
-   !!       before the knobs existed, so every shipped input is
-   !!       unchanged.
-   !!
-   !! Host-only by construction: `eos_t` is a flat POD passed BY VALUE
-   !! into the `!$acc routine seq` point routines, and the configure-time
-   !! assignment under test runs before `ocean_state_enter_data`, so
-   !! there is no device-resident array in the loop and no `mem:separate`
-   !! mapping to arrange.
+   !! Host-only: `eos_t` is a flat POD passed BY VALUE into the `!$acc routine seq` point
+   !! routines, and the configure-time assignment runs before `ocean_state_enter_data`.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config

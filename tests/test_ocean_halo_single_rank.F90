@@ -47,13 +47,11 @@ contains
    ! -----------------------------------------------------------------
    ! Test 1: periodic_local_wrap
    !
-   ! Fill centre-2D field with unique i+j values in physical cells.
-   ! Ghost cells are initialised to -1.  Call ocean_halo_centre
-   ! with periodic_x=.true., periodic_y=.true.  Verify that:
-   !   - west ghost  fld(k, j) == fld(k + nx_phys, j)  for k=1..ng
-   !   - east ghost  fld(ng+nx_phys+k, j) == fld(ng+k, j)  k=1..ng
-   !   - south ghost fld(i, k) == fld(i, k + ny_phys)  for k=1..ng
-   !   - north ghost fld(i, ng+ny_phys+k) == fld(i, ng+k)  k=1..ng
+   ! Fill the centre field with unique i+j in physical cells; ghosts start at -1. Call
+   ! `ocean_halo_centre` with periodic_x and periodic_y, then check each ghost band against
+   ! the opposite physical band (k = 1..ng):
+   !   - west fld(k, j) == fld(k + nx_phys, j), east fld(ng+nx_phys+k, j) == fld(ng+k, j)
+   !   - south fld(i, k) == fld(i, k + ny_phys), north fld(i, ng+ny_phys+k) == fld(i, ng+k)
    ! -----------------------------------------------------------------
 
    subroutine test_periodic_local_wrap(error)

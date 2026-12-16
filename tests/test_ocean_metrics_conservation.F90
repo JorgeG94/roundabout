@@ -334,41 +334,16 @@ contains
    ! =================================================================
 
    subroutine test_sector_vs_beta_plane(error)
-      !! Deliverable-2 / design §5 M3: the SAME physical state evaluated
-      !! on (a) a small spherical sector and (b) the equivalent Cartesian
-      !! beta-plane must agree to a tolerance set by the metric/f
-      !! variation across the sector — NOT roundoff.  The point is to
-      !! catch gross metric (cos-lat) or Coriolis (f sign/scale) errors;
-      !! a wrong cos(lat) or a missing beta term breaks this at the tens-
-      !! of-percent level, far above the derived ~3% physical band.
+      !! Same physical state on a small spherical sector and the equivalent Cartesian beta-plane
+      !! must agree to the metric/f variation across the sector, not roundoff. Catches gross
+      !! cos-lat or Coriolis errors, which break at tens of percent. PGF and Coriolis tendencies
+      !! are compared on identical ICs (16 x 16 cells, 2° sector centred on 45N); the beta-plane
+      !! uses constant dx = R·cos(45°)·dλ, f0 = 2Ω sin(45°) and β = 2Ω cos(45°)/R.
       !!
-      !! We compare the PGF + Coriolis tendencies on identical ICs (rather
-      !! than a full dyn-step) — the geometry-sensitive operators in
-      !! isolation, free of the substep/remap entanglement, which keeps
-      !! the comparison interpretable and the derived tolerance honest.
-      !!
-      !! Setup: 2°×2° sector centred on 45N (16×16 cells, dlon=dlat=0.125°).
-      !!   spherical:  metrics_fill_spherical + planetary f = 2Ω sin(lat).
-      !!   beta-plane: dx = R·cos(45°)·dλ, dy = R·dφ (constants),
-      !!     f0 = 2Ω sin(45°), β = 2Ω cos(45°)/R, y from the sector
-      !!     centre latitude (the f-fill y_ref placed at lat_ref).
-      !!
-      !! Tolerance derivation:
-      !!   * f field: the beta-plane is the 1st-order Taylor expansion of
-      !!     2Ω sin(lat) about 45°.  The truncation error is 2nd order:
-      !!     |Δf|/|f| ≈ ½·tan(45°)·(Δφ)² with |Δφ|_max = 1° = 0.01745 rad
-      !!     ⇒ ~1.5e-4.  We compare the f_corner FIELDS directly and
-      !!     assert agreement < 1e-3 (with margin) — this isolates the
-      !!     Coriolis-parameter generalisation from the metric variation.
-      !!   * metrics: spherical dxCu ∝ cos(lat); beta-plane uses the
-      !!     constant cos(45°).  cos(44°)/cos(45°)-1 ≈ +2.47e-2,
-      !!     cos(46°)/cos(45°)-1 ≈ -2.45e-2 ⇒ idxCu varies by up to ~2.5%
-      !!     near the meridional edges.  BOTH the PGF u-tendency
-      !!     (= ΔP·idxCu) AND the Coriolis u-tendency (ζ circulation +
-      !!     KE gradient also carry idxCu/iareaBu) inherit this ~2.5%
-      !!     band, so we assert each agrees to 3.0e-2 — well above
-      !!     roundoff, far below the breakage scale of a gross cos-lat or
-      !!     f error (tens of percent).
+      !! f: the beta-plane is the first-order Taylor expansion of 2Ω sin(lat) about 45°. The
+      !! 2nd-order error is ~1.5e-4 at |Δφ| = 1°, so f_corner must agree to < 1e-3.
+      !! Metrics: idxCu varies ~2.5% across the sector. The PGF (ΔP·idxCu) and Coriolis
+      !! u-tendencies inherit that, so each must agree to 3.0e-2.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: m_sph, m_bp

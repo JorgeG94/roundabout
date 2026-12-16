@@ -187,19 +187,12 @@ contains
    end subroutine test_zero_coeff
 
    subroutine test_conservation(error)
-      !! Non-uniform T, several diffusion steps, closed-wall (all default,
-      !! single-rank) BC.  STRENGTHENED per PR-9 §9.6: the ghost band is
-      !! POISONED to a value far from the interior pattern, and the sum is
-      !! taken over the PHYSICAL domain ONLY
-      !! (nghost+1:nghost+nx_phys, nghost+1:nghost+ny_phys) — summing the
-      !! FULL array (including ghosts, the pre-PR-9 form of this test) is
-      !! conserved by construction under array-edge-only wall closure and
-      !! is therefore structurally incapable of detecting the physical-
-      !! edge bug this PR fixes.  Against the pre-fix kernel (zeroing only
-      !! the array-bound faces i=1/nx+1, not the physical wall at
-      !! i=nghost+1/nghost+nx_phys+1) this assertion FAILS — the physical
-      !! wall face carried a real flux from the poisoned ghost into the
-      !! interior.  Against the fixed kernel it holds to < 1e-12.
+      !! Non-uniform T, several diffusion steps, closed-wall (single-rank default) BC. The ghost
+      !! band is POISONED to a value far from the interior pattern, and the sum is taken over the
+      !! PHYSICAL domain only (nghost+1:nghost+nx_phys, nghost+1:nghost+ny_phys). Summing the full
+      !! array is conserved by construction under array-edge-only wall closure, so it cannot see
+      !! the physical-edge bug. A kernel that zeroes only the array-bound faces fails here: the
+      !! physical wall face carries flux from the poisoned ghost. The fixed kernel holds to < 1e-12.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

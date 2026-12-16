@@ -1,29 +1,21 @@
-!! `k_top` — the shared index of the first LIVE layer, counting down
-!! from the top (P6.3).
+!! `k_top`: the shared index of the first LIVE layer, counting down from the top (P6.3).
 !!
-!! Under a quasi-geopotential coordinate beneath an ice shelf
-!! (`vcoord_type = "z_fixed"` with `vcoord%z_top > 0`) the layers whose
-!! nominal range lies inside the draft are inert fillers at
-!! `zstar_h_min`, so on an ice-covered column `k = nz` is NOT the
-!! ice-adjacent layer.  `ocean_vcoord_k_top_from_target` is the ONE
-!! producer of the index every top-side consumer reads instead.
+!! Under `vcoord_type = "z_fixed"` with `vcoord%z_top > 0`, beneath an ice shelf, layers inside
+!! the draft are inert fillers at `zstar_h_min`, so on an ice-covered column `k = nz` is NOT the
+!! ice-adjacent layer. `ocean_vcoord_k_top_from_target` is the ONE producer of the index that
+!! every top-side consumer reads.
 !!
-!! Three things are asserted here, and the third is the one that keeps
-!! the tree honest:
+!! Three things are asserted:
 !!
-!!   1. **Fallback.** No top-side filler ⇒ `k_top ≡ nz` on centres AND
-!!      on both face staggers.  That is what makes routing every
-!!      consumer through `k_top` bit-identical on sigma / z*-lite / every
-!!      family shipped today.
-!!   2. **Placement.** Under a rigid top the index lands on the PARTIAL
-!!      TOP CELL — the layer the ice base cuts — with every layer above
-!!      it at or below `H_VANISHED`.
-!!   3. **Agreement with the closed-face mask.** Both are built from the
-!!      same `z_fixed` target at `eta = 0` by the same definition of
-!!      "live", so `open_u(i,j,k)` must be exactly zero for every
-!!      `k > k_top_u(i,j)`, and the face index must be the `min` of its
-!!      two columns — never the `max`, which is the bug that would put
-!!      the ice-ocean drag on a row that is a filler on one side.
+!!   1. Fallback: with no top-side filler, `k_top ≡ nz` on centres and both face staggers. This
+!!      keeps routing every consumer through `k_top` bit-identical on sigma, z*-lite and every
+!!      shipped family.
+!!   2. Placement: under a rigid top the index lands on the PARTIAL TOP CELL (the layer the ice
+!!      base cuts), with every layer above it at or below `H_VANISHED`.
+!!   3. Agreement with the closed-face mask: both come from the same `z_fixed` target at
+!!      `eta = 0`, so `open_u(i,j,k)` is exactly zero for every `k > k_top_u(i,j)`, and the face
+!!      index is the `min` of its two columns, never the `max` (that would put the ice-ocean drag
+!!      on a row that is a filler on one side).
 module test_ocean_ktop
    use, intrinsic :: iso_fortran_env, only: real64
    use rdb_constants, only: wp, H_VANISHED

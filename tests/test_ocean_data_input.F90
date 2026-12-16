@@ -1,52 +1,28 @@
-!! Tests for the shared time-varying NetCDF input reader
-!! (`rdb_ocean_data_input`, PR-14).
+!! Unit tests for the shared time-varying NetCDF input reader
+!! (`rdb_ocean_data_input`). Needs OMP_NUM_THREADS=1 (NetCDF I/O).
 !!
-!! Tests (NetCDF I/O — must run with OMP_NUM_THREADS=1):
-!!   data_input_linear_in_time     — T1: f(x,y,t) = a+b*x+c*y+d*t, queried
-!!                                   OFF-GRID, recovered to 1e-13 relative.
-!!   data_input_linear_in_time_3d  — T1's 3-D twin, f(x,y,z,t).
-!!   data_input_on_grid_exact      — T2: query at exactly a node returns
-!!                                   w=0 on THAT record, not w=1 on the
-!!                                   previous bracket.
-!!   data_input_cyclic_wraparound  — T3: the (nt,1) seam bracket + the
-!!                                   second-cycle bit-identity.
-!!   data_input_static_mode        — T4: DATA_TIME_STATIC reads once,
-!!                                   ever; two widely-separated queries
-!!                                   return the same value.
-!!   data_input_scale_offset       — T5: scale/add_offset applied once at
-!!                                   read, recovered at two steps in the
-!!                                   same bracket.
-!!   data_input_oor_behaviour      — T6: DATA_OOR_CLAMP does not abort and
-!!                                   holds the end record; the ERROR
-!!                                   default's abort condition is checked
-!!                                   via the pure `out_of_range` flag (no
-!!                                   in-process death test — house
-!!                                   convention, see `zinit`).
-!!   data_input_bad_mode_aborts    — T7: `data_input_time_mode_is_implemented`
-!!                                   false for an unknown tag (the aborting
-!!                                   `..._from_string` itself is not
-!!                                   invoked — same convention).
-!!   data_input_dim_mismatch       — T8: `data_input_dims_ok` predicate,
-!!                                   mirrors `zinit_dims_ok`.
-!!   data_input_locate_pure        — T9: `data_input_locate` swept across
-!!                                   LINEAR/CYCLIC x interior/node/seam/
-!!                                   out-of-range, incl. nt==1.
-!!   data_input_gpu_resident       — T10: register + enter_data + TWO
-!!                                   queries spanning a bracket advance,
-!!                                   all within ONE mapped session — the
-!!                                   one test that can only pass if
-!!                                   `!$acc update device` fires on the
-!!                                   advance (CLAUDE.md mem:separate
-!!                                   gotcha).
-!!   data_input_fill_static_host   — fill_static_host (host-only,
-!!                                   pre-map) reproduces update_2d's
-!!                                   (device) result bit-for-bit.
+!!   data_input_linear_in_time    - f = a+bx+cy+dt (2-D and 3-D), queried off-grid,
+!!                                  recovered to 1e-13 relative.
+!!   data_input_on_grid_exact     - a query at a node returns w = 0 on that record.
+!!   data_input_cyclic_wraparound - (nt,1) seam bracket and second-cycle bit identity.
+!!   data_input_static_mode       - DATA_TIME_STATIC reads once; distant queries agree.
+!!   data_input_scale_offset      - scale/add_offset applied once, at read.
+!!   data_input_oor_behaviour     - DATA_OOR_CLAMP holds the end record; the ERROR abort
+!!                                  is checked via the pure `out_of_range` flag (no death
+!!                                  test, house convention, see `zinit`).
+!!   data_input_bad_mode_aborts   - `data_input_time_mode_is_implemented` is false for an
+!!                                  unknown tag (the aborting parser is not invoked).
+!!   data_input_dim_mismatch      - `data_input_dims_ok` predicate, as `zinit_dims_ok`.
+!!   data_input_locate_pure       - `data_input_locate` over LINEAR/CYCLIC, interior, node,
+!!                                  seam and out-of-range, including nt == 1.
+!!   data_input_gpu_resident      - register, enter_data, two queries across a bracket
+!!                                  advance in one mapped session: passes only if
+!!                                  `!$acc update device` fires on the advance.
+!!   data_input_fill_static_host  - host-only fill_static_host matches update_2d bit for bit.
 !!
-!! Bit-identity note: the reader is only exercised when a consumer
-!! registers a field; PR-14 ships no consumer, so the full `ctest -R
-!! rdb` suite staying green with zero registrations is the
-!! bit-identity guarantee (see `ocean_data_input_update_all`'s
-!! `nfields == 0` early return).
+!! Bit identity: the reader runs only when a consumer registers a field. With none, the
+!! full `ctest -R rdb` suite staying green is the guarantee (the `nfields == 0` early
+!! return in `ocean_data_input_update_all`).
 module test_ocean_data_input
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

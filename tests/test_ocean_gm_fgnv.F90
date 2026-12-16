@@ -1,35 +1,27 @@
-!! Analytical + device tests for the FGNV (Ferrari, Griffies, Nurser & Vallis
-!! 2010, Ocean Modelling 32, 143-156) GM streamfunction, `[ocean.gm]
-!! use_fgnv` (`rdb_ocean_gm :: gm_fgnv_solve_column` + the face-column
-!! kernels).
+!! Analytical and device tests for the FGNV GM streamfunction (Ferrari, Griffies,
+!! Nurser & Vallis 2010, Ocean Modelling 32, 143-156), `[ocean.gm] use_fgnv`
+!! (`rdb_ocean_gm :: gm_fgnv_solve_column` and the face-column kernels).
 !!
-!! Bottom-up convention: interface K=1 is the bed (z = -H), K=nl+1 the
-!! surface (z = 0).
+!! Bottom-up convention: interface K=1 is the bed (z = -H), K=nl+1 the surface (z = 0).
 !!
-!!  1. fgnv_cosh_profile     — constant N, c, psi_unlim = P0, gain 1+s: the column solve
-!!                             matches (1+s)*P0*[1 - cosh(N(z+H/2)/c)/cosh(NH/2c)]
-!!                             (z from the surface, z in [-H,0]) to < 1e-3 of
-!!                             P0 at nz=100, with O(dz^2) convergence over
-!!                             nz = 25, 50, 100 (error ratio ~ 4).
-!!  2. fgnv_cap_monotone     — psi beside the surface and the bed falls
-!!                             monotonically as c/(N H) grows.
-!!  3. fgnv_c0_bit_exact     — cg1 = 0, use_fgnv gives (1+s)*local uhD/vhD (limiters
-!!                             inactive); knob off ignores cg1 bit for bit.
-!!  4. fgnv_kernel_sums      — tilted-front column pairs, nz = 6: Sum_k uhD = 0
-!!                             and Sum_k vhD = 0 per face to round-off,
-!!                             gm_src >= 0, and the FGNV transports really
-!!                             differ from the local ones (the test has power).
-!!  5. fgnv_pe_decreases     — tilted 2-layer interface under FGNV GM: the
-!!                             potential energy decreases monotonically.
-!!  6. fgnv_ebt_struct_psiu  — use_ebt_struct (1 above k0, 0 at/below) + FGNV: the
-!!                             unlimited psi fed to the solve is exactly 0 below
-!!                             the step (cg1=0 makes psi = (1+s) psi_unlim, so
-!!                             uhD = 0 under it), and with cg1 > 0 the column
-!!                             still closes.
-!!  7. fgnv_config_refusals  — validate_config refuses use_fgnv without GM,
-!!                             without the wave-speed slot, and non-positive
-!!                             fgnv_filter_scale / fgnv_strat_floor, negative
-!!                             fgnv_c_min; a valid set passes.
+!!  1. fgnv_cosh_profile: constant N, c, psi_unlim = P0, gain 1+s. The column solve
+!!     matches (1+s)*P0*[1 - cosh(N(z+H/2)/c)/cosh(NH/2c)] to < 1e-3 of P0 at nz = 100,
+!!     with O(dz^2) convergence over nz = 25, 50, 100.
+!!  2. fgnv_cap_monotone: psi beside the surface and the bed falls monotonically as
+!!     c/(NH) grows.
+!!  3. fgnv_c0_bit_exact: cg1 = 0 gives (1+s)*local uhD/vhD (limiters inactive); knob
+!!     off ignores cg1 bit for bit.
+!!  4. fgnv_kernel_sums: tilted-front column pairs, nz = 6: Sum_k uhD = 0 and Sum_k vhD
+!!     = 0 per face to round-off, gm_src >= 0, and the FGNV transports differ from the
+!!     local ones (the test has power).
+!!  5. fgnv_pe_decreases: tilted 2-layer interface under FGNV GM; potential energy
+!!     decreases monotonically.
+!!  6. fgnv_ebt_struct_psiu: use_ebt_struct (1 above k0, 0 at/below) with FGNV: unlimited
+!!     psi is exactly 0 below the step (so uhD = 0 there), and with cg1 > 0 the column
+!!     still closes.
+!!  7. fgnv_config_refusals: validate_config refuses use_fgnv without GM, without the
+!!     wave-speed slot, with non-positive fgnv_filter_scale / fgnv_strat_floor or
+!!     negative fgnv_c_min; a valid set passes.
 module test_ocean_gm_fgnv
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
