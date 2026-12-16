@@ -1,40 +1,22 @@
 !! The partial-step face closure (`[vcoord] zfixed_closed_faces`) on
 !! `vcoord_type = "zstar_full"`.
 !!
-!! `build_zref_full` lays a z-level FINE zone (`zstar_h_surf_target`-thick
-!! layers from the surface, `nz/3` of them on the ocean path) over a
-!! terrain-following COARSE zone.  A column shallower than the fine zone
-!! ends in a partial cell and every layer below it is a `zstar_h_min`
-!! FILLER — the `z_fixed` bed staircase, with the same
-!! thickness-independent FV-PGF defect across it (the 1-degree Southern
-!! Ocean dies at step 10 of it, `vcoord_audit` H2).  The knob builds the
-!! same static mask from the `ZSTAR_FULL` target at `eta = 0` and reuses
-!! every consumer.
+!! `build_zref_full` lays a z-level FINE zone over a terrain-following COARSE
+!! zone. A column shallower than the fine zone ends in a partial cell with
+!! `zstar_h_min` FILLERS below it: the `z_fixed` bed staircase. The knob builds
+!! the same static mask from the `ZSTAR_FULL` target at `eta = 0`.
 !!
-!! What each case pins:
-!!
-!!   * `mask_matches_the_zstar_full_target` — the mask is built from the
-!!     SAME target the ALE regrid computes (`ocean_vcoord_eta0_target` ->
-!!     the `ZSTAR_FULL` branch of the geometric kernel, over the `z_ref`
-!!     table `build_zref_full` lays): every interior face is open exactly
-!!     when both columns are live, the fine zone stays open across a
-!!     shelf break and the coarse layers facing a filler are closed.
-!!   * `pattern_static_for_positive_eta` — the property that makes a
-!!     configure-time mask sound: under `eta >= 0` the `ZSTAR_FULL`
-!!     target puts the whole anomaly in the surface layer, so no layer
-!!     changes between live and filler.
-!!   * `refuses_without_a_fine_zone` / `still_refuses_sigma` — the
-!!     generalised coordinate guard: `zstar_full` with
-!!     `zstar_h_surf_target <= 0` (uniform sigma, nothing to close) and
-!!     every non-geometric family stay fail-loud, naming the knob.
-!!   * `resting_staircase_stays_at_rest` — END TO END through the C API:
-!!     a stratified resting ocean over a 200 m / 30 m shelf break, seeded
-!!     ON the coordinate.  With the mask the velocity stays at round-off
-!!     (every open face pairs the same density stack on both sides; the
-!!     coarse layers that face the shelf's fillers are walls).  The SAME
-!!     state with the knob off (thickness and tracers copied across) is
-!!     driven from rest by the staircase pressure gradient — the test
-!!     fails without the mask.
+!!   * `mask_matches_the_zstar_full_target` — the mask uses the target the ALE
+!!     regrid computes; every interior face is open exactly when both columns
+!!     are live (the fine zone stays open across a shelf break).
+!!   * `pattern_static_for_positive_eta` — for `eta >= 0` the whole anomaly sits
+!!     in the surface layer, so no layer changes between live and filler.
+!!   * `refuses_without_a_fine_zone` / `still_refuses_sigma` — `zstar_full` with
+!!     no fine zone (nothing to close) and non-geometric families fail loud.
+!!   * `resting_staircase_stays_at_rest` — end to end through the C API, a
+!!     stratified resting ocean over a 200 m / 30 m shelf break. With the mask the
+!!     velocity stays at round-off; with the knob off the staircase pressure
+!!     gradient drives it from rest, so the test fails without the mask.
 module test_ocean_zstar_full_closed_faces
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_null_ptr, c_f_pointer, c_double
    use rdb_constants, only: wp, H_VANISHED

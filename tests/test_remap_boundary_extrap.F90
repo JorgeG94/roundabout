@@ -76,19 +76,15 @@ contains
    end subroutine linear_column
 
    subroutine check_linear_exact(error, method, label, uniform_src)
-      !! Remap a linear-in-z profile onto a DIFFERENT, non-uniform target
-      !! column of the same total, with the boundary closure on, and
-      !! require the exact cell averages back.
+      !! Remap a linear-in-z profile onto a different, non-uniform target
+      !! column of the same total, with the boundary closure on. Require the
+      !! exact cell averages back.
       !!
-      !! `uniform_src` selects the source column, and the distinction is
-      !! real rather than cosmetic: PLM's minmod half-difference and PPM's
-      !! `(7/12,-1/12)` edge estimate are both written for UNIFORM layers,
-      !! so their INTERIORS are linear-exact only there.  PPM_H4 and PQM
-      !! carry the thickness-weighted stencils and are linear-exact on any
-      !! thickness set.  The boundary closure under test is exact for any
-      !! thickness pair in all four — so a uniform source isolates it for
-      !! PLM/PPM, and the non-uniform source additionally exercises the
-      !! interior for the two schemes that claim it.
+      !! `uniform_src` selects the source column. PLM and PPM are linear-exact
+      !! in their interiors only on uniform layers; PPM_H4 and PQM are exact on
+      !! any thickness set. The boundary closure is exact for any thickness
+      !! pair, so a uniform source isolates it for PLM and PPM, and a
+      !! non-uniform source also exercises the interior of PPM_H4 and PQM.
       type(error_type), allocatable, intent(out) :: error
       integer, intent(in) :: method
       character(len=*), intent(in) :: label
