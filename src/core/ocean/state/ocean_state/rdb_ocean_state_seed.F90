@@ -13,19 +13,12 @@ contains
    module subroutine ocean_state_seed_from_cfg(state, grid, cfg, ierr, injected_b, injected_b_convention, &
                                                periodic_x, periodic_y)
       !! Seed bathymetry, cavity geometry, layers, tracers, and velocities.
-      !! Bathymetry follows `cfg%ocean%topo%topo_config`
-      !! (`"flat"` → uniform `ocean_max_depth`; `"spoon"` → MOM6 spoon
-      !! shape) — UNLESS `injected_b` is present, in which case it
-      !! overrides `topo_config`. Water-column thickness initially equals
-      !! depth, so SSH starts at zero; layers split the local depth evenly.
-      !! Tracers use the configured initial T/S and velocities start at zero.
-      !!
-      !! Caller must have run `state%init(grid)` first so every slot's
-      !! allocations are in place; this routine only writes into them
-      !! on the host.  Run before `ocean_state_enter_data` so the GPU
-      !! mapping captures the seeded values.
-      !!
-      !! Position-dependent fills use `grid`'s global offsets and extents,
+      !! Bathymetry follows `cfg%ocean%topo%topo_config` (`"flat"`: uniform `ocean_max_depth`;
+      !! `"spoon"`: MOM6 spoon shape), UNLESS `injected_b` is present, which overrides it.
+      !! Water-column thickness starts equal to depth (SSH zero); layers split the depth evenly.
+      !! Tracers use the configured initial T/S; velocities start at zero.
+      !! Caller must run `state%init(grid)` first. Run before `ocean_state_enter_data` so the GPU
+      !! mapping captures the seeded values. Position-dependent fills use `grid`'s global offsets,
       !! so every rank seeds its window from the same global IC.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
@@ -230,32 +223,23 @@ contains
          end select
       end if
 
-      ! Make the bathymetry SEAM-CONSISTENT before anything reads it.  The
-      ! file loader and the injected-array path fill the ghosts by constant
-      ! extrapolation, and a formula setter evaluates its formula OUTSIDE
-      ! the domain; on a periodic or folded edge neither is the value the
-      ! seam needs.  Every field seeded below (the water column, h_layer,
-      ! the wet mask, the tracers, the zstar_full z_ref table) and every
-      ! setup-time consumer before the engine's first halo pass (the PGF's
-      ! own bathymetry copy, bt_H_ref, the wet/dry and sponge setup) reads
-      ! these ghosts — a stale seam ghost is a 1.9 m/s jet on the seam face
-      ! of the 1-degree global grid within three hours.  The engine still
-      ! re-wraps + halo-exchanges `b` later (the only fill a DECOMPOSED
-      ! axis can get); on the local axes that is now a no-op.
+      ! Make the bathymetry SEAM-CONSISTENT before anything reads it. The file loader and the
+      ! injected-array path fill ghosts by constant extrapolation, and a formula setter evaluates
+      ! outside the domain; on a periodic or folded edge neither is the seam value. Every field
+      ! seeded below and every setup-time reader before the first halo pass uses these ghosts, so a
+      ! stale seam ghost makes a spurious jet on the seam face. The engine re-wraps and
+      ! halo-exchanges `b` later; on the local axes that is a no-op.
       call seed_wrap_static_2d(state%barotropic%b, grid, per_x, per_y, north_fold)
 
-      ! ---- Static ice-shelf cavity geometry ([ocean.cavity_dyn], P5.1) ----
-      ! ORDERING IS LOAD-BEARING and this is the only place it can go: the
-      ! draft must exist before the water column `b − z_draft` seeds the
-      ! layer split and the wet mask (grounding), both of which happen a
-      ! few lines below, and long before any `configure_ocean_*` pass.
-      ! The formula setters fill the FULL array including ghosts; the
-      ! periodic/fold re-wrap + halo exchange that `barotropic%b` gets are
-      ! applied to `z_draft` alongside it in `rdb_ocean_engine`.
+      ! ---- Static ice-shelf cavity geometry (`[ocean.cavity_dyn]`) ----
+      ! ORDERING IS LOAD-BEARING: the draft must exist before the water column `b − z_draft` seeds
+      ! the layer split and the wet mask (grounding), and before any `configure_ocean_*` pass. The
+      ! formula setters fill the FULL array including ghosts; `rdb_ocean_engine` applies the
+      ! periodic/fold re-wrap and halo exchange to `z_draft` alongside `barotropic%b`.
       !
-      ! `water` is the reference water-column thickness every seed below
-      ! works on.  With the knob off it is a byte copy of `b`, so there is
-      ! ONE code path and the default run is bit-identical.
+      ! `water` is the reference water-column thickness every seed below works on. With the knob
+      ! off it is a byte copy of `b`, so there is one code path and the default run is
+      ! bit-identical.
       allocate (water(nx, ny))
       if (state%metrics%use_cavity) then
          call seed_cavity_draft(state, grid, cfg, ierr=local_ierr)
@@ -277,17 +261,13 @@ contains
          water = state%barotropic%b
       end if
 
-      ! MOM6 TRIM_IC_FOR_P_SURF (`[ocean.cavity_dyn]
-      ! trim_ic_for_p_surf`, default off).  The ice LOAD stays the
-      ! Boussinesq-isostatic `rho_ref*g*z_draft`; each loaded column's
-      ! initial TOP moves to the depth where the displaced water's own
-      ! weight equals it, so the MOM6 barotropic split starts at rest (see
-      ! `cavity_trim_eta_linear_impl`).  `water` itself — the datum and
-      ! the grounding decision — is untouched: the trim is an initial
-      ! `bt_eta`, not a geometry change.  The density is the linear EOS
-      ! over the analytic zinit profile, both enforced by
-      ! `validate_config`, and taken from `cfg` because they are exactly
-      ! what `ocean_state_init` copied onto `state%eos`.
+      ! MOM6 TRIM_IC_FOR_P_SURF (`[ocean.cavity_dyn] trim_ic_for_p_surf`, default off). The ice LOAD
+      ! stays Boussinesq-isostatic `rho_ref*g*z_draft`; each loaded column's initial TOP moves to
+      ! where
+      ! the displaced water's weight equals it, so the barotropic split starts at rest (see
+      ! `cavity_trim_eta_linear_impl`). `water` (datum, grounding) is untouched: the trim is an
+      ! initial `bt_eta`. The density is the linear EOS over the analytic zinit profile, enforced by
+      ! `validate_config`, and taken from `cfg` (what `ocean_state_init` copied onto `state%eos`).
       allocate (eta_trim(nx, ny), source=0.0_wp)
       trim_ic = state%metrics%use_cavity .and. cfg%ocean%cavity_dyn%trim_ic_for_p_surf
       if (trim_ic) then
@@ -341,81 +321,16 @@ contains
       state%barotropic%hu_face_x = 0.0_wp
       state%barotropic%hv_face_y = 0.0_wp
 
-      ! Per-column layer thickness = depth / nz_ml.  Pass flat
-      ! allocatables into a `_impl` helper so the `do concurrent` body
-      ! reads/writes plain arrays — registry / array-of-DT indirection
-      ! crashes NVHPC's device codegen with CUDA_ERROR_ILLEGAL_ADDRESS.
-      ! With wet/dry ON, floor the seed to 2·H_VANISHED so an emerged
-      ! intertidal rest-bed (b < 0 ⇒ now a LIVE wet_mask=1 column) never
-      ! seeds a negative layer / negative barotropic depth D = Σ h_layer,
-      ! and each seeded layer clears the strict `h_old > H_VANISHED`
-      ! remap-drain gate (so the seeded S/T survives the first regrid).
-      ! Tracers are seeded from THIS floored h_layer just below, so c
-      ! stays consistent (const·2·H_VANISHED, finite T/S, no negative mass).
-      ! `thickness_config = "uniform_z"` swaps the local-depth even split for
-      ! MOM6's uniform-z-interface seed (flat resting isopycnals under a
-      ! horizontally-uniform density stack).  Validated as mutually exclusive
-      ! with wet/dry, so the two branches never both need the emerged-column
-      ! floor.  Default "sigma" ⇒ byte-identical to the pre-knob path.
-      !
-      ! THIRD BRANCH — `VCOORD_Z_FIXED` under a cavity.  The running
-      ! coordinate there is quasi-geopotential with inert fillers inside
-      ! the ice, so a sigma-style seed is NOT on the coordinate: the very
-      ! first ALE remap would relamp the whole column in one step, and a
-      ! T/S profile that `[ocean.zinit] source="linear"` made exactly
-      ! linear in geopotential z would come back through the PPM boundary
-      ! closure NOT exactly linear — column by column, because the draft
-      ! (and so the cut) differs column to column.  That difference IS a
-      ! horizontal density gradient, i.e. exactly the spurious rest
-      ! current this coordinate exists to remove.  So seed `h_layer`
-      ! directly FROM the target (`η = 0`, which is the cavity datum's
-      ! own resting state) and let the zinit overlay evaluate T/S at
-      ! those layer centres: exact by construction, first remap an
-      ! identity, no step-1 regrid shock.
-      !
-      ! The same holds WITHOUT a cavity whenever the T/S come from the
-      ! GEOPOTENTIAL `[ocean.zinit]` overlay: a sigma-style seed puts
-      ! layer `k` of a column of depth `H` at `(nz-k+1/2)*H/nz`, the zinit
-      ! profile is evaluated THERE, and only the step-1 regrid moves it onto
-      ! the `z_fixed` layers.  Anything snapshotted from the seed in between
-      ! is then indexed on the wrong layers -- the `[ocean.sponge]
-      ! target_source = "ic"` reference is (`ocean_sponge_snapshot_reference`
-      ! runs right after this seed), so the sponge relaxed layer `k` of the
-      ! 50-level tanh grid toward the zinit value hundreds of metres deeper,
-      ! and toward a DIFFERENT depth in every column of a different `H`: a
-      ! grid-scale, bathymetry-following horizontal density forcing across
-      ! the whole band (measured: the band's surface layers pulled 5-6 degC
-      ! cold, domain-mean T -0.55 degC in 5 days on the coastal-noise box).
-      ! Seeding on the target makes the overlay exact and the snapshot
-      ! consistent.  `z_fixed` WITHOUT zinit keeps the sigma-style seed: its
-      ! `[tracer]` IC is defined PER LAYER INDEX, so moving the layers
-      ! would change what that IC means.
-      !
-      ! FOURTH BRANCH — `VCOORD_ZSTAR_FULL` under `[vcoord]
-      ! zfixed_closed_faces`.  The closed-face mask is built from the
-      ! `ZSTAR_FULL` target at `η = 0`; a sigma-style seed is not on that
-      ! coordinate, so step 1 would run the FULL sigma pressure gradient on
-      ! the `b/nz` stack (on the 1-degree Southern Ocean, 0.67 m/s from
-      ! rest in one step, at faces the mask does not even see) before the
-      ! first regrid moved the layers, and a `target_source = "ic"` sponge
-      ! would snapshot T/S on the wrong layers — the `z_fixed` seed bug
-      ! above.  So seed `h_layer` from the SAME target the mask is built
-      ! from (`ocean_vcoord_eta0_target`, after laying the `z_ref` table
-      ! it walks), with or without zinit: a per-index `[tracer]` IC
-      ! then means "per coordinate layer", which is the only reading under
-      ! which the mask's live/filler pattern is the IC's.  Knob-gated, so
-      ! every existing `zstar_full` input keeps its sigma-style seed
-      ! byte for byte.
-      !
-      ! FIFTH BRANCH — `VCOORD_ZSTAR` (MOM6 z*) under `zfixed_closed_faces`
-      ! OR `[ocean.zinit]`.  The same reasons as the fourth (the mask's
-      ! pattern is the `η = 0` target's) and the third (a z-level IC is
-      ! exact only at the running coordinate's own layer centres; a
-      ! `target_source = "ic"` sponge snapshots what is seeded), on the
-      ! `η = 0` z* target, which is the `z_fixed` one with `z_top = 0`.  A
-      ! per-layer-index `[tracer]` IC without the knob keeps the
-      ! sigma-style seed and is moved onto z* by the first regrid, as on
-      ! `z_fixed`.  z* is refused under a cavity, so `eta_trim ≡ 0` here.
+      ! Layer thickness = depth / nz_ml in flat-array `_impl` helpers (array-of-DT indirection
+      ! crashes NVHPC). With wet/dry ON the seed is floored to 2·H_VANISHED so an emerged column
+      ! seeds no negative layer and clears the strict remap drain gate; tracers seed from this
+      ! floored `h_layer`. `thickness_config = "uniform_z"` (exclusive with wet/dry) seeds flat
+      ! z-interfaces; default "sigma" is bit-identical. Z-coordinate runs seed `h_layer` from their
+      ! own `η = 0` target, not the sigma split: a sigma seed is off the running coordinate, so
+      ! step 1
+      ! would relamp or pressure-drive it, and a `target_source = "ic"` sponge would snapshot T/S on
+      ! the wrong layers. Cases: `VCOORD_Z_FIXED` under a cavity or with a `[ocean.zinit]` overlay,
+      ! `VCOORD_ZSTAR_FULL` with `zfixed_closed_faces`, and `VCOORD_ZSTAR` with either.
       if (trim(cfg%thickness_config) == "uniform_z") then
          call seed_h_layer_uniform_z_impl(state%multilayer%h_layer, &
                                           water, nz_ml, &
@@ -529,23 +444,15 @@ contains
             real(wp) :: s_layer(nz_ml)
             real(wp) :: dS_dlayer
             logical :: stratify_s
-            ! Linear S(z) when both surface + bottom are specified —
-            ! EXACT mirror of the temperature branch below, including
-            ! the gate (`both /= 0`), the vertical convention (k=1 is
-            ! the bed = S_init_bottom, k=nz_ml the surface =
-            ! S_init_surface), the single-layer fall-through, and the
-            ! seed helper (so ghosts and land columns are filled the
-            ! same way: c = S(k) everywhere, land included,
-            ! since h_layer is already 0/floored there).  The profile is
-            ! linear in LAYER INDEX, which under the sigma-style
-            ! `h_layer = b/nz_ml` seed is linear in layer-centre depth
-            ! on every column — so a sloping bed gets the same endpoint
-            ! values with a depth-proportional gradient.
-            ! Note the stable polarity is the INVERSE of temperature:
-            ! dense/salty water belongs at the bed, so a stable haline
-            ! column has `S_init_bottom > S_init_surface`.
-            ! Both-zero (the default) ⇒ uniform `initial_salinity`,
-            ! byte-identical to the pre-knob path.
+            ! Linear S(z) when both surface and bottom are set: exact mirror of the temperature
+            ! branch
+            ! (same `both /= 0` gate, k=1 the bed = `S_init_bottom`, k=nz_ml the surface,
+            ! single-layer
+            ! fall-through and seed helper, so ghosts and land fill the same way). Linear in LAYER
+            ! INDEX,
+            ! i.e. in layer-centre depth under the sigma seed. Stable polarity is the INVERSE of
+            ! temperature: dense/salty water belongs at the bed, so a stable haline column has
+            ! `S_init_bottom > S_init_surface`. Both zero (default) ⇒ uniform `initial_salinity`.
             stratify_s = (cfg%S_init_surface /= 0.0_wp) .and. &
                          (cfg%S_init_bottom /= 0.0_wp) .and. &
                          (nz_ml > 1)
@@ -684,28 +591,15 @@ contains
       ! Benchmark load tracers follow S the same way (self-gates: none registered => no-op).
       call ocean_load_tracers_seed(state%multilayer)
 
-      ! Direct per-layer density init — MOM6 `COORD_CONFIG="gprime"` analogue.
-      ! When `ocean_layer_rho_init` is set (any non-sentinel value), write
-      ! `ms%rho_layer(:,:,k) = ocean_layer_rho_init(k)` directly, bypassing
-      ! the EOS path entirely.  Intended use case: `ocean_enable_thermodynamics
-      ! = .false.` + this knob ⇒ static reduced-gravity stratification, mirroring
-      ! MOM6's adiabatic gprime IC.  Without this, `rho_layer` stays at its
-      ! alloc-time zero when thermo is off (the dyn step's EOS call is gated
-      ! on `therm_active`), and FV-LITE's pressure-stack collapses to zero
-      ! ⇒ no PGF, no Sverdrup balance, no WBC dynamics — only the wind +
-      ! Coriolis side of the momentum equation produces anything.  Setting
-      ! the per-layer ρ here is what turns the PGF back on under the
-      ! adiabatic-stratified semantics MOM6 uses for `double_gyre`.
+      ! Direct per-layer density init (MOM6 `COORD_CONFIG="gprime"` analogue). When
+      ! `ocean_layer_rho_init` is set, write `ms%rho_layer(:,:,k)` directly, bypassing the EOS.
+      ! Intended with `ocean_enable_thermodynamics = .false.` for static reduced-gravity
+      ! stratification. Without it `rho_layer` stays zero when thermo is off and FV-LITE's pressure
+      ! stack collapses (no PGF, no Sverdrup balance). Convention: `k=1` bed to `k=nz_ml` surface;
+      ! pass the heavier value first. The non-sentinel count must equal `nz_ml`, else abort.
       !
-      ! Convention: `k=1` bed → `k=nz_ml` surface (Roundabout bottom-up).  Pass
-      ! the heavier value first.  Count of non-sentinel entries must match
-      ! `nz_ml`; otherwise we abort with a descriptive error.
-      !
-      ! `rho_lightest >= 0` selects the linear density-range generator
-      ! (MOM6 `COORD_CONFIG="linear"`): build `nz_ml` linearly-spaced
-      ! densities and reuse the same write path, so the column scales by
-      ! just bumping `nz_layers`.  Mutually exclusive with the explicit
-      ! `layer_rho_init` list — set only one.
+      ! `rho_lightest >= 0` selects the linear generator (MOM6 `COORD_CONFIG="linear"`): `nz_ml`
+      ! linearly spaced densities. Exclusive with `layer_rho_init`.
       if (cfg%ocean%ic%rho_lightest >= 0.0_wp) then
          if (count(cfg%ocean%ic%layer_rho_init >= 0.0_wp) > 0) then
             call fail("ocean_ic: rho_lightest (linear density-range) and "// &
@@ -751,28 +645,14 @@ contains
    end subroutine ocean_state_seed_from_cfg
 
    pure subroutine seed_wrap_static_2d(fld, grid, per_x, per_y, north_fold)
-      !! Fill the seam ghosts of a static, cell-centred 2-D geometry field
-      !! (bathymetry, ice draft, cover fraction) from their periodic /
-      !! north-fold images, on the host, at seed time.
-      !!
-      !! Only the axes this rank holds WHOLE are wrapped locally
-      !! (`nx_phys == nx_global` / `ny_phys == ny_global`); on a decomposed
-      !! axis the seam ghosts belong to a neighbour rank and are filled by
-      !! the engine's init-time halo exchange, which runs later.  The fold
-      !! is applied only on the rank that owns the north edge, and only when
-      !! that rank holds the whole fold row: on an east-west split (px > 1)
-      !! it needs the distributed exchange (`rdb_ocean_fold_exchange`), which
-      !! is initialised later, so `engine_setup` folds these fields then
-      !! (with the init folds).
-      !! Every field seeded here FROM the unfolded north ghosts is repaired
-      !! before anything reads it: h_layer and the tracers by the engine's
-      !! cold-start fold, the stored wet mask by `configure_ocean_land_mask`
-      !! (an elementwise map of the water column, so folding it reproduces
-      !! the serial ghosts), the z_ref table, the PGF's bathymetry copy and
-      !! bt_H_ref by their engine-side rebuild / re-fold after the fold; the
-      !! barotropic CFL scan reads physical cells only.  Composition
-      !! order matches the engine's init wrap: periodic first, so the fold
-      !! reads the wrapped corner columns.
+      !! Fill the seam ghosts of a static, cell-centred 2-D geometry field (bathymetry, ice draft,
+      !! cover fraction) from its periodic / north-fold images, on the host, at seed time.
+      !! Only axes this rank holds WHOLE are wrapped here; on a decomposed axis the seam ghosts
+      !! come from the engine's init-time halo exchange. The fold runs only on the rank holding the
+      !! north edge and the whole fold row; on an east-west split it waits for `engine_setup`
+      !! (`rdb_ocean_fold_exchange`). Fields seeded from unfolded north ghosts are repaired later
+      !! (cold-start fold, `configure_ocean_land_mask`, z_ref table, PGF bathymetry, `bt_H_ref`).
+      !! Order: periodic first, so the fold reads the wrapped corner columns.
       real(wp), intent(inout) :: fld(:, :)
          !! Cell-centred field, shape `(nx_total, ny_total)`.
       type(hgrid_t), intent(in) :: grid
@@ -803,20 +683,13 @@ contains
 
 #ifndef RDB_NO_NETCDF
    subroutine seed_zinit_overlay(state, grid, cfg, ierr, z_top)
-      !! Dispatch the `[ocean.zinit]` T/S overlay across its two axes:
-      !! the profile SOURCE (`"file"` — the pre-regridded NetCDF reader;
-      !! `"linear"` — the analytic affine `lin_*` profile) and whether a
-      !! cavity draft is present.
-      !!
-      !! The draft is the whole reason this is a separate routine.  Both
-      !! seeders measure each layer centre's GEOPOTENTIAL depth from
-      !! `z = 0`; under an ice shelf the column top is `z_draft` metres
-      !! down, so `metrics%z_draft` has to reach them or a `T(z)` profile
-      !! lands systematically too shallow (and, under a SLOPING lid,
-      !! tilts the isopycnals with the ice base — not a state of rest).
-      !! With the cavity off `metrics%z_draft` is the `(1, 1)`
-      !! placeholder, so the argument is simply not passed and the
-      !! arithmetic is bit-identical to the pre-cavity path.
+      !! Dispatch the `[ocean.zinit]` T/S overlay across its two axes: the profile source (`"file"`,
+      !! the pre-regridded NetCDF reader; `"linear"`, the analytic affine `lin_*` profile) and
+      !! whether
+      !! a cavity draft is present. Under an ice shelf the column top is `z_draft` metres down, so
+      !! `metrics%z_draft` must reach the seeders, or a `T(z)` profile lands too shallow (and tilts
+      !! the isopycnals under a sloping lid). With the cavity off the argument is not passed and the
+      !! arithmetic is bit-identical.
       !!
       !! NOT `pure`: the seeders it dispatches to read files and log.
       type(ocean_state_t), intent(inout) :: state
@@ -915,40 +788,17 @@ contains
    end subroutine apply_layer_rho_init
 
    module subroutine seed_eady_ic(state, grid, cfg, ierr)
-      !! Eady-front overlay IC.  Assumes flat bottom + uniform layer
-      !! split already in place from `ocean_state_seed_from_cfg`.
-      !!
-      !! Sets:
-      !!   T(i, j, k) = T_ref + dT_dz · z(k) + dT_dy · (y_phys(j) - y_mid)
-      !!                                                       + ε(i, j, k)
-      !!   u_face_x(i, j, k) = dU/dz · (z(k) - z_mid)
-      !! with `dU/dz` from thermal-wind balance:
-      !!     dU/dz = g · alpha_T / (rho_0 · f) · dT_dy
-      !!
-      !! Convention: k=1 is the bed, k=nz the surface.  z(k=1) =
-      !! -H + dz/2, z(k=nz) = -dz/2.  y_phys uses cell centres.
-      !!
-      !! The perturbation ε is a uniform ±eady_pert_amp/2 noise, a pure
-      !! function of (`cfg%ocean%ic%eady_pert_seed`, GLOBAL i, GLOBAL j, k)
-      !! (`eady_noise_unit`, an integer hash), applied to the global interior
-      !! rows 2 .. ny_global-1 so the wall-adjacent rows stay clean.  It used
-      !! to be `random_number` after `random_seed(put=)`, whose sequence is
-      !! processor-dependent (nagfor's Mersenne Twister, seeded with this
-      !! arithmetic progression, biased a layer mean by ~8 sigma) and was
-      !! drawn on each rank's LOCAL array.
-      !!
-      !! Requires `coriolis_f /= 0`.  Errors if topo_config is not "flat".
-      !!
-      !! MPI: `y_mid` (the front centre) uses the GLOBAL meridional extent
-      !! `grid%ny_global`, and the local row index is mapped to a global
-      !! physical position with `grid%j_offset_global`.  Built from the
-      !! LOCAL extents instead, every rank would put the front in the middle
-      !! of its own tile.  On a single rank the offset is 0 and global ==
-      !! local, so the seed is byte-identical.
-      !!
-      !! The noise is keyed on global indices (x wrapped modulo `nx_global`,
-      !! so a periodic x ghost holds its image), hence the same on every
-      !! compiler and every rank layout, ghosts included.
+      !! Eady-front overlay IC, on the flat-bottom, uniform-layer-split state from
+      !! `ocean_state_seed_from_cfg`. Sets `T(i,j,k) = T_ref + dT_dz·z(k) + dT_dy·(y_phys(j) −
+      !! y_mid)
+      !! + ε` and `u_face_x(i,j,k) = dU/dz·(z(k) − z_mid)`, with thermal wind
+      !! `dU/dz = g·alpha_T/(rho_0·f)·dT_dy`. k=1 is the bed, k=nz the surface (`z(1) = -H + dz/2`).
+      !! The perturbation `ε` is a uniform ±`eady_pert_amp`/2 hash of (`eady_pert_seed`, GLOBAL i,
+      !! GLOBAL j, k), applied to global interior rows 2 .. ny_global-1 so wall rows stay clean. It
+      !! is
+      !! the same on every compiler and rank layout, ghosts included. Requires `coriolis_f /= 0` and
+      !! `topo_config = "flat"`. MPI: `y_mid` uses the GLOBAL `grid%ny_global` and
+      !! `grid%j_offset_global`; local extents would put the front in the middle of each tile.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -983,20 +833,14 @@ contains
       y_mid = 0.5_wp*real(grid%ny_global, wp)*grid%dy
       z_mid = -0.5_wp*H
 
-      ! Thermal-wind balance: ∂u_g/∂z = (g/(fρ₀))·∂ρ/∂y, with linear
-      ! EOS ρ = ρ₀ − α(T−T_ref) giving ∂ρ/∂y = −α·∂T/∂y.  Therefore
+      ! Thermal-wind balance: ∂u_g/∂z = (g/(fρ₀))·∂ρ/∂y with linear EOS, so
       !     dU/dz = -g·α/(f·ρ₀) · dT/dy
-      ! (cold-to-north dT/dy < 0 → eastward shear with z, surface jet
-      !  westerly — the canonical mid-latitude convention).
+      ! (cold-to-north dT/dy < 0 gives eastward shear with z, a westerly surface jet).
       !
-      ! Geostrophic balance for the y-independent part of -f·u would
-      ! also demand a linearly tilted SSH (∂η/∂y = f·dU/dz·z_mid/g).
-      ! Setting that η here AND refreshing h_layer accordingly produces
-      ! ghost-row h_layer mismatch and tracer-mass corruption in the
-      ! continuity-PPM path — the analytic balance doesn't exactly
-      ! match the FV-lite PGF's discrete vertical integral.  Left for
-      ! follow-up; for now the IC is hydrostatic-only and IG waves
-      ! shed in the first ~24h as the system geostrophically adjusts.
+      ! The matching geostrophic SSH tilt is NOT set here: setting it with refreshed `h_layer`
+      ! corrupts ghost rows and tracer mass in the continuity-PPM path, since the analytic balance
+      ! does not match the FV-lite PGF's discrete vertical integral. So the IC is hydrostatic-only
+      ! and inertia-gravity waves shed as the flow adjusts.
       dUdz = -GRAVITY*cfg%ocean%ic%alpha_T/(cfg%ocean%ic%rho_0*cfg%coriolis_f) &
              *cfg%ocean%ic%eady_dT_dy
 
@@ -1087,55 +931,20 @@ contains
    end function eady_mul32
 
    module subroutine seed_balanced_vortex_ic(state, grid, cfg, ierr)
-      !! Isolated, balanced warm/cold-core vortex IC (`ic_config =
-      !! "balanced_vortex"`), on a flat-bottom cartesian beta-plane.
-      !!
-      !! Construction (Boussinesq, hydrostatic, linear EOS; layers k = 1 bed
-      !! ... nz surface, rest thickness dz = H/nz, layer-centre depth
-      !! d_k = (nz - k + 1/2) dz):
-      !!
-      !!   T(x,y,k) = T_bg(d_k) + dT * G(r) * E_k,
-      !!       G = exp(-r^2/R^2),  E_k = exp(-d_k^2/Hv^2),
-      !!       T_bg = T_surf - dT_dz * d_k            (z up, d down)
-      !!   rho'     = -alpha_T * dT * G * E_k          (S uniform)
-      !!
-      !! The pressure-anomaly potential phi = p'/rho_0 at the layer centre is
-      !! the hydrostatic integral of rho' from the surface down to the layer
-      !! centre (own layer counted half), plus the surface term g*eta:
-      !!
-      !!   phi_k = g*eta + (g/rho_0) ( sum_{m>k} rho'_m dz + rho'_k dz/2 ).
-      !!
-      !! SSH choice: eta is set so the BOTTOM pressure anomaly vanishes,
-      !!   eta = -(1/rho_0) sum_k rho'_k dz = (alpha_T dT / rho_0) S_all G(r),
-      !! i.e. the anomaly carries no net load on the bed: no deep flow, a
-      !! surface-intensified vortex (a warm core bulges the surface up).
-      !! With S_k = sum_{m>k} E_m dz + E_k dz/2 this gives the separable form
-      !!   phi_k = (g alpha_T dT / rho_0) (S_all - S_k) G(r).
-      !!
-      !! Velocity on the C-grid faces: the layer potential is averaged to
-      !! corners (four cells) and differenced with the grid spacing, so
-      !!   u(i,j) = -(1/f_u) (phi_c(i,j+1) - phi_c(i,j)) / dy
-      !!   v(i,j) =  (1/f_v) (phi_c(i+1,j) - phi_c(i,j)) / dx
-      !! with the LOCAL f = f0 + beta (y - y_ref) at each face (u-face is the
-      !! west face of T(i,j), v-face the south face), so beta is consistent.
-      !! The compact cell-to-cell gradient supplies the other component for
-      !! the gradient-wind correction.  Error against the analytic
-      !! geostrophic speed is O((dx/R)^2).  `vortex_balance = "gradient"`
-      !! multiplies the face speed by the cyclostrophic factor
-      !! c = 2 / (1 + sqrt(1 + 4 G_r / (f^2 r))), the root of
-      !! v^2/r + f v = G_r = d(phi)/dr that tends to the geostrophic speed
-      !! as G_r -> 0 (a quadratic: McWilliams & Flierl 1979 use the same
-      !! gradient-wind balance); it fails loud where 1 + 4 G_r/(f^2 r) < 0
-      !! (no real root, a too-intense anticyclone).
-      !!
-      !! `vortex_balance = "none"` seeds the same density and SSH with zero
-      !! velocity, giving the unbalanced initial state of the classic
-      !! geostrophic-adjustment problem.
-      !!
-      !! The barotropic face velocity is set to the thickness-weighted depth
-      !! mean of the layer velocity.  All arrays (incl. ghost rows/columns)
-      !! are filled from the analytic continuation of the profile.
-      !! Host-side init, before `enter_data`.
+      !! Isolated, balanced warm/cold-core vortex IC (`ic_config = "balanced_vortex"`) on a
+      !! flat-bottom cartesian beta-plane. Boussinesq, hydrostatic, linear EOS; layers k = 1 bed
+      !! .. nz surface, rest thickness `dz = H/nz`, layer-centre depth `d_k = (nz - k + 1/2) dz`:
+      !!   T = T_bg(d_k) + dT·G(r)·E_k,  G = exp(-r²/R²),  E_k = exp(-d_k²/Hv²),
+      !!   T_bg = T_surf - dT_dz·d_k,    rho' = -alpha_T·dT·G·E_k   (S uniform)
+      !! `phi_k = p'/rho_0` is the hydrostatic integral of rho' from the surface, plus `g·eta`.
+      !! SSH makes the bottom pressure anomaly vanish (no net bed load, no deep flow):
+      !!   eta = (alpha_T dT / rho_0) S_all G(r),  with S_all the sum of the layer weights.
+      !! Faces: `u = -(1/f_u)·Δphi/dy`, `v = (1/f_v)·Δphi/dx` on corner-averaged potentials, with
+      !! the
+      !! local `f = f0 + beta (y - y_ref)` at each face. `vortex_balance = "gradient"` scales the
+      !! speed by the cyclostrophic factor `c = 2/(1 + sqrt(1 + 4 G_r/(f² r)))` (McWilliams & Flierl
+      !! 1979), which has no real root where `1 + 4 G_r/(f² r) < 0`. `"none"` seeds zero velocity.
+      !! Barotropic face velocity = thickness-weighted depth mean. Host-side, before `enter_data`.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -1383,62 +1192,29 @@ contains
    end subroutine seed_balanced_vortex_ic
 
    module subroutine seed_baroclinic_jet_ic(state, grid, cfg, ierr)
-      !! Two-layer reduced-gravity baroclinic-instability IC — a
-      !! geostrophically-balanced tanh jet in the upper (surface) layer of
-      !! a spherical re-entrant channel, plus a front-localised sech²
-      !! meander seed that the instability grows.  Reproduces the `bc_inst`
-      !! spec (SIM_DETAILS.md §5), mapped to Roundabout's bottom-up layer
-      !! convention (k=1 bed, k=nz surface).  The spec's layers FLIP:
-      !!
-      !!   * spec upper layer 1 (the jet) → Roundabout k=2 (surface)
-      !!   * spec lower layer 2 (at rest) → Roundabout k=1 (bed)
-      !!
-      !! With `y = R·(φ − φ₀)` (m) about the jet centre and
-      !! `xm = R·cosφ₀·(λ − λ_west)` (m):
-      !!
-      !!   ξ(x,y) = Δξ·tanh(y/L) + A_pert·sech²(y/L)·cos(k_x·xm)
-      !!   η(y)   = −(g'/g_FS)·ξ                       (free-surface signature)
-      !!   h_layer(:,:,1) = H_bed  + ξ                 (lower, k=1)
-      !!   h_layer(:,:,2) = H_surf + (η − ξ)           (upper, k=2)
-      !!   u_face_x_layer(:,:,2) = (g'/f)·(Δξ/L)·sech²(y/L)  (base tanh only)
-      !!   u_face_x_layer(:,:,1) = 0 ;  v_face_y_layer = 0
-      !!
-      !! `g'` and `g_FS` are read from the SAME reduced-gravity parameters
-      !! the gprime PGF consumes (`cfg%ocean%pgf%gprime_gint` /
-      !! `gprime_gfs`), so the IC balance and the PGF that maintains it use
-      !! one source of truth.  `f = 2Ω·sin(φ)` is the full variable
-      !! Coriolis at the u-face (T-row) latitude — NOT the scalar
-      !! `coriolis_f`.  The geostrophic jet uses the BASE tanh only; the
-      !! perturbation is an unbalanced interface displacement the
-      !! instability feeds on.
-      !!
-      !! Requires `nz_layers == 2`, `[ocean.pgf] form="gprime"`, and a
-      !! spherical grid.  Fills the FULL arrays incl. ghost rows: φ/λ are
-      !! continued analytically past the physical cells, which for a
-      !! periodic-x channel wraps exactly because `k_x·L_x = 2π·pert_nx`
-      !! (integer `pert_nx`), so the x-ghost columns match the physical
-      !! ones.  Wall-y ghosts continue the smooth tanh/sech² profile.
-      !!
-      !! Host-compute (deterministic, RNG-free): plain host loops writing
-      !! `state%multilayer` BEFORE `enter_data`, per the setup-code
-      !! convention (a `do concurrent` here would round-trip unmapped
-      !! arrays through the device).
+      !! Two-layer reduced-gravity baroclinic-instability IC: a geostrophically balanced tanh jet
+      !! in the surface layer of a spherical re-entrant channel, plus a front-localised sech²
+      !! meander seed. Reproduces the `bc_inst` spec (SIM_DETAILS.md §5), layers flipped to
+      !! Roundabout's bottom-up order: spec upper layer 1 (jet) is k=2 (surface); spec lower
+      !! layer 2 (at rest) is k=1 (bed). With `y = R·(φ − φ₀)`, `xm = R·cosφ₀·(λ − λ_west)`:
+      !!   ξ = Δξ·tanh(y/L) + A_pert·sech²(y/L)·cos(k_x·xm),   η = −(g'/g_FS)·ξ
+      !!   h_layer(:,:,1) = H_bed + ξ,   h_layer(:,:,2) = H_surf + (η − ξ)
+      !!   u_face_x_layer(:,:,2) = (g'/f)·(Δξ/L)·sech²(y/L)  (base tanh only); other velocities 0
+      !! `g'`, `g_FS` are the gprime PGF's own parameters, so IC and PGF share one balance.
+      !! `f = 2Ω·sin(φ)` is the full variable Coriolis at the u-face latitude, not `coriolis_f`.
+      !! Requires `nz_layers == 2`, `[ocean.pgf] form="gprime"`, and a spherical grid. Fills ghost
+      !! rows analytically (periodic-x wraps exactly as `k_x·L_x = 2π·pert_nx`). Host-compute,
+      !! RNG-free, before `enter_data` (a `do concurrent` would round-trip unmapped arrays).
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
       integer, intent(out), optional :: ierr
-         !! Non-zero on a baroclinic-jet IC configuration conflict when
-         !! present; absent behaves as today (`error stop`).
-      !!
-      !! MPI: the global physical-index offsets and the global domain
-      !! extents come off `grid` (`i_offset_global` / `j_offset_global`,
-      !! `nx_global` / `ny_global`).  All four are load-bearing: the
-      !! jet-centre latitude, the perturbation wavenumber AND both
-      !! index→coordinate maps must describe the WHOLE domain, or every
-      !! rank reproduces the entire jet inside its own tile (with
-      !! `pert_nx = 3`, three wavelengths per TILE instead of three per
-      !! DOMAIN).  On a single rank the offsets are 0 and global == local,
-      !! so the seed is byte-identical.
+         !! Non-zero on a baroclinic-jet IC configuration conflict when present; absent => `error
+         !! stop`.
+         !! MPI: `i_offset_global`/`j_offset_global` and `nx_global`/`ny_global` come off `grid`.
+         !! All
+         !! four are load-bearing: the jet-centre latitude, the perturbation wavenumber and the
+         !! index-to-coordinate maps must describe the WHOLE domain, else each rank repeats the jet.
 
       integer :: i, j, k, nx_total, ny_total, nz_ml, ng
       integer :: idx_S, idx_T
@@ -1593,45 +1369,17 @@ contains
    end subroutine seed_baroclinic_jet_ic
 
    module subroutine seed_geostrophic_adjustment_ic(state, grid, cfg, ierr)
-      !! Rossby's classic geostrophic-adjustment problem.  Overlays a
-      !! Gaussian SSH bump on a flat-bottom, single-layer (barotropic)
-      !! state at rest:
-      !!     η(x, y) = A · exp(-r² / L²)
-      !!     h(i, j) = b(i, j) + η(i, j)
-      !!     u = v = 0
-      !! where r is the radial distance from the bump centre.
-      !!
-      !! Expected evolution (analytical):
-      !!   * Length-scale ratio L / Rd with Rd = √(gH)/f governs the
-      !!     split between radiated IG-wave energy and retained
-      !!     balanced geostrophic ring.
-      !!     L >> Rd → most energy retained, surface stays bumped with
-      !!                 a balanced anticyclonic flow around it.
-      !!     L << Rd → most energy radiates, the bump flattens out.
-      !!     L ~ Rd  → partial, ~50/50.
-      !!   * Time-series of η at the centre oscillates with period
-      !!     2π/f, damping toward the residual value.
-      !!   * IG-wave fronts propagate outward at c = √(gH).
-      !!
-      !! Diagnostic interpretation:
-      !!   * Bump amplitude growing in time → numerical instability
-      !!     (wrong PGF sign, bad continuity).
-      !!   * Oscillation period != 2π/f → wrong Coriolis coupling.
-      !!   * Energy not conserved (after damping out the IG transient)
-      !!     → spurious sources / sinks in the bt step or Coriolis-adv.
-      !!
-      !! Requires `topo_config = "flat"` so the bump sits on a
-      !! uniform reference depth.  Single-layer is recommended (nz=1)
-      !! to isolate the barotropic adjustment; multi-layer works but
-      !! the bump distributes uniformly across layers.
-      !!
-      !! MPI: the default bump centre uses the GLOBAL extents
-      !! `grid%nx_global` / `grid%ny_global`, and local cell indices are
-      !! mapped to global physical positions with `grid%i_offset_global` /
-      !! `grid%j_offset_global`.  Built from the LOCAL extents instead,
-      !! every rank would drop a full-amplitude bump in the middle of its
-      !! own tile.  On a single rank the offsets are 0 and global == local,
-      !! so the seed is byte-identical.
+      !! Rossby's geostrophic-adjustment problem: a Gaussian SSH bump on a flat-bottom,
+      !! single-layer state at rest, `η = A·exp(-r²/L²)`, `h = b + η`, `u = v = 0`.
+      !! `L/Rd` with `Rd = √(gH)/f` sets the split between radiated inertia-gravity waves and a
+      !! retained balanced ring (`L >> Rd`: mostly retained; `L << Rd`: bump flattens). The centre
+      !! `η` oscillates at period `2π/f`; IG fronts move at `c = √(gH)`. Growing amplitude means
+      !! instability (PGF sign, continuity); a period != 2π/f means wrong Coriolis coupling; energy
+      !! drift after the IG transient means spurious sources in the barotropic step or
+      !! Coriolis-advection.
+      !! Requires `topo_config = "flat"`. Single layer (nz=1) isolates the barotropic adjustment.
+      !! MPI: the default bump centre uses GLOBAL `nx_global`/`ny_global` and `i_offset_global`/
+      !! `j_offset_global`; local extents would drop a full-amplitude bump in each rank's tile.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
