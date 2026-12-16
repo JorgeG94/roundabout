@@ -1,65 +1,26 @@
-!! ROTATING CLOSED-BASIN NON-GROWTH — the barotropic Coriolis-reference
-!! gate for the `pred_corr` outer split scheme.
+!! ROTATING CLOSED-BASIN NON-GROWTH: the barotropic Coriolis-reference gate for the
+!! `pred_corr` outer split scheme.
 !!
-!! ## What is guarded
+!! The split-explicit driver hands the barotropic substep a frozen forcing `F_bt_u/v`
+!! holding the depth mean of the slow Coriolis-advection tendency; the substep then
+!! integrates its own live `(ζ+f)·v − ∇KE`. `subtract_fast_cor_ref` removes the double
+!! count with a reference evaluated at `bt_work%cor_ref_u/v` (MOM6 `Cor_ref_u`).
 !!
-!! The split-explicit driver hands the barotropic substep a frozen
-!! forcing `F_bt_u/v` that already contains the depth mean of the SLOW
-!! layer Coriolis-advection tendency, and the substep then integrates
-!! its own LIVE `(ζ+f)·v − ∇KE` on top.  `subtract_fast_cor_ref`
-!! removes the double count by subtracting a REFERENCE `(ζ+f)·v − ∇KE`
-!! evaluated at a barotropic velocity `bt_work%cor_ref_u/v` (MOM6
-!! `Cor_ref_u`, built there from `ubt_Cor`).
+!! The reference must be the depth mean of the layer velocity the slow tendency used:
+!! `ssp_rk2` uses `u^n`; `pred_corr` uses `u_av/v_av`. Using `u^n` under `pred_corr`
+!! leaves `f × (v̄_av − v̄^n)` as a near-constant forcing on every substep, which pumps
+!! the gravest Poincaré seiche exponentially (growth ∝ dt, rising with substep count).
 !!
-!! That reference velocity is not free.  It must be the depth mean of
-!! the SAME layer velocity the slow tendency was evaluated on:
+!! The property is energetic: the basin is closed, unforced, undamped, inviscid and
+!! uniform-density, so `KE + PE` is conserved and any sustained gain is the integrator.
+!! `ssp_rk2` runs first as a control: both sides sit on `u^n` and cancel, which proves
+!! the bar is achievable on this case.
 !!
-!!   * `ssp_rk2`  — slow tendencies on the prognostic `u^n`  ⇒ the
-!!     stage-entry `bt_ubt/bt_vbt`;
-!!   * `pred_corr`  — slow tendencies on the time-mean `u_av/v_av` ⇒ the
-!!     depth mean of `u_av/v_av`.
-!!
-!! Use `u^n` under `pred_corr` and the two no longer cancel: the leftover
-!! `f × (v̄_av − v̄^n)` is injected into EVERY barotropic substep as a
-!! near-constant forcing.  In a closed rotating basin it projects onto
-!! the gravest Poincaré seiche and pumps it exponentially — five orders
-!! of magnitude and then a NaN on a realistic configuration, with a
-!! growth rate ∝ dt and RISING with substep count (the fingerprint of a
-!! fixed per-substep forcing rather than an inner-loop instability).
-!!
-!! ## Why this shape of test
-!!
-!! The property is energetic, not pointwise: the basin is closed,
-!! unforced, undamped, inviscid and uniform-density, so `KE + PE` is a
-!! conserved quantity of the continuous system.  Any sustained GAIN is
-!! the integrator manufacturing energy.  A 51-case A/B over shipped
-!! inputs missed this defect entirely because no shipped case is a
-!! long rotating closed basin — hence a dedicated one here.
-!!
-!! `ssp_rk2` runs first on the identical configuration as a control.
-!! It has never had this defect (both sides sit on `u^n`, so they
-!! cancel exactly), and requiring it to clear the same bar proves the
-!! bar is achievable on this case rather than merely tight.
-!!
-!! ## The energy / HK transport forms on masked walls
-!!
-!! `energy_form_masked_walls_no_growth` runs the same basin with the
-!! PRODUCTION wall convention (`mask_wall_velocity`, `wet_u = wet_v = 0`
-!! on the four wall faces) under `[ocean.coriolis] form =
-!! "sadourny_energy"` and `"sadourny_hk"`, from a jet that is NOT
-!! masked at the wall faces.  `u_av` used to be seeded from that
-!! unmasked state and was never rewritten at a masked face (the
-!! renormaliser's `u_cor` is its only writer, and it skips walls and
-!! land), so the wall value lived for the whole run.  The fast-loop
-!! reference (`set_cor_ref_velocity` → `subtract_fast_cor_ref`) read it;
-!! the transport forms did not (their `vh` rides `dx_cv = 0`); the
-!! difference `a = −(f/4)·(v̄_av(i−1) + v̄_av(i))` forced every substep
-!! of the two wall-adjacent u-rows.  Measured before the fix (gfortran,
-!! 1200 steps): KE+PE ×126 (energy), ×129 (HK), with the time-integrated
-!! work of `a` accounting for the gain to 0.1 %; the enstrophy form
-!! read the stale value on BOTH sides, cancelled, and stayed at 0.89.
-!! After (`mask_time_mean_velocities` on the `pred_corr` step-0 seed):
-!! 0.892 for all three forms.
+!! `energy_form_masked_walls_no_growth` runs the same basin with the production wall
+!! convention (`mask_wall_velocity`) under `sadourny_energy` and `sadourny_hk`, from a jet
+!! unmasked at the wall faces. A stale wall `u_av` fed the fast-loop reference but not the
+!! transport forms, forcing the wall-adjacent rows. `mask_time_mean_velocities` on the
+!! `pred_corr` step-0 seed fixes it.
 module test_ocean_cor_ref_seiche
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -99,32 +60,22 @@ module test_ocean_cor_ref_seiche
    real(wp), parameter :: JET_CELLS = 8.0_wp   !! seed wavelength (grid cells)
    real(wp), parameter :: PI_L = 3.14159265358979324_wp
 
-   ! Deliberately SMALL seed amplitude: the reference residual is a
-   ! LINEAR instability, so its energy GROWTH FACTOR does not care about
-   ! the seed (measured: the same factor at V0 = 5e-3 and at 1e-3),
-   ! while the nonlinear grid-scale cascade of an undamped zero-
-   ! viscosity jet very much does.  Seeding small buys a long clean
-   ! window in which the only thing that can grow is the defect.
-   ! Rotation is stronger than Earth's and the outer step is long
-   ! because the residual scales like `(f·dt)²` per outer step — that is
-   ! what makes the signal decisive in ~1200 cheap steps.  The substep
-   ! count still resolves the gravity CFL: c = sqrt(g·H0) = 44 m/s,
-   ! dt_inner = 300/24 = 12.5 s, c·dt_inner·sqrt(2)/dx = 0.78.
+   ! Small seed amplitude: the reference residual is a LINEAR instability, so its growth
+   ! factor does not depend on the seed, while the nonlinear cascade of an undamped jet does.
+   ! A small seed buys a long clean window in which only the defect can grow. Rotation is
+   ! stronger than Earth's and the outer step is long because the residual scales like
+   ! `(f·dt)²` per outer step, which makes the signal decisive in ~1200 cheap steps. The
+   ! substep count resolves the gravity CFL: c·dt_inner·sqrt(2)/dx = 0.78.
    real(wp), parameter :: F0 = 2.0e-4_wp       !! f-plane Coriolis (1/s)
    real(wp), parameter :: DT = 300.0_wp        !! outer step (s)
    real(wp), parameter :: V0 = 1.0e-3_wp       !! seed jet amplitude (m/s)
    integer, parameter :: N_STEPS = 1200
 
    real(wp), parameter :: ENERGY_GROWTH_BAR = 2.0_wp
-      !! Bar for `(KE+PE)_end / (KE+PE)_0`.  Measured on this case
-      !! (gfortran host build, 1200 steps):
-      !!   ssp_rk2 control                                    0.614
-      !!   pred_corr, reference from `u_av`   (correct)         0.875
-      !!   pred_corr, reference from `u^n`    (the defect)     126.3
-      !! The bar sits BETWEEN the regimes — 2.3x of headroom below it,
-      !! 63x above.  It is not a tuned threshold, and it must never be
-      !! widened to make this pass: a ratio creeping up means the
-      !! residual is back.
+      !! Bar for `(KE+PE)_end / (KE+PE)_0` on this case (1200 steps). The correct
+      !! `pred_corr` and the `ssp_rk2` control sit well below it; the defect sits far above.
+      !! Not a tuned threshold: it must never be widened, since a ratio creeping up means
+      !! the residual is back.
 
    real(wp), parameter :: OMEGA_SEICHE = PI_L*44.2865_wp/(real(NXP, wp)*DX)
       !! Gravest seiche frequency `π·c/L` (1/s), `c = √(g·H0) = 44.29 m/s`
@@ -132,18 +83,12 @@ module test_ocean_cor_ref_seiche
       !! expression is F2008 but not every toolchain here folds it).
    real(wp), parameter :: ENERGY_NONINCREASE_BAR = &
                           1.0_wp + 0.5_wp*OMEGA_SEICHE*DT/real(N_INNER, wp)
-      !! DERIVED bar `1 + ω·dt_inner/2 = 1.027` for the masked-wall
-      !! transport-form gate — the derivation of
-      !! `test_ocean_zfixed_cor_ref`'s bar on this basin: closed,
-      !! unforced, inviscid, uniform density, so the only discrete energy
-      !! sources are the time schemes.  `pred_corr` at `pc_be = 0.6`
-      !! gives `|G|² = 1 − 0.2·θ² + 0.36·θ⁴ < 1` for every slow linear
-      !! mode (`θ = f·dt = 0.06`); the forward-backward substep is
-      !! neutral (`c·dt_inner·√2/dx = 0.78 < 2`) but conserves a MODIFIED
-      !! energy, from which the sampled `KE+PE` of a wave at `ω` departs
-      !! by at most `ω·dt_inner/2`, the gravest seiche being the largest
-      !! `ω` that holds a finite share of this seed.  The seed is linear
-      !! (`V0/(f·L) = 1.6e-4`), so no nonlinear allowance is owed.
+      !! DERIVED bar `1 + ω·dt_inner/2 = 1.027` for the masked-wall transport-form gate
+      !! (the derivation of `test_ocean_zfixed_cor_ref`'s bar on this basin). `pred_corr`
+      !! at `pc_be = 0.6` gives `|G|² < 1` for every slow mode. The forward-backward substep
+      !! is neutral but conserves a modified energy, from which the sampled `KE+PE` departs
+      !! by at most `ω·dt_inner/2`; the gravest seiche is the largest `ω` holding a finite
+      !! share of the seed. The seed is linear, so no nonlinear allowance is owed.
 
 contains
 
@@ -156,17 +101,13 @@ contains
    end subroutine collect_ocean_cor_ref_seiche_tests
 
    subroutine run_basin(split_scheme, finite, energy_ratio, pv_variant, solid_walls, stale_av)
-      !! Integrate `N_STEPS` outer steps of the closed f-plane basin
-      !! under `split_scheme` and report `(KE+PE)_end / (KE+PE)_0`.
+      !! Integrate `N_STEPS` outer steps of the closed f-plane basin under `split_scheme`
+      !! and report `(KE+PE)_end / (KE+PE)_0`.
       !!
-      !! Everything that could hide (or fake) the signal is switched
-      !! off: no wind, no drag, no lateral viscosity, no tracer
-      !! diffusion, no vertical mixing, no thermodynamics, uniform
-      !! density (so the PGF is identically zero) and a LAGRANGIAN
-      !! vertical coordinate (so there is no remap).  `ocean_dyn_step_split`
-      !! is called without a `bc`, which defaults every edge to
-      !! `OBC_WALL` — a genuinely closed basin, which is what supports
-      !! the seiche.
+      !! All signal-hiding or faking terms are off: no wind, drag, viscosity, tracer
+      !! diffusion, vertical mixing or thermodynamics; uniform density (PGF zero); a
+      !! Lagrangian vertical coordinate (no remap). `ocean_dyn_step_split` is called
+      !! without `bc`, so every edge defaults to `OBC_WALL`: a genuinely closed basin.
       integer, intent(in) :: split_scheme
       logical, intent(out) :: finite
       real(wp), intent(out) :: energy_ratio

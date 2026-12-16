@@ -1,47 +1,26 @@
-!! Unit tests for the frhat port (`[ocean.bt] frhat_scheme`): MOM6
-!! `btcalc`'s HVEL_SCHEME=HYBRID face-thickness closure,
-!! ported bottom-up as
+!! Unit tests for the frhat port (`[ocean.bt] frhat_scheme`): MOM6 `btcalc`
+!! HVEL_SCHEME=HYBRID face-thickness closure, ported as
 !! `rdb_barotropic_coupling::frhat_h_face_step`
 !! (`src/shared_module_utilities/rdb_frhat_face.inc`) into every barotropic
-!! depth mean that reads a layer's face thickness.  See
-!! `docs/visc_rem_bt_rem_plan.md` Section 7 for the motivating gap and
-!! `src/core/ocean/kernels/barotropic/rdb_barotropic_coupling.F90`'s
-!! `face_depth_mean_u` docstring for the ISOMIP+ x22.7 bug class a single
-!! inconsistent call site can cause.
+!! depth mean that reads a layer's face thickness. See
+!! `docs/visc_rem_bt_rem_plan.md` Section 7 and `face_depth_mean_u` in
+!! `rdb_barotropic_coupling.F90`: one inconsistent call site reproduces the
+!! ISOMIP+ bug class.
 !!
 !! Tests:
-!!   1. `test_frhat_hybrid_closed_form` -- a clean two-layer, two-column
-!!      face (bed-partial RIGHT column against a deep LEFT column) worked
-!!      by hand against MOM6's `e_u`/`D_shallow_u` recursion; the exact
-!!      rational fractions (10/11, blended 2 + 150/169) are reproduced
-!!      here as Fortran literals, not transcribed decimals, so there is
-!!      no manual rounding to get wrong.
-!!   2. `test_frhat_sums_to_one` -- for both schemes, on an irregular
-!!      multi-layer column (including a near-H_DIV_EPS sliver), the
-!!      normalised frhat weights sum to 1 to round-off.
-!!   3. `test_frhat_arithmetic_matches_pre_port` -- FRHAT_ARITHMETIC must
-!!      reproduce the plain two-cell mean exactly (bit-identity contract
-!!      for the default).
-!!   4. `test_fold_self_consistent` -- the fold invariant: with zero
-!!      barotropic forcing, `apply_bt_correction`'s visc_rem-weighted
-!!      fold (`wt = vr/<vr>_h`) preserves the FRHAT-weighted (not
-!!      plain-h-weighted) depth mean of the layer velocities exactly, so
-!!      an INDEPENDENT post-fold `face_depth_mean_u` call (the same
-!!      routine `set_cor_ref_velocity` uses) reproduces `bt_ubt_end` to
-!!      round-off under HYBRID -- the three call sites
-!!      (`derive_bt_from_layers`, `apply_bt_correction`,
-!!      `face_depth_mean_u`) agree on the SAME face weight.
-!!   5. `test_frhat_device_residency` -- GPU device-mapping smoke test
-!!      (`mem:separate` rules): `bt_H_ref`/`frhat_scheme` reach
-!!      `face_depth_mean_u`/`compute_bt_rem_from_visc_rem` through the
-!!      SAME `bt_work`/`metrics` objects already `enter_data`-mapped by
-!!      the barotropic workstate/multilayer-state/metrics slots -- no new
-!!      array needs its own map, but the `!$acc enter data` / `update
-!!      self` round trip on `av_rem_u/v` must still survive with
-!!      `frhat_scheme = FRHAT_HYBRID`, exactly mirroring
-!!      `test_ocean_bt_rem_from_visc_rem`'s existing device-residency
-!!      pattern (inert on a host/multicore build, load-bearing on the GPU
-!!      build per CLAUDE.md's `mem:separate` gotcha).
+!!   - `frhat_hybrid_closed_form`: two-layer, two-column face checked against
+!!     a hand-worked MOM6 `e_u`/`D_shallow_u` recursion (exact rationals).
+!!   - `frhat_sums_to_one`: normalised weights sum to 1 for both schemes,
+!!     including a near-`H_DIV_EPS` sliver.
+!!   - `frhat_arithmetic_matches_pre_port`: `FRHAT_ARITHMETIC` reproduces the
+!!     plain two-cell mean exactly (default bit-identity).
+!!   - `fold_self_consistent`: with zero forcing the visc_rem fold preserves the
+!!     FRHAT-weighted mean, so an independent `face_depth_mean_u` matches
+!!     `bt_ubt_end` to round-off.
+!!   - `frhat_device_residency`: `mem:separate` map round trip on `av_rem_u/v`
+!!     with `FRHAT_HYBRID` (load-bearing on GPU builds only).
+!!   - `*_hybrid_gated_on_closed_faces`: HYBRID acts only where
+!!     `use_closed_faces` is set (open-step regression guard).
 module test_ocean_bt_frhat
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, FRHAT_ARITHMETIC, FRHAT_HYBRID, H_DIV_EPS
@@ -81,19 +60,12 @@ contains
    end subroutine collect_ocean_bt_frhat_tests
 
    subroutine test_frhat_hybrid_closed_form(error)
-      !! Two layers (k=1 bed, k=2 surface). LEFT column 10 m deep, split
-      !! 5/5. RIGHT column 2 m deep (a thin partial-bed sliver against the
-      !! deep left column), split 0.5 (bed) / 1.5 (surface).
-      !!
-      !! Hand recursion (mean-bed datum, MOM6 e_u/D_shallow_u, see the
-      !! module docstring and `rdb_frhat_face.inc`):
-      !!   d_shallow = -min(10,2) = -2;  e_prev(0) = -0.5*(10+2) = -6
-      !!   k=1: h_arith=2.75, e_cur=-3.25. e_prev(-6) < d_shallow(-2) =>
-      !!        harmonic: h_harm = (5*0.5)/2.75 = 10/11. e_cur(-3.25) <=
-      !!        d_shallow(-2) => hatu(1) = 10/11 (wholly below the shelf).
-      !!   k=2: h_arith=3.25, e_cur=0. e_prev(-3.25) < d_shallow(-2) =>
-      !!        harmonic: h_harm = (5*1.5)/3.25 = 30/13. e_cur(0) >
-      !!        d_shallow(-2) => straddles: wt = (0-(-2))/3.25 = 8/13;
+      !! Two layers (k=1 bed, k=2 surface). LEFT column 10 m deep, split 5/5.
+      !! RIGHT column 2 m deep (partial-bed sliver), split 0.5 (bed) / 1.5 (surface).
+      !! Hand recursion (MOM6 e_u/D_shallow_u, `rdb_frhat_face.inc`):
+      !!   d_shallow = -2, e_prev(0) = -6.
+      !!   k=1: harmonic, h_harm = 10/11, wholly below the shelf: hatu(1) = 10/11.
+      !!   k=2: straddles the shelf, wt = 8/13:
       !!        hatu(2) = (8/13)*3.25 + (5/13)*(30/13) = 2 + 150/169.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: HREF_L = 10.0_wp, HREF_R = 2.0_wp
@@ -194,25 +166,13 @@ contains
 
    subroutine build_two_column_face(grid, ms, bt_work, metrics, h_deep, h_shallow_bed, &
                                     h_shallow_rest, nz, closed)
-      !! A 3-column Cartesian channel (col0 deep | col1 the partial-bed
-      !! sill | col2 deep again), one interior u-face per side -- mirrors
-      !! `test_ocean_bt_rem_from_visc_rem.F90::build_channel`'s geometry
-      !! shape but with caller-supplied depths/nz, and (new here) sets
-      !! `bt_H_ref` so `frhat_scheme = FRHAT_HYBRID` has real bathymetry
-      !! to read.
+      !! Three-column channel (col0 deep | col1 partial-bed sill | col2 deep);
+      !! caller supplies depths and nz. Sets `bt_H_ref` so HYBRID has bathymetry.
       !!
-      !! `closed` (optional, default `.false.`) allocates `open_u`/`open_v`
-      !! to full face size and sets `metrics%use_closed_faces = .true.`,
-      !! filled fully OPEN (`= 1.0`, a no-op mask) -- NOT because any layer
-      !! here is actually closed, but because `compute_bt_rem_from_visc_
-      !! rem`'s av_rem gate (`rdb_barotropic_coupling.F90`) reads
-      !! `metrics%use_closed_faces` to decide whether `av_rem` may follow
-      !! `[ocean.bt] frhat_scheme` at all: HYBRID only applies to
-      !! av_rem under `use_closed_faces = .true.` (see that gate's
-      !! docstring for the open-step regression it guards against), so a
-      !! test that wants to exercise frhat_scheme=hybrid for av_rem
-      !! specifically must set this, matching the real closed-faces
-      !! production configuration this chain was built for.
+      !! `closed` (optional, default `.false.`) sets `metrics%use_closed_faces`
+      !! and allocates `open_u`/`open_v` filled OPEN (`= 1.0`, a no-op mask).
+      !! The `av_rem` gate in `compute_bt_rem_from_visc_rem` lets HYBRID act only
+      !! when `use_closed_faces` is set, so a HYBRID `av_rem` test must set it.
       type(hgrid_t), intent(out) :: grid
       type(multilayer_state_t), intent(out) :: ms
       type(barotropic_workstate_t), intent(out) :: bt_work
@@ -489,23 +449,12 @@ contains
    end subroutine test_av_rem_hybrid_gated_on_closed_faces
 
    subroutine test_derive_bt_hybrid_gated_on_closed_faces(error)
-      !! The SAME open-step regression `test_av_rem_hybrid_gated_on_closed_
-      !! faces` guards for `compute_bt_rem_from_visc_rem`'s av_rem, but for
-      !! `derive_bt_from_layers`'s `bt_ubt` -- the compat matrix's cliff
-      !! geometry found the gate was missing here (and at every other
-      !! frhat call site except av_rem): `eulerian_z` + a cliff bed +
-      !! `[ocean.bt] correction_bc_pgf` leaked mass to 4.9e-5 by step 24
-      !! (budget tolerance 1e-9) with `frhat_scheme = "hybrid"` (the
-      !! default) followed UNGATED here, and a 4-rank decomposition of a
-      !! `hycom` + open-boundary cell disagreed with its own 1-rank
-      !! checkpoint by 3e-3 relative in `bt_visc_rem_u` -- both cells have
-      !! `metrics%use_closed_faces = .false.` (neither is z_fixed/zstar
-      !! with `[vcoord] zfixed_closed_faces`), and both run clean once
-      !! HYBRID is forced back to ARITHMETIC off that one family it was
-      !! ported, bisected and validated for (`rdb_barotropic_coupling.F90`,
-      !! `derive_bt_from_layers`'s gate comment). Mirrors
-      !! `test_av_rem_hybrid_gated_on_closed_faces`'s structure exactly,
-      !! targeting `bt_ubt` instead of `av_rem_u`.
+      !! Same open-step regression as `test_av_rem_hybrid_gated_on_closed_faces`,
+      !! for `derive_bt_from_layers`'s `bt_ubt`. The compat-matrix cliff geometry
+      !! (`eulerian_z`, cliff bed, `correction_bc_pgf`) leaked mass (budget
+      !! tolerance 1e-9) and split 1-rank vs 4-rank runs when HYBRID applied
+      !! ungated. Both cells have `use_closed_faces = .false.`, so HYBRID must
+      !! stay gated off (see `derive_bt_from_layers`'s gate comment).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

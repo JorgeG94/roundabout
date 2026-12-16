@@ -1,45 +1,24 @@
-!! Tests for the MOM6 supergrid (mosaic) NetCDF reader
-!! (`metrics_fill_from_supergrid`), design §5 T2 / M1.
+!! Tests for the MOM6 supergrid (mosaic) NetCDF reader (`metrics_fill_from_supergrid`).
 !!
-!! Tests (NetCDF I/O — must run with OMP_NUM_THREADS=1):
-!!   supergrid_roundtrip    — write analytic lon-lat supergrid, read via
-!!                            metrics_fill_from_supergrid + metrics_finalize,
-!!                            compare every metric array against
-!!                            metrics_fill_spherical on the same sector.
-!!   supergrid_dim_mismatch — call supergrid_dims_ok with a mismatched grid
-!!                            size and verify it returns .false. (validator
-!!                            function; does NOT call error stop so it is safe
-!!                            in-process).
-!!   supergrid_ghost_extrap — ghost-row metric equals nearest physical row.
-!!   supergrid_tripolar_matches_generator — a folded tripolar mosaic read
-!!                            back with the periodic-x + fold topology holds
-!!                            exactly the metrics the analytic tripolar
-!!                            generator's path (assembler with the periodic
-!!                            seam + `metrics_fold_periodic_ghosts`) builds
-!!                            from the same supergrid — EVERYWHERE, ghosts
-!!                            included — plus explicit periodic-image /
-!!                            fold-conjugate / angle+pi ghost checks.
-!!   supergrid_angle_dx_read — the mosaic's `angle_dx` (degrees, every
-!!                            node) lands at T points as radians; periodic
-!!                            seam faces and ghost columns are wrapped.
-!!   supergrid_topology_mismatch_fails — a folding file without the fold
-!!                            tag, and a fold tag on a lon-lat file, are
-!!                            refused with a non-zero `ierr`.
+!! Tests (NetCDF I/O: must run with OMP_NUM_THREADS=1):
+!!   - `supergrid_roundtrip`: analytic lon-lat supergrid read back via
+!!     `metrics_fill_from_supergrid` + `metrics_finalize`, compared with
+!!     `metrics_fill_spherical` on the same sector.
+!!   - `supergrid_dim_mismatch`: `supergrid_dims_ok` returns .false. for a mismatched
+!!     size (a validator, no `error stop`, so safe in-process).
+!!   - `supergrid_ghost_extrap`: ghost-row metric equals the nearest physical row.
+!!   - `supergrid_tripolar_matches_generator`: a folded tripolar mosaic (periodic-x +
+!!     fold) holds exactly the metrics the analytic tripolar generator builds from the
+!!     same supergrid, ghosts included, plus periodic-image, fold-conjugate and angle+pi
+!!     ghost checks.
+!!   - `supergrid_angle_dx_read`: `angle_dx` (degrees at nodes) lands at T points as
+!!     radians; periodic seam and ghost columns are wrapped.
+!!   - `supergrid_topology_mismatch_fails`: a folding file without the fold tag, and a
+!!     fold tag on a lon-lat file, are refused with a non-zero `ierr`.
 !!
-!! Discretization tolerance analysis:
-!!   The supergrid writer places T-cell centres at EVEN supergrid nodes
-!!   (convention: node (2i,2j) = T(i,j) centre) and evaluates dx sub-segments
-!!   at the j-row of the segment's OWN node:
-!!     dx_half(m,n) = R * cos(lat_south + (n-1)*dlat/2) * (dlon/2) * DEG2RAD
-!!   For the two sub-segments contributing to dxT(i,j):
-!!     - row n=2j: lat = lat_south + (2j-1)*dlat/2 = lat_south + (j-0.5)*dlat
-!!     Both segments use the same row, so:
-!!     dxT_sg = 2 * R * cos(lat_south + (j-0.5)*dlat) * (dlon/2) * DEG2RAD
-!!            = R * cos(lat_T_centre) * dlon * DEG2RAD
-!!   This is EXACTLY what the spherical generator computes for T-centre latitude
-!!   lat_T_centre = lat_south + (j_phys - 0.5)*dlat.  Therefore the round-trip
-!!   agreement is to floating-point roundoff (~1e-14 relative), NOT O(dlat).
-!!   We assert max_rel_err < 1e-10 for all metrics where exact identity holds.
+!! Tolerance: the writer places T centres at even supergrid nodes and evaluates each dx
+!! at its own row, so the round trip is exact to round-off (~1e-14 relative), not
+!! O(dlat). Assert `max_rel_err < 1e-10` wherever the identity holds.
 module test_ocean_supergrid
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -110,17 +89,11 @@ contains
 
    subroutine write_analytic_supergrid(filename, ni, nj, lon_west, lat_south, &
                                        dlon_deg, dlat_deg, rad_earth)
-      !! Write an analytic lon-lat supergrid NetCDF for an ni×nj model grid.
-      !!
-      !! Convention: supergrid node (m,n) 1-based, m∈[1,nxp], n∈[1,nyp]
-      !!   lon(m,n) = lon_west + (m-1)*dlon/2  [degrees]
-      !!   lat(m,n) = lat_south + (n-1)*dlat/2 [degrees]
-      !!
-      !! dx(m,n): segment length from node m to m+1 at j-row n,
-      !!   = R * cos(lat_south + (n-1)*dlat/2) * (dlon/2) * DEG2RAD
-      !! dy(m,n): segment length from node n to n+1 at i-col m,
-      !!   = R * (dlat/2) * DEG2RAD  (latitude-independent)
-      !! area(m,n): sub-cell area = dx(m,n) * dy(m,n)
+      !! Write an analytic lon-lat supergrid NetCDF for an ni x nj model grid.
+      !! Nodes (m,n), 1-based, m in [1,nxp], n in [1,nyp]:
+      !!   lon(m,n) = lon_west + (m-1)*dlon/2 [deg]; lat(m,n) = lat_south + (n-1)*dlat/2 [deg]
+      !! dx(m,n) = R*cos(lat_south + (n-1)*dlat/2)*(dlon/2)*DEG2RAD (segment m to m+1 at row n);
+      !! dy(m,n) = R*(dlat/2)*DEG2RAD (latitude independent); area = dx*dy.
       character(len=*), intent(in) :: filename
       integer, intent(in) :: ni, nj
       real(wp), intent(in) :: lon_west, lat_south, dlon_deg, dlat_deg, rad_earth
@@ -708,21 +681,12 @@ contains
    ! =================================================================
 
    subroutine test_supergrid_quiescent(error)
-      !! Supergrid twin of the ACC quiescent gate: write an analytic
-      !! lon-lat supergrid, configure metrics via the SUPERGRID branch
-      !! (`metrics_fill_from_supergrid` + `metrics_finalize`), seed a
-      !! resting stratified state (uniform per-layer T/S ⇒ no horizontal
-      !! density gradient ⇒ no PGF), and drive several full
-      !! `ocean_dyn_step_split` steps on the supergrid-read metrics.
-      !! Velocities must stay at rest to round-off (<1e-10 m/s): any
-      !! metric inconsistency introduced by the supergrid reader (bad
-      !! face span, area, or f) injects spurious motion.
-      !!
-      !! We chose the metrics-level path (configure the slot from the
-      !! supergrid, then run the dyn-step kernels directly) over driving
-      !! the full input driver — the driver wiring is integration-
-      !! tested elsewhere; here the point is that the SUPERGRID-READ
-      !! metrics produce a clean rest state through the real dyn core.
+      !! Supergrid twin of the ACC quiescent gate: an analytic lon-lat supergrid configures the
+      !! metrics via `metrics_fill_from_supergrid` + `metrics_finalize`, a resting stratified
+      !! state (uniform per-layer T/S, so no PGF) is seeded, and several `ocean_dyn_step_split`
+      !! steps run on those metrics. Velocities must stay at rest to round-off (<1e-10 m/s): any
+      !! metric inconsistency from the reader (face span, area, f) injects spurious motion.
+      !! The metrics-level path is used deliberately; input-driver wiring is tested elsewhere.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NI = 10, NJ = 8, NZC = 3
@@ -872,17 +836,11 @@ contains
    end function max_rel_diff
 
    subroutine folded_tripolar_supergrid(g, sg_x, sg_y, sg_dx, sg_dy, sg_area)
-      !! A synthetic TRIPOLAR mosaic: the analytic generator's supergrid
-      !! (a bipolar cap above 60N), with its top node row made a true fold
-      !! line — node `m` coincides with node `nxp + 1 - m`, the pairing a
-      !! MOM6 tripolar mosaic carries (`supergrid_top_row_folds`) — and the
-      !! top-row segments mirrored to match.
-      !!
-      !! The unmodified analytic top row is NOT a geometric fold: its index
-      !! conjugates sit at the same latitude on meridians 180 degrees apart
-      !! (the generator's fold is by index only).  That is why the reader's
-      !! fold detection refuses the raw analytic grid, and why this test
-      !! builds its own folded file.
+      !! A synthetic TRIPOLAR mosaic: the analytic generator's supergrid with its top node row
+      !! made a true fold line (node `m` coincides with node `nxp + 1 - m`, as
+      !! `supergrid_top_row_folds` requires) and the top-row segments mirrored to match. The
+      !! unmodified analytic top row is not a geometric fold (index conjugates sit on meridians
+      !! 180 degrees apart), so the reader's fold detection refuses it; hence a folded file here.
       type(hgrid_t), intent(in) :: g
       real(wp), allocatable, intent(out) :: sg_x(:, :), sg_y(:, :), sg_dx(:, :), sg_dy(:, :)
       real(wp), allocatable, intent(out) :: sg_area(:, :)
