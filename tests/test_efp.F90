@@ -1,30 +1,20 @@
-!! Unit tests for `rdb_efp` -- the Extended-Fixed-Point (EFP) order-invariant
-!! reduction primitives (PR-32, Hallberg & Adcroft 2014).
+!! Unit tests for `rdb_efp`, the Extended-Fixed-Point (EFP) order-invariant reduction
+!! primitives (Hallberg & Adcroft 2014).
 !!
 !! Coverage:
-!!   * `test_efp_beats_naive_on_cancellation` -- SS3.4/SS9.1, the headline: the
-!!     summation-order defect this PR removes is real and O(1e7), not
-!!     theoretical.
-!!   * `test_efp_order_invariant` -- forward/backward/shuffled order give
-!!     bit-identical raw bins.
-!!   * `test_efp_algebra` -- round-trip, `efp_plus`/`efp_minus`, and the
-!!     SS2.2 fix: `efp_real_diff` resolves a drift 14 orders of magnitude
-!!     below the total, which double subtraction cannot.
-!!   * `test_efp_bounds` -- the derived-parameter arithmetic + the bin-2..6
-!!     magnitude bound that the whole correctness argument rests on.
-!!   * `test_efp_nan_overflow_flags` -- `efp_decompose`'s flag outputs.
-!!   * `test_efp_transport_roundtrip` -- `efp_to_transport`/`efp_from_transport`
-!!     (the single-rank leg of the cross-rank combine; the multi-rank leg is
-!!     `tests/mpi/test_efp_mpi.F90`).
-!!   * `test_efp_poison_propagates_nan`/`_inf` -- the NaN-laundering fix: a
-!!     NaN or +-Inf (or bin-1-overflowing finite) summand anywhere in an EFP
-!!     accumulation must make the reduced `efp_to_real` result NaN, never a
-!!     plausible finite number.
-!!   * `test_efp_poison_cross_rank_transport` -- the poison counter survives
-!!     `efp_to_transport`/`efp_from_transport` (what `halo_allreduce_efp_list`
-!!     does around its collective) bit-for-bit.
-!!   * `test_efp_finite_path_bit_identical` -- the regression guard: an
-!!     all-finite accumulation's bins are UNCHANGED by this fix.
+!!   * `test_efp_beats_naive_on_cancellation`: the summation-order defect is real, O(1e7).
+!!   * `test_efp_order_invariant`: forward, backward and shuffled order give bit-identical bins.
+!!   * `test_efp_algebra`: round-trip, `efp_plus`/`efp_minus`, and `efp_real_diff` resolving a
+!!     drift 14 orders below the total, which double subtraction cannot.
+!!   * `test_efp_bounds`: derived-parameter arithmetic and the bin-2..6 magnitude bound.
+!!   * `test_efp_nan_overflow_flags`: `efp_decompose` flag outputs.
+!!   * `test_efp_transport_roundtrip`: `efp_to_transport`/`efp_from_transport`, the single-rank
+!!     leg of the cross-rank combine (multi-rank leg: `tests/mpi/test_efp_mpi.F90`).
+!!   * `test_efp_poison_propagates_nan`/`_inf`: a NaN, Inf or bin-1-overflowing summand makes
+!!     `efp_to_real` NaN, never a plausible finite number.
+!!   * `test_efp_poison_cross_rank_transport`: the poison counter survives the transport round
+!!     trip bit for bit (as `halo_allreduce_efp_list` needs).
+!!   * `test_efp_finite_path_bit_identical`: an all-finite accumulation's bins are unchanged.
 module test_efp
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: iso_fortran_env, only: int64, real64, real128
@@ -78,26 +68,11 @@ contains
    end function lcg_value
 
    subroutine build_cancellation_array(vals, n)
-      !! §3.4-inspired: 200000 values uniform-ish in ±1e12 (deterministic
-      !! LCG) bracketed by an adversarial cancelling pair, plus {+1.0,
-      !! +1e-9}.
-      !!
-      !! Deviation from the plan's literal `{+1e21, -1e21, +1.0, +1e-9}`,
-      !! recorded here rather than silently: empirically (verified with a
-      !! standalone Fortran harness, not shipped), a `+1e21 / -1e21` pair
-      !! adjacent to each other -- or even bracketing the whole array --
-      !! costs naive summation at most `O(ulp(1e21)) ~ 1.3e5` absolute
-      !! (the ONE rounding event where the running sum gets swallowed by
-      !! the spike), which does not clear the `> 1e6` bar this test
-      !! wants. Widening the bracketing pair to `+-1e23` (`ulp(1e23) ~
-      !! 1.3e7`) and placing `+1e23` FIRST / `-1e23` last -- so ALL
-      !! 200000 mid-magnitude terms accumulate against a pinned
-      !! ~1e23-scale running sum instead of past it -- reliably pushes
-      !! the naive defect past 1e6 (observed ~2.9e8) while EFP and the
-      !! exact real128 ground truth (see `exact_ref_sum`) remain
-      !! unaffected by construction. The qualitative property under test (S9.1: "the
-      !! noise this PR removes is real and O(1e7), not theoretical") is
-      !! unchanged; only the specific magnitude moved.
+      !! 200000 values uniform-ish in ±1e12 (deterministic LCG), bracketed by a cancelling pair
+      !! `+1e23` (first) and `-1e23` (last), plus {+1.0, +1e-9}. The pinned ~1e23 running sum makes
+      !! the mid-magnitude terms round against it, so naive summation misses the exact sum by
+      !! > 1e6. A ±1e21 pair does not: naive summation loses only ~ulp(1e21) there. EFP and the
+      !! real128 reference (`exact_ref_sum`) are exact by construction.
       real(real64), allocatable, intent(out) :: vals(:)
       integer, intent(out) :: n
       integer :: i, nmid
@@ -119,24 +94,13 @@ contains
    end subroutine build_cancellation_array
 
    pure function exact_ref_sum(vals) result(s)
-      !! EXACT ground truth for `test_efp_beats_naive`.
-      !!
-      !! EFP is an EXACT fixed-point sum, so its reference must be exact
-      !! too — and the `< 1e-9` tolerance is FINER than 1 ulp at the ~7e15
-      !! sum magnitude, so the reference must round to the SAME real64 as
-      !! EFP bit-for-bit.  A real64 compensated (Neumaier) sum does not:
-      !! for this adversarial ±1e23 array the compensator's own real64
-      !! rounding is COMPILER-DEPENDENT and lands exactly 4 ulps off on
-      !! gfortran -O3 (it is exact on NVHPC).
-      !!
-      !! So on compilers that HAVE a 128-bit real (gfortran/ifx) use a
-      !! real128 accumulation — exact and compiler-independent (quad ulp
-      !! of 1e23 ≈ 2e-11 < the smallest 1e-9 term).  NVHPC nvfortran has
-      !! NO 128-bit real at all (`iso_fortran_env real128 == -1`,
-      !! `selected_real_kind(30) == -1`), so `real(…, real128)` is a hard
-      !! compile error there — fall back to the real64 Neumaier reference,
-      !! which reproduces the EFP sum exactly on nvfortran (the 4-ulp
-      !! drift is gfortran-only).  Both paths assert the same 1e-9 gate.
+      !! EXACT ground truth for `test_efp_beats_naive`. EFP is an exact fixed-point sum, so the
+      !! reference must round to the SAME real64 bit for bit, and the `< 1e-9` tolerance is finer
+      !! than one ulp at the ~7e15 sum magnitude. A real64 Neumaier sum is not exact here: on the
+      !! ±1e23 array its rounding is compiler-dependent (4 ulps off on gfortran -O3). Compilers
+      !! with a 128-bit real (gfortran, ifx) accumulate in real128, whose ulp at 1e23 (~2e-11) is
+      !! below the 1e-9 gate. NVHPC has no real128 (`real128 == -1`) and falls back to the real64
+      !! Neumaier reference, which matches EFP exactly there.
       real(real64), intent(in) :: vals(:)
       real(real64) :: s
 ! LLVM Flang has no 128-bit real either: it defines `__flang__` and reports
@@ -158,17 +122,11 @@ contains
    end function exact_ref_sum
 
    pure function neumaier_sum(vals) result(s)
-      !! Neumaier (Kahan-Babuska) compensated real64 sum.  Used ONLY as
-      !! the `exact_ref_sum` fallback on NVHPC nvfortran, which has no
-      !! 128-bit real — there this reproduces the EFP sum exactly.  It is
-      !! NOT compiler-independent-exact for the adversarial ±1e23 array
-      !! (4 ulps off on gfortran -O3), which is why gfortran/ifx take the
-      !! real128 branch instead.
-      !!
-      !! Mutation note: the compensator update MUST be parenthesised as
-      !! `c + ((s - t) + vals(i))` — Fortran's left-to-right `+` would
-      !! otherwise add `c` to the huge `s - t` before combining with
-      !! `vals(i)`, reintroducing the rounding loss this routine avoids.
+      !! Neumaier (Kahan-Babuska) compensated real64 sum, used only as the `exact_ref_sum`
+      !! fallback on NVHPC (no 128-bit real). It is not exact for the ±1e23 array (4 ulps off on
+      !! gfortran -O3), which is why gfortran/ifx take the real128 branch.
+      !! Trap: the compensator update must be parenthesised as `c + ((s - t) + vals(i))`. Plain
+      !! left-to-right `+` adds `c` to the huge `s - t` and reintroduces the rounding loss.
       real(real64), intent(in) :: vals(:)
       real(real64) :: s
       real(real64) :: c, t
@@ -188,24 +146,13 @@ contains
    end function neumaier_sum
 
    subroutine test_efp_beats_naive(error)
-      !! §9.1: the EFP sum matches the EXACT (real128) ground truth to
-      !! < 1e-9 absolute; a plain sequential naive sum misses it by > 1e6
-      !! absolute. Proves the summation-order noise this PR removes is
-      !! real, not theoretical.
-      !!
-      !! The reference was originally a real64 Neumaier compensated sum,
-      !! but that is NOT exact for this adversarial ±1e23 array — its
-      !! compiler-dependent branch rounding left it ~4 ulps off the true
-      !! sum on gfortran -O3 while EFP (exact fixed point) was correct on
-      !! every compiler.  `exact_ref_sum` (real128) is the honest exact
-      !! ground truth; see its docstring.
-      !!
-      !! `naive` is accumulated with an explicit sequential do-loop, not
-      !! the `sum()` intrinsic: NVHPC's `sum()` may lower to a
-      !! pairwise/vectorised tree reduction, which is considerably more
-      !! accurate than the naive left-to-right accumulation this test
-      !! means to indict (the same OpenACC `reduction(+:acc)` shape the
-      !! console kernels use, per SS2.1) and would understate the defect.
+      !! §9.1: the EFP sum matches the exact (real128) ground truth to < 1e-9 absolute; a plain
+      !! sequential naive sum misses it by > 1e6 absolute, so the summation-order noise is real.
+      !! The reference is `exact_ref_sum` (real128); a real64 Neumaier sum is not exact for this
+      !! array.
+      !! `naive` is an explicit sequential do-loop, not `sum()`: NVHPC's `sum()` may lower to a
+      !! pairwise tree reduction, which is more accurate and would understate the defect. The loop
+      !! matches the `reduction(+:acc)` shape of the console kernels (SS2.1).
       type(error_type), allocatable, intent(out) :: error
       real(real64), allocatable :: vals(:)
       integer :: n, i
