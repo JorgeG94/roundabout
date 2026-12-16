@@ -356,41 +356,16 @@ contains
    pure subroutine ocean_remap_tracer_field_ws(nx, ny, nz, h_old, h_new, c, method, &
                                                bnd_extrap, nonunif, nwork, nzw, nblk, ws, &
                                                budget, c_new_out, clamp_out)
-      !! REFERENCE tracer remap on a caller workspace: production passes
-      !! the shared column pool (`ocean_vcoord_remap_ws_ensure`), a unit
-      !! test its own mapped array; nothing here allocates.
-      !! Flat-impl REFERENCE tracer remap on the stored concentration. Per
-      !! (i,j) column: donor-substituted `c_don` (`rdb_vl_column_conc`) →
-      !! per-column remap kernel on `c_don` → each filler's excess
-      !! `c_old − c_don` added back over its overlap
-      !! (`remap_add_filler_excess`) → bounding + empty-target fallback
-      !! (`remap_bound_column`) → `c = c_new`.  A filler's stale value never
-      !! enters a live cell's reconstruction stencil, and the column content
-      !! `sum(h_old·c_old)` is conserved exactly.
-      !! `budget` (optional): the per-cell `h_new·c_new − h_old·c_old`
-      !! increment (two standalone products) is accumulated into the slot
-      !! (heat/salt remap deltas) before overwriting.
-      !! Flat-arg so GPU codegen doesn't chase the array-of-derived-types pointer.
+      !! REFERENCE tracer remap of the stored concentration `c` on a caller workspace (production
+      !! passes the shared column pool). Per column: donor-substituted `c_don`; per-column remap;
+      !! each filler's excess `c_old - c_don` added back over its overlap; bounding and
+      !! empty-target fallback (`remap_bound_column`); then `c = c_new`. Filler stale values never
+      !! enter a live stencil, and `sum(h_old*c_old)` is conserved exactly. Concentration form
+      !! (White & Adcroft 2008; Griffies et al. 2020): no pool merge, no defect fold.
+      !! `budget` (optional) accumulates `h_new*c_new - h_old*c_old` before the overwrite.
+      !! Flat args: GPU codegen must not chase the array-of-derived-types pointer.
       !!
-      !! **The `(h_old, h_new)` pair is the call boundary**: every production
-      !! caller passes `vcoord%remap_h_old` and `vcoord%target_h` (the
-      !! thickness the regrid wrote into `ms%h_layer` right after).
-      !!
-      !! **Concentration form** (White & Adcroft 2008; Griffies et al. 2020).
-      !! The reconstruction is built on `c_old` and integrated over the
-      !! overlap of old and new layers; a source filler reads its donor in the
-      !! stencil and carries its own excess as a uniform offset, so there is NO
-      !! read-side pool merge, NO write-side pool merge and NO defect fold
-      !! around the kernel.  The target concentration is bounded by the range
-      !! of the source cells that contributed to it, and a target with
-      !! `h_new <= 0` takes the mean of the source cell containing its bottom
-      !! interface; both are in `remap_bound_column`.  The content the bounding
-      !! moves, `h_new·(c_bounded − c_raw)`, is part of `budget`:
-      !! conservation is MEASURED by the slot, not assumed.
-      !!
-      !! **The `(h_old, h_new)` pair is the call boundary**: every caller
-      !! passes `vcoord%remap_h_old` and `vcoord%target_h` (the thickness the
-      !! regrid wrote into `ms%h_layer` right after).
+      !! `(h_old, h_new)` is the call boundary (`vcoord%remap_h_old`, `vcoord%target_h`).
       integer, intent(in) :: nx, ny, nz, method
       real(wp), intent(in) :: h_old(nx, ny, nz)
       real(wp), intent(in) :: h_new(nx, ny, nz)
@@ -465,42 +440,16 @@ contains
    pure subroutine remap_bound_column(ld, nz, h_old_col, h_new_col, c_old, c_own, c_new, clamp_amt, &
                                       bnd_extrap, z_old, z_new)
       !$acc routine seq
-      !! Concentration-form closure of one remapped column (reference path;
-      !! the stream kernel 3 does the same per cell).  For each target layer
-      !! `k`, with the source cells that CONTRIBUTE to it (`overlap > 0` and
-      !! `h_old > 0`, exactly the cells the overlap integral adds up):
-      !!  * `h_new(k) > 0` and at least one contributor: clamp `c_new(k)` to
-      !!    `[min, max]` of `c_old` over the contributors' reconstruction
-      !!    stencils (each contributor `ko` with `ko-1` and `ko+1`) — the
-      !!    bounding of White & Adcroft (2008) / Griffies et al. (2020).
-      !!    Analytically a no-op for a Colella & Woodward (1984) limited
-      !!    parabola, which cannot leave its stencil's range (bounding by the
-      !!    contributor MEANS alone would flatten every target inside one
-      !!    source cell to PCM); it removes the
-      !!    `O(eps·|c|·h_src/h_new)` overshoot a few-ulp-thin target can pick
-      !!    up in the quotient.  A non-finite raw value is left alone (an
-      !!    `if/else` clamp would launder it into a plausible `lo`/`hi`).
-      !!  * `h_new(k) <= 0`, or no contributor (a sliver above the source
-      !!    column): `c_new(k)` is the mean of the source cell containing the
-      !!    target's bottom interface (the topmost cell if it lies above the
-      !!    column) — the water that interface sits in, never a made-up `0`.
-      !! `clamp_amt(k) = h_new(k)·(c_new_final − c_new_raw)` is the content
-      !! the closure moves; it is part of `h_new·c_new − h_old·c_old`, hence of the
-      !! remap budget slot.
-      !!
-      !! **Boundary cells under `bnd_extrap`.**  The linear-exact boundary
-      !! closure (`boundary_half_jump` in `rdb_remap_column`) gives cells `1`
-      !! and `nz` the straight line `c ± d`, `|d| <= |c_nbr − c|`, whose OUTER
-      !! half lies outside `[c_nbr, c]` by construction — that is the point of
-      !! the closure (a profile linear in z is reproduced exactly).  Bounding
-      !! such a contributor by its neighbour means alone clamped every target
-      !! inside that outer half (a 20 m surface target under a 67 m source
-      !! cell: the whole linear-S column gained 1e-5 of its salt on the first
-      !! remap of the flat at-rest control, and the clamped bed/surface
-      !! density set rx0 slopes in motion).  Its range is therefore widened by
-      !! the mirror point `2c − c_nbr`, which contains the line for every
-      !! method that uses the closure (PLM/PPM/PPM_H4/PQM), so the bounding is
-      !! again a no-op on an exact reconstruction.
+      !! Concentration-form closure of one remapped column (reference path; stream kernel 3 does
+      !! the same per cell). Per target layer `k`, over its contributing source cells:
+      !!  * `h_new(k) > 0` with a contributor: clamp `c_new(k)` to `[min, max]` of `c_old` over the
+      !!    contributors' stencils (White & Adcroft 2008; Griffies et al. 2020). A non-finite raw
+      !!    value is left alone, since an `if/else` clamp would launder it.
+      !!  * `h_new(k) <= 0` or no contributor: `c_new(k)` is the mean of the source cell holding
+      !!    the target's bottom interface, never a made-up 0.
+      !! `clamp_amt(k) = h_new(k)*(c_new_final - c_new_raw)` is the content moved; it is in the
+      !! remap budget. Under `bnd_extrap` the range is widened by the mirror point `2c - c_nbr`
+      !! (the boundary closure reaches outside `[c_nbr, c]`), so bounding stays a no-op there.
       integer, intent(in) :: ld
          !! Lane stride: 1 for a plain column, `RM_WL` for one lane of the
          !! column-remap workspace.
@@ -782,50 +731,15 @@ contains
                                                    c_old, z_old, z_new, &
                                                    q_lft, q_rgt, q_six, budget, &
                                                    c_new_out, clamp_out)
-      !! Parallel-in-`k` twin of `ocean_remap_tracer_field_ws` for the default
-      !! PPM column (`REMAP_PPM`, `nz >= 3`, `bnd_extrap = nonunif = .false.`),
-      !! in concentration form: same bits as the reference on a filler-free
-      !! column, no `nz`-sized local array, and almost all the work spread
-      !! over one thread per CELL instead of one thread per column.  The
-      !! caller (`remap_use_stream`) guarantees the preconditions; nothing here
-      !! calls the per-column cores.
-      !!
-      !! **Kernels** (all inside this routine; global scratch in between):
-      !!  1. `do concurrent(j,i)`, serial `k`: interface prefix sums
-      !!     `z_old(k) = z_old(k-1) + h_old(k)`, `z_new` likewise (from 0,
-      !!     increasing `k`, as `remap_column_ppm`) and the source
-      !!     concentration scratch `c_old = c` per layer.  No pooling, no
-      !!     filler pre-scan: a filler is just a cell value.
-      !!  2. `do concurrent(k,j,i)`, one thread per SOURCE cell: raw edges
-      !!     from the window `c_old(k-2..k+2)`, Colella & Woodward (1984)
-      !!     limiter, the limited parabola stored in `q_lft`/`q_rgt`/`q_six`.
-      !!  3. `do concurrent(k,j,i)`, one thread per TARGET cell: the overlap
-      !!     integral (White & Adcroft 2008) over the contributing source
-      !!     cells, `c_new = integral/h_new`, bounded to the range of those
-      !!     cells' reconstruction stencils (an empty target, `h_new <= 0`, or one with no
-      !!     contributor takes the mean of the source cell containing its
-      !!     bottom interface), then the commit: `budget += c_new·h_new − c·h_old`
-      !!     and `c = c_new`.  Kernel 3 reads `c` of its OWN cell only (all
-      !!     neighbours went through `c_old` in kernel 1), so the commit needs
-      !!     no separate pass.
-      !!
-      !! **Why kernel 3 equals the reference walk.**  The reference computes
-      !! each target's `integral` as `0.0` plus, in increasing source index
-      !! `ko`, the contribution of every source cell it visits, where a visit
-      !! adds nothing unless `overlap = min(z_new(k), z_old(ko)) -
-      !! max(z_new(k-1), z_old(ko-1)) > 0` (and `dz_old(ko) > 0`), and its
-      !! `exit` / `ko_start` logic only skips cells that cannot overlap.  For
-      !! non-negative thicknesses (the remap's precondition, see
-      !! `ocean_remap_scan_preconditions`) `z_old` is non-decreasing, so the
-      !! cells with `overlap > 0` are a CONTIGUOUS range of `ko`: those with
-      !! `z_old(ko) > z_new(k-1)` (a suffix, whose first element
-      !! the gallop-and-bisect at the top of kernel 3 finds exactly; exact ties give `overlap <= 0`
-      !! and are skipped) and `z_old(ko-1) < z_new(k)` (a prefix, the loop
-      !! leaves at the first `z_old(ko-1) >= z_new(k)`).  Kernel 3 therefore
-      !! adds the same terms, from `0.0`, in the same increasing order, with
-      !! the same contribution expression, and the same contributor set
-      !! feeds the bounding as in `remap_bound_column`.  Only inputs
-      !! violating the preconditions (negative thickness) can differ.
+      !! Parallel-in-`k` twin of `ocean_remap_tracer_field_ws` for the default PPM column
+      !! (`REMAP_PPM`, `nz >= 3`, `bnd_extrap = nonunif = .false.`), in concentration form.
+      !! The caller (`remap_use_stream`) guarantees the preconditions.
+      !!  1. `do concurrent(j,i)`, serial `k`: prefix sums `z_old`, `z_new`; `c_old = c`.
+      !!  2. `do concurrent(k,j,i)`: per source cell, limited parabola (Colella & Woodward 1984).
+      !!  3. `do concurrent(k,j,i)`: per target cell, overlap integral (White & Adcroft 2008),
+      !!     bounded as in `remap_bound_column`; commit `budget += c_new*h_new - c*h_old`,
+      !!     then `c = c_new`.
+      !! Same terms in the same order as the reference walk: bit-identical on a filler-free column.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_old(nx, ny, nz)
       real(wp), intent(in) :: h_new(nx, ny, nz)
@@ -1123,18 +1037,13 @@ contains
    pure subroutine remap_face_velocity_ws(dir, nx, ny, nz, h_old, h_new, nfx, nfy, vel, method, &
                                           conserve_ke, zlevel_faces, bnd_extrap, nonunif, &
                                           nwork, nzw, nblk, ws)
-      !! ALE remap of one face-velocity component, every face column at once,
-      !! on the warp-blocked workspace.  `dir = 1`: x faces, `vel =
-      !! u_face_x(nx + 1, ny, nz)`, face `I` between cells `I - 1` and `I`;
-      !! `dir = 2`: y faces, `vel = v_face_y(nx, ny + 1, nz)`.  The face column
-      !! is the mean of the two cell columns (the one cell at an array edge),
-      !! the target is closed onto the source total, and `conserve_ke` adds the
-      !! baroclinic-anomaly KE rescale (`rescale_anomaly_ke`).
-      !!
-      !! The column cores are this module's own copy (`rdb_remap_column_core.inc`),
-      !! so they inline: the lane stride folds to `RM_WL`, and each `case` hands
-      !! `face_column` a LITERAL method, so each loop carries one method's code
-      !! and registers (V100: ~160, PQM 245; the cross-module call was 254).
+      !! ALE remap of one face-velocity component, every face column at once, on the
+      !! warp-blocked workspace. `dir = 1`: x faces (`u_face_x(nx+1,ny,nz)`, face `I` between
+      !! cells `I-1` and `I`); `dir = 2`: y faces. The face column is the mean of the two
+      !! cell columns (the one cell at an array edge); the target is closed onto the source
+      !! total; `conserve_ke` adds the baroclinic-anomaly KE rescale (`rescale_anomaly_ke`).
+      !! Column cores are inlined from `rdb_remap_column_core.inc`, so each `case` passes a
+      !! literal method to `face_column`, which keeps each loop's registers to one method.
       integer, intent(in) :: dir
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_old(nx, ny, nz)
@@ -1147,26 +1056,12 @@ contains
       logical, intent(in) :: conserve_ke
          !! KE-conserving baroclinic-anomaly rescale.
       logical, intent(in) :: zlevel_faces
-         !! `[vcoord] zfixed_closed_faces` — z-level partial steps.
-         !! Builds the face column as the OVERLAP of the two cell
-         !! columns, `min(h_L, h_R)`, instead of their arithmetic mean,
-         !! and then drops any layer at or below `H_VANISHED` from BOTH
-         !! the source and the target column.  A layer that is an inert
-         !! filler on one side then has an exactly-zero target thickness,
-         !! which is the one case every `remap_column` variant already
-         !! short-circuits (`dz_new <= 0 ⇒ q_new = 0`), so no momentum is
-         !! poured INTO a closed layer and none is carried OUT of one.
-         !!
-         !! With the arithmetic mean a one-sided filler gives
-         !! `0.5·h_live > 0` — an ordinary half-thickness live layer as
-         !! far as the column kernel is concerned — and the remap happily
-         !! deposits momentum in a cell that geometrically holds no
-         !! water.  `min` is also the standard partial-cell face
-         !! thickness, so this is not a special case bolted on: it is the
-         !! face thickness a z-level model has all along.
-         !!
-         !! `.false.` (default) ⇒ every expression is textually the
-         !! arithmetic-mean form ⇒ bit-identical.
+         !! Builds the face column as the OVERLAP of the two cell columns, `min(h_L, h_R)`,
+         !! not their arithmetic mean, and drops any layer at or below `H_VANISHED` from both
+         !! source and target. A one-sided filler then has an exactly-zero target thickness,
+         !! so no momentum is deposited into, or carried out of, a closed layer. With the mean,
+         !! a one-sided filler gives `0.5*h_live > 0` and deposits momentum where no water is.
+         !! `.false.` (default) keeps the arithmetic-mean form, bit-identical.
       logical, intent(in) :: bnd_extrap
          !! Linear-exact boundary-cell reconstruction in the column kernel.
       logical, intent(in) :: nonunif
@@ -1554,24 +1449,16 @@ contains
 
    pure subroutine ocean_remap_scan_preconditions(nx, ny, nz, h_old, h_new, rel_tol, &
                                                   n_bad, worst_rel, worst_neg)
-      !! Scan every column for the two remap preconditions and report how
-      !! badly they are missed — the domain-wide counterpart of
-      !! `rdb_remap_column :: remap_column_preconditions_ok`.
+      !! Scan every column for the two remap preconditions and report how badly they are
+      !! missed: the domain-wide counterpart of `rdb_remap_column :: remap_column_preconditions_ok`.
+      !! `pure` and flat-arg: the caller owns the fail-loud decision; three scalars come back.
+      !! Public for the unit-test suite.
       !!
-      !! `pure` and flat-arg so the caller owns the fail-loud decision and
-      !! the reduction can run on-device; three scalars come back rather than
-      !! a per-column field, so a thermo-cadence call costs one pass plus a
-      !! tiny D→H.  Public for the unit-test suite.
-      !!
-      !! CALLER CONTRACT under `-gpu=...,mem:separate`: `h_old` and `h_new`
-      !! must be device-present — the reduction declares them `present` rather
-      !! than letting them copy in, so a caller that forgot the map ABORTS
-      !! instead of silently scanning stale host values and reporting a clean
-      !! bill of health.  Production satisfies it through
-      !! `ocean_vcoord_enter_data_impl`, which maps `remap_h_old` and
-      !! `target_h`; a host-side caller must add its own
-      !! `!$acc enter data copyin(...)` plus an `update device` after every
-      !! host edit.
+      !! CALLER CONTRACT under `-gpu=...,mem:separate`: `h_old` and `h_new` must be
+      !! device-present (the reduction declares them `present`, so a missing map aborts rather
+      !! than scanning stale host values). Production maps them via
+      !! `ocean_vcoord_enter_data_impl`; a host-side caller needs its own `enter data copyin`
+      !! and an `update device` after every host edit.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_old(nx, ny, nz)
          !! Source thicknesses (the pre-remap `h_layer` snapshot).

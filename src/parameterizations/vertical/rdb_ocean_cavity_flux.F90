@@ -1,41 +1,27 @@
 !! Coupled ice-shelf basal melt: sample the ocean, solve the three-equation
 !! interface law, and deliver heat, salt and optional freshwater mass.
 !!
-!! `[ocean.cavity_melt] enable` defaults off and requires cavity geometry.
-!! Disabled slots remain placeholders and do not launch kernels.
-!! `far_field_depth` is in metres below the ice base: the sampler weights
-!! partial layers by thickness, skips `H_VANISHED` layers, and excludes a
-!! column with no sample mass. The liquidus reads `ms%p_top`, assembled from
-!! ice and atmospheric loads by the cavity setup; this module does not write it.
+!! `[ocean.cavity_melt] enable` defaults off and requires cavity geometry;
+!! disabled slots do not launch kernels. `far_field_depth` is in metres below
+!! the ice base: partial layers are thickness-weighted and `H_VANISHED` layers
+!! are skipped. The liquidus reads `ms%p_top`, which the cavity setup writes.
 !!
 !! Melt `m_mass` is positive for melting (kg/m^2/s); `q_ocean` is positive
 !! from ocean to interface. The ocean receives `heat_cavity = -q_ocean`
-!! (positive downward) and virtual salt `salt_cavity = -m_mass*(S_far-s_ice)`
-!! (positive salinifies). Do not substitute the interfacial salt flux:
-!! it omits meltwater dilution. The much smaller heat-dilution term is
-!! omitted in the virtual formulation.
+!! (positive downward) and virtual salt `salt_cavity = -m_mass*(S_far-s_ice)`.
+!! Do not use the interfacial salt flux instead: it omits meltwater dilution.
+!! The heat-dilution term is omitted in the virtual formulation.
 !!
 !! With `freshwater = "mass"`, `w = m_mass/rho_0` grows the top layer:
-!! `d(h*S)/dt = w*s_ice` and
-!! `d(h*T)/dt = -q_ocean/(rho_0*c_p) + w*T_b`. The virtual salt flux
-!! remains in `Q_salt` for KPP/EPBL buoyancy forcing, but
-!! `ocean_cavity_mass_step` undoes its tracer increment before adding the
-!! real mass contribution; both changes are mirrored in the salt budget.
-!! Passive tracers, including ideal age, are diluted by `h_old/h_new`.
-!! `volume_compensation = "uniform_open_ocean"` removes the integrated
-!! volume from uncovered wet cells, carrying their own T and S; its mass,
-!! heat and salt sinks are budgeted. Mass sources use the console's
-!! `RHO_WATER` scaling; heat and salt use the existing surface budgets and
-!! their stage weights.
-!!
-!! Device arrays are mapped component-wise; only the solver status counts
-!! return to the host per step. See procedure docstrings for solver status,
-!! mass/virtual comparison and budget details.
+!! `d(h*S)/dt = w*s_ice` and `d(h*T)/dt = -q_ocean/(rho_0*c_p) + w*T_b`.
+!! `ocean_cavity_mass_step` undoes the virtual salt increment first.
+!! Passive tracers are diluted by `h_old/h_new`.
+!! `volume_compensation = "uniform_open_ocean"` removes the matching volume
+!! from uncovered wet cells, and its sinks are budgeted.
 !!
 !! References: Holland and Jenkins (1999); Jenkins et al. (2010);
-!! Gwyther et al. (2020);
-!! Asay-Davis et al. (2016, ISOMIP+); Burchard et al. (2022);
-!! Yung et al. (2025, 2026).
+!! Gwyther et al. (2020); Asay-Davis et al. (2016, ISOMIP+);
+!! Burchard et al. (2022); Yung et al. (2025, 2026).
 
 module rdb_ocean_cavity_flux
    use, intrinsic :: iso_fortran_env, only: int64
@@ -81,24 +67,13 @@ module rdb_ocean_cavity_flux
    public :: H_CAVITY_FLOOR
 
    real(wp), parameter :: H_CAVITY_FLOOR = 2.0_wp*H_VANISHED
-      !! Thickness (m) a clamped top-layer WITHDRAWAL is allowed to leave
-      !! behind — one full marker ABOVE `H_VANISHED`, not on it.
-      !!
-      !! Every live-layer gate uses strict `>`; a layer at `H_VANISHED`
-      !! is therefore treated as vanished. Clamping a withdrawal to that
-      !! value would refuse deposits and close diffusion faces, dropping
-      !! the layer from tracer transport. The written value must stay
-      !! above the marker.
-      !! A clamped withdrawal is already a fail-loud condition
-      !! (`cavity_mass_thin_is_fatal`), but the abort happens AFTER the
-      !! state is written, so the value written has to survive being read.
-      !!
-      !! `2*H_VANISHED` is the convention the rest of the tree already
-      !! uses where a producer must land ABOVE the marker on purpose —
-      !! `compute_target_h_rho_impl`'s `h_floor_eff = max(zstar_h_min,
-      !! 2*H_VANISHED)` and `seed_land_h_floor`'s `max(angstrom_h,
-      !! 2*H_VANISHED)`.  Written as a multiple of the constant of record
-      !! rather than as a literal, so it cannot drift from it.
+      !! Thickness (m) a clamped top-layer WITHDRAWAL may leave behind: one full
+      !! marker ABOVE `H_VANISHED`, not on it. Every live-layer gate uses strict
+      !! `>`, so a layer exactly at `H_VANISHED` reads as vanished and drops out of
+      !! tracer transport. A clamped withdrawal is fatal (`cavity_mass_thin_is_fatal`),
+      !! but the abort fires after the state is written, so the value must survive
+      !! being read. Defined as `2*H_VANISHED`, the tree's convention for a producer
+      !! that must land above the marker.
 
    type :: ocean_cavity_flux_t
       !! Ice-shelf basal-melt slot: the 2-D interface state plus the
@@ -233,17 +208,12 @@ module rdb_ocean_cavity_flux
       integer(int64) :: n_other_total = 0_int64
          !! Running total of every other non-OK, non-fatal status.
       integer :: n_thin_step = 0
-         !! Columns this thermo step whose top layer could NOT give up
-         !! the thickness the real-mass path asked of it without falling
-         !! through `H_CAVITY_FLOOR` — a FREEZING column (`m < 0`) whose
-         !! top layer is thinner than `|m|*dt/rho_0`, or a compensation
-         !! sink deeper than the open-ocean top layer.  The withdrawal is
-         !! CLAMPED to what is there ABOVE the floor (so `h` stays
-         !! strictly above the vanish marker, never on or below it) and
-         !! the count is FATAL: a clamped withdrawal is a
-         !! withdrawal the tracked mass source no longer matches, so
-         !! continuing would print a budget that silently stopped
-         !! closing.  Same stance as the non-finite melt column.
+         !! Columns whose top layer cannot give up the thickness the real-mass path
+         !! asks of it without falling through `H_CAVITY_FLOOR` (a freezing column
+         !! with `m < 0`, or a compensation sink deeper than the open-ocean top layer).
+         !! The withdrawal is clamped to what lies above `H_CAVITY_FLOOR`, and the
+         !! count is FATAL, since a clamped withdrawal no longer matches the tracked
+         !! mass source.
       integer(int64) :: n_thin_total = 0_int64
          !! Running total of `n_thin_step`, for the record.
       real(wp) :: melt_volume_step = 0.0_wp
@@ -400,30 +370,16 @@ contains
    pure subroutine cavity_far_field_impl(nx, ny, nz, far_depth, cover, wet_mask, &
                                          h_layer, c_T, c_S, u_face_x, v_face_y, &
                                          active, t_far, s_far, u_far, v_far)
-      !! Thickness-weighted mean of `(T, S, u, v)` over `far_depth`
-      !! METRES below the ice base, with a PARTIAL last layer.
+      !! Thickness-weighted mean of `(T, S, u, v)` over `far_depth` METRES below the
+      !! ice base, with a partial last layer. The walk runs `k = nz, 1, -1` (`k = nz`
+      !! is the layer against the ice base) and stops when the budget is spent;
+      !! `far_depth >= column thickness` gives the whole column.
       !!
-      !! Bottom-up stack (`k = nz` is the surface layer, i.e. the one
-      !! against the ice base), so the walk runs `k = nz, 1, -1` and
-      !! stops when the budget is spent.  `far_depth >= column
-      !! thickness` ⇒ the whole column, which is the correct limit and
-      !! not an error.
-      !!
-      !! Vanished layers (`h <= H_VANISHED`) are SKIPPED, not clamped —
-      !! the D4 taxonomy's skip/merge marker.  They carry no mass, so
-      !! including them would be dividing a zero tracer load by a
-      !! near-zero thickness.
-      !!
-      !! Velocities are centred from the C-grid faces per layer BEFORE
-      !! the vertical average (`u_c = 1/2 (u_{i} + u_{i+1})`), not after:
-      !! the two commute only for a uniform column, and the order that
-      !! matches "the speed the ice base feels" is the one that averages
-      !! the centred, per-layer velocity.
-      !!
-      !! `active` is the composed solve mask handed to the melt kernel:
-      !! covered AND wet AND the sample found mass.  A covered column
-      !! whose entire sample is vanished gets `active = 0` and zeroed
-      !! outputs — no melt, no status noise.
+      !! Vanished layers (`h <= H_VANISHED`) are skipped, not clamped: they carry no
+      !! mass. Velocities are centred per layer from the C-grid faces
+      !! (`u_c = 1/2 (u_{i} + u_{i+1})`) before the vertical average; the two orders
+      !! differ except for a uniform column. `active` is the composed solve mask
+      !! (covered AND wet AND sample has mass); inactive columns get zeroed outputs.
       integer, intent(in) :: nx
          !! First dimension (ghosts included).
       integer, intent(in) :: ny
@@ -506,19 +462,15 @@ contains
 
    pure subroutine cavity_flux_fill_impl(nx, ny, s_ice, active, melt, q_ocean, s_far, &
                                          heat_cavity, salt_cavity)
-      !! Fill the two OWNED surface-flux components from the solved
-      !! interface.  FULL OVERWRITE of the whole plane, never `+=` —
-      !! the same rule the sea-ice coupler's fillers follow, and for the
-      !! same reason (a `+=` ratchets across outer steps with no bound).
+      !! Fill the two OWNED surface-flux components from the solved interface.
+      !! Full overwrite, never `+=`: a `+=` ratchets across outer steps with no bound.
       !!
-      !! See the module docstring for the sign derivation.  In one line:
-      !! the ocean loses the heat the interface takes (`-q_ocean`), and
-      !! the dilution by meltwater of salinity `s_ice` is emulated at
-      !! fixed column mass by `-m_mass*(S_far - s_ice)`.
+      !! Signs: the ocean loses the heat the interface takes (`-q_ocean`), and
+      !! meltwater dilution of salinity `s_ice` is emulated at fixed column mass by
+      !! `-m_mass*(S_far - s_ice)`.
       !!
-      !! No wet-mask factor here: `active` already carries it (the
-      !! sampler composes it), and the assembler multiplies `Q_heat` /
-      !! `Q_salt` by `ms%wet_mask` again.
+      !! No wet-mask factor here: `active` carries it, and the assembler multiplies
+      !! `Q_heat`/`Q_salt` by `ms%wet_mask` again.
       integer, intent(in) :: nx
          !! First dimension (ghosts included).
       integer, intent(in) :: ny
@@ -611,18 +563,12 @@ contains
    end subroutine cavity_status_counts_impl
 
    pure function cavity_melt_status_is_fatal(n_nonfinite) result(is_fatal)
-      !! Is this step's status tally a FAIL-LOUD condition?
+      !! Is this step's status tally a FAIL-LOUD condition? Yes for any non-finite
+      !! input or intermediate on a covered column: the zero-melt safe state would
+      !! hide the corruption. `NOT_CONVERGED` and `NO_PHYSICAL_ROOT` are counted and
+      !! warned, not fatal; those columns take the zero-melt safe state.
       !!
-      !! A non-finite input or intermediate on a covered column means the
-      !! state feeding the interface is already corrupt; the kernel's
-      !! safe state (zero melt) would hide it behind a plausible run.
-      !! `NOT_CONVERGED` and `NO_PHYSICAL_ROOT` are NOT fatal — they are
-      !! counted and warned, and those columns take the documented
-      !! zero-melt safe state.
-      !!
-      !! A `pure` predicate so the test suite can assert the DECISION
-      !! without provoking `error stop`, the way the repo tests every
-      !! other fail-loud rule.
+      !! Pure, so the suite can assert the decision without provoking `error stop`.
       integer, intent(in) :: n_nonfinite
          !! `n_nonfinite_step` from `cavity_status_counts_impl`.
       logical :: is_fatal
@@ -655,22 +601,14 @@ contains
       thin = .false.
       hn = h0 + dh
       if (dh < 0.0_wp .and. hn < H_CAVITY_FLOOR) then
-         ! Pin the RESULT at the floor and derive the applied `dh`
-         ! from it, rather than pinning `dh` and adding: `h0 +
-         ! (H_CAVITY_FLOOR - h0)` rounds and can land a ulp BELOW
-         ! the floor, which is the one place a thin-layer gate must
-         ! never be.
+         ! Pin the RESULT at the floor and derive the applied `dh` from it, not the
+         ! other way round: `h0 + (H_CAVITY_FLOOR - h0)` can round a ulp below the
+         ! floor, the one place a thin-layer gate must never land.
          !
-         ! `min(h0, ...)` takes only what sits ABOVE the floor: a
-         ! column already at or below it has its withdrawal REFUSED
-         ! (`hn = h0`, `dh = 0`) rather than turned into a deposit.
-         ! Setting `hn` to the floor there would invent mass the tracked
-         ! source does not name.
-         !
-         ! Gated on `dh < 0` for the same reason: a MELTING column
-         ! (`dh >= 0`) is adding mass, and a thin result then means
-         ! the layer was already thin on arrival — not this kernel's
-         ! doing, and not this kernel's to fabricate away.
+         ! `min(h0, ...)` takes only what sits above the floor. A column already at or
+         ! below it has its withdrawal refused (`hn = h0`, `dh = 0`), since setting it
+         ! to the floor would invent mass. Gated on `dh < 0`: a melting column adds
+         ! mass, and a thin result then was thin on arrival, not this kernel's to fix.
          hn = min(h0, H_CAVITY_FLOOR)
          dh = hn - h0
          thin = .true.
@@ -681,42 +619,15 @@ contains
                                           active, melt, s_far, t_b, &
                                           h_layer, c_S, c_T, &
                                           salt_budget, heat_budget, k_top, n_thin, nghost)
-      !! The real-mass top-layer source: add the meltwater VOLUME to
-      !! `h_layer` at the first LIVE layer `k_top(i,j)`, replace the
-      !! virtual salt flux the assembler
-      !! stamped with the real advective salt `w*s_ice`, and add the
-      !! enthalpy `dh*T_b` — mirroring both tracer increments into the
-      !! existing surface budget contributors.
-      !!
-      !! See the module docstring for the derivation.  In one line:
-      !! `dh = m*dt/rho_0`, `d(hS) = dh*s_ice`, `d(hT) = dh*T_b`, on top
-      !! of the `-q_ocean` the assembler already delivers through
-      !! `Q_heat`.
-      !!
-      !! `dt_over_rho0` and `inv_rho0_dt` are the SAME scalar, passed
-      !! twice on purpose: the first multiplies `melt`, the second is the
-      !! `dt/rho_0` the surface-flux apply used, and the salt undo is
-      !! only the EXACT negation of that stamp if the two are the same
-      !! bit pattern.  Passing one argument and reusing it makes that
-      !! structural rather than a comment.
-      !!
-      !! FREEZING (`m < 0`) withdraws.  A column whose top layer cannot
-      !! give up `|dh|` without falling through `H_CAVITY_FLOOR` is
-      !! CLAMPED to what is there above that floor and COUNTED; the
-      !! caller treats a non-zero count as fatal
-      !! (`cavity_mass_thin_is_fatal`), because a clamped withdrawal no
-      !! longer matches the tracked mass source.  The clamp is a plain
-      !! `max` on a quantity that has already been range-tested, not a
-      !! NaN-laundering `if/else` chain: a non-finite `melt` is caught
-      !! upstream by the solver's fatal status.
-      !!
-      !! The floor is `H_CAVITY_FLOOR`, not `H_VANISHED`, and that gap is
-      !! load-bearing: the abort fires AFTER this kernel has written the
-      !! state, so whatever it leaves behind gets read at least once more.
-      !! A layer left exactly ON the marker reads as VANISHED to every
-      !! strict-`>` gate downstream (deposits refused, diffusion faces
-      !! closed), so it drops out of tracer transport.  See
-      !! `H_CAVITY_FLOOR`.
+      !! Real-mass top-layer source: add the meltwater VOLUME to `h_layer` at the first live
+      !! layer `k_top(i,j)`, replace the virtual salt flux with the real salt `w*s_ice`, and add
+      !! the enthalpy `dh*T_b`, mirrored into the surface budget (`dh = m*dt/rho_0`).
+      !! `dt_over_rho0` and `inv_rho0_dt` are the same scalar passed twice on purpose: the salt
+      !! undo is the exact negation of the stamp only if the two are bit-identical.
+      !! Freezing (`m < 0`) withdraws; a top layer that cannot give up `|dh|` above
+      !! `H_CAVITY_FLOOR` is clamped and counted (fatal). The clamp is a plain `max`; a non-finite
+      !! `melt` is caught upstream. Keep the floor at `H_CAVITY_FLOOR`, not `H_VANISHED`: a layer
+      !! left on the marker reads as vanished downstream.
       integer, intent(in) :: nx
          !! First dimension (ghosts included).
       integer, intent(in) :: ny
@@ -829,26 +740,11 @@ contains
 
    pure subroutine cavity_mass_salt_mirror_impl(nx, ny, nz, dt_over_rho0, inv_rho0_dt, &
                                                 s_ice, active, melt, s_far, h_layer, c, k_top)
-      !! The pseudo-salt mirror of `cavity_mass_apply_impl`'s SALT
-      !! increment, with no budget accumulation — `budget_id = NONE`, so
-      !! it must not touch `salt_budget_surface`.
-      !!
-      !! Pseudo-salt's documented purpose is to be a PASSIVE tracer given
-      !! exactly salinity's surface salt flux, so the deviation measures
-      !! the passive-vs-active transport-path error.  Under the real-mass
-      !! form salinity's surface salt flux is `w*s_ice` (and the dilution
-      !! by the added volume, which pseudo-salt gets for free because it
-      !! shares `h`), so the mirror must receive the same correction — or
-      !! it would keep the virtual flux salinity no longer has and the
-      !! deviation would measure the bookkeeping instead of the transport.
-      !!
-      !! The arithmetic is the SAME EXPRESSION as the salt branch above,
-      !! including the APPLIED (clamped) `dh` returned by
-      !! `cavity_melt_thickness_pair`, so the increment is bit-identical
-      !! to salinity's even when the `H_CAVITY_FLOOR` clamp fires with a
-      !! non-zero `s_ice`.  This is the Shao et al. (2016) pseudo-salt
-      !! construction: the same flux as salinity, so any deviation is
-      !! transport-path error only.
+      !! Pseudo-salt mirror of the SALT increment in `cavity_mass_apply_impl`, with no budget
+      !! accumulation (`budget_id = NONE`). Pseudo-salt is a passive tracer given salinity's
+      !! surface salt flux, so it needs the same `w*s_ice` correction, or the deviation would
+      !! measure bookkeeping rather than transport-path error (Shao et al. 2016). Same
+      !! expression as the salt branch, with the APPLIED (clamped) `dh`, so it is bit-identical.
       integer, intent(in) :: nx
          !! First dimension.
       integer, intent(in) :: ny
@@ -898,25 +794,15 @@ contains
 
    function cavity_mass_melt_volume_efp(nx, ny, nghost, dt_over_rho0, active, melt, areaT) &
       result(tot)
-      !! RANK-LOCAL meltwater VOLUME (m^3) added this step, as an EFP
-      !! reproducing sum: `sum(melt*dt/rho_0 * areaT)` over the OWNED
-      !! cells (`nghost+1 .. n-nghost`) of the active columns.  The result is
-      !! layout-independent once the per-rank values are combined with
-      !! `grid_allreduce_efp_list` (a plain floating-point sum over a
-      !! decomposition depends on the split).
+      !! Rank-local meltwater VOLUME (m^3) added this step, as an EFP reproducing sum of
+      !! `melt*dt/rho_0 * areaT` over the OWNED cells of the active columns. Combine
+      !! ranks with `grid_allreduce_efp_list`: a plain float sum depends on the
+      !! decomposition. `melt*dt_over_rho0` uses the same scalar and order as the apply
+      !! kernel's `dh`. Ghosts are excluded, as in `ocean_accumulate_mass_out`.
       !!
-      !! Ghosts are excluded exactly as `ocean_accumulate_mass_out`
-      !! excludes them (the console totals are interior integrals).
-      !! `melt*dt_over_rho0` is formed with the same scalar and in the same
-      !! order as the apply kernel's `dh`.
-      !!
-      !! Device: ONE small `!$acc parallel loop` reduction with the seven
-      !! integer accumulators of the console's `compute_total_h_efp` (the
-      !! proven footprint; `efp_decompose_impl` is the same `routine seq`
-      !! helper).  `active`, `melt`, `areaT` are device-resident (their
-      !! slots' `enter_data`); the result is a host scalar.  NON-FINITE
-      !! INPUT: a NaN/Inf summand sets the `poison` counter, so
-      !! `efp_to_real` returns NaN instead of a plausible finite number.
+      !! Device: one small `!$acc parallel loop` reduction with the console's integer
+      !! accumulators. A NaN/Inf summand sets the poison counter, so the result is NaN,
+      !! not a plausible finite number.
       integer, intent(in) :: nx
          !! First dimension (ghosts included).
       integer, intent(in) :: ny
@@ -1057,22 +943,15 @@ contains
    pure subroutine cavity_comp_apply_impl(nx, ny, nz, dw, wet_mask, cover_frac, &
                                           h_layer, c_S, c_T, &
                                           salt_budget, heat_budget, scale, n_thin, nghost)
-      !! The `volume_compensation = "uniform_open_ocean"` sink: remove
-      !! `dw` metres of the top layer from every wet cell the ice does
-      !! NOT cover, the removed parcel carrying that cell's own `T` and
-      !! `S` so no concentration there changes.
+      !! The `volume_compensation = "uniform_open_ocean"` sink: remove `dw` metres of the
+      !! top layer from every wet cell the ice does not cover. The removed parcel carries
+      !! that cell's own `T` and `S`, so `c` is left untouched in every tracer (passive
+      !! ones included); the content `h*c` falls with the thickness and the budget books
+      !! it. `h_new/h_old` is published in `scale` as a diagnostic.
       !!
-      !! "Carries its own concentration" is implemented by leaving `c`
-      !! untouched in every tracer (passive ones included): the content
-      !! `h*c` falls with the thickness and the budget books exactly that.
-      !! The ratio `h_new/h_old` is published in `scale` as a diagnostic.
-      !!
-      !! The salt and heat increments ARE mirrored into the surface
-      !! budget contributors: a parcel that carries `S` out of the domain
-      !! changes the domain salt total, so the budget has to name it.
-      !!
-      !! Same clamp (`H_CAVITY_FLOOR`, strictly above the vanish marker)
-      !! + count + fatal policy as the mass source.
+      !! Salt and heat increments are mirrored into the surface budgets, since the parcel
+      !! carries salt out of the domain. Same `H_CAVITY_FLOOR` clamp, count and fatal
+      !! policy as the mass source.
       integer, intent(in) :: nx
          !! First dimension (ghosts included).
       integer, intent(in) :: ny
@@ -1149,18 +1028,12 @@ contains
    end subroutine cavity_comp_apply_impl
 
    pure function cavity_mass_thin_is_fatal(n_thin) result(is_fatal)
-      !! Is this step's clamped-withdrawal tally a FAIL-LOUD condition?
+      !! Is this step's clamped-withdrawal tally a FAIL-LOUD condition? Yes, on any count:
+      !! a clamped withdrawal no longer matches the tracked mass source, so the console's
+      !! `Mass Error` would stop measuring a leak while still printing as one. `h` is
+      !! clamped before the abort, so the state handed to it is finite.
       !!
-      !! Yes, on any count.  A clamped withdrawal is one the tracked mass
-      !! source no longer matches, so from that step on the console's
-      !! `Mass Error` would stop being a leak measurement while still
-      !! being printed as one — the exact failure mode the budget gate
-      !! exists to make impossible.  `h` is nevertheless clamped first,
-      !! so the state handed to the abort path is finite and the last
-      !! printed line is meaningful.
-      !!
-      !! A `pure` predicate, like `cavity_melt_status_is_fatal`, so the
-      !! suite can assert the DECISION without provoking `error stop`.
+      !! Pure, like `cavity_melt_status_is_fatal`, so the suite can assert the decision.
       integer, intent(in) :: n_thin
          !! `n_thin_step`.
       logical :: is_fatal
@@ -1168,48 +1041,14 @@ contains
    end function cavity_mass_thin_is_fatal
 
    subroutine ocean_cavity_mass_step(grid, metrics, cav, ms, dt, weight, active)
-      !! The real-freshwater MASS update — one call, at the THERMO
-      !! cadence, from inside the RK2 stage immediately after
-      !! `ocean_surface_flux_apply_tracers`.
-      !!
-      !! WHY THERE, and not in `engine_step_finalize` next to the melt
-      !! solve.  Three things have to line up:
-      !!
-      !!   1. **The same melt value.**  The salt and heat halves of the
-      !!      melt ride `Q_salt`/`Q_heat`, which the stage's surface-flux
-      !!      apply spends.  Putting the volume anywhere else would spend
-      !!      `melt(n)` for mass and `melt(n-1)` for salt.
-      !!   2. **The same stage weight, by construction.**  Under
-      !!      `ssp_rk2` both stages apply and `rk2_average` halves the
-      !!      pair; under `pred_corr` `therm_active` is false in the
-      !!      predictor and the corrector's single application IS the
-      !!      step.  The caller passes the matching `weight` for the
-      !!      budget accumulator, the same one `ocean_accumulate_mass_out`
-      !!      takes.
-      !!   3. **The barotropic mode sees it.**  `derive_bt_from_layers`
-      !!      rebuilds `bt_eta = sum_k h - bt_H_ref` at the TOP of every
-      !!      stage, so a thickness source applied here is in `bt_eta`
-      !!      one stage later with no separate barotropic forcing term —
-      !!      the free surface under the cavity datum simply rises.  The
-      !!      BT substep's transport renormalisation (`bt_uhbt`) is a
-      !!      constraint on the layer TRANSPORTS within a stage and never
-      !!      reads a thickness source, so it is undisturbed.  This is
-      !!      the documented `F_slow`-style operator split, and it is what
-      !!      MOM6 does with its own surface mass fluxes.
-      !!
-      !! It runs BEFORE the vertical-mixing block in the same stage, so
-      !! the implicit vdiff/drag solves see the thickened top layer —
-      !! which is the right order: the added volume is part of the column
-      !! before the column is mixed.  The ALE remap then redistributes it
-      !! to the coordinate's target after `rk2_average`.
-      !!
-      !! NON-`pure`: it logs, it fails loud, it mutates `ms%mass_src`,
-      !! and it issues one EFP collective plus one integer thin-tally reduction.  Its six
-      !! kernels are all `pure`.
-      !!
-      !! `mem:separate`: every array is mapped by its owning slot's
-      !! `enter_data`; the tracer-registry derefs happen on the HOST
-      !! before each kernel (the outer-shim rule).
+      !! Real-freshwater MASS update: one call per RK2 stage at THERMO cadence, right after
+      !! `ocean_surface_flux_apply_tracers`. Three things must line up: the same melt value
+      !! (`melt(n)` rode `Q_salt`/`Q_heat` through the stage's apply); the same stage weight as
+      !! the budget accumulator (`ssp_rk2` applies both stages, `pred_corr` only the corrector);
+      !! and the barotropic mode seeing the source (`derive_bt_from_layers` rebuilds `bt_eta`
+      !! from the layer thicknesses each stage). It runs before vertical mixing; the ALE remap
+      !! redistributes the volume after `rk2_average`. Not `pure` (logs, fails loud, mutates
+      !! `ms%mass_src`); its six kernels are `pure`. `mem:separate`: slots' `enter_data` maps.
       use pic_logger, only: global_logger
       use pic_strings, only: to_string
       use rdb_error_ring, only: fail
@@ -1307,18 +1146,12 @@ contains
                                      ms%h_layer, ms%tracers(idx_s)%c, &
                                      ms%tracers(idx_t)%c, ms%salt_budget_surface, &
                                      ms%heat_budget_surface, cav%comp_scale, n_thin_comp, grid%nghost)
-         ! NOTE the sink stays on `k = nz` and is NOT routed through
-         ! `k_top`, deliberately: its own gate is `cover_frac < 0.5`, so
-         ! it only ever acts on OPEN-OCEAN columns, and an open-ocean
-         ! column has `z_top = 0` ⇒ no top-side filler ⇒ `k_top ≡ nz`.
-         ! Routing it would be a provable no-op; leaving it spells out
-         ! that "the top layer" and "the first live layer" are the same
-         ! row wherever this kernel runs.  Passive tracers need no rescale: the
-         ! sink removes water at its own concentration, which they store.
-         ! The removed interior volume is exactly `dw*area_open` — the
-         ! same product the withdrawal was derived from — so with no
-         ! clamping this cancels the source term to the last bit and the
-         ! domain mass is constant.
+         ! NOTE: the sink stays on `k = nz`, not routed through `k_top`. Its gate is
+         ! `cover_frac < 0.5`, so it acts only on open-ocean columns, where `z_top = 0`
+         ! and `k_top = nz`; routing it would be a no-op. Passive tracers need no rescale:
+         ! the sink removes water at its own concentration. The removed volume is
+         ! `dw*area_open`, the product the withdrawal used, so with no clamping the domain
+         ! mass is constant.
          share = 0.0_wp
          if (owns_source) share = weight*RHO_WATER*dw*area_open
          ms%mass_src = ms%mass_src - share
@@ -1363,26 +1196,13 @@ contains
    ! ======================================================================
 
    subroutine ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf, active, ierr)
-      !! One cavity basal-melt update: sample the far field, solve the
-      !! three-equation interface on every covered column, deliver the
-      !! two owned surface-flux components, and account for the solver
-      !! status.
-      !!
-      !! CADENCE + PLACEMENT.  Called once per outer step at THERMO
-      !! cadence from `engine_step_finalize`, immediately BEFORE
-      !! `ocean_surface_flux_assemble` — the assembler must see the
-      !! components this routine writes.  The tracers then integrate the
-      !! assembled `Q_heat`/`Q_salt` on the NEXT outer step, which is the
-      !! same one-step lag the sea-ice coupler documents.
-      !!
-      !! NON-`pure`, and it is the only non-pure procedure this module
-      !! adds: it logs (`n_not_converged` warnings) and it FAILS LOUD on
-      !! a non-finite column.  Its three kernels are all `pure`.
-      !!
-      !! `mem:separate`: every array read or written here is mapped by
-      !! its owning slot's `enter_data`.  `ms%tracers(idx)%c` is
-      !! dereferenced on the HOST before the kernels (the outer-shim
-      !! rule for the array-of-derived-types registry).
+      !! One cavity basal-melt update: sample the far field, solve the interface on every covered
+      !! column, deliver the two owned surface-flux components, and account for solver status.
+      !! Called at THERMO cadence from `engine_step_finalize`, immediately before
+      !! `ocean_surface_flux_assemble`, which must see the components written here. Tracers see
+      !! the fluxes one outer step later. Not `pure` (logs; fails loud on a non-finite column).
+      !! `mem:separate`: arrays are mapped by their slots' `enter_data`; `ms%tracers(idx)%c` is
+      !! dereferenced on the host first.
       use pic_logger, only: global_logger
       use pic_strings, only: to_string
       use rdb_error_ring, only: fail
