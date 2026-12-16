@@ -53,6 +53,7 @@ module rdb_ocean_state
    use rdb_ice_config, only: ice_params_from_config, ice_scheme_is_cice
    use rdb_ice_cice_run, only: ice_cice_run_t
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
    use rdb_ocean_obc, only: ocean_obc_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, &
                                        ocean_bc_state_destroy, &
@@ -784,7 +785,7 @@ contains
       if (cfg%ocean%ice%enable .and. ice_scheme_is_cice(cfg)) then
          block
             integer :: ierr_c
-            call this%ice%cice%init(grid, ice_params_from_config(cfg), ierr_c)
+            call this%ice%cice%init(ice_extents_from_grid(grid), ice_params_from_config(cfg), ierr_c)
             if (ierr_c /= 0) error stop "ocean_state_init_from_config: CICE-port ice state refused (code "// &
                "from ice_cice_state_t%init); validate_config should have caught it"
             call this%icec%init(grid, cfg, this%ice%cice, ierr_c)

@@ -32,6 +32,7 @@ set(RDB_ICE_CORE_SOURCES
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_ridge_shift.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_seed.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_shortwave.F90
+    ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_step_work.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_sw_wiring.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_therm1.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_therm2.F90
@@ -43,4 +44,6 @@ set(RDB_ICE_CORE_SOURCES
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_transport_seam.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_upwind.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/cice/rdb_ice_vprofile.F90
+    ${PROJECT_SOURCE_DIR}/src/core/ice/state/rdb_ice_cice_state.F90
+    ${PROJECT_SOURCE_DIR}/src/core/ice/state/rdb_ice_flux_state.F90
     ${PROJECT_SOURCE_DIR}/src/core/ice/thermo/rdb_ice_enthalpy.F90)

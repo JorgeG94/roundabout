@@ -21,6 +21,7 @@ module rdb_ice_dims
 
    public :: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX, ICE_NTRCR_MAX
    public :: ICE_NTHX, ICE_TH_EVAPI, ICE_TH_EVAPS, ICE_TH_MELTS
+   public :: ice_extents_t
 
    integer, parameter :: ICE_NCAT_MAX = 8
       !! Maximum number of thickness categories.
@@ -40,5 +41,28 @@ module rdb_ice_dims
       !! Slot: evaporation of the SNOW part, [kg m-2 s-1] per category area.
    integer, parameter :: ICE_TH_MELTS = 3
       !! Slot: snow melt, [m] of snow per category area per step (+ melt).
+
+   type :: ice_extents_t
+      !! Horizontal extents of one rank's ice arrays: what the state slots need from the
+      !! ocean grid, as plain integers so the ice core never sees a grid type.  The ocean layer
+      !! builds it (`ice_extents_from_grid`, module `rdb_ice_grid_extents`); a standalone test
+      !! sets the fields directly.
+      integer :: nx = 0
+         !! Total extent in x including ghosts (`nx_total`).
+      integer :: ny = 0
+         !! Total extent in y including ghosts (`ny_total`).
+      integer :: nghost = 0
+         !! Ghost width; the owned cells are `nghost+1 : nghost+nx_phys` (and y).
+      integer :: nx_phys = 0
+         !! Owned cells in x.
+      integer :: ny_phys = 0
+         !! Owned cells in y.
+      integer :: i_offset_global = 0
+         !! Global index offset of this tile in x (for `ice_err_reduce`).
+      integer :: j_offset_global = 0
+         !! Global index offset of this tile in y.
+      integer :: nx_global = 0
+         !! Global physical extent in x (for `ice_err_reduce`).
+   end type ice_extents_t
 
 end module rdb_ice_dims
