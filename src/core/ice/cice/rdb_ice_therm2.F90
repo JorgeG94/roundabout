@@ -109,7 +109,9 @@ module rdb_ice_therm2
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_FATAL_MASK
-   use rdb_ice_params, only: ice_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_itd_linear, only: ice_linear_itd_cell
    use rdb_ice_new_ice, only: ice_add_new_ice_cell
    use rdb_ice_lateral_melt, only: ice_lateral_melt_cell
@@ -261,31 +263,22 @@ contains
                                 fresh, fsalt, fhocn, ierr)
    end subroutine ice_therm2_cleanup_cell
 
-   subroutine ice_step_therm2(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, p, hin_max, salinz, &
-                              wet, Tf, frzmlt, frain, rside, bank, &
-                              aicen_init, vicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                              aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c, &
-                              fresh, fsalt, fhocn, meltl, frazil_vol, ierr, fuse_bc, stage)
+   subroutine ice_step_therm2(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt, fuse_bc, stage)
       !! Host shim of the `therm2` sweeps over the owned cells `i_lo:i_hi, j_lo:j_hi` (see the module
-      !! header).  Every array, `hin_max`, `salinz` and `wet` included, must be device-present on an
-      !! offload build; the parameter bundle is read on the host.  The remap runs when `p%itd%kitd == 1`.
+      !! header).  Reads `cice%p`, `cice%hin_max`, `cice%aicen_init, vicen_init`, `work%salinz, wet, Tf,
+      !! frzmlt, frain, rside`; updates the category state `cice%aicen ... qsnon`, the aggregates
+      !! `cice%aice, vice, vsno, aice0`, the cell error word `cice%ice_err`, the per-cell cleanup
+      !! scratch `work%Tsfc_c, qice_c, sice_c, qsno_c`, the new-ice bank `work%bank` and the fluxes
+      !! `flux%fresh, fsalt, fhocn, meltl, frazil_vol`.  The objects are unpacked into the explicit-shape
+      !! kernel here.  Every array must be device-present on an offload build; the parameter bundle is
+      !! read on the host.  The remap runs when `cice%p%itd%kitd == 1`.
       !! `fuse_bc` (default `.true.`): run the new ice and the lateral melt in ONE
       !! sweep (three launches; `.false.` gives four).  A non-finite or non-positive `dt` flags every owned cell and does nothing else.
-      integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in) :: dt
-      type(ice_params_t), intent(in) :: p
-      real(wp), intent(in) :: hin_max(0:ncat), salinz(nilyr)
-      logical, intent(in) :: wet(nx, ny)
-      real(wp), intent(in) :: Tf(nx, ny), frzmlt(nx, ny), frain(nx, ny), rside(nx, ny)
-      real(wp), intent(inout) :: bank(nx, ny)
-      real(wp), intent(in) :: aicen_init(nx, ny, ncat), vicen_init(nx, ny, ncat)
-      real(wp), intent(inout) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
-      real(wp), intent(inout) :: Tsfcn(nx, ny, ncat), qicen(nx, ny, ncat, nilyr)
-      real(wp), intent(inout) :: sicen(nx, ny, ncat, nilyr), qsnon(nx, ny, ncat, nslyr)
-      real(wp), intent(inout) :: aice(nx, ny), vice(nx, ny), vsno(nx, ny), aice0(nx, ny)
-      real(wp), intent(inout) :: Tsfc_c(nx, ny), qice_c(nx, ny, nilyr), sice_c(nx, ny, nilyr), qsno_c(nx, ny, nslyr)
-      real(wp), intent(inout) :: fresh(nx, ny), fsalt(nx, ny), fhocn(nx, ny), meltl(nx, ny), frazil_vol(nx, ny)
-      integer(int32), intent(inout) :: ierr(nx, ny)
       logical, intent(in), optional :: fuse_bc
       integer, intent(in), optional :: stage
          !! `ICE_THERM2_*`: run only that sweep (the conservation ledger probes the state between the sweeps;
@@ -299,16 +292,22 @@ contains
       if (present(stage)) stg = stage
       if (stg /= ICE_THERM2_ALL) fuse = .false.
       if (.not. (ieee_is_finite(dt) .and. dt > 0.0_wp)) then
-         call flag_all(nx, ny, i_lo, i_hi, j_lo, j_hi, ierr)
+         call flag_all(cice%nx, cice%ny, i_lo, i_hi, j_lo, j_hi, cice%ice_err)
          return
       end if
-      call therm2_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, p%itd%kitd == 1, fuse, stg, &
-                       p%c%rhoi, p%c%rhos, p%c%Lfresh, p%c%cp_ice, p%c%hs_min, p%c%puny, p%c%itd_area_min, &
-                       p%c%itd_mass_min, p%thermo%ice_ref_salinity, p%thermo%hfrazilmin, p%thermo%hi_min, &
-                       p%thermo%update_ocn_f, hin_max, salinz, wet, Tf, frzmlt, frain, rside, bank, &
-                       aicen_init, vicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                       aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c, &
-                       fresh, fsalt, fhocn, meltl, frazil_vol, ierr)
+      call therm2_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, cice%nslyr, i_lo, i_hi, j_lo, j_hi, dt, &
+                       cice%p%itd%kitd == 1, fuse, stg, &
+                       cice%p%c%rhoi, cice%p%c%rhos, cice%p%c%Lfresh, cice%p%c%cp_ice, cice%p%c%hs_min, &
+                       cice%p%c%puny, cice%p%c%itd_area_min, &
+                       cice%p%c%itd_mass_min, cice%p%thermo%ice_ref_salinity, cice%p%thermo%hfrazilmin, &
+                       cice%p%thermo%hi_min, &
+                       cice%p%thermo%update_ocn_f, cice%hin_max, work%salinz, work%wet, work%Tf, work%frzmlt, &
+                       work%frain, work%rside, work%bank, &
+                       cice%aicen_init, cice%vicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
+                       cice%qicen, cice%sicen, cice%qsnon, &
+                       cice%aice, cice%vice, cice%vsno, cice%aice0, work%Tsfc_c, work%qice_c, work%sice_c, &
+                       work%qsno_c, &
+                       flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol, cice%ice_err)
    end subroutine ice_step_therm2
 
    subroutine flag_all(nx, ny, i_lo, i_hi, j_lo, j_hi, ierr)

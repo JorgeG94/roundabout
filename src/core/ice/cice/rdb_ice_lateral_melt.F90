@@ -69,11 +69,15 @@ module rdb_ice_lateral_melt
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICE_RANGE, ICE_ERR_AICEN_NEG
-   use rdb_ice_params, only: ice_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private
 
    public :: ice_lateral_rside, ice_lateral_melt_cell, ice_lateral_melt_step
+   public :: lateral_melt_impl
+      !! Public for `benchmarks/bench_ice_kernels` (times this kernel on flat arrays).
    public :: LATERAL_MELT_M1, LATERAL_MELT_M2
 
    real(wp), parameter :: LATERAL_MELT_M1 = 1.6e-6_wp
@@ -205,24 +209,24 @@ contains
       meltl(i, j) = ml
    end subroutine ice_lateral_melt_cell
 
-   subroutine ice_lateral_melt_step(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, p, rside, &
-                                    aicen, vicen, vsnon, qicen, qsnon, fresh, fsalt, fhocn, meltl, ierr)
+   subroutine ice_lateral_melt_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt)
       !! Column driver: lateral melt on the owned cells `i_lo:i_hi, j_lo:j_hi`
-      !! with the per-cell fraction `rside(nx, ny)`.  Every array must be
-      !! device-present on a GPU build; the parameter bundle is read on the
+      !! with the per-cell fraction `work%rside`.  Reads `cice%p`, `cice%qicen, qsnon` and
+      !! `work%rside`; updates `cice%aicen, vicen, vsnon, ice_err` and the fluxes `flux%fresh, fsalt,
+      !! fhocn, meltl`.  The objects are unpacked into the explicit-shape kernel here.  Every array
+      !! must be device-present on a GPU build; the parameter bundle is read on the
       !! host (scalars are passed into the kernel), so it needs no mapping.
-      integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(in) :: work
+      integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in) :: dt
-      type(ice_params_t), intent(in) :: p
-      real(wp), intent(in) :: rside(nx, ny)
-      real(wp), intent(inout) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
-      real(wp), intent(in) :: qicen(nx, ny, ncat, nilyr), qsnon(nx, ny, ncat, nslyr)
-      real(wp), intent(inout) :: fresh(nx, ny), fsalt(nx, ny), fhocn(nx, ny), meltl(nx, ny)
-      integer(int32), intent(inout) :: ierr(nx, ny)
 
-      call lateral_melt_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, &
-                             p%c%rhoi, p%c%rhos, p%thermo%ice_ref_salinity, p%c%puny, rside, &
-                             aicen, vicen, vsnon, qicen, qsnon, fresh, fsalt, fhocn, meltl, ierr)
+      call lateral_melt_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, cice%nslyr, i_lo, i_hi, j_lo, j_hi, dt, &
+                             cice%p%c%rhoi, cice%p%c%rhos, cice%p%thermo%ice_ref_salinity, cice%p%c%puny, &
+                             work%rside, &
+                             cice%aicen, cice%vicen, cice%vsnon, cice%qicen, cice%qsnon, &
+                             flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, cice%ice_err)
    end subroutine ice_lateral_melt_step
 
    subroutine lateral_melt_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, &

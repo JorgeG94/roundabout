@@ -18,8 +18,11 @@ module test_cice_new_ice
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM, &
                              ice_salinity_profile, ice_T_from_q
    use rdb_ice_new_ice, only: ice_add_new_ice_cell, ice_new_ice_step
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use lcg_deterministic, only: lcg_next, lcg_unit
-   use test_cice_util, only: ice_golden_check
+   use test_cice_util, only: ice_golden_check, ice_test_objects
    use rdb_test_clock, only: wall_seconds
    implicit none
    private
@@ -181,11 +184,8 @@ contains
       ie(2, 1) = ICE_ERR_TBOT
       ie(3, 1) = ICE_ERR_REMAP_FALLBACK              ! counted, not fatal
       v_in = v
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
-      call ice_new_ice_step(NX, 1, NC, NIL, 1, NX, 1, 1, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
-                            a0, fr, fs, fz, ie)
-      !$acc update self(a, v, a0, fr, fs, fz, bank, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      call new_ice_flat(NX, 1, NIL, 1, NX, 1, 1, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
+                        a0, fr, fs, fz, ie)
       call check(error, ie(1, 1) == ICE_ERR_NONFINITE .and. bank(1, 1) == frz(1, 1)*DT .and. fz(1, 1) == 0.0_wp .and. &
                  all(v(1, 1, :) == v_in(1, 1, :)), "NaN enthalpy: bit set, bank kept, cell untouched")
       if (allocated(error)) return
@@ -520,11 +520,8 @@ contains
       c%q(1, 1, 4, 2) = -2.0e8_wp
       a1 = c%a; v1 = c%v; ts1 = c%ts; q1 = c%q; s1 = c%s; a01 = c%a0; fr1 = c%fr; fs1 = c%fs; fz1 = c%fz; ie1 = c%ie
       sal1 = c%sal
-      !$acc enter data copyin(a1, v1, ts1, q1, s1, sal1, a01, fr1, fs1, fz1, frz, bank, tf, ie1, wet)
-      call ice_new_ice_step(1, 1, NC, 4, 1, 1, 1, 1, DT, p, hv, sal1, wet, frz, bank, tf, a1, v1, ts1, q1, s1, &
-                            a01, fr1, fs1, fz1, ie1)
-      !$acc update self(fz1, bank)
-      !$acc exit data delete(a1, v1, ts1, q1, s1, sal1, a01, fr1, fs1, fz1, frz, bank, tf, ie1, wet)
+      call new_ice_flat(1, 1, 4, 1, 1, 1, 1, p, hv, sal1, wet, frz, bank, tf, a1, v1, ts1, q1, s1, &
+                        a01, fr1, fs1, fz1, ie1)
       call check(error, bank(1, 1) == 1.234e5_wp .and. fz1(1, 1) == 0.0_wp, "driver keeps the bank when frzmlt <= 0")
    end subroutine test_no_bank
 
@@ -547,11 +544,8 @@ contains
       bank = vol*p%c%rhoi*p%c%Lfresh                    ! J m-2 of cell
       frz = bank/DT
       wet(1, 1) = .false.; wet(2, 1) = .true.
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
-      call ice_new_ice_step(NX, 1, NC, NIL, 1, NX, 1, 1, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
-                            a0, fr, fs, fz, ie)
-      !$acc update self(a, v, ts, q, s, a0, fr, fs, fz, bank, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      call new_ice_flat(NX, 1, NIL, 1, NX, 1, 1, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
+                        a0, fr, fs, fz, ie)
       call check(error, a(1, 1, 1) == 0.0_wp .and. v(1, 1, 1) == 0.0_wp .and. a0(1, 1) == 1.0_wp .and. &
                  fr(1, 1) == 0.0_wp .and. fz(1, 1) == 0.0_wp .and. bank(1, 1) == vol*p%c%rhoi*p%c%Lfresh, &
                  "dry cell: state untouched, bank retained")
@@ -867,6 +861,71 @@ contains
       call check(error, nbad == 0, trim(msg))
    end subroutine test_oracle
 
+   subroutine pack_new_ice(cice, flux, work, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, a0, fr, fs, fz, ie)
+      !! The test's flat host arrays into the owning objects (host values; the caller maps them).
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      real(wp), intent(in) :: hv(0:), sal(:), frz(:, :), bank(:, :), tf(:, :)
+      logical, intent(in) :: wet(:, :)
+      real(wp), intent(in) :: a(:, :, :), v(:, :, :), ts(:, :, :), q(:, :, :, :), s(:, :, :, :), a0(:, :)
+      real(wp), intent(in) :: fr(:, :), fs(:, :), fz(:, :)
+      integer(int32), intent(in) :: ie(:, :)
+
+      cice%hin_max = hv
+      work%salinz = sal
+      work%wet = wet; work%frzmlt = frz; work%bank = bank; work%Tf = tf
+      cice%aicen = a; cice%vicen = v; cice%Tsfcn = ts; cice%qicen = q; cice%sicen = s; cice%aice0 = a0
+      flux%fresh = fr; flux%fsalt = fs; flux%frazil_vol = fz
+      cice%ice_err = ie
+   end subroutine pack_new_ice
+
+   subroutine unpack_new_ice(cice, flux, a, v, ts, q, s, a0, fr, fs, fz, ie)
+      !! The objects' results back into the test's flat host arrays (the caller pulled them to the host).
+      type(ice_cice_state_t), intent(in) :: cice
+      type(ice_flux_t), intent(in) :: flux
+      real(wp), intent(out) :: a(:, :, :), v(:, :, :), ts(:, :, :), q(:, :, :, :), s(:, :, :, :), a0(:, :)
+      real(wp), intent(out) :: fr(:, :), fs(:, :), fz(:, :)
+      integer(int32), intent(out) :: ie(:, :)
+
+      a = cice%aicen; v = cice%vicen; ts = cice%Tsfcn; q = cice%qicen; s = cice%sicen; a0 = cice%aice0
+      fr = flux%fresh; fs = flux%fsalt; fz = flux%frazil_vol
+      ie = cice%ice_err
+   end subroutine unpack_new_ice
+
+   subroutine new_ice_flat(nx, ny, nil, i_lo, i_hi, j_lo, j_hi, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
+                           a0, fr, fs, fz, ie)
+      !! One `ice_new_ice_step` on flat host arrays: build the objects, pack, map, step, pull the results,
+      !! unmap and unpack.  `bank` is returned too (the step spends it).
+      integer, intent(in) :: nx, ny, nil, i_lo, i_hi, j_lo, j_hi
+      type(ice_params_t), intent(in) :: p
+      real(wp), intent(in) :: hv(0:NC), sal(nil), frz(nx, ny), tf(nx, ny)
+      logical, intent(in) :: wet(nx, ny)
+      real(wp), intent(inout) :: bank(nx, ny)
+      real(wp), intent(inout) :: a(nx, ny, NC), v(nx, ny, NC), ts(nx, ny, NC), q(nx, ny, NC, nil), s(nx, ny, NC, nil)
+      real(wp), intent(inout) :: a0(nx, ny), fr(nx, ny), fs(nx, ny), fz(nx, ny)
+      integer(int32), intent(inout) :: ie(nx, ny)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+      integer :: ierr
+
+      call ice_test_objects(cice, flux, work, nx, ny, 0, p, ierr)
+      if (ierr /= 0) error stop "new_ice_flat: object build refused"
+      call pack_new_ice(cice, flux, work, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, a0, fr, fs, fz, ie)
+      call cice%enter_data()
+      call flux%enter_data()
+      call work%enter_data()
+      call ice_new_ice_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, DT)
+      !$acc update self(cice%aicen, cice%vicen, cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, cice%ice_err)
+      !$acc update self(flux%fresh, flux%fsalt, flux%frazil_vol, work%bank)
+      call work%exit_data()
+      call flux%exit_data()
+      call cice%exit_data()
+      call unpack_new_ice(cice, flux, a, v, ts, q, s, a0, fr, fs, fz, ie)
+      bank = work%bank
+   end subroutine new_ice_flat
+
    ! ------------------------------------------------------------------ cell entry vs column / device
 
    subroutine fill_grid(nx, ny, nil, seed, p, frz, bank, tf, wet, a, v, ts, q, s, a0, sal)
@@ -987,11 +1046,8 @@ contains
             if (frz(i, j) > 0.0_wp .and. ieh(i, j) == 0_int32) bankh(i, j) = 0.0_wp
          end do
       end do
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
-      call ice_new_ice_step(NX, NY, NC, NIL, IS, IE_, JS, JE, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
-                            a0, fr, fs, fz, ie)
-      !$acc update self(a, v, ts, q, s, a0, fr, fs, fz, bank, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      call new_ice_flat(NX, NY, NIL, IS, IE_, JS, JE, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
+                        a0, fr, fs, fz, ie)
       worst = 0.0_wp
       nspent = 0; nchg = 0; nring_bad = 0; nbank_bad = 0
       do j = 1, NY
@@ -1058,7 +1114,10 @@ contains
       logical, allocatable :: wet(:, :)
       integer(int32), allocatable :: ie(:, :)
       real(wp) :: t0, t1
-      integer :: rep, i, j, n
+      integer :: rep, i, j, n, ierr
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
 
       p = params(ICE_CONSTANTS_ICEPACK, NIL, .true., 5.0_wp, 0.05_wp)
       allocate (frz(NX, NY), bank(NX, NY), tf(NX, NY), a(NX, NY, NC), v(NX, NY, NC), ts(NX, NY, NC))
@@ -1070,18 +1129,26 @@ contains
       bank = frz*DT
       fr = 0.0_wp; fs = 0.0_wp; fz = 0.0_wp; ie = 0_int32
       hv = 0.0_wp; hv(1) = HIN1
-      !$acc enter data copyin(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
-      call ice_new_ice_step(NX, NY, NC, NIL, 1, NX, 1, NY, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
-                            a0, fr, fs, fz, ie)                                   ! warm-up
+      call ice_test_objects(cice, flux, work, NX, NY, 0, p, ierr)
+      call check(error, ierr, 0, "object build")
+      if (allocated(error)) return
+      call pack_new_ice(cice, flux, work, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, a0, fr, fs, fz, ie)
+      call cice%enter_data()
+      call flux%enter_data()
+      call work%enter_data()
+      call ice_new_ice_step(cice, flux, work, 1, NX, 1, NY, DT)                                   ! warm-up
       t0 = wall_seconds()
       do rep = 1, NREP
-         call ice_new_ice_step(NX, NY, NC, NIL, 1, NX, 1, NY, DT, p, hv, sal, wet, frz, bank, tf, a, v, ts, q, s, &
-                               a0, fr, fs, fz, ie)
+         call ice_new_ice_step(cice, flux, work, 1, NX, 1, NY, DT)
       end do
       !$acc wait
       t1 = wall_seconds()
-      !$acc update self(a, v, ts, q, s, a0, fz, ie)
-      !$acc exit data delete(a, v, ts, q, s, sal, a0, fr, fs, fz, frz, bank, tf, ie, wet)
+      !$acc update self(cice%aicen, cice%vicen, cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, cice%ice_err)
+      !$acc update self(flux%frazil_vol)
+      call work%exit_data()
+      call flux%exit_data()
+      call cice%exit_data()
+      call unpack_new_ice(cice, flux, a, v, ts, q, s, a0, fr, fs, fz, ie)
       secs = (t1 - t0)/real(NREP, wp)
       write (output_unit, '(a,f9.3,a,es10.3,a,es10.3,a)') "  new ice driver sweep (512x512, ncat 5, nilyr 7): ", secs*1.0e3_wp, &
          " ms/sweep, ", real(NX*NY, wp)/secs, " cells/s, ", real(NX*NY*NC, wp)/secs, " cell-categories/s"
