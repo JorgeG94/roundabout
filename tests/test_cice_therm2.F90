@@ -157,17 +157,17 @@ contains
 
       call ice_test_objects(cice, flux, work, st%nx, st%ny, 0, p, ierr)
       if (ierr /= 0) error stop "test_cice_therm2: object build refused"
-      cice%hin_max = HIN
-      work%salinz = sal
-      work%wet = st%wet; work%Tf = st%Tf; work%frzmlt = st%frz; work%frain = st%frain; work%rside = st%rside
-      work%bank = st%bank
-      work%Tsfc_c = st%Tc; work%qice_c = st%qc; work%sice_c = st%sc; work%qsno_c = st%qsc
-      cice%aicen_init = st%ai0; cice%vicen_init = st%vi0
-      cice%aicen = st%a; cice%vicen = st%v; cice%vsnon = st%s; cice%Tsfcn = st%T
-      cice%qicen = st%q; cice%sicen = st%si; cice%qsnon = st%qs
-      cice%aice = st%aice; cice%vice = st%vice; cice%vsno = st%vsno; cice%aice0 = st%aice0
-      cice%ice_err = st%ierr
-      flux%fresh = st%fr; flux%fsalt = st%fs; flux%fhocn = st%fh; flux%meltl = st%ml; flux%frazil_vol = st%fv
+      cice%hin_max(:) = HIN
+      work%salinz(:) = sal
+      work%wet(:, :) = st%wet; work%Tf(:, :) = st%Tf; work%frzmlt(:, :) = st%frz; work%frain(:, :) = st%frain; work%rside(:, :) = st%rside
+      work%bank(:, :) = st%bank
+      work%Tsfc_c(:, :) = st%Tc; work%qice_c(:, :, :) = st%qc; work%sice_c(:, :, :) = st%sc; work%qsno_c(:, :, :) = st%qsc
+      cice%aicen_init(:, :, :) = st%ai0; cice%vicen_init(:, :, :) = st%vi0
+      cice%aicen(:, :, :) = st%a; cice%vicen(:, :, :) = st%v; cice%vsnon(:, :, :) = st%s; cice%Tsfcn(:, :, :) = st%T
+      cice%qicen(:, :, :, :) = st%q; cice%sicen(:, :, :, :) = st%si; cice%qsnon(:, :, :, :) = st%qs
+      cice%aice(:, :) = st%aice; cice%vice(:, :) = st%vice; cice%vsno(:, :) = st%vsno; cice%aice0(:, :) = st%aice0
+      cice%ice_err(:, :) = st%ierr
+      flux%fresh(:, :) = st%fr; flux%fsalt(:, :) = st%fs; flux%fhocn(:, :) = st%fh; flux%meltl(:, :) = st%ml; flux%frazil_vol(:, :) = st%fv
    end subroutine st_pack
 
    subroutine st_unpack(cice, flux, work, st)

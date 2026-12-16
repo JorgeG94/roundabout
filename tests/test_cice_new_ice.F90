@@ -873,11 +873,11 @@ contains
       integer(int32), intent(in) :: ie(:, :)
 
       cice%hin_max = hv
-      work%salinz = sal
-      work%wet = wet; work%frzmlt = frz; work%bank = bank; work%Tf = tf
-      cice%aicen = a; cice%vicen = v; cice%Tsfcn = ts; cice%qicen = q; cice%sicen = s; cice%aice0 = a0
-      flux%fresh = fr; flux%fsalt = fs; flux%frazil_vol = fz
-      cice%ice_err = ie
+      work%salinz(:) = sal
+      work%wet(:, :) = wet; work%frzmlt(:, :) = frz; work%bank(:, :) = bank; work%Tf(:, :) = tf
+      cice%aicen(:, :, :) = a; cice%vicen(:, :, :) = v; cice%Tsfcn(:, :, :) = ts; cice%qicen(:, :, :, :) = q; cice%sicen(:, :, :, :) = s; cice%aice0(:, :) = a0
+      flux%fresh(:, :) = fr; flux%fsalt(:, :) = fs; flux%frazil_vol(:, :) = fz
+      cice%ice_err(:, :) = ie
    end subroutine pack_new_ice
 
    subroutine unpack_new_ice(cice, flux, a, v, ts, q, s, a0, fr, fs, fz, ie)

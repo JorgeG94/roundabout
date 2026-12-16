@@ -686,7 +686,7 @@ contains
       integer, intent(in) :: istep
       type(ice_step_result_t), intent(out) :: res
       type(ice_step_ctx_t) :: ctx
-      integer :: is, ie, js, je, nx, ny, nc, nl, ns, ierr, istat, kst, kfirst, klast
+      integer :: is, ie, js, je, nx, ny, ierr, istat, kst, kfirst, klast
       logical :: ok, led_on
 
       res%plan = ice_step_plan_build(hooks, cice%p%atm%highfreq)
@@ -709,9 +709,6 @@ contains
       ctx%seam = opts%seam
       nx = cice%nx
       ny = cice%ny
-      nc = cice%ncat
-      nl = cice%nilyr
-      ns = cice%nslyr
       is = cice%nghost + 1
       ie = cice%nghost + cice%nx_phys
       js = cice%nghost + 1

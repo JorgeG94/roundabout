@@ -232,6 +232,12 @@ contains
    subroutine lateral_melt_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, dt, &
                                 rhoi, rhos, sref, puny, rside, &
                                 aicen, vicen, vsnon, qicen, qsnon, fresh, fsalt, fhocn, meltl, ierr)
+      !! The lateral-melt kernel over the owned cells `i_lo:i_hi, j_lo:j_hi`: scales every category's
+      !! area and ice and snow volume by `1 - rside` and ADDS the fluxes of the module header's flux
+      !! contract to `fresh`, `fsalt`, `fhocn` and `meltl`.  `dt` [s]; `rhoi`, `rhos` [kg/m3]; `sref` the
+      !! salt-flux reference salinity [ppt]; `puny` the small-number threshold.  Public for
+      !! `benchmarks/bench_ice_kernels`, which times it on flat arrays; the tests reach it through
+      !! `ice_lateral_melt_step`, and the model runs the fused therm2 sweep.
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in) :: dt, rhoi, rhos, sref, puny
       real(wp), intent(in) :: rside(nx, ny)

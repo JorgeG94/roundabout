@@ -1207,12 +1207,12 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       real(wp), intent(in) :: qicen(:, :, :, :), sicen(:, :, :, :), qsnon(:, :, :, :), aice(:, :), aice0(:, :)
       integer(int32), intent(in) :: ierr(:, :)
 
-      cice%hin_max = hin_loc
-      work%Tf = Tf2
-      cice%aicen_init = ai0; cice%vicen_init = vi0
-      cice%aicen = a; cice%vicen = v; cice%vsnon = s; cice%Tsfcn = Tsfcn
-      cice%qicen = qicen; cice%sicen = sicen; cice%qsnon = qsnon
-      cice%ice_err = ierr; cice%aice = aice; cice%aice0 = aice0
+      cice%hin_max(:) = hin_loc
+      work%Tf(:, :) = Tf2
+      cice%aicen_init(:, :, :) = ai0; cice%vicen_init(:, :, :) = vi0
+      cice%aicen(:, :, :) = a; cice%vicen(:, :, :) = v; cice%vsnon(:, :, :) = s; cice%Tsfcn(:, :, :) = Tsfcn
+      cice%qicen(:, :, :, :) = qicen; cice%sicen(:, :, :, :) = sicen; cice%qsnon(:, :, :, :) = qsnon
+      cice%ice_err(:, :) = ierr; cice%aice(:, :) = aice; cice%aice0(:, :) = aice0
    end subroutine pack_itd
 
    subroutine itd_flat(nx, ny, nilyr, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, rebin_fb, aice, aice0, ierr)
