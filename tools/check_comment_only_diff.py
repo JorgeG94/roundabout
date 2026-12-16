@@ -4,6 +4,7 @@
     python3 tools/check_comment_only_diff.py                 # working tree vs HEAD
     python3 tools/check_comment_only_diff.py --base beta     # working tree vs beta
     python3 tools/check_comment_only_diff.py --base beta --head HEAD
+    python3 tools/check_comment_only_diff.py src/core/ice   # only these paths
 
 For every Fortran file (.F90 .f90 .F .f .inc) that differs between the two
 trees, both versions are reduced to their code: full-line comments and blank
@@ -68,9 +69,12 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--base', default='HEAD', help='git ref of the original code (default HEAD)')
     ap.add_argument('--head', default=None, help='git ref of the edited code (default: working tree)')
+    ap.add_argument('paths', nargs='*', help='limit the check to these files or directories')
     args = ap.parse_args(argv)
 
     diff_args = ['diff', '--name-status', '--no-renames', args.base] + ([args.head] if args.head else [])
+    if args.paths:
+        diff_args += ['--', *args.paths]
     changes = [line.split('\t', 1) for line in git(*diff_args).splitlines() if line]
 
     failures, checked, other = [], 0, []
