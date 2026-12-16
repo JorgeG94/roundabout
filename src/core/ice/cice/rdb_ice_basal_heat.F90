@@ -23,51 +23,30 @@ module rdb_ice_basal_heat
    ! 97(C4), 5365-5379);
    ! Maykut and Perovich (1987, JGR 92 7032); Steele (1992, JGR 97 17729).
    !
-   !! **Physics.**  In a cell with ice (`aice > puny`) whose ocean has a melt
-   !! potential (`frzmlt < 0`, W/m2 per CELL area) the ocean heats the ice base
-   !! through the turbulent boundary layer under the ice (Maykut and McPhee
-   !! 1995): `fbot = -cp_ocn*rhow*Ch*u*(sst - Tf)`, bounded below by `frzmlt`,
-   !! with `Ch = 0.006` the constant Stanton number and `u*` the friction
-   !! velocity of the ice-ocean stress, `u* = max(sqrt(|tau|/rhow), ustar_min)`
-   !! (`tau` per ICE area at the tracer point, see **Stress contract**).  The floes also melt
-   !! at their edges, `rside` from `ice_lateral_rside` (that module owns the
-   !! formula; this one calls it).  The two sinks are then limited together: the
-   !! lateral heat flux is `fside = sum_n rside*(Ei_n + Es_n)/dt` (<= 0, `E` the
-   !! enthalpy per unit area of category `n` before the melt) and
-   !! `xtmp = clamp(frzmlt/(fbot + fside - puny), 0, 1)` multiplies both
-   !! `fbot` and `rside`, so that the melt never takes more energy than the
-   !! ocean offers.
+   !! **Physics.** In a cell with ice (`aice > puny`) and ocean melt potential (`frzmlt < 0`, W/m2
+   !! per CELL area), the ocean heats the ice base through the turbulent boundary layer (Maykut and
+   !! McPhee 1995): `fbot = -cp_ocn*rhow*Ch*u*(sst - Tf)`, bounded below by `frzmlt`, with
+   !! `Ch = 0.006` and `u* = max(sqrt(|tau|/rhow), ustar_min)`. `rside` comes from
+   !! `ice_lateral_rside`. The two sinks are limited together: `fside = sum_n rside*(Ei_n + Es_n)/dt`
+   !! (<= 0), `xtmp = clamp(frzmlt/(fbot + fside - puny), 0, 1)` multiplies `fbot` and `rside`.
    !!
-   !! **Signs.**  `fbot <= 0` and `fbot >= frzmlt`: heat taken FROM the ocean
-   !! and spent on basal melt, per unit ICE area (the vertical thermodynamics
-   !! reads it as `ebot_mlt = (fcondbot - fbot)*dt`).  `frzmlt` and `fside` are
-   !! per CELL area while `fbot` is per ice area, so for `aice < 1` the limiter
-   !! is conservative (kept verbatim).  `Tbot = Tf` always.
+   !! **Signs.** `frzmlt <= fbot <= 0`: heat taken FROM the ocean, per unit ICE area. `frzmlt` and
+   !! `fside` are per CELL area, so for `aice < 1` the limiter is conservative (kept verbatim).
+   !! `Tbot = Tf` always.
    !!
-   !! **Gates and exits.**  With `aice <= puny` or `frzmlt >= 0` the outputs are
-   !! `fbot = rside = wlat = 0` (and `xtmp = 1`).  When `rside` evaluates to
-   !! exactly 0 the limiter is skipped (upstream returns there), `fbot` keeps
-   !! its `frzmlt` bound only, and `wlat = 0` (not the unclipped speed).
+   !! **Gates.** `aice <= puny` or `frzmlt >= 0` gives `fbot = rside = wlat = 0`, `xtmp = 1`. When
+   !! `rside` is exactly 0 the limiter is skipped, and `wlat = 0`.
    !!
-   !! **Heat-transfer option.**  Only `fbot_xfer_type = 'constant'` (OM3) is
-   !! ported; `'Cdn_ocn'` needs the form-drag coefficient and is not offered
-   !! (no knob exists, so no refusal either).
+   !! **Heat transfer.** Only `fbot_xfer_type = 'constant'` (OM3) is ported; `'Cdn_ocn'` needs form drag.
    !!
-   !! **Stress contract (for the glue).**  `tau_x/tau_y` is the ice-ocean stress
-   !! PER ICE AREA at the T point, built the way the dynamics does it: the
-   !! per-cell-area stress on each face divided by the FACE ice area where that
-   !! exceeds `puny` (0 otherwise), halo-updated, and only THEN averaged to T.
-   !! It is the PREVIOUS step's field (one-step lag).  Dividing a T-averaged
-   !! stress by the T-cell ice area is not equivalent and must not be used.
+   !! **Stress contract.** `tau_x/tau_y` is the ice-ocean stress PER ICE AREA at T: the per-cell-area
+   !! face stress divided by the FACE ice area, halo-updated, then averaged to T. It is the previous
+   !! step's field. Dividing a T-averaged stress by the T-cell ice area is not equivalent.
    !!
-   !! **Errors (`ierr` bits, OR-ed in, never an abort).** `ICE_ERR_NONFINITE`: a non-finite scalar
-   !! input, friction velocity (e.g. `tau**2` overflow), melt energy or lateral flux;
-   !! `ICE_ERR_AICEN_NEG`: a category area below `-puny` (cell entry only). Both bits are fatal.
-   !! On an error bit the outputs are UNSPECIFIED and the driver must not commit the cell.
-   !! Preconditions owned by the caller (not tested here): `floediam > 0`, `floeshape > 0`,
-   !! `ustar_min >= 0`, and the constants (`rhow`, `cp_ocn`, `pi`, `puny`) taken from a
-   !! validated constants set (`p%c`). `ustar_min` has no knob and comes from
-   !! `p%thermo%ustar_min`.
+   !! **Errors (`ierr` bits, OR-ed, never an abort).** `ICE_ERR_NONFINITE`: non-finite scalar input,
+   !! friction velocity, melt energy or lateral flux. `ICE_ERR_AICEN_NEG`: category area below `-puny`.
+   !! On either bit the outputs are UNSPECIFIED and the cell must not be committed. Caller-owned
+   !! preconditions (not tested): `floediam > 0`, `floeshape > 0`, `ustar_min >= 0`, validated `p%c`.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

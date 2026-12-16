@@ -1,43 +1,28 @@
 !! Shortwave drivers of the CICE-port sea ice: band split, per-category step, cell aggregate (roundabout-original).
 module rdb_ice_radiation
-   !! The grid-sweeping drivers around the CCSM3 column kernels of `rdb_ice_shortwave`
-   !! (Briegleb et al. 2004, NCAR/TN-463+STR).  Three pieces:
+   !! The grid-sweeping drivers around the CCSM3 column kernels of `rdb_ice_shortwave` (Briegleb et al. 2004).
+   !! Three pieces:
    !!
-   !! 1. **Band split** (`ice_sw_band_split`).  A forced run has one broadband downward
-   !!    shortwave `sw_down`; the visible share is the knob `sw_vis_frac` (default 0.52):
-   !!    `swv = sw*sw_vis_frac`, `swn = sw - swv`.  The direct and diffuse albedos of this
-   !!    scheme are identical, so only the visible and near-IR TOTALS matter and no
-   !!    direct/diffuse split exists here (a consumer that needs one, e.g. a delta-Eddington
-   !!    scheme, would add it).  `swn` is formed by subtraction so the two bands add back to
-   !!    `sw` to round-off by construction.
-   !! 2. **Category step** (`ice_step_radiation_impl`, ONE `do concurrent (n, j, i)` launch):
-   !!    albedos and absorbed shortwave per (i, j, n), written ONLY to per-category outputs
-   !!    `(nx,ny,ncat[,k])`; nothing is accumulated across `n`.  A category with
-   !!    `aicen <= puny` gets the defaults: both albedos `ICE_ALBOCN`, every absorbed
-   !!    flux and layer absorption zero.  A category with a non-finite `aicen, vicen,
-   !!    vsnon, Tsfcn` or `sw_down` gets the same defaults and `ICE_ERR_NONFINITE` in its own
-   !!    `errn(i,j,n)` word (an ice-free category with a NaN is also flagged: the state is
-   !!    corrupt).  The tests come FIRST and each output is then written exactly once.
-   !!    No other cell or category is touched.
-   !! 3. **Cell aggregate** (`ice_radiation_aggregate_impl`, ONE `do concurrent (j, i)` launch):
-   !!    `alv_ai = sum_n aicen*alvn` over categories with `aicen > puny`, in the fixed order
-   !!    `n = 1..ncat`, and likewise `ali_ai`.  This is the PARTIAL sum over the ice
-   !!    categories: NOT divided by the ice area and WITHOUT open water.  A grid-cell albedo
-   !!    is `alv_ai + aice0*(ocean albedo)`; an ice-only mean is `alv_ai/aice`.  The
-   !!    per-category error words are ORed into `ice_err(i,j)`.
+   !! 1. **Band split** (`ice_sw_band_split`). Broadband `sw_down` is split by `sw_vis_frac` (default 0.52):
+   !!    `swv = sw*sw_vis_frac`, `swn = sw - swv` (by subtraction, so the bands add back to `sw` exactly).
+   !!    Direct and diffuse albedos are identical here.
+   !! 2. **Category step** (`ice_step_radiation_impl`, ONE `do concurrent (n, j, i)`): albedos and absorbed
+   !!    shortwave per (i,j,n), into per-category outputs only. `aicen <= puny` gets `ICE_ALBOCN` albedos and zero
+   !!    fluxes. A non-finite `aicen, vicen, vsnon, Tsfcn` or `sw_down` gets the same defaults and
+   !!    `ICE_ERR_NONFINITE` in `errn(i,j,n)`. Tests come first; each output is written once.
+   !! 3. **Cell aggregate** (`ice_radiation_aggregate_impl`, ONE `do concurrent (j, i)`): `alv_ai = sum_n aicen*alvn`
+   !!    over `aicen > puny`, in fixed order `n = 1..ncat`, likewise `ali_ai`. A partial sum: not divided by ice
+   !!    area, no open water. Per-category error words are ORed into `ice_err(i,j)`.
    !!
-   !! **Call order (`sw_lag = .false.`, the only mode).** Once per ice step, AFTER the forcing
-   !! import and `ice_save_init`, BEFORE therm1 and before anything that changes the category
-   !! state (new ice, ITD, ridging, transport). `aicen` is then equal to `aicen_init`, so the
-   !! albedo weights are the start-of-step areas that therm1's flux merge uses (the call is
-   !! also correct before `ice_save_init`). The state is recomputed every step.
+   !! **Call order (`sw_lag = .false.`).** Once per ice step, AFTER the forcing import and `ice_save_init`, BEFORE
+   !! therm1 and before anything that changes category state. `aicen` then equals `aicen_init`, so the albedo
+   !! weights are the start-of-step areas. Recomputed every step.
    !!
-   !! **Fail loud.**  The host shim returns `ierr /= ICE_RAD_OK` (and runs nothing) for an
-   !! uninitialised or unconfigured slot, or extents that differ from the slot's; the caller
-   !! MUST treat that as fatal, never as "no shortwave".
+   !! **Fail loud.** The host shim returns `ierr /= ICE_RAD_OK` (and runs nothing) for an uninitialised slot or
+   !! mismatched extents; the caller MUST treat that as fatal, never as "no shortwave".
    !!
-   !! **Not here.**  The `fswthru` / `fswthru_vis` flux producer (`sum_n aicen*fswthrun`
-   !! into the flux slot) and feeding therm1 are done by `rdb_ice_sw_wiring`.
+   !! **Not here.** The `fswthru` / `fswthru_vis` producer (`sum_n aicen*fswthrun`) and feeding therm1 are in
+   !! `rdb_ice_sw_wiring`.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

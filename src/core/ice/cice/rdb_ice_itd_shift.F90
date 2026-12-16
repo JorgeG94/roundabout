@@ -19,83 +19,31 @@ module rdb_ice_itd_shift
    ! Elizabeth C. Hunke (LANL), C. M. Bitz (UW).
    ! Physics: Lipscomb (2001, JGR 106 13989); Bitz et al. (2001, JGR 106 2441).
    !
-   !! **Line fit.**  `itd_fit_line` represents the thickness distribution of one
-   !! category on `[hbL, hbR]` as `g(eta) = g0 + g1*eta`, `eta = h - hL`, over a
-   !! support `[hL, hR]` inside the category bounds.  The support is the whole
-   !! category when its mean thickness lies in the central third, and is cut to
-   !! `[hbL, 3*hice - 2*hbL]` (mean in the left third) or
-   !! `[3*hice - 2*hbR, hbR]` (right third) otherwise, so that `g >= 0` and the
-   !! mean is reproduced: `int g = aicen`, `int h*g = aicen*hice`.
+   !! **Line fit.** `itd_fit_line` represents one category's distribution on `[hbL, hbR]` as `g = g0 + g1*eta`,
+   !! `eta = h - hL`, over support `[hL, hR]` inside the bounds: the whole category when its mean lies in the
+   !! central third, else cut to `[hbL, 3*hice - 2*hbL]` or `[3*hice - 2*hbR, hbR]`, so `g >= 0` and
+   !! `int g = aicen`, `int h*g = aicen*hice`. Deliberate deviation: an empty cut support (`hR <= hL`) gives
+   !! `g0 = g1 = 0` where upstream returns NaN; a non-finite input makes all outputs non-finite.
    !!
-   !! *Deliberate, answers-neutral deviation from upstream:* a mean exactly at a
-   !! bound makes the cut support empty (`hR <= hL`); upstream then divides by
-   !! zero and returns NaN `g0`, `g1`.  Here `g0 = g1 = 0` (with `hL`, `hR` as
-   !! cut), so every output of a finite input is finite.  Upstream only reads
-   !! `g0`, `g1` behind `etamax > etamin`, which cannot hold when `hR <= hL`.
-   !! A support collapsed by one ulp (`hR - hL` a few 1e-16) still gives the
-   !! huge upstream values, kept verbatim, as the caller's transfer sanity tests
-   !! absorb them.  A non-finite INPUT is not absorbed: all four outputs become
-   !! non-finite so the error cannot be mistaken for "empty".
+   !! **Aggregates.** `itd_aggregate_area` and `itd_aggregate` fold a column into cell values. Extensive tracer
+   !! totals are `sum_n trcrn(it,n)*w_n / W`, with `w_n` = `aicen`, `vicen` or `vsnon` by `ice_trcr_depend`
+   !! (one-hot), summed tracer-outer, category-inner into one scalar.
    !!
-   !! **Aggregates.**  `itd_aggregate_area` and `itd_aggregate` fold the `ncat`
-   !! categories of one column into the cell values.  Extensive tracer
-   !! `trcr(it)` is `sum_n trcrn(it,n)*w_n / W` where `w_n` is `aicen`, `vicen`
-   !! or `vsnon` and `W` its sum, by the tracer's dependence (`ice_trcr_depend`;
-   !! one-hot, which is what upstream's `trcr_base` table encodes).  The
-   !! accumulation runs tracer-outer, category-inner into ONE scalar, so no
-   !! work array exists (upstream allocates one per call).
+   !! All routines are `pure`, `!$acc routine seq`, explicit-shape, category axis first. The packed form
+   !! (`aicen(ncat)`, `trcrn(ldt, ncat)`) is the host and test reference; the CELL forms (`itd_aggregate_cell`,
+   !! `itd_shift_ice_cell`, `itd_rebin_cell`) work on the SoA state through tracer accessors with `O(ncat)`
+   !! scratch and are bitwise equal to the packed form on CPU builds.
    !!
-   !! All routines are `pure`, `!$acc routine seq`, explicit-shape, with the
-   !! category axis the FIRST (contiguous) one: `aicen(ncat)`,
-   !! `trcrn(ldt, ncat)`, where `ldt` is the LEADING EXTENT OF THE CALLER'S
-   !! ARRAY (for the fixed-size per-thread local, `ICE_NTRCR_MAX`) and the active
-   !! tracer count `ice_ntrcr(nilyr, nslyr) <= ldt` is derived inside.  Callers
-   !! on `(nx,ny,ncat)` state gather the column into per-thread locals; no array
-   !! section is passed.
+   !! **Category shift and rebin.** `itd_shift_ice` moves area `daice(n)` and ice volume `dvice(n)` across
+   !! boundary `n` (donor `donor(n)` is `n` or `n+1`), snow volume in proportion to area moved, and every tracer
+   !! carried by its donor's entry value; intensive values are recovered by division (`ice_intensive`), so
+   !! extensive totals are conserved to round-off. Every category's tracers are recomputed by that division.
+   !! Increments within `puny` outside `[0, aicen]` are trimmed; beyond that the shift is refused
+   !! (`ICE_ERR_ITD_SHIFT_RANGE`, nothing modified). `snow_offset` is added to the snow enthalpy before and
+   !! removed after (remap: `rhos*Lfresh`; rebin: 0). `itd_rebin` shifts whole categories whose mean left their
+   !! bin (upward sweep, then downward): the remap fallback, bitwise upstream.
    !!
-   !! **In-place form.**  `itd_aggregate_cell` is the same aggregate for cell
-   !! `(i, j)` of the full SoA state arrays (`aicen(nx,ny,ncat)`, `Tsfcn`,
-   !! `qicen(nx,ny,ncat,nilyr)`, `sicen`, `qsnon(nx,ny,ncat,nslyr)`), reading
-   !! tracers through `ice_trcr_get` so no `(ntrcr, ncat)` block is gathered
-   !! (the packed form costs ~1.5 KB of per-thread stack at `ICE_NTRCR_MAX`).
-   !! It runs the same additions in the same order, so its results are
-   !! BITWISE equal to the packed form.  The cell-mean tracers are written to
-   !! `(nx,ny[,nlyr])` arrays through `ice_trcr_set_mean`.  Cell-coupled passes (ITD shift,
-   !! ridging) should use this form.
-   !!
-   !! **Category shift and rebin.**  `itd_shift_ice` moves the area `daice(n)`
-   !! and ice volume `dvice(n)` across category boundary `n` (`n = 1 .. ncat-1`,
-   !! donor `donor(n)` is `n` or `n+1`, 0 for none) together with the snow
-   !! volume in proportion to the AREA moved (`dvsnow = vsnon_entry(nd)*daice/
-   !! aicen_entry(nd)`) and every tracer: tracer `it` carries the weight
-   !! `trcr_base` (area, ice volume or snow volume, one-hot per
-   !! `ice_trcr_depend`), the DONOR's entry value moves, and the new intensive
-   !! value is recovered by division (`ice_intensive`), so the extensive totals
-   !! are conserved to round-off.  Every category's tracers are recomputed by
-   !! that division, empty or not (upstream does; a tracer of an untouched
-   !! category therefore differs from its entry value by round-off).  Increments
-   !! slightly outside `[0, aicen]` (within `puny`) are trimmed; beyond that
-   !! the shift is refused with `ICE_ERR_ITD_SHIFT_RANGE` and nothing is
-   !! modified.  `snow_offset` is added to the snow enthalpy before and
-   !! subtracted after (the remapping passes `rhos*Lfresh` so that the carried
-   !! quantity is non-negative; the rebin passes 0).
-   !!
-   !! `itd_rebin` shifts whole categories whose mean thickness left their bin:
-   !! an upward sweep over `n = 1 .. ncat-1`, then a downward one.  It is the
-   !! fallback of the remapping and is bitwise the upstream algorithm
-   !! (including the `hin_max(0)` floor of category 1, inert for `kitd = 1`).
-   !!
-   !! Each routine comes in a PACKED form (`aicen(ncat)`, `trcrn(ldt, ncat)`,
-   !! a host-side and test reference) and a CELL form that works on the SoA
-   !! state through the tracer accessors with only `O(ncat)` per-thread scratch
-   !! (`itd_shift_ice_cell`, `itd_rebin_cell`).  The two run the same additions
-   !! in the same order and agree bitwise on CPU builds.
-   !!
-   !! Upstream branches dropped as inert for BL99 (`ktherm = 1`), no ponds, no
-   !! floe-size distribution, no bio: the `n_trcr_strata` multiplications (OM3
-   !! has no strata tracer), the brine-height, snow-density, snow-grain and
-   !! aerosol/isotope tracer branches of `icepack_compute_tracers`, and the
-   !! `warnings` text.
+   !! Dropped as inert for BL99 (no ponds, strata, brine-height, snow-density, aerosol or isotope tracers).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX
@@ -186,17 +134,11 @@ contains
 
    pure subroutine itd_aggregate(ncat, ldt, nilyr, nslyr, aicen, vicen, vsnon, trcrn, Tf, puny, &
                                  aice, vice, vsno, aice0, trcr, ierr)
-      !! Cell aggregates of one column: `aice`, `vice`, `vsno`, `aice0` and the
-      !! intensive tracer column `trcr(1:ntr)`, `ntr = ice_ntrcr(nilyr, nslyr)`
-      !! (packed `Tsfc | qice | qsno | sice`).  `ldt` is the leading extent of the
-      !! caller's `trcrn` and `trcr` arrays (`ICE_NTRCR_MAX` for a fixed-size
-      !! per-thread local); entries `ntr+1:ldt` are not touched.  An area tracer on
-      !! a cell with `aice <= puny` takes `Tf` for `Tsfc` and 0 for any other; a
-      !! volume tracer on an empty cell is 0.  Any non-finite input (state or
-      !! tracer) makes the affected outputs non-finite and ORs `ICE_ERR_NONFINITE`
-      !! into `ierr`.  `ntr > ldt` (an array too short for the layer counts) sets
-      !! `ICE_ERR_NONFINITE`, makes every output non-finite and returns; no
-      !! tracer is ever given a snow-volume weight by default.
+      !! Cell aggregates of one column: `aice`, `vice`, `vsno`, `aice0`, and the intensive tracers
+      !! `trcr(1:ntr)`, `ntr = ice_ntrcr(nilyr, nslyr)`. `ldt` is the leading extent of `trcrn`/`trcr`; entries
+      !! `ntr+1:ldt` are untouched. An area tracer on a cell with `aice <= puny` takes `Tf` for `Tsfc` and 0
+      !! otherwise; a volume tracer on an empty cell is 0. Non-finite input ORs `ICE_ERR_NONFINITE` into `ierr`;
+      !! `ntr > ldt` sets it too and makes the outputs non-finite. No tracer gets a snow-volume weight by default.
       !$acc routine seq
       integer, intent(in) :: ncat, ldt, nilyr, nslyr
       real(wp), intent(in) :: aicen(ncat), vicen(ncat), vsnon(ncat)
@@ -264,18 +206,11 @@ contains
    pure subroutine itd_aggregate_cell(i, j, nx, ny, ncat, nilyr, nslyr, aicen, vicen, vsnon, &
                                       Tsfcn, qicen, sicen, qsnon, Tf, puny, &
                                       aice, vice, vsno, aice0, Tsfc_c, qice_c, sice_c, qsno_c, ierr)
-      !! In-place twin of `itd_aggregate` for cell `(i, j)` of full SoA state
-      !! arrays (see the module note).  Scalars `aice`, `vice`, `vsno`, `aice0`
-      !! are returned; the intensive cell-mean tracers are written to
-      !! `Tsfc_c(i,j)`, `qice_c(i,j,1:nilyr)`, `sice_c(i,j,1:nilyr)` and
-      !! `qsno_c(i,j,1:nslyr)` (the packed order `Tsfc | qice | qsno | sice`).
-      !! Same error semantics as the packed form: any non-finite input or output
-      !! ORs `ICE_ERR_NONFINITE` into `ierr(i,j)`.  Invalid counts (`ncat`, `nilyr` or
-      !! `nslyr` < 1) poison only the four scalars `aice, vice, vsno, aice0` and set the
-      !! error bit: the tracer arrays are NOT written, because with `nilyr < 1` or
-      !! `nslyr < 1` the packed tracer indices (and the array extents) do not exist.
-      !! Outputs are written directly (no
-      !! double buffering): after `ierr /= 0` they are unspecified.
+      !! In-place twin of `itd_aggregate` for cell `(i, j)` of the SoA state (see the module note). Returns
+      !! `aice, vice, vsno, aice0`; intensive cell-mean tracers go to `Tsfc_c(i,j)`, `qice_c(i,j,1:nilyr)`,
+      !! `sice_c(i,j,1:nilyr)`, `qsno_c(i,j,1:nslyr)`. Same error semantics as the packed form, into `ierr(i,j)`.
+      !! With `ncat`, `nilyr` or `nslyr` < 1 only the four scalars are poisoned and the error bit is set; the
+      !! tracer arrays are not written. Outputs are written directly: after `ierr /= 0` they are unspecified.
       !$acc routine seq
       integer, intent(in) :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr

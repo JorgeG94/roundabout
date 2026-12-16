@@ -21,75 +21,30 @@ module rdb_ice_new_ice
    ! Elizabeth C. Hunke (LANL), C. M. Bitz (UW).
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Lipscomb (2001, JGR 106).
    !
-   !! **Physics.**  The ocean has already booked the latent heat of the frazil
-   !! it formed (the supercooled water was warmed back to freezing); what it
-   !! returns to the ice is the freezing potential `frzmlt` [W m-2, > 0].  The
-   !! ice turns it into a volume of new ice per cell area
-   !! `V = frzmlt*dt/(rhoi*Lfresh)` (the new-ice enthalpy is the pure latent
-   !! content `qi0new = -rhoi*Lfresh`, Bitz and Lipscomb 1999), and NEVER
-   !! writes `fhocn`: the heat is not charged to the ocean a second time.
+   !! **Physics.** The ocean has booked the latent heat of the frazil already; the ice gets the freezing potential
+   !! `frzmlt` [W m-2, > 0] as a new-ice volume per cell area `V = frzmlt*dt/(rhoi*Lfresh)` (enthalpy
+   !! `qi0new = -rhoi*Lfresh`, Bitz and Lipscomb 1999). It NEVER writes `fhocn`: the heat is not charged twice.
    !!
-   !! **Partition** (`hi0max = 0.9*hin_max(1)`, kept off the category bound;
-   !! `aice0` open water, `aice = sum(aicen)`):
-   !! - `aice0 > puny`: `hi0new = max(V/aice0, hfrazilmin)`.  If `hi0new > hi0max`
-   !!   and `aice0 + puny < 1` (some ice is present) the new ice fills ALL the
-   !!   open water at `hi0new = hi0max` and the surplus volume is spread over
-   !!   the existing categories as a uniform thickness `hsurp = vsurp/aice`
-   !!   (volume `hsurp*aicen(n)` into category `n`, area unchanged).  Otherwise
-   !!   the new ice covers `V/hi0new` of the cell (a thin frazil covers less
-   !!   than the open water: `hfrazilmin` bounds the new-ice AREA from above,
-   !!   never the volume; with no ice present the new ice may exceed `hi0max`
-   !!   and sits in category 1 above its bound until the next remap).
-   !! - `aice0 <= puny` (closed ice): the whole volume is spread, `hsurp = V/aice`.
-   !! New area and volume go into category 1 only; surface temperature becomes
-   !! the area-weighted mean with the freezing temperature `Tf`, capped at 0;
-   !! layer enthalpy and salinity are volume-weighted means of the old layer
-   !! and the new ice (`qi0new`, the BL99 salinity profile `salinz(k)`).  The
-   !! spread step runs FIRST, then the category-1 merge sees the spread volume.
+   !! **Partition** (`hi0max = 0.9*hin_max(1)`; `aice0` open water): if `aice0 > puny`, `hi0new = max(V/aice0, hfrazilmin)`;
+   !! where `hi0new > hi0max` and ice is present, the new ice fills ALL open water at `hi0max` and the surplus spreads
+   !! as uniform thickness `hsurp = vsurp/aice` over the existing categories. Otherwise the new ice covers `V/hi0new`
+   !! (`hfrazilmin` bounds the AREA, never the volume). If `aice0 <= puny`, the whole volume spreads, `hsurp = V/aice`.
+   !! New area and volume go into category 1; `Tsfc` is the area-weighted mean with `Tf`, capped at 0. The spread runs FIRST.
    !!
-   !! **Fluxes** (per unit CELL area and second, every producer ADDS; signs are Icepack's). With
-   !! `update_ocn_f`: `fresh += -rhoi*V/dt` (< 0), `fsalt += ice_ref_salinity*1e-3*(-rhoi*V/dt)`
-   !! (< 0): the ocean is charged the mass and the reference-salinity salt of the ice it lost.
-   !! Without it both increments are exactly zero. NOTHING in this model adds the water and
-   !! salt back: with `.false.` the ice gains mass and salt the ocean never loses. That is legal
-   !! but NOT conservative: the coupling does not compensate it (`[ocean.forcing] freshwater =
-   !! "mass"` refuses it). The salt is a flux convention, not a closure: the ice stores
-   !! `salinz`, the ocean is charged `ice_ref_salinity`. `frazil_vol += V` (the volume before
-   !! the partition; closes to the bank to about 1 ulp, not bitwise, since the caller forms
-   !! `frzmlt = bank/dt`; upstream assigns it, equal to `+=` after the per-step zero of the flux
-   !! slot, and ONE call per step is the contract).
+   !! **Fluxes** (per unit CELL area and second; every producer ADDS). With `update_ocn_f`: `fresh += -rhoi*V/dt`,
+   !! `fsalt += ice_ref_salinity*1e-3*(-rhoi*V/dt)`. Without it both are zero, and the ice gains mass and salt the
+   !! ocean never loses: legal but NOT conservative (`[ocean.forcing] freshwater = "mass"` refuses it). `frazil_vol += V`
+   !! (ONE call per step is the contract).
    !!
-   !! **Dropped upstream branches** (inert for this port): the mushy thermodynamics
-   !! (`ktherm = 2`: frazil salinity from `sss`, `fresh_ice_correction` of `cpl_frazil`,
-   !! `update_vertical_tracers`); the `cpl_frazil = "external"` bypass and
-   !! `saltflux_option = "prognostic"` (configure refuses both); the floe-size distribution
-   !! (`fsd_lateral_growth`, `fsd_add_new_ice`); the tracers iage, level ice, first-year,
-   !! aerosols, isotopes and melt ponds; the biogeochemistry call; `frz_onset`; the optional
-   !! `conserv_check` (it is the closure tests of the suite). The `ncat = 1` branch
-   !! (`hi0max = bignum`) is kept but dead: configure refuses `ncat < 2`.
+   !! **Bank (roundabout addition).** The ocean-side frazil clamp banks its heat. `ice_new_ice_step` spends it where
+   !! `frzmlt > 0`, the cell is wet and no fatal bit is raised (bank reset to 0); a dry or fatal cell keeps its bank.
    !!
-   !! **Bank (roundabout addition, not upstream).**  The ocean-side frazil
-   !! clamp accumulates its heat in a bank [J m-2 of cell].  `ice_new_ice_step`
-   !! spends it: where the caller's `frzmlt > 0` and the cell is wet and the
-   !! kernel raises no fatal bit, the bank is reset to 0 (all of it became ice,
-   !! `hfrazilmin` never discards volume); a dry cell, or a cell with a fatal
-   !! bit, keeps its bank (conserved), and a `frzmlt <= 0` cell keeps it too.
-   !! The caller forms `frzmlt` (`bank/dt` where banked, else the melt side).
+   !! **Errors.** For `frzmlt <= 0` nothing is touched (a NaN `frzmlt` sets `ICE_ERR_NONFINITE`). Otherwise a non-finite
+   !! state or `Tf` sets `ICE_ERR_NONFINITE`; `aicen < -puny` at entry or open water `< -puny` at exit sets
+   !! `ICE_ERR_NEW_ICE_AREA`. Entry failures leave the cell untouched; the exit failure leaves outputs UNSPECIFIED (fatal).
    !!
-   !! **GPU shape.**  The kernel couples the categories of ONE cell: it works
-   !! IN PLACE on the SoA state through `(i, j, n, k)` indexing (no gathered
-   !! column, no local array at all; `i`, `j` by value).  Category 1 is always
-   !! touched; the other categories only when surplus volume is spread.  The
-   !! driver is ONE `do concurrent (j, i)`.  Layer index `k = 1` is the ice TOP.
-   !!
-   !! **Errors (`ierr` bits, OR-ed in, never an abort).**  For `frzmlt <= 0`
-   !! nothing is read or written (bitwise no-op; a NaN `frzmlt` sets
-   !! `ICE_ERR_NONFINITE`).  Otherwise: a non-finite `Tf`, `aicen`, `vicen`,
-   !! `Tsfcn(1)`, `qicen` or `sicen` sets `ICE_ERR_NONFINITE`; an
-   !! `aicen < -puny` at entry, or an exit open water `< -puny`, sets
-   !! `ICE_ERR_NEW_ICE_AREA`.  Entry failures leave the cell untouched;
-   !! the exit failure leaves the outputs UNSPECIFIED (the cell is fatal).
-   !! `aice0` is recomputed from `aicen`, never read.
+   !! Dropped upstream branches (inert here): mushy thermodynamics, `cpl_frazil = "external"`,
+   !! `saltflux_option = "prognostic"` (refused), floe-size distribution, tracers, BGC, `conserv_check`.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -114,17 +69,11 @@ contains
                                         rhoi, Lfresh, puny, hfrazilmin, ice_ref_salinity, update_ocn_f, &
                                         salinz, aicen, vicen, Tsfcn, qicen, sicen, aice0, &
                                         fresh, fsalt, frazil_vol, ierr)
-      !! Add the new ice of freezing potential `frzmlt` [W m-2] to cell `(i, j)`
-      !! (see the module header).  `hin_max1 = hin_max(1)`; `salinz(nilyr)` is
-      !! the BL99 salinity profile of new ice.  `Tf` is the ICE-side freezing
-      !! temperature (the linear `-depressT*sss` form), never the ocean
-      !! equation-of-state freezing point.  `aice = sum aicen` (upstream's order)
-      !! and the open water `max(1 - aice, 0)` are RECOMPUTED here: the incoming
-      !! `aice0(i, j)` is never read (a stale value cannot overfill the cell);
-      !! it is an OUTPUT, written (the post-fill open water) whenever
-      !! `frzmlt > 0` and no entry error occurs, and untouched otherwise.
-      !! `aicen, vicen, Tsfcn, qicen, sicen` are updated in place,
-      !! `fresh, fsalt, frazil_vol` are ADDED to.
+      !! Add new ice of freezing potential `frzmlt` [W m-2] to cell `(i, j)` (module header). `hin_max1 = hin_max(1)`;
+      !! `salinz(nilyr)` is the BL99 new-ice salinity profile. `Tf` is the ICE-side freezing temperature (linear
+      !! `-depressT*sss`). `aice` and open water are RECOMPUTED here; the incoming `aice0` is never read, and is
+      !! written (post-fill open water) when `frzmlt > 0` and no entry error occurs. `aicen, vicen, Tsfcn, qicen,
+      !! sicen` are updated in place; `fresh, fsalt, frazil_vol` ADD.
       !$acc routine seq
       integer, value :: i, j
       integer, intent(in) :: nx, ny, ncat, nilyr
