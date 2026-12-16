@@ -1,52 +1,29 @@
 !! Barotropic-substep kernels for the split-explicit ocean driver.
 module rdb_barotropic_substep
-   !! **Reproducibility.**  The tidal open-boundary elevation target uses
-   !! `safe_cos` (`rdb_safe_math`) on a phase reduced with `modulo(., 2 pi)`,
-   !! never the intrinsic `cos`, so its value is independent of vector position
-   !! and of the model time at which it is evaluated.
+   !! **Reproducibility.** The tidal open-boundary elevation target uses `safe_cos`
+   !! (`rdb_safe_math`) on a phase reduced with `modulo(., 2 pi)`, never intrinsic `cos`, so it is
+   !! independent of vector position and evaluation time.
    !!
    !! Two kernels:
+   !!   `barotropic_substep_linear`: linearized shallow water, closed walls, no Coriolis or
+   !!     advection. Analytic unit-test anchor only; not called by the production split driver.
+   !!   `barotropic_substep_nonlinear`: production substep with free-surface continuity (`(H_ref +
+   !!     eta)` face thickness), Sadourny enstrophy Coriolis `(zeta + f)·v_perp`, and
+   !!     vector-invariant advection. Called by the split RK2 driver inside each outer baroclinic
+   !!     step.
    !!
-   !!   `barotropic_substep_linear`  — linearized shallow-water with closed
-   !!     walls, no Coriolis, no advection.  Used by the
-   !!     `test_ocean_barotropic_substep` analytic checks (rest state, constant
-   !!     forcing, gravity-wave standing mode) and as the unit-test
-   !!     anchor for the dynamics.  Not called by the production
-   !!     split driver.
+   !! Both read `force_u`, `force_v` as constant slow forcing and write time means back into
+   !! `bt_eta`, `bt_work%bt_ubt`, `bt_work%bt_vbt`. Per-substep sums go to `bt_work%eta_sum`,
+   !! `ubt_sum`, `vbt_sum`.
    !!
-   !!   `barotropic_substep_nonlinear`   — production substep with
-   !!     free-surface continuity (`(H_ref + η)` face thickness),
-   !!     Coriolis (`(ζ + f)·v_perp` Sadourny enstrophy-conserving),
-   !!     and vector-invariant advection.  Called by the split RK2
-   !!     driver inside each outer baroclinic step.
+   !! Closed walls: `u_bt`/`v_bt` stay zero at array edges and at the physical walls, otherwise
+   !! `sum_k(h_layer)` drifts from `H+bt_eta`. Zeta at the outer corner ring is clamped to zero.
    !!
-   !! Both kernels read `force_u`, `force_v` as constant slow forcing
-   !! for the inner substeps and write the time-mean (sum / n_steps)
-   !! back into `bt_eta`, `bt_work%bt_ubt`, `bt_work%bt_vbt` on exit.
-   !! Per-substep running sums land in `bt_work%eta_sum`, `bt_work%ubt_sum`,
-   !! `bt_work%vbt_sum`.  The nonlinear path additionally uses
-   !! `bt_work%bt_zeta_corner`, `bt_work%bt_ke_centre`, `bt_eta_new` as
-   !! per-substep scratch.
+   !! Stability: forward-backward Euler (eta first, then u/v), stable for `dt_inner·sqrt(g·H)/dx` ≤
+   !! 1.
    !!
-   !! Closed-wall convention on the outer boundary:
-   !!   * u_bt at i=1 and i=nx+1 (array edges) stay at zero
-   !!   * v_bt at j=1 and j=ny+1 (array edges) stay at zero
-   !!   * u_bt at i=nghost+1 and i=nghost+nx_phys+1 (physical walls)
-   !!     stay at zero — slow continuity closes here, so the
-   !!     barotropic substep must too or `sum_k(h_layer)` drifts from `H+bt_eta`
-   !!   * v_bt at j=nghost+1 and j=nghost+ny_phys+1 (physical walls)
-   !!     stay at zero — same reason
-   !!   * ζ at the outer corner ring is clamped to zero so (ζ+f)·v
-   !!     reduces to the f-plane Coriolis term there
-   !!
-   !! Stability: Forward-Backward Euler ordering — η update first
-   !! (consumes u^n, v^n), then u/v updates (consume the just-updated
-   !! η).  Stable on the gravity-wave eigenmode for
-   !! `dt_inner · √(g·H) / dx ≤ 1`.
-   !!
-   !! The η-update uses distinct `local()` face-thickness variables for
-   !! east/west/north/south. Reusing one across branches miscompiled the
-   !! flux divergence with gfortran 15.1 at `-O3 -funroll-loops`.
+   !! The eta update uses distinct `local()` face-thickness variables per direction: reusing one
+   !! miscompiled the flux divergence with gfortran 15.1 at `-O3 -funroll-loops`.
    use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI
    use rdb_safe_math, only: safe_cos
    use rdb_grid, only: hgrid_t
@@ -88,17 +65,11 @@ module rdb_barotropic_substep
       !! Chapman edge line after the cross-rank sum (host only).
 
    integer, parameter :: WIDE_CYCLE_MARGIN = 1
-      !! Substeps of safety left below the proven reach of the wide march-in.
-      !! One substep invalidates one more outer ghost layer (the first valid
-      !! u face after `k` substeps is `k + 2` cells from the outer array edge,
-      !! see `bt_wide_cycle_len`), so `k <= nghost_wide - 1` leaves the owned
-      !! cells exact: the proven LIMIT is `nghost_wide - 1` substeps per
-      !! exchange (the `*_btwide_cycle_limit` ctest legs hold bitwise at exactly
-      !! the limit and break one substep past it).  One substep of margin is
-      !! kept for what a 48 x 32 closed / periodic / spherical test cannot show
-      !! (an extra reader of a ghost value in a closure not yet exercised, or
-      !! a differently rounded vector-remainder cell, which acts like one more
-      !! invalid cell).  The cost is 1 / (nghost_wide - 1) more exchanges.
+      !! Substeps of safety left below the proven reach of the wide march-in. One substep
+      !! invalidates one more outer ghost layer, so the proven limit is `nghost_wide - 1` substeps
+      !! per exchange (see `bt_wide_cycle_len`; the `*_btwide_cycle_limit` ctests break one substep
+      !! past it). The margin covers what small tests cannot show (an unexercised ghost reader, or a
+      !! differently rounded remainder cell). Cost: 1/(nghost_wide - 1) more exchanges.
 
 contains
 
@@ -281,22 +252,14 @@ contains
 
    pure subroutine barotropic_substep_linear(grid, metrics, bt_work, force_u, force_v, n_steps, dt_inner, &
                                              eta_forcing)
-      !! Public only for the unit-test suite (no production module imports it);
-      !! ignore when developing production code in other modules.
-      !! Linearized barotropic-substep kernel.  Forward-Euler steps
-      !! the barotropic state (eta, ubt, vbt) at dt_inner for n_steps
-      !! against the constant slow forcing `force_u`, `force_v` (each
-      !! at the same C-grid location as ubt, vbt).  Accumulates the
-      !! per-step running sums into `ubt_sum`, `vbt_sum`, `eta_sum`;
-      !! at the end divides by `n_steps` and stores the time-mean
-      !! back into `bt_eta`, `bt_ubt`, `bt_vbt` for the caller.
+      !! Public only for the unit-test suite; ignore when developing production code. Linearized
+      !! barotropic substep: forward-Euler on (eta, ubt, vbt) at dt_inner for n_steps against
+      !! constant slow forcing `force_u`, `force_v`. Accumulates `ubt_sum`, `vbt_sum`, `eta_sum`,
+      !! then stores the time mean back into `bt_eta`, `bt_ubt`, `bt_vbt`.
       !!
-      !! Dynamics (closed walls, no Coriolis — linearized gravity-
-      !! wave only for unit tests):
-      !!
-      !!   ∂η/∂t   = -∂(H_ref · u_bt)/∂x - ∂(H_ref · v_bt)/∂y
-      !!   ∂u_bt/∂t = -g · ∂η/∂x + force_u
-      !!   ∂v_bt/∂t = -g · ∂η/∂y + force_v
+      !! Closed walls, no Coriolis, no advection (unit-test gravity waves only):
+      !!   ∂η/∂t = -∂(H_ref·u_bt)/∂x - ∂(H_ref·v_bt)/∂y
+      !!   ∂u_bt/∂t = -g·∂η/∂x + force_u,   ∂v_bt/∂t = -g·∂η/∂y + force_v
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(barotropic_workstate_t), intent(inout) :: bt_work
@@ -484,36 +447,15 @@ contains
                                            area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
                                            iarea_bu, iarea_t, idx_cu, idy_cv, &
                                            bc, t, eta_forcing, bt_halo)
-      !! Nonlinear barotropic substep.  Same time-mean accumulator
-      !! pattern as `barotropic_substep_linear` but the per-substep
-      !! dynamics include the three barotropic nonlinearities that
-      !! matter for MOM6-grade physics:
+      !! Nonlinear barotropic substep, same accumulator pattern as `barotropic_substep_linear`, with
+      !! (1) free-surface continuity (fluxes use the `(H_ref + eta)` face thickness), (2) Coriolis
+      !! on the barotropic mode (4-point average times `f_at_face` from `coriolis_adv_t%f_corner`),
+      !! and (3) vector-invariant advection `(zeta + f)·v_perp - d(g·eta + KE)/dx` (Sadourny
+      !! enstrophy form).
       !!
-      !!   1. Free-surface continuity — fluxes use `(H_ref + η)`
-      !!      averaged to faces, not just `H_ref`.
-      !!
-      !!   2. Coriolis on the barotropic mode — plain 4-point
-      !!      velocity average at the perpendicular face times
-      !!      `f_at_face` from `coriolis_adv_t%f_corner`.
-      !!
-      !!   3. Vector-invariant momentum advection — relative
-      !!      vorticity ζ at corners and KE at cell centres
-      !!      recomputed each substep.  Sadourny enstrophy-conserving
-      !!      `(ζ + f) · v_perp - ∂(g·η + KE)/∂x` on the u-face.
-      !!
-      !! OBC dispatch: when `bc` is absent (existing callers), every
-      !! physical wall face is hard-zeroed. When
-      !! `bc` is present, each edge dispatches on its tag:
-      !!   OBC_WALL / default  -> hard zero (closed)
-      !!   OBC_OPEN            -> Flather radiation with η_ext = 0
-      !!                          `u_face = ±√(g/H) · η_interior`
-      !!                          (sign chosen so the OUTWARD-NORMAL
-      !!                          component carries energy out).
-      !!
-      !! The 21 fast-loop 2D array arguments are passed explicitly so a
-      !! march-in caller can supply wider shadow arrays while
-      !! keeping the same arithmetic body unchanged.  At `bt_halo=0` every
-      !! caller passes `bt_work%<field>` — same memory, bit-identical.
+      !! OBC: an absent `bc` hard-zeros every physical wall face. OBC_OPEN edges use Flather
+      !! radiation with eta_ext = 0 (`u_face = ±sqrt(g/H)·eta_interior`, sign outward). The
+      !! fast-loop 2D arrays are explicit-shape dummies so a march-in caller can pass wider shadows.
       type(hgrid_t), intent(in) :: grid
       ! Promoted metric arrays (explicit-shape, device-resident, added to the
       ! present() clauses below) — replaces the per-substep `metrics%<field>`
@@ -537,17 +479,12 @@ contains
       real(wp), intent(in) :: idx_cu(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in) :: idy_cv(grid%nx_total, grid%ny_total + 1)
       type(barotropic_workstate_t), intent(inout) :: bt_work
-         !! Carries scalars (g_bt, bebt, wetdry_enable, use_bt_cont_type,
-         !! use_upstream_h_face, bt_substep_drag, wd_*) and the BTCL_u/v,
-         !! h_face_up_x/y, wd_* arrays that are NOT promoted.  The
-         !! 22 fast-loop 2D arrays below replace the bt_work%<field> and
-         !! cor%<field> derefs; bt_work itself is still needed here.
-      ! Explicit-shape (not assumed-shape): a `(:, :)` dummy carries an array
-      ! descriptor that must be device-resident inside the `do concurrent`
-      ! kernel.  stdpar manages that, but the OpenMP-target variant reads a
-      ! non-mapped descriptor → CUDA illegal/misaligned access in the fast
-      ! loop.  Explicit shape passes base + dims (no descriptor) and also
-      ! avoids the per-launch descriptor-walk memcpys.
+         !! Carries scalars (g_bt, bebt, wetdry_enable, use_bt_cont_type, use_upstream_h_face,
+         !! bt_substep_drag, wd_*) and the BTCL_u/v, h_face_up_x/y, wd_* arrays not promoted to
+         !! dummies.
+      ! Explicit shape, not assumed: an assumed-shape `(:, :)` dummy carries a descriptor that must
+      ! be device-resident inside the `do concurrent` kernel (the OpenMP-target variant faults on
+      ! it). Explicit shape passes base address and dims only.
       real(wp), intent(in) :: force_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in) :: force_v(grid%nx_total, grid%ny_total + 1)
       integer, intent(in) :: n_steps
@@ -738,20 +675,11 @@ contains
       integer :: num_cycles
          !! Substeps between wide grouped exchanges (bt_halo/2); loop-invariant.
       integer :: ins_w, ins_e, ins_s, ins_n
-         !! Wide-halo PHYSICAL-EDGE insets (cells).  bt_halo at a physical
-         !! (non-seam, non-periodic, non-fold) edge under march-in, else 0.
-         !! Why: v1's array-edge closures (forced-zero outer faces, one-sided
-         !! h_face / v_at_u / u_at_v stencils, ζ ring clamp) sit at the NORMAL
-         !! array edge, and the wall-adjacent interior weakly consumes the
-         !! ghost-band evolution they shape (ζ/KE chain creeps 2 cells/substep
-         !! through a closed wall — only u faces are zeroed there).  On the
-         !! wide grid those closures would land bt_halo cells further out,
-         !! the ghost-band dynamics change, and the difference is dynamically
-         !! UNSTABLE (measured: KE reldiff 4e-11 at 1 step -> 8.4 at 100
-         !! steps on the MPI dyn gate).  The insets re-anchor every
-         !! array-edge closure at the EFFECTIVE (normal-array) edge, making
-         !! the band evolution bit-identical to v1 at physical edges while
-         !! seam / periodic / fold edges keep the full wide march.
+         !! Wide-halo PHYSICAL-EDGE insets (cells): bt_halo at a physical (non-seam, non-periodic,
+         !! non-fold) edge under march-in, else 0. Re-anchors the array-edge closures (forced-zero
+         !! outer faces, one-sided stencils, zeta ring clamp) at the normal array edge. Without it
+         !! the ghost-band dynamics change, and the difference is dynamically unstable. Seam,
+         !! periodic and fold edges keep the full wide march.
       integer :: ilo_c, ihi_c, jlo_c, jhi_c
          !! Effective array-edge CELL indices: first/last cell of the
          !! v1-equivalent band (`1 + ins_w`, `nx - ins_e`, ...).  At
@@ -900,17 +828,13 @@ contains
          ext_u_e = bc%ext_u_east
          ext_v_s = bc%ext_v_south
          ext_v_n = bc%ext_v_north
-         ! OBC_TIDAL eta target — edge-uniform sum of constituents.
-         ! Frozen during the barotropic substeps (tidal periods are
-         ! O(hr), substep-block duration is O(s), error is negligible).
+         ! OBC_TIDAL eta target: edge-uniform sum of constituents, frozen during the barotropic
+         ! substeps (tidal periods are O(hr), substep blocks O(s)).
          !
-         ! Nodal/astronomical correction (C3): when use_nodal_bc, apply the
-         ! per-constituent 18.6-yr amplitude factor tidal_fnodal (f_c) and the
-         ! equilibrium+nodal phase tidal_arg (V_c+u_c), with tidal_phase read as
-         ! a Greenwich phase LAG (subtracted, MOM6 OBC_TIDE convention).  When
-         ! off, tidal_fnodal≡1 / tidal_arg≡0 and the legacy additive-phase sum
-         ! is reproduced exactly (bit-identical).  The branch is loop-invariant
-         ! and uniform across the edge (~free on GPU); kept inside the loop.
+         ! Nodal correction (C3, `use_nodal_bc`): per-constituent 18.6-yr amplitude `tidal_fnodal`
+         ! and phase `tidal_arg` (V_c+u_c); `tidal_phase` is a Greenwich phase LAG (subtracted, MOM6
+         ! OBC_TIDE). When off, fnodal = 1 and arg = 0, reproducing the legacy additive sum bit for
+         ! bit. The branch is loop-invariant and kept inside the loop.
          use_nodal_bc = bc%tidal_nodal
          do nc = 1, bc%west%n_tidal_constituents
             if (use_nodal_bc) then
@@ -1090,18 +1014,12 @@ contains
       vcs = fuse_v .and. mode_s == 2
       vcn = fuse_v .and. mode_n == 2
 
-      ! One structured data region enclosing the setup kernels, the whole
-      ! `do n = 1, n_steps` substep loop, and the end-of-loop time-mean pass so
-      ! the ~24 promoted explicit-shape dummy arrays resolve PRESENT once per
-      ! substep-call instead of triggering a present_or_copyin descriptor upload
-      ! at every per-substep `!$acc kernels` launch (the dominant np2 scaling
-      ! brake: two async regions x ~65 substeps x 2 stages x 576 steps, one
-      ! upload per promoted array dummy each).  Only the always-mapped promoted
-      ! arrays are listed; the lazily-mapped wetdry / BTCL / upstream-h
-      ! `bt_work` components and the optional `eta_forcing` keep their implicit
-      ! present_or_copyin handling — they are genuinely unmapped when their
-      ! feature is off, so a blanket `default(present)` would fault the default
-      ! (wetdry-off, tides-off) configuration at region entry.
+      ! One structured data region around the setup kernels, the `do n = 1, n_steps` substep loop
+      ! and the end-of-loop time-mean pass, so the promoted explicit-shape dummies resolve PRESENT
+      ! once per call rather than per `!$acc kernels` launch (the dominant scaling cost). Only
+      ! always-mapped promoted arrays are listed; the lazily mapped wetdry / BTCL / upstream-h
+      ! components and `eta_forcing` keep implicit handling, since a blanket `default(present)`
+      ! would fault the default configuration.
       !$acc data present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
       !$acc              bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
       !$acc              bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
@@ -1138,24 +1056,13 @@ contains
          !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
          if (wd_on) then
             ! ---- Pass 1w (wet/dry): positive-definite upwind flux form ----
-            ! Replaces the centred Pass 1 below when `[ocean.wetdry]
-            ! enable` (docs/ocean_wetdry_plan.md §3).  Four sweeps on the
-            ! same async queue:
-            !   1w-a  provisional face fluxes — UPWIND total depth (mass is
-            !         drawn from the cell that has it) + the FROUDE_CAP
-            !         thin-face runaway-velocity guard,
-            !   1w-b  per-cell outflow limiter theta = min(1, avail/outflow),
-            !   1w-c  scale each face by min(theta_L, theta_R) — guarantees
-            !         D >= 0 every substep (one sweep suffices: a cell's
-            !         realised outflow <= theta_c · outflow_c <= avail_c;
-            !         inflow only adds) — and accumulate the LIMITED
-            !         transport into uhbt_sum/vhbt_sum so the downstream BT
-            !         correction distributes what actually flowed,
-            !   1w-d  divergence -> eta_new (+ round-off armour at -H_ref),
-            !         hysteresis wet-mask update, and the same KE / zeta
-            !         fills the centred path computes (Pass 2 reads both).
-            ! Pure-inflow (rewetting) cells keep theta = 1 by construction —
-            ! the limiter can never block a dry cell from refilling.
+            ! Replaces the centred Pass 1 when `[ocean.wetdry] enable` (docs/ocean_wetdry_plan.md
+            ! §3). Four sweeps on one async queue: 1w-a provisional upwind fluxes (total depth, plus
+            ! the FROUDE_CAP thin-face velocity guard); 1w-b per-cell outflow limiter theta = min(1,
+            ! avail/outflow); 1w-c scale each face by min(theta_L, theta_R) and accumulate the
+            ! LIMITED transport into uhbt_sum/vhbt_sum; 1w-d divergence to eta_new, hysteresis
+            ! wet-mask update, KE and zeta fills. The limiter guarantees D >= 0 each substep;
+            ! pure-inflow (rewetting) cells keep theta = 1.
             do concurrent(j=1:ny, i=1:nx + 1) &
                local(ubt_R, iw_f, ie_f, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f)
                ubt_R = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
@@ -1245,24 +1152,15 @@ contains
                end if
             end do
          else
-            ! ---- Pass 1: η update with (H_ref + η) face thickness ----
-            ! Each cell owns its east (i+1) and north (j+1) faces for
-            ! the transport accumulator, so the per-face sums are
-            ! race-free.  West/south walls (face indices 1) stay at
-            ! zero from init — the closed-wall BC makes them.
-            !
-            ! Face velocity uses the MOM6 BEBT projection:
-            !   `ubt_trans = (1 + bebt)·ubt^n − bebt·ubt^{n-1}`
-            ! — a forward-time extrapolation that lets the η evolution
-            ! anticipate the velocity update later in the substep.  At
-            ! `bebt = 0` (pure FB; the default is MOM6's 0.1) the formula collapses to
-            ! `ubt^n` and Pass 1 is bit-identical to the pre-knob FBE
-            ! scheme.  See `bt_work%bebt` doc for rationale.
-            ! Two copies of the Pass-1 sweep, differing ONLY in the flux-bounded
-            ! (BT_cont) branch: the `find_uhbt`/`find_vhbt` calls in a body keep the
-            ! compiler from collapsing the (j, i) nest onto one thread index (grid = ny
-            ! gangs of 128 threads, ~20 % occupancy, 3x the device time); without them it
-            ! collapses like every other sweep here.  Keep the two bodies identical.
+            ! ---- Pass 1: eta update with (H_ref + eta) face thickness ----
+            ! Each cell owns its east (i+1) and north (j+1) faces for the transport accumulator, so
+            ! per-face sums are race-free. West/south wall faces (index 1) stay zero from init
+            ! (closed walls). Face velocity is the MOM6 BEBT projection `ubt_trans = (1 +
+            ! bebt)·ubt^n - bebt·ubt^{n-1}`, a forward-time extrapolation; at bebt = 0 (pure FB;
+            ! MOM6 default 0.1) it collapses to ubt^n and is bit-identical to the pre-knob FBE
+            ! scheme (see `bt_work%bebt`). The two Pass-1 copies differ ONLY in the flux-bounded
+            ! (BT_cont) branch; keep both bodies identical. The find_uhbt/find_vhbt calls in a body
+            ! stop nvfortran collapsing the (j, i) nest (about 20 % occupancy, 3x device time).
             if (.not. use_bct_k) then
                do concurrent(j=1:ny, i=1:nx) &
                   local(h_face_E, h_face_W, h_face_N, h_face_S, &
@@ -1314,19 +1212,12 @@ contains
                      flux_y_N = 0.0_wp
                      flux_y_S = 0.0_wp
                   else if (use_uph_k) then
-                     ! Upstream-PPM h_face from the slow ML snapshot.  Held
-                     ! constant across the substep — `h_face_up_x` was filled
-                     ! from `Σ_k h_layer(upstream)` at the top of the stage,
-                     ! which equals `(H_ref + η)_upstream_at_top`.  We deliberately
-                     ! drop the centred-η anomaly term the plan's pseudocode
-                     ! shows because adding `0.5·(η_W + η_E)` here would
-                     ! double-count `η_at_top` that's already inside
-                     ! `h_face_up_x`.  The η evolution during the substep
-                     ! shifts the face thickness by O(δη) ~ sub-cm vs H ~
-                     ! 100s of metres — well below the upstream-vs-centred
-                     ! correction we're after.  Uses the BEBT-
-                     ! projected velocities for consistency with the other
-                     ! branches (bebt=0 ⇒ bit-identical).
+                     ! Upstream-PPM h_face from the slow ML snapshot, held constant across the
+                     ! substep (`h_face_up_x` = Σ_k h_layer(upstream) at stage top = (H_ref +
+                     ! eta)_upstream). The centred eta anomaly is deliberately omitted (adding it
+                     ! would double-count eta_at_top); the eta change during the substep is
+                     ! O(sub-cm) against H ~ 100s m. Uses BEBT-projected velocities (bebt=0 ⇒
+                     ! bit-identical).
                      flux_x_R = bt_work%h_face_up_x(i + 1, j)*ubt_R*dy_cu(i + 1, j)
                      flux_x_L = bt_work%h_face_up_x(i, j)*ubt_L*dy_cu(i, j)
                      flux_y_N = bt_work%h_face_up_y(i, j + 1)*vbt_N*dx_cv(i, j + 1)
@@ -1416,19 +1307,12 @@ contains
                      flux_y_N = find_vhbt(vbt_N, bt_work%BTCL_v(i, j + 1))*dx_cv(i, j + 1)
                      flux_y_S = find_vhbt(vbt_S, bt_work%BTCL_v(i, j))*dx_cv(i, j)
                   else if (use_uph_k) then
-                     ! Upstream-PPM h_face from the slow ML snapshot.  Held
-                     ! constant across the substep — `h_face_up_x` was filled
-                     ! from `Σ_k h_layer(upstream)` at the top of the stage,
-                     ! which equals `(H_ref + η)_upstream_at_top`.  We deliberately
-                     ! drop the centred-η anomaly term the plan's pseudocode
-                     ! shows because adding `0.5·(η_W + η_E)` here would
-                     ! double-count `η_at_top` that's already inside
-                     ! `h_face_up_x`.  The η evolution during the substep
-                     ! shifts the face thickness by O(δη) ~ sub-cm vs H ~
-                     ! 100s of metres — well below the upstream-vs-centred
-                     ! correction we're after.  Uses the BEBT-
-                     ! projected velocities for consistency with the other
-                     ! branches (bebt=0 ⇒ bit-identical).
+                     ! Upstream-PPM h_face from the slow ML snapshot, held constant across the
+                     ! substep (`h_face_up_x` = Σ_k h_layer(upstream) at stage top = (H_ref +
+                     ! eta)_upstream). The centred eta anomaly is deliberately omitted (adding it
+                     ! would double-count eta_at_top); the eta change during the substep is
+                     ! O(sub-cm) against H ~ 100s m. Uses BEBT-projected velocities (bebt=0 ⇒
+                     ! bit-identical).
                      flux_x_R = bt_work%h_face_up_x(i + 1, j)*ubt_R*dy_cu(i + 1, j)
                      flux_x_L = bt_work%h_face_up_x(i, j)*ubt_L*dy_cu(i, j)
                      flux_y_N = bt_work%h_face_up_y(i, j + 1)*vbt_N*dx_cv(i, j + 1)
@@ -1488,24 +1372,15 @@ contains
             ! 15x15, 63x31), closed walls, bebt = 0.1: no difference (the stash and both
             ! zeros take the right branch at i = nx + 1 / j = ny + 1).
             if (fuse_u .and. j <= ny .and. (i == 1 .or. i == nx + 1)) bt_ubt(i, j) = 0.0_wp
-            ! ζ outer ring → 0 (free-slip); physical walls → 0 so (ζ+f)·v
-            ! reduces to f·v there.
-            ! §3 (v2): zero ζ at boundary corner line for ALL non-PERIODIC tags
-            ! (OPEN, WALL, TIDAL, CLAMPED, CHAPMAN, …).  At OPEN/TIDAL/CHAPMAN
-            ! edges the ghost velocities evolve under unphysical array-edge
-            ! dynamics and inject noise into the first-interior (ζ+f)·v.
-            ! Zeroing matches the "zero relative vorticity at the open boundary"
-            ! closure — the Coriolis term reduces to f·v exactly as at WALL.
-            ! PERIODIC retains the computed value so Coriolis advects across
-            ! the seam with full vorticity.
-            ! KE at the first ghost cell feeds ke_grad at non-WALL faces, but
-            ! for every non-WALL tag the wall-face velocity is overwritten by
-            ! the Flather dispatch after Pass 2b/2c, so the Pass-2b KE
-            ! contribution is discarded — KE needs no change here (design §3).
-            ! Array outer ring: outside the ghost band, always land,
-            ! decomposition-invariant.  Under march-in the EFFECTIVE ring
-            ! (normal-array edge) is clamped at physical edges — ilo_c/ihi_c
-            ! reduce to 1/nx at bt_halo = 0 (bit-identical).
+            ! Zeta is zero on the outer ring and at physical walls (free slip), so (zeta+f)·v
+            ! reduces to f·v. Zeta is zeroed on the boundary corner line for all non-PERIODIC tags
+            ! (OPEN, WALL, TIDAL, CLAMPED, CHAPMAN, ...): ghost velocities there evolve under
+            ! unphysical array-edge dynamics and would inject noise. PERIODIC keeps its computed
+            ! value so Coriolis crosses the seam. KE at the first ghost cell feeds ke_grad only at
+            ! non-WALL faces, which Flather overwrites after Pass 2b/2c, so no change is needed
+            ! (design §3). The array outer ring lies outside the ghost band (always land,
+            ! decomposition-invariant). Under march-in the EFFECTIVE ring (normal-array edge) is
+            ! clamped at physical edges; ilo_c/ihi_c reduce to 1/nx at bt_halo = 0.
             if (i == ilo_c .or. i == ihi_c + 1) bt_zeta_corner(i, j) = 0.0_wp
             if (j == jlo_c .or. j == jhi_c + 1) bt_zeta_corner(i, j) = 0.0_wp
             ! Physical-wall corner-zeta closure: gate on has_* so an MPI
@@ -1562,21 +1437,13 @@ contains
             end do
          end if
 
-         ! Open-edge η ghost fill — zero-gradient extrapolation from the first
-         ! interior cell.  The missing analogue of the periodic wrap above: at
-         ! an OPEN/TIDAL/CHAPMAN/CLAMPED edge the η ghost is otherwise left to
-         ! evolve under Pass-1's zeroed array-edge fluxes (see the "garbage"
-         ! note before the periodic wrap).  Left unfilled, the η CORNER ghost
-         ! feeds the downstream barotropic correction (target_h = H_ref +
-         ! bt_eta_end) at the corner column, which blows up h_layer there.
-         ! x-pass runs over the FULL j extent (covers corner rows); the y-pass
-         ! below runs over the full i extent too, so every corner is the
-         ! y-fill of its own column.  Must run before Pass 2b reads bt_eta(nghost).
-         ! WALL/PERIODIC tags are not open-ish ⇒ no DC launched ⇒ no-op.
-         ! An MPI seam is not an open edge (`has_*` false): its η ghosts are
-         ! the neighbour's interior, filled by the halo exchange — a
-         ! zero-gradient copy there made every decomposed OBC run diverge.
-         ! x-pass: west / east ghost columns over the full j extent.
+         ! Open-edge eta ghost fill: zero-gradient extrapolation from the first interior cell, the
+         ! analogue of the periodic wrap above (otherwise the ghost evolves under Pass-1's zeroed
+         ! array-edge fluxes). Unfilled, the eta corner ghost feeds the barotropic correction
+         ! (target_h = H_ref + bt_eta_end) and blows up h_layer there. x-pass over the full j
+         ! extent, then the y-pass; must precede Pass 2b. WALL/PERIODIC are no-ops. An MPI seam
+         ! (`has_*` false) holds the neighbour's interior, filled by the halo exchange; a
+         ! zero-gradient copy there made decomposed OBC runs diverge.
          if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL .or. &
                           bc_w == OBC_CHAPMAN .or. bc_w == OBC_CLAMPED)) then
             do concurrent(j=1:ny, i=1:ng_k)
@@ -1589,17 +1456,11 @@ contains
                bt_eta(i, j) = bt_eta(i_e_int, j)
             end do
          end if
-         ! y-pass: south / north ghost rows over the FULL i extent (x-ghost
-         ! columns included), at every x tag.  The y-pass runs AFTER the
-         ! periodic-x wrap above, so a periodic x-ghost column's corner cell
-         ! is overwritten here from its own first interior row -- the value
-         ! every layout must agree on.  Excluding periodic x-ghost columns
-         ! ("the wrap owns them") left the corner at the wrap of the Pass-1
-         ! garbage in the ghost row: on one rank that is the east interior's
-         ! ghost-row value, on a decomposed periodic axis the exchange's, and
-         ! the two differ (the corner then feeds Pass 2b/2c and the owned
-         ! cells after a few substeps: u 7e-8 at 2x1, 7e-6 with a clamped
-         ! edge).  A wall x-edge ghost is still overwritten, as before.
+         ! y-pass: south / north ghost rows over the FULL i extent (x-ghost columns included), at
+         ! every x tag. It runs after the periodic-x wrap, so a periodic x-ghost corner is
+         ! overwritten from its own first interior row (the value every layout must agree on).
+         ! Excluding those corners left Pass-1 garbage there, which differed by decomposition. A
+         ! wall x-edge ghost is still overwritten.
          if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL .or. &
                           bc_s == OBC_CHAPMAN .or. bc_s == OBC_CLAMPED)) then
             do concurrent(j=1:ng_k, i=1:nx)
@@ -1679,17 +1540,11 @@ contains
             bt_ubt(i, j) = merge(clamped_u_w, bt_ubt(i, j), ucw .and. i == i_w_face)
             bt_ubt(i, j) = merge(clamped_u_e, bt_ubt(i, j), uce .and. i == i_e_face)
          end do
-         ! BC dispatch for west and east u-faces.  has_w/has_e wrap the
-         ! ENTIRE select-case: at an MPI seam (has_*=.false.) no physical-BC
-         ! treatment of any kind fires — not even OPEN/TIDAL/CLAMPED/CHAPMAN
-         ! branches, which carry GLOBAL-domain tags and would impose physical
-         ! values on an interior seam face.  The halo exchange corrects the
-         ! face after the substep.  At a physical edge (has_*=.true., the
-         ! default) behaviour is unchanged (bit-identical).  The guards remain
-         ! INSIDE the do concurrent so the loop stays on the async(1) ACC
-         ! kernels region; has_* are loop-invariant scalars cached above.
-         ! Array outer-ring zeros (i=1, i=nx+1) are decomposition-invariant
-         ! and must stay UNGATED — they are written unconditionally above.
+         ! BC dispatch for west and east u-faces. has_w/has_e wrap the whole select-case: at an MPI
+         ! seam (has_*=.false.) no physical-BC treatment fires, since OPEN/TIDAL/CLAMPED/CHAPMAN
+         ! would impose global-domain values on an interior seam face (the halo exchange corrects
+         ! it). Guards stay inside the do concurrent to keep the async(1) region. Array outer-ring
+         ! zeros (i=1, i=nx+1) stay UNGATED.
          if (.not. fuse_u) then
             do concurrent(j=1:ny) &
                local(D_int_w, Cg_w, cfl_w, u_inlet_w, ssh_in_w, &
@@ -1700,30 +1555,14 @@ contains
                ! zeroes them.
                bt_ubt(ilo_c, j) = 0.0_wp
                bt_ubt(ihi_c + 1, j) = 0.0_wp
-               ! Physical-wall closure — dispatch on bc tag. Default
-               ! (OBC_WALL) hard-zeroes; OBC_OPEN applies
-               ! Flather radiation with η_ext = 0.  Outward-normal sign
-               ! convention: west wall outward = -x (so u_wall < 0 for
-               ! a west-going wave with η > 0); east wall outward = +x.
-               ! OBC_PERIODIC: leave the computed face values from Pass 2b
-               ! interior update and wrap ghost faces inline below.
-               ! Full-Flather form (§4, v2; Flather 1976, half-characteristic):
-               !   cfl     = dt_inner · Cg / dx,   Cg = sqrt(G · D_int)
-               !   u_inlet = cfl·ubt(I-1,j) + (1-cfl)·ubt(I,j)
-               !   ssh_in  = η(i_int,j) + (0.5-cfl)·(η(i_int,j) - η(i_int-1,j))
-               !   u_b = 0.5·[(u_inlet + u_ext) + (Cg/D_int)·(ssh_in - η_target)]
-               !
-               ! Sign convention (outward-normal):
-               !   West: outward = -x.  Legacy form: u = -sqrt(G/D)·(η-η_tgt).
-               !         Full form: for u_ext=0, cfl→0, ssh_in→η_int:
-               !           u_b = 0.5·[u(I,j) + (-Cg/D)·(η_int - η_tgt)]
-               !         Factor-½ vs legacy is expected (the half-characteristic form;
-               !         the full form is the physically correct one, legacy is an
-               !         approximation that doubles the response — this is why the
-               !         knob defaults to legacy: changing it alters existing results).
-               !   East: outward = +x.  Legacy: u = +sqrt(G/D)·(η-η_tgt).
-               !         Full form gives u_b = 0.5·[u(I,j) + (+Cg/D)·(η_int - η_tgt)].
-               !   South/North: analogous with v and ±y.
+               ! Physical-wall closure, dispatched on the bc tag. OBC_WALL (default) hard-zeroes;
+               ! OBC_OPEN applies Flather radiation with eta_ext = 0 (Flather 1976,
+               ! half-characteristic):
+               !   u_b = 0.5·[(u_inlet + u_ext) + (Cg/D_int)·(ssh_in - eta_target)], cfl =
+               !     dt_inner·Cg/dx, Cg = sqrt(G·D_int).
+               ! Outward normal: west = -x (legacy `u = -sqrt(G/D)·(eta-eta_tgt)`), east = +x. The
+               ! legacy form doubles the response and stays the default because changing it alters
+               ! results. OBC_PERIODIC keeps the Pass-2b values and wraps ghost faces below.
                if (has_w) then
                   select case (bc_w)
                   case (OBC_OPEN)
@@ -1861,20 +1700,12 @@ contains
             end do
          end if
 
-         ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
-         ! above, design 1.5 step 4).  The substep is ALTERNATING forward-
-         ! backward: Pass 2c's Coriolis u_at_v consumes the u that Pass 2b
-         ! JUST WROTE.  Under decomposition the seam-adjacent u (owned seam
-         ! face + ghost faces/rows) must carry the OWNER's post-2b values
-         ! before 2c reads them -- the end-of-substep packed exchange is too
-         ! late.  Skipping this exchange is an O4-measured seam instability:
-         ! uniform-T seamount at rest (f-plane, auto n_inner ~65, px=2) grows
-         ! spurious KE at ~e^1.5/step from round-off and NaNs by step ~24;
-         ! with the exchange it holds machine-zero KE.  Flat-bottom, f=0, or
-         ! small-n_inner configs are blind to it (why the O2/O3 gates missed
-         ! it).  Gated on a REAL decomposition: single-rank (incl. periodic,
-         ! whose local wrap ran above) keeps the async(1) queue un-drained --
-         ! bit-identical, no extra sync.
+         ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap above). The substep
+         ! is alternating forward-backward: Pass 2c's Coriolis u_at_v reads the u that Pass 2b just
+         ! wrote, so the seam-adjacent u must carry the OWNER's post-2b values before 2c. Skipping
+         ! it makes a uniform-T seamount on px=2 go unstable (NaN); flat-bottom or f=0 tests cannot
+         ! catch it. Gated on a real decomposition; single-rank keeps the async(1) queue un-drained
+         ! (bit-identical).
          !$acc end kernels
          ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
          ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
@@ -2165,20 +1996,13 @@ contains
             end if
          end do
          !$acc end kernels
-         ! End-of-substep ghost refresh.
-         ! v1 path (marchin=.false.): drain async(1) then ONE packed exchange of
-         ! the three arrays per substep (`ocean_halo_packed_wide` at the model's
-         ! own ghost width: one X round + one Y round, the same strips and the
-         ! same two-pass corner route as the three sequential exchanges it
-         ! replaced, so bit-identical).
-         ! March-in path (marchin=.true.): fire ONE packed wide exchange every
-         ! num_cycles substeps (`bt_wide_cycle_len`); skip the last substep
-         ! (n==n_steps) since copy_out immediately follows.  The wide band
-         ! absorbs the mid-substep u exchange.  Across the tripolar fold the
-         ! exchange order is unchanged: this exchange (seams) -> next substep's
-         ! periodic wrap -> fold, and the fold itself runs EVERY substep, so the
-         ! rows beyond it are exact each substep and the fold edge consumes no
-         ! reach.
+         ! End-of-substep ghost refresh. v1 path (marchin=.false.): drain async(1), then ONE packed
+         ! exchange per substep (`ocean_halo_packed_wide` at model ghost width; same strips and
+         ! corner route as the three sequential exchanges it replaced). March-in path: ONE packed
+         ! wide exchange every num_cycles substeps (`bt_wide_cycle_len`), skipping the last substep
+         ! (copy_out follows). The wide band absorbs the mid-substep u exchange. Across the tripolar
+         ! fold the order is seams, then the next substep's periodic wrap, then fold. The fold runs
+         ! EVERY substep, so rows beyond it are exact each substep and consume no reach.
          if (inhalo_k > 0) then
             ! In-halo march: exchange every inhalo_k substeps and always on
             ! the last one (the stage reads exact end-state ghosts).  The
