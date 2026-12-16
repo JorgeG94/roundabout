@@ -1,35 +1,24 @@
 !! THE CAVITY EQUIVALENCE GATE: a flat ice lid is indistinguishable from
 !! a shallower ocean — unloaded (P5.1) and loaded (P5.2).
 module test_ocean_cavity_equivalence
-   !! A uniform draft `d` over a flat bed `b` must evolve like a cavity-free
-   !! ocean over bed `b-d`: the datum gives `bt_H_ref = b-d`, `sum(h_layer) =
-   !! b-d` and `bt_eta = 0`. The paired cases differ only in bed depth and
-   !! cavity settings; at `t=0` their prognostics are bitwise identical.
+   !! A uniform draft `d` over a flat bed `b` must evolve like a cavity-free ocean over bed `b-d`:
+   !! the datum gives `bt_H_ref = b-d`, `sum(h_layer) = b-d` and `bt_eta = 0`. The paired cases
+   !! differ only in bed depth and cavity settings; at `t=0` their prognostics are bitwise
+   !! identical.
    !!
-   !! After stepping, FV_MOM6's pressure stack depends on absolute `z`.
-   !! Its surface condition is `pa(nz+1) = rho_ref*GRAVITY*eta_geo`, with
-   !! `eta_geo = -b + sum(h)`. The uniform lid therefore adds the constant
-   !! `C = rho_ref*g*draft ~= 5.08e6 Pa` to the stack. This cancels from
-   !! pressure gradients in exact arithmetic, but changes floating-point
-   !! rounding. The unloaded P5.1 and loaded P5.2 cases assert derived
-   !! round-off bounds (`bound_accel`, `bound_accel_loaded`); the
-   !! `[ocean.pgf] p_top_in_bc` load removes the offset and leaves the
-   !! anomaly scale `PA_ANOM` (about 5 Pa). A uniform draft does not
-   !! require that option because its load has no gradient.
-   !! The EOS reference pressure is scalar, `in_eos` is off, z-level T/S
-   !! overlays are refused under a cavity, and the remaining forcing,
-   !! Coriolis, and metrics depend on horizontal position only.
+   !! FV_MOM6's pressure stack depends on absolute `z`: the surface condition `pa(nz+1) =
+   !! rho_ref*GRAVITY*eta_geo`, with `eta_geo = -b + sum(h)`, adds a constant `C = rho_ref*g*draft`
+   !! (about 5.08e6 Pa). It cancels from pressure gradients in exact arithmetic, not in rounding.
+   !! P5.1 and P5.2 assert derived round-off bounds (`bound_accel`, `bound_accel_loaded`). The
+   !! `[ocean.pgf] p_top_in_bc` load removes the offset, leaving the anomaly scale `PA_ANOM` (about
+   !! 5 Pa); a uniform draft does not need it, since its load has no gradient. The EOS reference
+   !! pressure is scalar, `in_eos` is off, z-level T/S overlays are refused under a cavity, and the
+   !! remaining forcing, Coriolis and metrics depend on horizontal position only.
    !!
-   !! The test uses an initially seeded zonal jet (`U_SEED`) in a
-   !! stratified column to ensure the comparison is non-vacuous. The
-   !! measured gfortran 15.1 Release case had unloaded/loaded `max|du|`
-   !! of `2.854e-13` / `4.987e-18 m/s`, against bounds `3.136e-11` /
-   !! `3.09e-17` (margins 110x / 6x). Loaded thickness and SSH can differ
-   !! by an ulp depending on compiler/FMA rounding; the tests allow the
-   !! representable `thickness_floor` and `eta_floor`, and include the
-   !! gravity-wave response to measured `dh`/`deta` in `gw_response`.
-   !! Seam tests check zero and live surface-pressure seams; the API test
-   !! refuses a bathymetry change under an active cavity.
+   !! An initial zonal jet (`U_SEED`) keeps the comparison non-vacuous. Loaded thickness and SSH can
+   !! differ by an ulp under FMA rounding, so the tests allow `thickness_floor` and `eta_floor` and
+   !! include the gravity-wave response in `gw_response`. Seam tests check zero and live
+   !! surface-pressure seams; the API test refuses a bathymetry change under an active cavity.
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -65,26 +54,15 @@ module test_ocean_cavity_equivalence
       !! default `T_ref = 10`.  S is uniform at `S_ref`, so the density
       !! anomaly is thermal only.
    real(wp), parameter :: U_SEED = 1.0e-3_wp
-      !! Amplitude of the INITIAL zonal jet (m/s) both runs are seeded
-      !! with; the `1 - cos` profile peaks at `2*U_SEED`.
+      !! Amplitude of the INITIAL zonal jet (m/s) both runs are seeded with; the `1 - cos` profile
+      !! peaks at `2*U_SEED`.
       !!
-      !! This suite used to stir the basin with a `'2gyre'` wind stress.
-      !! It cannot any more, and the reason is the feature under test one
-      !! phase later: P2c masks every atmospheric forcing term with
-      !! `1 - cover_frac`, and a uniform flat lid covers the WHOLE
-      !! domain, so the cavity run correctly feels no wind at all while
-      !! its shallow twin feels the full stress.  The gate would then be
-      !! comparing two different experiments — and with the wind removed
-      !! from both it would compare two oceans at rest, which is the
-      !! vacuity the suite explicitly refuses to accept.
-      !!
-      !! An INITIAL velocity is the right stirrer for a datum-equivalence
-      !! gate: it is a prognostic, not a forcing, so no cover mask can
-      !! touch it; it is written through `rdb_ocean_set_u` with the SAME
-      !! array in both runs, so the two experiments still differ in
-      !! exactly the bed depth and the cavity group; and it excites the
-      !! same baroclinic pressure stack the wind used to, because the jet
-      !! is in no balance with the stratified column it is dropped into.
+      !! Not a wind stress: P2c masks every atmospheric forcing term with `1 - cover_frac`, and a
+      !! flat lid covers the whole domain, so the cavity run would feel no wind while its shallow
+      !! twin felt the full stress, comparing two different experiments. An initial velocity is a
+      !! prognostic, not a forcing, so no cover mask touches it. It is written through
+      !! `rdb_ocean_set_u` with the same array in both runs, and excites the same baroclinic
+      !! pressure stack.
    real(wp), parameter :: P_SURF_SEAM = 2000.0_wp
       !! Atmospheric load (Pa) for the seam cases — ~20 hPa, i.e. a
       !! 0.197 m inverse-barometer elevation.  Small enough that the
@@ -294,20 +272,15 @@ contains
    end subroutine run_case
 
    function seed_initial_jet(handle) result(status)
-      !! Write the `U_SEED` initial zonal jet into `u_face_x_layer` over
-      !! the physical interior, depth-uniform and meridionally shaped
-      !! like the two-gyre stress this suite used to blow:
+      !! Write the `U_SEED` initial zonal jet into `u_face_x_layer` over the physical interior,
+      !! depth-uniform and meridionally shaped:
       !!
       !!     u(i, j, k) = U_SEED * (1 - cos(2*pi*(j_phys - 0.5)/ny_phys))
       !!
-      !! The profile is a pure function of the PHYSICAL index, so the
-      !! cavity run and its shallow twin (same `nx`/`ny`/`nz`, different
-      !! bed) receive bit-identical arrays — which is what
-      !! `cavity_flat_lid_seed_bit_identical` then asserts.
-      !!
-      !! `rdb_ocean_set_u` narrow-pushes with `!$acc update device`, so
-      !! the seed reaches the device under `mem:separate`; it does NOT
-      !! re-derive `hu_face_x_layer`, which the first step recomputes.
+      !! The profile depends only on the PHYSICAL index, so the cavity run and its shallow twin get
+      !! bit-identical arrays (`cavity_flat_lid_seed_bit_identical`). `rdb_ocean_set_u` pushes the
+      !! seed to the device under `mem:separate`; it does NOT re-derive `hu_face_x_layer`, which the
+      !! first step recomputes.
       type(c_ptr), intent(in) :: handle
       integer(c_int) :: status
       integer(c_int) :: nx_p, ny_p, nz_p, ng
@@ -331,19 +304,13 @@ contains
    end function seed_initial_jet
 
    pure function bound_accel_from(dp_scale) result(tol_u)
-      !! Velocity-difference bound from a PRESSURE-difference scale.
-      !!
-      !!   * the Pass-3 face force divides a `pa*h` difference by
-      !!     `(h_L+h_R)`, so a `dp_scale` (Pa) discrepancy between the two
-      !!     runs' pressure stacks becomes an acceleration discrepancy
-      !!     `~ dp_scale/(rho_0*dx)`;
-      !!   * over `N_STEPS` steps of `DT` that integrates to
-      !!     `dp_scale*DT*N_STEPS/(rho_0*dx)`.
-      !!
-      !! The factor 64 covers the handful of roundings per pass (three
-      !! passes, the barotropic substeps, the ALE remap) and the mild
-      !! step-to-step amplification.  It is the SAME factor in both
-      !! variants, so the two bounds differ only by their physics.
+      !! Velocity-difference bound from a PRESSURE-difference scale. A `dp_scale` (Pa) discrepancy
+      !! between the two runs' pressure stacks becomes an acceleration `~ dp_scale/(rho_0*dx)` in
+      !! the Pass-3 face force (a `pa*h` difference over `(h_L+h_R)`), which integrates over
+      !! `N_STEPS` steps of `DT` to `dp_scale*DT*N_STEPS/(rho_0*dx)`. The factor 64 covers the
+      !! roundings per pass (three passes, barotropic substeps, ALE remap) and mild step-to-step
+      !! amplification. It is the same in both variants, so the two bounds differ only by their
+      !! physics.
       real(wp), intent(in) :: dp_scale
       real(wp) :: tol_u
       tol_u = 64.0_wp*dp_scale*DT*real(N_STEPS, wp)/(RHO_REF*DX)
@@ -359,25 +326,14 @@ contains
    end function bound_accel
 
    pure function bound_accel_loaded() result(tol_u)
-      !! LOADED variant.  `p_top = p_ice_ref` cancels `C` inside
-      !! `pa(nz+1) = rho_ref*g*eta_geo + p_top`, so the `C*eps` term the
-      !! unloaded bound is made of is simply GONE: `pa(nz+1)` is zero to
-      !! the rounding of one product, and the stack that marches down from
-      !! it is nothing but the density anomaly it was always meant to be.
+      !! LOADED variant. `p_top = p_ice_ref` cancels `C` in `pa(nz+1)`, so the `C*eps` term is
+      !! gone and only the density-anomaly stack remains, bounded by
       !!
-      !! So the scale that replaces `C` is the size of that anomaly stack:
+      !!     |pa| <= (ALPHA_T * T_HALF_RANGE) * GRAVITY * (BED - DRAFT)
       !!
-      !!     |pa| <= |rho_layer - rho_ref| * g * (water column)
-      !!           = (ALPHA_T * T_HALF_RANGE) * GRAVITY * (BED - DRAFT)
-      !!
-      !! with `ALPHA_T` the `[ocean.ic]` linear-EOS coefficient this
-      !! config leaves at its default and `T_HALF_RANGE` the largest
-      !! `|T - T_ref|` its 4..12 degC profile reaches about `T_ref = 10`.
-      !! Salinity is uniform at `S_ref`, so it contributes nothing.
-      !!
-      !! `PA_ANOM` here is ~5 Pa against the unloaded `C` of 5.08e6 Pa, so
-      !! this bound is SIX DECADES tighter, and it is what the measured
-      !! numbers in the module header sit under.
+      !! `ALPHA_T` is the `[ocean.ic]` linear-EOS coefficient at its default; `T_HALF_RANGE` is the
+      !! largest `|T - T_ref|` of the 4..12 degC profile. Salinity is uniform. This bound is about
+      !! six decades tighter than the unloaded one (`PA_ANOM` ~ 5 Pa against `C`).
       real(wp) :: tol_u
       tol_u = bound_accel_from(epsilon(1.0_wp)*PA_ANOM)
    end function bound_accel_loaded
@@ -408,19 +364,13 @@ contains
    end function eta_floor
 
    pure function gw_response(d_col) result(tol_u)
-      !! Velocity the pair may acquire from a column-thickness
-      !! discrepancy `d_col` (m).  In the linear shallow-water limit a
-      !! surface-height difference `d_col` becomes a barotropic velocity
-      !! `c*d_col/H = sqrt(g/H)*d_col`.  `H` is the SHALLOW twin's water
-      !! column, `BED - DRAFT`, because a smaller `H` gives the larger
-      !! response.  One ulp of the 83 m layer predicts 2.0e-15 m/s; the
-      !! measured step-6 `du` is 1.33e-15.  `d_col` is the MEASURED
-      !! end-of-window `max(dh, deta)`.  Nothing restores bit-identity once
-      !! a flip has happened, so the final value is the largest the window
-      !! saw (24x margin on the measured case).  It is asserted
-      !! under `thickness_floor`/`eta_floor` before it is used here, so
-      !! this term is capped a priori, and it is exactly zero when the
-      !! thicknesses agree bit for bit.
+      !! Velocity the pair may acquire from a column-thickness discrepancy `d_col` (m). In the
+      !! linear shallow-water limit a surface-height difference becomes a barotropic velocity
+      !! `c*d_col/H = sqrt(g/H)*d_col`, with `H` the SHALLOW twin's column (`BED - DRAFT`), since a
+      !! smaller `H` gives the larger response. `d_col` is the end-of-window `max(dh, deta)`: once a
+      !! flip has happened nothing restores bit-identity, so the largest value in the window is
+      !! used. It is asserted under `thickness_floor`/`eta_floor` before use, so it is capped a
+      !! priori, and it is exactly zero when the thicknesses agree bit for bit.
       real(wp), intent(in) :: d_col
       real(wp) :: tol_u
       tol_u = sqrt(GRAVITY/(BED - DRAFT))*d_col
@@ -539,21 +489,16 @@ contains
       dv = maxval(abs(v_a - v_b))
       dh = maxval(abs(h_a - h_b))
       deta = maxval(abs(eta_a - eta_b))
-      ! The derived `dh ~ du*(dt*N)*H/dx` is 1.39e-14 here, BELOW
-      ! `spacing(h) = 1.42e-14` for the 83 m layers, so on its own it
-      ! demanded bit-identical thickness.  That is not the claim, and it is
-      ! not something rounding can promise (module header), so floor it.
+      ! `dh ~ du*(dt*N)*H/dx` is below `spacing(h)` for the 83 m layers, so on its own it would
+      ! demand bit-identical thickness. That is not a claim rounding can make (module header), so
+      ! floor it.
       !
-      ! The COLUMN-thickness and eta bounds keep one term of the unloaded
-      ! size.  `pa(nz+1) = rho_ref*g*eta_geo + p_top` cancels `C` between
-      ! two products that each round at `eps*C`, and that residue is the
-      ! SAME in every layer.  The MOM6 split (`[ocean.bt]
-      ! bc_pgf_forcing`, default) forces the barotropic substep with the
-      ! depth mean of the full layer PGF, so a depth-uniform residue now
-      ! reaches `eta` — the legacy split discarded it with the rest of the
-      ! depth mean.  Measured: dh = 8 ulp of the 83 m layer after 6 steps
-      ! (1.14e-13 m against the 6-ulp floor), deta at its floor, du
-      ! unchanged at the gw_response of that dh.
+      ! The COLUMN-thickness and eta bounds keep one term of the unloaded size: `pa(nz+1) =
+      ! rho_ref*g*eta_geo + p_top` cancels `C` between two products that each round at `eps*C`, and
+      ! the residue is the same in every layer. The MOM6 split (`[ocean.bt] bc_pgf_forcing`,
+      ! default) forces the barotropic substep with the depth mean of the full layer PGF, so this
+      ! residue reaches `eta`; the legacy split discarded it. A few ulp of `dh` is therefore
+      ! expected, and the floor admits it.
       tol_h = max(bound_accel_loaded()*DT*real(N_STEPS, wp)*BED/DX, &
                   bound_accel()*DT*real(N_STEPS, wp)*BED/DX, &
                   thickness_floor(maxval(abs(h_b))))
@@ -588,20 +533,15 @@ contains
    end subroutine test_flat_lid_equivalence_loaded
 
    subroutine test_seam_zero_p_surf_inert(error)
-      !! SEAM PROOF, part 1 — a cavity with `p_surf = 0` sends the
-      !! `eta_forcing` seam NOTHING.
+      !! SEAM PROOF, part 1: a cavity with `p_surf = 0` sends the `eta_forcing` seam NOTHING.
       !!
-      !! Run the same loaded cavity twice: once with no `[ocean.psurf]`
-      !! group at all (no seam array, `eta_forcing` absent from the
-      !! barotropic substep's argument list) and once with the seam LIVE
-      !! at `p_surf_const = 0`.  If the static ice load had been assembled
-      !! into `sf%p_surf` — the array `eta_ib = -p_surf/(rho0 g_bt)` is
-      !! built from — the second run would carry a 493 m seam elevation
-      !! and could not possibly reproduce the first bit-for-bit.
-      !!
-      !! It does, because `p_ice_ref` goes to `ms%p_top` and to the datum
-      !! and nowhere else: `eta_ib = -0/(rho0 g_bt)` is `-0.0`, and
-      !! `eta - (-0.0)` is `eta` exactly under IEEE-754.
+      !! Run the loaded cavity twice: once with no `[ocean.psurf]` group (no seam array,
+      !! `eta_forcing` absent from the barotropic substep's arguments) and once with the seam LIVE
+      !! at `p_surf_const = 0`. If the static ice load had been assembled into `sf%p_surf` (the
+      !! array `eta_ib = -p_surf/(rho0 g_bt)` is built from), the second run would carry a large
+      !! seam elevation and could not match bit for bit. It does, because `p_ice_ref` goes to
+      !! `ms%p_top` and the datum only: `eta_ib = -0/(rho0 g_bt)` is `-0.0`, and `eta - (-0.0)` is
+      !! `eta` exactly under IEEE-754.
       type(error_type), allocatable, intent(out) :: error
       real(wp), allocatable :: h_a(:, :, :), u_a(:, :, :), v_a(:, :, :), eta_a(:, :)
       real(wp), allocatable :: h_b(:, :, :), u_b(:, :, :), v_b(:, :, :), eta_b(:, :)
@@ -629,21 +569,14 @@ contains
    end subroutine test_seam_zero_p_surf_inert
 
    subroutine test_seam_matches_cavity_free(error)
-      !! SEAM PROOF, part 2 — with `p_surf /= 0` the seam the cavity run
-      !! feeds the barotropic substep is the one a cavity-free run feeds
-      !! it, so the loaded pair still tracks.
+      !! SEAM PROOF, part 2: with `p_surf /= 0` the seam the cavity run feeds the barotropic substep
+      !! is the one a cavity-free run feeds it, so the loaded pair still tracks.
       !!
-      !! The bound here is the OFFSET-scale `bound_accel`, not the tighter
-      !! `bound_accel_loaded`, and that is a derived statement about this
-      !! configuration rather than a concession: with an atmospheric load
-      !! present the cavity run assembles
-      !! `p_top = p_ice_ref + sf%p_surf = 5.0777e6 + 2.0e3`, and the small
-      !! addend inherits the large one's ulp — one rounding at
-      !! `eps*rho_ref*g*DRAFT`, exactly the `dp_scale` the unloaded bound
-      !! is built from.  The cavity-free twin adds `0 + 2000` exactly and
-      !! pays nothing.  Measured: `du = 1.836e-14 m/s` against the
-      !! `3.136e-11` bound — 1700x of margin, and 5 decades under the
-      !! run's own `3.5e-3 m/s`.
+      !! The bound is the OFFSET-scale `bound_accel`, not the tighter `bound_accel_loaded`. That is
+      !! a property of this configuration, not a concession: the cavity run forms `p_top = p_ice_ref
+      !! + sf%p_surf`, and the small addend inherits the large one's ulp (one rounding at
+      !! `eps*rho_ref*g*DRAFT`, the `dp_scale` the unloaded bound is built from). The cavity-free
+      !! twin adds `0 + p_surf` exactly and pays nothing.
       type(error_type), allocatable, intent(out) :: error
       real(wp), allocatable :: h_a(:, :, :), u_a(:, :, :), v_a(:, :, :), eta_a(:, :)
       real(wp), allocatable :: h_b(:, :, :), u_b(:, :, :), v_b(:, :, :), eta_b(:, :)
