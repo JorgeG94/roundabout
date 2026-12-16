@@ -1,80 +1,30 @@
 !! Stage hooks of the CICE-port ice step bound to the engine's state (roundabout-original).
 module rdb_ice_cice_hooks
    !! The production implementations of the ten hook stages of `ice_step_cice`
-   !! (`rdb_ice_step_cice`), each a thin adapter from the engine's state to an existing
-   !! driver, plus the entry `ice_cice_step` the engine calls once per outer step and the
-   !! cold-start seeder `ice_cice_ic_apply`.  Nothing here computes physics except the
-   !! small copy / wrap / bit kernels named below; no test double is installed.
+   !! (`rdb_ice_step_cice`), each a thin adapter from engine state to an existing driver,
+   !! plus the per-step entry `ice_cice_step` and the cold-start seeder `ice_cice_ic_apply`.
+   !! Only copy / wrap / bit kernels compute here; no test double is installed.
    !!
-   !! **Binding.**  A hook is `subroutine(ctx, status)` and carries no engine handle, so the
-   !! module holds pointers to the engine's state and grid (`ice_cice_bind`), re-bound at the
-   !! top of EVERY step by the engine (the engine dummy has the `target` attribute only for
-   !! the duration of a call).  The ice slots themselves arrive through `ctx`.
+   !! **Binding.** Hooks take `(ctx, status)` with no engine handle, so `ice_cice_bind` holds
+   !! pointers to the engine state and grid; the engine re-binds them at the top of EVERY step.
    !!
-   !! **Stage by stage** (contract text of `rdb_ice_step_cice` honoured one to one):
-   !!  1. `ocean_import`: the melt-potential provider (`ice_melt_potential`, depth `hfreeze`,
-   !!     the boundary-layer depth of EPBL or KPP when one is active) is called EVERY ice step
-   !!     with the ice `dt` on the ocean-side frazil bank `ice%frazil_heat` (the SIS2 thermo-
-   !!     cadence provider call and `ice_frazil_uptake` never run under this scheme: the bank is
-   !!     consumed once, by new ice).  `ice_import_ocean` follows with the OPEN averager window
-   !!     (the melt cap).  `work%sst, Tf, frzmlt` are copies of the import; `work%bank_ocean`
-   !!     <- the ocean bank, `work%bank` <- `bank_ocean` (spent by the new-ice stage).
-   !!  2. `velocity_to_T` (`highfreq` only): `ice_atm_velocity_T` on the face velocities.
-   !!  3. `atm_prepare`: `ice_atm_prepare_cell_inputs` from the prescribed atmospheric state
-   !!     (`atm%enable`) or the uniform atmosphere of the run slot; the reference heights;
-   !!     `work%sw_down` is the surface downward shortwave.
-   !!  9. and 15. `halo_state`, `halo_state_post`: `ice_halo_category_state` (the ocean's exchange, the
-   !!     periodic wrap and the tripolar fold of the category state and `aice0`; a wall edge keeps its
-   !!     ghosts: the C-grid metrics pin them to land).  The scheme runs on several ranks on walls and
-   !!     periodic edges and across the tripolar fold (bitwise: `cice_ice*` of `test_ocean_decomp_bitid_mpi`,
-   !!     the fold as a symmetry in `test_cice_tripole`; the fold of a scalar category field is a copy).
-   !! 11. `stress_to_faces`: the T wind stress (`strair_x_T/y_T`, written on owned cells by the
-   !!     thermodynamics) gets its ghost ring (`ice_halo_centre_pair`: exchange on a split axis, the
-   !!     local wrap otherwise, the fold on the fold row with the VECTOR sign: both components negate;
-   !!     2 exchanges), then
-   !!     `ice_atm_stress_to_faces` averages it onto the dynamics slot's `strairxE/yN` (the dynamics
-   !!     keeps them: `wind_on_faces`).
+   !! **Stages.** `ocean_import` (melt potential each step; frazil bank consumed by new ice;
+   !! OPEN averager window); `velocity_to_T` (`highfreq` only); `atm_prepare`; `halo_state`,
+   !! `halo_state_post` (category-state ghosts: ocean exchange, periodic wrap, tripolar fold);
+   !! `stress_to_faces` (ghost ring of the T wind stress, then averaged onto `strairxE/yN`);
+   !! `dynamics` (C-grid EVP with the category strength); `transport`; `ridging` (cells with
+   !! several passes set `ICE_ERR_RIDGE_PASSES`); `ocean_handoff` (accumulate fluxes, apply the
+   !! window mean at the ocean thermo step, write back the spent bank).
    !!
-   !! **Decomposition contract (what each exchange feeds).**  Everything the thermodynamics, ITD and
-   !! ridging compute runs on OWNED cells from owned inputs, so a rank needs no halo for them.  What
-   !! a later stage reads across a seam is refreshed before it: the category state ring (`halo_state`,
-   !! `halo_state_post`: dynamics strength and transport read it), the T-cell stress (`stress_to_faces`),
-   !! the face velocities (the EVP's own per-subcycle exchange).  The ghosts of the assembled `Q_heat`/`Q_salt`
-   !! (and `sw_net`) that KPP and EPBL read are refreshed for every path by `ocean_seam_refresh_surface_flux`
-   !! (`engine_step_finalize`), not here.  Every decision (a hook's
-   !! status, the thermodynamics' verdict, the error word) is taken on a reduced value
-   !! (`ice_transport_seam_bind_reductions`, `ice_err_bind_comm`), so every rank stops together.
-   !! `ice_mr_test_skip` is the test seam of the negative controls: each exchange above (stress, state
-   !! halo) is skipped in turn and the decomposition test must see the difference.
-   !! 12. `dynamics`: the scheme-neutral aggregates are refreshed from the haloed state, then the
-   !!     C-grid EVP of `ice_dyn_c_step` runs with the CATEGORY strength (`kstrength`) from the
-   !!     post-thermodynamics state; `work%tau_x/y` (the persistent centre ice-ocean stress) and
-   !!     `work%rdg_conv/rdg_shear` are copied from the dynamics slot.
-   !! 13. `transport`: `ice_step_transport` with the post mode of the context (NONE); the transport's
-   !!     decomposition seam (`rdb_ice_transport_seam`: reductions, fold-row flux pairing) is bound at
-   !!     every call, a no-op on one rank without a fold.
-   !! 14. `ridging`: `ice_step_ridge`; cells that needed more than one pass get the counted
-   !!     `ICE_ERR_RIDGE_PASSES` bit.
-   !! 17. `ocean_handoff`: accumulate the step's fluxes into the window mean; the face stress
-   !!     blend (`ice_ocean_stress_flux_c`, its own restart mirror); at the ocean thermo step the
-   !!     adapters apply the window mean (`ice_cice_apply_window`, virtual-salt form, with the seam
-   !!     halo exchange) and reset the window; the spent bank is written back to the ocean-side
-   !!     bank; the scheme-neutral aggregates are refreshed for every consumer (diagnostics,
-   !!     console totals, the open-water weight of the bulk forcing).
+   !! **Decomposition.** Thermodynamics, ITD and ridging run on owned cells from owned inputs.
+   !! The exchanges above refresh only what a later stage reads across a seam. The ghosts of
+   !! `Q_heat`, `Q_salt` and `sw_net` are refreshed by `ocean_seam_refresh_surface_flux`.
+   !! Every decision is taken on a reduced value, so all ranks stop together.
    !!
-   !! **Atmosphere and stress.**  With `[ocean.atm_forcing] enable` the `atm_prepare` hook builds
-   !! the ice's inputs from the SAME `atm_state_t` arrays and time level the bulk forcing used at
-   !! the top of this outer step (`tas, huss, uas, vas, psl, rlds, prra, prsn`, `rsds` for the ice
-   !! radiation, the one wind rotation); otherwise from the uniform atmosphere of the run slot.  The
-   !! ocean-side stress blend (`ice_ocean_stress_flux_c`) reads `ice%tau_a_x/y`: under the prescribed
-   !! atmosphere the bulk forcing REFRESHES them every step with the unweighted wind stress of the
-   !! step (and applies the blend itself at the top of the step, with the concentration and the ice
-   !! stress of the previous ice step); with the constant wind of `[physics]` they are the
-   !! configure-time snapshot.  Either way the hand-off blend of this stage uses the wind the ice
-   !! just felt.  The face blend of the C-grid dynamics conserves the momentum of the pair
-   !! exactly.  Rain through the ice (`rain_through_impl`) is removed from the window mean of `fresh`
-   !! before the hand-over (unless `[ocean.forcing] freshwater = "virtual"`, where the open
-   !! fraction's rain dilutes too and the term stays): see the module docstring of `rdb_ice_cice_adapters`.
+   !! **Atmosphere and stress.** With `[ocean.atm_forcing] enable`, `atm_prepare` reads the same
+   !! `atm_state_t` arrays and time level as the bulk forcing. The ocean stress blend reads
+   !! `ice%tau_a_x/y`, which the bulk forcing refreshes each step. Rain through the ice is
+   !! removed from `fresh` unless `freshwater = "virtual"`; see `rdb_ice_cice_adapters`.
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t

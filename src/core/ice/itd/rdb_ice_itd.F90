@@ -1,48 +1,26 @@
 !! Ice-thickness-distribution (ITD) restore: adjust_ice_categories.
 module rdb_ice_itd
-   !! Port of SIS2 `adjust_ice_categories` (`SIS_transport.F90:611-891`, Apache-2.0).  SIS2's shipped
-   !! algorithm is NOT the Lipscomb (2001) linear-profile remap (that is a TODO comment at
-   !! `SIS_transport.F90:737`) but the *"for now move all of it"* WHOLE-CATEGORY shift: when a
-   !! category's mean ice mass crosses a bin boundary, its ENTIRE area+mass moves to the adjacent
-   !! category, merged into that category's existing area+mass via an area-weighted destination-thickness
-   !! average (mass AND area conserving, SIS2:730-741) with upwind mass-weighted tracer mixing.  That
-   !! mixing is equivalent to SIS2's `advect_tracers_thicker` (`SIS_tracer_advect.F90:1791-1850`): each
-   !! category boundary is visited once per pass in a fixed order with running masses, so one
-   !! closed-form mass-weighted mix at the transfer site gives the same result.
+   !! Port of SIS2 `adjust_ice_categories` (`SIS_transport.F90:611-891`, Apache-2.0). SIS2 ships the
+   !! "move all of it" WHOLE-CATEGORY shift, not the Lipscomb (2001) linear remap: when a category's
+   !! mean mass crosses a bin boundary, its entire area and mass move to the adjacent category, merged
+   !! by an area-weighted thickness average with upwind mass-weighted tracer mixing (mass and area
+   !! conserving; equivalent to SIS2's `advect_tracers_thicker`).
    !!
-   !! Ported with `ice_cover_discard = -1` (off, SIS2 default), `ocean_part_min = 0`,
-   !! `inconsistent_cover_bug = .false.` (i.e. DO the open-water resum).
+   !! Ported with `ice_cover_discard = -1`, `ocean_part_min = 0`, `inconsistent_cover_bug = .false.`
+   !! (open-water resum on).
    !!
-   !! Algorithm per cell (all steps operate on the SAME category array; order matters):
-   !!   1. Massless cleanup (SIS2:664-685): any category with `m_ice <= 0` has its area returned to
-   !!      open water (flagged for the final resum, not applied immediately).
-   !!   2. Upward pass, `c = 1..ncat-1` ascending (SIS2:714-767): a category whose ice mass exceeds ITS
-   !!      OWN upper bin edge (`mh_lim(c+1)`) moves ALL its area+mass into category `c+1`.
-   !!   3. Downward pass, `c = ncat..2` descending (SIS2:786-839): mirror of step 2 -- a category whose
-   !!      ice mass falls below its OWN lower bin edge (`mh_lim(c)`) moves ALL its area+mass into
-   !!      category `c-1`.
-   !!   4. Cat-1 minimum-thickness compress (SIS2:850-864): category 1 has no category below it, so it
-   !!      AREA-SHRINKS, `part(1) *= m_ice(1)/mh_lim(1)`, pinning `m_ice(1)` at the floor `mh_lim(1) > 0`
-   !!      (mass- and per-remaining-area-tracer-conserving; the lost area returns to open water via the
-   !!      resum).
-   !!   5. Open-water resum (SIS2:874-889): only if step 1 or 4 fired (steps 2-3 add and subtract the
-   !!      same `part_trans` on both sides, so `Σ part` is exact) -- `part(0) = max(1 - Σ_{c=1..ncat}
-   !!      part(c), 0)`.
+   !! Steps per cell (same category array; order matters):
+   !!   1. Massless cleanup: `m_ice <= 0` returns area to open water (applied in the resum).
+   !!   2. Upward pass, `c = 1..ncat-1`: mass above `mh_lim(c+1)` moves all area and mass to `c+1`.
+   !!   3. Downward pass, `c = ncat..2`: mass below `mh_lim(c)` moves all area and mass to `c-1`.
+   !!   4. Cat-1 compress: `part(1) *= m_ice(1)/mh_lim(1)`, pinning `m_ice(1)` at the floor.
+   !!   5. Open-water resum, only if step 1 or 4 fired: `part(0) = max(1 - sum part(c), 0)`.
    !!
-   !! Deliberately NOT ported: melt ponds (no pond state on `ocean_sea_ice_t`), the `t_surf` category
-   !! remap (`tsurf_out` is per-thermo-window scratch), `ice_cover_discard` (SIS2 default off), the
-   !! FATAL input-consistency checks (a GPU `do concurrent` kernel cannot abort mid-loop; negative mass
-   !! or snow-on-no-ice is treated as "massless", as in step 1) and SIS2's `do_j` per-row early exit
-   !! (the per-cell `if` gate is the DC-kernel equivalent).  Ridging is not in this module:
-   !! `compress_ice` (`rdb_ice_transport`) is SIS2's own `DO_RIDGING=.false.` fallback (in-category
-   !! area compaction, zero energetic cost), not the participation/redistribution ridging of SIS2's
-   !! Icepack wrapper (`ice_ridge.F90`, default off).  See `docs/CAPABILITIES_AND_LIMITATIONS.md`
-   !! "Sea ice".
-   !!
-   !! **ncat==1 short-circuit (bit-identity contract, module docstring of `rdb_ice_state`)**: the outer
-   !! shim returns immediately when `ice%ncat == 1`, so the lumped mode never runs any part of this
-   !! module, by construction.  (SIS2 would still run the cat-1 compress there; `mh_lim(1) = 1e-10 m`
-   !! makes it unreachable in practice.)
+   !! Not ported: melt ponds, the `t_surf` remap, `ice_cover_discard`, FATAL input checks (negative
+   !! mass is treated as massless), and the `do_j` early exit (the per-cell `if` is the DC equivalent).
+   !! Ridging is not here: `compress_ice` (`rdb_ice_transport`) is SIS2's `DO_RIDGING=.false.` path.
+   !! ncat==1 short-circuit (bit-identity contract, see `rdb_ice_state`): the shim returns when
+   !! `ice%ncat == 1`, so lumped mode never runs this module.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t

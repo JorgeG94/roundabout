@@ -1,61 +1,29 @@
 !! Sea-ice initial-condition path (analytic).
 module rdb_ice_init
-   !! Seeds `ocean_sea_ice_t`'s six category prognostics (`part_size`/`m_ice`/`m_snow`/`enth_ice`/
-   !! `enth_snow`/`sal_ice`) from `[ocean.ice_ic]`, so a run can *start* with a live ice pack instead of
-   !! growing one from frazil.
+   !! Seeds `ocean_sea_ice_t`'s category prognostics (`part_size`, `m_ice`, `m_snow`, `enth_ice`,
+   !! `enth_snow`, `sal_ice`) from `[ocean.ice_ic]`, so a run can start with a live ice pack. Modes:
+   !! `"zero"` (default, no-op), `"uniform"` (scalar concentration and thickness on all wet cells),
+   !! `"latitudes"` (SIS2 `initialize_concentration_from_latitudes`, `SIS_state_initialization.F90:489-531`:
+   !! 0/1 step at `arctic_edge`/`antarctic_edge` off `metrics%geolatT`; defaults +-91 give no ice).
    !!
-   !! Two ANALYTIC seeding modes on top of the default no-op:
-   !!   `"zero"`      (default) -- early return, touches nothing.
-   !!   `"uniform"`   -- scalar concentration/thickness everywhere wet.
-   !!   `"latitudes"` -- SIS2 `initialize_concentration_from_latitudes`
-   !!                   (`SIS_state_initialization.F90:489-531`): a 0/1 step at
-   !!                   `arctic_edge`/`antarctic_edge` off `metrics%geolatT`.  Defaults (+-91) => no ice.
+   !! Host-side, called once before `ocean_state_enter_data`: no device kernel, since a host array
+   !! round-tripped through the device on `-stdpar=gpu` was a measured regression.
    !!
-   !! **Host-side setup code, called ONCE, before `ocean_state_enter_data`** (`rdb_driver.F90`, between
-   !! `configure_ocean_land_mask` and `ocean_state_enter_data`).  No device kernel, no new state array,
-   !! zero `do concurrent`: one here would round-trip the (unmapped) host arrays through the device on
-   !! `-stdpar=gpu` (a 36.9 s regression was measured in `seed_h_layer_uniform_impl`) or read stale
-   !! device memory.
+   !! `m_ice = ICE_RHO_ICE*h_ice` [kg/m^2]: per unit ICE-covered area at `ncat>1` (not times `conc`),
+   !! per unit CELL area at `ncat==1` (`part_size(:,:,0)` stays 1). Bins against `ice%mh_lim` via
+   !! `ice_ic_target_category` (the same bounds `ice_adjust_categories` uses); never re-derive the
+   !! bounds from `ncat`.
    !!
-   !! **Mass, not thickness -- and per-ICE-area, not per-cell, at ncat>1.**  The prognostic is
-   !! `m_ice = ICE_RHO_ICE*h_ice` [kg/m^2], and at `ncat>1` it is per unit ICE-COVERED area (SIS2
-   !! `mH_ice`), NOT multiplied by `conc` (see `rdb_ice_state`).  At `ncat==1` (lumped mode) `m_ice` is
-   !! per unit CELL area and `part_size` is left untouched (`part_size(:,:,0)=1` forever).
+   !! `enth_ice`/`enth_snow` come from `t_ice` via the exact `ice_enth_from_ts` inversion; snow is
+   !! fresh (`ice_enth_from_ts(t_ice, 0.0)`). `sal_ice = s_ice`.
    !!
-   !! **Category allocation is an ITD fixed point, by construction.**  The pack's mass is binned
-   !! directly against `ice%mh_lim(1:ncat+1)` (filled at slot `init` by `ice_itd_category_bounds`) via
-   !! `ice_ic_target_category`, the SAME bounds `ice_adjust_categories` (`rdb_ice_itd`) uses every
-   !! thermo window.  Consumers of the ITD MUST read `ice%mh_lim`, never `HLIM_DFLT_TABLE` (private to
-   !! `rdb_ice_state`) and never a re-derivation from `ncat` alone.  `ice_adjust_categories` applied to
-   !! an IC-seeded state is a bit-exact no-op (a test oracle, not a call site; see D1).
+   !! `enth_ice`/`sal_ice` are BOTTOM-UP (k=1 is ice bottom), opposite to `rdb_ice_column`'s top-down order.
    !!
-   !! **Enthalpy, not temperature.**  `enth_ice`/`enth_snow` are set from the input ice temperature
-   !! `t_ice` through the EXACT `ice_enth_from_ts` inversion (`rdb_ice_enthalpy`); the thermodynamic
-   !! prognostic is specific enthalpy (J/kg).  `sal_ice = s_ice`; snow is fresh
-   !! (`ice_enth_from_ts(t_ice, 0.0)`).
+   !! Divergences from SIS2: no `ice_adjust_categories` call (device kernel; IC runs before
+   !! `enter_data`), empty categories get `m_ice = 0` rather than a placeholder mass, one bulk salinity
+   !! and temperature, no file-backed ICs.
    !!
-   !! **k-convention.**  `enth_ice`/`sal_ice` are `(..., nk_ice)` BOTTOM-UP (k=1 = ice bottom/ocean
-   !! side, k=nk_ice = ice top/atm side), the opposite of `rdb_ice_column`'s internal top-down
-   !! convention.  A uniform-`t_ice` IC is k-symmetric; a vertical temperature profile must respect it.
-   !!
-   !! **What NOT to take from SIS2 (deliberate divergences):**
-   !!   D1  Do NOT call `ice_adjust_categories` (SIS2's "seed into cat 1, then adjust_ice_categories"
-   !!       flow): it is a `do concurrent` device kernel and the IC runs before `enter_data`.  Bin
-   !!       directly on the host against `mh_lim`.
-   !!   D2  Do NOT seed a placeholder mass (`mh_lim(c+1)`) into empty categories as SIS2's
-   !!       `ice_state_mass_init` does.  The live convention is `m_ice = 0` for an empty category (what
-   !!       `ice_frazil_uptake_multicat_impl` produces and the column entry gate keys on); a placeholder
-   !!       would run a full Winton solve on every empty category of every cell for no change in the
-   !!       answer.
-   !!   D3  Do NOT port `ICE_RELATIVE_TEMP_IC`/`ICE_RELATIVE_SALINITY`/`spec_thermo_sal`: one bulk
-   !!       salinity + one bulk temperature.
-   !!   D4  Do NOT port `data_override` / file-backed ICs (`"file"` is deliberately NOT in the
-   !!       `conc_config` allowed list).
-   !!
-   !! `"zero"` (the default) is a stronger no-op than SIS2's own IC path (SIS2 sets the thermo fields
-   !! unconditionally): it returns before touching a single array, including `sal_ice`/`enth_ice`
-   !! (already sourced to `ICE_BULK_SALINITY`/`0.0` by `ocean_sea_ice_init`), so the restart file bytes
-   !! are unchanged too.
+   !! `"zero"` returns before touching any array, so restart bytes are unchanged.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
